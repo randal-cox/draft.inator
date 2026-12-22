@@ -27,7 +27,13 @@ const server = http.createServer((req, res) => {
   let file = path.join(root, rel);
   if (!file.startsWith(root + path.sep) && file !== root) { res.writeHead(403).end(); return; }   // nothing outside the repository
   if (path.relative(root, file).split(path.sep).some(p => p.startsWith('.') && p.length > 1)) { res.writeHead(404).end(); return; }  // no .git
-  try { if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html'); } catch { /* falls through to 404 */ }
+  try {
+    if (fs.statSync(file).isDirectory()) {
+      // /demo/editor → /demo/editor/, as GitHub Pages does, so the page's relative links (page.css) resolve.
+      if (!rel.endsWith('/')) { res.writeHead(301, { location: rel + '/' + new URL(req.url, 'http://localhost').search }).end(); return; }
+      file = path.join(file, 'index.html');
+    }
+  } catch { /* falls through to 404 */ }
   fs.readFile(file, (error, body) => {
     if (error) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found: ' + rel); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
