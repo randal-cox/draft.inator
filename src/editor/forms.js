@@ -18,9 +18,11 @@
   var uid = 0;
 
   // One field of one list item. Calls change() whenever its value changes.
-  function field(spec, value, change) {
+  // `item` is the list item the field belongs to, for options that depend on it (spec.options as a function).
+  function field(spec, value, change, item) {
     var id = 'f' + (++uid);
     if (spec.widget === 'hidden') return null;
+    if (spec.hide_empty && (Array.isArray(value) ? !value.length : !value)) return null;
     var label = el('label', { for: id, text: spec.label + (spec.required === false ? '' : ' (required)') });
     if (spec.widget === 'boolean') {
       var box = el('input', { type: 'checkbox', id: id, checked: !!value });
@@ -73,7 +75,7 @@
     }
     if (spec.widget === 'select') {
       var select = el('select', { id: id });
-      var options = spec.options.map(function (o) { return typeof o === 'string' ? { label: o, value: o } : o; });
+      var options = (typeof spec.options === 'function' ? spec.options(item || {}) : spec.options).map(function (o) { return typeof o === 'string' ? { label: o, value: o } : o; });
       if (value && !options.some(function (o) { return o.value === value; })) options.unshift({ label: value + ' (not in the works list)', value: value });
       if ((!value || spec.required === false) && !options.some(function (o) { return o.value === ''; })) select.appendChild(el('option', { value: '', text: spec.required === false ? '(none)' : 'Choose…', selected: !value }));
       options.forEach(function (o) { select.appendChild(el('option', { value: o.value, text: o.label, selected: o.value === (value || '') })); });
@@ -102,40 +104,35 @@
         var bound = component.bound;
         spec.fields.forEach(function (sub) {
           var f = field(sub, item[sub.name], function (v) {
-            // Changing the work an item cites: what belonged to the old work (its page, its other options) doesn't
-            // silently move to the new one. It's set aside and shown, and comes back only if the writer asks.
+            // Changing the work an item cites: what was written for the old work (its page, the words before it,
+            // its topics) may not fit the new one. It stays, marked, and the writer keeps or clears it.
             if (bound && sub.name === bound.key && v !== item[sub.name]) {
-              var was = item[sub.name], held = {};
-              if (item.held && item.held.from === v) {   // back to the work they were written for: they come back
-                Object.keys(item.held.values).forEach(function (k) { item[k] = item.held.values[k]; });
-                item[sub.name] = v; item.held = null; redraw('Back to ' + bound.describe(v) + ', with its page and options.');
+              var was = item[sub.name];
+              item[sub.name] = v;
+              if (item.held && item.held.from === v) {   // back to the work they were written for: nothing to check
+                item.held = null; redraw('Back to ' + bound.describe(v) + '.');
                 return;
               }
-              bound.fields.forEach(function (k) {
-                var v = item[k];
-                if (Array.isArray(v) ? v.length : v) { held[k] = v; item[k] = Array.isArray(v) ? [] : ''; }
-              });
-              item[sub.name] = v;
-              item.held = Object.keys(held).length ? { from: was, values: held } : null;
-              redraw(item.held ? 'The page and options written for ' + bound.describe(was) + ' were set aside.' : '');
+              if (item.cleared && item.cleared.from === v) {   // cleared, then back: they come back
+                Object.keys(item.cleared.values).forEach(function (k) { item[k] = item.cleared.values[k]; });
+                item.cleared = null; redraw('Back to ' + bound.describe(v) + ', with what was written for it.');
+                return;
+              }
+              var keys = bound.fields.filter(function (k) { var x = item[k]; return Array.isArray(x) ? x.length : x; });
+              item.held = keys.length ? { from: item.held ? item.held.from : was, keys: keys } : null;
+              redraw(item.held ? 'Check the fields marked: they were written for ' + bound.describe(item.held.from) + '.' : '');
               return;
             }
             item[sub.name] = v; onChange(data);
-          });
-          if (f) set.appendChild(f);
+          }, item);
+          if (!f) return;
+          if (bound && item.held && item.held.keys.indexOf(sub.name) >= 0) {
+            f.classList.add('di-check');
+            f.appendChild(el('p', { class: 'di-check-why', text: 'Written for ' + bound.describe(item.held.from) }));
+          }
+          set.appendChild(f);
+          if (bound && item.held && sub.name === bound.key) set.appendChild(checkNotice(item, bound));
         });
-        if (bound && item.held) {
-          var h = item.held, what = Object.keys(h.values).map(function (k) {
-            return (bound.labels[k] || k) + ' ' + [].concat(h.values[k]).join(', '); }).join('; ');
-          var keep = el('button', { type: 'button', class: 'quiet', text: 'Keep them for ' + bound.describe(item[bound.key]) });
-          keep.addEventListener('click', function () {
-            Object.keys(h.values).forEach(function (k) { item[k] = h.values[k]; });
-            item.held = null; redraw('Kept for ' + bound.describe(item[bound.key]) + '.');
-          });
-          set.insertBefore(el('div', { class: 'hint di-held', role: 'note' }, [
-            el('span', { text: 'Set aside, because they were written for ' + bound.describe(h.from) + ': ' + what + '. ' }), keep]),
-            set.querySelector('.actions'));
-        }
         var actions = el('div', { class: 'actions' });
         if (i > 0) {
           var up = el('button', { type: 'button', class: 'quiet', text: 'Move ' + noun + ' ' + (i + 1) + ' up' });
@@ -162,6 +159,24 @@
       host.appendChild(list);
       host.appendChild(el('div', { class: 'actions' }, [add]));
     });
+    // Right under the work: what to check, and the two answers.
+    function checkNotice(item, bound) {
+      var h = item.held, now = bound.describe(item[bound.key]);
+      var what = h.keys.map(function (k) { return bound.show ? bound.show(k, item[k]) : (bound.labels[k] || k) + ' ' + [].concat(item[k]).join(', '); }).join('; ');
+      var keep = el('button', { type: 'button', text: 'Keep them' });
+      keep.addEventListener('click', function () { item.held = null; redraw('Kept for ' + now + '.'); });
+      var clear = el('button', { type: 'button', class: 'quiet', text: 'Clear them' });
+      clear.addEventListener('click', function () {
+        var values = {};
+        h.keys.forEach(function (k) { values[k] = item[k]; item[k] = Array.isArray(item[k]) ? [] : ''; });
+        item.cleared = { from: h.from, values: values }; item.held = null;
+        redraw('Cleared. Choosing ' + bound.describe(h.from) + ' again brings them back.');
+      });
+      return el('div', { class: 'di-check-notice', role: 'group', 'aria-label': 'Check before saving' }, [
+        el('p', {}, [el('strong', { text: 'Check these. ' }),
+          document.createTextNode('They were written for ' + bound.describe(h.from) + ', and may not be right for ' + now + ': ' + what + '.')]),
+        el('div', { class: 'actions' }, [keep, clear])]);
+    }
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
 

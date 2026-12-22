@@ -210,6 +210,17 @@ export function mountEditor(root, options = {}) {
   // Only the blocks the page loaded (and, if `blocks` is given, allowed) appear: no button, no form, tags left as text.
   const { cite, figure } = enabledBlocks(o.blocks);
   F.publicFolder = o.publicFolder;
+  // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
+  F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
+    try {
+      const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: o.citations.citationStyle || 'chicago-author-date',
+        citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite', namespace: 'di-example' });
+      const t = document.createElement('template'); t.innerHTML = r.html;
+      const p = t.content.querySelector('p'); if (!p) return null;
+      p.querySelectorAll('sup, .citation-note').forEach(n => n.remove());
+      return p.textContent.trim() || null;
+    } catch { return null; }
+  } : null;
   for (const img of o.images || []) {
     if (!F.imageSources.some(s => s.path === img.path)) F.imageSources.push({ label: img.label, path: img.path });
     if (img.url) F.assets[img.path] = img.url;
@@ -418,6 +429,7 @@ export function mountEditor(root, options = {}) {
     if (first) first.focus();
   }
   function problem(kind, d) {
+    if (kind === 'citation' && d.items?.some(it => it.held)) return 'Check the marked fields first: keep them or clear them.';
     if (kind === 'citation') return d.items?.some(it => it.work) ? '' : 'Choose a work to cite.';
     if (!d.src) return 'Choose or upload an image.';
     if (!d.alt) return 'Add alt text: what the image shows, for people who can\'t see it.';

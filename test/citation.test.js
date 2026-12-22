@@ -127,5 +127,20 @@ test('finishing a placeholder drops its unresolved:, and only that; a same-work 
   assert.equal(cite.toBlock(data), '{cite bell-1992-ritual | note:"Bell 1992" | label:"chapter" | locator:12}', 'new work: unresolved: dropped, the rest left to the writer');
   const again = cite.toBlock(cite.fromBlock(cite.toBlock(data).match(pattern)));
   assert.equal(again, cite.toBlock(data), 'a second pass changes nothing');
-  assert.equal(JSON.stringify(cite.bound.fields), '["locator","prefix","tags","extra"]', 'the form sets these aside when the work changes');
+  assert.equal(JSON.stringify(cite.bound.fields), '["locator","prefix","tags","extra"]', 'the form marks these when the work changes');
+  assert.equal(cite.bound.show('prefix', 'see'), 'words before it: \u201csee\u201d');
+  assert.equal(cite.bound.show('locator', '45'), 'page 45');
+});
+
+test('How it reads shows each choice with the chosen work: cite.inator\'s words when given, an outline from the note without', () => {
+  const { components, window } = loadBlock(here + '../src/blocks/citation.js', [{ id: 'bell-1992-ritual', note: 'Bell 1992', title: 'Ritual Theory, Ritual Practice' }]);
+  const form = components.citation.fields[0].fields.find(f => f.name === 'form');
+  const labels = item => [...form.options(item).map(o => o.label)];
+  assert.deepEqual(labels({ work: 'bell-1992-ritual' }), ['(Bell 1992) \u2014 the usual', 'Bell (1992) \u2014 in the sentence',
+    'Bell \u2014 author only', '(1992) \u2014 year only', '(Bell) \u2014 no year']);
+  assert.deepEqual([...form.options({}).map(o => o.value)], ['', 'narrative', 'author-only', 'suppress-author', 'suppress-year']);
+  const asked = [];
+  window.DraftForms = { citeExample: m => { asked.push(m); return 'from cite.inator'; } };
+  assert.equal(labels({ work: 'bell-1992-ritual' })[1], 'from cite.inator \u2014 in the sentence');
+  assert.equal(asked[1], '{cite bell-1992-ritual | form:narrative}');
 });

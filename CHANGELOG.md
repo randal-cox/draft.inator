@@ -10,11 +10,14 @@
   pull request on them. Demo: `demo/editor/?sample=equations`.
 - **`draft-inator migrate` names each line to check** (`file:line:column`); 0.4.0 printed `undefined:undefined`.
 - **Replacing a work doesn't carry the old work's options** (Theandra's point on #40; a bug in 0.4.0). When a
-  writer changes the work a citation points to, the old work's page and other options are set aside and shown, with
-  **Keep them**; nothing moves by default, and going back restores them. Finishing a placeholder drops its
-  `unresolved:`. Same-work edits keep every option, as before.
-  The words before it (`prefix:`) and the topics are set aside too (they can name or classify a source); how it
-  reads (`form:`) stays (cite.inator's policy, #40).
+  writer changes the work a citation points to, what was written for the old work (its page, the words before it,
+  its topics, and other settings) stays in the form but is marked, with a notice right under **Work**: **Keep them**
+  or **Clear them**. The form won't save until the writer answers, and going back to the old work clears the marks.
+  Finishing a placeholder drops its `unresolved:`. Same-work edits keep every option, as before. How it reads
+  (`form:`) is never marked (cite.inator's policy, #40).
+- **How it reads shows examples** with the chosen work, in cite.inator's own wording when the editor has the site's
+  citation records: (Bell 1992), Bell (1992), Bell, (1992), (Bell).
+- **Other settings (kept as written)** appears only when a citation has some.
 
 ## 0.4.0 · 2026-11-25 · The live editor, citation import, and one keyword
 
