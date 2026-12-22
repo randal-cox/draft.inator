@@ -399,3 +399,8 @@
 .di-editor .di-check-list li:first-child { border-top: 0; }
 .di-editor .di-check-list .actions { display: inline-flex; gap: .4rem; margin: 0; flex: none; }
 .di-editor textarea.di-wrap { resize: vertical; min-height: 3.2em; }
+
+/* Tidy view (tidy.js): the text pane is drawn inside a shadow root, styled by tidy.css; these set its frame. */
+.di-editor .di-tidy-host { padding: 0; overflow: hidden; }
+.di-editor.di-plain .di-tidy-host { --di-tidy-measure: 44rem; --di-tidy-top: 3.5rem; --di-tidy-font: 1rem; --di-tidy-leading: 1.8; }
+.di-editor[data-layout="write"] .di-tidy-host { --di-tidy-measure: 48rem; }

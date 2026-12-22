@@ -154,6 +154,30 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
 - Try it: `demo/editor/?sample=equations`.
 
+## Tidy view
+
+Markers are hard to read past: `{cite turner-1969-ritual | note:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
+in the middle of a sentence. **Tidy view** shows the same text with each one as a small chip: a citation in
+cite.inator's own words, *(see Turner 1969)*; a figure by its caption; maths drawn; a reference as *Eq. 3*. The text
+itself never changes, so saving, the round-trip rule, and Sveltia are untouched: a chip is only how a stretch of text
+is shown.
+
+- **Editing:** click a chip, or press Enter with the cursor beside it (or Ctrl+E), and its form opens. The arrow keys
+  step over a chip in one go; Backspace removes it whole, and Undo brings it back.
+- **The markers as written:** View, then **Tidy view: markers as chips**, switches it off and on. The choice is
+  remembered in that browser.
+- **Turning it on:** give the editor CodeMirror, vendored with draft.inator:
+
+  ```js
+  import * as codemirror from '/admin/draft-inator/vendor/codemirror/codemirror.mjs';
+  mountEditor(root, { …, tidy: { codemirror } });
+  ```
+
+  Without it, the text pane is the plain text box, and everything else works the same.
+- **Security policy:** the pane lives in a shadow root, where CodeMirror adds its styles as a constructed stylesheet,
+  which `style-src 'self'` allows. Its look is `src/editor/tidy.css`, coloured by the page's `--di-*` variables.
+- Try it: `demo/editor/` (and `?tidy=off` for the plain text box).
+
 ## Opening a Word file
 
 **Open a file** in the toolbar brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
