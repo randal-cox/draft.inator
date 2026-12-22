@@ -14,7 +14,7 @@ A mask changes who may speak {cite bell-1992-ritual | note:"Bell 1992" | locator
 
 Try it: put the cursor inside a citation or a figure line and choose **Edit** (or press Ctrl+E). Insert new ones from the toolbar. Switch the layout, hide the toolbar, or go plain for nothing but text.
 
-{figure /uploads/blue-mask.png | alt:"A blue oval mask with pale eye holes and a pale mouth, on a dark background" | caption:"A blue mask (sample image), full width" | credit:"draft.inator" | licence:"CC0" | align:full}
+{figure /uploads/blue-mask.png | alt:"A blue oval mask with pale eye holes and a pale mouth, on a dark background" | caption:"A blue mask (sample image), full width: masks mark a threshold {cite turner-1969-ritual | note:"Turner 1969" | locator:95}, with $n = 2$ faces" | credit:"draft.inator" | licence:"CC0" | align:full}
 
 A citation of a work not yet found keeps its wording {cite smith-2003-rites | note:"Smith 2003"}.
 

@@ -26,6 +26,11 @@
   may come around the keyword (`{\n  cite\n  bell-1992-ritual\n}`). The marker's layout is kept byte for byte, and
   a field or work added in the form goes on a new line, indented to match. Directives on several lines are still left
   alone.
+- **A figure's caption can hold citations, references, and maths** (Randal, 26 Nov 2026). Inside a quoted value,
+  whole `{…}` markers (two deep) and `$…$` maths are kept exactly as written: their quotes and pipes don't end the
+  value, and nothing in them is an escape. The preview draws them in the caption, once; a caption's citations count
+  as cited; and `draft-inator check` finds a figure's label after such a caption. Existing figure lines read and
+  write back as before.
 
 ## 0.4.0 · 2026-11-25 · The live editor, citation import, and one keyword
 
