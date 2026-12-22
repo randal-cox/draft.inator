@@ -140,8 +140,8 @@
     icon: 'image',
     fields: [
       { name: 'src', label: 'Image', widget: 'image', media_libraries: { stock_assets: false } },
-      { name: 'alt', label: 'Alt text: what the image shows, for people who can\'t see it', widget: 'string' },
-      { name: 'caption', label: 'Caption', widget: 'string', required: false },
+      { name: 'alt', label: 'Alt text: what the image shows, for people who can\'t see it', widget: 'string', rows: 2 },
+      { name: 'caption', label: 'Caption', widget: 'string', required: false, rows: 2 },
       { name: 'credit', label: 'Credit (who made it)', widget: 'string', required: false },
       { name: 'licence', label: 'Licence (such as "CC BY 4.0", or "Used with permission")', widget: 'string', required: false },
       { name: 'source', label: 'Source (where it came from: a web address or a collection)', widget: 'string', required: false },
@@ -154,7 +154,7 @@
       { name: 'wrap', label: 'Let the text wrap around it', widget: 'boolean', required: false },
       { name: 'label', label: 'Label, to refer to it as {ref fig:…} (such as fig:depth); it is numbered automatically', widget: 'string', required: false,
         pattern: ['^$|^fig:[a-z0-9][a-z0-9_-]*$', 'Start with fig: and use lowercase letters, digits, and hyphens'] },
-      { name: 'extra', label: 'Other options (kept as written)', widget: 'string', required: false },
+      { name: 'extra', label: 'Other settings in this figure (kept as written)', widget: 'string', required: false, hide_empty: true },
       { name: 'order', label: 'Option order', widget: 'hidden', required: false },
       { name: 'srcQuoted', label: 'Image path quoted', widget: 'hidden', required: false }
     ],
