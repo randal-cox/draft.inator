@@ -79,6 +79,19 @@ test('draft-inator check reports problems with their places, and passes a clean 
   assert.deepEqual(checkText('$$x$$ {#eq:a}\n\nSee {ref eq:a}.', { katex }), []);
 });
 
+test('the Equation dialog writes plain Markdown maths, and its palette wraps a selection', async () => {
+  const { insertSnippet, writeEquation, PALETTE } = await import('../src/editor/equation.js');
+  assert.equal(writeEquation({ tex: ' a+b ', display: false }), '$a+b$');
+  assert.equal(writeEquation({ tex: 'x', display: true, name: 'one' }), '$$ x $$ {#eq:one}');
+  assert.equal(writeEquation({ tex: 'x', display: true, name: '' }), '$$ x $$');
+  assert.deepEqual(insertSnippet('1 + 2', 0, 1, '\\frac{|}{}'), { text: '\\frac{1}{} + 2', caret: 7 });
+  assert.deepEqual(insertSnippet('n', 1, 1, '\\le '), { text: 'n\\le ', caret: 5 });
+  for (const g of PALETTE) for (const [, snippet] of g.items) {
+    const tex = snippet.replace('|', 'x').replace(/\{\}/g, '{y}');
+    assert.equal(mathHTML({ tex, display: true }, katex).error, null, `palette snippet parses: ${snippet}`);
+  }
+});
+
 test('draft-inator check finds a figure label written after a caption that holds a citation and maths', async () => {
   const { checkText } = await import('../tools/check.js');
   const text = '{figure a.png | alt:"x" | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | note:"Bell 1992"}" | label:fig:curve}\n\nAs {ref fig:curve} shows.\n';
