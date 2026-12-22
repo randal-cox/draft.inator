@@ -75,7 +75,20 @@ Also in the 0.4.0 release (25 Nov 2026), the most important features beyond the 
       typed, and **Save without importing** keeps them that way instead of as plain text; the status line counts them.
 - [x] **The Details panel and minimal-edit front matter**, early from 0.5 (below).
 
-## 0.5: Metadata, entities, and the permission structure
+## The split: cms.inator (Randal, 22 Dec 2026)
+
+draft.inator is the editor for **one text**. Managing a site's content (entries and their fields, people, who may read
+and edit what, the entry list, history, media, access checks) becomes **cms.inator**, which uses draft.inator for every
+rich-text field. See [cms.inator's PRD](cms-inator-prd.md).
+
+- From 22 Dec 2026, no new CMS behaviour goes into draft.inator.
+- Milestones 0.5 (except what's done), 0.6's entry list and history, 0.7, and 0.8's access checks below move to
+  cms.inator. They stay listed here until cms.inator has its own roadmap.
+- What's built and moves: the Details panel, `yaml.js`, `frontmatter.js`, `picker.js`, and `github.js`.
+- draft.inator gains a header slot and a body-only mode, so cms.inator can put an entry's fields above the text.
+  The `fields` option keeps working until cms.inator 0.1.
+
+## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)
 
 From `docs/plan-full-editor.md` (decided 21 Nov 2026).
 
@@ -93,7 +106,7 @@ From `docs/plan-full-editor.md` (decided 21 Nov 2026).
       from their collection.
 - [ ] The data contract for these fields, validated in the editor and by a build check.
 
-## 0.6: The article list and article handling
+## 0.6: The article list and article handling (moving to cms.inator)
 
 - [ ] The article list: full-text search, combinable filters (collection, status and open drafts, author, tag,
       visibility, dates, problems such as missing alt text), sorting, chosen columns, saved views, counts per status.
@@ -167,7 +180,7 @@ Substack as well as korazonresearch.org; Patreon is likely second.
   addresses; draft.inator owns the profiles, checks, copy, and download; the host gives each article's public address
   (an additive data-contract change).
 
-## 0.7: The media library (images)
+## 0.7: The media library (images) (moving to cms.inator)
 
 - [ ] Browse and search the site's images; details with a sidecar record (alt, credit, licence, source, focal point).
 - [ ] Where each image is used; unused images; crop and rotate; upload limits; GPS data stripped.
