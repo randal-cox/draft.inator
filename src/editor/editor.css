@@ -180,6 +180,8 @@
 /* The Details panel: a page's front matter, as a document's properties (0.5). */
 .di-details { position: relative; z-index: 5; border-bottom: 1px solid var(--di-line); background: var(--di-surface); }
 .di-details > summary { cursor: pointer; padding: .4rem .9rem; font-weight: 600; font-size: .85rem; color: var(--di-muted); }
+.di-details-peek { margin-left: .75rem; font-weight: 400; color: var(--di-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.di-details[open] .di-details-peek { display: none; }
 .di-details > summary:focus-visible { outline: 3px solid var(--di-focus); outline-offset: -3px; }
 .di-details-body { padding: 0 .9rem .7rem; }
 .di-fields { display: flex; flex-direction: column; gap: .5rem; max-width: 80rem; }
@@ -212,15 +214,17 @@
 .di-text textarea { margin-top: .25rem; resize: vertical; }
 
 /* The rest: label beside value, two columns where there's room. */
-.di-props { display: grid; grid-template-columns: 1fr; gap: .1rem 2rem; border-top: 1px solid var(--di-line); padding-top: .45rem; }
+.di-props { display: grid; grid-template-columns: 1fr; align-items: baseline; gap: .1rem 2rem; border-top: 1px solid var(--di-line); padding-top: .45rem; }
 @media (min-width: 52rem) { .di-props { grid-template-columns: 1fr 1fr; } }
-.di-prop { position: relative; display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: start; gap: .2rem .75rem; padding: .2rem 0; }
-.di-prop-label { padding-top: .3rem; white-space: normal; }
+.di-prop { position: relative; display: grid; grid-template-columns: 11rem minmax(0, 1fr); align-items: baseline; gap: .2rem .75rem;
+  padding: .25rem 0; min-height: 2.25rem; box-sizing: border-box; }
+/* Host pages often style every label (margins, display); the panel's labels keep to their row. */
+.di-editor .di-prop-label { display: block; margin: 0; padding: 0; white-space: normal; line-height: 1.3; }
 .di-prop-value { min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
 .di-prop-value .di-short { width: auto; max-width: 12rem; }
-.di-prop-kept .di-kept { padding-top: .3rem; }
-.di-extra { padding-top: .2rem; }
-.di-switch input { width: 1.1rem; height: 1.1rem; margin: .35rem 0 0; accent-color: var(--di-accent); }
+.di-prop-kept .di-kept, .di-prop-extra .di-kept { font-size: .85rem; }
+.di-switch { display: inline-flex; align-items: center; min-height: 1.75rem; }
+.di-switch input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--di-accent); }
 
 /* The chooser (picker.js). */
 .di-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; }
