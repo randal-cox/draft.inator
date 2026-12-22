@@ -177,7 +177,7 @@
         { name: 'prefix', label: 'Words before it (such as "see also")', widget: 'string', required: false },
         { name: 'form', label: 'How it reads', widget: 'select', required: false,
           options: formOptions },
-        { name: 'tags', label: 'Topics this citation is about', widget: 'select', multiple: true, required: false,
+        { name: 'tags', label: 'Tags (the topics this citation is about)', widget: 'select', multiple: true, required: false,
           options: TOPICS.map(function (t) { return { label: t.label, value: t.id }; }) },
         { name: 'extra', label: 'Other settings in this citation (kept as written)', widget: 'string', required: false, hide_empty: true },
         { name: 'order', label: 'Option order', widget: 'hidden', required: false },
@@ -195,15 +195,28 @@
     // them (forms.js). The page,
     // the words before it (which can name a source), the topics (which classify the work), and every option the form
     // doesn't show, author fields included (cite.inator's policy on #40). How it reads (form:) stays.
-    bound: { key: 'work', fields: ['locator', 'prefix', 'tags', 'extra'], labels: { locator: 'page', prefix: 'words before it', tags: 'topics', extra: 'other options' },
+    bound: { key: 'work', fields: ['locator', 'prefix', 'tags', 'extra'], labels: { locator: 'page', prefix: 'words before it', tags: 'tags', extra: 'other settings' },
       describe: function (id) { return NOTE[id] || id; },
       // One held field, in words: page 45; words before it: "see"; topics: Theory › Ritual theory.
+      // One piece, in words: page 45; words before it: "see"; tag: Theory › Ritual theory (ritual-theory).
       show: function (k, v) {
-        if (k === 'locator') return 'page ' + v;
-        if (k === 'prefix') return 'words before it: \u201c' + v + '\u201d';
-        if (k === 'tags') return 'topics: ' + [].concat(v).map(function (t) {
-          var known = TOPICS.filter(function (x) { return x.id === t; })[0]; return known ? known.label : t; }).join(', ');
-        return 'other settings: ' + v;
+        if (k === 'locator') return 'Page: ' + v;
+        if (k === 'prefix') return 'Words before it: \u201c' + v + '\u201d';
+        if (k === 'tags') { var known = TOPICS.filter(function (x) { return x.id === v; })[0]; return 'Tag: ' + (known ? known.label : v); }
+        return 'Other setting: ' + v;
+      },
+      // Other settings are one string in the form; each option in it is answered on its own.
+      parts: function (k, v) {
+        if (k === 'extra') return v ? splitParts(v).parts.filter(Boolean) : [];
+        return Array.isArray(v) ? v.slice() : v ? [v] : [];
+      },
+      without: function (k, v, piece) {
+        if (k === 'extra') return splitParts(v || '').parts.filter(function (x) { return x && x !== piece; }).join(' | ');
+        return Array.isArray(v) ? v.filter(function (x) { return x !== piece; }) : '';
+      },
+      with: function (k, v, piece) {
+        if (k === 'extra') return v ? v + ' | ' + piece : piece;
+        return Array.isArray(v) ? v.concat([piece]) : piece;
       } },
     toPreview: function (data) {
       return '(' + (data.items || []).map(function (it) {

@@ -11,8 +11,9 @@
 - **`draft-inator migrate` names each line to check** (`file:line:column`); 0.4.0 printed `undefined:undefined`.
 - **Replacing a work doesn't carry the old work's options** (Theandra's point on #40; a bug in 0.4.0). When a
   writer changes the work a citation points to, what was written for the old work (its page, the words before it,
-  its topics, and other settings) stays in the form but is marked, with a notice right under **Work**: **Keep them**
-  or **Clear them**. The form won't save until the writer answers, and going back to the old work clears the marks.
+  each tag, and each other setting) stays in the form but is marked, and a notice right under **Work** lists each
+  one with its own **Keep** and **Clear** (and **Keep all** / **Clear all**). The form won't save until each is
+  answered (changing one by hand counts), and going back to the old work clears the marks.
   Finishing a placeholder drops its `unresolved:`. Same-work edits keep every option, as before. How it reads
   (`form:`) is never marked (cite.inator's policy, #40).
 - **How it reads shows examples** with the chosen work, in cite.inator's own wording when the editor has the site's

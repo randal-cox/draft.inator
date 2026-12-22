@@ -128,8 +128,13 @@ test('finishing a placeholder drops its unresolved:, and only that; a same-work 
   const again = cite.toBlock(cite.fromBlock(cite.toBlock(data).match(pattern)));
   assert.equal(again, cite.toBlock(data), 'a second pass changes nothing');
   assert.equal(JSON.stringify(cite.bound.fields), '["locator","prefix","tags","extra"]', 'the form marks these when the work changes');
-  assert.equal(cite.bound.show('prefix', 'see'), 'words before it: \u201csee\u201d');
-  assert.equal(cite.bound.show('locator', '45'), 'page 45');
+  assert.equal(cite.bound.show('prefix', 'see'), 'Words before it: \u201csee\u201d');
+  assert.equal(cite.bound.show('locator', '45'), 'Page: 45');
+  // Each option is checked on its own: each tag, each other setting.
+  assert.equal(JSON.stringify(cite.bound.parts('tags', ['a', 'b'])), '["a","b"]');
+  assert.equal(JSON.stringify(cite.bound.parts('extra', 'label:"chapter" | x:"a | b"')), '["label:\\"chapter\\"","x:\\"a | b\\""]');
+  assert.equal(cite.bound.without('extra', 'label:"chapter" | x:"a | b"', 'label:"chapter"'), 'x:"a | b"');
+  assert.equal(cite.bound.with('extra', 'x:1', 'label:"chapter"'), 'x:1 | label:"chapter"');
 });
 
 test('How it reads shows each choice with the chosen work: cite.inator\'s words when given, an outline from the note without', () => {

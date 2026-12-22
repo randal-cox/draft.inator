@@ -345,3 +345,8 @@
 .di-editor .di-check { border-left: 4px solid var(--di-warn-line); padding-left: .6rem; }
 .di-editor fieldset.di-check { border-left-width: 4px; }
 .di-editor .di-check-why { margin: .15rem 0 0; font-size: .8rem; font-weight: 600; color: var(--di-warn-line); }
+.di-editor .di-check-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.di-editor .di-check-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .3rem 0;
+  border-top: 1px solid var(--di-warn-line); }
+.di-editor .di-check-list li:first-child { border-top: 0; }
+.di-editor .di-check-list .actions { display: inline-flex; gap: .4rem; margin: 0; flex: none; }

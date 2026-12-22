@@ -429,7 +429,7 @@ export function mountEditor(root, options = {}) {
     if (first) first.focus();
   }
   function problem(kind, d) {
-    if (kind === 'citation' && d.items?.some(it => it.held)) return 'Check the marked fields first: keep them or clear them.';
+    if (kind === 'citation' && d.items?.some(it => F.pendingChecks(it, cite.bound).length)) return 'Some things are marked to check: choose Keep or Clear for each.';
     if (kind === 'citation') return d.items?.some(it => it.work) ? '' : 'Choose a work to cite.';
     if (!d.src) return 'Choose or upload an image.';
     if (!d.alt) return 'Add alt text: what the image shows, for people who can\'t see it.';
