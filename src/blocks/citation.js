@@ -15,6 +15,23 @@
   }
   index();
   var FORMS = ['parenthetical', 'narrative', 'author-only', 'suppress-author', 'suppress-year'];
+  var FORM_NAMES = { parenthetical: 'the usual', narrative: 'in the sentence', 'author-only': 'author only',
+    'suppress-author': 'year only', 'suppress-year': 'no year' };
+  // How it reads, each choice shown with the chosen work. The editor gives cite.inator's own wording
+  // (window.DraftForms.citeExample); without it (in Sveltia), an outline from the work's note, such as "Bell 1992".
+  function example(id, form) {
+    var ask = window.DraftForms && window.DraftForms.citeExample;
+    var got = ask && id ? ask('{' + KEYWORD + ' ' + id + (form === 'parenthetical' ? '' : ' | form:' + form) + '}') : null;
+    if (got) return got;
+    var m = /^(.*\S)\s+(\S+)$/.exec(NOTE[id] || '') || [null, 'Author', 'Year'], who = m[1], when = m[2];
+    return { parenthetical: '(' + who + ' ' + when + ')', narrative: who + ' (' + when + ')', 'author-only': who,
+      'suppress-author': '(' + when + ')', 'suppress-year': '(' + who + ')' }[form];
+  }
+  function formOptions(item) {
+    return FORMS.map(function (f) {
+      return { label: example(item && item.work, f) + ' \u2014 ' + FORM_NAMES[f], value: f === 'parenthetical' ? '' : f };
+    });
+  }
   var SHOWN = ['note', 'locator', 'prefix', 'form', 'tags'];
   // The one keyword this site writes and reads (cite.inator 0.5.1: one configured keyword, default cite; #33).
   var KEYWORD = /^[a-z][a-z-]*$/.test(window.DRAFT_CITATION_KEYWORD || '') ? window.DRAFT_CITATION_KEYWORD : 'cite';
@@ -159,10 +176,10 @@
         { name: 'locator', label: 'Page or section (such as 12, or "pp. 4–6")', widget: 'string', required: false },
         { name: 'prefix', label: 'Words before it (such as "see also")', widget: 'string', required: false },
         { name: 'form', label: 'How it reads', widget: 'select', required: false,
-          options: [{ label: '(Bell 1992): the usual', value: '' }].concat(FORMS.slice(1).map(function (f) { return { label: f.replace('-', ' '), value: f }; })) },
-        { name: 'tags', label: 'Topics this citation is about', widget: 'select', multiple: true, required: false,
+          options: formOptions },
+        { name: 'tags', label: 'Tags (the topics this citation is about)', widget: 'select', multiple: true, required: false,
           options: TOPICS.map(function (t) { return { label: t.label, value: t.id }; }) },
-        { name: 'extra', label: 'Other options (kept as written)', widget: 'string', required: false },
+        { name: 'extra', label: 'Other settings in this citation (kept as written)', widget: 'string', required: false, hide_empty: true },
         { name: 'order', label: 'Option order', widget: 'hidden', required: false },
         { name: 'written', label: 'The work as written', widget: 'hidden', required: false }
       ]
@@ -173,10 +190,34 @@
     pattern: new RegExp('\\{' + KEYWORD + ' (?!\\s*(?:endnote(?:[\\s|}])|(?:list|nocite|tags)[ \\t]|(?:evidence|credit)(?:[\\s|}])))((?:[^{}\\\\]|\\\\.)*)\\}'),
     fromBlock: function (match) { return { items: parse(match[1]) }; },
     toBlock: function (data) { return build(data.items); },
-    // Options that belong to the work an item cites, not to the citation: when the work is changed in draft.inator's
-    // own form, they're set aside, shown, and kept only if the writer says so (forms.js).
-    bound: { key: 'work', fields: ['locator', 'extra'], labels: { locator: 'page', extra: 'other options' },
-      describe: function (id) { return NOTE[id] || id; } },
+    // Options that may belong to the work an item cites rather than to the citation: when the work is changed in
+    // draft.inator's own form, they stay but are marked, and the form won't save until the writer keeps or clears
+    // them (forms.js). The page,
+    // the words before it (which can name a source), the topics (which classify the work), and every option the form
+    // doesn't show, author fields included (cite.inator's policy on #40). How it reads (form:) stays.
+    bound: { key: 'work', fields: ['locator', 'prefix', 'tags', 'extra'], labels: { locator: 'page', prefix: 'words before it', tags: 'tags', extra: 'other settings' },
+      describe: function (id) { return NOTE[id] || id; },
+      // One held field, in words: page 45; words before it: "see"; topics: Theory › Ritual theory.
+      // One piece, in words: page 45; words before it: "see"; tag: Theory › Ritual theory (ritual-theory).
+      show: function (k, v) {
+        if (k === 'locator') return 'Page: ' + v;
+        if (k === 'prefix') return 'Words before it: \u201c' + v + '\u201d';
+        if (k === 'tags') { var known = TOPICS.filter(function (x) { return x.id === v; })[0]; return 'Tag: ' + (known ? known.label : v); }
+        return 'Other setting: ' + v;
+      },
+      // Other settings are one string in the form; each option in it is answered on its own.
+      parts: function (k, v) {
+        if (k === 'extra') return v ? splitParts(v).parts.filter(Boolean) : [];
+        return Array.isArray(v) ? v.slice() : v ? [v] : [];
+      },
+      without: function (k, v, piece) {
+        if (k === 'extra') return splitParts(v || '').parts.filter(function (x) { return x && x !== piece; }).join(' | ');
+        return Array.isArray(v) ? v.filter(function (x) { return x !== piece; }) : '';
+      },
+      with: function (k, v, piece) {
+        if (k === 'extra') return v ? v + ' | ' + piece : piece;
+        return Array.isArray(v) ? v.concat([piece]) : piece;
+      } },
     toPreview: function (data) {
       return '(' + (data.items || []).map(function (it) {
         return (it.prefix ? it.prefix + ' ' : '') + (NOTE[it.work] || it.work) + (it.locator ? ', ' + it.locator : '');
