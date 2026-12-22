@@ -295,7 +295,9 @@ export function mountEditor(root, options = {}) {
   dialog.setAttribute('aria-label', 'Block');
   const detailsHost = el('div', { class: 'di-details-body' });
   // Open, except on a narrow screen, where the text comes first and Details is a tap away.
-  const details = fields && el('details', { class: 'di-details', open: !window.matchMedia?.('(max-width: 40rem)').matches }, [el('summary', { text: 'Details' }), detailsHost]);
+  // The page's details (title, authors, dates, …): closed until wanted, with the title and a few facts on its one line.
+  const detailsPeek = el('span', { class: 'di-details-peek' });
+  const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   root.append(...[head, recover, typedBar, doneBar, details, toolbar, panes, status, exitPlain, dialog].filter(Boolean));
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
@@ -310,9 +312,12 @@ export function mountEditor(root, options = {}) {
     const parts = splitFrontMatter(text);
     frontMatter = parts.frontMatter;
     panel = drawDetails(detailsHost, { fields, frontMatter, entries, images: o.images || [], collection: collection?.name || o.collection || null, slug: o.slug || null,
-      change: fm => { frontMatter = fm; changed(); } });
+      change: fm => { frontMatter = fm; changed(); peekDetails(); } });
+    peekDetails();
     return parts.body;
   }
+
+  function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }
 
   // ---------- Blocks in the text, and the preview ----------
   const blocks = text => findBlocks(text, cite, figure);

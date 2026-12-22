@@ -180,6 +180,8 @@
 /* The Details panel: a page's front matter, as a document's properties (0.5). */
 .di-details { position: relative; z-index: 5; border-bottom: 1px solid var(--di-line); background: var(--di-surface); }
 .di-details > summary { cursor: pointer; padding: .4rem .9rem; font-weight: 600; font-size: .85rem; color: var(--di-muted); }
+.di-details-peek { margin-left: .75rem; font-weight: 400; color: var(--di-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.di-details[open] .di-details-peek { display: none; }
 .di-details > summary:focus-visible { outline: 3px solid var(--di-focus); outline-offset: -3px; }
 .di-details-body { padding: 0 .9rem .7rem; }
 .di-fields { display: flex; flex-direction: column; gap: .5rem; max-width: 80rem; }
