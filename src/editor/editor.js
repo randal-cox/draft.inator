@@ -482,11 +482,11 @@ export function mountEditor(root, options = {}) {
         doneText.textContent = `Bringing in ${file.name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
         const shownAt = performance.now();
         await new Promise(r => setTimeout(r, 30));   // let the message show before the work starts
-        let markdown, notes = [], equations = 0;
+        let markdown, notes = [], equations = 0, carried = {};
         try {
           if (/\.docx$/i.test(file.name)) {
             const { docxToMarkdown } = await import('./docx.js');
-            ({ markdown, notes, equations } = await docxToMarkdown(await file.arrayBuffer()));
+            ({ markdown, notes, equations, carried = {} } = await docxToMarkdown(await file.arrayBuffer()));
           } else if (/\.(md|markdown|txt)$/i.test(file.name) || /^text\//.test(file.type)) markdown = await file.text();
           else throw new Error('The editor opens Word (.docx), Markdown, and text files.');
         } catch (e) { doneBar.classList.remove('di-busy'); doneText.textContent = `${file.name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
@@ -502,6 +502,9 @@ export function mountEditor(root, options = {}) {
         doneText.textContent = `Bringing in ${file.name}…`;
         const before = source.value.slice(0, at), after = source.value.slice(end);
         markdown = markdown.replace(/\n+$/, '');
+        // Its footnotes are numbered from 1: past the article's own, so two [^1]s can't meet.
+        const taken = Math.max(0, ...[...(before + after).matchAll(/\[\^(\d+)\]/g)].map(m => +m[1]));
+        if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
         if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
         markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
         replace(at, end, markdown, [0, 0]);
@@ -510,7 +513,10 @@ export function mountEditor(root, options = {}) {
         await caughtUp();
         await new Promise(r => setTimeout(r, Math.max(0, 350 - (performance.now() - shownAt))));
         doneBar.classList.remove('di-busy');
-        doneText.textContent = `${file.name} brought in${equations ? `, with ${equations} equation${equations === 1 ? '' : 's'}` : ''}.` +
+        const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+        const came = [equations && count(equations, 'equation'), carried.footnotes && count(carried.footnotes, 'footnote'),
+          carried.tables && count(carried.tables, 'table')].filter(Boolean);
+        doneText.textContent = `${file.name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` +
           (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + ' Undo takes it out again.';
         doneBar.hidden = false; announce(doneText.textContent); checkTyped();
       });

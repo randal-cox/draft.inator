@@ -399,3 +399,13 @@
 .di-editor .di-check-list li:first-child { border-top: 0; }
 .di-editor .di-check-list .actions { display: inline-flex; gap: .4rem; margin: 0; flex: none; }
 .di-editor textarea.di-wrap { resize: vertical; min-height: 3.2em; }
+
+/* Tables, footnotes, superscript, and subscript in the preview (src/editor/markdown-extras.js). */
+.di-article table { border-collapse: collapse; margin: 1rem 0; font-size: .95em; display: block; max-width: 100%; overflow-x: auto; }
+.di-article th, .di-article td { border: 1px solid var(--di-line); padding: .35rem .6rem; text-align: left; vertical-align: top; }
+.di-article thead th { background: var(--di-surface); }
+.di-article sup, .di-article sub { line-height: 0; }
+.di-article .footnote { margin-top: 2rem; font-size: .92em; }
+.di-article .footnote hr { border: 0; border-top: 1px solid var(--di-line); }
+.di-article .footnote-ref { text-decoration: none; color: var(--di-accent); }
+.di-article .footnote-backref { text-decoration: none; color: var(--di-accent); }

@@ -42,11 +42,13 @@ test('a Word file becomes Markdown, with its equations as LaTeX that KaTeX draws
   assert.equal(r.markdown, [
     '# How many interviews', '',
     '## Method', '',
-    'The chance of *not* meeting it after $n$ samples costs \\$5 (Bell, 1992).', '',
+    'The chance of *not* meeting it after $n$ samples costs \\$5 (Bell, 1992).[^1]', '',
     '$$ n \\ge \\frac{\\log(1-C)}{\\log(1-p)} $$', '',
-    '- first', '- **second**', ''].join('\n'));
+    '- first', '- **second**', '',
+    '| cell |', '| --- |', '',
+    "[^1]: (This note's text wasn't in the file.)", ''].join('\n'));
   assert.equal(r.equations, 2);
-  assert.deepEqual(r.notes, ['1 footnote', '1 table']);
+  assert.deepEqual(r.notes, ["1 note's text (not in the file)"], 'a note the file lacks is said, never dropped');
   for (const m of findMath(r.markdown).filter(x => x.kind === 'math')) katex.renderToString(m.tex, { output: 'mathml', throwOnError: true });
 });
 
@@ -63,4 +65,28 @@ test('an equation on a line of its own, Google Docs style, becomes a displayed, 
   assert.equal(r.markdown, '$$ C \\ge 1- \\sum_{k=0}^{O-1} x $$ {#eq:3}\n\nWords around it: $n$ are prose (Eq 9)\n\nR ± zC \\* SE(R)\t(Eq 6)\n');
   assert.match(r.notes.join(' | '), /equation numbers 3 became labels/);
   assert.match(r.notes.join(' | '), /equation 6 is typed as text/);
+});
+
+test('footnotes, endnotes, tables, superscripts, and subscripts come across as Markdown', async () => {
+  const sup = t => run(t, '<w:vertAlign w:val="superscript"/>'), sub = t => run(t, '<w:vertAlign w:val="subscript"/>');
+  const ref = (kind, id) => `<w:r><w:${kind}Reference w:id="${id}"/></w:r>`;
+  const tc = (t, pr = '') => `<w:tc>${pr ? `<w:tcPr>${pr}</w:tcPr>` : ''}<w:p>${run(t)}</w:p></w:tc>`;
+  const body = `<w:p>${run('The 1')}${sup('st')}${run(' test of H')}${sub('2')}${run('O')}${ref('footnote', 2)}${run(' and x')}${sup('a b')}${run('.')}${ref('endnote', 1)}</w:p>
+<w:tbl><w:tr>${tc('Name')}${tc('Score | max')}</w:tr><w:tr>${tc('Both', '<w:gridSpan w:val="2"/>')}</w:tr></w:tbl>
+<w:p>${run('Again')}${ref('footnote', 2)}${run(' and ~5^ kept.')}</w:p>`;
+  const note = (kind, id, text) => `<w:${kind} w:id="${id}"><w:p><w:r><w:${kind}Ref/></w:r>${run(' ' + text)}</w:p></w:${kind}>`;
+  const files = {
+    'word/document.xml': `<w:document ${W}><w:body>${body}</w:body></w:document>`,
+    'word/footnotes.xml': `<w:footnotes ${W}><w:footnote w:type="separator" w:id="-1"><w:p/></w:footnote>${note('footnote', 2, 'A *real* note.')}</w:footnotes>`,
+    'word/endnotes.xml': `<w:endnotes ${W}>${note('endnote', 1, 'An endnote.')}</w:endnotes>`
+  };
+  const r = await docxToMarkdown(zip(files), { parseXML });
+  assert.equal(r.markdown, [
+    'The 1^st^ test of H~2~O[^1] and x^a\\ b^.[^2]', '',
+    '| Name | Score \\| max |', '| --- | --- |', '| Both |   |', '',
+    'Again[^1] and \\~5\\^ kept.', '',
+    '[^1]: A \\*real\\* note.', '',
+    '[^2]: An endnote.', ''].join('\n'));
+  assert.deepEqual(r.notes, []);
+  assert.deepEqual({ ...r.carried }, { footnotes: 2, tables: 1, scripts: 3 });
 });
