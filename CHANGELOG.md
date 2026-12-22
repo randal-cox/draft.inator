@@ -19,6 +19,13 @@
 - **How it reads shows examples** with the chosen work, in cite.inator's own wording when the editor has the site's
   citation records: (Bell 1992), Bell (1992), Bell, (1992), (Bell).
 - **Other settings (kept as written)** appears only when a citation has some.
+- **A placeholder keeps its words after a reload** (found auditing #55). A citation of a work the site doesn't
+  describe yet (an import placeholder such as `{cite missing-cox | note:"Cox, 1995"}`) used to get its id as its
+  note the next time it was opened in a fresh session. Its own words now stay. A changed work never inherits them.
+- **Citations written on several lines open in the Cite block and keep their lines** (#55). Space and line breaks
+  may come around the keyword (`{\n  cite\n  bell-1992-ritual\n}`). The marker's layout is kept byte for byte, and
+  a field or work added in the form goes on a new line, indented to match. Directives on several lines are still left
+  alone.
 - **The data contract says what a host keeps at save** (Randal, 26 Nov 2026). Only the staged records and media the
   saved text refers to, so an import that's undone leaves nothing behind. Failed staging leaves nothing either.
 

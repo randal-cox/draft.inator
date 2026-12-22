@@ -18,4 +18,10 @@ Try it: put the cursor inside a citation or a figure line and choose **Edit** (o
 
 A citation of a work not yet found keeps its wording {cite smith-2003-rites | note:"Smith 2003"}.
 
+A citation written over several lines opens in the form and keeps its lines {
+  cite
+  ainsworth-1978-patterns
+  locator:12
+}. A placeholder left by an import keeps its words {cite missing-cox | note:"Cox, 1995"}.
+
 {cite endnote}
