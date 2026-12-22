@@ -9,8 +9,10 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// DRAFT_ROOT: bin/serve runs a copy of this from outside the repository, on whichever branch is checked out.
+const root = path.resolve(process.env.DRAFT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const port = Number(process.argv[2]) || 4321;
+const page = (process.env.DRAFT_PAGE || '/demo/').replace(/^(?!\/)/, '/');   // the page to open first
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.yml': 'application/yaml; charset=utf-8',
@@ -25,7 +27,13 @@ const server = http.createServer((req, res) => {
   let file = path.join(root, rel);
   if (!file.startsWith(root + path.sep) && file !== root) { res.writeHead(403).end(); return; }   // nothing outside the repository
   if (path.relative(root, file).split(path.sep).some(p => p.startsWith('.') && p.length > 1)) { res.writeHead(404).end(); return; }  // no .git
-  try { if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html'); } catch { /* falls through to 404 */ }
+  try {
+    if (fs.statSync(file).isDirectory()) {
+      // /demo/editor → /demo/editor/, as GitHub Pages does, so the page's relative links (page.css) resolve.
+      if (!rel.endsWith('/')) { res.writeHead(301, { location: rel + '/' + new URL(req.url, 'http://localhost').search }).end(); return; }
+      file = path.join(file, 'index.html');
+    }
+  } catch { /* falls through to 404 */ }
   fs.readFile(file, (error, body) => {
     if (error) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found: ' + rel); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
@@ -34,7 +42,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  const url = `http://localhost:${port}/demo/`;
+  const url = `http://localhost:${port}${page}`;
   console.log(`draft.inator demos: ${url}\nServing ${root}. Press Ctrl+C to stop.`);
   if (!process.env.NO_OPEN) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
