@@ -393,7 +393,8 @@ export function mountEditor(root, options = {}) {
     const unresolved = (source.value.match(new RegExp(`\\{${kw}\\s[^}]*\\bunresolved:`, 'g')) || []).length;
     // Maths that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
     const fix = r.crossref || [];
-    counts.textContent = `${r.words} words · ${r.citations} citations · ${r.figures} figures` + (r.equations ? ` · ${r.equations} equations` : '') +
+    const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+    counts.textContent = `${n(r.words, 'word')} · ${n(r.citations, 'citation')} · ${n(r.figures, 'figure')}` + (r.equations ? ` · ${n(r.equations, 'equation')}` : '') +
       (unresolved ? ` · ${unresolved} unresolved` : '') + (fix.length ? ` · ${fix.length} to fix` : '');
     counts.title = fix.map(d => d.message).join('\n');
     counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0);
