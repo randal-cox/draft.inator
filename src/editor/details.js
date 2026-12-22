@@ -270,7 +270,10 @@ export function drawDetails(host, { fields, frontMatter, change, entries = {}, c
   }
 
   const extra = start.order.filter(k => !panelFields(fields).some(f => f.name === k));
-  if (extra.length) host.append(el('p', { class: 'di-hint di-extra', text: 'Also in this page, kept as written: ' + extra.join(', ') }));
+  // Fields the collection doesn't list: one quiet row, so a mistyped name (keyword: for keywords:) can be noticed.
+  if (extra.length) rows.append(el('div', { class: 'di-prop di-prop-extra' }, [
+    el('span', { class: 'di-prop-label', text: 'Other fields' }),
+    el('div', { class: 'di-prop-value' }, [el('span', { class: 'di-kept', text: extra.join(', ') + ' · kept as written' })])]));
 
   return {
     values: () => ({ ...values }),
