@@ -51,6 +51,8 @@
   value, and nothing in them is an escape. The preview draws them in the caption, once; a caption's citations count
   as cited; and `draft-inator check` finds a figure's label after such a caption. Existing figure lines read and
   write back as before.
+- **The data contract says what a host keeps at save** (Randal, 26 Nov 2026). Only the staged records and media the
+  saved text refers to, so an import that's undone leaves nothing behind. Failed staging leaves nothing either.
 
 ## 0.4.0 · 2026-11-25 · The live editor, citation import, and one keyword
 
