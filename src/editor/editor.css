@@ -340,3 +340,17 @@
 .di-article a.di-ref { text-decoration: none; border-bottom: 1px dotted currentColor; }
 .di-article .di-ref-missing, .di-article .di-math-error { background: var(--di-warn-bg); color: var(--di-warn-ink); outline: 1px solid var(--di-warn-line); border-radius: 2px; }
 .di-article .di-math-message { font: .85rem/1.4 var(--di-sans); color: var(--di-warn-ink); margin: -.5rem 0 1rem; }
+
+/* Fields written for another work: marked until the writer keeps or clears them (forms.js). */
+.di-editor .di-check-notice { margin: .5rem 0 .75rem; padding: .6rem .8rem; border: 2px solid var(--di-warn-line); border-radius: 8px;
+  background: var(--di-warn-bg); color: var(--di-warn-ink); }
+.di-editor .di-check-notice p { margin: 0 0 .5rem; }
+.di-editor .di-check-notice .actions { display: flex; gap: .5rem; margin: 0; }
+.di-editor .di-check { border-left: 4px solid var(--di-warn-line); padding-left: .6rem; }
+.di-editor fieldset.di-check { border-left-width: 4px; }
+.di-editor .di-check-why { margin: .15rem 0 0; font-size: .8rem; font-weight: 600; color: var(--di-warn-line); }
+.di-editor .di-check-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.di-editor .di-check-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .3rem 0;
+  border-top: 1px solid var(--di-warn-line); }
+.di-editor .di-check-list li:first-child { border-top: 0; }
+.di-editor .di-check-list .actions { display: inline-flex; gap: .4rem; margin: 0; flex: none; }
