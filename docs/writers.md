@@ -36,10 +36,11 @@ Open the citation block in the editor. Everything it holds appears in the form; 
 
 - **Nothing you didn't touch changes.** Opening and saving a citation keeps everything as it was, except that its
   note is brought up to date.
-- **Other options (kept as written)** holds anything the form doesn't have a field for, such as a custom label. Leave
+- **Other settings in this citation (kept as written)** appears only when there are some. It holds anything the form doesn't have a field for, such as a custom label. Leave
   it alone unless someone has asked you to change it.
-- **Choosing a different work** for a citation sets aside the old work's page and other options, because they were
-  written for that work. The form says what it set aside; choose **Keep them** if they still apply. Finishing an
+- **Choosing a different work** for a citation marks the page, the words before it, and each tag, because they
+  were written for the old work. A notice under **Work** lists each one: choose **Keep** if it still applies, or
+  **Clear**. The form saves once each has an answer. Finishing an
   unresolved citation (one the import kept as a placeholder) is the same: pick its work, and it stops being flagged.
 
 ## Place an image

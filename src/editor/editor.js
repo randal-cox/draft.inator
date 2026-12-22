@@ -213,6 +213,17 @@ export function mountEditor(root, options = {}) {
   // Only the blocks the page loaded (and, if `blocks` is given, allowed) appear: no button, no form, tags left as text.
   const { cite, figure } = enabledBlocks(o.blocks);
   F.publicFolder = o.publicFolder;
+  // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
+  F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
+    try {
+      const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: o.citations.citationStyle || 'chicago-author-date',
+        citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite', namespace: 'di-example' });
+      const t = document.createElement('template'); t.innerHTML = r.html;
+      const p = t.content.querySelector('p'); if (!p) return null;
+      p.querySelectorAll('sup, .citation-note').forEach(n => n.remove());
+      return p.textContent.trim() || null;
+    } catch { return null; }
+  } : null;
   for (const img of o.images || []) {
     if (!F.imageSources.some(s => s.path === img.path)) F.imageSources.push({ label: img.label, path: img.path });
     if (img.url) F.assets[img.path] = img.url;
@@ -302,7 +313,9 @@ export function mountEditor(root, options = {}) {
   dialog.setAttribute('aria-label', 'Block');
   const detailsHost = el('div', { class: 'di-details-body' });
   // Open, except on a narrow screen, where the text comes first and Details is a tap away.
-  const details = fields && el('details', { class: 'di-details', open: !window.matchMedia?.('(max-width: 40rem)').matches }, [el('summary', { text: 'Details' }), detailsHost]);
+  // The page's details (title, authors, dates, …): closed until wanted, with the title and a few facts on its one line.
+  const detailsPeek = el('span', { class: 'di-details-peek' });
+  const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   root.append(...[head, recover, typedBar, doneBar, details, toolbar, panes, status, exitPlain, dialog].filter(Boolean));
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
@@ -317,9 +330,12 @@ export function mountEditor(root, options = {}) {
     const parts = splitFrontMatter(text);
     frontMatter = parts.frontMatter;
     panel = drawDetails(detailsHost, { fields, frontMatter, entries, images: o.images || [], collection: collection?.name || o.collection || null, slug: o.slug || null,
-      change: fm => { frontMatter = fm; changed(); } });
+      change: fm => { frontMatter = fm; changed(); peekDetails(); } });
+    peekDetails();
     return parts.body;
   }
+
+  function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }
 
   // ---------- Blocks in the text, and the preview ----------
   const blocks = text => findBlocks(text, cite, figure);
@@ -520,6 +536,7 @@ export function mountEditor(root, options = {}) {
     if (first) first.focus();
   }
   function problem(kind, d) {
+    if (kind === 'citation' && d.items?.some(it => F.pendingChecks(it, cite.bound).length)) return 'Some things are marked to check: choose Keep or Clear for each.';
     if (kind === 'citation') return d.items?.some(it => it.work) ? '' : 'Choose a work to cite.';
     if (!d.src) return 'Choose or upload an image.';
     if (!d.alt) return 'Add alt text: what the image shows, for people who can\'t see it.';
