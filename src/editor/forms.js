@@ -82,6 +82,18 @@
       select.addEventListener('change', function () { change(select.value); });
       return el('div', {}, [label, select]);
     }
+    // A longer one-line value (a caption): a box of `rows` lines that wraps and can be made taller. The value stays
+    // one line, as the marker needs: a line break typed or pasted into it becomes a space.
+    if (spec.rows) {
+      var area = el('textarea', { id: id, rows: spec.rows, class: 'di-wrap' });
+      area.value = value || '';
+      area.addEventListener('input', function () {
+        if (/[\r\n]/.test(area.value)) { var at = area.selectionStart; area.value = area.value.replace(/\r?\n|\r/g, ' '); area.setSelectionRange(at, at); }
+        change(area.value);
+      });
+      area.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(); });
+      return el('div', {}, [label, area]);
+    }
     var input = el('input', { type: 'text', id: id, value: value || '' });
     input.addEventListener('input', function () { change(input.value); });
     return el('div', {}, [label, input]);
