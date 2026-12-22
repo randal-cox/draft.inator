@@ -426,7 +426,15 @@ export function mountEditor(root, options = {}) {
     dTitle.textContent = (range ? 'Edit ' : 'Insert a ') + kind;
     dSave.textContent = range ? 'Save' : 'Insert';
     dError.textContent = '';
-    const show = () => { dOut.textContent = component.toBlock(editing.data); };
+    // Save stays unavailable until the form would write something different (Insert is always available).
+    const show = () => {
+      const out = component.toBlock(editing.data);
+      dOut.textContent = out;
+      const same = !!range && out === editing.opened;
+      if (same) { dSave.setAttribute('aria-disabled', 'true'); dSave.title = 'Nothing changed yet'; }
+      else { dSave.removeAttribute('aria-disabled'); dSave.removeAttribute('title'); }
+    };
+    editing.opened = component.toBlock(data);
     F.drawForm(component, dFields, editing.data, show);
     show();
     dialog.showModal();
@@ -443,6 +451,7 @@ export function mountEditor(root, options = {}) {
   dForm.addEventListener('submit', e => {
     e.preventDefault();
     const { kind, range, data } = editing, component = kind === 'citation' ? cite : figure;
+    if (dSave.getAttribute('aria-disabled') === 'true') { dError.textContent = 'Nothing changed yet.'; return; }
     const p = problem(kind, data);
     if (p) { dError.textContent = p; return; }
     let text = component.toBlock(data);
@@ -521,6 +530,7 @@ export function mountEditor(root, options = {}) {
 
   // ---------- Save, Done, Reset ----------
   if (saveButton) saveButton.addEventListener('click', async () => {
+    if (whole() === base) { saved.textContent = 'Nothing to save: no changes since it was opened or saved.'; announce(saved.textContent); return; }
     saveButton.disabled = true; saved.textContent = 'Saving…';
     try {
       await checkTyped();
@@ -537,6 +547,7 @@ export function mountEditor(root, options = {}) {
       }
       const text = whole(), msg = await o.save(text);
       base = text; forgetDraft();   // saved: the kept copy has done its job
+      showSaveBlocked();
       saved.textContent = msg || 'Saved'; announce(saved.textContent);
     }
     catch (error) { saved.textContent = 'Not saved: ' + (error?.message || error); announce(saved.textContent); }
@@ -627,11 +638,13 @@ export function mountEditor(root, options = {}) {
     typedAnyway.hidden = typedPolicy !== 'block' || typed.override;   // never offered under 'require'
     showSaveBlocked();
   }
-  // While Save would refuse, it looks unavailable, but stays focusable so pressing it still says why.
+  // While Save would refuse (nothing changed, or citations to import first), it looks unavailable, but stays
+  // focusable so pressing it still says why.
   function showSaveBlocked() {
     if (!saveButton) return;
     const blocked = typedHolds && typed.count > 0 && !typed.override;
-    if (blocked) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'Import the citations typed by hand first'; }
+    if (whole() === base) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
+    else if (blocked) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'Import the citations typed by hand first'; }
     else {
       saveButton.removeAttribute('aria-disabled'); saveButton.removeAttribute('title');
       if (/^Not saved: .*typed by hand/.test(saved.textContent)) saved.textContent = '';   // no stale refusal beside a working Save
@@ -668,7 +681,7 @@ export function mountEditor(root, options = {}) {
   // ---------- Start ----------
   let timer;
   function changed() {
-    render(); updateEditButton(); checkTypedSoon();
+    render(); updateEditButton(); checkTypedSoon(); showSaveBlocked();
     if (!o.storageKey) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -692,7 +705,7 @@ export function mountEditor(root, options = {}) {
     const choice = recoveryChoice(given, kept);
     if (choice === 'same') forgetDraft();
     if (choice === 'offer' || choice === 'offer-changed') offerDraft(kept, choice === 'offer-changed');
-    render(); updateEditButton();
+    render(); updateEditButton(); showSaveBlocked();
     await checkTyped();
   })();
 
@@ -701,7 +714,7 @@ export function mountEditor(root, options = {}) {
     get text() { return whole(); },
     /** Citations still typed by hand: { count, examples }. */
     get handTyped() { return { count: typed.count, examples: typed.examples.slice() }; },
-    set text(v) { base = v; source.value = load(v); render(); updateEditButton(); },
+    set text(v) { base = v; source.value = load(v); render(); updateEditButton(); showSaveBlocked(); },
     focus() { source.focus(); },
     setLayout
   };
