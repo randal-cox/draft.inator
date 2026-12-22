@@ -402,7 +402,7 @@ export function mountEditor(root, options = {}) {
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) });
-      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. It renumbers itself.` });
+      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter beside it, to go to it or change it.` });
     }
     if (o.math?.katex) {
       for (const m of maths) {
@@ -417,8 +417,70 @@ export function mountEditor(root, options = {}) {
   }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
+    const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
+    if (ref) { openReference(ref); return; }
     source.setSelectionRange(at + 1, at + 1);
     COMMANDS.edit();
+  }
+
+  // ---------- References: go to what one points at, or point it elsewhere ----------
+  // Everything a reference can point at, in order, with the number the preview gives it: labelled equations and
+  // figures. Labels, never numbers, are what's written (Eq. 3 is worked out each time).
+  function referenceTargets(text) {
+    const found = blocks(text), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
+    const eqs = findMath(text, found.inCode).filter(m => m.kind === 'math' && m.label && !inBlock(m.start, m.end));
+    const figs = found.filter(b => b.kind === 'figure').map(b => { try { const d = figure.fromBlock(b.match); return { start: b.start, end: b.end, label: d.label, what: plain(d.caption) || plain(d.alt) || d.src }; } catch { return {}; } }).filter(f => f.label);
+    const { numbers } = numberLabels([...eqs, ...figs]);
+    const names = { ...REF_NAMES, ...(o.math?.refNames || {}) };
+    return [...eqs.map(m => ({ start: m.start, end: m.end, label: m.label, tex: m.tex, display: m.display })), ...figs]
+      .sort((x, y) => x.start - y.start).map(t => ({ ...t, words: refText(t.label, numbers, names) || t.label }));
+  }
+  // The chooser: pick a target, then Go to it, or Change the reference to it. With no reference (ref = null) it
+  // inserts one at the cursor instead.
+  function openReference(ref) {
+    const targets = referenceTargets(source.value);
+    if (!targets.length) { announce('There are no labelled equations or figures to refer to yet. Give one a label first.'); return; }
+    let chosen = targets.find(t => ref && t.label === ref.label) || targets[0];
+    const list = el('div', { class: 'di-ref-list', role: 'radiogroup', 'aria-label': 'Equations and figures' });
+    for (const t of targets) {
+      const id = 'di-ref-' + Math.random().toString(36).slice(2);
+      const radio = el('input', { type: 'radio', name: 'di-ref', id, value: t.label });
+      radio.checked = t === chosen;
+      radio.addEventListener('change', () => { chosen = t; sync(); });
+      const shown = el('span', { class: 'di-ref-what' });
+      if (t.tex != null && o.math?.katex) { const r = mathHTML({ tex: t.tex, display: false }, o.math.katex, { macros: o.math.macros }); shown.innerHTML = r.html; }
+      else shown.textContent = t.what || '';
+      list.append(el('label', { for: id, class: 'di-ref-option' }, [radio, el('strong', { text: t.words }), shown, el('code', { text: t.label })]));
+    }
+    const goB = el('button', { type: 'button', class: 'di-quiet', text: 'Go to it' });
+    const changeB = el('button', { type: 'button', class: 'di-primary', text: ref ? 'Change to this' : 'Insert' });
+    const cancelB = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
+    const title = ref ? `A reference to ${targets.find(t => t.label === ref.label)?.words || ref.label}` : 'Insert a cross-reference';
+    const ask = el('dialog', { class: 'di-dialog di-ask di-ref-dialog', 'aria-labelledby': 'di-ref-title' }, [
+      el('h2', { id: 'di-ref-title', text: title }),
+      el('p', { text: ref ? 'Go to what it refers to, or choose another equation or figure for it to refer to.' : 'Choose the equation or figure to refer to. It reads as its number, and renumbers itself.' }),
+      list, el('div', { class: 'di-actions' }, [cancelB, ...(ref ? [goB] : []), changeB])]);
+    function sync() {
+      const same = ref && chosen.label === ref.label;
+      if (ref) { changeB.toggleAttribute('aria-disabled', same); changeB.title = same ? 'It already refers to this' : ''; }
+    }
+    sync();
+    const close = () => { ask.close(); ask.remove(); };
+    cancelB.addEventListener('click', () => { close(); source.focus(); });
+    ask.addEventListener('cancel', e => { e.preventDefault(); close(); source.focus(); });
+    goB.addEventListener('click', () => {
+      close(); source.focus(); source.setSelectionRange(chosen.start, chosen.start);
+      announce(`At ${chosen.words}.`);
+    });
+    changeB.addEventListener('click', () => {
+      if (changeB.getAttribute('aria-disabled') === 'true') return;
+      close();
+      const text = `{ref ${chosen.label}}`;
+      if (ref) replace(ref.start, ref.end, text); else replace(source.selectionStart, source.selectionEnd, text);
+      announce(ref ? `Now refers to ${chosen.words}.` : `Reference to ${chosen.words} inserted.`);
+    });
+    root.append(ask); ask.showModal();
+    (list.querySelector('input:checked') || list.querySelector('input')).focus();
   }
   const blockAt = (text, at) => blocks(text).find(b => at >= b.start && at <= b.end);
   // An upload lives only in the browser it was made in; elsewhere renderArticle says so instead of a broken image.
@@ -582,7 +644,14 @@ export function mountEditor(root, options = {}) {
       });
       root.append(pick); pick.click();
     },
-    edit: () => { const b = blockAt(source.value, source.selectionStart); if (b) openBlock(b.kind, b); else if (mathAt()) COMMANDS.equation(); },
+    edit: () => {
+      const at = source.selectionStart, b = blockAt(source.value, at);
+      if (b) { openBlock(b.kind, b); return; }
+      if (mathAt()) { COMMANDS.equation(); return; }
+      const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
+      if (ref) openReference(ref);
+    },
+    reference: () => openReference(null),
     import: async () => {
       typed.reviewed = true;
       const { openImport } = await import('./importer.js');
