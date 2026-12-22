@@ -9,8 +9,10 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// DRAFT_ROOT: bin/serve runs a copy of this from outside the repository, on whichever branch is checked out.
+const root = path.resolve(process.env.DRAFT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const port = Number(process.argv[2]) || 4321;
+const page = (process.env.DRAFT_PAGE || '/demo/').replace(/^(?!\/)/, '/');   // the page to open first
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.yml': 'application/yaml; charset=utf-8',
@@ -34,7 +36,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  const url = `http://localhost:${port}/demo/`;
+  const url = `http://localhost:${port}${page}`;
   console.log(`draft.inator demos: ${url}\nServing ${root}. Press Ctrl+C to stop.`);
   if (!process.env.NO_OPEN) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
