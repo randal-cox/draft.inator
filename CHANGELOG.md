@@ -10,9 +10,15 @@
   pull request on them. Demo: `demo/editor/?sample=equations`.
 - **`draft-inator migrate` names each line to check** (`file:line:column`); 0.4.0 printed `undefined:undefined`.
 - **Replacing a work doesn't carry the old work's options** (Theandra's point on #40; a bug in 0.4.0). When a
-  writer changes the work a citation points to, the old work's page and other options are set aside and shown, with
-  **Keep them**; nothing moves by default, and going back restores them. Finishing a placeholder drops its
-  `unresolved:`. Same-work edits keep every option, as before.
+  writer changes the work a citation points to, what was written for the old work (its page, the words before it,
+  each tag, and each other setting) stays in the form but is marked, and a notice right under **Work** lists each
+  one with its own **Keep** and **Clear** (and **Keep all** / **Clear all**). The form won't save until each is
+  answered (changing one by hand counts), and going back to the old work clears the marks.
+  Finishing a placeholder drops its `unresolved:`. Same-work edits keep every option, as before. How it reads
+  (`form:`) is never marked (cite.inator's policy, #40).
+- **How it reads shows examples** with the chosen work, in cite.inator's own wording when the editor has the site's
+  citation records: (Bell 1992), Bell (1992), Bell, (1992), (Bell).
+- **Other settings (kept as written)** appears only when a citation has some.
 - **A figure's caption can hold citations, references, and maths** (Randal, 26 Nov 2026). Inside a quoted value,
   whole `{…}` markers (two deep) and `$…$` maths are kept exactly as written: their quotes and pipes don't end the
   value, and nothing in them is an escape. The preview draws them in the caption, once; a caption's citations count

@@ -270,10 +270,28 @@ export function drawDetails(host, { fields, frontMatter, change, entries = {}, c
   }
 
   const extra = start.order.filter(k => !panelFields(fields).some(f => f.name === k));
-  if (extra.length) host.append(el('p', { class: 'di-hint di-extra', text: 'Also in this page, kept as written: ' + extra.join(', ') }));
+  // Fields the collection doesn't list: one quiet row, so a mistyped name (keyword: for keywords:) can be noticed.
+  if (extra.length) rows.append(el('div', { class: 'di-prop di-prop-extra' }, [
+    el('span', { class: 'di-prop-label', text: 'Other fields' }),
+    el('div', { class: 'di-prop-value' }, [el('span', { class: 'di-kept', text: extra.join(', ') + ' · kept as written' })])]));
 
   return {
     values: () => ({ ...values }),
+    /** One line for the closed panel: "Masks in ritual · Mara Ellison · 2026-11-21 · draft". */
+    peek() {
+      const text = (f, x) => {
+        if (Array.isArray(x)) return x.map(y => text(f, y)).filter(Boolean).join(', ');
+        if (x == null || typeof x === 'object') return '';
+        if (f.widget === 'relation') return relationOptions(f, entries).find(o => o.value === x)?.label || String(x);
+        return String(x);
+      };
+      const title = lead && text(lead, values[lead.name]);
+      const people = shown.find(f => /^authors?$/.test(f.name));
+      const date = shown.find(f => f.widget === 'datetime' || f.widget === 'date');
+      const draft = shown.find(f => f.widget === 'boolean' && f.name === 'draft');
+      return [title, people && text(people, values[people.name]), date && text(date, values[date.name]).slice(0, 10),
+        draft && values[draft.name] === true && 'draft'].filter(Boolean).join(' · ');
+    },
     /** Show problems beside their fields; focus the first. */
     show(problems) {
       for (const e of Object.values(errors)) { e.textContent = ''; e.hidden = true; }
