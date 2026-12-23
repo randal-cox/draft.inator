@@ -1163,6 +1163,9 @@ export function mountEditor(root, options = {}) {
       saved.textContent = 'Nothing to save: no changes since it was opened or saved.';
       announce(saved.textContent); return;
     }
+    if (!o.save && text === base) {
+      saved.textContent = 'Nothing to save: no changes since it was opened.'; nameIt.hidden = true; announce(saved.textContent); return;
+    }
     if (!o.save && latest.text === text && latest.info && latest.info.kind !== 'auto') {
       saved.textContent = `No changes since the version ${latest.info.kind === 'saved' ? 'saved' : 'kept'} at ${hhmm(latest.info.at)}.`; nameIt.hidden = true; announce(saved.textContent); return;
     }
@@ -1495,7 +1498,8 @@ export function mountEditor(root, options = {}) {
     const blocked = typedHolds && typed.count > 0 && !typed.override;
     let sinceVersion = false;   // (latest is set up further down; before then there is no version to compare with)
     try { sinceVersion = !o.save && VERS.on && latest.text === whole() && !!latest.info && latest.info.kind !== 'auto'; } catch { sinceVersion = false; }
-    if ((o.save && whole() === base) || sinceVersion) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
+    // Nothing to save: unchanged since it was opened (or the host's last save), or since the last saved version.
+    if (((o.save || VERS.on) && whole() === base) || sinceVersion) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
     else if (blocked) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'Import the citations typed by hand first'; }
     else {
       saveButton.removeAttribute('aria-disabled'); saveButton.removeAttribute('title');
