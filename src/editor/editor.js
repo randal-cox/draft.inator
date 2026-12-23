@@ -283,7 +283,7 @@ export function mountEditor(root, options = {}) {
   const MENUS = [
     ['File', [o.openFiles !== false && mi('open', 'Open a file…'),
       (o.importer || o.showImport) && mi('import', 'Import citations…', { extra: { disabled: !o.importer } })]],
-    ['View', [el('div', { class: 'di-subwrap' }, [arrangeItem, arrangeMenu]), sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text')]],
+    ['View', [el('div', { class: 'di-subwrap' }, [arrangeItem, arrangeMenu]), sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [cite && mi('citation', 'Citation…'), figure && mi('figure', 'Figure…'), o.math?.katex && mi('equation', 'Equation…', { key: 'M' }),
       o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'),
       editItem && sep(), editItem]],
@@ -740,6 +740,12 @@ export function mountEditor(root, options = {}) {
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
     plain: () => setPlain(true),
+    // Prose only, for Grammarly: markers, maths, and links kept safe (proofread.js). Done writes back as one Undo step.
+    proofread: async () => {
+      const { openProofread } = await import('./proofread.js');
+      openProofread({ el, root, text: source.value, at: source.selectionStart, chips: chipsIn(source.value), getText: () => source.value,
+        replace, announce, focus: () => source.focus() });
+    },
     grammarly: () => setGrammarly(grammarlyItem.getAttribute('aria-checked') !== 'true'),
     import: async () => {
       typed.reviewed = true;

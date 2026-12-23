@@ -189,6 +189,31 @@ is shown.
   which `style-src 'self'` allows. Its look is `src/editor/tidy.css`, coloured by the page's `--di-*` variables.
 - Try it: `demo/editor/` (and `?tidy=off` for the plain text box).
 
+## Proofread view
+
+Grammarly is off in the text pane because it reads markers and maths as mistakes, and its fixes can break them.
+**Proofread** (View, then **Proofread: just the prose**) gives it the prose alone: each paragraph, heading, list item,
+quote, and footnote in a box of its own (`contenteditable`, with Grammarly and spelling checks allowed). Code, tables,
+figure lines, displayed equations on lines of their own, HTML blocks, rules, and front matter aren't shown.
+
+- **Kept pieces.** Inside a box, every piece of structure is kept out of reach: citations, figures, and references as
+  the words Tidy view gives their chips (*(Bell 1992, 94)*, *Eq. 2*), inline maths as *(maths)* (or itself when it's
+  a short name such as *n*), inline code as its text, bare addresses as themselves. These are non-editable words
+  Grammarly can read around. Marks with nothing to read (a link's `[` and `](address)`, emphasis `**` and `*`, a
+  footnote's `[^1]`, HTML tags) are empty, non-editable spans, so Grammarly sees just the words. A line break inside a
+  paragraph shows as a space.
+- **Writing back.** `src/editor/proofread.js` keeps a map from every character shown to the source. Done (or Escape)
+  compares each box with what it showed, word by word, and turns each change into an edit of only the source
+  characters it covers. All the edits go in through the editor's `replace()` as one replacement, so Undo takes the
+  whole session back in one step (simpler to explain than one step per paragraph, and the text pane isn't visible
+  while proofreading to show which paragraph a step undid). Nothing changed writes nothing.
+- **Nothing guessed.** If a kept piece is deleted, copied, moved, or changed, that box is marked at once and is not
+  written back; **Restore this paragraph** puts it back as it was. Done asks once more before leaving with marked
+  boxes, then writes the rest. **Discard changes** leaves without writing.
+- Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
+  into a page (no data-contract change).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`).
+
 ## Opening a Word file
 
 **Open a file** in the toolbar brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
@@ -309,7 +334,7 @@ site's build should compile citations with citation.inator.
   - **File:** Open a file, Import citations.
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
     the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
-    plain, for nothing but the text (Escape leaves).
+    plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
   - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; and, with Tidy off,
     Edit the block at the cursor.
   - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,

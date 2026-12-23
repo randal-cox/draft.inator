@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Proofread view** (Randal, 23 Dec 2026). View, then **Proofread: just the prose**: paragraphs, headings, list items,
+  quotes, and footnotes, one box each, where Grammarly may check them. Citations, maths, references, links'
+  addresses, and code are kept as grey words it can't change; code, tables, figures, and displayed equations aren't
+  shown. Done (or Escape) writes back only the prose that changed, as one Undo step; a box whose grey words were
+  disturbed is marked and left as it was. `src/editor/proofread.js`, with tests; nothing is sent anywhere.
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
   file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit
