@@ -33,3 +33,13 @@ test('footnote definitions in code are code, and a parse starts fresh', () => {
   r('A[^a].\n\n[^a]: x');
   assert.doesNotMatch(r('Plain.'), /footnote/, "the last article's notes don't carry over");
 });
+
+test("the demos' renderer escapes a picture's description and title, and refuses script addresses", async () => {
+  globalThis.fetch ??= async () => ({ ok: false });
+  const { render } = await import('../demo/editor/setup.mjs');
+  const html = render('![x" onerror="alert(1)](/a.png) ![s](javascript:alert(1)) ![r](pic.png "a \\"b\\"")');
+  assert.match(html, /alt="x&quot; onerror=&quot;alert\(1\)"/);
+  assert.doesNotMatch(html, /" onerror=/, "no attribute escapes the description");
+  assert.match(html, /<img src="" alt="s">/);
+  assert.match(html, /<img src="pic.png" alt="r" title="a &quot;b&quot;">/);
+});
