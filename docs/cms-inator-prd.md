@@ -137,6 +137,42 @@ repository: { owner: Teatro-Korazon, name: korazonresearch, base: main }
 
 ### 2. Identity: who you are (M)
 
+**Superseding direction: KR-web's sign-in plan** (KR pull request #37, "After the CMS: people, sign-in, and roles",
+Randal, 22 Dec 2026, awaiting Christopher). It replaces the two-kinds-of-sign-in design below as the target; the table
+stays as a description of KR today.
+
+- **The site's own sign-in**, one for every feature: a Pages Function and a session cookie, with a small database
+  (Cloudflare D1) for per-person data. To start, three ways in, all free: **Sign in with Google**, an **emailed
+  one-time code** (no password), and **GitHub** for those who have it. Every way leads to the **same person**. Later,
+  if wanted: passkeys, texted codes, Sign in with Apple.
+- **No sign-in method is anyone's only way back in:** each person keeps an email on file.
+- **Nobody needs GitHub, Cloudflare, or Hypothesis accounts.** Edits are saved by the **site's GitHub App on the
+  person's behalf, with them named as author**. Annotations are kept by the site, anchored to paragraphs' `data-aid`,
+  replacing Hypothesis.
+- **Roles granted in one place:** an admin page on the site (Member, Contributor, Curator, Erotic, Kedesha, Admin),
+  instead of Cloudflare Access groups plus a GitHub team. The gated prefixes then check the site's own roles; Access
+  stays until then.
+- **People features it enables** (later, KR's): a My Page (grown from `/you/`), articles about people, a contributor
+  directory where each person chooses what's shown, and messages relayed without exposing addresses.
+- **Accounts owned by an organisation,** not a person: a shared Teatro Korazon account owns Google sign-in, Cloudflare,
+  and domains, recoverable by Christopher and Randal; passwords in a shared password manager.
+
+What this means for cms.inator:
+
+- **The identity layer** has pluggable sign-in providers (Google, email code, GitHub; Access as a legacy provider) and
+  one person record per human, linking every method they use.
+- **The Cloudflare layer** (S2.5) covers Pages Functions (sign-in, sessions, the gate check), D1 (people, methods,
+  roles, sessions), sending the email codes, and Access (legacy). Its local simulator runs all of it in memory, with
+  sign-in by typing an email, so no round trip to Google or a mailbox is needed in development. (Cloudflare's own
+  local runtime, Miniflare, is an option to weigh against a small simulator of our own; either way, tests stay fast.)
+- **Writing through a GitHub App:** the App's key lives in the Function's secrets, never in a browser. Each save is a
+  commit or pull request authored as the person (a `Co-authored-by` or author line), which feeds provenance (6a).
+- **Where data lives:** people's emails, sign-in methods, sessions, and role grants are personal data, so they live
+  in D1, not in a public repository. Group *definitions* (what a group includes, which gate it opens) can be content
+  data, as Randal asked (decision 5). Which side holds role grants is an open question below.
+
+**As first written (22 Dec), kept for reference:**
+
 Two kinds of sign-in, kept apart because they protect different things:
 
 | | For | How | Built? |
@@ -352,6 +388,15 @@ The desk's notes and the reusable files (`store.mjs`, `diff.mjs`, `word-comparis
 are public.
 
 ## Open questions for Randal
+
+**New, from KR-web's plan:**
+6. **Role grants:** in D1 (private, edited on the admin page; my recommendation, since they name people) or as data
+   in the repository (reviewable in pull requests, but public in a public repository)? Group definitions can be
+   repository data either way.
+7. **Email codes:** which service sends them (Cloudflare has no general outgoing mail; a small transactional mail
+   service is needed), and from which account.
+8. **Simulator:** Cloudflare's Miniflare (exact, but a dependency and a heavier tool) or our own small in-memory
+   simulator (fast and simple, but only as faithful as we make it)?
 
 Answered 23 Dec 2026 (see the top): 1 (own repository), 2 (coexist; no KR change for now), 3 (own Cloudflare account and
 a simulator first), 4 (accounts internal), 5 (groups as data). Kept below for the record.
