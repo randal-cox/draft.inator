@@ -75,7 +75,71 @@ Also in the 0.4.0 release (25 Nov 2026), the most important features beyond the 
       typed, and **Save without importing** keeps them that way instead of as plain text; the status line counts them.
 - [x] **The Details panel and minimal-edit front matter**, early from 0.5 (below).
 
-## 0.5: Metadata, entities, and the permission structure
+## Next in the editor (Randal, 23 Dec 2026)
+
+In this order: the menu-bar toolbar, then tables, then cite.inator 0.6 (with the `cue:` rename) once Theandra's patch
+release is out.
+
+**The menu-bar toolbar.** Menus in the editor's top bar hold everything; two rows of icon buttons are shortcuts for
+the most used.
+- **View:** layout (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Let Grammarly check.
+- **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; later Page break and Blocks.
+- **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
+- **Tools:** Import citations, Open a file, Check the article, Word count; later Proofread a selection.
+- Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
+  shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
+
+**Tables, as their own objects.** In papers, figures and tables are distinct, each numbered on its own (Figure 1,
+Figure 2; Table 1, Table 2).
+- [ ] **A Table block** wrapping an ordinary Markdown table, so the table stays readable anywhere:
+      `{table label:tab:themes | caption:"…" | style:compact | notes:"…"}` … `{/table}`. It carries the caption, a label
+      numbered separately from figures and equations (`{ref tab:themes}` reads "Table 1"), notes under the table,
+      and a style from the site's list (the site's stylesheet decides what each looks like). A data-contract
+      addition, Randal's call.
+- [ ] **A table editor** (a dialog, like Equation's): a grid to type in; add or remove rows and columns; each column's
+      alignment and the header row; **paste from Excel or Google Sheets**; a live preview; writes the Markdown.
+      In Tidy view a table is a chip ("▦ Table 1: …") that opens it.
+- [ ] **Word import** brings a table's caption across when Word has one (tables already come across, #68).
+- [ ] Later: merged cells (Markdown can't express them; a decision of its own), and computed tables from data,
+      sharing the computed figures' renderer machinery but with a table's own semantics.
+
+## The split: cms.inator (Randal, 22 Dec 2026)
+
+draft.inator is the editor for **one text**. Managing a site's content (entries and their fields, people, who may read
+and edit what, the entry list, history, media, access checks) becomes **cms.inator**, which uses draft.inator for every
+rich-text field. See [cms.inator's PRD](cms-inator-prd.md).
+
+- From 22 Dec 2026, no new CMS behaviour goes into draft.inator.
+- Milestones 0.5 (except what's done), 0.6's entry list and history, 0.7, and 0.8's access checks below move to
+  cms.inator. They stay listed here until cms.inator has its own roadmap.
+- What's built and moves: the Details panel, `yaml.js`, `frontmatter.js`, `picker.js`, and `github.js`.
+- draft.inator gains a header slot and a body-only mode, so cms.inator can put an entry's fields above the text.
+  The `fields` option keeps working until cms.inator 0.1.
+
+## From the contamination writing desk (Randal and Theandra, handoff 23 Dec 2026)
+
+A local writing desk built on draft.inator 0.4.0 for a scientific letter showed what the editor should offer hosts.
+draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.md#lessons-from-the-contamination-writing-desk)):
+
+- [ ] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
+      the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
+      helpers so hosts don't re-implement it. Prove it with a second small renderer.
+- [ ] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
+      exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
+      docs.inator).
+- [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+- [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
+      rediscovered from HTML.
+- [ ] **A page-break block** (proposed `{pagination break}`): a marker in the preview, a real break in print.
+- [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
+- [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
+      Randal's call.
+- [ ] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
+      switch in #66 is the first step).
+- [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
+- [x] Superscript, subscript, and strikethrough in prose (#68).
+
+## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)
 
 From `docs/plan-full-editor.md` (decided 21 Nov 2026).
 
@@ -93,7 +157,7 @@ From `docs/plan-full-editor.md` (decided 21 Nov 2026).
       from their collection.
 - [ ] The data contract for these fields, validated in the editor and by a build check.
 
-## 0.6: The article list and article handling
+## 0.6: The article list and article handling (moving to cms.inator)
 
 - [ ] The article list: full-text search, combinable filters (collection, status and open drafts, author, tag,
       visibility, dates, problems such as missing alt text), sorting, chosen columns, saved views, counts per status.
@@ -167,7 +231,7 @@ Substack as well as korazonresearch.org; Patreon is likely second.
   addresses; draft.inator owns the profiles, checks, copy, and download; the host gives each article's public address
   (an additive data-contract change).
 
-## 0.7: The media library (images)
+## 0.7: The media library (images) (moving to cms.inator)
 
 - [ ] Browse and search the site's images; details with a sidecar record (alt, credit, licence, source, focal point).
 - [ ] Where each image is used; unused images; crop and rotate; upload limits; GPS data stripped.
