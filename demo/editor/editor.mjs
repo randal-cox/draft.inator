@@ -1,7 +1,7 @@
-// The demo's whole-window editor: draft.inator's editor (src/editor/editor.js) with the sample article, its Details
-// panel (the sample site's collections), images, marked (vendored) as the preview's Markdown renderer, and
-// cite.inator's importer and compiler (0.4.0, vendored). ?sample=import opens an essay with citations written out by
-// hand (a body only, as if pasted from a word processor), to try Import citations.
+// The demo's whole-window editor: draft.inator's editor (src/editor/editor.js) with the sample essay (the text alone,
+// as a CMS mounts it; ?sample=details adds its front matter in a Details panel), images, marked (vendored) as the
+// preview's Markdown renderer, and cite.inator's importer and compiler (vendored). ?sample=import opens an essay
+// with citations written out by hand, to try Import citations; ?sample=equations, numbered equations.
 import { mountEditor } from '../../src/editor/editor.js';
 import { splitFrontMatter } from '../../src/editor/frontmatter.js';
 import { render, SAMPLE_IMAGES, sampleArticle } from './setup.mjs';
@@ -17,8 +17,12 @@ const siteCache = await (await fetch(new URL('../../examples/sample-site/citatio
 const sample = new URLSearchParams(location.search).get('sample');
 const importSample = sample === 'import';
 // ?sample=equations: numbered equations and figures with {ref …}; move one and every number follows.
-const bodyOnly = importSample || sample === 'equations';
-const load = bodyOnly ? async () => (await fetch(new URL(importSample ? 'sample-import.md' : 'sample-equations.md', import.meta.url))).text() : sampleArticle;
+// ?sample=details: the essay with its front matter, edited in a Details panel (as KR's edit page does); a CMS keeps
+// page details itself, so the other samples are the text alone.
+const withDetails = sample === 'details';
+const bodyOnly = !withDetails;
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md' };
+const load = withDetails ? sampleArticle : async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
 
 // Save here makes a saved version in this browser (File → Versions… lists them). With ?save=host it also acts as a
 // host's save would, sending nothing: it says how much of the file a real save would change, against the sample.
@@ -41,9 +45,10 @@ function demoSave(text) {
 // File → New and Open…: a host with somewhere to put a new document, and a list to open, passes them (docs/editor.md,
 // "The File menu"). Here New starts an empty article in this window, and Open… lists the demo's sample articles.
 const SAMPLES = [
-  { href: './', label: 'Masks in ritual (the sample essay, with its Details)' },
+  { href: './', label: 'Masks in ritual (the sample essay)' },
   { href: '?sample=equations', label: 'Numbered equations and cross-references' },
-  { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' }
+  { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
+  { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -90,7 +95,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   },
   render,
   images: SAMPLE_IMAGES,
-  storageKey: importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : 'draft-inator-editor-file',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

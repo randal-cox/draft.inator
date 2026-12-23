@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
+  essay with its front matter and Details panel (as KR's edit page has) is `?sample=details`, also in File → Open….
 - **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,
   centred column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
   text, for focus) keeps its centred column.
