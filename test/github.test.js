@@ -29,7 +29,8 @@ function fakeGitHub(files) {
     }
     if (method === 'GET' && (m = /^\/compare\/([^.]+)\.\.\.(.+)$/.exec(p))) return json(200, { ahead_by: state.branches[m[2]].ahead || 0 });
     if (method === 'PATCH' && (m = /^\/git\/refs\/heads\/(.+)$/.exec(p))) { state.branches[m[1]] = { sha: body.sha, files: { ...state.branches.main.files } }; return json(200, {}); }
-    if (method === 'GET' && p === '/pulls') return json(200, state.pulls.filter(pr => `o:${pr.head}` === u.searchParams.get('head') && pr.state === 'open'));
+    if (method === 'GET' && p === '/pulls') return json(200, state.pulls.filter(pr => `o:${pr.head}` === u.searchParams.get('head') && pr.state === (u.searchParams.get('state') || 'open'))
+      .map(pr => ({ ...pr, head: { ref: pr.head, sha: pr.headSha } })).reverse());
     if (method === 'POST' && p === '/pulls') { const pr = { number: 100 + state.pulls.length, html_url: 'https://github.com/o/r/pull/' + (100 + state.pulls.length), ...body, state: 'open' }; state.pulls.push(pr); return json(201, pr); }
     if (method === 'POST' && (m = /^\/issues\/(\d+)\/labels$/.exec(p))) { state.labels[m[1]] = body.labels; return json(200, []); }
     return json(500, { message: 'unexpected ' + method + ' ' + p });
@@ -137,4 +138,32 @@ test('a left-behind branch with unmerged work is never moved: the save says why 
   await assert.rejects(saver.save({ ...ENTRY, text: 'v9', sha: again.sha }), /never merged/);
   assert.equal(gh.state.branches['cms/essays/masks'].files[PATH], 'v2', 'untouched');
   assert.ok(!gh.state.calls.some(c => c.startsWith('PATCH')));
+});
+
+test('after a squash merge (the branch\'s commits never reach main) the left-behind branch is reused too', async () => {
+  const gh = fakeGitHub({ [PATH]: 'v1' });
+  const saver = createWorkflowSaver({ token: 'T', owner: 'o', repo: 'r', fetch: gh.fetch });
+  let got = await saver.load(ENTRY);
+  await saver.save({ ...ENTRY, text: 'v2', sha: got.sha });
+  const br = gh.state.branches['cms/essays/masks'];
+  // Squash-merged: main gets one new commit with v2; the branch still has its own commit, so it's 'ahead'.
+  Object.assign(gh.state.pulls[0], { state: 'closed', merged_at: '2026-12-23T10:00:00Z', headSha: br.sha });
+  gh.state.branches.main.files[PATH] = 'v2';
+  got = await saver.load(ENTRY);
+  await saver.save({ ...ENTRY, text: 'v3', sha: got.sha });
+  assert.equal(gh.state.branches['cms/essays/masks'].files[PATH], 'v3');
+  assert.ok(gh.state.calls.includes('PATCH /git/refs/heads/cms/essays/masks'));
+});
+
+test('a squash-merged branch that gained commits afterwards is unmerged work: left alone', async () => {
+  const gh = fakeGitHub({ [PATH]: 'v1' });
+  const saver = createWorkflowSaver({ token: 'T', owner: 'o', repo: 'r', fetch: gh.fetch });
+  const got = await saver.load(ENTRY);
+  await saver.save({ ...ENTRY, text: 'v2', sha: got.sha });
+  const br = gh.state.branches['cms/essays/masks'];
+  Object.assign(gh.state.pulls[0], { state: 'closed', merged_at: '2026-12-23T10:00:00Z', headSha: 'an-older-commit' });
+  gh.state.branches.main.files[PATH] = 'v2';
+  const again = await saver.load(ENTRY);
+  await assert.rejects(saver.save({ ...ENTRY, text: 'v9', sha: again.sha }), /never merged/);
+  assert.equal(br.files[PATH], 'v2');
 });

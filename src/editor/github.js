@@ -82,8 +82,13 @@ export function createWorkflowSaver({ token, owner, repo, base = 'main', labelPr
         // A branch left behind with no open draft (its pull request was merged, and the branch wasn't deleted). load()
         // read the entry from `base`, so the branch's old copy would refuse every save. If everything on it is already
         // in `base`, it's moved up to `base` and used again; if it holds work `base` doesn't have, nothing is touched.
+        // Finished means: everything on it is already in `base`, or its newest pull request was merged at the commit the
+        // branch still points to (a squash or rebase merge leaves the branch's own commits out of `base`). A pull
+        // request closed without merging doesn't count: that work was never accepted.
         const cmp = await call(`/compare/${encodeURIComponent(base)}...${encodeURIComponent(branch)}`);
-        if (cmp.ahead_by > 0) throw new Error(`An old draft branch, ${branch}, holds changes that were never merged, and no pull request is open for it. Ask an admin to merge or delete it, then save again.`);
+        const last = cmp.ahead_by > 0 && (await call(`/pulls?state=closed&head=${encodeURIComponent(owner + ':' + branch)}&base=${encodeURIComponent(base)}&sort=updated&direction=desc`))[0];
+        const merged = last && last.merged_at && last.head?.sha === existing.object.sha;
+        if (cmp.ahead_by > 0 && !merged) throw new Error(`An old draft branch, ${branch}, holds changes that were never merged, and no pull request is open for it. Ask an admin to merge or delete it, then save again.`);
         const head = await call(`/git/ref/heads/${encodeURIComponent(base)}`);
         await call(refPath, { method: 'PATCH', body: { sha: head.object.sha, force: true } });
       }
