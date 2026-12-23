@@ -60,6 +60,13 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
     get estimatedHeight() { return this.c.block ? 120 : -1; }
   }
 
+  // What an edit was, named as a <textarea>'s 'input' event names it, so the editor reads both the same way.
+  const inputType = trs => {
+    const is = ev => trs.some(tr => tr.isUserEvent(ev));
+    return is('undo') ? 'historyUndo' : is('redo') ? 'historyRedo' : is('input.paste') ? 'insertFromPaste'
+      : is('input.drop') || is('move.drop') ? 'insertFromDrop' : 'insertText';
+  };
+
   const setTidy = StateEffect.define();
   const tidyOn = StateField.define({ create: () => tidy, update: (v, tr) => tr.effects.reduce((x, e) => (e.is(setTidy) ? e.value : x), v) });
   const decorate = state => {
@@ -137,7 +144,7 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
         } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) }])),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.updateListener.of(u => {
-          if (u.docChanged && !quiet) fire('input');
+          if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
         }),
         EditorView.domEventHandlers({
@@ -158,7 +165,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
   });
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
-  for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'paste']) view.contentDOM.addEventListener(type, e => fire(type, e));
+  for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend']) view.contentDOM.addEventListener(type, e => fire(type, e));
+  // Paste and drop reach the editor before CodeMirror puts the words in (capture runs first), as with a <textarea>.
+  for (const type of ['paste', 'drop']) view.contentDOM.addEventListener(type, e => fire(type, e), true);
   view.scrollDOM.addEventListener('scroll', e => fire('scroll', e));
 
   const src = {

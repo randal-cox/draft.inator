@@ -56,8 +56,11 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `fields` | Or the collection's fields directly |
 | `entries` | Entries by collection: choices for relation fields, keyword suggestions (values the collection's other entries use), and places for an order field. Default: `window.DRAFT_ENTRIES` |
 | `slug` | The page's slug, so it isn't counted among its collection's other entries |
+| `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
+| `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 
-`mountEditor` returns `{ ready, text, focus(), setLayout(id) }`. `text` reads and replaces the Markdown.
+`mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush() }`. `text`
+reads and replaces the Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
 draft.inator never decides where text goes.
@@ -68,6 +71,83 @@ which the demos use, doesn't sanitise: it leaves a picture's description unescap
 real attribute) and passes `javascript:` addresses through. The demos' renderer (`demo/editor/setup.mjs`) shows the
 overrides: raw HTML shown as text, links and pictures limited to safe addresses, descriptions and titles escaped. A
 strict Content Security Policy stops inline handlers from running either way, but the markup should be right.
+
+## API for hosts
+
+For a host that embeds the editor in its own page, such as a CMS with an editor for each rich-text field
+(cms.inator). Every part works the same in Tidy view and in the plain text box.
+
+```js
+const header = document.createElement('div');            // your own fields, above the text
+header.append(myTitleField);
+const editor = mountEditor(el, { text: body, bodyOnly: true, header, render });
+await editor.ready;
+const stop = editor.on('change', ({ text, source }) => markDirty(text, source));
+editor.on('provenance', ({ kind, range, text, detail }) => recordWhereWordsCameFrom(kind, range, detail));
+editor.insert('{cite bell-1992-ritual}');                   // at the cursor, as one undoable step
+// before your own save: editor.flush(); then save editor.text
+stop();                                                     // or editor.off('change', fn)
+```
+
+### Events
+
+`editor.on(event, fn)` returns a function that stops listening; `editor.off(event, fn)` does the same. Asking for any
+event but these two throws, so a misspelling is caught. A listener that throws is reported to the console and stops
+nothing else.
+
+**`'change'`**, with `{ text, source }`: the text changed. `text` is `editor.text` as it is now (the whole file with the
+Details panel, the body without). Typing is reported once it pauses for 300 ms, not per keystroke; everything else at
+once. Typing still waiting is sent first, before a change from elsewhere lands, before the editor's Save, and when
+you call `editor.flush()` (do that before your own save). A change that leaves the text as last reported (typed and
+undone within a pause) isn't reported. Loading the text isn't a change. `source` is what caused it:
+
+| `source` | |
+|---|---|
+| `typing` | The writer typing, deleting, cutting, or using a formatting button (bold, a list) |
+| `paste`, `drop` | Pasted, or dragged and dropped in |
+| `undo`, `redo` | Undo or Redo (the keys, or Undo in a message) |
+| `api` | Setting `editor.text` (once per setting) |
+| `insert` | `editor.insert()` |
+| `block` | A form saved: a citation, figure, equation, cross-reference, table, or break (or a break inserted) |
+| `open-file` | Open a file |
+| `import` | Import citations, or Save without importing |
+| `details` | The Details panel (debounced like typing) |
+| `restore`, `reset` | Restoring kept changes, or Reset |
+
+**`'provenance'`**, with `{ kind, range, text, detail }`: words arrived from somewhere other than typing. It comes just
+after that change's `'change'`. `range` (`{ start, end }`) is where the words are in `editor.text` after the change,
+so `editor.text.slice(range.start, range.end) === text`; `text` is what was put in. `detail` holds only safe facts,
+never anything beyond the words put in:
+
+| `kind` | When | `detail` |
+|---|---|---|
+| `paste` | A paste | `{ types }`: the clipboard's MIME types, such as `['text/plain', 'text/html']`; spreadsheet cells add `as: 'table'` (written as a Markdown table), or `as: 'text'` when the writer chose Text instead |
+| `drop` | A drop from outside the text (a drag within it is a move, and isn't reported) | `{ types }` |
+| `open-file` | Open a file | `{ name, how }`: the file's name, and `'insert'` or `'replace'` |
+| `import` | Import citations converting, or Save without importing | `{ citations: 'converted' }` or `{ citations: 'unresolved' }`. The range is the stretch rewritten, which can include the writer's own words between citations |
+| `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, or `'break'` |
+| `insert` | `editor.insert()` | `{}` |
+
+### insert()
+
+`editor.insert(text, { at } = {})` puts `text` in at the cursor, replacing the selection if there is one, or at `at`
+(an offset in `editor.text`), as one undoable step, and focuses the text. It returns where the text went,
+`{ start, end }` in `editor.text`, and fires `'change'` (`source: 'insert'`) and `'provenance'` (`kind: 'insert'`). With
+the Details panel, `at` must be in the body: an offset inside the front matter throws a `RangeError`. Call it after
+`editor.ready`.
+
+### header
+
+`header` is an element of your own, placed above the toolbar and text, where the Details panel goes; with both, it
+goes above Details. The editor wraps it (`.di-host-header`) and leaves it alone otherwise: its fields, labels, and
+keyboard order are yours. Like Details, it's hidden in distraction-free writing.
+
+### Body-only mode
+
+Without `collection` or `fields`, the editor is in body-only mode: the text box holds the whole text given, and
+nothing in it is split off or rewritten, even text that looks like front matter. `bodyOnly: true` says so whatever
+`collection` or `fields` say, for a host that owns front matter itself: `text`, `save`, `done`, and the events then
+carry exactly what's in the text box.
 
 ## Importing citations
 
@@ -255,7 +335,8 @@ body alone isn't offered in place of a whole file.
 
 ### Without it
 
-Without `collection`, the editor edits a page's body. Set the YAML front matter aside and put it back exactly:
+Without `collection` (body-only mode, above), the editor edits a page's body. Set the YAML front matter aside and put
+it back exactly:
 
 ```js
 import { splitFrontMatter, joinFrontMatter } from '/admin/draft-inator/editor/frontmatter.js';
