@@ -67,6 +67,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
   const host = document.createElement('div');
   host.className = 'di-source di-tidy-host';
   const shadow = host.attachShadow({ mode: 'open' });
+  // CodeMirror adds its own stylesheet to the root it's in; tidy.css already carries everything this pane needs, and
+  // Safari refuses the added one under a strict policy (with a console error). So this root accepts none.
+  Object.defineProperty(shadow, 'adoptedStyleSheets', { configurable: true, get: () => [], set: () => {} });
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet'; sheet.href = new URL('./tidy.css', import.meta.url).href;
   shadow.append(sheet);
