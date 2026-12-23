@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`file: { save: false }` also removes the head's Save button** (for cms.inator, 24 Dec 2026), so a host with its own
+  Save (covering its fields as well) doesn't show two; it calls `editor.saveVersion()` after its own save.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
   essay with its front matter and Details panel (as KR's edit page has) is `?sample=details`, also in File → Open….
 - **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,
