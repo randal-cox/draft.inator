@@ -5,7 +5,7 @@
 // the dialog) and is announced. It writes an ordinary Markdown table (wrapped in {table …} … {/table} when it has a
 // title, label, caption, or style) as one undoable step, and opens the table the cursor is in. See tables.js for the
 // format. No inline handlers, no inline styles: the host's Content Security Policy is strict.
-import { writeTableBlock, parsePastedGrid, tableAt, findTables, TABLE_LABEL, TABLE_STYLES } from './tables.js';
+import { writeTableBlock, parsePastedGrid, tableAt, findTables, suggestLabel, TABLE_LABEL, TABLE_STYLES } from './tables.js';
 
 const STYLE_NAMES = { '': 'The site\'s usual', compact: 'Compact', striped: 'Striped rows', plain: 'Plain (no lines)' };
 const ALIGN_NAMES = { left: 'Left', center: 'Centre', right: 'Right' };
@@ -212,12 +212,14 @@ export function openTable(editor) {
       ...t.header.map((_, c) => el('td', { class: 'di-tab-cbar', 'data-c': c }, [
         btn('di-tab-cmenu', [t.align[c] || 'none', 'caret'], `Column ${c + 1} options`, () => colMenu(c, [focusAt[0], c]),
           { title: `Column ${c + 1}: alignment, insert, move, delete (${ALT}C)`, attrs: { tabindex: '-1', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-c': c } }),
-        btn('di-tab-ins di-tab-ins-col', 'plus', `Insert a column after column ${c + 1}`, () => act.insertCol(c + 1, `after column ${c + 1}`), { attrs: { tabindex: '-1' } })]))]);
+        btn('di-tab-ins di-tab-ins-col' + (c === cols() - 1 ? ' di-tab-ins-end' : ''), 'plus', c === cols() - 1 ? 'Add a column at the end' : `Insert a column after column ${c + 1}`,
+          () => act.insertCol(c + 1, c === cols() - 1 ? 'at the end' : `after column ${c + 1}`), { attrs: { tabindex: '-1' } })]))]);
     const row = (cells, r) => el('tr', { 'data-r': r }, [
       el(r === 0 ? 'th' : 'td', { class: 'di-tab-rbar' }, [
         btn('di-tab-rmenu', 'dots', r === 0 ? 'Header row options' : `Row ${r} options`, () => rowMenu(r, [r, Math.min(focusAt[1], cols() - 1)]),
           { title: `${r === 0 ? 'Header row' : 'Row ' + r}: insert, move, delete (${ALT}R)`, attrs: { tabindex: '-1', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-r': r } }),
-        btn('di-tab-ins di-tab-ins-row', 'plus', `Insert a row below ${rowName(r)}`, () => act.insertRow(r, `below ${rowName(r)}`), { attrs: { tabindex: '-1' } })]),
+        btn('di-tab-ins di-tab-ins-row' + (r === t.rows.length ? ' di-tab-ins-end' : ''), 'plus', r === t.rows.length ? 'Add a row at the end' : `Insert a row below ${rowName(r)}`,
+          () => act.insertRow(r, r === t.rows.length ? 'at the end' : `below ${rowName(r)}`), { attrs: { tabindex: '-1' } })]),
       ...cells.map((v, c) => {
         const input = el('input', { type: 'text', value: v, 'data-r': r, 'data-c': c, class: t.align[c] ? 'di-al-' + t.align[c] : null,
           'aria-label': r === 0 ? `Column ${c + 1} heading` : `Row ${r}, column ${c + 1}` });
@@ -275,18 +277,16 @@ export function openTable(editor) {
     else if (e.key === 'ArrowUp' && !e.altKey) go(r - 1, c);
   }
 
-  // Under the grid and to its right: buttons that add a row or a column at the end (reachable with Tab).
-  const addRow = btn('di-tab-add di-tab-add-row', 'plus', 'Add a row at the end', () => { act.insertRow(t.rows.length, 'at the end'); });
-  addRow.append(el('span', { text: 'Row', 'aria-hidden': 'true' }));
-  const addCol = btn('di-tab-add di-tab-add-col', 'plus', 'Add a column at the end', () => { act.insertCol(cols(), 'at the end'); });
-  const area = el('div', { class: 'di-tab-area' }, [el('div', { class: 'di-tab-scroll' }, [grid]), addCol, addRow]);
+  // Rows and columns are added at the end with the same "+" handles as anywhere (after the last row, after the last
+  // column; those two stay faintly shown), and from the keyboard with Tab or Enter at the end, or the menus.
+  const area = el('div', { class: 'di-tab-area' }, [el('div', { class: 'di-tab-scroll' }, [grid])]);
 
   const keyList = [
     ['Tab, Shift+Tab', 'next or previous cell; Tab in the last cell adds a row'],
-    ['Enter, Shift+Enter', 'the cell below or above; Enter on the last row adds one'],
+    ['Enter, Shift+Enter', 'the cell below or above; Enter on the last row adds a row'],
     ['↑ ↓', 'the cell above or below'],
-    [`${ALT}R, or the menu key`, 'the row\'s menu: insert above or below, move, delete'],
-    [`${ALT}C`, 'the column\'s menu: alignment, insert left or right, move, delete'],
+    [`${ALT}R, or the menu key`, 'the row\'s menu: insert above or below (on the last row, a row at the end), move, delete'],
+    [`${ALT}C`, 'the column\'s menu: alignment, insert left or right (in the last column, a column at the end), move, delete'],
     ['Esc', 'close a menu (back to the cell), or the dialog']];
   const help = el('details', { class: 'di-tab-keys' }, [el('summary', { text: 'Keys' }),
     el('dl', {}, keyList.flatMap(([k, v]) => [el('dt', {}, [el('kbd', { text: k })]), el('dd', { text: v })]))]);
@@ -317,16 +317,19 @@ export function openTable(editor) {
     problem.textContent = '';
   }
   for (const x of [title, caption, label]) x.addEventListener('input', draw);
+  // With no label, one made from the title shows greyed in the box, as a suggestion: it is never written unless typed.
+  const suggest = () => { const s = suggestLabel(title.value, taken); label.placeholder = s || 'such as themes'; };
+  title.addEventListener('input', suggest); suggest();
   style.addEventListener('change', draw);
 
   const form = el('form', { method: 'dialog', class: 'di-tab-form' }, [heading,
-    el('p', { class: 'hint', id: 'di-tab-keys-hint', text: `Type in the cells, or paste cells straight from Excel, Google Sheets, or Numbers. Point between rows or columns for a +; each row and column has a menu (${ALT}R, ${ALT}C).` }),
+    el('p', { class: 'hint', id: 'di-tab-keys-hint', text: `Type in the cells, or paste cells straight from Excel, Google Sheets, or Numbers. Point between rows or columns, or past the last one, for a +; each row and column has a menu (${ALT}R, ${ALT}C).` }),
     field('di-tab-name', 'Title', title, 'Above the table, after its number: “Table 1. Themes found by sample size.”', 'di-tab-wide'),
     area,
     field('di-tab-caption', 'Caption', caption, 'Under the table: what it shows and where it comes from. May hold citations and maths.', 'di-tab-wide'),
     el('div', { class: 'di-tab-meta' }, [
-      field('di-tab-label', 'Label, to number it and refer to it', el('div', { class: 'di-eq-label' }, [el('span', { text: 'tab:', 'aria-hidden': 'true' }), label]),
-        'Such as themes. Refer to it as {ref tab:themes}; tables are numbered on their own.'),
+      field('di-tab-label', 'Label, to refer to it', el('div', { class: 'di-eq-label' }, [el('span', { text: 'tab:', 'aria-hidden': 'true' }), label]),
+        'A table with a title is numbered on its own (Table 1, Table 2, apart from figures). A label is needed only to refer to it: {ref tab:themes}.'),
       field('di-tab-style', 'Style', style)]),
     help, live, pop,
     el('details', { class: 'di-tab-written' }, [el('summary', { text: 'What it writes' }), out]),

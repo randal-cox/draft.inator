@@ -7,13 +7,13 @@
   set. Rows and columns are added with "+" handles that appear between them, or from each row's and column's menu
   (insert, move, delete; a column's alignment as three toggles); all of it works from the keyboard and is announced.
   It writes an ordinary Markdown table, wrapped in `{table …}` … `{/table}` when it has a title (above the table,
-  after "Table 1."), a label (numbered on its own, apart from figures and equations; `{ref tab:name}`), a caption
+  after "Table 1."), a label (for `{ref tab:name}`), a caption
   (under it), or a style from the site's list (data contract, additive). In Tidy view every table, bare or wrapped,
-  is one chip ("Table 1 Themes · 3 columns × 4 rows") that opens the editor. Cells pasted from a spreadsheet straight
-  into the text become a Markdown table (Undo takes it out).
-- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
-  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
-  cursor is just before it.
+  is a card: its number and title, its first rows drawn small, and its caption's first line; a figure is a card too,
+  with a thumbnail. Click one, or press Enter just before it, to edit. A table with a title is numbered on its own,
+  labelled or not (the label is needed only for `{ref tab:…}`; the editor suggests one from the title). Cells pasted
+  from a spreadsheet straight into the text become a Markdown table; the bar that says so offers Keep as text, to
+  have what was copied instead. Fix: Tidy view kept its padding and focus ring only until it was first focused.
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
   file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit
@@ -22,6 +22,9 @@
   superscript, subscript, headings 1 to 3, code block, horizontal rule, a table to fill in, a footnote (numbered for
   you, its line added at the end), and a cross-reference chooser. Tidy and Grammarly moved into View; Grammarly on is
   shown in the status line. A keyboard menu bar; rows scroll sideways on a phone.
+- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
+  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
+  cursor is just before it.
 - **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs

@@ -1,7 +1,7 @@
 // Tables (src/editor/tables.js): Markdown tables read and written, the {table …} wrapper, and pastes from spreadsheets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTable, writeTable, parsePastedGrid, pastedTable, parseTableOptions, writeTableOptions, writeTableBlock, findTables, tableAt, splitRow, tableSummary } from '../src/editor/tables.js';
+import { parseTable, writeTable, parsePastedGrid, pastedTable, parseTableOptions, writeTableOptions, writeTableBlock, findTables, tableAt, splitRow, tableSummary, numberTables, isNumbered, suggestLabel } from '../src/editor/tables.js';
 
 test('a Markdown table reads into header, alignment, and rows, and writes back padded', () => {
   const t = parseTable('| Interviews | Themes |\n| ---: | :-: |\n| 10 | 6 |\n| 20 | 9 |');
@@ -82,7 +82,7 @@ test('a wrapped table draws as a numbered frame: "Table 1." and the title above,
   assert.match(r.html, /<table>[\s\S]*<td align="right">10<\/td>[\s\S]*<\/table>\s*<p class="di-table-caption">From 12 studies\.<\/p><\/figure>/);
   assert.match(r.html, /href="#tab:themes">Table 1</, 'the reference reads Table 1');
   assert.doesNotMatch(r.html, /\{table|\{\/table\}/, 'no wrapper text left over');
-  // A number with no title: just "Table 1."; a title with no number: just the title; neither: no heading at all.
+  // A label with no title: just "Table 1."; only a caption (or a style): not numbered, no heading at all.
   const n = renderArticle('{table label:tab:x}\n| a |\n|---|\n| 1 |\n{/table}', { render: s => m.parse(s), math: null }).html;
   assert.match(n, /<figcaption class="di-table-title"><span class="di-fig-number">Table 1\.<\/span><\/figcaption>/);
   const c = renderArticle('{table caption:"Only a caption."}\n| a |\n|---|\n| 1 |\n{/table}', { render: s => m.parse(s), math: null }).html;
@@ -108,4 +108,43 @@ test('cells pasted from a spreadsheet become a Markdown table; ordinary text doe
   assert.equal(pastedTable('a\nb\nc'), null);                             // no tabs
   assert.equal(pastedTable('Intro paragraph\nName\tScore\nAnn\t10'), null); // a line without a tab: not a grid
   assert.equal(pastedTable('a\tb\r\n"x\ny"\tz\r\n'), '| a   | b   |\n| --- | --- |\n| x y | z   |');
+});
+
+test('tables with a title or a label are numbered in order, labelled or not; bare ones and caption-only ones are not', () => {
+  const text = [
+    '{table title:"First"}\n| a |\n|---|\n| 1 |\n{/table}',
+    '| bare | table |\n|---|---|\n| 1 | 2 |',
+    '{table caption:"Only a caption."}\n| a |\n|---|\n| 1 |\n{/table}',
+    '{table label:tab:second}\n| a |\n|---|\n| 1 |\n{/table}',
+    '{table label:tab:third | title:"Third"}\n| a |\n|---|\n| 1 |\n{/table}',
+    '{table label:tab:second | title:"Same label again"}\n| a |\n|---|\n| 1 |\n{/table}'].join('\n\n');
+  const ts = findTables(text);
+  assert.deepEqual(ts.map(isNumbered), [true, false, false, true, true, true]);
+  const { byStart, byLabel } = numberTables(ts);
+  assert.deepEqual(ts.map(t => byStart.get(t.start) || null), [1, null, null, 2, 3, 4]);
+  assert.deepEqual([...byLabel], [['tab:second', 2], ['tab:third', 3]], 'a label used twice keeps its first number');
+});
+
+test('a label suggested from the title: a couple of its words, never one already taken', () => {
+  assert.equal(suggestLabel('Themes found by sample size'), 'themes-found');
+  assert.equal(suggestLabel('The effect of $n$ on {cite x} recall'), 'effect-recall');
+  assert.equal(suggestLabel('Café résumés'), 'cafe-resumes');
+  assert.equal(suggestLabel('Themes found', new Set(['tab:themes-found', 'tab:themes-found-2'])), 'themes-found-3');
+  assert.equal(suggestLabel(''), '');
+  assert.equal(suggestLabel('???'), '');
+});
+
+test('the preview numbers titled tables without labels, and references still find labelled ones', async () => {
+  const { Marked } = await import('../demo/vendor/marked/marked.esm.js');
+  const m = new Marked({ gfm: true });
+  globalThis.window ??= {};
+  const { renderArticle } = await import('../src/editor/editor.js');
+  const text = '{table title:"No label"}\n| a |\n|---|\n| 1 |\n{/table}\n\n| bare |\n|---|\n| x |\n\n'
+    + '{table label:tab:later | title:"Labelled"}\n| a |\n|---|\n| 1 |\n{/table}\n\nSee {ref tab:later}.';
+  const r = renderArticle(text, { render: s => m.parse(s), math: null });
+  assert.match(r.html, /<figure class="di-table"><figcaption class="di-table-title"><span class="di-fig-number">Table 1\.<\/span> No label/, 'no label: numbered, no id');
+  assert.match(r.html, /<figure class="di-table" id="tab:later"><figcaption class="di-table-title"><span class="di-fig-number">Table 2\.<\/span> Labelled/);
+  assert.match(r.html, /href="#tab:later">Table 2</, 'the reference reads the same number the table shows');
+  assert.equal((r.html.match(/di-fig-number/g) || []).length, 2, 'the bare table is not numbered');
+  assert.deepEqual(r.crossref, []);
 });

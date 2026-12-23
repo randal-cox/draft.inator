@@ -219,10 +219,15 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
 ```
 
 - The `{table …}` and `{/table}` lines each stand alone; the table between them stays readable in any Markdown tool.
-- `label:tab:name` numbers the table on its own (Table 1, Table 2, apart from figures and equations); `{ref tab:name}`
-  reads "Table 1". `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by
-  sample size"); `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold
-  citations and maths, like a figure's caption.
+- **Numbering** (changed 24 Dec 2026, additive): a wrapped table with a `title:` or a `label:` is numbered, in
+  document order, Table 1, Table 2, …, on its own (apart from figures and equations), labelled or not. A bare table,
+  and one wrapped only for a `caption:` or a `style:`, is not numbered and takes no number. `label:tab:name` is needed
+  only to refer to a table: `{ref tab:name}` reads the number that table shows ("Table 2"). If a label is used twice,
+  the first table keeps it. Until this change only labelled tables were numbered; a host that numbered that way shows
+  the same numbers whenever every titled table also has a label.
+- `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
+  `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
+  maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
 - `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
   each looks like). Options the editor doesn't know are kept as written.
 - A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
@@ -230,7 +235,8 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
 - A host renders the frame as `<figure class="di-table style-…" id="tab:name">`, then
   `<figcaption class="di-table-title"><span class="di-fig-number">Table 1.</span> Title</figcaption>` (left out when
   the table has neither number nor title), the table, then `<p class="di-table-caption">Caption</p>` (left out when
-  there is none), and `</figure>`. The `id` is there only when the table is numbered.
+  there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
+  is the `id`).
 
 ## What the host keeps at save (0.4.1)
 

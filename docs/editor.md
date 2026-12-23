@@ -165,12 +165,15 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
 
 Markers are hard to read past: `{cite turner-1969-ritual | note:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
 in the middle of a sentence. **Tidy view** shows the same text with each one as a small chip: a citation in
-cite.inator's own words, *(see Turner 1969)*; a figure by its caption; maths drawn; a reference as *Eq. 3*. The text
+cite.inator's own words, *(see Turner 1969)*; maths drawn; a reference as *Eq. 3*. Tables and figures, which take
+lines of their own, are cards instead: a table's number and title, its first rows drawn small, and its caption; a
+figure's thumbnail, its number (when it has a label), and its caption. The text
 itself never changes, so saving, the round-trip rule, and Sveltia are untouched: a chip is only how a stretch of text
 is shown.
 
-- **Editing:** click a chip, or press Enter with the cursor beside it (or Ctrl+E), and its form opens. The arrow keys
-  step over a chip in one go; Backspace removes it whole, and Undo brings it back.
+- **Editing:** click a chip or card, or press Enter with the cursor just before it (or Ctrl+E), and its form opens.
+  The arrow keys step over a chip in one go (Up and Down stop just before a card, then step over it); Backspace
+  removes it whole, and Undo brings it back. A screen reader hears a card as one picture, with its whole description.
 - **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:

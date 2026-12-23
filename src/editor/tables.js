@@ -191,3 +191,42 @@ export function tableSummary(table, options, number, plain = s => String(s || ''
   const description = [name + (title ? ': ' + title : ''), cells && `headings ${table.header.map(c => plain(c) || '(blank)').join(', ')}`, size].filter(Boolean).join('; ');
   return { name, title, cells, size, description };
 }
+
+/**
+ * Whether a table is numbered: a wrapped table with a title or a label. A bare table, or one wrapped only for a caption
+ * or a style, is not.
+ */
+export const isNumbered = t => !!(t.options && (t.options.title || TABLE_LABEL.test(t.options.label || '')));
+
+/**
+ * Table numbers, in document order: Table 1, Table 2, … for every numbered table (isNumbered), labelled or not.
+ * Returns { byStart: Map(start → n), byLabel: Map(label → n) }. A label used twice keeps its first table's number.
+ */
+export function numberTables(tables) {
+  const byStart = new Map(), byLabel = new Map();
+  let n = 0;
+  for (const t of [...tables].sort((a, b) => a.start - b.start)) {
+    if (!isNumbered(t)) continue;
+    byStart.set(t.start, ++n);
+    const label = t.options.label;
+    if (TABLE_LABEL.test(label || '') && !byLabel.has(label)) byLabel.set(label, n);
+  }
+  return { byStart, byLabel };
+}
+
+/**
+ * A label suggested from a title ("Themes found by sample size" → "themes-found"): its first two or three words that
+ * aren't small ones, lowercase, joined by hyphens, never one already taken (a number is added). Only a suggestion: the
+ * dialog shows it as a placeholder and never writes it unasked.
+ */
+export function suggestLabel(title, taken = new Set()) {
+  const small = new Set(['a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'for', 'to', 'by', 'with', 'from', 'at', 'as', 'per', 'vs']);
+  const words = String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\{[^{}]*\}|\$[^$]*\$/g, ' ').match(/[a-z0-9]+/g) || [];
+  const kept = words.filter(w => !small.has(w));
+  const base = (kept.length ? kept : words).slice(0, 2).join('-').slice(0, 40).replace(/-+$/, '');
+  if (!base) return '';
+  let name = base, i = 2;
+  while (taken.has('tab:' + name)) name = `${base}-${i++}`;
+  return name;
+}
