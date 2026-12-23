@@ -89,6 +89,8 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
   the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
+- A **Tools** menu again (Randal, 24 Dec): Word count first, and more later; optional AI assistance would live here
+  too, one day, behind CLAUDE.md's rules. On narrow screens, Undo and Redo buttons (Android has no shake to undo).
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
 

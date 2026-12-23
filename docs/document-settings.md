@@ -112,6 +112,27 @@ A **profile** is a named set of the settings above, so a writer picks "Manuscrip
 A site can name its own profiles. Each is a starting point, not a promise of journal compliance, and is never called
 "APA" or a journal's name. Any setting written alongside a profile overrides it.
 
+### More settings for the same dialog (Randal, 24 Dec 2026)
+
+Agreed with Randal as belonging in File → Document settings… too, after the first ones above. Bundles (APA, Chicago)
+would mostly set these.
+
+| Group | Settings | Screen / print |
+|---|---|---|
+| **Citations** (cite.inator's own options) | Style (Chicago author-date, APA, Vancouver, …); what the list is called ("References", "Works cited", "Notes"); DOI and URL links shown; back-links on or off; citations as endnotes or footnotes | Both |
+| **Language** | US or UK spelling; quotation-mark style; date format; cite.inator's locale | Both |
+| **Headings** | Numbered (1, 1.1) or not; a table of contents, and how deep | Both |
+| **Footnotes** | Numbering (1, i, \*); restart each section | Both |
+| **Lists** | A list of figures; a list of tables | Both |
+| **Page setup** | Paper size (Letter, A4); margins; line spacing (double for manuscripts); font and size; line numbers; page numbers; running head; headers and footers (tied to section breaks) | Print |
+| **Audience** | Public copy, or an anonymous reviewer copy (the contamination desk's `{anonymous …}` variants) | Both |
+| **Word count** | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
+
+**Front matter is content, not a setting** (Randal): title, authors and affiliations, abstract, keywords, and
+statements are written in the document (or its page details). A later docs.inator may offer templates that put in
+standard parts for a kind of paper; the settings here only say how such parts are set (for example, a title page in
+print), never what they say.
+
 ### Not now
 
 Kept out to keep this small; each can be added later without changing anything above:
