@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,
+  centred column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
+  text, for focus) keeps its centred column.
 - **Versions** (Randal, 24 Dec 2026: "moving towards a no-save model if we can roll back fluidly"; the design is
   `docs/versions-and-save.md`). A new `versions` option, off unless given (`storageKey` alone makes no IndexedDB copy):
   `true` or `{ key, limits, timing }` keeps versions in this browser (`createBrowserVersions`, IndexedDB, compressed;
