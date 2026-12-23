@@ -37,7 +37,9 @@ function demoSave(text) {
   return `Ready: ${lines(fm)} of front matter and ${lines(body)} of body changed (demo: nothing is sent)`;
 }
 
-mountEditor(document.getElementById('editor'), {
+// window.draftEditor: the editor's API for hosts, to try in the console, for example
+//   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
+window.draftEditor = mountEditor(document.getElementById('editor'), {
   fullWindow: true,
   label: 'draft.inator',
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)

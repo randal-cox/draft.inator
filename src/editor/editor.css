@@ -475,6 +475,9 @@
 .di-editor .di-ref-option:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-ref-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
+/* The host's own fields (the header option), above the Details panel and the text. */
+.di-host-header { flex: none; border-bottom: 1px solid var(--di-line); background: var(--di-surface); }
+.di-plain .di-host-header { display: none; }
 /* On a phone the title gives way, so Save stays beside it; a submenu opens below its item, not off the screen. */
 @media (max-width: 40rem) { .di-head .di-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .di-menu.di-submenu { position: static; box-shadow: none; border: 0; padding: 0 0 0 .8rem; } }

@@ -7,6 +7,13 @@
   addresses, and code are kept as grey words it can't change; code, tables, figures, and displayed equations aren't
   shown. Done (or Escape) writes back only the prose that changed, as one Undo step; a box whose grey words were
   disturbed is marked and left as it was. `src/editor/proofread.js`, with tests; nothing is sent anywhere.
+- **An API for hosts** (for cms.inator, 23 Dec 2026). `editor.on('change' | 'provenance', fn)` and `editor.off()`:
+  `'change'` says the text changed and why (typing, once per pause, a paste, a block form, Open a file, Import
+  citations, undo, and so on); `'provenance'` says where words came from when they didn't come from typing, and where
+  they went. `editor.insert(text, { at })` puts text in as one undoable step; `editor.flush()` sends typing still
+  waiting. The `header` option puts a host's own fields above the text, and `bodyOnly: true` keeps the whole text in
+  the text box whatever the fields say. Additive: nothing a block reads or writes changes. `docs/editor.md`, "API for
+  hosts".
 - **cite.inator 0.6.1, and `note:` is now `cue:`** (**breaking**, with cite.inator 0.6). The vendored bundles move
   from 0.5.1 to 0.6.1 (`vendor/citation-inator/`, checked against the release's `SHA256SUMS`). cite.inator 0.6
   renamed a marker's `note:` to `cue:`, and reads a `note:` marker as malformed. The Cite block now writes `cue:`, and
