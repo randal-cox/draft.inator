@@ -344,7 +344,7 @@ matches and why ("authors match, year matches").
 - **Unmatched citations stay exactly as written.**
 
 ```js
-import { processImportRequest } from '/admin/draft-inator/citation-import.mjs';   // citation.inator 0.4.0
+import { processImportRequest } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.1
 import { describeCitation } from '/admin/draft-inator/citation-tools.mjs';
 
 mountEditor(el, { ..., importer: {
@@ -508,7 +508,7 @@ changes its settings). Without it, each citation's reference shows as a plain to
 for it; a short one is drawn at once.
 
 ```js
-import { compileHTML } from '/admin/draft-inator/citation-compiler.mjs';   // citation.inator 0.4.0
+import { compileHTML } from '/admin/draft-inator/citation-compiler.mjs';   // cite.inator 0.6.1
 mountEditor(el, { ..., citations: { compileHTML, cache: siteCache, citationStyle: 'chicago-author-date' } });
 ```
 

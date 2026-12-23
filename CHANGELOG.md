@@ -29,6 +29,19 @@
   any answer); `checkAudience` checks every copy of words that stand in the text more than once; and, by Randal's
   answer to question 4, both sides re-breaking a paragraph's lines differently keeps the writer's breaks, without
   asking. An answer to an `audience` conflict confirms a change only if the view showed each choice's audience first.
+
+## 0.5.0 · 2026-12-24 · Getting Professional
+
+**Upgrading (breaking):** cite.inator 0.6 renamed a citation marker's `note:` to `cue:` and reads an old `note:` as
+malformed. Run `npx draft-inator cues --write` once (or `migrate --write`); the Cite block also moves an old `note:`
+to `cue:` whenever it saves a citation. Everything else is additive.
+
+The editor grew up: a menu bar (File, View, Insert, Format) over two rows of buttons; tables as their own numbered
+objects, with a spreadsheet-like editor and paste from Excel, Google Sheets, or Numbers; page, column, and section
+breaks; footnotes, superscript, and subscript; Tidy view's chips and cards; a Proofread view for Grammarly; versions
+you can compare and restore, with Save as "make a version"; Export (Markdown, HTML, PDF by printing) and Print; an
+API for hosts such as cms.inator; and cite.inator 0.6.1.
+
 - **`file: { save: false }` also removes the head's Save button** (for cms.inator, 24 Dec 2026), so a host with its own
   Save (covering its fields as well) doesn't show two; it calls `editor.saveVersion()` after its own save.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
@@ -135,9 +148,6 @@
   superscript, subscript, headings 1 to 3, code block, horizontal rule, a table to fill in, a footnote (numbered for
   you, its line added at the end), and a cross-reference chooser. Tidy and Grammarly moved into View; Grammarly on is
   shown in the status line. A keyboard menu bar; rows scroll sideways on a phone.
-- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
-  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
-  cursor is just before it.
 - **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs
