@@ -9,7 +9,11 @@
      });
 
    With `fields` (or `collection`), the editor takes the whole file: front matter in a Details panel drawn from the
-   collection's fields, the body in the text box; `save` and `text` then carry the whole file.
+   collection's fields, the body in the text box; `save` and `text` then carry the whole file. Without them (or with
+   `bodyOnly: true`), body-only mode: the text box holds the whole text given, and nothing is split off.
+
+   For hosts: `header` (an element shown above the text), and on the returned editor on('change' | 'provenance', fn),
+   off(), insert(text, { at }), and flush(). See docs/editor.md, "API for hosts".
 
    Load src/editor/forms.js, the works list, and the blocks (src/blocks/*.js) first, as classic scripts. Plain
    browser JavaScript, no dependencies, no inline handlers, so it runs under a strict Content Security Policy. */
@@ -17,6 +21,7 @@ import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields } from './host.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -212,6 +217,9 @@ export function recoveryChoice(given, kept) {
  *   whole file, and its front matter is edited in a Details panel; without, `text` is the body alone, as before.
  * @param {string} [options.collection]  Or: a collection name to find in `window.DRAFT_COLLECTIONS`.
  * @param {string} [options.slug]  The page's slug, so it isn't listed among its collection's other entries.
+ * @param {boolean} [options.bodyOnly]  Body-only mode, whatever `fields` or `collection` say: the text box holds the
+ *   whole text given, front matter and all, and nothing is split off or rewritten (for a host that owns front matter).
+ * @param {HTMLElement} [options.header]  The host's own element, shown above the toolbar and text (above Details).
  * @param {Record<string, Array<object>>} [options.entries]  Entries for relation fields, by collection
  *   (default `window.DRAFT_ENTRIES`).
  * @param {{ katex: object, macros?: object, refNames?: object }} [options.math]  LaTeX maths ($…$, $$…$$ {#eq:…}) drawn by
@@ -246,9 +254,8 @@ export function mountEditor(root, options = {}) {
     if (!F.imageSources.some(s => s.path === img.path)) F.imageSources.push({ label: img.label, path: img.path });
     if (img.url) F.assets[img.path] = img.url;
   }
-  const collection = o.collection && (window.DRAFT_COLLECTIONS || []).find(c => c.name === o.collection);
-  if (o.collection && !collection && !o.fields) throw new Error(`No collection "${o.collection}" in window.DRAFT_COLLECTIONS.`);
-  const fields = o.fields || collection?.fields || null;
+  const fields = detailsFields(o, window.DRAFT_COLLECTIONS || []);   // null: body-only mode
+  const collection = fields && o.collection && (window.DRAFT_COLLECTIONS || []).find(c => c.name === o.collection);
   const entries = o.entries || window.DRAFT_ENTRIES || {};
   const SAMPLES = new Set((o.images || []).map(i => i.path));
 
@@ -348,7 +355,9 @@ export function mountEditor(root, options = {}) {
   // The page's details (title, authors, dates, …): closed until wanted, with the title and a few facts on its one line.
   const detailsPeek = el('span', { class: 'di-details-peek' });
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
-  root.append(...[head, recover, typedBar, doneBar, details, toolbar, panes, status, exitPlain, dialog].filter(Boolean));
+  // The host's own fields (options.header), where the Details panel goes, above it if both are given.
+  const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
+  root.append(...[head, recover, typedBar, doneBar, header, details, toolbar, panes, status, exitPlain, dialog].filter(Boolean));
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 
@@ -356,13 +365,26 @@ export function mountEditor(root, options = {}) {
   // Without `fields` there is no front matter here: the text box holds everything given, as before 0.5.
   let frontMatter = '', panel = null;
   const whole = () => frontMatter + source.value;
+
+  // ---------- Events for hosts (src/editor/host.js) ----------
+  const EVENTS = ['change', 'provenance'];
+  const events = createEmitter();
+  const feed = changeFeed(payload => events.emit('change', payload), { read: whole });
+  let cause = null;      // why the text is changing, while the editor changes it (null: the writer, typing)
+  let arriving = null;   // a paste or drop on its way in: { kind, before, hint, detail }
+  // New words from elsewhere: a 'provenance' event, with `range` (in the text box) moved to count in the whole text.
+  function arrived(kind, range, detail) {
+    if (!events.has('provenance')) return;
+    const off = frontMatter.length;
+    events.emit('provenance', provenance(kind, whole(), { start: off + range.start, end: off + range.end }, detail));
+  }
   // Take a whole file: draw its front matter into the panel; return the body for the text box.
   function load(text) {
     if (!fields) return text;
     const parts = splitFrontMatter(text);
     frontMatter = parts.frontMatter;
     panel = drawDetails(detailsHost, { fields, frontMatter, entries, images: o.images || [], collection: collection?.name || o.collection || null, slug: o.slug || null,
-      change: fm => { frontMatter = fm; changed(); peekDetails(); } });
+      change: fm => { frontMatter = fm; changed('details'); peekDetails(); } });
     peekDetails();
     return parts.body;
   }
@@ -484,7 +506,8 @@ export function mountEditor(root, options = {}) {
       if (changeB.getAttribute('aria-disabled') === 'true') { announce('It already refers to this. Choose another, or Go to it.'); return; }
       close();
       const text = `{ref ${chosen.label}}`;
-      if (ref) replace(ref.start, ref.end, text); else replace(source.selectionStart, source.selectionEnd, text);
+      if (ref) replaceAs('block', ref.start, ref.end, text, null, { block: 'reference' });
+      else replaceAs('block', source.selectionStart, source.selectionEnd, text, null, { block: 'reference' });
       announce(ref ? `Now refers to ${chosen.words}.` : `Reference to ${chosen.words} inserted.`);
     });
     root.append(ask); ask.showModal();
@@ -549,6 +572,17 @@ export function mountEditor(root, options = {}) {
     }
     if (select) source.setSelectionRange(start + select[0], start + select[1]);
   }
+  // A change the editor makes for a reason (a block form, a file, Import, insert(), Restore): the 'change' event names
+  // `why`, and with `detail` the new words get a 'provenance' event of that kind. Returns where they are in the text box.
+  function replaceAs(why, start, end, text, select, detail) {
+    feed.flush();   // typing still waiting is reported as typing, first
+    const tail = source.value.length - end, was = cause;
+    cause = why;
+    try { replace(start, end, text, select); } finally { cause = was; }
+    const range = { start, end: source.value.length - tail };
+    if (detail) arrived(why, range, detail);
+    return range;
+  }
   function wrap(before, after, placeholder) {
     const { selectionStart: a, selectionEnd: b, value } = source;
     const inner = value.slice(a, b) || placeholder;
@@ -606,7 +640,7 @@ export function mountEditor(root, options = {}) {
     equation: async () => {
       const { openEquation } = await import('./equation.js');
       openEquation({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
-        replace, announce, focus: () => source.focus() }, o.math);
+        replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'equation' }), announce, focus: () => source.focus() }, o.math);
     },
     // A Word file (or Markdown, or text) comes in at the cursor, as one undoable step; an empty article is replaced.
     // Its typed citations then show in the banner, ready for Import citations.
@@ -643,7 +677,7 @@ export function mountEditor(root, options = {}) {
         if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
         if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
         markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
-        replace(at, end, markdown, [0, 0]);
+        replaceAs('open-file', at, end, markdown, [0, 0], { name: file.name, how });
         // The work isn't done until the preview shows it; and long enough to be seen either way (a sign that flashes for
         // a few milliseconds reads as a glitch, not as work).
         await caughtUp();
@@ -671,7 +705,7 @@ export function mountEditor(root, options = {}) {
     import: async () => {
       typed.reviewed = true;
       const { openImport } = await import('./importer.js');
-      openImport({ el, root, getText: () => source.value, replace, announce, focus: () => source.focus(), memory: importMemory,
+      openImport({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('import', a, b, t, s, { citations: 'converted' }), announce, focus: () => source.focus(), memory: importMemory,
         recheck: () => checkTyped(),
         // Citations the writer chose to leave as typed count as permission to save with them.
         leftAsTyped: n => { typed.acceptedLeft = n; },
@@ -729,14 +763,14 @@ export function mountEditor(root, options = {}) {
     dialog.close();
     if (range) {
       if (source.value.slice(range.start, range.end) !== range.raw) { announce('The text changed while the form was open; nothing was saved.'); return; }
-      replace(range.start, range.end, text);
+      replaceAs('block', range.start, range.end, text, null, { block: kind });
     } else {
       const at = source.selectionStart, v = source.value;
       if (kind === 'figure') {   // a figure is a line of its own
         const lineStart = v.lastIndexOf('\n', at - 1) + 1;
         text = (at > lineStart ? '\n\n' : (lineStart > 0 && v[lineStart - 2] !== '\n' ? '\n' : '')) + text + '\n\n';
       }
-      replace(at, source.selectionEnd, text);
+      replaceAs('block', at, source.selectionEnd, text, null, { block: kind });
     }
     announce(`${kind[0].toUpperCase() + kind.slice(1)} ${range ? 'saved' : 'inserted'}.`);
   });
@@ -821,6 +855,7 @@ export function mountEditor(root, options = {}) {
 
   // ---------- Save, Done, Reset ----------
   if (saveButton) saveButton.addEventListener('click', async () => {
+    feed.flush();   // a host hears the last typing before the save
     if (whole() === base) { saved.textContent = 'Nothing to save: no changes since it was opened or saved.'; announce(saved.textContent); return; }
     saveButton.disabled = true; saved.textContent = 'Saving…';
     try {
@@ -844,11 +879,11 @@ export function mountEditor(root, options = {}) {
     catch (error) { saved.textContent = 'Not saved: ' + (error?.message || error); announce(saved.textContent); }
     finally { saveButton.disabled = false; }
   });
-  if (doneButton) doneButton.addEventListener('click', () => o.done(whole()));
+  if (doneButton) doneButton.addEventListener('click', () => { feed.flush(); o.done(whole()); });
   if (resetButton) resetButton.addEventListener('click', async () => {
     const text = await o.reset();
     base = text;
-    replace(0, source.value.length, load(text));
+    replaceAs('reset', 0, source.value.length, load(text));
     source.setSelectionRange(0, 0); source.scrollTop = 0;
     announce('Back to the sample article.');
   });
@@ -1007,7 +1042,7 @@ export function mountEditor(root, options = {}) {
     recover.hidden = false;
     recover.classList.toggle('di-recover-changed', changed);
     const done = msg => { recover.hidden = true; announce(msg); source.focus(); };
-    recoverButton.onclick = () => { restoreUploads(kept.text); replace(0, source.value.length, load(kept.text)); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
+    recoverButton.onclick = () => { restoreUploads(kept.text); replaceAs('restore', 0, source.value.length, load(kept.text)); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
     discardButton.onclick = () => { forgetDraft(); done('Kept changes discarded.'); };
     announce(recoverText.textContent);
   }
@@ -1065,7 +1100,7 @@ export function mountEditor(root, options = {}) {
     try { r = planUnresolved(source.value, o.importer.process, { siteCache: o.importer.siteCache, ...(o.importer.recordId && { recordId: o.importer.recordId }) }); } catch { r = null; }
     if (r?.plan) {
       source.focus();
-      replace(r.plan.start, r.plan.end, r.plan.text, [0, 0]);
+      replaceAs('import', r.plan.start, r.plan.end, r.plan.text, [0, 0], { citations: 'unresolved' });
       addImportedWorks(r.records.map(rec => ({ id: rec.id, note: rec.unresolvedText || rec.original || rec.id, title: '' })), r.records);
       o.importer.onRecords?.(r.records, r.cache);
     }
@@ -1085,7 +1120,14 @@ export function mountEditor(root, options = {}) {
   // ---------- Start ----------
   let timer;
   let editTimer;
-  function changed() {
+  // `e`: the text pane's 'input' event, or why it changed ('details').
+  function changed(e) {
+    const input = e && typeof e === 'object' && e.type === 'input';
+    feed.changed(typeof e === 'string' ? e : cause || (input ? inputSource(e.inputType) : 'typing'));
+    if (arriving && input) {   // a paste or drop has landed: where did its words go?
+      const a = arriving; arriving = null;
+      if (inputSource(e.inputType) === a.kind) arrived(a.kind, insertedRange(a.before, source.value, a.hint), a.detail);
+    }
     renderSoon(); clearTimeout(editTimer); editTimer = setTimeout(updateEditButton, 120); checkTypedSoon(); showSaveBlocked();
     if (!o.storageKey) return;
     clearTimeout(timer);
@@ -1095,12 +1137,24 @@ export function mountEditor(root, options = {}) {
     }, 400);
   }
   source.addEventListener('input', changed);
+  // Words from elsewhere, by paste or drop: note the text before they land (these run first, even in Tidy view), and
+  // the clipboard's types, never its contents beyond what is put in. A drag within the text is a move, not new words.
+  let dragFromHere = false;
+  source.addEventListener('dragstart', () => { dragFromHere = true; });
+  source.addEventListener('dragend', () => { dragFromHere = false; });
+  for (const kind of ['paste', 'drop']) source.addEventListener(kind, e => {
+    feed.flush();
+    if (kind === 'drop' && dragFromHere) { arriving = null; return; }
+    const data = kind === 'paste' ? e.clipboardData : e.dataTransfer;
+    arriving = { kind, before: source.value, hint: kind === 'paste' ? source.selectionStart : undefined, detail: { types: data ? [...data.types] : [] } };
+  });
   for (const ev of ['click', 'keyup', 'select']) source.addEventListener(ev, () => { clearTimeout(editTimer); editTimer = setTimeout(updateEditButton, 120); });
 
   const ready = (async () => {
     const given = typeof o.text === 'function' ? await o.text() : o.text || '';
     base = given;
     source.value = load(given);
+    feed.baseline(whole());   // loading isn't a change
     restoreUploads(given);
     setLayout(store.get('layout') || o.layout || 'split', true);
     setToolbar(store.get('toolbar') !== '0', true);
@@ -1121,8 +1175,33 @@ export function mountEditor(root, options = {}) {
     get text() { return whole(); },
     /** Citations still typed by hand: { count, examples }. */
     get handTyped() { return { count: typed.count, examples: typed.examples.slice() }; },
-    set text(v) { base = v; source.value = load(v); render(); updateEditButton(); showSaveBlocked(); },
+    set text(v) { feed.flush(); base = v; source.value = load(v); render(); updateEditButton(); showSaveBlocked(); feed.changed('api'); },
     focus() { source.focus(); },
-    setLayout
+    setLayout,
+    /**
+     * Listen for 'change' ({ text, source }) or 'provenance' ({ kind, range, text, detail }). Returns a function that
+     * stops listening. See docs/editor.md, "API for hosts".
+     */
+    on(type, fn) {
+      if (!EVENTS.includes(type)) throw new TypeError(`No '${type}' event: the editor has ${EVENTS.map(t => `'${t}'`).join(' and ')}.`);
+      return events.on(type, fn);
+    },
+    off(type, fn) { events.off(type, fn); },
+    /**
+     * Put text in at the cursor (replacing the selection), or at `at` (an offset in `text`), as one undoable step.
+     * Returns where it is in `text`: { start, end }.
+     */
+    insert(value, { at } = {}) {
+      const off = frontMatter.length, length = source.value.length;
+      let a = source.selectionStart, b = source.selectionEnd;
+      if (at != null) {
+        if (!Number.isInteger(at) || at < off || at > off + length) throw new RangeError(`insert(): \`at\` must be a whole number from ${off} to ${off + length} (the body).`);
+        a = b = at - off;
+      }
+      const r = replaceAs('insert', a, b, String(value ?? ''), null, {});
+      return { start: off + r.start, end: off + r.end };
+    },
+    /** Send typing still waiting for its pause as a 'change' now (before a host's own save). */
+    flush() { feed.flush(); }
   };
 }

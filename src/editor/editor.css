@@ -428,3 +428,7 @@
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
 /* The toolbar's switches (Tidy, Grammarly): pressed looks pressed. */
 .di-editor .di-switches button[aria-pressed=true] { border-color: var(--di-accent); color: var(--di-accent); }
+
+/* The host's own fields (the header option), above the Details panel and the text. */
+.di-host-header { flex: none; border-bottom: 1px solid var(--di-line); background: var(--di-surface); }
+.di-plain .di-host-header { display: none; }

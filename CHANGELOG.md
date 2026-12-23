@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **An API for hosts** (for cms.inator, 23 Dec 2026). `editor.on('change' | 'provenance', fn)` and `editor.off()`:
+  `'change'` says the text changed and why (typing, once per pause, a paste, a block form, Open a file, Import
+  citations, undo, and so on); `'provenance'` says where words came from when they didn't come from typing, and where
+  they went. `editor.insert(text, { at })` puts text in as one undoable step; `editor.flush()` sends typing still
+  waiting. The `header` option puts a host's own fields above the text, and `bodyOnly: true` keeps the whole text in
+  the text box whatever the fields say. Additive: nothing a block reads or writes changes. `docs/editor.md`, "API for
+  hosts".
 - **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs
