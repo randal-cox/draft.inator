@@ -85,7 +85,7 @@ the most used. (Randal, 24 Dec: the menus belong with the toolbar, not the top b
 buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **File:** Open a file, Import citations; later Check the article, Word count.
 - **View:** Arrangement ▸ (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Grammarly.
-- **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; later Page break and Blocks.
+- **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
   the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
@@ -133,7 +133,8 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
-- [ ] **A page-break block** (proposed `{pagination break}`): a marker in the preview, a real break in print.
+- [x] **Breaks** (`{break page}`, `{break column}`, `{break section | start:… | columns:N}`): a marker in the preview,
+      a real break in print, a chip and a dialog to change one.
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
       Randal's call.

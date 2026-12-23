@@ -159,12 +159,25 @@
 :where(.di-article) :where(a.cite) { color: var(--di-accent); text-decoration: none; border-bottom: 1px dotted var(--di-accent); }
 :where(.di-article) :where(code) { font-size: .88em; background: var(--di-surface); padding: .05rem .25rem; border-radius: 3px; }
 :where(.di-article) :where(.endnotes) { clear: both; margin-top: 2rem; border-top: 1px solid var(--di-line); padding-top: .75rem; font-size: .92rem; }
-/* A page break ({pagebreak}): a labelled dashed rule on screen; in print, a new page and no marker. */
-:where(.di-article) :where(.page-break) { clear: both; display: flex; align-items: center; gap: .6rem; margin: 1.5rem 0;
+/* Breaks ({break page}, {break column}, {break section}): a labelled rule on screen (dashed for a page, dotted for a
+   column, double for a section); in print, the break and no marker. A section with columns:N wraps what follows. */
+:where(.di-article) :where(.di-break) { clear: both; display: flex; align-items: center; gap: .6rem; margin: 1.5rem 0; break-inside: avoid;
   color: var(--di-muted); font: .78rem/1 var(--di-sans, system-ui, sans-serif); letter-spacing: .04em; text-transform: uppercase; }
-:where(.di-article) :where(.page-break)::before, :where(.di-article) :where(.page-break)::after { content: ""; flex: 1; border-top: 1px dashed var(--di-line); }
+:where(.di-article) :where(.di-break)::before, :where(.di-article) :where(.di-break)::after { content: ""; flex: 1; border-top: 1px dashed var(--di-line); }
+:where(.di-article) :where(.di-break-column)::before, :where(.di-article) :where(.di-break-column)::after { border-top-style: dotted; }
+:where(.di-article) :where(.di-break-section)::before, :where(.di-article) :where(.di-break-section)::after { border-top: 3px double var(--di-line); }
+:where(.di-article) :where(.di-break-column) { margin: .75rem 0; break-after: column; }
+.di-columns { column-gap: 2rem; }
+.di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
+.di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }
+.di-columns > :first-child { margin-top: 0; }
 @media print {
-  .page-break { break-after: page; page-break-after: always; height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+  /* Not display:none: a box that isn't drawn can't break a page. */
+  .di-break { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+  .di-break-page, .di-break-start-new-page { break-after: page; page-break-after: always; }
+  .di-break-start-odd { break-after: right; page-break-after: right; }
+  .di-break-start-even { break-after: left; page-break-after: left; }
+  .di-break-column { break-after: column; }
 }
 :where(.di-article) :where(.endnotes h2) { font: 600 1rem/1.3 var(--di-sans); }
 :where(.di-article) :where(.endnotes li:target) { background: var(--di-mark); }
@@ -394,6 +407,9 @@
 /* The preview catching up with a long article. */
 .di-editor .di-article.di-updating { opacity: .72; transition: opacity .15s .1s; }
 .di-ask { max-width: 32rem; }
+.di-break-dialog .di-break-columns { display: grid; gap: .25rem; margin: .5rem 0; }
+.di-break-dialog .di-break-columns select { justify-self: start; }
+.di-editor .di-danger { color: var(--di-error, #b3261e); }
 
 /* Working signs: a small spinner beside "Bringing in …" and "Updating the preview…". Still for reduced motion. */
 .di-editor .di-spinner { display: inline-block; width: .85em; height: .85em; margin-right: .4em; vertical-align: -.1em;
