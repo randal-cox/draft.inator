@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Merging, prose-aware: the design and the pure core** (Randal, 24 Dec 2026: merge management when there's a
+  conflict, "like regular code development", but for writing, which "isn't as line-based as computer code"). The
+  proposal is `docs/merging.md`. `src/editor/merge.js`, no DOM: `merge3(base, mine, theirs)` aligns paragraphs first
+  (rewrapped and moved paragraphs are still themselves), then merges sentences and words inside a paragraph both
+  changed, with markers, maths, code, footnote marks, tables, figure lines, and breaks as atoms never cut (using
+  `findMath`, `findTables`, and breaks.js's line). Edits in different paragraphs or sentences, identical edits, and a
+  move against an edit merge on their own; the same sentence changed differently, a delete against an edit, a
+  paragraph moved two ways, and different additions in one place are conflicts with exact ranges, never settled
+  silently (yours stays in place until a person decides; `resolve` applies their choices). `sources` says which
+  version each stretch came from, for "who wrote what" later. `compare(a, b)` compares any two versions on the same
+  engine, with ranges in both. The tokenizer and bounded alignment move to `src/editor/words.js`, shared with
+  versions.js (whose exports are unchanged). Tests in `test/merge.test.js`, including random round trips. No merge
+  view yet, and nothing calls it yet: nothing a block reads or writes changes, and the data contract is unchanged.
 - **Versions** (Randal, 24 Dec 2026: "moving towards a no-save model if we can roll back fluidly"; the design is
   `docs/versions-and-save.md`). A new `versions` option, off unless given (`storageKey` alone makes no IndexedDB copy):
   `true` or `{ key, limits, timing }` keeps versions in this browser (`createBrowserVersions`, IndexedDB, compressed;

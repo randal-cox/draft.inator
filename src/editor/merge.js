@@ -1,0 +1,715 @@
+// draft.inator: merging and comparing versions of prose. Pure functions, no DOM: plain JavaScript that runs in the
+// browser and in Node (test/merge.test.js). The design is docs/merging.md.
+//
+//   merge3(base, mine, theirs, options)  →  { text, conflicts, sources, clean, spacing, simplified }
+//   resolve(result, choices)             →  the same, with the chosen conflicts settled
+//   compare(a, b, options)               →  what changed from a to b, paragraph by paragraph, then word by word
+//
+// A three-way merge of prose, not of lines: paragraphs are aligned first (so a reflowed or moved paragraph is still
+// the same paragraph), then, inside a paragraph both sides changed, sentences and words. Markers ({cite …},
+// {figure …}, {ref …}, {break …}, {table}…{/table}), maths ($…$, $$…$$), code, footnote marks and labels, links'
+// addresses, and HTML tags are atoms: a merge takes one whole or the other, and never cuts one. Edits in different
+// paragraphs or different sentences, and identical edits, merge on their own; anything else is a conflict a person
+// decides (CLAUDE.md: nothing guessed silently). The merged text holds "mine" (the writer's own) at each conflict
+// until it is decided, and `conflicts` says exactly where.
+//
+// Built on words.js (the tokenizer and bounded alignment shared with the Versions panel, adapted from the
+// contamination writing desk) and on the editor's own finders: findMath (crossref.js), findTables (tables.js), and
+// breaks.js's line.
+
+import { findMath } from './crossref.js';
+import { findTables } from './tables.js';
+import { BREAK } from './breaks.js';
+import { WORD, spaceless, countWords, isWord, similar, similarity, myers, budgetOf } from './words.js';
+
+/** Bounds, so a merge never freezes the page; over them a paragraph is treated whole and `simplified` says so. */
+export const MERGE_LIMITS = Object.freeze({ maxWork: 4_000_000, maxCharacters: 2_000_000 });
+
+/** The kinds of conflict. */
+export const CONFLICT_KINDS = Object.freeze({
+  edit: 'Both changed the same sentence differently',
+  'delete-edit': 'One side deleted a paragraph the other changed or moved',
+  move: 'Both moved the same paragraph, to different places',
+  insert: 'Both added or rearranged paragraphs at the same place'
+});
+
+// ---------- Paragraphs (units) ----------
+
+const BLANK = /\n(?:[ \t\r]*\n)+/g;
+const PARA_BREAK = /\n[ \t\r]*\n/;
+
+// Fenced code, line by line: [start, end) ranges. An unclosed fence runs to the end.
+function fencesIn(text) {
+  const out = [];
+  let at = 0, open = null, openAt = 0;
+  for (const line of text.split('\n')) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (open) { if (f && f[1][0] === open[0] && f[1].length >= open.length && !line.slice(f[0].length).trim()) { out.push([openAt, at + line.length]); open = null; } }
+    else if (f) { open = f[1]; openAt = at; }
+    at += line.length + 1;
+  }
+  if (open) out.push([openAt, text.length]);
+  return out;
+}
+
+function frontMatterEnd(text) {
+  const m = /^---[ \t]*\n[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?=\n|$)/.exec(text);
+  return m ? m[0].length : 0;
+}
+
+/**
+ * A text as paragraphs: `prefix` (blank lines before the first), units `{ content, sep, start, key, whole }` (`sep`,
+ * the blank lines after it; null for the last), and `trailing` (the line ends after the last). Blank lines inside
+ * fenced code, front matter, and a {table}…{/table} don't split; an indented paragraph (a list item's or footnote's
+ * continuation) stays with the one before. prefix + each content + sep … + trailing is the text, exactly.
+ */
+export function splitUnits(text) {
+  text = String(text ?? '');
+  const prefix = /^(?:[ \t\r]*\n)*/.exec(text)[0];
+  const trailing = text.length > prefix.length ? (/(?:\n[ \t\r]*)+$/.exec(text.slice(prefix.length)) || [''])[0] : '';
+  const bodyEnd = text.length - trailing.length;
+  const fm = frontMatterEnd(text);
+  const guarded = [...fencesIn(text), ...findTables(text).map(t => [t.start, t.end]), ...(fm && !prefix ? [[0, fm]] : [])];
+  const inside = a => guarded.some(([x, y]) => a >= x && a < y);
+  const units = [];
+  let at = prefix.length;
+  if (bodyEnd > prefix.length) {
+    for (const m of text.slice(0, bodyEnd).matchAll(BLANK)) {
+      if (m.index < prefix.length) continue;
+      if (inside(m.index)) continue;
+      units.push({ start: at, content: text.slice(at, m.index), sep: m[0] });
+      at = m.index + m[0].length;
+    }
+    units.push({ start: at, content: text.slice(at, bodyEnd), sep: null });
+  }
+  // An indented paragraph continues the one before (a list item's or a footnote's later paragraphs).
+  const joined = [];
+  for (const u of units) {
+    const prev = joined[joined.length - 1];
+    if (prev && /^(?:\t| {2,})\S/.test(u.content) && !BREAK.test(u.content.split('\n')[0])) { prev.content += prev.sep + u.content; prev.sep = u.sep; }
+    else joined.push({ ...u });
+  }
+  for (const u of joined) {
+    u.whole = !!(fm && !prefix && u.start === 0);
+    u.key = u.whole ? 'W:' + u.content.normalize('NFC') : spaceless(u.content);
+  }
+  return { prefix, units: joined, trailing };
+}
+
+// ---------- Tokens, with atoms ----------
+
+const BLOCK_LINE = new RegExp(String.raw`^ {0,3}(?:\{(?:figure|table)\b[^\n]*\}|\{\/table\})[ \t]*$|^` + BREAK.source.slice(1, -1) + '$', 'gm');
+const NOTE_LABEL = /^ {0,3}\[\^[^\]\s]+\]:/gm;
+const CODE_SPAN = /(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)/g;
+const BRACE = /\{(?:[^{}\\]|\\.|\{(?:[^{}\\]|\\.)*\})*\}/g;
+const NOTE_REF = /\[\^[^\]\s]+\]/g;
+const LINK_DEST = /\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\)/g;
+const HTML = /<!--[\s\S]*?-->|<\/?[A-Za-z][^<>\n]*>/g;
+const URL = /\bhttps?:\/\/[^\s<>()[\]{}]*[^\s<>()[\]{}.,;:!?'"’”]/g;
+const TOKEN = new RegExp(WORD.source + '|\\s+|.', 'gsu');
+
+/**
+ * A paragraph's tokens: { text, key, at, kind } where kind is 'word', 'space', 'punct', 'atom' (never split), or
+ * 'block' (an atom on lines of its own: a figure, a table, a break, displayed maths, fenced code, front matter).
+ * Keys fold spacing, so a reflowed line still matches.
+ */
+export function tokenize(content, { whole = false } = {}) {
+  content = String(content);
+  if (whole) return content ? [{ text: content, key: 'B:' + content.normalize('NFC'), at: 0, kind: 'block' }] : [];
+  const ranges = [];
+  const free = (a, b) => !ranges.some(r => a < r.end && b > r.start);
+  const add = (a, b, kind, exact) => { if (b > a && free(a, b)) ranges.push({ start: a, end: b, kind, exact }); };
+  for (const [a, b] of fencesIn(content)) add(a, b, 'block', true);
+  for (const t of findTables(content)) add(t.start, t.end, 'block', true);
+  const code = [...content.matchAll(CODE_SPAN)].map(m => [m.index, m.index + m[0].length]);
+  const inCode = at => code.some(([x, y]) => at >= x && at < y) || ranges.some(r => at >= r.start && at < r.end);
+  const maths = findMath(content, inCode);
+  for (const m of maths) if (m.display) add(m.start, m.end, 'block', true);
+  for (const m of content.matchAll(BLOCK_LINE)) { const t = m[0].replace(/[ \t]+$/, ''); add(m.index, m.index + t.length, 'block', true); }
+  for (const m of content.matchAll(NOTE_LABEL)) add(m.index, m.index + m[0].length, 'atom', true);
+  for (const [a, b] of code) add(a, b, 'atom', true);
+  for (const m of maths) if (!m.display) add(m.start, m.end, 'atom', false);
+  for (const re of [BRACE, NOTE_REF, LINK_DEST, HTML, URL]) for (const m of content.matchAll(re)) add(m.index, m.index + m[0].length, 'atom', false);
+  ranges.sort((x, y) => x.start - y.start);
+  const out = [];
+  const plain = (a, b) => {
+    for (const m of content.slice(a, b).matchAll(TOKEN)) {
+      const text = m[0];
+      const kind = /^\s+$/u.test(text) ? 'space' : isWord(text) ? 'word' : 'punct';
+      const key = kind === 'space' ? (PARA_BREAK.test(text) ? '¶' : ' ') : text.normalize('NFC');
+      out.push({ text, key, at: a + m.index, kind });
+    }
+  };
+  let at = 0;
+  for (const r of ranges) {
+    plain(at, r.start);
+    const text = content.slice(r.start, r.end);
+    out.push({ text, key: (r.kind === 'block' ? 'B:' : 'A:') + (r.exact ? text.normalize('NFC') : spaceless(text)), at: r.start, kind: r.kind });
+    at = r.end;
+  }
+  plain(at, content.length);
+  return out;
+}
+
+// ---------- Sentences ----------
+
+const ABBREVIATIONS = new Set(['al', 'approx', 'ca', 'cf', 'ch', 'co', 'dr', 'ed', 'eds', 'eq', 'eqs', 'et', 'etc', 'fig', 'figs', 'inc', 'jr', 'ltd', 'mr', 'mrs', 'ms', 'no', 'nos', 'p', 'pp', 'prof', 'sec', 'sr', 'st', 'vol', 'vols', 'vs']);
+const ENDS = new Set(['.', '!', '?', '…']);
+const CLOSERS = new Set(['”', '’', '"', "'", ')', ']', '*', '_']);
+const LINE_STARTS = new Set(['-', '*', '+', '>', '#', '|']);
+
+/**
+ * Which sentence each token is in (an array of sentence numbers), for a paragraph's tokens. A sentence ends at . ! ?
+ * or … (after any closing quotes or brackets) before a space and a capital, a quote, or a bracket; not after a single
+ * letter ("J. Smith", "e.g.") or a common abbreviation ("Fig.", "p.", "et al."). A new line starting a list item or a
+ * quotation, and a block on lines of its own, start sentences too. The space after a sentence belongs to it. When in
+ * doubt it doesn't split: a longer sentence only means more is shown to a person, never less.
+ */
+export function sentencesOf(tokens) {
+  const n = tokens.length, starts = new Uint8Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const t = tokens[i];
+    if (t.kind === 'block') { starts[i] = 1; starts[tokens[i + 1]?.kind === 'space' ? i + 2 : i + 1] = 1; continue; }
+    if (t.kind !== 'space' || i === 0 || i === n - 1) continue;
+    const next = tokens[i + 1];
+    if (t.key === '¶') { starts[i + 1] = 1; continue; }
+    if (t.text.includes('\n') && (LINE_STARTS.has(next.text) || (/^\d+$/.test(next.text) && ['.', ')'].includes(tokens[i + 2]?.text)))) { starts[i + 1] = 1; continue; }
+    let p = i - 1;
+    while (p > 0 && CLOSERS.has(tokens[p].text)) p--;
+    if (!ENDS.has(tokens[p].text)) continue;
+    if (tokens[p].text === '.' && p > 0) {
+      const w = tokens[p - 1];
+      if (w.kind === 'word' && (w.text.length === 1 || ABBREVIATIONS.has(w.text.toLowerCase()))) continue;
+    }
+    if (/^[\p{Lu}\p{Lt}\p{N}“"‘'(\[¿¡*_]/u.test(next.text) || next.kind === 'block') starts[i + 1] = 1;
+  }
+  const sent = new Int32Array(n);
+  let s = 0;
+  for (let i = 0; i < n; i++) { if (i && starts[i]) s++; sent[i] = s; }
+  return sent;
+}
+
+// ---------- Helpers ----------
+
+const keysOf = tokens => tokens.map(t => t.key);
+const textOf = tokens => tokens.map(t => t.text).join('');
+
+function hunksOf(pairs, aLen, sLen) {
+  const out = [];
+  let i = 0, j = 0;
+  for (const [pi, pj] of [...pairs, [aLen, sLen]]) {
+    if (pi > i || pj > j) out.push({ aStart: i, aEnd: pi, sStart: j, sEnd: pj });
+    i = pi + 1; j = pj + 1;
+  }
+  return out;
+}
+
+function indexMap(pairs, n) {
+  const m = new Int32Array(n).fill(-1);
+  for (const [i, j] of pairs) m[i] = j;
+  return m;
+}
+
+// Settle a three-way choice between strings that only a person could tell apart by spacing: the side that changed
+// wins; when both changed it differently, mine is kept and counted (`spacing`), never hidden.
+function pick3(b, m, t, ctx) {
+  if (m === b) return t;
+  if (t === b || m === t) return m;
+  if (ctx) ctx.spacing++;
+  return m;
+}
+
+// Sources: which side each stretch of the merged text came from (for the merge view, and later "who wrote what").
+function sourceList() {
+  const list = [];
+  return {
+    list,
+    add(start, end, from) {
+      if (end <= start) return;
+      const last = list[list.length - 1];
+      if (last && last.from === from && last.end === start && from !== 'conflict') last.end = end;
+      else list.push({ start, end, from });
+    }
+  };
+}
+
+// ---------- One paragraph, three ways ----------
+
+/**
+ * Merge one paragraph's three versions. Returns { text, conflicts: [{ start, end, base, mine, theirs, both }],
+ * sources: [{ start, end, from }] } with offsets in `text`.
+ */
+function mergeContent(b, m, t, ctx, whole = false) {
+  const src = sourceList(), conflicts = [];
+  if (m === b && t === b) { src.add(0, b.length, 'base'); return { text: b, conflicts, sources: src.list }; }
+  const A = tokenize(b, { whole }), M = tokenize(m, { whole }), T = tokenize(t, { whole });
+  const pm = myers(keysOf(A), keysOf(M), ctx.budget), pt = pm && myers(keysOf(A), keysOf(T), ctx.budget);
+  if (!pm || !pt) {
+    ctx.simplified = true;
+    if (m === b || t === b || m === t) { const text = m === b ? t : m; src.add(0, text.length, m === b ? 'theirs' : t === b ? 'mine' : 'both'); return { text, conflicts, sources: src.list }; }
+    src.add(0, m.length, 'conflict');
+    return { text: m, conflicts: [{ start: 0, end: m.length, base: b, mine: m, theirs: t, both: joinBoth(m, t) }], sources: src.list };
+  }
+  const mi = indexMap(pm, A.length), ti = indexMap(pt, A.length);
+  const sent = sentencesOf(A);
+  const sentStart = [];
+  sent.forEach((s, i) => { if (sentStart[s] === undefined) sentStart[s] = i; });
+  const word = ctx.within === 'word';
+  const hunks = [
+    ...hunksOf(pm, A.length, M.length).map(h => ({ ...h, side: 'mine' })),
+    ...hunksOf(pt, A.length, T.length).map(h => ({ ...h, side: 'theirs' }))
+  ];
+  for (const h of hunks) {
+    if (word) { h.lo = h.aStart; h.hi = h.aEnd; continue; }
+    h.lo = h.aStart < h.aEnd ? sent[h.aStart] : h.aStart > 0 ? sent[h.aStart - 1] : 0;
+    h.hi = h.aStart < h.aEnd ? sent[h.aEnd - 1] : h.lo;
+  }
+  hunks.sort((x, y) => x.lo - y.lo || x.hi - y.hi);
+  const clusters = [];
+  for (const h of hunks) {
+    const c = clusters[clusters.length - 1];
+    if (c && h.lo <= c.hi) { c.hunks.push(h); c.hi = Math.max(c.hi, h.hi); }
+    else clusters.push({ lo: h.lo, hi: h.hi, hunks: [h] });
+  }
+  for (const c of clusters) {
+    if (word) { c.start = Math.min(...c.hunks.map(h => h.aStart)); c.end = Math.max(...c.hunks.map(h => h.aEnd)); }
+    else { c.start = A.length ? sentStart[c.lo] : 0; c.end = c.hi + 1 < sentStart.length ? sentStart[c.hi + 1] : A.length; }
+    c.hunks.sort((x, y) => x.aStart - y.aStart || x.aEnd - y.aEnd);
+  }
+  let text = '';
+  const emit = (s, from) => { if (!s) return; src.add(text.length, text.length + s.length, from); text += s; };
+  const tok3 = i => pick3(A[i].text, M[mi[i]].text, T[ti[i]].text, ctx);
+  // A side's text over a cluster: its own tokens (own) or, for unchanged tokens, the three-way pick.
+  const walk = (c, side, own) => {
+    const S = side === 'mine' ? M : T, si = side === 'mine' ? mi : ti, parts = [];
+    let x = c.start;
+    for (const h of c.hunks.filter(h => h.side === side)) {
+      for (; x < h.aStart; x++) parts.push([own ? S[si[x]].text : tok3(x), 'base']);
+      parts.push([textOf(S.slice(h.sStart, h.sEnd)), side]);
+      x = h.aEnd;
+    }
+    for (; x < c.end; x++) parts.push([own ? S[si[x]].text : tok3(x), 'base']);
+    return parts;
+  };
+  let i = 0;
+  for (const c of clusters) {
+    for (; i < c.start; i++) emit(tok3(i), 'base');
+    const sides = new Set(c.hunks.map(h => h.side));
+    if (sides.size === 1) for (const [s, from] of walk(c, [...sides][0], false)) emit(s, from);
+    else {
+      const mp = walk(c, 'mine', true), tp = walk(c, 'theirs', true);
+      const ms = mp.map(p => p[0]).join(''), ts = tp.map(p => p[0]).join('');
+      if (keysOf(tokenize(ms, { whole })).join('\u0001') === keysOf(tokenize(ts, { whole })).join('\u0001')) {
+        for (const [s, from] of mp) emit(s, from === 'base' ? 'base' : 'both');
+      } else {
+        const start = text.length;
+        emit(ms, 'conflict');
+        conflicts.push({ start, end: text.length, base: textOf(A.slice(c.start, c.end)), mine: ms, theirs: ts, both: joinBoth(ms, ts) });
+      }
+    }
+    i = c.end;
+  }
+  for (; i < A.length; i++) emit(tok3(i), 'base');
+  return { text, conflicts, sources: src.list };
+}
+
+// "Both": mine, then theirs, with one space between sentences when mine doesn't end in one.
+function joinBoth(m, t) {
+  if (!m) return t;
+  if (!t) return m;
+  const trail = /\s+$/.exec(m)?.[0] || '';
+  return trail ? m + t.replace(/\s+$/, '') + trail : m + ' ' + t;
+}
+
+// ---------- Aligning paragraphs ----------
+
+/**
+ * Pair the paragraphs of A with those of B: unchanged ones in order, then changed ones in the same place (sharing
+ * enough words), then ones moved whole, then ones moved and changed (sharing most of their words). Returns
+ * { aToB, bToA } (index or -1), or null when the budget ran out.
+ */
+export function alignUnits(A, B, budget = budgetOf(MERGE_LIMITS.maxWork)) {
+  const pairs = myers(A.map(u => u.key), B.map(u => u.key), budget);
+  if (!pairs) return null;
+  const aToB = new Array(A.length).fill(-1), bToA = new Array(B.length).fill(-1);
+  const pair = (i, j) => { aToB[i] = j; bToA[j] = i; };
+  for (const [i, j] of pairs) pair(i, j);
+  let pi = 0, pj = 0;
+  for (const [i, j] of [...pairs, [A.length, B.length]]) {
+    let d = pi;
+    for (let jj = pj; jj < j; jj++) {
+      let k = d;
+      while (k < i && !(budget.take() && similar(A[k].content, B[jj].content))) k++;
+      if (k < i) { pair(k, jj); d = k + 1; }
+    }
+    pi = i + 1; pj = j + 1;
+  }
+  const loose = new Map();
+  A.forEach((u, i) => { if (aToB[i] < 0 && u.key) { if (!loose.has(u.key)) loose.set(u.key, []); loose.get(u.key).push(i); } });
+  B.forEach((u, j) => { if (bToA[j] >= 0) return; const l = loose.get(u.key); if (l?.length) pair(l.shift(), j); });
+  const restA = A.map((_, i) => i).filter(i => aToB[i] < 0), restB = B.map((_, j) => j).filter(j => bToA[j] < 0);
+  if (restA.length && restB.length && restA.length * restB.length <= 40000) {
+    for (const j of restB) {
+      let best = -1, score = 0.6;
+      for (const i of restA) {
+        if (aToB[i] >= 0 || countWords(A[i].content) < 4) continue;
+        if (!budget.take()) return { aToB, bToA };
+        const s = similarity(A[i].content, B[j].content);
+        if (s >= score) { score = s; best = i; }
+      }
+      if (best >= 0) pair(best, j);
+    }
+  }
+  return { aToB, bToA };
+}
+
+// The paragraphs each side kept in base order (a longest common subsequence of base indices): base index → side index.
+function stableOf(n, bToA, budget) {
+  const pairs = myers(Array.from({ length: n }, (_, i) => '#' + i), bToA.map((i, j) => (i >= 0 ? '#' + i : 'n' + j)), budget);
+  return pairs && new Map(pairs);
+}
+
+// ---------- Three ways ----------
+
+/**
+ * Merge two versions of a text that both came from `base`.
+ *
+ * @param {string} base    The version both started from.
+ * @param {string} mine    This writer's text.
+ * @param {string} theirs  The other version (a newer save, another tab's, or an older version being brought back).
+ * @param {object} [options]
+ * @param {'sentence' | 'word'} [options.within]  Inside a paragraph both changed, edits conflict when they touch the
+ *   same sentence (default) or only when they touch the same words.
+ * @param {number} [options.maxWork]  The work budget (MERGE_LIMITS.maxWork).
+ * @returns {{ text: string, clean: boolean, conflicts: Array<{ id: string, kind: string, base: string, mine: string,
+ *   theirs: string, regions: Array<{ start: number, end: number, text: { base, mine, theirs, both } }> }>,
+ *   sources: Array<{ start: number, end: number, from: 'base' | 'mine' | 'theirs' | 'both' | 'conflict' }>,
+ *   spacing: number, simplified: boolean }}
+ *   `text` holds mine at every conflict; each region's `text` is what to put at [start, end) for each choice.
+ */
+export function merge3(base, mine, theirs, options = {}) {
+  base = String(base ?? ''); mine = String(mine ?? ''); theirs = String(theirs ?? '');
+  const ctx = { within: options.within === 'word' ? 'word' : 'sentence', budget: budgetOf(options.maxWork ?? MERGE_LIMITS.maxWork), spacing: 0, simplified: false };
+  const B = splitUnits(base), M = splitUnits(mine), T = splitUnits(theirs);
+  const tooBig = base.length + mine.length + theirs.length > MERGE_LIMITS.maxCharacters * 1.5;
+  const alM = !tooBig && alignUnits(B.units, M.units, ctx.budget), alT = alM && alignUnits(B.units, T.units, ctx.budget);
+  const stM = alT && stableOf(B.units.length, alM.bToA, ctx.budget), stT = stM && stableOf(B.units.length, alT.bToA, ctx.budget);
+  if (!stT) return wholeText(base, mine, theirs);
+
+  const changed = (k, side) => {
+    const [al, S] = side === 'mine' ? [alM, M] : [alT, T];
+    return S.units[al.aToB[k]].key !== B.units[k].key;
+  };
+  const items = [];
+  const chunk = (Bm, Mj, Tk) => {
+    if (!Bm.length && !Mj.length && !Tk.length) return;
+    const inB = new Set(Bm);
+    const listOf = (js, al) => js.map(j => (al.bToA[j] >= 0 ? al.bToA[j] : { j }));
+    const LM = listOf(Mj, alM), LT = listOf(Tk, alT);
+    const sig = (list, S) => list.map(x => (typeof x === 'number' ? '#' + x : 'n:' + S.units[x.j].key)).join('\u0001');
+    if (sig(LM, M) === sig(LT, T)) {
+      for (const x of LM) items.push(typeof x === 'number' ? { k: x, via: inB.has(x) ? 'both' : 'mine' } : { unit: M.units[x.j], from: 'both' });
+      return;
+    }
+    const ins = list => list.filter(x => typeof x !== 'number' || !inB.has(x));
+    const inOrder = list => { const ids = list.filter(x => typeof x === 'number'); return ids.every((x, i) => !i || x > ids[i - 1]); };
+    let leader = null;
+    if (!ins(LT).length && inOrder(LT)) leader = 'mine';
+    else if (!ins(LM).length && inOrder(LM)) leader = 'theirs';
+    if (!leader) { items.push({ conflict: 'insert', Bm, Mj, Tk }); return; }
+    const other = leader === 'mine' ? 'theirs' : 'mine';
+    const [L, O, SL, alL, alO] = leader === 'mine' ? [LM, LT, M, alM, alT] : [LT, LM, T, alT, alM];
+    const inO = new Set(O.filter(x => typeof x === 'number')), inL = new Set(L.filter(x => typeof x === 'number'));
+    const out = [];
+    for (const x of L) {
+      if (typeof x !== 'number') { out.push({ unit: SL.units[x.j], from: leader }); continue; }
+      if (inB.has(x)) {
+        if (inO.has(x)) out.push({ k: x, via: 'both' });
+        else if (alO.aToB[x] >= 0) continue;                                   // the other side moved it: it goes there
+        else if (changed(x, leader)) out.push({ deleted: x, keeper: leader });  // the other side deleted what this changed
+        continue;                                                               // deleted, unchanged here: gone
+      }
+      if (alO.aToB[x] < 0) out.push({ deleted: x, keeper: leader, moved: true }); // moved here by one, deleted by the other
+      else out.push({ k: x, via: leader });
+    }
+    for (const x of Bm) {
+      if (inL.has(x) || !inO.has(x) || alL.aToB[x] >= 0 || !changed(x, other)) continue;
+      let at = 0;
+      out.forEach((o, n) => { const id = o.k ?? o.deleted; if (id !== undefined && id < x) at = n + 1; });
+      out.splice(at, 0, { deleted: x, keeper: other });
+    }
+    items.push(...out);
+  };
+  let i = 0, j = 0, k = 0;
+  for (let b = 0; b < B.units.length; b++) {
+    if (!stM.has(b) || !stT.has(b)) continue;
+    const jm = stM.get(b), kt = stT.get(b);
+    chunk(range(i, b), range(j, jm), range(k, kt));
+    items.push({ k: b, via: 'stable' });
+    i = b + 1; j = jm + 1; k = kt + 1;
+  }
+  chunk(range(i, B.units.length), range(j, M.units.length), range(k, T.units.length));
+
+  // A paragraph both sides moved, to different places, is placed twice: a conflict.
+  const seen = new Map();
+  items.forEach((it, n) => { if (it.k !== undefined) { if (!seen.has(it.k)) seen.set(it.k, []); seen.get(it.k).push(n); } });
+  for (const [kk, at] of seen) {
+    if (at.length < 2) continue;
+    const group = { conflict: 'move', k: kk };
+    for (const n of at) items[n] = { ...group, side: items[n].via === 'theirs' ? 'theirs' : 'mine', group };
+  }
+  // The same new paragraph added by both sides, in different places: one paragraph wanting two places, a conflict.
+  const added = new Map();
+  items.forEach((it, n) => { if (it.unit && it.from === 'mine' && it.unit.key) { if (!added.has(it.unit.key)) added.set(it.unit.key, []); added.get(it.unit.key).push(n); } });
+  items.forEach((it, n) => {
+    if (!it.unit || it.from !== 'theirs') return;
+    const at = added.get(it.unit.key)?.shift();
+    if (at === undefined) return;
+    const group = { conflict: 'move', added: true, mine: items[at].unit.content, theirs: it.unit.content };
+    items[at] = { ...group, side: 'mine', group };
+    items[n] = { ...group, side: 'theirs', group };
+  });
+  return assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs });
+}
+
+const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, n) => a + n);
+const seps = S => S.units.map(u => u.sep);
+const unitsText = units => units.map((u, n) => u.content + (n < units.length - 1 ? sepOf(u.sep) : '')).join('');
+const sepOf = s => (s && PARA_BREAK.test(s) ? s : '\n\n');
+
+// The budget ran out aligning paragraphs: the whole text, three ways.
+function wholeText(base, mine, theirs) {
+  const result = { text: '', clean: true, conflicts: [], sources: [], spacing: 0, simplified: true };
+  if (mine === base || theirs === base || mine === theirs) {
+    result.text = mine === base ? theirs : mine;
+    result.sources = result.text ? [{ start: 0, end: result.text.length, from: mine === base ? (theirs === base ? 'base' : 'theirs') : theirs === base ? 'mine' : 'both' }] : [];
+    return result;
+  }
+  result.text = mine;
+  result.clean = false;
+  result.sources = [{ start: 0, end: mine.length, from: 'conflict' }];
+  result.conflicts = [{ id: 'c1', kind: 'edit', base, mine, theirs, regions: [{ start: 0, end: mine.length, text: { base, mine, theirs, both: joinBoth(mine, theirs) } }] }];
+  return result;
+}
+
+function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
+  const bSeps = seps(B), mSeps = seps(M), tSeps = seps(T);
+  const sideUnit = (k, side) => (side === 'mine' ? M.units[alM.aToB[k]] : T.units[alT.aToB[k]]);
+  const sideSep = (k, side) => { const al = side === 'mine' ? alM : alT; const j = al.aToB[k]; return j < 0 ? null : (side === 'mine' ? mSeps : tSeps)[j]; };
+  const sep3 = k => { const b = bSeps[k], m = sideSep(k, 'mine') ?? b, t = sideSep(k, 'theirs') ?? b; return pick3(b, m, t, ctx); };
+  // Pieces: { content, sep, sources, inner } for text, or { conflict, raw: { base, mine, theirs }, sep } for a
+  // paragraph-level conflict (one region each).
+  const pieces = [];
+  const moves = new Map();
+  let n = 0;
+  const newId = () => 'c' + ++n;
+  for (const it of items) {
+    if (it.unit) { pieces.push({ content: it.unit.content, sep: it.unit.sep, sources: [{ start: 0, end: it.unit.content.length, from: it.from }], inner: [] }); continue; }
+    if (it.k !== undefined && !it.conflict) {
+      const u = B.units[it.k];
+      const r = mergeContent(u.content, sideUnit(it.k, 'mine').content, sideUnit(it.k, 'theirs').content, ctx, u.whole);
+      pieces.push({ content: r.text, sep: sep3(it.k), sources: r.sources, inner: r.conflicts });
+      continue;
+    }
+    if (it.deleted !== undefined) {
+      const kept = sideUnit(it.deleted, it.keeper).content;
+      pieces.push({ conflict: { id: newId(), kind: 'delete-edit', moved: !!it.moved, deletedBy: it.keeper === 'mine' ? 'theirs' : 'mine' }, raw: { base: B.units[it.deleted].content, mine: it.keeper === 'mine' ? kept : '', theirs: it.keeper === 'theirs' ? kept : '' }, sep: null });
+      continue;
+    }
+    if (it.conflict === 'move') {
+      let c = moves.get(it.group);
+      if (!c && it.added) {
+        c = { conflict: { id: newId(), kind: 'move', added: true }, base: '', mine: it.mine, theirs: it.theirs };
+        moves.set(it.group, c);
+      }
+      if (!c) {
+        const u = B.units[it.k], m = sideUnit(it.k, 'mine').content, t = sideUnit(it.k, 'theirs').content;
+        const r = mergeContent(u.content, m, t, ctx, u.whole);
+        c = { conflict: { id: newId(), kind: 'move' }, base: u.content, mine: r.conflicts.length ? m : r.text, theirs: r.conflicts.length ? t : r.text };
+        moves.set(it.group, c);
+      }
+      pieces.push({ conflict: c.conflict, raw: { base: c.base, mine: it.side === 'mine' ? c.mine : '', theirs: it.side === 'theirs' ? c.theirs : '' }, sep: null });
+      continue;
+    }
+    if (it.conflict === 'insert') {
+      pieces.push({ conflict: { id: newId(), kind: 'insert' }, raw: { base: unitsText(it.Bm.map(x => B.units[x])), mine: unitsText(it.Mj.map(x => M.units[x])), theirs: unitsText(it.Tk.map(x => T.units[x])) }, sep: null });
+    }
+  }
+  // Writing it out. A paragraph-level conflict's region carries the separator that joins it to the text before it
+  // (or, at the very start, the one after it), so any choice leaves the paragraphs apart.
+  const prefix = pick3(B.prefix, M.prefix, T.prefix, ctx), trailing = pick3(B.trailing, M.trailing, T.trailing, ctx);
+  let text = prefix, pendingSep = null, started = false;
+  const src = sourceList(), conflicts = new Map();
+  const region = (c, raw) => {
+    let entry = conflicts.get(c.id);
+    if (!entry) { entry = { ...c, base: '', mine: '', theirs: '', regions: [] }; conflicts.set(c.id, entry); }
+    for (const s of ['base', 'mine', 'theirs']) entry[s] ||= raw[s];
+    return entry;
+  };
+  pieces.forEach((p, idx) => {
+    const later = pieces.slice(idx + 1).some(q => !q.conflict);
+    if (!p.conflict) {
+      if (started) { src.add(text.length, text.length + pendingSep.length, 'base'); text += pendingSep; }
+      const at = text.length;
+      text += p.content;
+      for (const s of p.sources) src.add(at + s.start, at + s.end, s.from);
+      for (const c of p.inner) {
+        const id = newId();
+        conflicts.set(id, { id, kind: 'edit', base: c.base, mine: c.mine, theirs: c.theirs, regions: [{ start: at + c.start, end: at + c.end, text: { base: c.base, mine: c.mine, theirs: c.theirs, both: c.both } }] });
+      }
+      started = true;
+      pendingSep = sepOf(p.sep);
+      return;
+    }
+    const before = started ? pendingSep : '', after = !started && later ? '\n\n' : '';
+    const place = s => (s ? before + s + after : '');
+    const raw = p.raw, both = [raw.mine, raw.theirs].filter(Boolean).join('\n\n');
+    const entry = region(p.conflict, raw);
+    const start = text.length;
+    const shown = place(raw.mine);
+    text += shown;
+    src.add(start, text.length, 'conflict');
+    const baseText = p.conflict.kind === 'move' ? shown : place(raw.base);
+    entry.regions.push({ start, end: text.length, text: { base: baseText, mine: shown, theirs: place(raw.theirs), both: place(both) }, before, after });
+  });
+  src.add(text.length, text.length + trailing.length, 'base');
+  text += trailing;
+  const list = [...conflicts.values()].sort((x, y) => x.regions[0].start - y.regions[0].start);
+  list.forEach((c, n) => { c.id = 'c' + (n + 1); });
+  return { text, clean: !list.length, conflicts: list, sources: src.list, spacing: ctx.spacing, simplified: ctx.simplified };
+}
+
+/**
+ * Settle conflicts. `choices` maps a conflict's id to 'mine', 'theirs', 'base', 'both', or { text } (the person's own
+ * wording, put in the conflict's first region). Conflicts not named stay as they are, with their ranges moved to fit.
+ * @returns {{ text: string, clean: boolean, conflicts: Array, sources: Array }}  (sources: stretches the person chose
+ *   are marked 'chosen')
+ */
+export function resolve(result, choices = {}) {
+  const pick = id => (choices instanceof Map ? choices.get(id) : choices[id]);
+  const regions = [];
+  for (const c of result.conflicts) c.regions.forEach((r, n) => regions.push({ c, r, n }));
+  regions.sort((x, y) => x.r.start - y.r.start);
+  let text = '', at = 0, shift = 0;
+  const moved = new Map(), changes = [];
+  for (const { c, r, n } of regions) {
+    const choice = pick(c.id);
+    let put = r.text.mine;
+    if (choice && typeof choice === 'object') put = n === 0 ? (r.before ?? '') + choice.text + (r.after ?? '') : '';
+    else if (choice) put = r.text[choice] ?? r.text.mine;
+    text += result.text.slice(at, r.start);
+    const start = r.start + shift;
+    text += put;
+    changes.push({ from: r.start, to: r.end, delta: put.length - (r.end - r.start), start, end: start + put.length, chosen: !!choice });
+    if (!choice) { if (!moved.has(c.id)) moved.set(c.id, { ...c, regions: [] }); moved.get(c.id).regions.push({ ...r, start, end: start + put.length }); }
+    shift += put.length - (r.end - r.start);
+    at = r.end;
+  }
+  text += result.text.slice(at);
+  // Sources, shifted past each settled region; a settled region is 'chosen'.
+  const sources = sourceList();
+  const map = pos => { let d = 0; for (const ch of changes) if (ch.to <= pos) d += ch.delta; return pos + d; };
+  for (const s of result.sources || []) {
+    const inside = changes.find(ch => s.start >= ch.from && s.end <= ch.to && ch.to > ch.from);
+    if (inside) continue;
+    sources.add(map(s.start), map(s.end), s.from);
+  }
+  for (const ch of changes) if (ch.end > ch.start) sources.add(ch.start, ch.end, ch.chosen ? 'chosen' : 'conflict');
+  sources.list.sort((x, y) => x.start - y.start);
+  const conflicts = [...moved.values()];
+  return { ...result, text, clean: !conflicts.length, conflicts, sources: sources.list };
+}
+
+// ---------- Two ways: comparing any two versions ----------
+
+/**
+ * What changed from `a` to `b`, on the merge engine's paragraphs, atoms, and alignment. Blocks in the order of `b`
+ * (removed paragraphs where they stood), each with its ranges in `a` and `b` ([start, end)):
+ * - { type: 'same', a, b, spacing? }, { type: 'changed', a, b, parts }, { type: 'del', a }, { type: 'ins', b },
+ *   { type: 'moved', a, b, parts? } (in `b` here), and { type: 'moved-from', a } (where it was in `a`).
+ * Parts: { type: 'same' | 'del' | 'ins', text, a?, b? }; a changed marker is one part, never a cut one.
+ * @returns {{ blocks, added: number, removed: number, changed: number, identical: boolean, simplified: boolean }}
+ */
+export function compare(a, b, { maxWork = MERGE_LIMITS.maxWork } = {}) {
+  a = String(a ?? ''); b = String(b ?? '');
+  const result = { blocks: [], added: 0, removed: 0, changed: 0, identical: a === b, simplified: false };
+  const A = splitUnits(a), Bs = splitUnits(b);
+  const span = u => [u.start, u.start + u.content.length];
+  if (result.identical) { result.blocks = Bs.units.map(u => ({ type: 'same', a: span(u), b: span(u) })); return result; }
+  const budget = budgetOf(maxWork);
+  let al = alignUnits(A.units, Bs.units, budget);
+  if (!al) { result.simplified = true; al = { aToB: A.units.map(() => -1), bToA: Bs.units.map(() => -1) }; }
+  const stable = stableOf(A.units.length, al.bToA, budget) || new Map();
+  const inPlace = new Set([...stable.keys()]);
+  const parts = (x, y) => wordParts(x, y, budget, result);
+  const blocks = result.blocks;
+  const words = (u, sign) => { const c = countWords(u.content); if (sign > 0) result.added += c; else result.removed += c; };
+  let i = 0;
+  const flushTo = end => {
+    for (; i < end; i++) {
+      const u = A.units[i];
+      if (inPlace.has(i)) continue;
+      if (al.aToB[i] >= 0) blocks.push({ type: 'moved-from', a: span(u), text: u.content });
+      else { blocks.push({ type: 'del', a: span(u), text: u.content }); words(u, -1); }
+    }
+  };
+  Bs.units.forEach((u, j) => {
+    const k = al.bToA[j];
+    if (k < 0) { blocks.push({ type: 'ins', b: span(u), text: u.content }); words(u, 1); return; }
+    const v = A.units[k];
+    if (inPlace.has(k)) {
+      flushTo(k);
+      i = Math.max(i, k + 1);
+      if (v.content === u.content) blocks.push({ type: 'same', a: span(v), b: span(u) });
+      else if (v.key === u.key) blocks.push({ type: 'same', a: span(v), b: span(u), spacing: true });
+      else blocks.push({ type: 'changed', a: span(v), b: span(u), parts: offsetParts(parts(v.content, u.content), v.start, u.start) });
+      return;
+    }
+    const block = { type: 'moved', a: span(v), b: span(u), text: u.content };
+    if (v.key !== u.key) block.parts = offsetParts(parts(v.content, u.content), v.start, u.start);
+    else if (v.content !== u.content) block.spacing = true;
+    blocks.push(block);
+  });
+  flushTo(A.units.length);
+  result.changed = blocks.filter(x => x.type !== 'same').length;
+  return result;
+}
+
+function wordParts(x, y, budget, result) {
+  const X = tokenize(x), Y = tokenize(y);
+  const pairs = myers(keysOf(X), keysOf(Y), budget);
+  if (!pairs) {
+    result.simplified = true;
+    result.removed += countWords(x); result.added += countWords(y);
+    return [{ type: 'del', text: x, a: [0, x.length] }, { type: 'ins', text: y, b: [0, y.length] }];
+  }
+  const out = [];
+  const push = (type, tokens, which) => {
+    if (!tokens.length) return;
+    const text = textOf(tokens), s = tokens[0].at, e = s + text.length;
+    const last = out[out.length - 1];
+    if (last && last.type === type) { last.text += text; last[which][1] = e; return; }
+    out.push({ type, text, [which]: [s, e] });
+  };
+  let i = 0, j = 0;
+  const gap = (pi, pj) => {
+    const del = X.slice(i, pi), ins = Y.slice(j, pj);
+    result.removed += del.filter(t => t.kind === 'word').length; result.added += ins.filter(t => t.kind === 'word').length;
+    push('del', del, 'a');
+    push('ins', ins, 'b');
+  };
+  for (const [pi, pj] of pairs) {
+    gap(pi, pj);
+    const xt = X[pi], yt = Y[pj];
+    const last = out[out.length - 1];
+    if (last && last.type === 'same') { last.text += yt.text; last.a[1] = xt.at + xt.text.length; last.b[1] = yt.at + yt.text.length; }
+    else out.push({ type: 'same', text: yt.text, a: [xt.at, xt.at + xt.text.length], b: [yt.at, yt.at + yt.text.length] });
+    i = pi + 1; j = pj + 1;
+  }
+  gap(X.length, Y.length);
+  return out;
+}
+
+function offsetParts(parts, aAt, bAt) {
+  return parts.map(p => ({ ...p, ...(p.a && { a: [p.a[0] + aAt, p.a[1] + aAt] }), ...(p.b && { b: [p.b[0] + bAt, p.b[1] + bAt] }) }));
+}
