@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
+  *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
+  edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs
+  CodeMirror 6, vendored (MIT, one file, `vendor/codemirror/`); without it the text pane is the plain text box.
 - **Equations and cross-references** (Randal, 25 Nov 2026). LaTeX maths between `$…$` and `$$…$$`, drawn by KaTeX
   0.16.11 (vendored, MIT) as MathML: no fonts, styles, or scripts, so it suits a strict security policy, and screen
   readers read it. Label a displayed equation with `{#eq:name}` and a figure with `label:fig:name`; `{ref …}` reads
