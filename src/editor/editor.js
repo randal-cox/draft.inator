@@ -381,7 +381,7 @@ export function mountEditor(root, options = {}) {
       FILE.importFile && mi('open', 'Import a file…'),
       FILE.importCitations && mi('import', 'Import citations…', { extra: { disabled: FILE.importCitations === 'disabled' } }), sep(),
       FILE.save && mi('save', 'Save', { key: 'S' }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
-      FILE.versions && mi('versions', 'Versions…'), sep(),
+      FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
       exportSub, FILE.print && mi('print', 'Print…', { key: 'P' })]],
     ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
@@ -402,7 +402,8 @@ export function mountEditor(root, options = {}) {
   const head = el('div', { class: 'di-head' }, [
     el('span', { class: 'di-label', text: o.label }), title, el('span', { class: 'di-spacer' })
   ]);
-  const resetButton = o.reset && el('button', { type: 'button', class: 'di-quiet', text: 'Reset', title: 'Start again from the sample' });
+  // Reset (a host's "start again", such as the demo's sample) is in the File menu, not the head: the head keeps Save.
+  const resetButton = null;
   const doneButton = o.done && el('button', { type: 'button', class: 'di-quiet', text: 'Done' });
   const saveButton = (o.save || VERS.on) && el('button', { type: 'button', class: 'di-primary', text: 'Save' });
   head.append(...[resetButton, doneButton, saveButton].filter(Boolean));
@@ -1191,7 +1192,7 @@ export function mountEditor(root, options = {}) {
           nameIt.dataset.id = r.version.id; nameIt.hidden = typeof vstore.rename !== 'function';
         } catch (e) { words = (o.save ? (msg || 'Saved') + ' · ' : '') + versionTrouble(e); }
       }
-      saved.textContent = words; announce(saved.textContent);
+      saved.textContent = words; announce(saved.textContent); showSaveBlocked();
     }
     catch (error) {
       saved.textContent = 'Not saved: ' + (error?.message || error); announce(saved.textContent);
@@ -1274,19 +1275,25 @@ export function mountEditor(root, options = {}) {
   markPrintPath();
   if (FILE.print === true) window.addEventListener('beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
   // ⌘S (Ctrl+S) anywhere in the editor: Save, when File has Save; otherwise the key is left to the page and browser.
-  if (FILE.save) root.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return;
+  // Heard on the document, so it also works from the editor's dialogs and panels, and with nothing focused (after a
+  // click on blank space); a press in another editor or field on the page is left to it.
+  if (FILE.save) document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 's') return;
+    const path = e.composedPath ? e.composedPath() : [];
+    const ours = path.includes(root) || path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'));
+    const nobody = e.target === document.body || e.target === document.documentElement;
+    if (!ours && !(nobody && document.querySelectorAll('.di-editor').length === 1)) return;
     e.preventDefault();
     doSave();
   });
   if (doneButton) doneButton.addEventListener('click', () => { feed.flush(); o.done(whole()); });
-  if (resetButton) resetButton.addEventListener('click', async () => {
+  COMMANDS.reset = async () => {
     const text = await o.reset();
     base = text;
     replaceAs('reset', 0, source.value.length, load(text));
     source.setSelectionRange(0, 0); source.scrollTop = 0;
     announce('Back to the sample article.');
-  });
+  };
 
   // ---------- Keep the preview with the writing ----------
   // The preview shows the paragraph being written: where the cursor is (clicked, typed, or moved), centred, or, when
@@ -1486,7 +1493,9 @@ export function mountEditor(root, options = {}) {
   function showSaveBlocked() {
     if (!saveButton) return;
     const blocked = typedHolds && typed.count > 0 && !typed.override;
-    if (o.save && whole() === base) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
+    let sinceVersion = false;   // (latest is set up further down; before then there is no version to compare with)
+    try { sinceVersion = !o.save && VERS.on && latest.text === whole() && !!latest.info && latest.info.kind !== 'auto'; } catch { sinceVersion = false; }
+    if ((o.save && whole() === base) || sinceVersion) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
     else if (blocked) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'Import the citations typed by hand first'; }
     else {
       saveButton.removeAttribute('aria-disabled'); saveButton.removeAttribute('title');

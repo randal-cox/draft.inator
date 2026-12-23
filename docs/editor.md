@@ -41,7 +41,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `render(markdown)` | Markdown to HTML for the preview. Without it, the preview shows plain paragraphs |
 | `save(text)` | Adds Save. Whatever it returns is shown; if it throws, the error is shown and nothing is lost |
 | `done(text)` | Adds Done, to leave the editor |
-| `reset()` | Adds Reset, which loads the text it returns |
+| `reset()` | Adds File → Start again from the sample, which loads the text it returns (no button in the head) |
 | `label` | The badge on the box ("Editing") |
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
@@ -184,7 +184,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `open-file` | Import a file (File → Import a file…; it was called Open a file) |
 | `import` | Import citations, or Save without importing |
 | `details` | The Details panel (debounced like typing) |
-| `restore`, `reset` | Restoring kept changes, or Reset |
+| `restore`, `reset` | Restoring kept changes, or File → Start again |
 
 **`'provenance'`**, with `{ kind, range, text, detail }`: words arrived from somewhere other than typing. It comes just
 after that change's `'change'`. `range` (`{ start, end }`) is where the words are in `editor.text` after the change,

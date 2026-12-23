@@ -24,7 +24,9 @@
   a retried `base` is the one first captured, so an offline version sent late neither duplicates nor becomes the
   newest; `subscribe` moves the editor's newest version to a host's own version of the same text; messages use the
   store's `where`, and an offline version is "kept in this tab"; after `forbidden`, automatic versions stop for the
-  sitting (Save still tries).
+  sitting (Save still tries). After Randal's look: Save in the head dims after a saved version until the text changes,
+  ⌘S is heard wherever the editor is in use (its dialogs and panels, or nothing focused), and the demo's Reset is
+  File → Start again from the sample, leaving Save alone in the head.
 - **The demo article shows everything** (Randal, 24 Dec 2026): two numbered figures, two tables, two numbered
   equations, a cross-reference to each, a footnote, a strikethrough, and a page break, beside the citations it had.
 - **The File menu, decided by configuration** (Randal, 24 Dec 2026: "Some things in File like Export and Print are
