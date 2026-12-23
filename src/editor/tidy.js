@@ -18,7 +18,7 @@
  */
 export function tidySource(cm, { label, chips, open, tidy = true }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
-    historyKeymap, defaultKeymap, Prec } = cm;
+    historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
   const fire = (type, e = new Event(type)) => (listeners[type] || []).forEach(fn => fn(e));
   let quiet = false;   // setting .value (loading a file) isn't the writer typing: no 'input'
@@ -75,9 +75,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
     state: EditorState.create({
       doc: '',
       extensions: [
-        // The browser's own cursor and selection (no drawSelection): they show even where a browser refuses the styles
-        // CodeMirror adds itself, as Safari does under a strict policy; tidy.css carries the layout it needs.
-        history(), EditorView.lineWrapping, tidyOn, chipField,
+        // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
+        // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField,
         EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
         Prec.high(keymap.of([{ key: 'Enter', run: v => {
           const c = v.state.selection.main.empty && v.state.field(tidyOn) && chipAt(v.state, v.state.selection.main.head);

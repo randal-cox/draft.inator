@@ -14,6 +14,17 @@
 .cm-widgetBuffer { vertical-align: text-top; height: 1em; width: 0; display: inline; }
 .cm-announced { position: fixed; top: -10000px; }
 .cm-content ::selection, .cm-content::selection { background: var(--di-mark); }
+/* The drawn cursor and selection (drawSelection), styled here so they show without CodeMirror's own styles. */
+.cm-layer { position: absolute; left: 0; top: 0; contain: size style; }
+.cm-layer > * { position: absolute; }
+.cm-cursorLayer { pointer-events: none; }
+.cm-selectionLayer { z-index: -1; }
+/* CodeMirror's own theme draws a 1px black cursor, invisible on a dark page: ours wins. */
+.cm-cursor, .cm-dropCursor { border-left: 2px solid var(--di-ink) !important; margin-left: -1px; pointer-events: none; }
+.cm-cursor { display: none; }
+.cm-focused > .cm-scroller > .cm-cursorLayer .cm-cursor { display: block; }
+.cm-selectionBackground { background: var(--di-line); }
+.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--di-mark); }
 .di-tidy { height: 100%; background: var(--di-surface); color: var(--di-ink); }
 .di-tidy.cm-focused { outline: none; box-shadow: inset 0 0 0 2px var(--di-focus); }
 .di-tidy .cm-scroller { overflow: auto; font-family: var(--di-mono, ui-monospace, monospace); font-size: var(--di-tidy-font, .92rem);
@@ -21,8 +32,6 @@
 .di-tidy .cm-content { box-sizing: border-box; width: 100%; max-width: var(--di-tidy-measure, none); margin: 0 auto;
   padding: var(--di-tidy-top, 1.1rem) 1.25rem 1.1rem; caret-color: var(--di-ink); }
 .di-tidy .cm-line { padding: 0; }
-.di-tidy .cm-cursor { border-left: 2px solid var(--di-ink); }
-.di-tidy .cm-selectionBackground, .di-tidy.cm-focused .cm-selectionBackground { background: var(--di-mark); }
 
 /* The chips: a citation in its own words, a figure by its caption, maths drawn. */
 .di-tidy-chip { font: .95em/1.3 var(--di-sans, system-ui, sans-serif); border: 1px solid var(--di-line); border-radius: 999px;
