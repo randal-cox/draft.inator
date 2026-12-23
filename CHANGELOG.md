@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Grammarly leaves chips alone** (Randal, 24 Dec 2026). It underlined, and could change, the words inside Tidy view's
+  chips. Those words are now drawn by the stylesheet, not written into the page, so writing tools can't read or edit
+  them; screen readers still hear each chip's full name.
 - **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
   ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
   cursor is just before it.
