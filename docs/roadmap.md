@@ -135,6 +135,8 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       rediscovered from HTML.
 - [x] **Breaks** (`{break page}`, `{break column}`, `{break section | start:… | columns:N}`): a marker in the preview,
       a real break in print, a chip and a dialog to change one.
+      Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Later: running headers and
+      footers, probably set by (or attached to) a section break.
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
       Randal's call.
