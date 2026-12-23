@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { loadSettings } from '../tools/site.js';
-import { checkNotes } from '../tools/notes.js';
+import { checkCues, checkNotes } from '../tools/notes.js';
 import { totalTags, recordTags } from '../tools/tags.js';
 import { buildWorks, worksJs, topicsFrom } from '../tools/works.js';
 import { main } from '../tools/cli.js';
@@ -19,36 +19,44 @@ function site() {
   return { dir, settings: loadSettings(path.join(dir, 'draft-inator.json')), read: f => fs.readFileSync(path.join(dir, 'content/essays', f), 'utf8') };
 }
 const quiet = () => { const lines = []; return { out: s => lines.push(s), err: s => lines.push(s), lines }; };
-const withoutNotes = s => s.replace(/ \| note:"(?:[^"\\]|\\.)*"/g, '');
+// What the cues check may change: a cue, and the name of an old note: (cite.inator 0.6).
+const withoutCues = s => s.replace(/ \| (?:cue|note):"(?:[^"\\]|\\.)*"/g, '');
 
-test('notes: check mode finds stale and missing notes and changes nothing', () => {
+test('cues: check mode finds stale and missing cues, and an old note:, and changes nothing', () => {
   const { settings, read } = site();
   const before = read('ritual.md');
-  const result = checkNotes(settings);
+  const result = checkCues(settings);
   assert.equal(result.stale, 2);
+  assert.equal(result.migrated, 1, 'the sample keeps one marker written before cite.inator 0.6');
+  assert.deepEqual(result.files[0].migrated.map(m => [m.at, m.was, m.now]), [['5:38', 'note:', 'cue:']]);
   assert.deepEqual(result.files[0].stale.map(s => [s.was, s.now]),
-    [['', ' | note:"Turner 1969"'], ['note:"Bell 1991"', 'note:"Bell 1992"']]);
+    [['', ' | cue:"Turner 1969"'], ['cue:"Bell 1991"', 'cue:"Bell 1992"']]);
   assert.equal(read('ritual.md'), before);
+  assert.equal(checkNotes, checkCues, 'the old name still works');
 });
 
-test('notes: writing changes nothing but notes, and a second pass changes nothing', () => {
+test('cues: writing changes nothing but cues (and an old note:\'s name), and a second pass changes nothing', () => {
   const { settings, read } = site();
   const before = read('ritual.md');
-  checkNotes(settings, { write: true });
+  checkCues(settings, { write: true });
   const after = read('ritual.md');
-  assert.equal(withoutNotes(after), withoutNotes(before));
+  assert.equal(withoutCues(after), withoutCues(before));
+  assert.ok(after.includes('{cite bell-1992-ritual | cue:"Bell 1992" | tags:ritual-theory,attachment}'), 'the old note: is now a current cue: in place');
+  assert.ok(!/note:/.test(after));
   assert.ok(after.includes('`{citation bell-1992-ritual}`'), 'code is left alone (the migration left it too)');
-  assert.ok(after.includes('{cite smith-2003-rites | note:"Smith 2003"}'), 'an unresolved work keeps its note');
+  assert.ok(after.includes('{cite smith-2003-rites | cue:"Smith 2003"}'), 'an unresolved work keeps its note');
   assert.ok(after.includes('{cite endnote}'));
-  const again = checkNotes(settings, { write: true });
+  const again = checkCues(settings, { write: true });
   assert.equal(again.stale, 0);
+  assert.equal(again.migrated, 0);
   assert.deepEqual(again.written, []);
 });
 
-test('notes: unresolved works are reported, not rewritten', () => {
+test('cues: unresolved works are reported, not rewritten', () => {
   const { settings } = site();
-  const d = checkNotes(settings).files.flatMap(f => f.diagnostics);
-  assert.ok(d.some(x => x.code === 'citation-unresolved' && x.identifier === 'local:smith-2003-rites'));
+  const d = checkCues(settings).files.flatMap(f => f.diagnostics);
+  // cite.inator 0.6: an unresolved work with a cue is a placeholder, its cue the provisional citation.
+  assert.ok(d.some(x => x.code === 'citation-unresolved-placeholder' && x.identifier === 'local:smith-2003-rites'));
 });
 
 test('tags: totals from markers, with curator additions and blocks, all reported', () => {
@@ -62,8 +70,9 @@ test('tags: totals from markers, with curator additions and blocks, all reported
   assert.deepEqual(result.works['bell-1992-ritual'].counts, { attachment: 1, 'ritual-theory': 3 });
   assert.deepEqual(result.works['bell-1992-ritual'].added, ['consent']);
   assert.deepEqual(result.works['bell-1992-ritual'].blocked, ['attachment']);
-  // cite.inator 0.5.1's tools also report the sample's deliberately unresolved work, which is right.
-  assert.deepEqual(result.notes.map(n => n.replace(/^.*: /, '')), ['citation-unresolved local:smith-2003-rites']);
+  // cite.inator's tools also report the sample's deliberately unresolved work, which is right. The marker still
+  // written note: is counted as if it said cue: (not reported as malformed).
+  assert.deepEqual(result.notes.map(n => n.replace(/^.*: /, '')), ['citation-unresolved-placeholder local:smith-2003-rites']);
 });
 
 test('tags: unknown topics and stray curation are noted, never dropped silently', () => {
@@ -102,15 +111,15 @@ test('the Cite block and the notes check agree, so saving in the editor never ma
   const { components } = loadBlock(path.join(here, '../src/blocks/citation.js'), buildWorks(settings).works);
   const file = path.join(settings.content[0], 'essays/ritual.md');
   fs.writeFileSync(file, roundtrip(components.citation, read('ritual.md')));
-  assert.equal(checkNotes(settings).stale, 0);
+  assert.equal(checkCues(settings).stale, 0);
 });
 
-test('command line: notes exits 1 when stale, 0 after --write; works --check', () => {
+test('command line: cues exits 1 when stale, 0 after --write; works --check', () => {
   const { dir } = site();
   const config = path.join(dir, 'draft-inator.json');
-  assert.equal(main(['notes', '--config', config], quiet()), 1);
-  assert.equal(main(['notes', '--config', config, '--write'], quiet()), 0);
-  assert.equal(main(['notes', '--config', config], quiet()), 0);
+  assert.equal(main(['cues', '--config', config], quiet()), 1);
+  assert.equal(main(['cues', '--config', config, '--write'], quiet()), 0);
+  assert.equal(main(['cues', '--config', config], quiet()), 0);
   fs.rmSync(path.join(dir, 'works.js'));
   assert.equal(main(['works', '--config', config, '--check'], quiet()), 1, 'no works.js yet');
   assert.equal(main(['works', '--config', config], quiet()), 0);
@@ -129,26 +138,26 @@ test('year letters: the notes check, works.js, and the Cite block all say "Cox 1
   const cache = { schema: 'citation-inator.cache.v1', records: [rec('cox-1995-rites', 'Ann'), rec('cox-1995-masks', 'Ann')] };
   fs.writeFileSync(path.join(dir, 'page.md'), 'Rites {cite cox-1995-rites} and masks {cite cox-1995-masks | locator:4}.\n');
   const settings = { cache, style: 'chicago-author-date', content: [dir] };
-  checkNotes(settings, { write: true });
+  checkCues(settings, { write: true });
   const written = fs.readFileSync(path.join(dir, 'page.md'), 'utf8');
-  assert.equal(written, 'Rites {cite cox-1995-rites | note:"Cox 1995"} and masks {cite cox-1995-masks | locator:4 | note:"Cox 1995"}.\n');
+  assert.equal(written, 'Rites {cite cox-1995-rites | cue:"Cox 1995"} and masks {cite cox-1995-masks | locator:4 | cue:"Cox 1995"}.\n');
   const { components } = loadBlock(path.join(here, '../src/blocks/citation.js'), buildWorks(settings).works);
   fs.writeFileSync(path.join(dir, 'page.md'), roundtrip(components.citation, written));
-  assert.equal(checkNotes(settings).stale, 0, 'saving in the editor leaves nothing stale');
+  assert.equal(checkCues(settings).stale, 0, 'saving in the editor leaves nothing stale');
   settings.noteContext = 'article';
-  assert.equal(checkNotes(settings).stale, 2, 'a site that wants article notes can still have them');
+  assert.equal(checkCues(settings).stale, 2, 'a site that wants article notes can still have them');
 });
 
 test('repeated cycles of editor save, notes --write, and check stay stable', () => {
   const { settings, read } = site();
   const { components } = loadBlock(path.join(here, '../src/blocks/citation.js'), buildWorks(settings).works);
   const file = path.join(settings.content[0], 'essays/ritual.md');
-  checkNotes(settings, { write: true });
+  checkCues(settings, { write: true });
   const settled = read('ritual.md');
   for (let i = 0; i < 3; i++) {
     fs.writeFileSync(file, roundtripMarkdown(components.citation, read('ritual.md')));   // a writer opens and saves every citation
-    assert.equal(checkNotes(settings, { write: true }).written.length, 0, `cycle ${i + 1}: notes --write changed nothing`);
-    assert.equal(checkNotes(settings).stale, 0, `cycle ${i + 1}: the check passes`);
+    assert.equal(checkCues(settings, { write: true }).written.length, 0, `cycle ${i + 1}: notes --write changed nothing`);
+    assert.equal(checkCues(settings).stale, 0, `cycle ${i + 1}: the check passes`);
     assert.equal(read('ritual.md'), settled, `cycle ${i + 1}: the file is byte-for-byte the same`);
   }
 });

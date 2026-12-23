@@ -11,9 +11,11 @@
  * @param {object} cm  The vendored CodeMirror module (vendor/codemirror/codemirror.mjs).
  * @param {object} options
  * @param {string} options.label  The text pane's accessible name.
- * @param {(text: string) => Array<{from: number, to: number, kind: string, text?: string, html?: string, title: string}>} options.chips
- *   The stretches to show as chips, found in the whole text (non-overlapping, sorted).
- * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter beside it): open its form.
+ * @param {(text: string) => Array<{from: number, to: number, kind: string, text?: string, html?: string, title: string, block?: boolean}>} options.chips
+ *   The stretches to show as chips, found in the whole text (non-overlapping, sorted). With `block`, a stretch of whole
+ *   lines is shown as a card on lines of its own (a table, a figure) instead of a chip in the line; its `html` is the
+ *   card's insides, hidden from screen readers, who hear its `title`.
+ * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
  */
 export function tidySource(cm, { label, chips, open, tidy = true }) {
@@ -25,20 +27,37 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
-    eq(o) { return o.c.kind === this.c.kind && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title; }
+    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title; }
     toDOM() {
-      const span = document.createElement('span');
-      span.className = 'di-tidy-chip di-tidy-' + this.c.kind;
-      if (this.c.html) span.innerHTML = this.c.html; else span.textContent = this.c.text;
+      const card = !!this.c.block;
+      const span = document.createElement(card ? 'div' : 'span');
+      span.className = 'di-tidy-chip di-tidy-' + this.c.kind + (card ? ' di-tidy-card' : '');
+      if (card) {
+        // A card is one thing to a screen reader: a picture of the block, named by its title.
+        const inside = document.createElement('div');
+        inside.className = 'di-tidy-card-body';
+        inside.setAttribute('aria-hidden', 'true');
+        inside.innerHTML = this.c.html || '';
+        span.append(inside);
+        span.setAttribute('role', 'img');
+      } else if (this.c.html) span.innerHTML = this.c.html;
+      // A chip's words are drawn by the stylesheet (::after, from data-words), not put in the page as text: writing
+      // tools such as Grammarly read and change the page's text, and a chip is a picture of a marker, not prose. Its
+      // spoken name is the aria-label below. Maths stays drawn by KaTeX.
+      else { span.dataset.words = this.c.text; span.classList.add('di-tidy-words'); }
       span.title = this.c.title;
       span.setAttribute('aria-label', this.c.title);
       span.dataset.from = String(this.c.from);
       // Writing tools (Grammarly and the like) leave a chip alone: its words are a picture of a marker, not prose.
       span.setAttribute('spellcheck', 'false');
       for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) span.setAttribute(a, 'false');
+      // A card's space above and below is padding on a wrapper, not margin: CodeMirror measures a block widget without
+      // its margins, and the lines after it would then be placed (for clicks) where they aren't drawn.
+      if (card) { const wrap = document.createElement('div'); wrap.className = 'di-tidy-cardwrap'; wrap.append(span); return wrap; }
       return span;
     }
     ignoreEvent() { return false; }
+    get estimatedHeight() { return this.c.block ? 120 : -1; }
   }
 
   const setTidy = StateEffect.define();
@@ -46,7 +65,13 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
   const decorate = state => {
     if (!state.field(tidyOn)) return Decoration.none;
     const text = state.doc.toString(), ranges = [];
-    for (const c of chips(text)) if (c.to > c.from) ranges.push(Decoration.replace({ widget: new Chip(c) }).range(c.from, c.to));
+    for (const c of chips(text)) {
+      if (!(c.to > c.from)) continue;
+      // A card needs whole lines (CodeMirror draws a block widget in place of them); otherwise it's a chip.
+      const whole = c.block && state.doc.lineAt(c.from).from === c.from && state.doc.lineAt(c.to).to === c.to;
+      const chip = whole ? c : { ...c, block: false, html: c.block ? null : c.html, text: c.block ? (c.text || c.title.split('. Click')[0]) : c.text };
+      ranges.push(Decoration.replace({ widget: new Chip(chip), block: whole }).range(c.from, c.to));
+    }
     return Decoration.set(ranges, true);
   };
   const chipField = StateField.define({
@@ -54,11 +79,29 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
     update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? decorate(tr.state) : deco),
     provide: f => [EditorView.decorations.from(f), EditorView.atomicRanges.of(view => view.state.field(f))]
   });
-  // The chip right after (or else right before) the cursor, for Enter and Ctrl+E.
-  const chipAt = (state, pos) => {
+  // The chip that starts exactly at the cursor (the cursor is in front of it), for Enter.
+  const chipBefore = (state, pos) => {
     let hit = null;
-    state.field(chipField).between(Math.max(0, pos - 1), pos + 1, (from, to) => { if (!hit || from === pos) hit = { from, to }; });
+    state.field(chipField).between(pos, pos, (from, to) => { if (from === pos) hit = { from, to }; });
     return hit;
+  };
+
+  // The card (a block chip) that starts at `pos`, or ends at `pos`, if any.
+  const cardAt = (state, pos, edge) => {
+    let hit = null;
+    state.field(chipField).between(pos, pos, (from, to, d) => { if (d.spec.block && (edge === 'from' ? from : to) === pos) hit = { from, to }; });
+    return hit;
+  };
+  // Up and Down stop just before a card (where Enter opens it), rather than jumping over it.
+  const arrow = down => v => {
+    const sel = v.state.selection.main;
+    if (!sel.empty || !v.state.field(tidyOn)) return false;
+    const line = v.state.doc.lineAt(sel.head);
+    const card = down ? line.to < v.state.doc.length && cardAt(v.state, line.to + 1, 'from')
+      : line.from > 0 && cardAt(v.state, line.from - 1, 'to');
+    if (!card || sel.head === card.from) return false;
+    v.dispatch({ selection: { anchor: card.from }, scrollIntoView: true });
+    return true;
   };
 
   // The pane lives in a shadow root: there CodeMirror adds its styles as a constructed stylesheet, which a strict
@@ -81,12 +124,17 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
         history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField,
+        // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
+        EditorView.editorAttributes.of({ class: 'di-tidy' }),
         EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
+        // Enter opens a chip only when the cursor is right in front of it. After a chip (or after "(Cox 1995)." at the
+        // end of a paragraph) Enter is a new line, as anywhere else.
         Prec.high(keymap.of([{ key: 'Enter', run: v => {
-          const c = v.state.selection.main.empty && v.state.field(tidyOn) && chipAt(v.state, v.state.selection.main.head);
+          const sel = v.state.selection.main;
+          const c = sel.empty && v.state.field(tidyOn) && chipBefore(v.state, sel.head);
           if (!c) return false;
           open(c.from); return true;
-        } }])),
+        } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) }])),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input');
@@ -97,7 +145,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
             const chip = e.target.closest && e.target.closest('.di-tidy-chip');
             if (!chip) return false;
             e.preventDefault();
-            const from = Number(chip.dataset.from);
+            // Where the chip is now (a chip's drawing is kept while text before it changes, so its data-from can be old).
+            let from = Number(chip.dataset.from);
+            try { from = v.posAtDOM(chip); } catch { /* keep data-from */ }
             v.dispatch({ selection: { anchor: from } });
             open(from);
             return true;
@@ -106,7 +156,6 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
       ]
     })
   });
-  view.dom.classList.add('di-tidy');
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
   for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'paste']) view.contentDOM.addEventListener(type, e => fire(type, e));

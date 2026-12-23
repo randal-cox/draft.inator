@@ -94,12 +94,12 @@ test('the Equation dialog writes plain Markdown maths, and its palette wraps a s
 
 test('draft-inator check finds a figure label written after a caption that holds a citation and maths', async () => {
   const { checkText } = await import('../tools/check.js');
-  const text = '{figure a.png | alt:"x" | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | note:"Bell 1992"}" | label:fig:curve}\n\nAs {ref fig:curve} shows.\n';
+  const text = '{figure a.png | alt:"x" | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | cue:"Bell 1992"}" | label:fig:curve}\n\nAs {ref fig:curve} shows.\n';
   assert.deepEqual(checkText(text, { katex }).map(d => d.code), [], 'the label is found, so the reference is fine');
 });
 
 test('a caption draws its own citations, maths, and references once, inside the figure', () => {
-  const a = '{figure /a.png | alt:"A" | label:fig:depth | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | note:"Bell 1992"}, as {ref fig:depth}."}\n\nAfter.';
+  const a = '{figure /a.png | alt:"A" | label:fig:depth | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | cue:"Bell 1992"}, as {ref fig:depth}."}\n\nAfter.';
   const r = renderArticle(a, { render: md, math: katex });
   const cap = /<figcaption>([\s\S]*?)<\/figcaption>/.exec(r.html)[1];
   assert.match(cap, /<math/, 'the maths is drawn');

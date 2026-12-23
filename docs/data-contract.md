@@ -87,16 +87,25 @@ keyword. The block reports the keyword it uses as `window.DRAFT_CITATION.keyword
 
 ### Cite
 
-cite.inator's marker grammar (0.5.1), shown with the default keyword:
+cite.inator's marker grammar (0.6), shown with the default keyword:
 
 ```
-{cite <id> | note:"Bell 1992" | locator:12 | prefix:"see also" | form:narrative | tags:a,b; <id2> | ...}
+{cite <id> | cue:"Bell 1992" | locator:12 | prefix:"see also" | form:narrative | tags:a,b; <id2> | ...}
 ```
 
 - Several works are separated by `;`, options by `|`; cite.inator 0.5.1 also reads options separated by whitespace
   alone (`{cite bell-1992-ritual locator:12}`). The block keeps the separators a marker was written with, and writes
   pipes in a new marker. Values with `;|"{}\:` or edge spaces are quoted; `\` escapes.
-- `note:` is always written and always quoted; it is refreshed from `DRAFT_WORKS` on every save.
+- `cue:` is always written and always quoted; it is refreshed from `DRAFT_WORKS[].note` on every save. A work
+  `DRAFT_WORKS` doesn't describe (an import placeholder) keeps the cue it has. Readers see a cue only while its work
+  is unresolved, flagged as such; once the work is resolved, the formatted citation replaces it (cite.inator 0.6).
+- `note:` is what cite.inator called the cue before 0.6, and a marker with `note:` is malformed in 0.6. The block reads
+  it as the cue and writes it back as `cue:`, in the same place; `draft-inator cues --write` (or `migrate --write`)
+  moves a whole site at once. If a marker has both, its `cue:` wins and the old `note:` is dropped.
+- `comment:` (cite.inator 0.6) is the writer's own note in the source; readers never see it. The block keeps it as
+  written, in place, and never changes it. When the work changes, it is marked with the other options (below).
+- Space and line breaks may come before and after the keyword (`{\n  cite\n  bell-1992-ritual\n}`); the block keeps
+  a marker's lines.
 - A work's id may be written bare (`bell-1992-ritual`) or explicitly local (`local:bell-1992-ritual`); both are the
   same work, looked up in `DRAFT_WORKS` by the bare id. An unchanged work is written back in the form it had. A newly
   chosen work is written bare, unless the bare id is a directive word (`endnote`, `list`, `nocite`, `evidence`,
@@ -112,11 +121,12 @@ cite.inator's marker grammar (0.5.1), shown with the default keyword:
   `{cite evidence}`, and `{cite credit}` are not citations of a work, and the block leaves them alone. A work whose id only starts
   with one of those words (`list-2001`) is a citation. This follows citation.inator exactly and is tested against its
   `markerKind` (`test/conformance.test.js`).
-- A placeholder from an import, `{cite pending-… | unresolved:"(Rivera, 2020)"}`, is a citation of a staged work
-  and opens in the form like any other; its `unresolved:` option is kept as written.
+- A placeholder from an import, `{cite pending-… | cue:"Rivera, 2020" | comment:"Original: (Rivera, 2020) …"}`
+  (cite.inator 0.6; 0.5.1 wrote `unresolved:"(Rivera, 2020)"`), is a citation of a staged work and opens in the
+  form like any other; its options are kept as written.
 
-Guarantee (tested): reading a marker and writing it back changes nothing but its `note:`, and a second pass changes
-nothing.
+Guarantee (tested): reading a marker and writing it back changes nothing but its `cue:` (and an old `note:`'s name),
+and a second pass changes nothing.
 
 ### Figure (0.3)
 
@@ -143,7 +153,7 @@ One line of its own (a block, not inline):
   spaces, `\` escapes.
 - A value may hold whole `{…}` markers (up to two deep) and `$…$` maths (0.4.1). Inside them nothing is an escape,
   and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold maths:
-  `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | note:"Guest et al. 2006"}"`. A host renders a caption's
+  `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006"}"`. A host renders a caption's
   citations, maths, and `{ref …}`s as it does the article's, and counts its citations as cited.
 - Options the form doesn't show, and values the menus don't offer (`align:middle`), are kept as written, in place.
   Renderers should ignore options they don't know.
@@ -189,6 +199,87 @@ didn't have is left out; new keys go at the end. A value that would read as some
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
 
+### Breaks (0.4.1)
+
+The article's own Markdown, not a Sveltia block (nothing round-trips through a form). One line of its own, the
+keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{figure …}`:
+
+```
+…the last paragraph before References.
+
+{break page}
+
+## References
+
+{break section | start:continuous | columns:2}
+
+Two columns from here, on the same page, until the next section break.
+
+{break column}
+
+The second column starts here.
+
+{break section}
+
+One column again, on a new page.
+```
+
+| Line | Means in print and PDF |
+|---|---|
+| `{break page}` | a new page starts here |
+| `{break column}` | the next column starts here; only inside a section with columns (elsewhere it does nothing) |
+| `{break section}` | a new section starts here, on a new page, in one column |
+| `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
+| `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+
+- Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
+  blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
+- Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
+  `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
+  outside those, `start:` on a page break) is kept as written and ignored. Kinds other than page, column, and section
+  are kept as written too, for later (docs.inator may want more).
+- Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
+  options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
+  end; `start:` and `columns:` go when the kind is no longer a section.
+- A host renders each as its own block, between paragraphs, a labelled marker:
+  ```html
+  <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
+  <div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>
+  <div class="di-break di-break-section di-break-start-odd" role="separator"
+    aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
+  ```
+  The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
+  `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+- A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
+  article, in `<div class="di-columns di-columns-N">…</div>`, after its marker. Each section break closes the wrapper
+  before it, so wrappers never nest. A class, not a `style` attribute, so a strict Content Security Policy is no
+  obstacle. (Why a wrapper rather than a class on each following block: CSS columns flow one box's contents, so the
+  blocks have to share a parent; and a host that ignores the class still shows everything, in one column.)
+- The print rules (and, on screen, the columns) a host adds:
+  ```css
+  .di-columns { column-gap: 2rem; }
+  .di-columns-2 { column-count: 2; } /* … through .di-columns-6 */
+  @media print {
+    .di-break { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+    .di-break-page, .di-break-start-new-page { break-after: page; page-break-after: always; }
+    .di-break-start-odd { break-after: right; page-break-after: right; }
+    .di-break-start-even { break-after: left; page-break-after: left; }
+    .di-break-column { break-after: column; }
+  }
+  ```
+  (Not `display: none`: a box that isn't drawn can't break a page.) `right` and `left` are for left-to-right pages;
+  Chromium (Chrome, Edge, and Playwright's PDFs) treats them as a plain page break and adds no blank page, so in those
+  `odd` and `even` start a new page, not necessarily the right one. On screen, a site may show the markers (the editor
+  draws a labelled rule: dashed for a page, dotted for a column, double for a section) or hide them.
+- A host that doesn't know a kind keeps the line in the file, may leave it out of screen output, and breaks nothing
+  in print (a kind it doesn't know might not be a page-level break). A host that knows the kinds but not the options
+  draws a `{break section …}` as a page break.
+- `src/editor/breaks.js` has the pattern (`BREAK`), a finder that skips code (`findBreaks`), the HTML (`breakHTML`,
+  `columnsOpen`, `COLUMNS_CLOSE`), and the writer the dialog uses (`writeBreak`).
+
+Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
+doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
 ## The Markdown (0.4.1)
 
 An article's text is CommonMark with GitHub's tables and `~~strikethrough~~`, plus three things a host's renderer
@@ -205,6 +296,38 @@ These are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-ex
 Python site renders them with `markdown.markdown(text, extensions=["tables", "footnotes", "pymdownx.caret",
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Maths (`$…$`) and markers are not Markdown: they're held before it is read.
+
+## Tables with titles and captions (0.4.1)
+
+A table is an ordinary Markdown table. To give it a number, a title, a caption, or a style, wrap it:
+
+```
+{table label:tab:themes | title:"Themes found by sample size" | caption:"Counts from 12 studies." | style:compact}
+| Interviews | Themes |
+| ---------: | -----: |
+| 10         | 6      |
+{/table}
+```
+
+- The `{table …}` and `{/table}` lines each stand alone; the table between them stays readable in any Markdown tool.
+- **Numbering** (changed 24 Dec 2026, additive): a wrapped table with a `title:` or a `label:` is numbered, in
+  document order, Table 1, Table 2, …, on its own (apart from figures and equations), labelled or not. A bare table,
+  and one wrapped only for a `caption:` or a `style:`, is not numbered and takes no number. `label:tab:name` is needed
+  only to refer to a table: `{ref tab:name}` reads the number that table shows ("Table 2"). If a label is used twice,
+  the first table keeps it. Until this change only labelled tables were numbered; a host that numbered that way shows
+  the same numbers whenever every titled table also has a label.
+- `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
+  `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
+  maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
+- `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
+  each looks like). Options the editor doesn't know are kept as written.
+- A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
+  with nothing set writes it back bare.
+- A host renders the frame as `<figure class="di-table style-…" id="tab:name">`, then
+  `<figcaption class="di-table-title"><span class="di-fig-number">Table 1.</span> Title</figcaption>` (left out when
+  the table has neither number nor title), the table, then `<p class="di-table-caption">Caption</p>` (left out when
+  there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
+  is the `id`).
 
 ## What the host keeps at save (0.4.1)
 
@@ -238,6 +361,15 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1: replacing a work no longer carries the old work's options silently (above).
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
+- 0.4.1 (additive): tables with titles and captions: `{table …}` … `{/table}`, numbered on their own (above). (Before
+  it was released the options were renamed: the line above the table is `title:`, the explanation under it
+  `caption:`; no page used the earlier names.)
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
+- 0.4.1 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
+  cite.inator 0.6). The Cite block reads an old `note:` and writes it back as `cue:`; run `draft-inator cues --write`
+  (or `migrate --write`) once when upgrading. `comment:` is kept as written. `DRAFT_WORKS[].note` keeps its name.
+- 0.4.1 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
+  `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
+  proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
