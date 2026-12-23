@@ -94,6 +94,28 @@ can open or send anywhere, with citations, figures, and maths as the preview sho
 prints just the article, without the editor around it, with your page breaks; to make a PDF, print and choose "Save
 as PDF". A site may leave some of these out of File when it saves, exports, or prints its own way.
 
+## Going back to an earlier version
+
+Where a site keeps versions (the demo does, in your browser), the editor keeps one for you as you work: when you
+pause, every few minutes while you keep writing, when you leave the page, and just before and after big changes
+(importing a file or citations, a long paste, Restore). You don't need to press anything to be safe.
+
+- **File → Save** (⌘S) also keeps a version, marked *saved*; the status line says so, and **Name it** gives it a name.
+- **File → Save a named version…** asks for a name first ("sent to Christopher", "before the reviewers' changes").
+  Named versions are never removed to make room; only you can remove them.
+- **File → Versions…** opens the list beside your text, grouped by sitting (a stretch of work without a half-hour
+  break). Choose a version to see what changed between it and your text now, word by word: words only in that version
+  are struck through, words only in your text now are underlined. **Show the exact source** shows the Markdown line by
+  line. **Previous change** and **Next change** move between changes.
+- **Restore this version** puts its text back. What you had is kept as a version first, so nothing is lost, and
+  **Undo** (⌘Z) puts back what you had. **Rename…** and **Remove…** do what they say; Remove asks first.
+- If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
+  aside keeps them as a version instead of throwing them away.
+
+Versions kept in your browser stay in that browser only: clearing the site's data, or a private window closing,
+removes them. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
+them when you sign out.
+
 ## Check spelling and grammar
 
 - **Proofread** (View, then **Proofread: just the prose**) shows only your paragraphs, headings, and list items, one

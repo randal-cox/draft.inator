@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Versions** (Randal, 24 Dec 2026: "moving towards a no-save model if we can roll back fluidly"; the design is
+  `docs/versions-and-save.md`). A new `versions` option, off unless given (`storageKey` alone makes no IndexedDB copy):
+  `true` or `{ key, limits, timing }` keeps versions in this browser (`createBrowserVersions`, IndexedDB, compressed;
+  `key` may include the person; `editor.versions.clear()`); or a host passes its own store (`list`, `read`, `add`, and
+  optionally `rename`, `remove`, `subscribe`, `restore`). **Automatic versions** after a pause, at most every 5 minutes
+  while typing, on leaving, at the first change of a sitting, and just before and after Import a file, Import
+  citations, Reset, a paste of 200 words or more, and Restore. **File → Save** (⌘S) makes a saved version (after the
+  host's save succeeds, where there is one; a version only where there isn't); **Save a named version…**; **Versions…**
+  opens a panel in the preview's place: versions grouped by sitting, a word-by-word comparison with the current text
+  (deletions struck through, insertions underlined, moved paragraphs shown as moved), the exact source line by line,
+  **Restore** (the current text kept first, then one Undo step), **Rename**, and **Remove**. A host's own
+  `file.versions` function still wins (cms.inator's History page). The recovery copy's **Discard becomes Set aside**
+  when versions are on. A `'version'` event, `editor.saveVersion(name)`, and `editor.openVersions()`. Pruning never
+  removes named, saved, set-aside, or restored versions, nor the newest; every limit is an option. The demo keeps
+  versions in your browser (`?versions=off` for none; `?save=host` for its old pretend save). `src/editor/versions.js`
+  and `versions-panel.js`, with tests (the word comparison and bounded alignment adapted from the contamination desk's
+  `word-comparison.mjs` and `diff.mjs`, MIT, Randal's); `docs/editor.md`, "Versions"; `docs/writers.md`. Editor
+  options only: nothing a block reads or writes changes, and the data contract is unchanged.
 - **The demo article shows everything** (Randal, 24 Dec 2026): two numbered figures, two tables, two numbered
   equations, a cross-reference to each, a footnote, a strikethrough, and a page break, beside the citations it had.
 - **The File menu, decided by configuration** (Randal, 24 Dec 2026: "Some things in File like Export and Print are

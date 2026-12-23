@@ -1,6 +1,8 @@
 # Versions, Undo, Save, and the File menu (proposal, 24 Dec 2026)
 
-Status: **a proposal for Randal to decide**. Nothing here is built. The direction was agreed with Randal on 24 Dec
+Status: **agreed with Randal; partly built.** Build steps 1 to 3 (the storage interface, the browser store, automatic
+versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". The
+rest is not built yet. The direction was agreed with Randal on 24 Dec
 2026; this writes it out, fills in the details, and names the pitfalls. Nothing in it changes what a block reads or
 writes in a page, and the data contract is untouched: the storage interface below is editor API (`docs/editor.md`),
 like the host hooks in PR #74.

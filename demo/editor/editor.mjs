@@ -20,7 +20,8 @@ const importSample = sample === 'import';
 const bodyOnly = importSample || sample === 'equations';
 const load = bodyOnly ? async () => (await fetch(new URL(importSample ? 'sample-import.md' : 'sample-equations.md', import.meta.url))).text() : sampleArticle;
 
-// Save here sends nothing: it says how much of the file a real save would change, against the sample.
+// Save here makes a saved version in this browser (File → Versions… lists them). With ?save=host it also acts as a
+// host's save would, sending nothing: it says how much of the file a real save would change, against the sample.
 const original = await load();
 const changedLines = (a, b) => {   // lines added or removed, counted as a multiset
   const count = new Map();
@@ -74,9 +75,13 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)
   text: load,
   reset: load,
-  save: async text => demoSave(text),
+  ...(new URLSearchParams(location.search).get('save') === 'host' && { save: async text => demoSave(text) }),
+  // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
+  // sample has its own. ?versions=off for none (no IndexedDB database is made).
+  versions: new URLSearchParams(location.search).get('versions') === 'off' ? false
+    : { key: 'draft-inator-demo:' + (sample || 'essay'), limits: { keepAllHours: 72 } },
   // Every File item the editor has today: New and Open… (the demo's own), Import a file, Import citations, Save (⌘S),
-  // Export (Markdown, HTML, and PDF by Print), and Print. A CMS might pass { export: [], print: false }.
+  // Save a named version…, Versions…, Export (Markdown, HTML, and PDF by Print), and Print. A CMS might pass { export: [], print: false }.
   file: {
     new: editor => { if (editor.text === blank || confirm('Start a new, empty article? This one is replaced (the demo keeps nothing).')) { editor.text = blank; editor.focus(); } },
     open: () => openList(),
