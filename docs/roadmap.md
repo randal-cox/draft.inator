@@ -103,6 +103,9 @@ Figure 2; Table 1, Table 2).
 - [ ] Later: merged cells (Markdown can't express them; a decision of its own), and computed tables from data,
       sharing the computed figures' renderer machinery but with a table's own semantics.
 
+**Document settings** (Randal, 24 Dec 2026; proposed, not decided): where figures, tables, and notes go, and how
+figures, tables, and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
+
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
 draft.inator is the editor for **one text**. Managing a site's content (entries and their fields, people, who may read
