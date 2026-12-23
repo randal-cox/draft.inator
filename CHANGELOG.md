@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Tables as their own objects, and a table editor** (Randal, 23 Dec 2026). A grid to type in, or to paste cells
+  into from Excel, Google Sheets, or Numbers; each column's alignment; rows and columns added or removed. It writes
+  an ordinary Markdown table, wrapped in `{table …}` … `{/table}` when it has a caption (above the table), a label
+  (numbered on its own: Table 1, apart from figures and equations; `{ref tab:name}`), notes, or a style from the
+  site's list (data contract, additive). In Tidy view a wrapped table is one chip that opens the editor.
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). View, Insert, Format, and Tools in the top bar hold
   everything; the buttons are shortcuts, with icons: row one formats, row two inserts. New: strikethrough,
   superscript, subscript, headings 1 to 3, code block, horizontal rule, a table to fill in, a footnote (numbered for

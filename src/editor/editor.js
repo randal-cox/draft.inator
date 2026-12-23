@@ -17,6 +17,7 @@ import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { findTables, tableAt, TABLE_LABEL } from './tables.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -90,17 +91,25 @@ export function renderArticle(text, options = {}) {
   // Citations inside a figure's caption belong to the figure: they're drawn with its caption, not again after it.
   const all = findBlocks(text, cite, figure), cited = [], parts = [];
   const figures = all.filter(b => b.kind === 'figure');
-  const blocks = all.filter(b => b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end));
+  // Wrapped tables ({table …} … {/table}): their opening and closing lines frame the table; anything found inside
+  // those two lines (a citation in a caption) belongs to them.
+  const tableFrames = findTables(text).filter(t => t.options && !all.inCode(t.start)).flatMap(t => {
+    const openEnd = text.indexOf('\n', t.start), closeStart = text.lastIndexOf('\n', t.end - 1) + 1;
+    return [{ kind: 'table-open', start: t.start, end: openEnd, options: t.options }, { kind: 'table-close', start: closeStart, end: t.end, options: t.options }];
+  });
+  const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
+  const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
   blocks.inCode = all.inCode;
   // Maths and cross-references ({ref eq:n}), outside code and outside other blocks; then numbers for every label.
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
-  const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end));
-  const found = [...blocks, ...maths].sort((x, y) => x.start - y.start);
+  const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
+  const found = [...blocks, ...maths, ...tableFrames].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, diagnostics: refProblems } = numberLabels([
     ...maths.filter(m => m.kind === 'math' && m.label),
-    ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label }))]);
+    ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label })),
+    ...tableFrames.filter(f => f.kind === 'table-open' && TABLE_LABEL.test(f.options.label)).map(f => ({ start: f.start, label: f.options.label }))]);
   const crossref = [...refProblems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   let out = '', last = 0;
@@ -143,6 +152,14 @@ export function renderArticle(text, options = {}) {
       const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+    } else if (b.kind === 'table-open') {
+      // A table's caption goes above it, as papers set them; numbered on its own (Table 1, apart from figures).
+      const d = b.options, n = d.label && numbers.get(d.label);
+      const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, { ...REF_NAMES, ...(options.refNames || {}) }))}.</span> ` : '';
+      const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
+      out += '\n\n' + hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${d.caption || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}</figcaption>` : ''}`) + '\n\n';
+    } else if (b.kind === 'table-close') {
+      out += '\n\n' + hold(`${b.options.notes ? `<p class="di-table-notes">${inline(b.options.notes)}</p>` : ''}</figure>`) + '\n\n';
     } else out += hold(draw(b));
     last = b.end;
   }
@@ -441,11 +458,18 @@ export function mountEditor(root, options = {}) {
         out.push({ from: b.start, to: b.end, kind: 'figure', text: 'Figure: ' + what, title: `Figure: ${what}. Click, or press Enter beside it, to edit.` });
       }
     }
-    const inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
+    // A wrapped table is one chip ("▦ Table 1: Themes …"); the table editor opens it. Bare tables stay as text.
+    const wrapped = findTables(text).filter(t => t.options && !found.inCode(t.start));
+    const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || wrapped.some(t => a >= t.start && z <= t.end);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
-    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label)]);
+    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label),
+      ...wrapped.filter(t => TABLE_LABEL.test(t.options.label)).map(t => ({ start: t.start, label: t.options.label }))]);
+    for (const t of wrapped) {
+      const n = t.options.label && numbers.get(t.options.label), what = plain(t.options.caption) || `${t.table.header.length} columns, ${t.table.rows.length} rows`;
+      out.push({ from: t.start, to: t.end, kind: 'table', text: `${n ? `Table ${n}: ` : 'Table: '}${what}`, title: `Table${n ? ' ' + n : ''}: ${what}. Click, or press Enter beside it, to edit.` });
+    }
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) });
@@ -466,6 +490,7 @@ export function mountEditor(root, options = {}) {
   function openChip(at) {
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
+    if (findTables(source.value).some(t => t.start === at)) { source.setSelectionRange(at, at); COMMANDS.table(); return; }
     source.setSelectionRange(at + 1, at + 1);
     COMMANDS.edit();
   }
@@ -649,8 +674,11 @@ export function mountEditor(root, options = {}) {
       const pre = a && value[a - 1] !== '\n' ? '\n\n' : '', md = pre + '```\n' + t + '\n```\n';
       replace(a, b, md, [pre.length + 4, pre.length + 4 + t.length]); },
     rule: () => { const a = source.selectionStart, v = source.value; const md = (a && v[a - 1] !== '\n' ? '\n\n' : '') + '---\n\n'; replace(a, source.selectionEnd, md, [md.length, md.length]); },
-    table: () => { const a = source.selectionStart, v = source.value; const pre = a && v[a - 1] !== '\n' ? '\n\n' : (a && v[a - 2] !== '\n' ? '\n' : '');
-      const md = pre + '| Column | Column |\n| --- | --- |\n| Cell | Cell |\n\n'; replace(a, source.selectionEnd, md, [pre.length + 2, pre.length + 8]); },
+    // The table editor: a grid, opened on the table the cursor is in, or for a new one.
+    table: async () => {
+      const { openTable } = await import('./table-dialog.js');
+      openTable({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd], replace, announce, focus: () => source.focus() });
+    },
     // A footnote: [^n] at the cursor and its line at the end of the article, as one undoable step; the cursor goes to the note.
     footnote: () => {
       // After the selection, never in place of it (a footnote marks words; it doesn't replace them).
@@ -724,6 +752,7 @@ export function mountEditor(root, options = {}) {
       const at = source.selectionStart, b = blockAt(source.value, at);
       if (b) { openBlock(b.kind, b); return; }
       if (mathAt()) { COMMANDS.equation(); return; }
+      if (tableAt(source.value, at)) { COMMANDS.table(); return; }
       const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
       if (ref) openReference(ref);
     },
@@ -749,8 +778,9 @@ export function mountEditor(root, options = {}) {
   function updateEditButton() {
     const at = source.selectionStart, b = blockAt(source.value, at), m = !b && mathAt();
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
-    editButton.disabled = !b && !m && !r;
-    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : 'Edit';
+    const t = !b && !m && !r && tableAt(source.value, at);
+    editButton.disabled = !b && !m && !r && !t;
+    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : 'Edit';
   }
 
   // ---------- The block dialog ----------

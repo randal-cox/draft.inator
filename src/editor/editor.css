@@ -418,6 +418,8 @@
 /* Tables, footnotes, superscript, and subscript in the preview (src/editor/markdown-extras.js). */
 .di-article table { border-collapse: collapse; margin: 1rem 0; font-size: .95em; display: block; max-width: 100%; overflow-x: auto; }
 .di-article th, .di-article td { border: 1px solid var(--di-line); padding: .35rem .6rem; text-align: left; vertical-align: top; }
+.di-article :is(th, td)[align=right] { text-align: right; }
+.di-article :is(th, td)[align=center] { text-align: center; }
 .di-article thead th { background: var(--di-surface); }
 .di-article sup, .di-article sub { line-height: 0; }
 .di-article .footnote { margin-top: 2rem; font-size: .92em; }
@@ -443,3 +445,29 @@
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
 /* On a phone the menus take their own row under the title, so Save stays beside it. */
 @media (max-width: 40rem) { .di-menubar { order: 10; flex-basis: 100%; margin-left: -.6rem; } .di-head .di-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+
+/* Tables in the preview: a wrapped table is a figure-like frame, its caption above (as papers set them), notes below.
+   Styles a site may offer: compact, striped, plain. */
+.di-article figure.di-table { margin: 1.25rem 0; }
+.di-article figure.di-table > figcaption { margin-bottom: .4rem; font-size: .92em; }
+.di-article .di-table-notes { font-size: .85em; color: var(--di-muted); margin: .35rem 0 0; }
+.di-article .style-compact th, .di-article .style-compact td { padding: .15rem .45rem; }
+.di-article .style-striped tbody tr:nth-child(odd) { background: var(--di-surface); }
+.di-article .style-plain th, .di-article .style-plain td { border: 0; }
+.di-article .style-plain thead th { border-bottom: 1px solid var(--di-line); }
+
+/* The table editor. */
+.di-editor .di-table-dialog { width: min(52rem, calc(100vw - 2rem)); }
+.di-tab-scroll { overflow-x: auto; max-width: 100%; margin: .5rem 0; }
+.di-tab-grid { border-collapse: collapse; }
+.di-tab-grid td, .di-tab-grid th { border: 1px solid var(--di-line); padding: 0; min-width: 7rem; }
+.di-editor .di-tab-grid input { width: 100%; box-sizing: border-box; border: 0; border-radius: 0; background: transparent; padding: .35rem .5rem; }
+.di-editor .di-tab-grid th input { font-weight: 700; background: var(--di-surface); }
+.di-editor .di-tab-grid input:focus-visible { outline: 2px solid var(--di-focus); outline-offset: -2px; }
+.di-tab-align td { border: 0 !important; padding-bottom: .2rem !important; }
+.di-editor .di-tab-align select { width: 100%; font-size: .8rem; }
+.di-tab-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
+.di-tab-meta { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1rem; }
+@media (max-width: 40rem) { .di-tab-meta { grid-template-columns: 1fr; } }
+.di-tab-field label { display: block; font-weight: 600; margin-bottom: .2rem; }
+.di-editor .di-tab-field input, .di-editor .di-tab-field select, .di-editor .di-tab-field textarea { width: 100%; box-sizing: border-box; }

@@ -206,6 +206,27 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Maths (`$…$`) and markers are not Markdown: they're held before it is read.
 
+## Tables with captions (0.4.1)
+
+A table is an ordinary Markdown table. To give it a caption, a number, notes, or a style, wrap it:
+
+```
+{table label:tab:themes | caption:"Themes found by sample size" | style:compact | notes:"Counts from 12 studies."}
+| Interviews | Themes |
+| ---------: | -----: |
+| 10         | 6      |
+{/table}
+```
+
+- The `{table …}` and `{/table}` lines each stand alone; the table between them stays readable in any Markdown tool.
+- `label:tab:name` numbers the table on its own (Table 1, Table 2, apart from figures and equations); `{ref tab:name}`
+  reads "Table 1". `caption:` goes above the table, as papers set them; `notes:` under it. Both may hold citations
+  and maths, like a figure's caption.
+- `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
+  each looks like). Options the editor doesn't know are kept as written.
+- A host renders the frame as `<figure class="di-table style-…" id="tab:name"><figcaption>Table 1. …</figcaption>`,
+  the table, then `<p class="di-table-notes">…</p></figure>`.
+
 ## What the host keeps at save (0.4.1)
 
 An import, the Zotero picker, or a Word file can stage new things for the page before the text refers to them: new
@@ -238,6 +259,7 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1: replacing a work no longer carries the old work's options silently (above).
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
+- 0.4.1 (additive): tables with captions: `{table …}` … `{/table}`, numbered on their own (above).
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
