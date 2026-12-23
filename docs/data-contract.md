@@ -189,6 +189,23 @@ didn't have is left out; new keys go at the end. A value that would read as some
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
 
+## The Markdown (0.4.1)
+
+An article's text is CommonMark with GitHub's tables and `~~strikethrough~~`, plus three things a host's renderer
+must also understand, so the preview and the site agree:
+
+| Write | For | Shown as |
+|---|---|---|
+| `[^1]` in the text, and `[^1]: The note.` on a line of its own | a footnote (the label can be any word; notes are numbered in the order the text uses them; a note's later paragraphs are indented four spaces) | a raised number, and the notes listed at the end |
+| `1^st^`, `x^a\ b^` | superscript (no unescaped space inside: `\ ` is a space) | 1<sup>st</sup> |
+| `H~2~O` | subscript (one tilde; two is strikethrough) | H<sub>2</sub>O |
+
+These are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-extensions' `caret` and `tilde`
+(`<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>`, `<div class="footnote">…</div>`), so a
+Python site renders them with `markdown.markdown(text, extensions=["tables", "footnotes", "pymdownx.caret",
+"pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
+`marked.use(markdownExtras(marked))`. Maths (`$…$`) and markers are not Markdown: they're held before it is read.
+
 ## What the host keeps at save (0.4.1)
 
 An import, the Zotero picker, or a Word file can stage new things for the page before the text refers to them: new
@@ -220,6 +237,7 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1 (additive): equations (`$…$`, `$$…$$ {#eq:…}`), a figure's `label:`, and `{ref …}`.
 - 0.4.1: replacing a work no longer carries the old work's options silently (above).
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
+- 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

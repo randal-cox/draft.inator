@@ -6,6 +6,11 @@
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs
   CodeMirror 6, vendored (MIT, one file, `vendor/codemirror/`); without it the text pane is the plain text box.
+- **Tables, footnotes, superscript, and subscript** (Randal, 22 Dec 2026). Footnotes (`[^1]` and `[^1]: …`),
+  `1^st^`, and `H~2~O` join GFM tables in the Markdown an article may use (data contract, "The Markdown"); the HTML is
+  Python-Markdown's, so a Python site matches. `src/editor/markdown-extras.js` gives marked the same (the demos use
+  it). Word import now brings tables, footnotes, endnotes, and superscript and subscript across, instead of naming
+  them as left out; footnotes put in at the cursor are numbered past the article's own.
 - **Equations and cross-references** (Randal, 25 Nov 2026). LaTeX maths between `$…$` and `$$…$$`, drawn by KaTeX
   0.16.11 (vendored, MIT) as MathML: no fonts, styles, or scripts, so it suits a strict security policy, and screen
   readers read it. Label a displayed equation with `{#eq:name}` and a figure with `label:fig:name`; `{ref …}` reads

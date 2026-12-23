@@ -84,6 +84,20 @@ In Google Docs, choose File › Download › Microsoft Word (.docx); in Word, sa
 in the editor. Your text, headings, italics, and equations come in; footnotes, tables, and images don't yet, and the
 editor says which were left behind. If the paper has citations like (Bell, 1992), the banner offers to import them.
 
+## Tables, footnotes, and raised or lowered text
+
+- **A table:** a line of column names between bars, a line of dashes, then a line per row:
+  ```
+  | Interviews | Themes found |
+  | --- | --- |
+  | 10 | 6 |
+  ```
+- **A footnote:** `[^1]` where the number should go, and the note itself on a line of its own anywhere below,
+  usually at the end: `[^1]: The note's text.` Notes are numbered for you in the order you use them, so the label can
+  be any word (`[^method]`). A second paragraph of a note is indented four spaces.
+- **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O. Inside maths, use `$x^2$` as usual.
+- From Word, tables, footnotes, endnotes, and Word's own superscript and subscript come across as these.
+
 ## If something looks wrong
 
 | You see | It means | What to do |

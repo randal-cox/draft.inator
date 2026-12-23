@@ -1,5 +1,6 @@
 // Shared by the demos that mount the editor: the Markdown renderer for the preview, and the sample article and images.
 import { marked } from '../vendor/marked/marked.esm.js';
+import { markdownExtras } from '../../src/editor/markdown-extras.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const here = new URL('.', import.meta.url);
@@ -15,6 +16,8 @@ marked.use({
     }
   }
 });
+// Footnotes, superscript, and subscript (docs/data-contract.md, "The Markdown"); tables are GFM.
+marked.use(markdownExtras(marked));
 export const render = md => marked.parse(md);
 
 export const SAMPLE_IMAGES = [
