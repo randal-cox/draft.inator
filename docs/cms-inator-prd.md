@@ -14,6 +14,18 @@ draft.inator.
    people, and access)   history, reviewers)
 ```
 
+**Randal's decisions, 23 Dec 2026** (they override anything below that differs):
+1. cms.inator is its own repository, `randal-cox/cms.inator`.
+2. **KR doesn't change** until cms.inator is worked out; KR keeps Sveltia and its current setup meanwhile.
+3. cms.inator gets **its own Cloudflare account** to experiment with; KR's (Christopher's) is configured later. **High
+   priority:** an abstraction layer over Cloudflare (Access applications, groups, identity, Pages) with a **local
+   simulation**, so the sign-in, gate, and group cycle runs locally and in tests in seconds. "I don't want long dev
+   cycles."
+4. **No account names on public people entries.** GitHub (and, while it lasts, Hypothesis) names live in the CMS's
+   internal data, for the CMS and for admins who configure GitHub. Randal hopes Hypothesis goes away.
+5. **Groups, and what each includes, are data** kept with the site's content and editable in the CMS, not a static
+   site file: a group that suddenly inherits another area is an edit, not a site rewrite.
+
 Status: a plan. Nothing here is built unless marked **Built** (it was built inside draft.inator and moves). Sources:
 draft.inator's [roadmap](roadmap.md) (0.5 to 0.8) and [full-editor plan](plan-full-editor.md), and a survey of KR's
 repository on 22 Dec 2026 (its sign-in function, gate, You page, people, Curator Workspace, Hypothesis, `admin/`,
@@ -100,7 +112,9 @@ collections:            # Sveltia's format, as KR's admin/config.yml has today; 
 people:
   collection: people    # entries that are people: accounts are linked here
   accounts: [github, hypothesis]
-groups:                 # who may read: one gate per group
+groups:                 # who may read: one gate per group. NOTE (Randal, 23 Dec): groups, gates, and what each
+                        # includes live as DATA in the content store (content/groups/*.yml), edited in the CMS;
+                        # shown here only to make the shape clear
   members:     { label: Members,     gate: /members/ }
   contributors:{ label: Contributors, gate: /contributors/ }
   curators:    { label: Curators,    gate: /curators/ }
@@ -135,8 +149,15 @@ Two kinds of sign-in, kept apart because they protect different things:
   - Access: Cloudflare's identity endpoint on a gated host (`/cdn-cgi/access/get-identity`) gives the email and
     groups. The email is used in the browser for that moment and never written anywhere.
   - The person: the people entry whose `accounts.github` (or Access group membership) matches.
-- **S2.2 Accounts on people.** A person's entry gains `accounts: { github, hypothesis }`. These replace
-  `HYPO_USERS` in code and the hard-coded list in `assign-curator.yml`. Usernames only; no emails in the repository.
+- **S2.2 Accounts, kept internal** (Randal, 23 Dec). A person's account names (GitHub, Hypothesis while it lasts)
+  live in the CMS's own data (an admin-only file such as `cms/accounts.yml`, keyed by the person's id), never on their
+  public entry. They replace `HYPO_USERS` in code and the hard-coded list in `assign-curator.yml`. Usernames only; no
+  emails in the repository.
+- **S2.5 The Cloudflare layer** (Randal, 23 Dec: high priority). Everything that touches Cloudflare goes through one
+  small interface (Access applications and their policies, groups and members, the signed-in identity, Pages
+  deployments), with two implementations: a **local simulator** (in memory, with fake sign-ins by email, so a test or
+  `bin/serve` runs the whole cycle in seconds) and the **real API**, first against cms.inator's own account. The
+  simulator is the default for development and tests.
 - **S2.3 Tokens.** The GitHub token lives in session storage, on `/admin/` pages only, never on public pages with
   third-party scripts. Sveltia keeps its own copy in local storage, as it does today. Later: a GitHub App with
   fine-grained, one-repository tokens (L).
@@ -187,16 +208,68 @@ From draft.inator's roadmap 0.6, unchanged: full-text search, combinable filters
 visibility, dates, problems such as missing alt text), sorting, chosen columns, saved views, counts per status, quick
 actions. Data from an index the build writes, overlaid live with open drafts from the GitHub API.
 
-### 6. History, trash, and scheduling (S)
+### 6. History, comparison, and restore (S)
 
-- History with readable diffs and Restore. **Built** in KR (`admin/history.html`, `history.js`: Restore opens a
-  pull request); generalised here.
+Lessons from the contamination writing desk (see [the handoff](#lessons-from-the-contamination-writing-desk)) sharpen
+this module. **Built** in part in KR (`admin/history.html`, `history.js`: Restore opens a pull request).
+
+- **Four states, kept apart:** a *recovery draft* (draft.inator's browser copy of unsaved typing; **Built**), a *saved
+  revision* (an immutable snapshot made by an explicit Save), a *rendered preview* of a particular revision, and an
+  *export* that names the revision and audience it came from. "Saved" is never inferred from a timer.
+- **The history contract**, behind a host adapter so the UI doesn't care where history lives:
+  read the current revision; append against an expected base (a stale window gets a conflict, never an overwrite);
+  list and read revisions without changing anything; restore by **appending** a new revision that records where it
+  came from; report conflict, storage failure, and build failure separately; subscribe to changes. Revision ids are
+  opaque to the UI.
+- **The Git adapter** (cms.inator's): a revision is a commit; the expected base is the branch head's SHA, and the
+  append updates the ref only if it still points there (a conflict otherwise); Restore commits the old tree as a new
+  commit with a `Restored-from:` trailer; the actor is the signed-in GitHub user. The contamination desk's file store
+  (`store.mjs`) is the reference for the semantics and its tests, not for the storage.
+- **Readable comparison:** align paragraphs, then show word-level changes inside them (the desk's bounded Myers word
+  alignment, `word-comparison.mjs`, is a starting point); wrap by default; keep the exact source view; compare an
+  entry's **fields as fields** ("date changed from … to …"), not as a raw YAML line. Comparing is read-only.
 - Unpublish, trash, restore; scheduled publishing with a scheduled build (L).
+
+### 6a. Provenance: who saved, who wrote, who accepted (S)
+
+Randal's who-wrote-what prototype (with Theandra, in docs.inator's line of work) and the desk's notes agree on one
+point: three questions need three records.
+
+| Question | Record | What it doesn't prove |
+|---|---|---|
+| Who performed this save? | The actor on each revision (Git's author: the signed-in person) | Who composed every word |
+| Where did this wording come from? | A contribution event: typed, pasted, imported, suggested by a contributor, proposed by a model | That a claimed origin is true |
+| Who accepted or revised it? | A decision event tied to the exact proposal and the resulting revision | That every claim was checked |
+
+- For a site, the everyday case is the editorial workflow: a contributor's suggestion, a curator's edit, a
+  publisher's merge. Each is an event with an actor, so "who wrote this paragraph, who accepted it" can be shown.
+- Colouring text by author is a **view** over these records: draft.inator draws it (a decoration hook, as Tidy view
+  decorates markers); cms.inator supplies the spans. Exact overlap with a baseline (the desk's "original wording"
+  overlay) is a different, weaker thing and is labelled as such.
+- Restoring, moving, or merging text keeps its lineage; the person who resolves a merge doesn't become the author of
+  what they merged. Unknown origins stay unknown.
+- An AI author is an actor like any other where a site's policy allows one, and is always named.
+
+### 6b. Audience passages and derived artifacts (S)
+
+- A passage can vary by audience: the desk's `{anonymous public:"…" | review:"…"}` for reviewer copies, and KR's
+  members-only passages. Selected **before** rendering.
+- "Access protects addresses, not files": text hidden by a renderer is still in the source. A restricted passage is
+  therefore built into a file under its gate's prefix, never shipped inside a public page's source.
+- Restrictions follow every derived artifact: previews, search indexes, feeds, diffs and history views, caches, and
+  exports. The leak check covers them.
 
 ### 7. The media library (L)
 
 From draft.inator's roadmap 0.7: browse, details with a sidecar record (alt, credit, licence, source), where each
 image is used, crop and rotate, upload limits, location data stripped.
+
+- **Immutable assets by identity** (from the desk): an asset is stored once, named by its content hash, and referenced
+  by the revisions that use it, so old revisions and exports keep their pictures. Garbage collection never removes an
+  asset some revision or export still refers to.
+- **Computed figures' results** (the desk's registered renderers) are such assets: a revision references the exact
+  picture, values, and build receipt it used, and stays readable when the renderer can't run. Recompute is an explicit
+  action that makes a new revision. The renderer registry itself is draft.inator's; a site registers its renderers.
 
 ### 8. The You page and site kit (S)
 
@@ -244,6 +317,9 @@ From 22 Dec 2026, **no new CMS behaviour goes into draft.inator** (agreed with R
 - Replacing Sveltia on day one. Sveltia keeps the collections cms.inator doesn't handle yet; both read the same
   config and see each other's drafts. Sveltia goes when nothing needs it.
 - Live collaborative editing (draft.inator's roadmap keeps "editing together, level 2": git-style merging at save).
+- PDF and print profiles, sub-document tabs, reviewer-response letters, and a disclosure ledger for external
+  processing: those are a paper's needs, for docs.inator (see the desk's `paper-inator-prd-inputs.md`). A site may
+  later borrow docs.inator's PDF provider for "print this page".
 
 ## Measures of success
 
@@ -254,7 +330,31 @@ From 22 Dec 2026, **no new CMS behaviour goes into draft.inator** (agreed with R
 - The You page names the signed-in person and their groups.
 - A second site (TK or CF) can turn on editing with a site file and the functions, no KR code copied.
 
+## Lessons from the contamination writing desk
+
+Randal and Theandra built a local writing desk on draft.inator 0.4.0 for a scientific letter (Contamination Explorer
+0.1.0, commit `9585e875`), with roll-back history, parameterised computed figures, an "original wording" overlay, and
+PDF output. Its handoff (23 Dec 2026) is the source for 6, 6a, 6b, and the media notes above. What it teaches, by
+owner:
+
+| Lesson | Owner |
+|---|---|
+| Recovery, saved revisions, previews, and exports are four different things; Restore appends; conflicts are refused, never resolved silently | cms.inator (Git adapter), docs.inator (local store); draft.inator only draws the versions UI behind an adapter |
+| Line diffs fail on long scientific paragraphs: align paragraphs, then words; show structured fields as fields | the versions UI (draft.inator), fed by the host |
+| "Who saved", "who wrote", "who accepted" are separate records; overlap is not authorship | cms.inator and docs.inator; draft.inator gives a decoration hook |
+| A computed figure is a Figure with a registered renderer and its own saved parameters, never a new grammar; results are durable assets | draft.inator (registry, pure parse/serialize), host (renderers, asset store) |
+| Audience variants are chosen before rendering; restricted text must not ride along in public source | cms.inator (gates, leak check), docs.inator (reviewer copies) |
+| PDF: a successful exit isn't a PDF; check the output; keep print profiles apart from the provider | docs.inator |
+| Tests: wait for the receiver, not a sleep; test restore, conflicts, and typing during a save | everyone |
+
+The desk's notes and the reusable files (`store.mjs`, `diff.mjs`, `word-comparison.mjs`, `audience-text.mjs`,
+`js-figure.mjs`, `pdf.mjs`) are kept for reference; where they're stored is Randal's decision, since both repositories
+are public.
+
 ## Open questions for Randal
+
+Answered 23 Dec 2026 (see the top): 1 (own repository), 2 (coexist; no KR change for now), 3 (own Cloudflare account and
+a simulator first), 4 (accounts internal), 5 (groups as data). Kept below for the record.
 
 1. **Where it lives:** a new repository, `randal-cox/cms.inator` (my recommendation), or a folder in draft.inator
    until it settles? A new repository needs you to create it, or to tell me to.
@@ -266,6 +366,9 @@ From 22 Dec 2026, **no new CMS behaviour goes into draft.inator** (agreed with R
 5. **Who decides overlaps** between groups: Christopher (as `access-gate.md` says), recorded in the site file.
 
 ## A three-day plan (23 to 25 Dec 2026)
+
+Revised by Randal's answers: no KR pull requests for now (Day 3's KR items become a local demo with a KR-shaped
+fixture), and the Cloudflare layer with its simulator moves to Day 1.
 
 Each day ends with pull requests that pass their tests and change nothing a reader sees until merged. Anything that
 changes what a block reads or writes, the data contract, a release, or KR's site goes to Randal; KR pull requests are
