@@ -155,6 +155,13 @@
 :where(.di-article) :where(a.cite) { color: var(--di-accent); text-decoration: none; border-bottom: 1px dotted var(--di-accent); }
 :where(.di-article) :where(code) { font-size: .88em; background: var(--di-surface); padding: .05rem .25rem; border-radius: 3px; }
 :where(.di-article) :where(.endnotes) { clear: both; margin-top: 2rem; border-top: 1px solid var(--di-line); padding-top: .75rem; font-size: .92rem; }
+/* A page break ({pagebreak}): a labelled dashed rule on screen; in print, a new page and no marker. */
+:where(.di-article) :where(.page-break) { clear: both; display: flex; align-items: center; gap: .6rem; margin: 1.5rem 0;
+  color: var(--di-muted); font: .78rem/1 var(--di-sans, system-ui, sans-serif); letter-spacing: .04em; text-transform: uppercase; }
+:where(.di-article) :where(.page-break)::before, :where(.di-article) :where(.page-break)::after { content: ""; flex: 1; border-top: 1px dashed var(--di-line); }
+@media print {
+  .page-break { break-after: page; page-break-after: always; height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+}
 :where(.di-article) :where(.endnotes h2) { font: 600 1rem/1.3 var(--di-sans); }
 :where(.di-article) :where(.endnotes li:target) { background: var(--di-mark); }
 :where(.di-article) :where(.unresolved) { color: var(--di-muted); font-style: italic; }

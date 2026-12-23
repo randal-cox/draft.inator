@@ -98,6 +98,13 @@ editor says which were left behind. If the paper has citations like (Bell, 1992)
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O. Inside maths, use `$x^2$` as usual.
 - From Word, tables, footnotes, endnotes, and Word's own superscript and subscript come across as these.
 
+## Page breaks
+
+For a page that will be printed or saved as a PDF (a letter, or References starting on a new page), put
+`{pagebreak}` on a line of its own, with a blank line above and below; **Insert → Page break** does it for you. On
+screen it shows as a dashed line saying "Page break"; in print a new page starts there, and the line itself isn't
+printed. `{pagebreak}` written inside a sentence, or in code, is just text.
+
 ## If something looks wrong
 
 | You see | It means | What to do |

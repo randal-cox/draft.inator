@@ -17,6 +17,7 @@ import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { findPageBreaks, pageBreakChip, pageBreakInsert, PAGE_BREAK_HTML } from './pagebreak.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -95,7 +96,9 @@ export function renderArticle(text, options = {}) {
   // Maths and cross-references ({ref eq:n}), outside code and outside other blocks; then numbers for every label.
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
   const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end));
-  const found = [...blocks, ...maths].sort((x, y) => x.start - y.start);
+  // Page breaks ({pagebreak}, a line of its own) outside code and outside other blocks.
+  const breaks = findPageBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end));
+  const found = [...blocks, ...maths, ...breaks].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, diagnostics: refProblems } = numberLabels([
@@ -143,7 +146,8 @@ export function renderArticle(text, options = {}) {
       const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
-    } else out += hold(draw(b));
+    } else if (b.kind === 'pagebreak') out += '\n\n' + hold(PAGE_BREAK_HTML) + '\n\n';
+    else out += hold(draw(b));
     last = b.end;
   }
   out += text.slice(last);
@@ -285,7 +289,7 @@ export function mountEditor(root, options = {}) {
       (o.importer || o.showImport) && mi('import', 'Import citations…', { extra: { disabled: !o.importer } })]],
     ['View', [el('div', { class: 'di-subwrap' }, [arrangeItem, arrangeMenu]), sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text')]],
     ['Insert', [cite && mi('citation', 'Citation…'), figure && mi('figure', 'Figure…'), o.math?.katex && mi('equation', 'Equation…', { key: 'M' }),
-      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'),
+      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'), mi('pagebreak', 'Page break'),
       editItem && sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
@@ -452,6 +456,7 @@ export function mountEditor(root, options = {}) {
     }
     const inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
+    for (const p of findPageBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(pageBreakChip(p));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
     const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label)]);
@@ -473,6 +478,7 @@ export function mountEditor(root, options = {}) {
   }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
+    if (findPageBreaks(source.value, blocks(source.value).inCode).some(p => p.start === at)) { source.setSelectionRange(at, at); announce('Page break. It has nothing to edit; delete it to remove it.'); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
     source.setSelectionRange(at + 1, at + 1);
@@ -658,6 +664,9 @@ export function mountEditor(root, options = {}) {
       const pre = a && value[a - 1] !== '\n' ? '\n\n' : '', md = pre + '```\n' + t + '\n```\n';
       replace(a, b, md, [pre.length + 4, pre.length + 4 + t.length]); },
     rule: () => { const a = source.selectionStart, v = source.value; const md = (a && v[a - 1] !== '\n' ? '\n\n' : '') + '---\n\n'; replace(a, source.selectionEnd, md, [md.length, md.length]); },
+    // A page break for print and PDF: its own paragraph at the cursor. Insert menu only (not a shortcut button).
+    pagebreak: () => { const a = source.selectionStart, b = source.selectionEnd, p = pageBreakInsert(source.value, a, b);
+      replace(a, b, p.text, [p.caret, p.caret]); announce('Page break inserted: a new page starts here in print and PDF.'); },
     table: () => { const a = source.selectionStart, v = source.value; const pre = a && v[a - 1] !== '\n' ? '\n\n' : (a && v[a - 2] !== '\n' ? '\n' : '');
       const md = pre + '| Column | Column |\n| --- | --- |\n| Cell | Cell |\n\n'; replace(a, source.selectionEnd, md, [pre.length + 2, pre.length + 8]); },
     // A footnote: [^n] at the cursor and its line at the end of the article, as one undoable step; the cursor goes to the note.

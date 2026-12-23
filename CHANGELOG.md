@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Page breaks** (requested by the contamination writing desk). `{pagebreak}` on a line of its own starts a new page
+  in print and PDF; Insert → Page break puts one at the cursor. The preview shows a labelled dashed rule, hidden in
+  print; Tidy view shows a "Page break" chip. Not in code; options after the keyword are kept for later. Data
+  contract: "Page breaks" (additive).
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
   file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit

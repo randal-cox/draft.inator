@@ -189,6 +189,40 @@ didn't have is left out; new keys go at the end. A value that would read as some
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
 
+### Page breaks (0.4.1)
+
+The article's own Markdown, not a Sveltia block (nothing round-trips through a form). One line of its own:
+
+```
+## Discussion
+
+…the last paragraph before References.
+
+{pagebreak}
+
+## References
+```
+
+- `{pagebreak}`, alone on its line (up to three spaces before it, spaces after), starts a new page in print and PDF.
+  Inside a paragraph (`Type {pagebreak} here`), in a blockquote, or in code, it's text.
+- Words after the keyword are options, kept for later (`{pagebreak odd}` might one day mean "start on a right-hand
+  page"). None is defined yet: a renderer draws any `{pagebreak …}` line as a plain break, and nothing rewrites the
+  line, so its options stay as written.
+- A host renders it as its own block, between paragraphs:
+  `<div class="page-break" role="separator" aria-label="Page break"><span>Page break</span></div>`, with a print rule
+  that breaks the page and hides the marker:
+  ```css
+  @media print { .page-break { break-after: page; page-break-after: always; height: 0; margin: 0; overflow: hidden;
+    visibility: hidden; } }
+  ```
+  (Not `display: none`: a box that isn't drawn can't break a page.) On screen, a site may show the marker (the editor
+  draws a dashed rule with "Page break") or hide it. A host that doesn't know the line may leave it out of screen
+  output, but should still break the page there in print. `src/editor/pagebreak.js` has the pattern
+  (`PAGE_BREAK`), a finder that skips code, and the HTML (`PAGE_BREAK_HTML`).
+
+Guarantee (tested, `test/pagebreak.test.js`): a page with page breaks comes back byte for byte through the Cite and
+Figure blocks, a second pass changes nothing, and options are kept.
+
 ## The Markdown (0.4.1)
 
 An article's text is CommonMark with GitHub's tables and `~~strikethrough~~`, plus three things a host's renderer
@@ -239,5 +273,6 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
+- 0.4.1 (additive): page breaks, `{pagebreak}` on a line of its own, for print and PDF (above).
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

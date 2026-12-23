@@ -310,8 +310,8 @@ site's build should compile citations with citation.inator.
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
     the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
     plain, for nothing but the text (Escape leaves).
-  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; and, with Tidy off,
-    Edit the block at the cursor.
+  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Page break; and, with
+    Tidy off, Edit the block at the cursor.
   - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,
     quote, and lists.
 - **The buttons:** row one formats (heading, bold, italic, strikethrough, superscript, subscript, link, code, lists,
@@ -319,4 +319,8 @@ site's build should compile citations with citation.inator.
   On a phone each row scrolls sideways.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation or a figure, **Edit**
   (Ctrl+E) opens it.
+- **Page break** (Insert menu only) puts `{pagebreak}` on a line of its own at the cursor. The preview shows a dashed
+  rule saying "Page break"; printing, or saving as a PDF, starts a new page there and leaves the marker out. In Tidy
+  view it's a "Page break" chip. Delete the line to remove it. `src/editor/pagebreak.js` finds and draws them, for a
+  JavaScript site; the HTML and print rule are in the data contract ("Page breaks").
 - Ctrl+B, Ctrl+I, and Ctrl+K for bold, italic, and a link.
