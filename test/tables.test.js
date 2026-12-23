@@ -1,7 +1,7 @@
 // Tables (src/editor/tables.js): Markdown tables read and written, the {table …} wrapper, and pastes from spreadsheets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTable, writeTable, parsePastedGrid, parseTableOptions, writeTableOptions, writeTableBlock, findTables, tableAt, splitRow } from '../src/editor/tables.js';
+import { parseTable, writeTable, parsePastedGrid, pastedTable, parseTableOptions, writeTableOptions, writeTableBlock, findTables, tableAt, splitRow } from '../src/editor/tables.js';
 
 test('a Markdown table reads into header, alignment, and rows, and writes back padded', () => {
   const t = parseTable('| Interviews | Themes |\n| ---: | :-: |\n| 10 | 6 |\n| 20 | 9 |');
@@ -63,4 +63,13 @@ test('a wrapped table draws as a numbered figure-like frame: caption above, note
   assert.match(r.html, /<table>[\s\S]*<td align="right">10<\/td>[\s\S]*<\/table>\s*<p class="di-table-notes">From 12 studies\.<\/p><\/figure>/);
   assert.match(r.html, /href="#tab:themes">Table 1</, 'the reference reads Table 1');
   assert.doesNotMatch(r.html, /\{table|\{\/table\}/, 'no wrapper text left over');
+});
+
+test('cells pasted from a spreadsheet become a Markdown table; ordinary text does not', () => {
+  assert.equal(pastedTable('Interviews\tThemes\n10\t6\n20\t9\n'),
+    '| Interviews | Themes |\n| ---------- | ------ |\n| 10         | 6      |\n| 20         | 9      |');
+  assert.equal(pastedTable('one line\twith a tab'), null);              // a single row
+  assert.equal(pastedTable('a\nb\nc'), null);                             // no tabs
+  assert.equal(pastedTable('Intro paragraph\nName\tScore\nAnn\t10'), null); // a line without a tab: not a grid
+  assert.equal(pastedTable('a\tb\r\n"x\ny"\tz\r\n'), '| a   | b   |\n| --- | --- |\n| x y | z   |');
 });

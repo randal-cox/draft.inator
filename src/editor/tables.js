@@ -85,6 +85,22 @@ export function parsePastedGrid(text) {
   return rows.map(r => r.concat(Array(w - r.length).fill('')).map(c => c.replace(/\n/g, ' ').trim()));
 }
 
+/**
+ * Cells copied from a spreadsheet, as a Markdown table; or null if the paste isn't a grid. A grid has at least two rows
+ * and two columns, and every line has a tab (so ordinary text that happens to hold a tab stays text). The first row is
+ * the header, as spreadsheets usually have one.
+ */
+export function pastedTable(text) {
+  const s = String(text || '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+  if (!s.includes('\t') || !s.includes('\n')) return null;
+  const rows = parsePastedGrid(s).filter(r => r.some(c => c !== ''));
+  if (rows.length < 2 || rows[0].length < 2) return null;
+  // Every line of the paste (outside quoted cells) has a tab: a quoted cell may hold a line break, so check rows.
+  const lines = s.split('\n');
+  if (!s.includes('"') && lines.some(l => l.trim() !== '' && !l.includes('\t'))) return null;
+  return writeTable({ header: rows[0], rows: rows.slice(1) });
+}
+
 // ---------- The wrapper ----------
 function splitOptions(s) {
   const out = []; let cur = '', q = false;

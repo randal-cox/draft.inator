@@ -6,9 +6,13 @@
   into from Excel, Google Sheets, or Numbers; each column's alignment; rows and columns added or removed. It writes
   an ordinary Markdown table, wrapped in `{table …}` … `{/table}` when it has a caption (above the table), a label
   (numbered on its own: Table 1, apart from figures and equations; `{ref tab:name}`), notes, or a style from the
-  site's list (data contract, additive). In Tidy view a wrapped table is one chip that opens the editor.
-- **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). View, Insert, Format, and Tools in the top bar hold
-  everything; the buttons are shortcuts, with icons: row one formats, row two inserts. New: strikethrough,
+  site's list (data contract, additive). In Tidy view a wrapped table is one chip that opens the editor. Cells pasted from a spreadsheet straight into the text become a Markdown table
+  (Undo takes it out); with the cursor in one, Edit gives it a caption and a number.
+- **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
+  buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
+  file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit
+  shows only with Tidy off (with it on, a chip is clicked instead). Grammarly shows in View only when its extension
+  is installed. New: strikethrough,
   superscript, subscript, headings 1 to 3, code block, horizontal rule, a table to fill in, a footnote (numbered for
   you, its line added at the end), and a cross-reference chooser. Tidy and Grammarly moved into View; Grammarly on is
   shown in the status line. A keyboard menu bar; rows scroll sideways on a phone.
