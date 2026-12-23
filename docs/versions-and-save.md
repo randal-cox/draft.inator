@@ -294,12 +294,12 @@ the restored words (section 7).
 | **Standalone demo** | This browser | A saved version in this browser | This browser's versions | Really removed from this browser |
 | **KR and other github.js sites** (`/admin/edit.html`) | This browser | A saved version in this browser, **and** a commit to the entry's draft pull request (as today) | This browser's versions, then the commits on the draft branch, then `main`'s commits for the file (as `admin/history.js` reads them) | Browser versions: yes. Commits: no (below) |
 | **Sveltia itself** | None | Sveltia's own | Nothing: the blocks live inside Sveltia's editor, which owns saving | Not draft.inator's |
-| **cms.inator** | Its server: metadata in D1, texts in R2, private to the site | A saved version on the server; publishing or sending for review is a separate, explicit action that commits to git | The server's versions, then the git history | Server: must really remove. Git: no |
+| **cms.inator** (corrected by cms.inator, 24 Dec) | This browser for automatic versions, for now. It stores no texts in D1 or R2; server-side automatic versions would be new stored data and an amendment to its PRD, Randal's call | A commit to the entry's draft branch, in one draft pull request, which other editors can see (as KR does) | Its own History page, which compares and restores whole files (front matter and body); `file.versions` opens it | Browser versions: yes. Git: no |
 | **docs.inator** (later) | Its local store, on the desk's `store.mjs` semantics | A saved version | Its store | Yes |
 
 **Why automatic versions are never commits.** On KR every push to a pull request builds a Cloudflare preview and
 updates the test site. A commit every five minutes would flood the pull request, the builds, and reviewers. So git
-hosts keep automatic versions in the browser (or, for cms.inator, its server) and commit only on Save, which is what
+hosts keep automatic versions in the browser and commit only on Save, which is what
 writers do today.
 
 **Git pitfalls:**
@@ -310,9 +310,18 @@ writers do today.
 - The composite list (browser plus commits) is one store built from two, `combineVersions(browser, gitHistory)`, the
   git side read-only and marked `removable: false`.
 
-**cms.inator** needs one line of its PRD amended. Section 6 says "'Saved' is never inferred from a timer". With this
-proposal, automatic versions *are* kept on a timer, but **sending to the site, review, and publishing are never
-inferred from a timer**. Question 3 asks who may see automatic versions there.
+**cms.inator's notes (24 Dec), to build in:**
+
+- **Whole files.** cms.inator mounts the editor body-only, but its versions are whole files: restoring only the body
+  would leave the title, dates, and audience from another version. So for it `file.versions` stays a host function
+  (opening its History page), and if it ever passes a store, the interface gains an optional host
+  **`restore(id)`** that replaces the editor's own restore.
+- **Shared computers and restricted texts.** `createBrowserVersions` takes a host **`key`** that can include the
+  person (cms.inator's is person plus collection and slug), offers **`clear()`** for the host to call (on signing
+  out, say), and can be **turned off** (`versions: false`), so no IndexedDB copy is made at all.
+- **Server versions** for cms.inator would amend its PRD (section 6 says "'Saved' is never inferred from a timer"):
+  that's for Randal. Until then, browser-only automatic versions fit it best. Question 3's answer (automatic versions
+  visible only to the writer until Save) holds either way.
 
 ## 7. Authorship and provenance
 
