@@ -15,6 +15,11 @@
   engine, with ranges in both. The tokenizer and bounded alignment move to `src/editor/words.js`, shared with
   versions.js (whose exports are unchanged). Tests in `test/merge.test.js`, including random round trips. No merge
   view yet, and nothing calls it yet: nothing a block reads or writes changes, and the data contract is unchanged.
+- **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
+  essay with its front matter and Details panel (as KR's edit page has) is `?sample=details`, also in File → Open….
+- **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,
+  centred column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
+  text, for focus) keeps its centred column.
 - **Versions** (Randal, 24 Dec 2026: "moving towards a no-save model if we can roll back fluidly"; the design is
   `docs/versions-and-save.md`). A new `versions` option, off unless given (`storageKey` alone makes no IndexedDB copy):
   `true` or `{ key, limits, timing }` keeps versions in this browser (`createBrowserVersions`, IndexedDB, compressed;
