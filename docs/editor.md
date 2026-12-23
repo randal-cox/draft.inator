@@ -41,12 +41,13 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `render(markdown)` | Markdown to HTML for the preview. Without it, the preview shows plain paragraphs |
 | `save(text)` | Adds Save. Whatever it returns is shown; if it throws, the error is shown and nothing is lost |
 | `done(text)` | Adds Done, to leave the editor |
-| `reset()` | Adds Reset, which loads the text it returns |
+| `reset()` | Adds File → Start again from the sample, which loads the text it returns (no button in the head) |
 | `label` | The badge on the box ("Editing") |
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
-| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard), with a warning if the page has changed since, and is forgotten after a successful save |
+| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. It doesn't turn versions on |
+| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
 | `fullWindow` | Fill the window instead of a box |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
@@ -58,10 +59,11 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `slug` | The page's slug, so it isn't counted among its collection's other entries |
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
-| `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own |
+| `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 
-`mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush() }`. `text`
+`mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
+versions, openVersions() }`. `text`
 reads and replaces the Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
@@ -99,9 +101,9 @@ mountEditor(el, {
 | `open` | Open… | Absent; your function shows it | Opens *another* document from your list (cms.inator's entries). `true` alone shows nothing. ⌘O stays the browser's |
 | `importFile` | Import a file… | On | Brings a Word, Markdown, or text file into *this* article (replacing it or at the cursor). It was "Open a file…" until 24 Dec 2026; the command and its `'open-file'` events are unchanged. `openFiles: false` still turns it off; `file.importFile` wins when both are given |
 | `importCitations` | Import citations… | On with `importer`; greyed with `showImport` alone | As before. `false` takes it out; `true` without an importer shows it greyed |
-| `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)` | Does exactly what the Save button does. `false` takes it out of File and leaves ⌘S to your page and the browser; the button still follows `save`. It can't add Save without `save` |
-| `saveVersion` | Save a named version… | Absent | Not built yet ([versions and save](versions-and-save.md)); a function of yours shows it now |
-| `versions` | Versions… | Absent | Not built yet; a function of yours shows it now |
+| `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)`, or versions are on | Does exactly what the Save button does: your `save`, then (with versions) a saved version once yours succeeds; with versions and no `save`, a saved version only. `false` takes it out of File and leaves ⌘S to your page and the browser; the button still follows `save` and `versions`. `true` can't add it without one of them |
+| `saveVersion` | Save a named version… | On with versions | Asks for a name, then makes a saved version with it (it doesn't call your `save`). `false` takes it out; a function of yours replaces it |
+| `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | Absent | Not built yet ([document settings](document-settings.md)); a function of yours shows it now |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
 | `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
@@ -133,7 +135,7 @@ shown that way in the menus.
 
 | Keys | Does | Notes |
 |---|---|---|
-| ⌘S | Save | Only when File has Save; anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
+| ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
 | ⌘P | The browser's Print | Left to the browser; the print stylesheet makes it print the article |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
@@ -161,7 +163,7 @@ stop();                                                     // or editor.off('ch
 ### Events
 
 `editor.on(event, fn)` returns a function that stops listening; `editor.off(event, fn)` does the same. Asking for any
-event but these two throws, so a misspelling is caught. A listener that throws is reported to the console and stops
+event but these three throws, so a misspelling is caught. A listener that throws is reported to the console and stops
 nothing else.
 
 **`'change'`**, with `{ text, source }`: the text changed. `text` is `editor.text` as it is now (the whole file with the
@@ -182,7 +184,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `open-file` | Import a file (File → Import a file…; it was called Open a file) |
 | `import` | Import citations, or Save without importing |
 | `details` | The Details panel (debounced like typing) |
-| `restore`, `reset` | Restoring kept changes, or Reset |
+| `restore`, `reset` | Restoring kept changes, or File → Start again |
 
 **`'provenance'`**, with `{ kind, range, text, detail }`: words arrived from somewhere other than typing. It comes just
 after that change's `'change'`. `range` (`{ start, end }`) is where the words are in `editor.text` after the change,
@@ -198,6 +200,9 @@ never anything beyond the words put in:
 | `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, or `'break'` |
 | `proofread` | The Proofread view's Done: one stretch covering the prose that changed (perhaps with a writing tool's help, such as Grammarly) | `{}` |
 | `insert` | `editor.insert()` | `{}` |
+
+**`'version'`**, with the VersionInfo made (see Versions): a version was added, automatic, saved, restored, or set
+aside. Not sent when the text was already the newest version's (nothing new was made).
 
 ### insert()
 
@@ -219,6 +224,113 @@ Without `collection` or `fields`, the editor is in body-only mode: the text box 
 nothing in it is split off or rewritten, even text that looks like front matter. `bodyOnly: true` says so whatever
 `collection` or `fields` say, for a host that owns front matter itself: `text`, `save`, `done`, and the events then
 carry exactly what's in the text box.
+
+## Versions
+
+Versions let a writer go back days later and see what changed, word by word, without pressing Save to be safe
+([versions and save](versions-and-save.md) is the design; Randal agreed it on 24 Dec 2026). They are off unless you
+pass `versions`: a host's `storageKey` alone makes no IndexedDB copy, so a shared computer or a restricted text
+needn't keep one.
+
+```js
+mountEditor(el, { text, render, save, storageKey: 'kr:essays/masks',
+  versions: { key: `${person}:essays/masks`,                 // the document, as you name it; may include the person
+              limits: { keepAllHours: 72, perDocumentBytes: 100e6 },
+              timing: { pause: 20_000 } } });
+// on signing out: editor.versions.clear({ prefix: `${person}:` })
+```
+
+**When versions are made.** Automatically: when typing pauses for 30 seconds and the text differs from the last
+version by 20 words or 2 minutes of work; at most once every 5 minutes while typing goes on; when the page is hidden or
+closed (the recovery copy is written at once, too); at the first change of a sitting (the text as it was, if it isn't
+the newest version); and just before and just after Import a file, Import citations, Save without importing, Reset,
+setting `editor.text`, a paste or drop of 200 words or more, and Restore. A kept copy from a tab that closed becomes a
+version when the page opens again. Identical text never makes a second version; a change of spacing alone does. By
+hand: File → Save (⌘S) makes a *saved* version (after your `save` succeeds, when you pass one); Save a named version…
+asks for a name; `editor.saveVersion(name)` makes one from your code (before publishing, say) and resolves to it.
+
+`timing` changes the rules: `{ pause, minWords, minWork, every, sittingGap, bigPaste }` (milliseconds and words;
+defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
+
+**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
+newest first, grouped by sitting (a stretch without a 30-minute gap), with saved and named ones shown even when a
+sitting is closed; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
+and underlined, with words for screen readers; paragraphs moved whole shown as moved; unchanged ones folded), or line
+by line with Show the exact source. **Restore this version** keeps the current text as a version first, replaces the
+text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
+Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
+
+**In this browser** (`versions: true` or `{ key, limits, timing }`): `createBrowserVersions` in `versions.js`, one
+IndexedDB database (`draft-inator-versions`), opened only when first used, texts compressed with the browser's
+`CompressionStream`. `key` defaults to `storageKey`. `editor.versions` is the store; `clear()` removes this document's
+versions, and `clear({ prefix })` every document whose key starts with `prefix`. Pruning removes only automatic versions
+without a name, never the newest:
+
+| `limits` | Default | |
+|---|---|---|
+| `keepAllHours` | 24 | Every automatic version from this long |
+| `keepSittingsDays` | 30 | Then the last of each sitting, this long |
+| `keepWeekly` | `true` | Then the last of each week (`false`: none older) |
+| `perDocumentBytes` | 20 MB | Compressed; over it, the oldest automatic versions go first, and when only protected ones are left, automatic versions stop and the status line says so (Save still tries) |
+| `totalBytes` | 200 MB | Every document in this browser, and at most half the free room the browser reports |
+| `maxVersions` | no limit | Per document |
+
+Raise them for a writer who wants more (Randal: the defaults are a starting point). Browser storage isn't safe
+storage: clearing site data removes it, and every page on the same origin can read it.
+
+**Your own store.** Pass an object with `list({ before, limit })` → `{ items, more }` (newest first), `read(id)` →
+`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, at, age, key })` → `{ version, newer }`;
+optionally `rename(id, name)`, `remove(id)`, `subscribe(fn)` (returns a function that stops it), `where` (in words: "the
+site", "the server"; the editor's messages use it), and `restore(id, { text })`, which replaces the editor's own Restore
+(for a host whose versions are whole files). Ids are opaque strings. One `add` runs at a time. In each `add`:
+
+- `at` is when the editor captured the text (ISO), by the writer's computer's clock. Order the list by the version's
+  time, so a text sent late (after being offline) takes its place in time rather than the top of the list.
+- `age` is the milliseconds from capture to this send, recomputed on every retry. A store shared between computers
+  should time the version by its own clock, its now minus `age`, not by `at`: computers' clocks differ, and a slow
+  one would put an older text on top. A store with one clock (the browser store) may keep `at`.
+- **The `at` your store returns is authoritative.** The editor uses `version.at` from `add`'s answer, never its own
+  clock, to decide whether the version became its newest, and compares versions heard through `subscribe` by the
+  same times.
+- `key` is an idempotency key, made once per version and the same on every retry. If an `add` with a key you already
+  have arrives (the first got through and its answer was lost), return that version and add nothing. The browser store
+  does.
+- `base` is the newest version the editor knew when it first asked, kept unchanged on retries.
+
+Throw errors with a `code`:
+
+- `offline`: the version waits in the editor's outbox and is sent again, oldest first and unchanged, when the browser
+  is back online and before the next version. The outbox is in memory, in this tab: closing the tab loses it (the
+  recovery copy, when the host keeps one, still has the text). The status line says "Can’t reach the site: versions are
+  kept in this tab until you’re back online". A retried text older than the newest version the editor knows doesn't
+  become its newest.
+- `forbidden`: the writer is told once, and automatic versions stop for the rest of the sitting, so someone who lost
+  access doesn't send the text again every few minutes. Save still tries (and reports the error); a Save that gets
+  through starts them again, and so does reopening the page.
+- `conflict` (with `error.newer`), `full`, and `not-found`. Messages name your `where` ("no room left on the site"),
+  never browser storage.
+- These four (`forbidden`, `full`, `not-found`, and `conflict`, the editor's `FINAL_ERRORS`) are final: sending the
+  same version again would get the same answer. On a first send the error is shown; a version waiting in the outbox
+  that meets one is dropped, and the writer is told once (`forbidden` by its own message).
+- Anything else (a plain Error, a server's 500) may pass. The version stays in the outbox, the status line says it
+  isn't sent yet and will be tried again, and it is sent again after 5 seconds, then 15 seconds, 1 minute, 2 minutes,
+  and 5 minutes (`RETRY`), as well as when the browser is back online and before the next version; later versions
+  wait behind it, so nothing arrives out of order. After 6 failures it is given up, and the writer is told once, with
+  the time of the version and the error. `offline` isn't counted: it waits for the network, however long.
+
+**`subscribe`** tells the editor of versions added elsewhere: the panel refreshes, and if the version holds the
+editor's text (its newest version's, or what's in the pane now) it becomes the newest version the editor knows, so its
+next version names it as `base`. That is how a body-only host adds its own versions, for a change to the title or
+audience that makes no editor version. A version with other text (another tab, another person) stays a branch: the
+status line says a newer version was saved elsewhere.
+
+**VersionInfo:** `id`, `at` (ISO time), `kind` (`auto`, `saved`, `restored`, `set-aside`), `reason` (`pause`,
+`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`), `name`, `base`,
+`restoredFrom`, `actor` (null when unknown; the browser store never claims who wrote), `sitting`, `words`, `size`,
+`added` and `removed` (words, against the version before), `spacing` (only spacing changed), `removable`, `whyNot`,
+`sent`.
+
+Versions aren't page data: nothing in them reaches a published page, and the data contract is unchanged.
 
 ## Importing citations
 

@@ -33,12 +33,22 @@ test('New and Open… need a host function; true alone shows nothing', () => {
   assert.equal(r.open, fn);
 });
 
-test('items not built yet appear only with a host function', () => {
+test('Save a named version and Versions: on with versions; a host function wins; settings only with a function', () => {
   const fn = () => {};
   const off = resolveFileMenu({ file: { saveVersion: true, versions: true, settings: true } });
   assert.deepEqual([off.saveVersion, off.versions, off.settings], [false, false, false]);
   const on = resolveFileMenu({ file: { saveVersion: fn, versions: fn, settings: fn } });
   assert.deepEqual([on.saveVersion, on.versions, on.settings], [fn, fn, fn]);
+  const store = { list() {}, read() {}, add() {} };
+  const v = resolveFileMenu({ versions: true });
+  assert.deepEqual([v.save, v.saveVersion, v.versions, v.settings], [true, true, true, false]);   // Save makes a version
+  assert.deepEqual(Object.values(resolveFileMenu({ versions: store })).slice(5, 7), [true, true]);
+  const own = resolveFileMenu({ versions: true, file: { versions: fn, saveVersion: false } });
+  assert.equal(own.versions, fn);   // cms.inator's History page
+  assert.equal(own.saveVersion, false);
+  const offAll = resolveFileMenu({ versions: false, file: { saveVersion: true, versions: true } });
+  assert.deepEqual([offAll.save, offAll.saveVersion, offAll.versions], [false, false, false]);
+  assert.equal(resolveFileMenu({ versions: true, file: { save: false } }).save, false);
 });
 
 test('Save follows save(): file.save can take it out of the menu, never add it without save()', () => {
