@@ -83,7 +83,7 @@ release is out.
 **The menu-bar toolbar.** Menus just above the buttons hold everything; two rows of icon buttons are shortcuts for
 the most used. (Randal, 24 Dec: the menus belong with the toolbar, not the top bar; Open and Import are File, not
 buttons; Arrangement is a submenu; Grammarly only when installed.)
-- **File:** Open a file, Import citations; later Check the article, Word count.
+- **File:** New and Open… (host's), Import a file (was Open a file), Import citations, Save (⌘S), Export ▸ (Markdown, HTML, PDF), Print, as the host's `file` option allows; later Save a named version, Versions, Document settings. Check the article and Word count go to a Tools menu (Randal, 24 Dec).
 - **View:** Arrangement ▸ (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Grammarly.
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.

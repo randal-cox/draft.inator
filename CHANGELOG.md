@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The File menu, decided by configuration** (Randal, 24 Dec 2026: "Some things in File like Export and Print are
+  not defined in, say, a CMS"). A new `file` option says which File items exist (`new`, `open`, `importFile`,
+  `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `export`, `print`), each `true`, `false`, or the
+  host's own function; an item turned off is absent, not greyed. Defaults keep what hosts had and add what works
+  anywhere: New and Open… only with a host's function; Save a named version, Versions, and Document settings named
+  but not shown until built. **Open a file… is now Import a file…** (same command and events; `openFiles: false`
+  still works). **Save (⌘S, Ctrl+S)** in File, doing what the Save button does, from anywhere in the editor.
+  **Export ▸ Markdown** (the text exactly) and **HTML** (the preview as one standalone file, images put in) download
+  as `<slug>.md` and `.html`; **Export ▸ PDF** is Print. **Print** (File, or the browser's ⌘P) prints the article
+  alone, as the preview draws it, with breaks. ⌘N and ⌘O are left to the browser. `src/editor/file-menu.js`, with
+  tests; `docs/editor.md`, "The File menu". Editor options only: nothing a block reads or writes changes.
 - **Proofread view** (Randal, 23 Dec 2026). View, then **Proofread: just the prose**: paragraphs, headings, list items,
   quotes, and footnotes, one box each, where Grammarly may check them. Citations, maths, references, links'
   addresses, and code are kept as grey words it can't change; code, tables, figures, and displayed equations aren't

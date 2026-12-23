@@ -37,6 +37,35 @@ function demoSave(text) {
   return `Ready: ${lines(fm)} of front matter and ${lines(body)} of body changed (demo: nothing is sent)`;
 }
 
+// File → New and Open…: a host with somewhere to put a new document, and a list to open, passes them (docs/editor.md,
+// "The File menu"). Here New starts an empty article in this window, and Open… lists the demo's sample articles.
+const SAMPLES = [
+  { href: './', label: 'Masks in ritual (the sample essay, with its Details)' },
+  { href: '?sample=equations', label: 'Numbered equations and cross-references' },
+  { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' }
+];
+function openList() {
+  const close = document.createElement('button');
+  close.type = 'button'; close.className = 'di-quiet'; close.textContent = 'Cancel';
+  const list = document.createElement('ul');
+  list.className = 'demo-open-list';
+  for (const s of SAMPLES) {
+    const a = document.createElement('a'); a.href = s.href; a.textContent = s.label;
+    const li = document.createElement('li'); li.append(a); list.append(li);
+  }
+  const heading = document.createElement('h2'); heading.textContent = 'Open a sample';
+  const actions = document.createElement('div'); actions.className = 'di-actions'; actions.append(close);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'di-dialog'; dialog.setAttribute('aria-label', 'Open a sample');
+  dialog.append(heading, list, actions);
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  document.getElementById('editor').append(dialog);
+  dialog.showModal();
+  list.querySelector('a').focus();
+}
+const blank = bodyOnly ? '' : '---\ntitle: Untitled\n---\n\n';
+
 // window.draftEditor: the editor's API for hosts, to try in the console, for example
 //   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
 window.draftEditor = mountEditor(document.getElementById('editor'), {
@@ -46,6 +75,14 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   text: load,
   reset: load,
   save: async text => demoSave(text),
+  // Every File item the editor has today: New and Open… (the demo's own), Import a file, Import citations, Save (⌘S),
+  // Export (Markdown, HTML, and PDF by Print), and Print. A CMS might pass { export: [], print: false }.
+  file: {
+    new: editor => { if (editor.text === blank || confirm('Start a new, empty article? This one is replaced (the demo keeps nothing).')) { editor.text = blank; editor.focus(); } },
+    open: () => openList(),
+    export: ['markdown', 'html', 'pdf'],
+    print: true
+  },
   render,
   images: SAMPLE_IMAGES,
   storageKey: importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : 'draft-inator-editor-file',   // whole files: a body-only draft from 0.4 isn't offered

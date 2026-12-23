@@ -58,6 +58,8 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `slug` | The page's slug, so it isn't counted among its collection's other entries |
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
+| `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own |
+| `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 
 `mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush() }`. `text`
 reads and replaces the Markdown; the rest are for hosts (below).
@@ -71,6 +73,73 @@ which the demos use, doesn't sanitise: it leaves a picture's description unescap
 real attribute) and passes `javascript:` addresses through. The demos' renderer (`demo/editor/setup.mjs`) shows the
 overrides: raw HTML shown as text, links and pictures limited to safe addresses, descriptions and titles escaped. A
 strict Content Security Policy stops inline handlers from running either way, but the markup should be right.
+
+## The File menu
+
+What File holds is the host's decision (Randal, 24 Dec 2026): a CMS may export and print its own way, or not at all,
+and only a host with a list of documents can offer Open…. The `file` option says which items exist. An item turned
+off is **absent, not greyed**. Each key is `true` (the editor's own), `false` (absent), or a function of yours, which
+the item calls with the editor (what `mountEditor` returns) after any typing still waiting is sent.
+
+```js
+mountEditor(el, {
+  text, render, save,
+  file: {
+    new: editor => startAnEntry(),              // only a host knows where a new document goes
+    open: editor => showMyEntryList(),          // only a host has a list of documents
+    export: ['markdown', 'html'],               // or [] for none
+    print: false                                // a CMS that prints its own way
+  }
+});
+```
+
+| Key | Menu item | Default | Why |
+|---|---|---|---|
+| `new` | New | Absent; your function shows it | The editor has nowhere of its own to put a new document. `true` alone shows nothing. No shortcut: browsers keep ⌘N |
+| `open` | Open… | Absent; your function shows it | Opens *another* document from your list (cms.inator's entries). `true` alone shows nothing. ⌘O stays the browser's |
+| `importFile` | Import a file… | On | Brings a Word, Markdown, or text file into *this* article (replacing it or at the cursor). It was "Open a file…" until 24 Dec 2026; the command and its `'open-file'` events are unchanged. `openFiles: false` still turns it off; `file.importFile` wins when both are given |
+| `importCitations` | Import citations… | On with `importer`; greyed with `showImport` alone | As before. `false` takes it out; `true` without an importer shows it greyed |
+| `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)` | Does exactly what the Save button does. `false` takes it out of File and leaves ⌘S to your page and the browser; the button still follows `save`. It can't add Save without `save` |
+| `saveVersion` | Save a named version… | Absent | Not built yet ([versions and save](versions-and-save.md)); a function of yours shows it now |
+| `versions` | Versions… | Absent | Not built yet; a function of yours shows it now |
+| `settings` | Document settings… | Absent | Not built yet ([document settings](document-settings.md)); a function of yours shows it now |
+| `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
+| `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
+
+**Export ▸ Markdown** downloads the text exactly as it stands, front matter included when the editor holds it, as
+`<slug>.md` (the `slug` option), or the title made into a file name, or `article.md`. **Export ▸ HTML** downloads one
+standalone file, `<slug>.html`: the article as the preview draws it (citations and endnotes formatted when the editor
+has the site's records, figures, tables, and maths as MathML), with a small stylesheet of its own and no scripts. An
+image only this page can reach (an upload not yet saved, a site's sample image, any image on the same site) is put
+in the file as a `data:` address, so the file works anywhere; an image elsewhere is left at its full address (and
+needs the network). The file says when it was exported, in a `<meta>` and a line at the end. **Export ▸ PDF (by printing)…** is
+Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
+editor doesn't make PDFs itself (the browser's are better than any made in a page, and breaks already print).
+
+Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
+
+**Print** (File, or ⌘P) prints the article alone, as the preview draws it, even in Write only: the editor's menus,
+text, and status line, and everything else on your page, are left out, and page, column, and section breaks are
+honoured. It works by marking the elements from `<html>` down to the preview (`di-print-path`) and hiding everything
+beside them in print (`editor.css`, "Print"), so it works for ⌘P and for print previews too. While the editor is
+hidden (the `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose
+own layout clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that
+in its print styles.
+
+### Keys
+
+The editor listens only while focus is inside it, so your page's own keys are untouched. ⌘ on a Mac, Ctrl elsewhere,
+shown that way in the menus.
+
+| Keys | Does | Notes |
+|---|---|---|
+| ⌘S | Save | Only when File has Save; anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
+| ⌘P | The browser's Print | Left to the browser; the print stylesheet makes it print the article |
+| ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
+| ⌘E | Edit the block at the cursor | In the text |
+| ⌘M | Equation | With maths on |
+| ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
+| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
 
 ## API for hosts
 
@@ -110,7 +179,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `insert` | `editor.insert()` |
 | `block` | A form saved: a citation, figure, equation, cross-reference, table, or break (or a break inserted) |
 | `proofread` | Done in the Proofread view: the prose changed there, in one step |
-| `open-file` | Open a file |
+| `open-file` | Import a file (File → Import a file…; it was called Open a file) |
 | `import` | Import citations, or Save without importing |
 | `details` | The Details panel (debounced like typing) |
 | `restore`, `reset` | Restoring kept changes, or Reset |
@@ -124,7 +193,7 @@ never anything beyond the words put in:
 |---|---|---|
 | `paste` | A paste | `{ types }`: the clipboard's MIME types, such as `['text/plain', 'text/html']`; spreadsheet cells add `as: 'table'` (written as a Markdown table), or `as: 'text'` when the writer chose Text instead |
 | `drop` | A drop from outside the text (a drag within it is a move, and isn't reported) | `{ types }` |
-| `open-file` | Open a file | `{ name, how }`: the file's name, and `'insert'` or `'replace'` |
+| `open-file` | Import a file | `{ name, how }`: the file's name, and `'insert'` or `'replace'` |
 | `import` | Import citations converting, or Save without importing | `{ citations: 'converted' }` or `{ citations: 'unresolved' }`. The range is the stretch rewritten, which can include the writer's own words between citations |
 | `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, or `'break'` |
 | `proofread` | The Proofread view's Done: one stretch covering the prose that changed (perhaps with a writing tool's help, such as Grammarly) | `{}` |
@@ -299,9 +368,9 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
   into a page (no data-contract change).
 - Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`).
 
-## Opening a Word file
+## Importing a Word file
 
-**Open a file** in the toolbar brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
+**File → Import a file…** (called Open a file until 24 Dec 2026) brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
 Markdown or text file, as one undoable step. If the article already has text, it asks first: replace the article, or
 put the file in at the cursor. A message shows while it reads. From Word it keeps
 paragraphs, headings, italics and bold, lists, and links' text, and turns **Word's equations into LaTeX** (`$…$`
@@ -311,7 +380,7 @@ becomes one displayed equation, and its number a label (`{#eq:3}`). An equation 
 named, since it can't become maths on its own. What it can't carry (footnotes, tables,
 images, and any maths it doesn't recognise) is named in the result line, never dropped silently. Citations typed in
 the file then show in the banner, ready for Import citations. Unzipping uses the browser's own `DecompressionStream`;
-nothing is sent anywhere. Turn the button off with `openFiles: false`.
+nothing is sent anywhere. Take it out of File with `file: { importFile: false }` (`openFiles: false` still works).
 
 ## Formatted citations in the preview
 
@@ -417,7 +486,8 @@ site's build should compile citations with citation.inator.
 
 - **The menu bar** (just above the buttons) holds everything; the two rows of buttons under it are shortcuts. It's a real
   menu bar: Left and Right move between menus, Down opens one, Escape closes it, and each item shows its shortcut.
-  - **File:** Open a file, Import citations.
+  - **File:** New and Open… (where the host has them), Import a file, Import citations, Save (⌘S), Export (Markdown,
+    HTML, PDF by Print), and Print, as the host allows (see The File menu).
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
     the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
