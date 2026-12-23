@@ -89,6 +89,9 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
   the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
+- **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
+  `.docx` first. It would need Google sign-in and the Drive/Docs API (a host's or the writer's own), so it's likely a
+  host feature (cms.inator, docs.inator) feeding the same Word import path.
 - **Better PDF and print, from docs.inator** (Randal, 24 Dec): Export ▸ PDF prints today, and that and Export ▸ HTML
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
