@@ -551,3 +551,12 @@
 .di-tab-keys kbd { font: .78rem var(--di-mono); border: 1px solid var(--di-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: var(--di-surface); }
 .di-tab-written { margin-top: .5rem; font-size: .85rem; }
 .di-tab-written .di-code { margin-top: .35rem; }
+
+/* Paste as table or text: a small box by the cursor, right after cells are pasted from a spreadsheet. */
+.di-editor { position: relative; }
+.di-paste-ask { position: absolute; z-index: 40; display: flex; align-items: center; gap: .4rem; padding: .35rem .45rem .35rem .7rem;
+  background: var(--di-surface); border: 1px solid var(--di-line); border-radius: 10px; box-shadow: 0 6px 22px rgb(0 0 0 / .2);
+  font-size: .85rem; color: var(--di-ink); }
+.di-paste-ask[hidden] { display: none; }
+.di-editor .di-paste-ask button { padding: .2rem .65rem; }
+.di-paste-what { color: var(--di-muted); font-size: .8rem; margin-left: .2rem; }

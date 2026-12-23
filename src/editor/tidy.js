@@ -51,6 +51,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
       // Writing tools (Grammarly and the like) leave a chip alone: its words are a picture of a marker, not prose.
       span.setAttribute('spellcheck', 'false');
       for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) span.setAttribute(a, 'false');
+      // A card's space above and below is padding on a wrapper, not margin: CodeMirror measures a block widget without
+      // its margins, and the lines after it would then be placed (for clicks) where they aren't drawn.
+      if (card) { const wrap = document.createElement('div'); wrap.className = 'di-tidy-cardwrap'; wrap.append(span); return wrap; }
       return span;
     }
     ignoreEvent() { return false; }

@@ -207,10 +207,10 @@ export function openTable(editor) {
 
   function redraw(moveFocus) {
     grid.textContent = '';
-    // Over each column: its menu (showing its alignment) and, on its right edge, a "+" that adds a column there.
+    // Over each column: its menu (the same ⋮ as a row's; alignment shows in the cells themselves) and, on its right edge, a "+" that adds a column there.
     const colbar = el('tr', { class: 'di-tab-colbar' }, [el('td', { class: 'di-tab-corner' }),
       ...t.header.map((_, c) => el('td', { class: 'di-tab-cbar', 'data-c': c }, [
-        btn('di-tab-cmenu', [t.align[c] || 'none', 'caret'], `Column ${c + 1} options`, () => colMenu(c, [focusAt[0], c]),
+        btn('di-tab-cmenu', 'dots', `Column ${c + 1} options`, () => colMenu(c, [focusAt[0], c]),
           { title: `Column ${c + 1}: alignment, insert, move, delete (${ALT}C)`, attrs: { tabindex: '-1', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-c': c } }),
         btn('di-tab-ins di-tab-ins-col' + (c === cols() - 1 ? ' di-tab-ins-end' : ''), 'plus', c === cols() - 1 ? 'Add a column at the end' : `Insert a column after column ${c + 1}`,
           () => act.insertCol(c + 1, c === cols() - 1 ? 'at the end' : `after column ${c + 1}`), { attrs: { tabindex: '-1' } })]))]);

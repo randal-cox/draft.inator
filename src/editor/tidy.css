@@ -54,7 +54,8 @@
 .di-tidy-table small::before { content: "· "; }
 
 /* Tables and figures as cards: a block of their own, on the lines they take. One thing to click, or Enter just before. */
-.di-tidy-card { display: block; box-sizing: border-box; max-width: min(100%, 34rem); margin: .35rem 0; padding: .55rem .75rem .6rem;
+.di-tidy-cardwrap { padding: .35rem 0; }
+.di-tidy-card { display: block; box-sizing: border-box; max-width: min(100%, 34rem); margin: 0; padding: .55rem .75rem .6rem;
   border: 1px solid var(--di-line); border-radius: 10px; background: var(--di-bg); white-space: normal; overflow: hidden;
   font: .86rem/1.35 var(--di-sans, system-ui, sans-serif); color: var(--di-ink); }
 .di-tidy-card:hover { border-color: var(--di-accent); box-shadow: 0 1px 4px rgb(0 0 0 / .08); }

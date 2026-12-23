@@ -439,15 +439,10 @@ export function mountEditor(root, options = {}) {
   const doneText = el('span');
   const doneUndo = el('button', { type: 'button', class: 'di-quiet', text: 'Undo' });
   const doneClose = el('button', { type: 'button', class: 'di-quiet di-done-close', 'aria-label': 'Dismiss', text: '×' });
-  // After cells were pasted as a table, "Keep as text" puts back what was copied instead (something Undo can't do).
-  const doneKeep = el('button', { type: 'button', class: 'di-quiet', text: 'Keep as text', hidden: true });
-  const doneBar = el('div', { class: 'di-done', role: 'region', 'aria-label': 'Import result', hidden: true }, [doneText, el('span', { class: 'di-typed-actions' }, [doneUndo, doneKeep, doneClose])]);
-  let pastedAs = null;   // { at, inserted, original }: the table just pasted, for Keep as text
-  const doneMode = paste => {
-    doneUndo.hidden = paste; doneKeep.hidden = !paste;
-    doneBar.setAttribute('aria-label', paste ? 'Paste result' : 'Import result');
-    if (!paste) pastedAs = null;
-  };
+  // After cells were pasted as a table, Text (in the box by the cursor) puts back what was copied instead.
+  const doneBar = el('div', { class: 'di-done', role: 'region', 'aria-label': 'Import result', hidden: true }, [doneText, el('span', { class: 'di-typed-actions' }, [doneUndo, doneClose])]);
+  let pastedAs = null;   // { at, inserted, original }: the table just pasted, for Text in the paste box
+  const doneMode = () => {};   // the bar is for imports and files only (a paste asks in a box by the cursor)
 
   const dTitle = el('h2', { text: 'Citation' }), dFields = el('div'), dOut = el('output', { class: 'di-code' });
   const dError = el('p', { class: 'di-error', role: 'alert' });
@@ -1340,7 +1335,7 @@ export function mountEditor(root, options = {}) {
   });
   // Pasting is when hand-typed citations usually arrive: say so at once.
   // Cells pasted from a spreadsheet (Excel, Google Sheets, Numbers) become a Markdown table, as its own paragraph.
-  // Not inside a code block. The status bar says what happened, with Keep as text to put back what was copied.
+  // Not inside a code block. A small box by the cursor then asks: Table (the default) or Text, the cells as copied.
   sourceBox.addEventListener('paste', e => {
     const original = e.clipboardData?.getData('text/plain');
     const md = pastedTable(original);
@@ -1353,23 +1348,52 @@ export function mountEditor(root, options = {}) {
     const post = !after ? '\n' : /^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n';
     replace(start, end, pre + md + post);
     const n = md.split('\n').length - 2, cols = (md.split('\n')[0].match(/ \| /g) || []).length + 1;
-    doneMode(true);
     pastedAs = { at: start, inserted: pre + md + post, original: original.replace(/\r\n?/g, '\n') };
-    doneText.textContent = `Pasted as a table (${n} row${n === 1 ? '' : 's'}, ${cols} columns). ${source.tidyOn ? 'Click it' : `Put the cursor in it and choose Edit (${keyName('E')})`} to add a title, number, and caption.`;
-    doneBar.hidden = false; announce(doneText.textContent);
+    askPaste(start, `${n} row${n === 1 ? '' : 's'}, ${cols} columns`);
   }, true);
-  // Keep as text: the table just pasted becomes what was copied, as one step (Undo brings the table back). Only while
+  // A small box by the cursor, right after a spreadsheet paste: keep it as a table (the default: Enter, Escape, or a
+  // click anywhere else), or have the text as copied. It takes the focus, as a dialog does, and gives it back.
+  const pasteTable = el('button', { type: 'button', class: 'di-primary', text: 'Table' });
+  const pasteText = el('button', { type: 'button', class: 'di-quiet', text: 'Text' });
+  const pasteWhat = el('span', { class: 'di-paste-what' });
+  const pasteAsk = el('div', { class: 'di-paste-ask', role: 'dialog', 'aria-label': 'Paste as', hidden: true },
+    [el('span', { text: 'Paste as' }), pasteTable, pasteText, pasteWhat]);
+  root.append(pasteAsk);
+  function askPaste(at, size) {
+    pasteWhat.textContent = size;
+    pasteAsk.hidden = false;
+    // Just under the cursor in Tidy view; in the plain text box (no position for the cursor), at its top left.
+    const box = root.getBoundingClientRect();
+    let c = null;
+    try { c = source.tidy ? source.view.coordsAtPos(Math.min(at + 1, source.value.length)) : null; } catch { c = null; }
+    const pane = sourceBox.getBoundingClientRect();
+    const x = c ? c.left : pane.left + 16, y = c ? c.bottom + 6 : pane.top + 16;
+    pasteAsk.style.left = Math.max(8, Math.min(x - box.left, box.width - pasteAsk.offsetWidth - 8)) + 'px';
+    pasteAsk.style.top = Math.max(8, y - box.top) + 'px';
+    pasteTable.focus();
+    announce(`Pasted as a table, ${size}. Press Enter to keep the table, or choose Text for the cells as copied.`);
+  }
+  function closePaste(focus = true) { if (pasteAsk.hidden) return; pasteAsk.hidden = true; if (focus) source.focus(); }
+  pasteTable.addEventListener('click', () => { closePaste(); announce(`Kept as a table. ${source.tidyOn ? 'Click it' : 'Edit (' + keyName('E') + ')'} adds a title, number, and caption.`); });
+  pasteText.addEventListener('click', () => { closePaste(); keepAsText(); });
+  pasteAsk.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePaste(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
+    else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
+  });
+  document.addEventListener('mousedown', e => { if (!pasteAsk.hidden && !pasteAsk.contains(e.target)) closePaste(false); });
+  // Text: the table just pasted becomes what was copied, as one step (Undo brings the table back). Only while
   // the table is as it was pasted; once it has been changed, the bar says so.
-  doneKeep.addEventListener('click', () => {
+  function keepAsText() {
     const p = pastedAs, v = source.value;
-    if (!p) { doneBar.hidden = true; return; }
+    if (!p) return;
     let at = v.slice(p.at, p.at + p.inserted.length) === p.inserted ? p.at : v.indexOf(p.inserted);
     if (at >= 0 && v.indexOf(p.inserted, at + 1) >= 0 && at !== p.at) at = -1;   // two the same, and moved: unsure which
-    if (at < 0) { doneText.textContent = 'The table has changed since it was pasted, so it stays a table. Undo, or delete it and paste again.'; doneKeep.hidden = true; announce(doneText.textContent); return; }
+    if (at < 0) { announce('The table has changed since it was pasted, so it stays a table.'); return; }
     replace(at, at + p.inserted.length, p.original);
-    pastedAs = null; doneBar.hidden = true;
+    pastedAs = null;
     announce('Kept as text: the cells as copied, separated by tabs.');
-  });
+  }
   source.addEventListener('paste', () => setTimeout(async () => { const before = typed.count; await checkTyped();
     if (typed.count > before) announce(`${typed.count - before} citation${typed.count - before === 1 ? '' : 's'} typed by hand pasted in. Review and import them.`); }, 0));
 
