@@ -192,3 +192,14 @@ test('several-line markers survive a whole page round trip', () => {
   assert.equal(once, 'Before {\n  cite\n  bell-1992-ritual\n  note:"Bell 1992"\n} and {cite turner-1969-ritual | note:"Turner 1969" | locator:3} after.\n');
   assert.equal(roundtrip(cite, once), once);
 });
+
+test('tags written with spaces or quotes come back as written while unchanged', () => {
+  const pattern = new RegExp(cite.pattern.source);
+  for (const raw of ['{cite bell-1992-ritual | note:"Bell 1992" | tags:ritual-theory, consent}',
+    '{cite bell-1992-ritual | note:"Bell 1992" | tags:"ritual-theory, consent"}']) {
+    const data = cite.fromBlock(raw.match(pattern));
+    assert.equal(cite.toBlock(data), raw, 'unchanged: byte for byte');
+    data.items[0].tags = ['consent'];
+    assert.equal(cite.toBlock(data), '{cite bell-1992-ritual | note:"Bell 1992" | tags:consent}', 'changed: written fresh');
+  }
+});
