@@ -1,0 +1,53 @@
+# Draft feature request from the contamination writing desk
+
+For the detailed engineering handoff, including rollback semantics, parameterized Figures, PDF output, contribution provenance and extraction pitfalls, see [From a working scientific letter to reusable Draft features](draft-engineering-handoff.md). [Draft: start here](../DRAFT-START-HERE.md) gives the short exploration route.
+
+This is a bounded upstream request based on the contamination writing desk. The deliverable is a reusable editing contract and supporting local evidence, not a new writing platform. No upstream pull request has been filed and no other project checkout was changed. [Status](status.md) owns accepted local evidence; [editor.md](editor.md) describes the prototype; [paper.inator inputs](paper-inator-prd-inputs.md) own later article-level requirements.
+
+Local prototypes already cover registered chart/image Figures, end placement and optional thumbnails, paired anonymity wording, automatic source/preview alignment, browser recovery, explicit saved versions and an original-wording overlay. The requests below distinguish those local experiments from missing features. Local implementation does not establish Draft adoption, journal compliance, publication approval or coauthor approval.
+
+## One Figure contract
+
+Keep image and computed content under `{figure …}`. The prototype uses `js:contamination` as one registered source, with Draft's existing alt/caption/credit/licence/source, alignment/width/wrap and `fig:` label semantics. Numeric model parameters are visible in source and survive edits/diffs. A shared Figure dialog reuses published Draft form fields; computation is a subtype rather than a parallel `{js_figure}` grammar.
+
+Carry labels through numbering, `{ref fig:…}`, captions, static exports, provenance and accessible alternatives. Shared parsing/serialization should be published as a pure module rather than require hosts to duplicate the browser widget's grammar. The prototype explicitly tests the existing published Figure parse/build round trip, including quoted pipes and escaped braces. Keep serialized metadata compatible with the one-line recognizer while allowing visual wrapping. Test exact parameter retention and unknown parameter errors.
+
+The current source history saves each Figure's complete recipe and seed. Compilation generates SVG, values and a receipt containing resolved parameters, grid and engine fingerprint; the server caches that output in memory, and exported HTML retains it. Workspace revisions do not yet persist compiled results or build identities, so a historical preview can change after a renderer/software update. Durable per-revision artifacts and readable fallback when a renderer is unavailable are proposed upstream requirements. Settings belong to that Figure and change only through an explicit author edit; another page's current simulator controls never replace them. Applying a recipe changes draft source; saving records the revision and compiles the picture. The initial worker experiment was removed from the manuscript by author instruction: paper output is static SVG plus shared reference previews. Reader parameter/data controls remain a simulator concern. A general author-supplied JavaScript renderer needs its own execution and export contract; this prototype does not provide one.
+
+## Figure placement and previews
+
+Allow full figures at the end, optionally with inline thumbnails. Hover/focus on either a Figure reference or thumbnail previews the figure and legend; activation navigates to the canonical figure. Image, computed plot, thumbnail, popup and static output resolve one stable figure/version. Include keyboard/touch behavior. The local writing desk now prototypes this behavior, with shared print-only captions and canonical end figures; it has not been contributed upstream. Table management remains a separate requested contract.
+
+Keep writing and preview aligned automatically, without a Sync button. The local prototype matches prose around the caret, uses a proportional prose-position fallback while scrolling, and maps deliberate preview scrolling back to source without moving the caret. Programmatic scrolls must not create feedback loops. Draft's inspected released editor already offers proportional write-to-read scrolling; its reusable host/iframe contract should add source anchors, saved-preview identity and audience variants.
+
+## Curly-brace authoring blocks
+
+Ordinary prose needs superscript, subscript and strikethrough controls, independently of the Equation dialog. Author/affiliation markers are an immediate use case: two authors may share the same numbered institution. Keep those markers semantic and editable, rather than forcing authors to use equations for text formatting.
+
+Add an explicit page-break block in curly-brace source (a proposed spelling is `{pagination break}`). Show an identifiable marker in the continuous preview; enforce the break in print/PDF and omit the marker from the printed document. Keep the block editable and stable through source round trips. Templates should distinguish required new pages such as References, caption sheets and individual end figures from optional screen-only headings. Current letter-specific print rules are not a general pagination block. Final syntax is not yet selected and this block is not implemented.
+
+Prefer author-facing `{anonymous …}` tags to HTML-styled reviewer omission comments. The prototype's `{anonymous public:"Our" | review:"One"}` supports paired Markdown; an empty review string expresses omission. Validate both alternatives, preserve literal code examples and reject malformed/nested structures. Keep `$`/`$$` for equations.
+
+A Blocks popup should handle title, author/affiliation and disclosure sections, plus letter/article templates. Avoid filling the main writing panel with structure controls. A template must not claim automatic journal/APA compliance. Selected LLM-history disclosure belongs with actual recorded activity, not an unverified boilerplate assertion.
+
+Later disclosure templates should support funding, conflicts, data/code availability, author contributions and applicable AI-use statements. The author proposed the supplied LLM paper as an example; its private contents must be explicitly selected again before use in a model-assisted task. Keep declarations author-approved; do not infer facts or reinsert the removed generic working-draft footer. Blocks and disclosure templates remain deferred during the coauthor reading-copy work.
+
+Resolve citation identifiers into human-readable author–year cues automatically, including DOI tags typed directly in source. Preserve intentional cue overrides and refresh generated cues when the selected work changes. Authors should not need to look up and copy bibliographic labels by hand. This is proposed: the local dialog preserves cues and selects bundled references, but the portable editor does not fetch new works. Reader citations continue to come from resolved metadata, not from the editable cue.
+
+Provide a prose-only proofreading view or selected-passage adapter for external writing tools. Protect equations, citation/Figure tags and other structural source from grammar replacements, retain mapping back to source, and let authors accept individual suggestions. Do not silently send a complete manuscript. Record the exact selected text, recipient and returned/accepted changes in the later disclosure ledger. Grammarly's style rules and Superhuman Go plugins are possible external adapters, not dependencies of this local editor. Current primary references: [Grammarly format limits](https://support.grammarly.com/hc/en-us/articles/115000090911-What-are-the-limitations-when-using-Grammarly), [style rules](https://support.grammarly.com/hc/en-us/articles/27195639866509-Customize-style-rule-properties), [Superhuman Plugins SDK](https://docs.superhuman.com/packs/build/latest/). These capabilities have not been integrated here.
+
+## Versions, baselines and readable comparison
+
+Separate continuous browser crash recovery from deliberate saved versions. The local editor updates a browser recovery slot while typing; Save creates a durable version and a preview of saved text. Versions can compare against unsaved edits, paragraphs wrap by default, and restoration creates a new version after preserving current edits. Retain an optional horizontal source view. Word-level change highlights and the fuller report below remain requests. Preserve a named initial draft independently of software version numbers, and let later reports connect a selected revision with that baseline.
+
+The local **Original wording** overlay marks exact saved-prose overlap against a deliberately selected baseline for the chosen audience. It can match moved unchanged prose, excludes structural/generated content, and reports unavailable/partial comparisons. It does not measure semantic retention, authorship or scientific checking; [editor.md](editor.md) specifies its matching limits. Baseline source is opened only on request and is not included in ordinary preview/export payloads.
+
+The desired report includes changed prose and author-annotated reasons for retaining passages. Distinguish prose from mechanical figure/image/metadata changes in counts while retaining all source changes for inspection. Do not invent author rationales or treat an edit percentage as proof of authorship.
+
+An optional, retained edit-event history could support a readable replay of writing, imports and accepted contributions. The present editor keeps an overwritten crash-recovery draft and explicit saved versions, not a keystroke log. Distinguish these records and give authors control over which history they share, including protection for confidential text and collaborators.
+
+## Boundaries and current evidence
+
+Scientific judgments remain in this project; reusable editing/serialization/version adapters are Draft candidates. Article-specific permissions, restricted LLM access and external-processing ledgers belong to the later paper.inator design. They are not implemented by the current local desk. An upstream proposal should carry a small public/synthetic fixture and explicit acceptance criteria for each requested contract; contribution, integration and release remain separate steps requiring their own review.
+
+This repository contains numerical/renderer/worker tests, browser/Axe workflows and PDF specimens using synthetic/public fixtures. See `docs/status.md` for the authoritative accepted scope. Tests and reviewers must not inspect the local author manuscript, baseline or private history.
