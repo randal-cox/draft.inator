@@ -297,6 +297,38 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Maths (`$…$`) and markers are not Markdown: they're held before it is read.
 
+## Tables with titles and captions (0.4.1)
+
+A table is an ordinary Markdown table. To give it a number, a title, a caption, or a style, wrap it:
+
+```
+{table label:tab:themes | title:"Themes found by sample size" | caption:"Counts from 12 studies." | style:compact}
+| Interviews | Themes |
+| ---------: | -----: |
+| 10         | 6      |
+{/table}
+```
+
+- The `{table …}` and `{/table}` lines each stand alone; the table between them stays readable in any Markdown tool.
+- **Numbering** (changed 24 Dec 2026, additive): a wrapped table with a `title:` or a `label:` is numbered, in
+  document order, Table 1, Table 2, …, on its own (apart from figures and equations), labelled or not. A bare table,
+  and one wrapped only for a `caption:` or a `style:`, is not numbered and takes no number. `label:tab:name` is needed
+  only to refer to a table: `{ref tab:name}` reads the number that table shows ("Table 2"). If a label is used twice,
+  the first table keeps it. Until this change only labelled tables were numbered; a host that numbered that way shows
+  the same numbers whenever every titled table also has a label.
+- `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
+  `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
+  maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
+- `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
+  each looks like). Options the editor doesn't know are kept as written.
+- A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
+  with nothing set writes it back bare.
+- A host renders the frame as `<figure class="di-table style-…" id="tab:name">`, then
+  `<figcaption class="di-table-title"><span class="di-fig-number">Table 1.</span> Title</figcaption>` (left out when
+  the table has neither number nor title), the table, then `<p class="di-table-caption">Caption</p>` (left out when
+  there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
+  is the `id`).
+
 ## What the host keeps at save (0.4.1)
 
 An import, the Zotero picker, or a Word file can stage new things for the page before the text refers to them: new
@@ -329,6 +361,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1: replacing a work no longer carries the old work's options silently (above).
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
+- 0.4.1 (additive): tables with titles and captions: `{table …}` … `{/table}`, numbered on their own (above). (Before
+  it was released the options were renamed: the line above the table is `title:`, the explanation under it
+  `caption:`; no page used the earlier names.)
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
 - 0.4.1 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
   cite.inator 0.6). The Cite block reads an old `note:` and writes it back as `cue:`; run `draft-inator cues --write`

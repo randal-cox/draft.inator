@@ -17,6 +17,7 @@ import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary, numberTables } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 
 const LAYOUTS = [
@@ -91,19 +92,31 @@ export function renderArticle(text, options = {}) {
   // Citations inside a figure's caption belong to the figure: they're drawn with its caption, not again after it.
   const all = findBlocks(text, cite, figure), cited = [], parts = [];
   const figures = all.filter(b => b.kind === 'figure');
-  const blocks = all.filter(b => b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end));
+  // Wrapped tables ({table …} … {/table}): their opening and closing lines frame the table; anything found inside
+  // those two lines (a citation in a caption) belongs to them.
+  const wrappedTables = findTables(text).filter(t => t.options && !all.inCode(t.start));
+  // Every table with a title or a label is numbered, in order (Table 1, Table 2); a label only lets {ref tab:…} find it.
+  const tableNumbers = numberTables(wrappedTables);
+  const tableFrames = wrappedTables.flatMap(t => {
+    const openEnd = text.indexOf('\n', t.start), closeStart = text.lastIndexOf('\n', t.end - 1) + 1;
+    return [{ kind: 'table-open', start: t.start, end: openEnd, options: t.options, number: tableNumbers.byStart.get(t.start) }, { kind: 'table-close', start: closeStart, end: t.end, options: t.options }];
+  });
+  const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
+  const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
   blocks.inCode = all.inCode;
   // Maths and cross-references ({ref eq:n}), outside code and outside other blocks; then numbers for every label.
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
-  const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end));
+  const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
   // Breaks ({break page}, a line of its own) outside code and outside other blocks.
-  const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end));
-  const found = [...blocks, ...maths, ...breaks].sort((x, y) => x.start - y.start);
+  const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end));
+  const found = [...blocks, ...maths, ...tableFrames, ...breaks].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, diagnostics: refProblems } = numberLabels([
     ...maths.filter(m => m.kind === 'math' && m.label),
-    ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label }))]);
+    ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label })),
+    ...tableFrames.filter(f => f.kind === 'table-open' && TABLE_LABEL.test(f.options.label)).map(f => ({ start: f.start, label: f.options.label }))]);
+  for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
   const crossref = [...refProblems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   let out = '', last = 0, columns = false;
@@ -146,6 +159,16 @@ export function renderArticle(text, options = {}) {
       const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+    } else if (b.kind === 'table-open') {
+      // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
+      // under it. Numbered on its own (Table 1, apart from figures).
+      const d = b.options, n = b.number, id = n && TABLE_LABEL.test(d.label) && tableNumbers.byLabel.get(d.label) === n ? d.label : '';
+      const name = n ? `<span class="di-fig-number">${esc({ ...REF_NAMES, ...(options.refNames || {}) }.tab(n))}.</span>` : '';
+      const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
+      const head = d.title || name ? `<figcaption class="di-table-title">${name}${name && d.title ? ' ' : ''}${d.title ? inline(d.title) : ''}</figcaption>` : '';
+      out += '\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n';
+    } else if (b.kind === 'table-close') {
+      out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
     } else if (b.kind === 'break') {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
@@ -416,7 +439,10 @@ export function mountEditor(root, options = {}) {
   const doneText = el('span');
   const doneUndo = el('button', { type: 'button', class: 'di-quiet', text: 'Undo' });
   const doneClose = el('button', { type: 'button', class: 'di-quiet di-done-close', 'aria-label': 'Dismiss', text: '×' });
+  // After cells were pasted as a table, Text (in the box by the cursor) puts back what was copied instead.
   const doneBar = el('div', { class: 'di-done', role: 'region', 'aria-label': 'Import result', hidden: true }, [doneText, el('span', { class: 'di-typed-actions' }, [doneUndo, doneClose])]);
+  let pastedAs = null;   // { at, inserted, original }: the table just pasted, for Text in the paste box
+  const doneMode = () => {};   // the bar is for imports and files only (a paste asks in a box by the cursor)
 
   const dTitle = el('h2', { text: 'Citation' }), dFields = el('div'), dOut = el('output', { class: 'di-code' });
   const dError = el('p', { class: 'di-error', role: 'alert' });
@@ -457,6 +483,7 @@ export function mountEditor(root, options = {}) {
   // A citation in cite.inator's own words when the editor has the site's records ((Bell 1992, 94)), else as the Cite
   // block outlines it; a figure by its caption; maths drawn. Maths with a mistake stays as written, so it can be seen.
   const chipWords = new Map();
+  const TABLE_CHIP_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS.table}"/></svg>`;
   const plain = t => String(t || '').replace(/\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\$[^$]*\$/g, '…').replace(/\s+/g, ' ').trim();
   function chipsIn(text) {
     if (!text) return [];
@@ -474,18 +501,37 @@ export function mountEditor(root, options = {}) {
           else { try { words = cite.toPreview(cite.fromBlock(b.match)); } catch { words = 'Citation'; } }
         }
         out.push({ from: b.start, to: b.end, kind: 'citation', text: words, title: `Citation ${words}. Click, or press Enter just before it, to edit.` });
-      } else {
-        let d = {}; try { d = figure.fromBlock(b.match); } catch { /* shown by its path */ }
-        const what = plain(d.caption) || plain(d.alt) || d.src || 'image';
-        out.push({ from: b.start, to: b.end, kind: 'figure', text: 'Figure: ' + what, title: `Figure: ${what}. Click, or press Enter just before it, to edit.` });
       }
     }
-    const inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
+    // Every table is one chip (wrapped or bare): its icon, "Table 1", its title, and its headings or size. The table
+    // editor opens it.
+    const tables = findTables(text).filter(t => !found.inCode(t.start));
+    const wrapped = tables.filter(t => t.options);
+    const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || tables.some(t => a >= t.start && z <= t.end);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
-    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label)]);
+    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label),
+      ...wrapped.filter(t => TABLE_LABEL.test(t.options.label)).map(t => ({ start: t.start, label: t.options.label }))]);
+    const tableNumbers = numberTables(wrapped);
+    for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
+    // A table is a card: its number and title, the first few rows drawn small, and the first line of its caption.
+    for (const t of tables) {
+      const n = tableNumbers.byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain);
+      out.push({ from: t.start, to: t.end, kind: 'table', block: true, html: tableCard(t, d),
+        title: `${d.description}${t.options?.caption ? '; caption: ' + plain(t.options.caption).replace(/[.\s]+$/, '') : ''}. Click, or press Enter just before it, to edit.` });
+    }
+    // A figure is a card too: a thumbnail of its image (as the preview finds it), "Figure 1" when it's numbered, and
+    // its caption.
+    for (const b of found) {
+      if (b.kind !== 'figure') continue;
+      let d = {}; try { d = figure.fromBlock(b.match); } catch { /* shown by its path */ }
+      const n = d.label && numbers.get(d.label), name = n ? refText(d.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) }) : '';
+      const what = plain(d.caption) || plain(d.alt) || d.src || 'image';
+      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what),
+        title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
+    }
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) });
@@ -502,12 +548,36 @@ export function mountEditor(root, options = {}) {
     }
     return out.sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
   }
+  // A table card's insides: what tidy.js draws in the card (it is hidden from screen readers, who hear the title).
+  const CARD_ROWS = 3, CARD_COLS = 6;
+  const cut = (x, n) => (x.length > n ? x.slice(0, n - 1).trimEnd() + '…' : x);
+  const cellText = c => cut(plain(String(c).replace(/\\\|/g, '|')).replace(/(\*\*|__|[*_`])/g, ''), 24);
+  function tableCard(t, d) {
+    const cols = Math.min(t.table.header.length, CARD_COLS), shown = t.table.rows.slice(0, CARD_ROWS);
+    const align = c => (t.table.align[c] ? ` class="di-al-${t.table.align[c]}"` : '');
+    const tr = (cells, tag) => `<tr>${cells.slice(0, cols).map((c, i) => `<${tag}${align(i)}>${esc(cellText(c))}</${tag}>`).join('')}`
+      + `${t.table.header.length > cols ? `<${tag} class="di-card-more">…</${tag}>` : ''}</tr>`;
+    const more = t.table.rows.length - shown.length;
+    const caption = t.options?.caption ? plain(t.options.caption) : '';
+    return `<div class="di-card-head">${TABLE_CHIP_ICON}<b>${esc(d.name)}${d.title ? '.' : ''}</b>${d.title ? ` <span>${esc(d.title)}</span>` : ''}<small>${esc(d.size)}</small></div>`
+      + `<table class="di-card-grid"><thead>${tr(t.table.header, 'th')}</thead><tbody>${shown.map(r => tr(r, 'td')).join('')}</tbody></table>`
+      + (more > 0 ? `<div class="di-card-rows">+ ${more} more row${more === 1 ? '' : 's'}</div>` : '')
+      + (caption ? `<div class="di-card-caption">${esc(caption)}</div>` : '');
+  }
+  function figureCard(d, name, what) {
+    const url = d.src ? imageURL(d.src) : null;
+    const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
+      : `<span class="di-card-thumb di-card-nothumb">${esc(d.src ? 'Not in this browser' : 'No image')}</span>`;
+    return `${thumb}<div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
+      + `<div class="di-card-figcap">${esc(what)}</div>${d.src ? `<div class="di-card-path">${esc(d.src)}</div>` : ''}</div>`;
+  }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
+    if (findTables(source.value).some(t => t.start === at)) { source.setSelectionRange(at, at); COMMANDS.table(); return; }
     source.setSelectionRange(at + 1, at + 1);
     COMMANDS.edit();
   }
@@ -697,8 +767,11 @@ export function mountEditor(root, options = {}) {
       const a = source.selectionStart, b = source.selectionEnd, p = breakInsert(source.value, a, b, `{break ${k.id}}`);
       replace(a, b, p.text, [p.caret, p.caret]); announce(`${k.label} inserted. ${k.hint}${source.tidyOn ? ' Click its chip to change it.' : ''}`);
     }])),
-    table: () => { const a = source.selectionStart, v = source.value; const pre = a && v[a - 1] !== '\n' ? '\n\n' : (a && v[a - 2] !== '\n' ? '\n' : '');
-      const md = pre + '| Column | Column |\n| --- | --- |\n| Cell | Cell |\n\n'; replace(a, source.selectionEnd, md, [pre.length + 2, pre.length + 8]); },
+    // The table editor: a grid, opened on the table the cursor is in, or for a new one.
+    table: async () => {
+      const { openTable } = await import('./table-dialog.js');
+      openTable({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd], replace, announce, focus: () => source.focus() });
+    },
     // A footnote: [^n] at the cursor and its line at the end of the article, as one undoable step; the cursor goes to the note.
     footnote: () => {
       // After the selection, never in place of it (a footnote marks words; it doesn't replace them).
@@ -725,7 +798,7 @@ export function mountEditor(root, options = {}) {
       pick.addEventListener('change', async () => {
         const file = pick.files[0]; pick.remove();
         if (!file) return;
-        doneText.textContent = `Bringing in ${file.name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
+        doneMode(false); doneText.textContent = `Bringing in ${file.name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
         const shownAt = performance.now();
         await new Promise(r => setTimeout(r, 30));   // let the message show before the work starts
         let markdown, notes = [], equations = 0, carried = {};
@@ -735,7 +808,7 @@ export function mountEditor(root, options = {}) {
             ({ markdown, notes, equations, carried = {} } = await docxToMarkdown(await file.arrayBuffer()));
           } else if (/\.(md|markdown|txt)$/i.test(file.name) || /^text\//.test(file.type)) markdown = await file.text();
           else throw new Error('The editor opens Word (.docx), Markdown, and text files.');
-        } catch (e) { doneBar.classList.remove('di-busy'); doneText.textContent = `${file.name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
+        } catch (e) { doneBar.classList.remove('di-busy'); doneMode(false); doneText.textContent = `${file.name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
         doneBar.classList.remove('di-busy');   // waiting on the writer's choice, not on work
         const empty = !source.value.trim();
         // An article with text in it: ask whether the file replaces it or goes in at the cursor.
@@ -772,6 +845,7 @@ export function mountEditor(root, options = {}) {
       const at = source.selectionStart, b = blockAt(source.value, at);
       if (b) { openBlock(b.kind, b); return; }
       if (mathAt()) { COMMANDS.equation(); return; }
+      if (tableAt(source.value, at)) { COMMANDS.table(); return; }
       const brk = breakAt(at);
       if (brk) { editBreak(brk); return; }
       const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
@@ -789,7 +863,7 @@ export function mountEditor(root, options = {}) {
         recheck: () => checkTyped(),
         // Citations the writer chose to leave as typed count as permission to save with them.
         leftAsTyped: n => { typed.acceptedLeft = n; },
-        report: msg => { doneText.textContent = msg; doneBar.hidden = false; },
+        report: msg => { doneMode(false); doneText.textContent = msg; doneBar.hidden = false; },
         addWorks: addImportedWorks }, o.importer);
     }
   };
@@ -805,9 +879,14 @@ export function mountEditor(root, options = {}) {
   function updateEditButton() {
     const at = source.selectionStart, b = blockAt(source.value, at), m = !b && mathAt();
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
-    const k = !b && !m && !r && breakAt(at);
-    editButton.disabled = !b && !m && !r && !k;
-    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : k ? 'Edit break' : 'Edit';
+    const t = !b && !m && !r && tableAt(source.value, at);
+    const k = !b && !m && !r && !t && breakAt(at);
+    editButton.disabled = !b && !m && !r && !t && !k;
+    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : 'Edit';
+    // With Tidy on, chips are clicked instead, so Edit shows only when the cursor is in something that isn't a chip.
+    const hide = !!source.tidyOn && editButton.disabled;
+    editButton.hidden = hide;
+    if (editItem) { editItem.hidden = hide; editItem.previousElementSibling.hidden = hide; }
   }
 
   // ---------- The block dialog ----------
@@ -881,8 +960,7 @@ export function mountEditor(root, options = {}) {
     if (!source.tidy) return;
     source.setTidy(on);
     tidyItem.setAttribute('aria-checked', String(on));
-    editItem.hidden = on; editItem.previousElementSibling.hidden = on;
-    if (editButton) editButton.hidden = on;
+    updateEditButton();
     store.set('tidy', on ? '1' : '0');
     if (!quiet) announce(on ? 'Tidy: citations, figures, and maths shown as chips. Click one, or press Enter just before it, to edit.' : 'Markers shown as written.');
   }
@@ -1252,11 +1330,71 @@ export function mountEditor(root, options = {}) {
     await checkTyped();
     const msg = [kept && `${kept} kept as unresolved citation${kept === 1 ? '' : 's'}, flagged to finish later`,
       left && `${left} left as plain text, because ${left === 1 ? 'its work is' : 'their works are'} in your reference list (Import citations links ${left === 1 ? 'it' : 'them'})`].filter(Boolean).join('; ') + '.';
-    doneText.textContent = msg[0].toUpperCase() + msg.slice(1); doneBar.hidden = false;
+    doneMode(false); doneText.textContent = msg[0].toUpperCase() + msg.slice(1); doneBar.hidden = false;
     announce(doneText.textContent);
     (saveButton || source).focus();
   });
   // Pasting is when hand-typed citations usually arrive: say so at once.
+  // Cells pasted from a spreadsheet (Excel, Google Sheets, Numbers) become a Markdown table, as its own paragraph.
+  // Not inside a code block. A small box by the cursor then asks: Table (the default) or Text, the cells as copied.
+  sourceBox.addEventListener('paste', e => {
+    const original = e.clipboardData?.getData('text/plain');
+    const md = pastedTable(original);
+    if (!md) return;
+    const start = source.selectionStart, end = source.selectionEnd, v = source.value;
+    if (((v.slice(0, start).match(/^(```|~~~)/gm) || []).length % 2) === 1) return;
+    e.preventDefault(); e.stopPropagation();
+    const before = v.slice(0, start), after = v.slice(end);
+    const pre = !before || /\n\n$/.test(before) ? '' : /\n$/.test(before) ? '\n' : '\n\n';
+    const post = !after ? '\n' : /^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n';
+    replace(start, end, pre + md + post);
+    const n = md.split('\n').length - 2, cols = (md.split('\n')[0].match(/ \| /g) || []).length + 1;
+    pastedAs = { at: start, inserted: pre + md + post, original: original.replace(/\r\n?/g, '\n') };
+    askPaste(start, `${n} row${n === 1 ? '' : 's'}, ${cols} columns`);
+  }, true);
+  // A small box by the cursor, right after a spreadsheet paste: keep it as a table (the default: Enter, Escape, or a
+  // click anywhere else), or have the text as copied. It takes the focus, as a dialog does, and gives it back.
+  const pasteTable = el('button', { type: 'button', class: 'di-primary', text: 'Table' });
+  const pasteText = el('button', { type: 'button', class: 'di-quiet', text: 'Text' });
+  const pasteWhat = el('span', { class: 'di-paste-what' });
+  const pasteAsk = el('div', { class: 'di-paste-ask', role: 'dialog', 'aria-label': 'Paste as', hidden: true },
+    [el('span', { text: 'Paste as' }), pasteTable, pasteText, pasteWhat]);
+  root.append(pasteAsk);
+  function askPaste(at, size) {
+    pasteWhat.textContent = size;
+    pasteAsk.hidden = false;
+    // Just under the cursor in Tidy view; in the plain text box (no position for the cursor), at its top left.
+    const box = root.getBoundingClientRect();
+    let c = null;
+    try { c = source.tidy ? source.view.coordsAtPos(Math.min(at + 1, source.value.length)) : null; } catch { c = null; }
+    const pane = sourceBox.getBoundingClientRect();
+    const x = c ? c.left : pane.left + 16, y = c ? c.bottom + 6 : pane.top + 16;
+    pasteAsk.style.left = Math.max(8, Math.min(x - box.left, box.width - pasteAsk.offsetWidth - 8)) + 'px';
+    pasteAsk.style.top = Math.max(8, y - box.top) + 'px';
+    pasteTable.focus();
+    announce(`Pasted as a table, ${size}. Press Enter to keep the table, or choose Text for the cells as copied.`);
+  }
+  function closePaste(focus = true) { if (pasteAsk.hidden) return; pasteAsk.hidden = true; if (focus) source.focus(); }
+  pasteTable.addEventListener('click', () => { closePaste(); announce(`Kept as a table. ${source.tidyOn ? 'Click it' : 'Edit (' + keyName('E') + ')'} adds a title, number, and caption.`); });
+  pasteText.addEventListener('click', () => { closePaste(); keepAsText(); });
+  pasteAsk.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePaste(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
+    else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
+  });
+  document.addEventListener('mousedown', e => { if (!pasteAsk.hidden && !pasteAsk.contains(e.target)) closePaste(false); });
+  // Text: the table just pasted becomes what was copied, as one step (Undo brings the table back). Only while
+  // the table is as it was pasted; once it has been changed, the bar says so.
+  function keepAsText() {
+    const p = pastedAs, v = source.value;
+    if (!p) return;
+    let at = v.slice(p.at, p.at + p.inserted.length) === p.inserted ? p.at : v.indexOf(p.inserted);
+    if (at >= 0 && v.indexOf(p.inserted, at + 1) >= 0 && at !== p.at) at = -1;   // two the same, and moved: unsure which
+    if (at < 0) { announce('The table has changed since it was pasted, so it stays a table.'); return; }
+    replace(at, at + p.inserted.length, p.original);
+    pastedAs = null;
+    announce('Kept as text: the cells as copied, separated by tabs.');
+  }
   source.addEventListener('paste', () => setTimeout(async () => { const before = typed.count; await checkTyped();
     if (typed.count > before) announce(`${typed.count - before} citation${typed.count - before === 1 ? '' : 's'} typed by hand pasted in. Review and import them.`); }, 0));
 

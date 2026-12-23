@@ -98,6 +98,14 @@ editor says which were left behind. If the paper has citations like (Bell, 1992)
   usually at the end: `[^1]: The note's text.` Notes are numbered for you in the order you use them, so the label can
   be any word (`[^method]`). A second paragraph of a note is indented four spaces.
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O. Inside maths, use `$x^2$` as usual.
+- **The table editor:** choose **Table** in the toolbar (or Insert, then Table). Type in the grid, or **paste cells
+  straight from Excel, Google Sheets, or Numbers**. Point between two rows or columns for a **+** that adds one there;
+  each row and column has a small menu (insert, move, delete, and a column's alignment). From the keyboard: Tab and
+  Enter move through the cells and add a row at the end, Alt+R and Alt+C (⌥R, ⌥C on a Mac) open the row's and
+  column's menus. Give the table a **title** (above it: "Table 1. Themes found"), a **caption** (under it: what it
+  shows, where it comes from), a label (to number it and refer to it as `{ref tab:name}`; tables are numbered apart
+  from figures), and a style. In Tidy view every table is a chip: click it to change it later (or put the cursor in
+  it and choose **Edit**).
 - From Word, tables, footnotes, endnotes, and Word's own superscript and subscript come across as these.
 
 ## Page, column, and section breaks
