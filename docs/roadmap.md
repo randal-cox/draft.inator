@@ -140,6 +140,9 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).
       Proposal (24 Dec): [versions, Undo, Save, and the File menu](versions-and-save.md).
+- [ ] **Merging, prose-aware** (Randal, 24 Dec): three-way merge by paragraph, then sentence and word, markers whole;
+      conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
+      Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md). The merge view next.
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
@@ -295,7 +298,8 @@ assembled as a preset, revisited after a small experiment (labelled figures, cro
 - **Editing together** (Randal, 25 Nov 2026: level 2). Saving merges the writer's changes into the latest version,
   the way git does: untouched paragraphs go straight through, a paragraph both people changed is shown side by side
   to choose, and front matter merges field by field. A notice says when someone else is editing the page, and since
-  when. No live server; live editing (shared cursors) stays out unless real users ask for it.
+  when. No live server; live editing (shared cursors) stays out unless real users ask for it. The merge itself:
+  [merging and comparing versions of prose](merging.md).
 
 - Gallery, columns, reusable snippets, a site-wide link picker for external sources.
 - Glossary auto-linking by use (Randal's note, 20 Nov 2026: link a term's uses, possibly found by embeddings).
