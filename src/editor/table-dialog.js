@@ -205,18 +205,25 @@ export function openTable(editor) {
   const rowMenu = (r, back) => openPop('row', r, grid.querySelector(`.di-tab-rmenu[data-r="${r}"]`), back);
   const colMenu = (c, back) => openPop('col', c, grid.querySelector(`.di-tab-cmenu[data-c="${c}"]`), back);
 
+  // Right-click in a cell opens its row's menu, as spreadsheets do (the ▾ buttons and Alt+R / Alt+C do the same).
+  grid.addEventListener('contextmenu', e => {
+    const input = e.target.closest && e.target.closest('input[data-r]');
+    if (!input) return;
+    e.preventDefault();
+    rowMenu(Number(input.dataset.r), [Number(input.dataset.r), Number(input.dataset.c)]);
+  });
   function redraw(moveFocus) {
     grid.textContent = '';
-    // Over each column: its menu (the same ⋮ as a row's; alignment shows in the cells themselves) and, on its right edge, a "+" that adds a column there.
+    // Over each column: its menu (a ▾, as in Google Sheets and Excel; the same for rows) and, on its right edge, a "+" that adds a column there.
     const colbar = el('tr', { class: 'di-tab-colbar' }, [el('td', { class: 'di-tab-corner' }),
       ...t.header.map((_, c) => el('td', { class: 'di-tab-cbar', 'data-c': c }, [
-        btn('di-tab-cmenu', 'dots', `Column ${c + 1} options`, () => colMenu(c, [focusAt[0], c]),
+        btn('di-tab-cmenu', 'caret', `Column ${c + 1} options`, () => colMenu(c, [focusAt[0], c]),
           { title: `Column ${c + 1}: alignment, insert, move, delete (${ALT}C)`, attrs: { tabindex: '-1', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-c': c } }),
         btn('di-tab-ins di-tab-ins-col' + (c === cols() - 1 ? ' di-tab-ins-end' : ''), 'plus', c === cols() - 1 ? 'Add a column at the end' : `Insert a column after column ${c + 1}`,
           () => act.insertCol(c + 1, c === cols() - 1 ? 'at the end' : `after column ${c + 1}`), { attrs: { tabindex: '-1' } })]))]);
     const row = (cells, r) => el('tr', { 'data-r': r }, [
       el(r === 0 ? 'th' : 'td', { class: 'di-tab-rbar' }, [
-        btn('di-tab-rmenu', 'dots', r === 0 ? 'Header row options' : `Row ${r} options`, () => rowMenu(r, [r, Math.min(focusAt[1], cols() - 1)]),
+        btn('di-tab-rmenu', 'caret', r === 0 ? 'Header row options' : `Row ${r} options`, () => rowMenu(r, [r, Math.min(focusAt[1], cols() - 1)]),
           { title: `${r === 0 ? 'Header row' : 'Row ' + r}: insert, move, delete (${ALT}R)`, attrs: { tabindex: '-1', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-r': r } }),
         btn('di-tab-ins di-tab-ins-row' + (r === t.rows.length ? ' di-tab-ins-end' : ''), 'plus', r === t.rows.length ? 'Add a row at the end' : `Insert a row below ${rowName(r)}`,
           () => act.insertRow(r, r === t.rows.length ? 'at the end' : `below ${rowName(r)}`), { attrs: { tabindex: '-1' } })]),

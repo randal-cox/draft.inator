@@ -40,7 +40,8 @@
   with a thumbnail. Click one, or press Enter just before it, to edit. A table with a title is numbered on its own,
   labelled or not (the label is needed only for `{ref tab:…}`; the editor suggests one from the title). Cells pasted
   from a spreadsheet straight into the text become a Markdown table; a small box by the cursor asks Table or Text, to
-  have what was copied instead. Fix: Tidy view kept its padding and focus ring only until it was first focused. Fix: with a card above, a click at the end of a
+  have what was copied instead. Each row and column has a ▾ menu, as in Google Sheets and Excel, and
+  right-click in a cell opens its row's menu. Fix: Tidy view kept its padding and focus ring only until it was first focused. Fix: with a card above, a click at the end of a
   line could land on the line below.
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
