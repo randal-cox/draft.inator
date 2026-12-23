@@ -473,11 +473,11 @@ export function mountEditor(root, options = {}) {
           if (words) { if (chipWords.size > 2000) chipWords.clear(); chipWords.set(raw, words); }
           else { try { words = cite.toPreview(cite.fromBlock(b.match)); } catch { words = 'Citation'; } }
         }
-        out.push({ from: b.start, to: b.end, kind: 'citation', text: words, title: `Citation ${words}. Click, or press Enter beside it, to edit.` });
+        out.push({ from: b.start, to: b.end, kind: 'citation', text: words, title: `Citation ${words}. Click, or press Enter just before it, to edit.` });
       } else {
         let d = {}; try { d = figure.fromBlock(b.match); } catch { /* shown by its path */ }
         const what = plain(d.caption) || plain(d.alt) || d.src || 'image';
-        out.push({ from: b.start, to: b.end, kind: 'figure', text: 'Figure: ' + what, title: `Figure: ${what}. Click, or press Enter beside it, to edit.` });
+        out.push({ from: b.start, to: b.end, kind: 'figure', text: 'Figure: ' + what, title: `Figure: ${what}. Click, or press Enter just before it, to edit.` });
       }
     }
     const inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
@@ -489,7 +489,7 @@ export function mountEditor(root, options = {}) {
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) });
-      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter beside it, to go to it or change it.` });
+      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
     }
     if (o.math?.katex) {
       for (const m of maths) {
@@ -497,7 +497,7 @@ export function mountEditor(root, options = {}) {
         const r = mathHTML(m, o.math.katex, { macros: o.math.macros });
         if (r.error) continue;
         out.push({ from: m.start, to: m.end, kind: m.display ? 'display' : 'math', html: r.html.replace(/<\/?(?:div|p)\b[^>]*>/g, ''),
-          title: `Equation ${m.tex}. Click, or press Enter beside it, to edit.` });
+          title: `Equation ${m.tex}. Click, or press Enter just before it, to edit.` });
       }
     }
     return out.sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
@@ -883,7 +883,7 @@ export function mountEditor(root, options = {}) {
     editItem.hidden = on; editItem.previousElementSibling.hidden = on;
     if (editButton) editButton.hidden = on;
     store.set('tidy', on ? '1' : '0');
-    if (!quiet) announce(on ? 'Tidy: citations, figures, and maths shown as chips. Click one, or press Enter beside it, to edit.' : 'Markers shown as written.');
+    if (!quiet) announce(on ? 'Tidy: citations, figures, and maths shown as chips. Click one, or press Enter just before it, to edit.' : 'Markers shown as written.');
   }
   function setGrammarly(on, quiet) {
     const box = source.tidy ? source.view.contentDOM : source;

@@ -119,7 +119,7 @@ export function breakChip(b) {
   const label = breakLabel(b);
   const does = { page: 'a new page starts here in print and PDF', column: 'the next column starts here, inside columns',
     section: 'a new section starts here' }[b.type] || 'kept as written; this editor doesn\'t know this kind';
-  return { from: b.start, to: b.end, kind: 'break', text: label, title: `${label}: ${does}. Click, or press Enter beside it, to change it.` };
+  return { from: b.start, to: b.end, kind: 'break', text: label, title: `${label}: ${does}. Click, or press Enter just before it, to change it.` };
 }
 
 /**
