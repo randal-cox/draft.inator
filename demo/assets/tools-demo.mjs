@@ -1,5 +1,5 @@
 // Runs the build tools' shared core on the sample site, in the browser.
-import { noteEdits, tagTotals, worksFromCache, worksJs } from '../../tools/core.js';
+import { cueEdits, tagTotals, worksFromCache, worksJs } from '../../tools/core.js';
 
 const SITE = '../examples/sample-site/';
 const FILES = { 'content/essays/ritual.md': 'markdown', 'content/essays/attachment.html': 'html' };
@@ -18,23 +18,26 @@ const settings = () => ({ style: $('style').value || undefined });
 
 function notes() {
   const file = $('file').value, source = $('article').value;
-  const result = noteEdits(source, cache, settings(), FILES[file]);
+  const result = cueEdits(source, cache, settings(), FILES[file]);
   const report = $('notes-report');
   report.textContent = '';
   const list = el('ul');
+  for (const m of result.migrated) list.append(el('li', `${file}:${m.at}  note: → cue:`));
   for (const s of result.stale) list.append(el('li', `${file}:${s.at}  ${s.was ? `${s.was} → ${s.now}` : 'add ' + s.now.replace(/^ \| /, '')}`));
   for (const d of result.diagnostics) list.append(el('li', `${file}${d.at ? ':' + d.at : ''}  (${d.code || d.state}${d.identifier ? ' ' + d.identifier : ''}): reported, not changed`, 'warn'));
   if (list.childNodes.length) report.append(list);
-  report.append(el('p', result.stale.length ? `${result.stale.length} stale or missing note(s): the check fails.` : 'All notes are current: the check passes.', result.stale.length ? 'warn' : 'ok'));
-  // The refreshed text, with each edit marked. Edits are in source order and don't overlap.
+  const fails = result.stale.length + result.migrated.length;
+  report.append(el('p', fails ? [result.migrated.length && `${result.migrated.length} old note: to become cue:`, result.stale.length && `${result.stale.length} stale or missing cue(s)`].filter(Boolean).join('; ') + ': the check fails.' : 'All cues are current: the check passes.', fails ? 'warn' : 'ok'));
+  // The refreshed text (with any old note: already cue:), with each edit marked. Edits are in order and don't overlap.
+  const cued = result.cued;
   const after = $('notes-after');
   after.textContent = '';
   let cursor = 0;
   for (const s of result.stale) {
-    after.append(source.slice(cursor, s.start), el('mark', s.now));
+    after.append(cued.slice(cursor, s.start), el('mark', s.now));
     cursor = s.end;
   }
-  after.append(source.slice(cursor));
+  after.append(cued.slice(cursor));
 }
 
 function tags() {

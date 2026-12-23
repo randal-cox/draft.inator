@@ -608,7 +608,8 @@ export function mountEditor(root, options = {}) {
     title.textContent = (panel && typeof panel.values().title === 'string' && panel.values().title) || r.title;
     // Unresolved placeholders stay visible until someone finishes them (opens each and chooses its work).
     const kw = window.DRAFT_CITATION?.keyword || 'cite';
-    const unresolved = (source.value.match(new RegExp(`\\{${kw}\\s[^}]*\\bunresolved:`, 'g')) || []).length;
+    // cite.inator 0.6 placeholders are {cite pending-… | cue:"…" | comment:"…"}; 0.5.1's carried unresolved:.
+    const unresolved = (source.value.match(new RegExp(`\\{\\s*${kw}\\s+(?:local:)?pending-[^}]*\\}|\\{\\s*${kw}\\s[^}]*\\bunresolved:`, 'g')) || []).length;
     // Maths that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
     const fix = r.crossref || [];
     const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
