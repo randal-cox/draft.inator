@@ -25,17 +25,19 @@ real editor, with both blocks, where nothing you do is published.
 The editor shows the citation as it will read, "(Bell 1992, 12)". The page's file holds a short marker instead:
 
 ```
-{cite bell-1992-ritual | note:"Bell 1992" | locator:12}
+{cite bell-1992-ritual | cue:"Bell 1992" | locator:12}
 ```
 
-You never need to type one, but you can read it. `note:` is there so anyone reading the file can tell what it cites.
+You never need to type one, but you can read it. `cue:` is there so anyone reading the file can tell what it cites.
+Older pages say `note:`, which means the same and becomes `cue:` when you save. You can add your own
+`comment:"…"` to a citation: it stays in the file, unchanged, and readers never see it.
 
 ## Change a citation
 
 Open the citation block in the editor. Everything it holds appears in the form; change what you need and save.
 
 - **Nothing you didn't touch changes.** Opening and saving a citation keeps everything as it was, except that its
-  note is brought up to date.
+  cue is brought up to date.
 - **Other settings in this citation (kept as written)** appears only when there are some. It holds anything the form doesn't have a field for, such as a custom label. Leave
   it alone unless someone has asked you to change it.
 - **Choosing a different work** for a citation marks the page, the words before it, and each tag, because they
@@ -63,7 +65,7 @@ The preview shows the image as soon as it's uploaded, before it's published. The
 ```
 
 A caption can cite a work, refer to an equation or figure, and hold maths, written just as in the article:
-`caption:"Sample size against $p$, from {cite guest-2006 | note:"Guest et al. 2006"}"`. Citations in captions
+`caption:"Sample size against $p$, from {cite guest-2006 | cue:"Guest et al. 2006"}"`. Citations in captions
 count as cited and appear among the works cited.
 
 ## Write an equation

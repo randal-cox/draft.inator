@@ -87,16 +87,25 @@ keyword. The block reports the keyword it uses as `window.DRAFT_CITATION.keyword
 
 ### Cite
 
-cite.inator's marker grammar (0.5.1), shown with the default keyword:
+cite.inator's marker grammar (0.6), shown with the default keyword:
 
 ```
-{cite <id> | note:"Bell 1992" | locator:12 | prefix:"see also" | form:narrative | tags:a,b; <id2> | ...}
+{cite <id> | cue:"Bell 1992" | locator:12 | prefix:"see also" | form:narrative | tags:a,b; <id2> | ...}
 ```
 
 - Several works are separated by `;`, options by `|`; cite.inator 0.5.1 also reads options separated by whitespace
   alone (`{cite bell-1992-ritual locator:12}`). The block keeps the separators a marker was written with, and writes
   pipes in a new marker. Values with `;|"{}\:` or edge spaces are quoted; `\` escapes.
-- `note:` is always written and always quoted; it is refreshed from `DRAFT_WORKS` on every save.
+- `cue:` is always written and always quoted; it is refreshed from `DRAFT_WORKS[].note` on every save. A work
+  `DRAFT_WORKS` doesn't describe (an import placeholder) keeps the cue it has. Readers see a cue only while its work
+  is unresolved, flagged as such; once the work is resolved, the formatted citation replaces it (cite.inator 0.6).
+- `note:` is what cite.inator called the cue before 0.6, and a marker with `note:` is malformed in 0.6. The block reads
+  it as the cue and writes it back as `cue:`, in the same place; `draft-inator cues --write` (or `migrate --write`)
+  moves a whole site at once. If a marker has both, its `cue:` wins and the old `note:` is dropped.
+- `comment:` (cite.inator 0.6) is the writer's own note in the source; readers never see it. The block keeps it as
+  written, in place, and never changes it. When the work changes, it is marked with the other options (below).
+- Space and line breaks may come before and after the keyword (`{\n  cite\n  bell-1992-ritual\n}`); the block keeps
+  a marker's lines.
 - A work's id may be written bare (`bell-1992-ritual`) or explicitly local (`local:bell-1992-ritual`); both are the
   same work, looked up in `DRAFT_WORKS` by the bare id. An unchanged work is written back in the form it had. A newly
   chosen work is written bare, unless the bare id is a directive word (`endnote`, `list`, `nocite`, `evidence`,
@@ -112,11 +121,12 @@ cite.inator's marker grammar (0.5.1), shown with the default keyword:
   `{cite evidence}`, and `{cite credit}` are not citations of a work, and the block leaves them alone. A work whose id only starts
   with one of those words (`list-2001`) is a citation. This follows citation.inator exactly and is tested against its
   `markerKind` (`test/conformance.test.js`).
-- A placeholder from an import, `{cite pending-… | unresolved:"(Rivera, 2020)"}`, is a citation of a staged work
-  and opens in the form like any other; its `unresolved:` option is kept as written.
+- A placeholder from an import, `{cite pending-… | cue:"Rivera, 2020" | comment:"Original: (Rivera, 2020) …"}`
+  (cite.inator 0.6; 0.5.1 wrote `unresolved:"(Rivera, 2020)"`), is a citation of a staged work and opens in the
+  form like any other; its options are kept as written.
 
-Guarantee (tested): reading a marker and writing it back changes nothing but its `note:`, and a second pass changes
-nothing.
+Guarantee (tested): reading a marker and writing it back changes nothing but its `cue:` (and an old `note:`'s name),
+and a second pass changes nothing.
 
 ### Figure (0.3)
 
@@ -143,7 +153,7 @@ One line of its own (a block, not inline):
   spaces, `\` escapes.
 - A value may hold whole `{…}` markers (up to two deep) and `$…$` maths (0.4.1). Inside them nothing is an escape,
   and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold maths:
-  `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | note:"Guest et al. 2006"}"`. A host renders a caption's
+  `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006"}"`. A host renders a caption's
   citations, maths, and `{ref …}`s as it does the article's, and counts its citations as cited.
 - Options the form doesn't show, and values the menus don't offer (`align:middle`), are kept as written, in place.
   Renderers should ignore options they don't know.
@@ -239,5 +249,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
+- 0.4.1 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
+  cite.inator 0.6). The Cite block reads an old `note:` and writes it back as `cue:`; run `draft-inator cues --write`
+  (or `migrate --write`) once when upgrading. `comment:` is kept as written. `DRAFT_WORKS[].note` keeps its name.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

@@ -163,7 +163,7 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
 
 ## Tidy view
 
-Markers are hard to read past: `{cite turner-1969-ritual | note:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
+Markers are hard to read past: `{cite turner-1969-ritual | cue:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
 in the middle of a sentence. **Tidy view** shows the same text with each one as a small chip: a citation in
 cite.inator's own words, *(see Turner 1969)*; a figure by its caption; maths drawn; a reference as *Eq. 3*. The text
 itself never changes, so saving, the round-trip rule, and Sveltia are untouched: a chip is only how a stretch of text
