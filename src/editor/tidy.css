@@ -37,6 +37,7 @@
 .di-tidy-chip { font: .95em/1.3 var(--di-sans, system-ui, sans-serif); border: 1px solid var(--di-line); border-radius: 999px;
   padding: .05em .55em; margin: 0 .1em; background: var(--di-bg); cursor: pointer; white-space: nowrap; }
 .di-tidy-chip:hover { border-color: var(--di-accent); }
+.di-tidy-words::after { content: attr(data-words); }
 .di-tidy-citation { color: var(--di-accent); }
 .di-tidy-figure { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .di-tidy-figure::before { content: "\25A3\00A0"; }
@@ -84,3 +85,4 @@
 .di-card-figcap { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .1rem; }
 .di-card-path { margin-top: .2rem; font-family: var(--di-mono, ui-monospace, monospace); font-size: .74rem; }
 .di-card-head small::before { content: none; }
+.di-tidy-break { border-style: dashed; color: var(--di-muted); }

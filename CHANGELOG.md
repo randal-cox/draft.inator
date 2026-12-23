@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Grammarly leaves chips alone** (Randal, 24 Dec 2026). It underlined, and could change, the words inside Tidy view's
+  chips. Those words are now drawn by the stylesheet, not written into the page, so writing tools can't read or edit
+  them; screen readers still hear each chip's full name.
+- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
+  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
+  cursor is just before it.
+- **Page, column, and section breaks** (requested by the contamination writing desk; Randal, 23 Dec 2026: a chip, an
+  editor, and the kinds docs.inator will need). A line of its own: `{break page}`, `{break column}`, or
+  `{break section}`, with a section's options after a `|`: `start:` (`new-page`, the default; `continuous`; `odd`;
+  `even`) and `columns:` (1 to 6). Insert → Break (a submenu) puts one at the cursor. The preview shows a labelled
+  marker for each (`role="separator"`), hidden in print, where the break happens; a section with columns is set in
+  columns in the preview and in print. Tidy view shows a chip ("Section break · new page · 2 columns"); clicking it,
+  Enter just before it, or Edit (Ctrl+E) on the line with Tidy off opens the Break dialog: kind, start, columns, what it
+  writes, Save, Delete, and Cancel. Not in code; options and kinds it doesn't know are kept as written. Data
+  contract: "Breaks" (additive). Replaces `{pagebreak}`, proposed earlier in this release and never merged.
 - **Tables as their own objects, and a table editor** (Randal, 23 Dec 2026). A grid to type in, or to paste cells
   into from Excel, Google Sheets, or Numbers, with the title above it and the caption under it, as the table will be
   set. Rows and columns are added with "+" handles that appear between them, or from each row's and column's menu

@@ -40,7 +40,11 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
         inside.innerHTML = this.c.html || '';
         span.append(inside);
         span.setAttribute('role', 'img');
-      } else if (this.c.html) span.innerHTML = this.c.html; else span.textContent = this.c.text;
+      } else if (this.c.html) span.innerHTML = this.c.html;
+      // A chip's words are drawn by the stylesheet (::after, from data-words), not put in the page as text: writing
+      // tools such as Grammarly read and change the page's text, and a chip is a picture of a marker, not prose. Its
+      // spoken name is the aria-label below. Maths stays drawn by KaTeX.
+      else { span.dataset.words = this.c.text; span.classList.add('di-tidy-words'); }
       span.title = this.c.title;
       span.setAttribute('aria-label', this.c.title);
       span.dataset.from = String(this.c.from);

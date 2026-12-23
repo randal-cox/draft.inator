@@ -313,14 +313,22 @@ site's build should compile citations with citation.inator.
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
     the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
     plain, for nothing but the text (Escape leaves).
-  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; and, with Tidy off,
-    Edit the block at the cursor.
+  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break (a submenu: page,
+    column, or section break); and, with Tidy off, Edit the block at the cursor.
   - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,
     quote, and lists.
 - **The buttons:** row one formats (heading, bold, italic, strikethrough, superscript, subscript, link, code, lists,
   quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote, Horizontal rule), with Edit when Tidy is
   off. Insert and Format menu items show the same icons as their buttons.
   On a phone each row scrolls sideways.
-- **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation or a figure, **Edit**
-  (Ctrl+E) opens it.
+- **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a
+  reference, or on a break's line, **Edit** (Ctrl+E) opens it.
+- **Break** (Insert menu only, a submenu) puts `{break page}`, `{break column}`, or `{break section}` on a line of
+  its own at the cursor. The preview shows a labelled rule for each (dashed, dotted, double), and a section with
+  columns shows its columns; printing, or saving as a PDF, breaks there and leaves the marker out. In Tidy view each
+  is a chip ("Section break · new page · 2 columns"); clicking it, or Enter just before it, opens the Break dialog:
+  the kind, a section's start (new page, continuous, odd, or even page) and columns (1 to 6), what it writes, and
+  Save (once something changes), Delete (takes out the line), or Cancel. With Tidy off, Edit (Ctrl+E) on the line
+  opens it. Options the dialog doesn't know are kept. `src/editor/breaks.js` finds, draws, and writes them, for a
+  JavaScript site; the HTML, the columns wrapper, and the print rules are in the data contract ("Breaks").
 - Ctrl+B, Ctrl+I, and Ctrl+K for bold, italic, and a link.
