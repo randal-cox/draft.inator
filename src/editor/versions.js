@@ -290,7 +290,8 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
   let tail = Promise.resolve();
   const enqueue = task => { const r = tail.then(task); tail = r.catch(() => {}); return r; };
   const mine = async () => (await db.all('meta')).filter(m => m.doc === key);
-  const sorted = list => list.sort((a, b) => (b.n || 0) - (a.n || 0));
+  // Newest first by the time each text was captured (`at`), then by the order added: a retried older text keeps its place.
+  const sorted = list => list.sort((a, b) => timeOf(b.at) - timeOf(a.at) || (b.n || 0) - (a.n || 0));
   async function getMine(id) {
     const m = await db.get('meta', id);
     if (!m || m.doc !== key) throw versionError('not-found', 'That version is no longer here.');
@@ -327,29 +328,40 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
       return { ...info(m), text: await unpack(await db.get('text', id)) };
     },
     /**
-     * Add a version. Identical text to the newest makes none (a saved or set-aside one marks the newest instead, when
-     * that was automatic); a restored one always does. Never conflicts: if the newest isn't `base`, it comes back
-     * as `newer`. An automatic version over the room left is refused with code 'full'; Save still tries.
-     * @returns {Promise<{ version: object, newer: object | null, unchanged?: boolean, full?: boolean }>}
+     * Add a version. Identical text to the version just before it makes none (a saved or set-aside one marks that
+     * version instead, when it was automatic); a restored one always does. Never conflicts: if the newest isn't
+     * `base`, it comes back as `newer`. An automatic version over the room left is refused with code 'full'; Save
+     * still tries. `at`: when the editor captured the text (ISO; default now), so a retried older text takes its place
+     * in time, not the top of the list. `key`: an idempotency key; a second add with a key already here returns that
+     * version (`duplicate: true`) and adds nothing.
+     * @returns {Promise<{ version: object, newer: object | null, unchanged?: boolean, duplicate?: boolean, full?: boolean }>}
      */
-    add({ text, kind = 'auto', reason, name, base, restoredFrom, sitting, actor = null } = {}) {
+    add({ text, kind = 'auto', reason, name, base, restoredFrom, sitting, actor = null, at, key: idem } = {}) {
       return enqueue(async () => {
         if (typeof text !== 'string') throw new TypeError('add({ text }): text must be a string.');
         if (!VERSION_KINDS.includes(kind)) throw new TypeError(`add({ kind }): one of ${VERSION_KINDS.join(', ')}.`);
         const list = sorted(await mine());
+        if (idem != null) {
+          const seen = list.find(m => m.key === String(idem));
+          if (seen) return { version: info(seen), newer: null, unchanged: true, duplicate: true };
+        }
+        const when = Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString() : new Date(now()).toISOString();
         const latest = list[0] || null;
         const newer = latest && base !== undefined && base !== null && latest.id !== base ? info(latest) : null;
+        // The version just before this one in time (the newest, unless this text was captured earlier and retried).
+        const prior = list.find(m => timeOf(m.at) <= timeOf(when)) || null;
         const hash = textHash(text);
         let previous = null;
-        if (latest) previous = await unpack(await db.get('text', latest.id)).catch(() => null);
-        if (latest && kind !== 'restored' && latest.hash === hash && previous === text) {
-          if (kind === 'auto') return { version: info(latest), newer: null, unchanged: true };
+        if (prior) previous = await unpack(await db.get('text', prior.id)).catch(() => null);
+        if (prior && kind !== 'restored' && prior.hash === hash && previous === text) {
+          if (kind === 'auto') return { version: info(prior), newer: null, unchanged: true };
           // A writer's version of the text the newest already holds marks that one (saved, set aside, or named),
           // unless both have names and they differ: then it is a second version, with its own name.
-          if (!name || !latest.name || latest.name === name) {
-            const m = { ...latest };
-            if (latest.kind === 'auto') { m.kind = kind; m.reason = reason || m.reason; }
+          if (!name || !prior.name || prior.name === name) {
+            const m = { ...prior };
+            if (prior.kind === 'auto') { m.kind = kind; m.reason = reason || m.reason; }
             if (name) m.name = String(name);
+            if (idem != null) m.key = String(idem);
             await db.put('meta', m.id, m);
             return { version: info(m), newer: null, unchanged: true };
           }
@@ -357,10 +369,11 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
         const stored = await pack(text, { compress });
         const delta = wordDelta(previous ?? '', text);
         const m = {
-          id: newId(), doc: key, n: (latest?.n || 0) + 1, at: new Date(now()).toISOString(), kind, reason: reason || (kind === 'saved' ? 'save' : kind === 'restored' ? 'restore' : kind === 'set-aside' ? 'recovered' : 'pause'),
-          ...(name ? { name: String(name) } : {}), base: base ?? latest?.id ?? null, ...(restoredFrom ? { restoredFrom } : {}),
+          id: newId(), doc: key, n: list.reduce((n, v) => Math.max(n, v.n || 0), 0) + 1, at: when, kind, reason: reason || (kind === 'saved' ? 'save' : kind === 'restored' ? 'restore' : kind === 'set-aside' ? 'recovered' : 'pause'),
+          ...(name ? { name: String(name) } : {}), base: base ?? prior?.id ?? null, ...(restoredFrom ? { restoredFrom } : {}),
           actor, sitting: sitting ?? null, words: countWords(text), size: text.length, added: delta.added, removed: delta.removed,
-          ...(delta.spacing ? { spacing: true } : {}), removable: true, hash, stored: stored.data.byteLength
+          ...(delta.spacing ? { spacing: true } : {}), removable: true, hash, stored: stored.data.byteLength,
+          ...(idem != null ? { key: String(idem) } : {})
         };
         if (kind === 'auto') {
           const mineBytes = list.reduce((n, v) => n + (v.stored || 0), 0) + m.stored;
@@ -407,6 +420,138 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
     close() { listeners.clear(); try { channel?.close(); } catch { /* closed */ } }
   };
   return store;
+}
+
+// ---------- Sending versions to a store ----------
+
+/** "in this browser", or "on the site" (a store's `where`, in a sentence). */
+export const inWhere = where => (!where ? 'in the store' : /^this\b/.test(where) ? 'in ' + where : 'on ' + where);
+/**
+ * What the status line says when a store throws: in the store's own words for where (`where`: "this browser", "the
+ * site"), never claiming browser storage for a server. The outbox is in memory, so an offline version is kept in this
+ * tab, not this browser.
+ */
+export function troubleText(e, where) {
+  const w = where || 'the store';
+  if (e?.code === 'full') return `Versions aren’t being kept: there’s no room left ${inWhere(w)}.`;
+  if (e?.code === 'forbidden') return 'Versions aren’t being kept: ' + (e.message || 'not allowed') + (/[.!?]$/.test(e.message || '') ? '' : '.');
+  if (e?.code === 'offline') return `Can’t reach ${w}: versions are kept in this tab until you’re back online.`;
+  return 'Version not kept: ' + (e?.message || e);
+}
+const timeOf = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t : -Infinity; };
+
+/**
+ * The editor's side of the storage interface, apart from the page so it can be tested with a fake clock and an
+ * in-memory store: one add at a time, in order; which version is the newest this window knows (`latest`); the outbox;
+ * and what to do after `offline` and `forbidden`.
+ *
+ * - Each version is captured once, when the editor asks for it: its text, the time (`at`), an idempotency key
+ *   (`key`), and its sitting. Its `base` is the newest version this window knew when it was first sent. A retry sends
+ *   all of these unchanged, so a store can ignore a second copy (the first arrived, the answer was lost), and a retried
+ *   text keeps its place in time.
+ * - `offline`: the version waits in the outbox (in memory, in this tab: closing the tab loses it), and is sent again
+ *   on `retry()` (the editor calls it on `online`) and before the next version. A retried text older than `latest`
+ *   doesn't become `latest`.
+ * - `forbidden`: automatic versions stop for the rest of the sitting (`paused`); Save's versions are still tried, and
+ *   one that succeeds ends the pause. `onPause(error)` is called once.
+ * - `heard(info)`: a version added elsewhere (the store's `subscribe`). If its text is the text this window has (the
+ *   newest version's, or what's in the pane now), as when a body-only host adds a version for its own details, it
+ *   becomes `latest`. Otherwise it is another branch: `onElsewhere(info)` is called and `latest` stays.
+ *
+ * @param {object} p
+ * @param {object} p.store  The storage interface.
+ * @param {() => string} [p.getText]  The text in the pane now.
+ * @param {() => string | null} [p.sitting]
+ * @param {() => number} [p.now]
+ * @param {() => string} [p.newKey]
+ * @param {(r: object, entry: object) => void} [p.onAdded]  After every add the store took (`r.moved`: it became latest).
+ * @param {(error: Error) => void} [p.onPause]
+ * @param {(info: object) => void} [p.onElsewhere]
+ */
+export function versionSender({ store, getText = () => null, sitting = () => null, now = () => Date.now(), newKey = newId, onAdded = () => {}, onPause = () => {}, onElsewhere = () => {} }) {
+  const latest = { id: null, text: null, info: null, at: -Infinity };
+  const outbox = [];
+  let pausedIn = undefined;   // the sitting automatic versions stopped in, or undefined
+  let tail = Promise.resolve();
+  const enqueue = task => { const r = tail.then(task); tail = r.catch(() => {}); return r; };
+  const paused = () => pausedIn !== undefined && pausedIn === sitting();
+  const setLatest = (info, text, at = timeOf(info.at)) => { latest.id = info.id; latest.info = info; latest.text = text; latest.at = at; };
+
+  async function send(entry) {
+    const { text, kind, reason, name, restoredFrom } = entry.fields;
+    const r = await store.add({
+      text, kind, reason, ...(name ? { name } : {}), ...(restoredFrom ? { restoredFrom } : {}),
+      base: entry.base, at: entry.at, key: entry.key, sitting: entry.sitting
+    });
+    const t = timeOf(entry.at);
+    const moved = t >= latest.at || r.version.id === latest.id;
+    if (moved) setLatest(r.version, text, t);
+    if (kind !== 'auto') pausedIn = undefined;   // a version Save made got through: access is back
+    const out = { ...r, moved };
+    try { onAdded(out, entry); } catch { /* the editor's trouble isn't the store's */ }
+    return out;
+  }
+  function trouble(e, entry) {
+    if (e?.code === 'offline') { if (!outbox.includes(entry)) outbox.push(entry); entry.waiting = true; }
+    if (e?.code === 'forbidden' && pausedIn === undefined) { pausedIn = entry.sitting; try { onPause(e); } catch { /* as above */ } }
+    throw e;
+  }
+  // The outbox first, oldest first, each as it was captured. Stops at the first that is still offline.
+  async function drain() {
+    while (outbox.length) {
+      const entry = outbox[0];
+      if (entry.fields.kind === 'auto' && paused()) return 'paused';
+      try { await send(entry); outbox.shift(); entry.waiting = false; }
+      catch (e) {
+        if (e?.code === 'offline') return 'offline';
+        outbox.shift();   // refused for good (forbidden, full, …): said once, not retried forever
+        if (e?.code === 'forbidden' && pausedIn === undefined) { pausedIn = entry.sitting; try { onPause(e); } catch { /* as above */ } }
+      }
+    }
+    return 'done';
+  }
+
+  return {
+    latest,
+    outbox,
+    get paused() { return paused(); },
+    /** The newest version in the store, as this window starts. */
+    start() {
+      return enqueue(async () => {
+        const top = (await store.list({ limit: 1 })).items[0];
+        if (top) setLatest(top, (await store.read(top.id)).text);
+      });
+    },
+    /**
+     * Add a version: fields { text, kind, reason, name?, restoredFrom? }. Resolves to the store's answer plus `moved`;
+     * an automatic version while paused resolves to { skipped: 'forbidden' } without calling the store.
+     */
+    add(fields) {
+      const entry = { fields: { ...fields }, at: new Date(now()).toISOString(), key: newKey(), sitting: sitting() ?? null };
+      return enqueue(async () => {
+        if (fields.kind === 'auto' && paused()) return { skipped: 'forbidden' };
+        entry.base = latest.id;   // the newest this window knows as it asks: kept on every retry
+        if (await drain() === 'offline') return trouble(versionError('offline', 'Still offline.'), entry);   // waits behind them
+        try { return await send(entry); } catch (e) { return trouble(e, entry); }
+      });
+    },
+    /** Send the outbox again (on `online`). */
+    retry() { return enqueue(drain); },
+    /** A version added elsewhere (the store's subscribe). Resolves to whether it became `latest`. */
+    heard(info) {
+      return enqueue(async () => {
+        if (!info?.id || info.id === latest.id) return false;
+        if (timeOf(info.at) < latest.at) return false;
+        let text;
+        try { text = (await store.read(info.id)).text; } catch { return false; }
+        if (text === latest.text || text === getText()) { setLatest(info, text); return true; }
+        try { onElsewhere(info); } catch { /* as above */ }
+        return false;
+      });
+    },
+    /** Wait for every add asked for so far. */
+    settled: () => tail
+  };
 }
 
 // ---------- Automatic versions: when ----------

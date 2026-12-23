@@ -25,7 +25,7 @@ import { createEmitter, changeFeed, inputSource, insertedRange, provenance, deta
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary, numberTables } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
-import { resolveVersions, createBrowserVersions, autoVersions, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, autoVersions, versionSender, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 
 const LAYOUTS = [
@@ -1592,42 +1592,43 @@ export function mountEditor(root, options = {}) {
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace' };
   const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null;
-  const latest = { id: null, text: null, info: null };   // the newest version this window knows
-  const outbox = [];   // versions a host store couldn't take while offline, retried when back
-  let vtail = Promise.resolve();
-  const venqueue = task => { const r = vtail.then(task); vtail = r.catch(() => {}); return r; };
-  function versionTrouble(e) {
-    const msg = e?.code === 'full' ? 'Versions aren’t being kept: browser storage is full.'
-      : e?.code === 'forbidden' ? 'Versions aren’t being kept: ' + (e.message || 'not allowed') + (/[.!?]$/.test(e.message || '') ? '' : '.')
-      : e?.code === 'offline' ? 'Kept in this browser until you’re back online.'
-      : 'Version not kept: ' + (e?.message || e);
-    return msg;
-  }
-  /** Add a version (fields as the store's add takes them). Resolves to the store's answer. */
-  function makeVersion(fields) {
-    return venqueue(async () => {
-      const r = await vstore.add({ ...fields, base: latest.id, sitting: auto?.sitting() ?? null });
-      latest.id = r.version.id; latest.text = fields.text; latest.info = r.version;
-      auto?.made(fields.text);
+  const where = () => vstore?.where || 'the store';
+  const versionTrouble = e => troubleText(e, where());
+  // One add at a time, the newest version this window knows (sender.latest), the outbox (in memory: this tab only),
+  // and the pause after `forbidden` (versions.js, versionSender).
+  const sender = !VERS.on ? null : versionSender({
+    store: vstore, getText: () => whole(), sitting: () => auto?.sitting() ?? null,
+    onAdded(r, entry) {
+      if (r.moved) auto?.made(entry.fields.text);
       if (!r.unchanged) events.emit('version', r.version);
-      if (r.newer) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
-      if (r.full) saved.textContent = 'Versions are near the room this browser allows: older automatic ones are being removed.';
+      if (r.newer && r.moved) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
+      if (r.full) saved.textContent = `Versions are near the room allowed ${inWhere(where())}: older automatic ones are being removed.`;
       if (versionsPanel?.isOpen) versionsPanel.refresh();
-      return r;
-    });
-  }
+    },
+    onPause(e) {
+      saved.textContent = versionTrouble(e) + ' Automatic versions have stopped for now, so the text isn’t sent again every few minutes. Save still tries; they start again once a Save gets through, or when you come back to the page.';
+      announce(saved.textContent);
+    },
+    onElsewhere(info) {
+      const m = `A newer version was saved elsewhere at ${hhmm(info.at)}: File, then Versions…, compares them.`;
+      saved.textContent = m; versionsPanel?.say(m);
+    }
+  });
+  const latest = sender ? sender.latest : { id: null, text: null, info: null };   // the newest version this window knows
+  /** Add a version (fields as the store's add takes them). Resolves to the store's answer. */
+  const makeVersion = fields => sender.add(fields);
   /** An automatic version, quietly: the status line says so; trouble is said, never thrown. */
   function autoVersion(reason, text = whole()) {
     return makeVersion({ text, kind: 'auto', reason }).then(r => {
-      if (!r.unchanged && !saving) saved.textContent = `Version kept, ${hhmm(r.version.at)}`;
+      if (r.skipped) return null;   // stopped after `forbidden`: said once already
+      if (!r.unchanged && !saving && r.moved) saved.textContent = `Version kept, ${hhmm(r.version.at)}`;
       return r;
     }, e => {
-      if (e?.code === 'offline') { outbox.push({ text, kind: 'auto', reason }); }
-      saved.textContent = versionTrouble(e);
+      if (e?.code !== 'forbidden') saved.textContent = versionTrouble(e);   // forbidden: onPause said it
       return null;
     });
   }
-  if (VERS.on) globalThis.addEventListener?.('online', () => { for (const f of outbox.splice(0)) makeVersion(f).catch(e => { if (e?.code === 'offline') outbox.push(f); }); });
+  if (VERS.on) globalThis.addEventListener?.('online', () => { sender.retry(); });
   /** Versions just before (the text given) and just after a big change. */
   function aroundBig(reason, before) {
     if (!VERS.on) return;
@@ -1661,7 +1662,7 @@ export function mountEditor(root, options = {}) {
       return;
     }
     const chosen = await vstore.read(info.id);
-    await vtail;   // the newest version as this window knows it
+    await sender.settled();   // the newest version as this window knows it
     const steps = planRestore({ current: whole(), latest: latest.text != null ? { id: latest.id, text: latest.text } : null, chosen });
     for (const st of steps) {
       if (st.add) { await makeVersion(st.add); continue; }
@@ -1713,7 +1714,6 @@ export function mountEditor(root, options = {}) {
         onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);
-      vstore.subscribe?.(() => versionsPanel.refresh());
     }
     root.classList.add('di-versions-open');
     if (root.classList.contains('di-plain')) setPlain(false);
@@ -1724,13 +1724,10 @@ export function mountEditor(root, options = {}) {
     auto = autoVersions({ read: whole, make: (reason, text) => { autoVersion(reason, text); }, timing: VERS.timing });
     auto.baseline(given);
     lastWhole = whole();
-    vtail = (async () => {
-      try {
-        const r = await vstore.list({ limit: 1 });
-        const top = r.items[0];
-        if (top) { latest.id = top.id; latest.info = top; latest.text = (await vstore.read(top.id)).text; }
-      } catch (e) { saved.textContent = versionTrouble(e); }
-    })();
+    sender.start().catch(e => { saved.textContent = versionTrouble(e); });
+    // A version added elsewhere (another tab; a body-only host's own, for its details): the newest this window knows
+    // moves to it when it holds this window's text, and the panel shows it.
+    vstore.subscribe?.(info => { sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
     if (kept && kept.text !== given) autoVersion('recovered', kept.text);
   }
 

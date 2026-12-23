@@ -93,7 +93,7 @@ Words must never claim more than happened. "Saved" means a version exists *where
 | Saved, browser store | "Version saved in this browser, 14:02" |
 | Saved, and the host's save succeeded | "Saved, 14:02 · pull request updated" (the host's message, as today) |
 | Changes since the host's last save | "3 changes not yet on the site" (git hosts only) |
-| Storage failing | "Versions aren't being kept: browser storage is full" (never silent) |
+| Storage failing | "Versions aren't being kept: there's no room left in this browser" (the store's `where`: "on the site" for a server; never silent) |
 
 ## 3. Save and the File menu
 
@@ -152,13 +152,19 @@ const store = {
   where: 'this browser',                  // in words, for the panel: "this browser", "the site", "the server"
   async list({ before, limit = 50 } = {}),  // → { items: [VersionInfo], more: boolean }, newest first
   async read(id),                         // → { ...VersionInfo, text }
-  async add({ text, kind, reason, name, base, restoredFrom }),
+  async add({ text, kind, reason, name, base, restoredFrom, sitting, at, key }),
                                           // → { version: VersionInfo, newer: VersionInfo | null }
   async rename(id, name),                 // optional → VersionInfo
   async remove(id),                       // optional → nothing
-  subscribe(fn)                           // optional: fn(VersionInfo) when another tab or person adds one; returns unsubscribe
+  subscribe(fn)                           // optional: fn(VersionInfo) when another tab, person, or the host adds one; returns unsubscribe
 };
 ```
+
+Added after cms.inator's review of PR #87: `at` is when the editor captured the text, so a version sent late keeps its
+place in time (order the list by it); `key` is an idempotency key, made once per version and reused on every retry,
+so a store ignores a second copy whose first answer was lost; `base` is captured once and kept on retries. A version
+heard through `subscribe` whose text is the editor's own (a body-only host's version for its title or audience)
+becomes the newest the editor knows.
 
 **VersionInfo:**
 
@@ -192,15 +198,17 @@ const store = {
 
 | `code` | Meaning | What the editor does |
 |---|---|---|
-| `offline` | Can't reach the store now | Keeps the version in this browser's outbox and retries on `online`, on the next pause, and on the next visit. "Kept in this browser until you're back online" |
+| `offline` | Can't reach the store now | Keeps the version in the outbox (in memory, in this tab) and sends it again, unchanged (`at`, `key`, `base`), on `online` and before the next version. A retried text older than the newest known doesn't become the newest. "Can't reach the site: versions are kept in this tab until you're back online" |
 | `conflict` | Saved version refused: `error.newer` is what's there | As above |
 | `full` | No room | Says so plainly; the recovery copy goes on |
-| `forbidden` | Not allowed (signed out, no rights) | Says so; keeps the outbox |
+| `forbidden` | Not allowed (signed out, no rights) | Says so once, and stops automatic versions for the rest of the sitting; Save still tries and reports it; a Save that gets through starts them again |
 | `not-found` | `read` or `remove` of a version that's gone | Removes it from the list |
 | anything else | A failure | Shown verbatim, as Save's errors are today |
 
 A version going to a server as the tab closes can't count on `fetch` with `keepalive` (its body is limited to 64 KB)
-or `sendBeacon`. So leaving only writes the recovery copy, and the version reaches the server on the next visit.
+or `sendBeacon`. So leaving only writes the recovery copy; the outbox lives in the tab, so a version still waiting
+there when the tab closes is lost, and the recovery copy (where the host keeps one) brings the text back on the next
+visit.
 
 **New on the editor** (beside PR #74's `on`, `flush`, and `insert`): a `'version'` event with the VersionInfo made,
 and `editor.saveVersion({ name })`, so a host can make one (before publishing, say).

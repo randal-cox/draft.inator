@@ -19,7 +19,12 @@
   versions in your browser (`?versions=off` for none; `?save=host` for its old pretend save). `src/editor/versions.js`
   and `versions-panel.js`, with tests (the word comparison and bounded alignment adapted from the contamination desk's
   `word-comparison.mjs` and `diff.mjs`, MIT, Randal's); `docs/editor.md`, "Versions"; `docs/writers.md`. Editor
-  options only: nothing a block reads or writes changes, and the data contract is unchanged.
+  options only: nothing a block reads or writes changes, and the data contract is unchanged. After cms.inator's
+  review: each `add` carries `at` (when the text was captured) and `key` (an idempotency key, reused on retries), and
+  a retried `base` is the one first captured, so an offline version sent late neither duplicates nor becomes the
+  newest; `subscribe` moves the editor's newest version to a host's own version of the same text; messages use the
+  store's `where`, and an offline version is "kept in this tab"; after `forbidden`, automatic versions stop for the
+  sitting (Save still tries).
 - **The demo article shows everything** (Randal, 24 Dec 2026): two numbered figures, two tables, two numbered
   equations, a cross-reference to each, a footnote, a strikethrough, and a page break, beside the citations it had.
 - **The File menu, decided by configuration** (Randal, 24 Dec 2026: "Some things in File like Export and Print are

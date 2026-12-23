@@ -279,11 +279,36 @@ Raise them for a writer who wants more (Randal: the defaults are a starting poin
 storage: clearing site data removes it, and every page on the same origin can read it.
 
 **Your own store.** Pass an object with `list({ before, limit })` → `{ items, more }` (newest first), `read(id)` →
-`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting })` → `{ version, newer }`;
+`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, at, key })` → `{ version, newer }`;
 optionally `rename(id, name)`, `remove(id)`, `subscribe(fn)` (returns a function that stops it), `where` (in words: "the
-site", "the server"), and `restore(id, { text })`, which replaces the editor's own Restore (for a host whose versions
-are whole files). Ids are opaque strings. One `add` runs at a time. Throw errors with a `code`: `offline` (the editor
-retries when the browser is back online), `conflict` (with `error.newer`), `full`, `forbidden`, `not-found`.
+site", "the server"; the editor's messages use it), and `restore(id, { text })`, which replaces the editor's own Restore
+(for a host whose versions are whole files). Ids are opaque strings. One `add` runs at a time. In each `add`:
+
+- `at` is when the editor captured the text (ISO). Keep it as the version's time and order the list by it, so a text
+  sent late (after being offline) takes its place in time rather than the top of the list.
+- `key` is an idempotency key, made once per version and the same on every retry. If an `add` with a key you already
+  have arrives (the first got through and its answer was lost), return that version and add nothing. The browser store
+  does.
+- `base` is the newest version the editor knew when it first asked, kept unchanged on retries.
+
+Throw errors with a `code`:
+
+- `offline`: the version waits in the editor's outbox and is sent again, oldest first and unchanged, when the browser
+  is back online and before the next version. The outbox is in memory, in this tab: closing the tab loses it (the
+  recovery copy, when the host keeps one, still has the text). The status line says "Can’t reach the site: versions are
+  kept in this tab until you’re back online". A retried text older than the newest version the editor knows doesn't
+  become its newest.
+- `forbidden`: the writer is told once, and automatic versions stop for the rest of the sitting, so someone who lost
+  access doesn't send the text again every few minutes. Save still tries (and reports the error); a Save that gets
+  through starts them again, and so does reopening the page.
+- `conflict` (with `error.newer`), `full`, and `not-found`. Messages name your `where` ("no room left on the site"),
+  never browser storage.
+
+**`subscribe`** tells the editor of versions added elsewhere: the panel refreshes, and if the version holds the
+editor's text (its newest version's, or what's in the pane now) it becomes the newest version the editor knows, so its
+next version names it as `base`. That is how a body-only host adds its own versions, for a change to the title or
+audience that makes no editor version. A version with other text (another tab, another person) stays a branch: the
+status line says a newer version was saved elsewhere.
 
 **VersionInfo:** `id`, `at` (ISO time), `kind` (`auto`, `saved`, `restored`, `set-aside`), `reason` (`pause`,
 `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`), `name`, `base`,

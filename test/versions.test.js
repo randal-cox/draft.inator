@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   createBrowserVersions, memoryStore, prunePlan, pruneTotal, groupSittings, autoVersions, planRestore, applyReplace,
   compareVersions, lineDiff, wordDelta, resolveVersions, isVersionStore, kindLabel, changeLabel, versionError,
-  DEFAULT_LIMITS, pack, unpack
+  DEFAULT_LIMITS, pack, unpack, versionSender, troubleText, inWhere
 } from '../src/editor/versions.js';
 
 const H = 3600e3, D = 24 * H;
@@ -380,4 +380,192 @@ test('the versions option: off unless given; a host store; browser options', () 
   const e = versionError('conflict', 'Refused', { newer: { id: 'x' } });
   assert.equal(e.code, 'conflict');
   assert.equal(e.newer.id, 'x');
+});
+
+// ---------- The editor's side: versionSender (cms.inator's review of PR #87) ----------
+
+// A store in front of the in-memory browser store that can be offline, lose its answers, or refuse, and records
+// every add it was asked for (as a server store would see them).
+function serverish(opts = {}) {
+  const inner = store(opts);
+  const calls = [];
+  const s = {
+    where: 'the site', mode: 'ok',
+    list: o => inner.list(o), read: id => inner.read(id), subscribe: fn => inner.subscribe(fn),
+    async add(fields) {
+      calls.push(fields);
+      if (s.mode === 'offline') throw versionError('offline', 'No network.');
+      if (s.mode === 'forbidden') throw versionError('forbidden', 'You were signed out.');
+      const r = await inner.add(fields);
+      if (s.mode === 'lost') throw versionError('offline', 'The answer was lost.');
+      return r;
+    },
+    inner, calls
+  };
+  return s;
+}
+function sender(s, extra = {}) {
+  let now = Date.parse('2026-12-23T10:00:00Z'), k = 0, sit = 's1';
+  const said = { paused: [], elsewhere: [] };
+  const v = versionSender({
+    store: s, now: () => now, newKey: () => 'k' + ++k, sitting: () => sit,
+    onPause: e => said.paused.push(e.code), onElsewhere: i => said.elsewhere.push(i.id), ...extra
+  });
+  return { v, said, tick: (ms = 60_000) => { now += ms; }, newSitting: id => { sit = id; } };
+}
+
+test('versionSender: an offline version keeps its base, time, and key, and goes first when back', async () => {
+  const s = serverish(), { v, tick } = sender(s);
+  const a = await v.add({ text: 'one', kind: 'auto', reason: 'pause' });
+  tick();
+  s.mode = 'offline';
+  await assert.rejects(v.add({ text: 'two', kind: 'auto', reason: 'pause' }), e => e.code === 'offline');
+  assert.equal(v.outbox.length, 1);
+  const first = s.calls.at(-1);
+  assert.equal(first.base, a.version.id);
+  tick();
+  await assert.rejects(v.add({ text: 'three', kind: 'auto', reason: 'pause' }), e => e.code === 'offline');   // waits behind it
+  assert.equal(v.outbox.length, 2);
+  s.mode = 'ok';
+  await v.retry();
+  assert.equal(v.outbox.length, 0);
+  const sent = s.calls.slice(-2);
+  assert.deepEqual(sent.map(c => c.text), ['two', 'three']);
+  assert.equal(sent[0].base, a.version.id);   // the base it had when captured
+  assert.equal(sent[0].at, first.at);
+  assert.equal(sent[0].key, first.key);
+  assert.equal(v.latest.text, 'three');
+  assert.equal((await s.list()).items.length, 3);
+});
+
+test('versionSender: a retried text older than the newest doesn’t become the newest', async () => {
+  const s = serverish(), { v, tick } = sender(s);
+  await v.add({ text: 'body', kind: 'auto', reason: 'pause' });
+  tick();
+  s.mode = 'offline';
+  await assert.rejects(v.add({ text: 'body, typed offline', kind: 'auto', reason: 'pause' }), e => e.code === 'offline');
+  s.mode = 'ok';
+  // Meanwhile a later version reached the store (the host's own, captured after) and this window heard it.
+  tick();
+  const later = await s.inner.add({ text: 'body', kind: 'restored', reason: 'restore', at: '2026-12-23T10:05:00.000Z' });
+  assert.equal(await v.heard(later.version), true);
+  await v.retry();
+  assert.equal(v.latest.id, later.version.id);   // not moved back to the older text
+  assert.equal(v.latest.text, 'body');
+  const items = (await s.list()).items;
+  assert.equal(items[0].id, later.version.id);    // and the store keeps it newest: `at` orders the list
+  assert.equal((await s.read(items[1].id)).text, 'body, typed offline');
+});
+
+test('versionSender: a lost answer is retried with the same key, and the store adds one version', async () => {
+  const s = serverish(), { v } = sender(s);
+  s.mode = 'lost';
+  await assert.rejects(v.add({ text: 'arrived', kind: 'auto', reason: 'pause' }), e => e.code === 'offline');
+  s.mode = 'ok';
+  await v.retry();
+  assert.equal(s.calls.length, 2);
+  assert.equal(s.calls[0].key, s.calls[1].key);
+  assert.equal((await s.list()).items.length, 1);
+  assert.equal(v.latest.text, 'arrived');
+});
+
+test('the browser store honours `key` and `at`', async () => {
+  const s = store();
+  const a = await s.add({ text: 'x', key: 'one' });
+  const again = await s.add({ text: 'x', key: 'one' });
+  assert.equal(again.duplicate, true);
+  assert.equal(again.version.id, a.version.id);
+  const b = await s.add({ text: 'y', key: 'two' });
+  assert.equal((await s.add({ text: 'y changed', key: 'two' })).version.id, b.version.id);   // the key wins
+  const old = await s.add({ text: 'captured earlier', at: '2000-01-01T00:00:00.000Z' });
+  assert.equal(old.version.at, '2000-01-01T00:00:00.000Z');
+  assert.equal((await s.list()).items[0].id, b.version.id);
+  assert.equal((await s.list()).items.length, 3);
+});
+
+// A body-only host's store, as a server would keep it: every add is a version (the host's details, such as the title,
+// aren't in the text, so the same body can make a second version).
+function hostStore() {
+  const items = [], fns = new Set();
+  let n = 0;
+  return {
+    where: 'the site',
+    async list({ limit = 50 } = {}) { const all = [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)); return { items: all.slice(0, limit), more: all.length > limit }; },
+    async read(id) { const v = items.find(i => i.id === id); if (!v) throw versionError('not-found'); return { ...v }; },
+    async add({ text, kind = 'auto', name, at, key, base }) {
+      this.lastBase = base;
+      const seen = key && items.find(i => i.key === key);
+      if (seen) return { version: seen, newer: null, unchanged: true };
+      const v = { id: 'h' + ++n, at: at || new Date().toISOString(), kind, ...(name ? { name } : {}), text, key };
+      items.push(v); for (const fn of fns) fn(v);
+      return { version: v, newer: null };
+    },
+    subscribe(fn) { fns.add(fn); return () => fns.delete(fn); }
+  };
+}
+
+test('versionSender: a version the host adds for its own details moves `latest`; another branch is only said', async () => {
+  const s = hostStore();
+  let pane = 'the body';
+  const { v, said, tick } = sender(s, { getText: () => pane });
+  s.subscribe(info => v.heard(info));
+  await v.add({ text: 'the body', kind: 'auto', reason: 'pause' });
+  tick();
+  // The host saves a new audience: the same body, a new version in its store.
+  const host = await s.add({ text: 'the body', kind: 'saved', name: 'audience changed', at: '2026-12-23T10:01:00.000Z' });
+  await v.settled();
+  assert.equal(v.latest.id, host.version.id);
+  // The pane has moved on, and the host saves that body with a new title: still this window's text.
+  pane = 'the body, edited';
+  const host2 = await s.add({ text: pane, kind: 'saved', name: 'title changed', at: '2026-12-23T10:02:00.000Z' });
+  await v.settled();
+  assert.equal(v.latest.id, host2.version.id);
+  assert.equal(v.latest.text, 'the body, edited');
+  // The editor's next version names it as its base.
+  tick(); tick();
+  pane = 'the body, edited again';
+  const next = await v.add({ text: pane, kind: 'auto', reason: 'pause' });
+  assert.equal(next.moved, true);
+  assert.equal(s.lastBase, host2.version.id);
+  // Someone else's text: told, and `latest` stays.
+  const other = await s.add({ text: 'another tab’s words', at: '2026-12-23T10:09:00.000Z' });
+  await v.settled();
+  assert.equal(v.latest.id, next.version.id);
+  assert.deepEqual(said.elsewhere, [other.version.id]);
+});
+
+test('messages name where the store keeps versions; offline says this tab', () => {
+  assert.equal(inWhere('this browser'), 'in this browser');
+  assert.equal(inWhere('the site'), 'on the site');
+  assert.equal(troubleText(versionError('full'), 'the site'), 'Versions aren’t being kept: there’s no room left on the site.');
+  assert.equal(troubleText(versionError('full'), 'this browser'), 'Versions aren’t being kept: there’s no room left in this browser.');
+  assert.equal(troubleText(versionError('offline'), 'the site'), 'Can’t reach the site: versions are kept in this tab until you’re back online.');
+  assert.doesNotMatch(troubleText(versionError('offline'), 'the site'), /browser/);
+  assert.equal(troubleText(versionError('forbidden', 'You were signed out'), 'the site'), 'Versions aren’t being kept: You were signed out.');
+});
+
+test('versionSender: after `forbidden`, no automatic versions for the rest of the sitting; Save still tries', async () => {
+  const s = serverish(), { v, said, newSitting } = sender(s);
+  s.mode = 'forbidden';
+  await assert.rejects(v.add({ text: 'a', kind: 'auto', reason: 'pause' }), e => e.code === 'forbidden');
+  assert.deepEqual(said.paused, ['forbidden']);
+  assert.equal(v.paused, true);
+  const before = s.calls.length;
+  assert.deepEqual(await v.add({ text: 'ab', kind: 'auto', reason: 'timer' }), { skipped: 'forbidden' });
+  assert.deepEqual(await v.add({ text: 'abc', kind: 'auto', reason: 'pause' }), { skipped: 'forbidden' });
+  assert.equal(s.calls.length, before);   // nothing resent
+  await assert.rejects(v.add({ text: 'abc', kind: 'saved', reason: 'save' }), e => e.code === 'forbidden');   // Save reports it
+  assert.equal(s.calls.length, before + 1);
+  assert.deepEqual(said.paused, ['forbidden']);   // told once
+  // Signed back in: a Save that gets through ends the pause.
+  s.mode = 'ok';
+  await v.add({ text: 'abc', kind: 'saved', reason: 'save' });
+  assert.equal(v.paused, false);
+  assert.equal((await v.add({ text: 'abcd', kind: 'auto', reason: 'pause' })).skipped, undefined);
+  // And a new sitting starts afresh.
+  s.mode = 'forbidden';
+  await assert.rejects(v.add({ text: 'abcde', kind: 'auto', reason: 'pause' }));
+  assert.equal(v.paused, true);
+  newSitting('s2');
+  assert.equal(v.paused, false);
 });
