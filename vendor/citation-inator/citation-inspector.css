@@ -1,6 +1,6 @@
 citation-inspector { display: contents; }
 :is([data-citation-part~="cite"], citation-inspector .ci-cite) {
-  color: var(--citation-inline-color, var(--ci-inline-color, #214fab));
+  color: var(--citation-inline-color, var(--ci-inline-color, var(--ci-default-accent, #214fab)));
   border-radius: 2px;
   text-decoration: underline;
   text-decoration-thickness: .075em;
@@ -8,7 +8,7 @@ citation-inspector { display: contents; }
   overflow-wrap: anywhere;
 }
 :is([data-citation-part~="cite"], citation-inspector .ci-cite)[role="button"] { cursor: pointer; }
-:is([data-citation-part~="cite"], citation-inspector .ci-cite)[aria-expanded="true"] { background: var(--citation-inline-active, var(--ci-inline-active, #dce9ff)); }
+:is([data-citation-part~="cite"], citation-inspector .ci-cite)[aria-expanded="true"] { background: var(--citation-inline-active, var(--ci-inline-active, var(--ci-default-inline-active, #dce9ff))); }
 :is([data-citation-part~="cite"], citation-inspector .ci-cite):focus-visible, :is([data-citation-part~="endnotes"], citation-inspector .ci-endnotes) a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 :is([data-citation-part~="endnotes"], citation-inspector .ci-endnotes) li { overflow-wrap: anywhere; scroll-margin-block: 4rem; }
 :is([data-citation-part~="note-status"], citation-inspector .ci-note-status) { font: 600 .78em system-ui, sans-serif; }
@@ -32,13 +32,13 @@ citation-inspector { display: contents; }
   height: var(--ci-icon-size, 2.35rem);
   flex: none;
   padding: 0;
-  color: var(--citation-accent, #214fab);
-  background: var(--citation-paper, #fff);
-  border: 1px solid var(--citation-line, #a9bad4);
+  color: var(--citation-accent, var(--ci-default-accent, #214fab));
+  background: var(--citation-paper, var(--ci-default-paper, #fff));
+  border: 1px solid var(--citation-line, var(--ci-default-line, #a9bad4));
   border-radius: var(--citation-icon-radius, 6px);
   cursor: pointer;
 }
-:is([data-citation-part~="icon"], citation-inspector .ci-icon):hover { background: var(--citation-wash, #eaf1fd); }
+:is([data-citation-part~="icon"], citation-inspector .ci-icon):hover { background: var(--citation-wash, var(--ci-default-wash, #eaf1fd)); }
 :is([data-citation-part~="icon"], citation-inspector .ci-icon) svg { pointer-events: none; }
 @media (pointer: coarse) {
   :is([data-citation-part~="icon"], citation-inspector .ci-icon), :is([data-citation-part~="note-actions"], citation-inspector .ci-note-actions) :is([data-citation-part~="icon"], citation-inspector .ci-icon) { --ci-icon-size: 2.75rem; }
@@ -46,11 +46,11 @@ citation-inspector { display: contents; }
 
 [data-citation-part~="panel"], [data-citation-part~="panel"] * { box-sizing: border-box; }
 [data-citation-part~="panel"] {
-  --ci-ink: var(--citation-ink, #172848);
-  --ci-paper: var(--citation-paper, #fff);
-  --ci-accent: var(--citation-accent, #214fab);
-  --ci-line: var(--citation-line, #a9bad4);
-  --ci-wash: var(--citation-wash, #eaf1fd);
+  --ci-ink: var(--citation-ink, var(--ci-default-ink, #172848));
+  --ci-paper: var(--citation-paper, var(--ci-default-paper, #fff));
+  --ci-accent: var(--citation-accent, var(--ci-default-accent, #214fab));
+  --ci-line: var(--citation-line, var(--ci-default-line, #a9bad4));
+  --ci-wash: var(--citation-wash, var(--ci-default-wash, #eaf1fd));
   position: fixed;
   inset: auto;
   top: var(--ci-top, 12px);
@@ -78,7 +78,7 @@ citation-inspector { display: contents; }
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: var(--citation-sheet-radius, 14px 14px 0 0);
 }
-[data-citation-part~="panel"][open]::backdrop { background: var(--citation-panel-backdrop, #14244485); }
+[data-citation-part~="panel"][open]::backdrop { background: var(--citation-panel-backdrop, var(--ci-default-panel-backdrop, #14244485)); }
 [data-citation-part~="panel-top"] { position: sticky; z-index: 1; top: 0; }
 [data-citation-part~="panel-header"] {
   display: flex;
@@ -164,9 +164,9 @@ citation-inspector { display: contents; }
 [data-citation-part~="panel-command"] {
   min-height: 2.75rem;
   padding: .3rem .7rem;
-  background: var(--citation-paper, #fff);
-  color: var(--citation-ink, #172848);
-  border: 1px solid var(--citation-line, #a9bad4);
+  background: var(--citation-paper, var(--ci-default-paper, #fff));
+  color: var(--citation-ink, var(--ci-default-ink, #172848));
+  border: 1px solid var(--citation-line, var(--ci-default-line, #a9bad4));
   border-radius: var(--citation-icon-radius, 6px);
   font: inherit;
   cursor: pointer;
@@ -210,16 +210,16 @@ citation-inspector { display: contents; }
   box-sizing: border-box;
   margin-inline: auto;
   padding: .45rem .7rem;
-  background: var(--citation-paper, #fff);
-  color: var(--citation-ink, #172848);
-  border: 1px solid var(--citation-line, #a9bad4);
+  background: var(--citation-paper, var(--ci-default-paper, #fff));
+  color: var(--citation-ink, var(--ci-default-ink, #172848));
+  border: 1px solid var(--citation-line, var(--ci-default-line, #a9bad4));
   border-radius: var(--citation-panel-radius, 10px);
   box-shadow: 0 4px 18px #182c5033;
   font: .95rem/1.4 system-ui, sans-serif;
   cursor: auto;
 }
 [data-citation-part~="placement-instructions"] button:focus-visible {
-  outline: 2px solid var(--citation-accent, #214fab);
+  outline: 2px solid var(--citation-accent, var(--ci-default-accent, #214fab));
   outline-offset: 2px;
 }
 [data-citation-part~="panel"][open][data-ci-moved] {
@@ -284,16 +284,16 @@ citation-inspector { display: contents; }
 [data-citation-part~="access-group-label"] { flex-basis: 100%; font: 600 .85rem/1.4 system-ui, sans-serif; }
 [data-citation-part~="access-more"] { display: block; max-width:100%; padding:0; }
 [data-citation-part~="access-more"] > summary { cursor:pointer; padding:.25rem .45rem; font:600 .85rem/1.5 system-ui,sans-serif; }
-[data-citation-part~="access-more-body"] { display:grid; gap:.5rem; padding:.7rem; margin-top:.3rem; border:1px solid var(--citation-line,#a9bad4); background:var(--citation-wash,#edf2f8); border-radius:5px; }
+[data-citation-part~="access-more-body"] { display:grid; gap:.5rem; padding:.7rem; margin-top:.3rem; border:1px solid var(--citation-line, var(--ci-default-line, #a9bad4)); background:var(--citation-wash, var(--ci-default-wash, #edf2f8)); border-radius:5px; }
 [data-citation-part~="access-alternative"] { display:block; }
 [data-citation-part~="access-alternative"] a { display:inline-flex; width:auto; height:auto; gap:.5rem; padding:.35rem .5rem; max-width:100%; text-decoration:none; }
 [data-citation-part~="access-alternative"] a svg { flex:none; }
 [data-citation-part~="access-link-label"] { font:500 .85rem/1.4 system-ui,sans-serif; overflow-wrap:anywhere; }
 [data-citation-part~="access-inline"] { align-items:flex-start; }
 [data-citation-part~="access-more"] a { margin-inline: .2rem; }
-[data-citation-part~="access-help"] { display:inline-flex; align-items:center; gap:.4em; width:fit-content; max-width:100%; font:500 .82rem/1.4 var(--citation-panel-font,system-ui,sans-serif); color:var(--citation-accent,#214fab); background:var(--citation-paper,#fff); border:1px solid var(--citation-line,#a9bad4); border-radius:999px; padding:.35em .75em; text-decoration:none; cursor:pointer; }
+[data-citation-part~="access-help"] { display:inline-flex; align-items:center; gap:.4em; width:fit-content; max-width:100%; font:500 .82rem/1.4 var(--citation-panel-font,system-ui,sans-serif); color:var(--citation-accent, var(--ci-default-accent, #214fab)); background:var(--citation-paper, var(--ci-default-paper, #fff)); border:1px solid var(--citation-line, var(--ci-default-line, #a9bad4)); border-radius:999px; padding:.35em .75em; text-decoration:none; cursor:pointer; }
 [data-citation-part~="access-help"] svg { width:1em; height:1em; flex:none; }
-[data-citation-part~="access-help"]:hover { background:var(--citation-wash,#eaf1fd); }
+[data-citation-part~="access-help"]:hover { background:var(--citation-wash, var(--ci-default-wash, #eaf1fd)); }
 [data-citation-part~="access-help"]:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
 [data-citation-part~="access"] [data-citation-part~="access-help"] { flex-basis:auto; align-self:flex-start; text-align:start; }
 [data-citation-part~="access-inline"] { display: inline-flex; flex-wrap: wrap; align-items: flex-start; gap: .25rem; }
@@ -301,17 +301,17 @@ citation-inspector { display: contents; }
 [data-citation-part~="access-stale"] { font-size: .75em; }
 [data-citation-part~="access-settings"] {
   box-sizing: border-box; width: min(48rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 2rem);
-  overflow: auto; color: var(--citation-ink, #172848); background: var(--citation-paper, #fff);
-  border: 1px solid var(--citation-line, #a9bad4); border-radius: var(--citation-panel-radius, 10px);
+  overflow: auto; color: var(--citation-ink, var(--ci-default-ink, #172848)); background: var(--citation-paper, var(--ci-default-paper, #fff));
+  border: 1px solid var(--citation-line, var(--ci-default-line, #a9bad4)); border-radius: var(--citation-panel-radius, 10px);
   font: 1rem/1.5 var(--citation-panel-font, system-ui, sans-serif); padding: 1.1rem;
 }
-[data-citation-part~="access-settings"]::backdrop { background: var(--citation-panel-backdrop, #14244485); }
+[data-citation-part~="access-settings"]::backdrop { background: var(--citation-panel-backdrop, var(--ci-default-panel-backdrop, #14244485)); }
 [data-citation-part~="access-settings"] h2 { margin-block-start: 0; font-size: 1.3rem; }
-[data-citation-part~="access-settings"] fieldset { min-width: 0; border: 1px solid var(--citation-line, #a9bad4); margin-block: .5rem; }
+[data-citation-part~="access-settings"] fieldset { min-width: 0; border: 1px solid var(--citation-line, var(--ci-default-line, #a9bad4)); margin-block: .5rem; }
 [data-citation-part~="access-settings"] label { display: block; }
 [data-citation-part~="access-settings"] select, [data-citation-part~="access-settings"] input[type="url"] { display: block; box-sizing: border-box; width: 100%; font: inherit; }
 [data-citation-part~="access-settings"] button { font: inherit; margin: .3rem; padding: .4rem .75rem; }
-[data-citation-part~="access-settings"] :is(button, input, select):focus-visible { outline: 2px solid var(--citation-accent, #214fab); outline-offset: 2px; }
+[data-citation-part~="access-settings"] :is(button, input, select):focus-visible { outline: 2px solid var(--citation-accent, var(--ci-default-accent, #214fab)); outline-offset: 2px; }
 [data-citation-part~="access-settings-columns"] { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 [data-ci-inspect-icon] { display: inline-flex; vertical-align: middle; margin-inline: .3rem; }
 [data-ci-inspect-icon] img { object-fit: contain; }
@@ -327,28 +327,43 @@ citation-inspector { display: contents; }
 [data-citation-part~="access-checked"] { font-size: .75em; max-width: 16rem; }
 
 :is([data-citation-part~="tags"]) { display: inline-flex; flex-wrap: wrap; gap: .35em; margin: .3em .4em; vertical-align: middle; font: 500 .8rem/1.4 var(--citation-panel-font, system-ui, sans-serif); }
-[data-citation-part~="tag"] { display:inline-flex; align-items:center; gap:.3em; padding:.18em .65em; border:1px solid var(--citation-tag-border,var(--citation-line,#a9bad4)); border-radius:999px; color:var(--citation-tag-ink,var(--citation-ink,#172848)); background:var(--citation-tag-paper,var(--citation-wash,#eaf1fd)); font-weight:600; }
+[data-citation-part~="tag"] { display:inline-flex; align-items:center; gap:.3em; padding:.18em .65em; border:1px solid var(--citation-tag-border,var(--citation-line, var(--ci-default-line, #a9bad4))); border-radius:999px; color:var(--citation-tag-ink,var(--citation-ink, var(--ci-default-ink, #172848))); background:var(--citation-tag-paper,var(--citation-wash, var(--ci-default-wash, #eaf1fd))); font-weight:600; }
 [data-citation-part~="tag"] svg { flex: none; }
 [data-citation-part~="site-returns"] { margin-block: .6em; font: .9rem/1.5 var(--citation-panel-font, system-ui, sans-serif); }
 [data-citation-part~="site-returns"] h4 { margin: .5em 0; font-size: 1em; }
-[data-citation-part~="tag-filters"] { margin-block: .7em; border: 1px solid var(--citation-line, #a9bad4); border-radius: .35em; font: .9rem/1.5 var(--citation-panel-font, system-ui, sans-serif); }
+[data-citation-part~="tag-filters"] { margin-block: .7em; border: 1px solid var(--citation-line, var(--ci-default-line, #a9bad4)); border-radius: .35em; font: .9rem/1.5 var(--citation-panel-font, system-ui, sans-serif); }
 [data-citation-part~="tag-filters"] label { display: inline-flex; align-items: center; gap: .3em; margin: .2em .8em .2em 0; cursor: pointer; }
-[data-citation-part~="tag-filters"] input { accent-color: var(--citation-accent, #214fab); }
+[data-citation-part~="tag-filters"] input { accent-color: var(--citation-accent, var(--ci-default-accent, #214fab)); }
 [data-citation-part~="tag-filters"] input:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 [data-ci-reading-list] > ol > li[hidden], [data-ci-tag-filters][hidden], [data-ci-list-empty][hidden] { display: none; }
 @media (forced-colors: active) { [data-citation-part~="tag"] { color: inherit; } }
 /* Keep bibliography controls beside the reference, before its site-use lines. */
 [data-citation-part~="reference-list"] > li > [data-ci-note-record] { display: inline-flex; vertical-align: middle; margin: .25rem 0 .25rem .5em; }
-[data-citation-part~="access-settings"] select { padding:.45rem 2.5rem .45rem .65rem; appearance:none; background-color:var(--citation-paper,#fff); color:var(--citation-ink,#172848); background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:.3rem .3rem,.3rem .3rem; background-repeat:no-repeat; background-position:calc(100% - 1.1rem) center,calc(100% - .8rem) center; }
+[data-citation-part~="access-settings"] select { padding:.45rem 2.5rem .45rem .65rem; appearance:none; background-color:var(--citation-paper, var(--ci-default-paper, #fff)); color:var(--citation-ink, var(--ci-default-ink, #172848)); background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:.3rem .3rem,.3rem .3rem; background-repeat:no-repeat; background-position:calc(100% - 1.1rem) center,calc(100% - .8rem) center; }
 @media(forced-colors:active) { [data-citation-part~="access-settings"] select { appearance:auto; background-image:none; } }
-[data-citation-part~="tag-filters"] label { padding:.2em .65em; border:1px solid var(--citation-tag-border,var(--citation-line,#a9bad4)); border-radius:999px; background:var(--citation-tag-paper,var(--citation-paper,#fff)); }
-[data-citation-part~="tag-filters"] label:has(input:checked) { border-color:var(--citation-accent,#214fab); background:var(--citation-tag-selected,var(--citation-wash,#eaf1fd)); }
+[data-citation-part~="tag-filters"] label { padding:.2em .65em; border:1px solid var(--citation-tag-border,var(--citation-line, var(--ci-default-line, #a9bad4))); border-radius:999px; background:var(--citation-tag-paper,var(--citation-paper, var(--ci-default-paper, #fff))); }
+[data-citation-part~="tag-filters"] label:has(input:checked) { border-color:var(--citation-accent, var(--ci-default-accent, #214fab)); background:var(--citation-tag-selected,var(--citation-wash, var(--ci-default-wash, #eaf1fd))); }
 
 [data-citation-part~="access"] a[data-access-labeled]{display:inline-flex;gap:.5rem;align-items:center;width:auto;height:auto;min-height:2.35rem;padding:.5rem .75rem;font:600 .95rem/1.4 system-ui,sans-serif;text-decoration:none}
 [data-citation-part~="access"] a[data-access-labeled] svg{flex:none}
 
-[data-citation-part~="backlinks"] a{flex-direction:row-reverse;width:auto;min-width:2.35rem;padding-inline:.3rem;gap:.15rem}[data-citation-part~="backlink-separator"]{margin-inline:.25rem;color:var(--citation-ink,#172848)}
+[data-citation-part~="backlinks"] a{display:inline-flex;align-items:center;justify-content:center;flex-direction:column;width:auto;min-width:2.35rem;height:auto;min-height:2.35rem;padding:.2rem .3rem;line-height:1;gap:.1rem}[data-citation-part~="backlink-separator"]{margin-inline:.25rem;color:var(--citation-ink, var(--ci-default-ink, #172848))}
 
 [data-citation-part~="reference-list"] > li { overflow-wrap: anywhere; }
 
-[data-citation-part~="cite"][data-ci-state="unresolved-placeholder"] { color: var(--citation-unresolved-ink, #a12635); background:var(--citation-unresolved-paper, #fff0f2); text-decoration:underline dashed; text-underline-offset:.2em; border-radius:.15em; padding-inline:.12em; }
+[data-citation-part~="cite"][data-ci-state="unresolved-placeholder"] { color: var(--citation-unresolved-ink, var(--ci-default-unresolved-ink, #a12635)); background:var(--citation-unresolved-paper, var(--ci-default-unresolved-paper, #fff0f2)); text-decoration:underline dashed; text-underline-offset:.2em; border-radius:.15em; padding-inline:.12em; }
+
+/* Private fallbacks preserve inherited host --citation-* overrides. */
+@media (prefers-color-scheme: dark) {
+  :root, :host {
+    --ci-default-paper: #182230;
+    --ci-default-ink: #e7edf7;
+    --ci-default-line: #8c9bb1;
+    --ci-default-accent: #a8c7ff;
+    --ci-default-wash: #26354a;
+    --ci-default-inline-active: #26354a;
+    --ci-default-panel-backdrop: #0009;
+    --ci-default-unresolved-paper: #47222b;
+    --ci-default-unresolved-ink: #ffb5c0;
+  }
+}

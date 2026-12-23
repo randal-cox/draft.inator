@@ -80,20 +80,23 @@ Also in the 0.4.0 release (25 Nov 2026), the most important features beyond the 
 In this order: the menu-bar toolbar, then tables, then cite.inator 0.6 (with the `cue:` rename) once Theandra's patch
 release is out.
 
-**The menu-bar toolbar.** Menus in the editor's top bar hold everything; two rows of icon buttons are shortcuts for
-the most used.
-- **View:** layout (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Let Grammarly check.
-- **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; later Page break and Blocks.
+**The menu-bar toolbar.** Menus just above the buttons hold everything; two rows of icon buttons are shortcuts for
+the most used. (Randal, 24 Dec: the menus belong with the toolbar, not the top bar; Open and Import are File, not
+buttons; Arrangement is a submenu; Grammarly only when installed.)
+- **File:** Open a file, Import citations; later Check the article, Word count.
+- **View:** Arrangement ▸ (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Grammarly.
+- **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
-- **Tools:** Import citations, Open a file, Check the article, Word count; later Proofread a selection.
+- Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
+  the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
 
 **Tables, as their own objects.** In papers, figures and tables are distinct, each numbered on its own (Figure 1,
 Figure 2; Table 1, Table 2).
 - [ ] **A Table block** wrapping an ordinary Markdown table, so the table stays readable anywhere:
-      `{table label:tab:themes | caption:"…" | style:compact | notes:"…"}` … `{/table}`. It carries the caption, a label
-      numbered separately from figures and equations (`{ref tab:themes}` reads "Table 1"), notes under the table,
+      `{table label:tab:themes | title:"…" | caption:"…" | style:compact}` … `{/table}`. It carries the title, a label
+      numbered separately from figures and equations (`{ref tab:themes}` reads "Table 1"), a caption under the table,
       and a style from the site's list (the site's stylesheet decides what each looks like). A data-contract
       addition, Randal's call.
 - [ ] **A table editor** (a dialog, like Equation's): a grid to type in; add or remove rows and columns; each column's
@@ -102,6 +105,9 @@ Figure 2; Table 1, Table 2).
 - [ ] **Word import** brings a table's caption across when Word has one (tables already come across, #68).
 - [ ] Later: merged cells (Markdown can't express them; a decision of its own), and computed tables from data,
       sharing the computed figures' renderer machinery but with a table's own semantics.
+
+**Document settings** (Randal, 24 Dec 2026; proposed, not decided): where figures, tables, and notes go, and how
+figures, tables, and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
 
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
@@ -130,7 +136,10 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
-- [ ] **A page-break block** (proposed `{pagination break}`): a marker in the preview, a real break in print.
+- [x] **Breaks** (`{break page}`, `{break column}`, `{break section | start:… | columns:N}`): a marker in the preview,
+      a real break in print, a chip and a dialog to change one.
+      Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Later: running headers and
+      footers, probably set by (or attached to) a section break.
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
       Randal's call.

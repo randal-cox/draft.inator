@@ -1,0 +1,142 @@
+// Breaks ({break page}, {break column}, {break section | …}; src/editor/breaks.js): found only on a line of their own
+// outside code, kept byte for byte (options too, and kinds not known), drawn as the data contract says, and written
+// by the Break dialog with only what changed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { findBreaks, breakInsert, breakDeletion, breakHTML, breakLabel, breakChip, writeBreak, parseBreak } from '../src/editor/breaks.js';
+import { loadBlock, roundtripMarkdown } from './harness.js';
+
+const root = new URL('..', import.meta.url).pathname;
+const works = JSON.parse(fs.readFileSync(root + 'test/fixtures/works.json', 'utf8'));
+globalThis.window = { DRAFT_WORKS: works };
+const ctx = vm.createContext({ window: globalThis.window });
+for (const f of ['src/editor/forms.js', 'src/blocks/citation.js', 'src/blocks/figure.js']) {
+  vm.runInContext(fs.readFileSync(root + f, 'utf8'), Object.assign(ctx, { CMS: globalThis.window.CMS }));
+}
+const { renderArticle } = await import('../src/editor/editor.js');
+const md = s => s.split(/\n{2,}/).map(p => (p.startsWith('<') || /^DRAFT/.test(p) ? p : `<p>${p}</p>`)).join('\n');
+
+const PAGE = `# Letter
+
+Dear editor, {cite bell-1992-ritual | cue:"Bell 1992" | locator:12}.
+
+{break page}
+
+## References
+
+{cite endnote}
+
+{break section | start:odd | columns:2 | balance:"yes"}
+
+{figure /uploads/a.png | alt:"A mask" | caption:"End figure"}
+
+{break column}
+
+  {break section|start: continuous}  
+
+{break line | thickness:2}
+`;
+
+test('a page with breaks comes back byte for byte, and a second pass changes nothing', () => {
+  for (const id of ['citation', 'figure']) {
+    const block = loadBlock(root + `src/blocks/${id}.js`, works).components[id];
+    const once = roundtripMarkdown(block, PAGE);
+    assert.equal(once, PAGE, `${id}: unchanged`);
+    assert.equal(roundtripMarkdown(block, once), once, `${id}: a second pass changes nothing`);
+  }
+  // The finder reads each break as it is written: kind, options, and spaces included.
+  const found = findBreaks(PAGE);
+  assert.deepEqual(found.map(b => b.raw), ['{break page}', '{break section | start:odd | columns:2 | balance:"yes"}', '{break column}',
+    '  {break section|start: continuous}  ', '{break line | thickness:2}']);
+  assert.deepEqual(found.map(b => b.type), ['page', 'section', 'column', 'section', 'line']);
+  assert.deepEqual(found.map(b => [b.begins, b.columns]), [['new-page', null], ['odd', 2], ['new-page', null], ['continuous', null], ['new-page', null]]);
+  for (const b of found) assert.equal(PAGE.slice(b.start, b.end), b.raw);
+  // Options it doesn't know are kept, in place.
+  assert.deepEqual(found[1].options.map(o => [o.raw, o.known]), [['start:odd', true], ['columns:2', true], ['balance:"yes"', false]]);
+  // Nothing rewrites a line that wasn't changed: the dialog's own writing of each, unchanged, is what's there (trimmed).
+  for (const b of found.filter(b => !/\|start: /.test(b.raw))) assert.equal(writeBreak(b, b), b.raw.trim());
+});
+
+test('not in code, and not when only mentioned in a line', () => {
+  const text = [
+    'Type {break page} on a line of its own.',
+    '```', '{break page}', '```',
+    '~~~~', '{break page}', '~~~', '{break page}', '~~~~',
+    '    {break page}',
+    '{break}', '{breaks page}', '{break Page}', '{break page now}', '> {break page}', '`{break page}`',
+    '{break page}'
+  ].join('\n');
+  const found = findBreaks(text);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].start, text.lastIndexOf('{break page}'));
+  const r = renderArticle(text, { render: md });
+  assert.equal(r.html.split('class="di-break ').length - 1, 1);
+  assert.ok(r.html.includes('Type {break page} on a line of its own.'));
+});
+
+test('each kind\'s HTML: a labelled separator, with a class for its print rule', () => {
+  const html = l => breakHTML(findBreaks(l)[0]);
+  assert.equal(html('{break page}'), '<div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>');
+  assert.equal(html('{break column}'), '<div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>');
+  assert.equal(html('{break section}'), '<div class="di-break di-break-section di-break-start-new-page" role="separator" aria-label="Section break, new page"><span>Section break · new page</span></div>');
+  assert.equal(html('{break section | start:even | columns:3}'), '<div class="di-break di-break-section di-break-start-even" role="separator" aria-label="Section break, even page, 3 columns"><span>Section break · even page · 3 columns</span></div>');
+  assert.equal(html('{break line}'), '<div class="di-break di-break-line" role="separator" aria-label="Break: line"><span>Break: line</span></div>');
+  // Values it doesn't know aren't applied (kept as written): columns:9 is more than six; start:sideways isn't a start.
+  assert.equal(breakLabel(findBreaks('{break section | columns:9 | start:sideways}')[0]), 'Section break · new page');
+  // Section options mean nothing on a page break.
+  assert.equal(breakLabel(findBreaks('{break page | start:odd}')[0]), 'Page break');
+  assert.equal(breakChip(findBreaks('{break column}')[0]).text, 'Column break');
+});
+
+test('the article: breaks between paragraphs, and a section with columns wrapped up to the next section break', () => {
+  const P = l => breakHTML(findBreaks(l)[0]);
+  const r = renderArticle('One.\n\n{break page}\n\nTwo.\n{break section | columns:2}\nThree.\n\n{break column}\n\nFour.\n\n{break section | start:continuous}\n\nFive.', { render: md });
+  assert.equal(r.html, ['<p>One.</p>', P('{break page}'), '<p>Two.</p>', P('{break section | columns:2}'), '<div class="di-columns di-columns-2">',
+    '<p>Three.</p>', P('{break column}'), '<p>Four.</p>', '</div>', P('{break section | start:continuous}'), '<p>Five.</p>'].join('\n'));
+  assert.equal(r.words, 5, 'a break is not words');
+  // Columns to the end of the article; and a section that changes from two columns to three.
+  const s = renderArticle('A.\n\n{break section | columns:2}\n\nB.\n\n{break section | columns:3}\n\nC.', { render: md }).html;
+  assert.equal(s.split('<div class="di-columns').length - 1, 2);
+  assert.equal(s.split('</div>').length - 1, s.split('<div').length - 1, 'every wrapper is closed');
+  assert.ok(s.endsWith('<p>C.</p>\n</div>'));
+});
+
+test('Insert, Break: its own paragraph at the cursor', () => {
+  const put = (v, a, b, line) => { const p = breakInsert(v, a, b, line); return v.slice(0, a) + p.text + v.slice(b ?? a); };
+  assert.equal(put('', 0), '{break page}\n\n');
+  assert.equal(put('One.\n\nTwo.', 4), 'One.\n\n{break page}\n\nTwo.');
+  assert.equal(put('One.\n\nTwo.', 6, 6, '{break section}'), 'One.\n\n{break section}\n\nTwo.');
+  assert.equal(put('One. Two.', 5, 9, '{break column}'), 'One. \n\n{break column}\n\n');
+  const p = breakInsert('One.', 4);
+  assert.equal(p.caret, p.text.length, 'the cursor goes after it');
+});
+
+test('the dialog writes only what changed, and keeps what it doesn\'t know', () => {
+  const b = findBreaks('{break section | columns:2 | balance:"yes"}')[0];
+  const w = change => writeBreak({ ...b, ...change }, b);
+  assert.equal(w({}), '{break section | columns:2 | balance:"yes"}');
+  assert.equal(w({ begins: 'odd' }), '{break section | columns:2 | balance:"yes" | start:odd}');
+  assert.equal(w({ columns: 3 }), '{break section | columns:3 | balance:"yes"}');
+  assert.equal(w({ columns: 1 }), '{break section | balance:"yes"}', 'back to the default: taken out');
+  assert.equal(w({ type: 'page' }), '{break page | balance:"yes"}', 'a page break has no section options');
+  assert.equal(writeBreak({ type: 'section', begins: 'continuous', columns: 2 }), '{break section | start:continuous | columns:2}');
+  assert.equal(writeBreak({ type: 'section', begins: 'new-page', columns: 1 }), '{break section}');
+  // A value written explicitly as the default stays while it isn't changed; one it couldn't read is replaced when set.
+  const c = findBreaks('{break section | start:new-page | columns:x}')[0];
+  assert.equal(writeBreak({ ...c, columns: 2 }, c), '{break section | start:new-page | columns:2}');
+  assert.equal(writeBreak({ ...c }, c), '{break section | start:new-page | columns:x}');
+  // A kind it doesn't know, kept.
+  const d = findBreaks('{break line | thickness:2}')[0];
+  assert.equal(writeBreak(d, d), '{break line | thickness:2}');
+  assert.deepEqual(parseBreak('section', '| start:"odd"').start, 'odd');
+});
+
+test('Delete takes out the line and one blank line', () => {
+  const del = v => { const b = findBreaks(v)[0], d = breakDeletion(v, b); return v.slice(0, d.start) + v.slice(d.end); };
+  assert.equal(del('One.\n\n{break page}\n\nTwo.'), 'One.\n\nTwo.');
+  assert.equal(del('{break page}\n\nTwo.'), 'Two.');
+  assert.equal(del('One.\n\n{break page}\n'), 'One.\n\n');
+  assert.equal(del('One.\n{break page}\nTwo.'), 'One.\nTwo.');
+});

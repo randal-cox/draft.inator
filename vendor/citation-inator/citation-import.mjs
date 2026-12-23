@@ -1,4 +1,50 @@
-/*! cite-inator import v0.5.1 | MIT | See THIRD_PARTY_LICENSES.txt */
+/*! cite-inator import v0.6.1 | MIT | See THIRD_PARTY_LICENSES.txt */
+
+// src/import-opaque.mjs
+function normalizeOpaqueRanges(source, opaque = []) {
+  if (typeof source !== "string" || !Array.isArray(opaque) || opaque.length > 1e4)
+    throw new TypeError("Supply at most 10000 opaque source ranges.");
+  const splitsPair = (index) => index > 0 && index < source.length && /[\uD800-\uDBFF]/.test(source[index - 1]) && /[\uDC00-\uDFFF]/.test(source[index]);
+  const ordered = opaque.map((range) => {
+    if (!range || !Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) || range.start < 0 || range.end <= range.start || range.end > source.length || splitsPair(range.start) || splitsPair(range.end))
+      throw new TypeError(
+        "Opaque ranges need valid UTF-16 start/end boundaries within the supplied source."
+      );
+    return { start: range.start, end: range.end };
+  }).sort((a, b2) => a.start - b2.start || a.end - b2.end);
+  const result = [];
+  for (const range of ordered) {
+    const last = result.at(-1);
+    if (last && range.start <= last.end)
+      last.end = Math.max(last.end, range.end);
+    else result.push(range);
+  }
+  return result;
+}
+function intersectsOpaque(start, end, opaque) {
+  return opaque.some((range) => start < range.end && end > range.start);
+}
+function maskOpaqueRanges(source, opaque) {
+  let cursor = 0, text = "";
+  for (const range of opaque) {
+    text += source.slice(cursor, range.start) + source.slice(range.start, range.end).replace(/[^\r\n]/g, " ");
+    cursor = range.end;
+  }
+  return text + source.slice(cursor);
+}
+
+// src/title-parts.mjs
+function normalizeTitleParts(parts, title) {
+  if (!Array.isArray(parts) || !parts.length) return [];
+  if (!parts.every((p) => p && typeof p.text === "string" && (!p.emphasis || ["italic", "bold"].includes(p.emphasis)))) return [];
+  if (parts.map((p) => p.text).join("") !== title) return [];
+  return parts.map(({ text, emphasis }) => ({ text, ...emphasis && { emphasis } }));
+}
+function titleRuns(record, field, emphasis) {
+  const title = record[field] || "", parts = normalizeTitleParts(record[field + "Parts"], title);
+  const runs = parts.length ? parts.map((p) => ({ text: p.text, ...p.emphasis === "bold" && emphasis === "italic" ? { emphasis: "italic", strong: true } : p.emphasis === "italic" && emphasis === "italic" ? {} : p.emphasis || emphasis ? { emphasis: p.emphasis || emphasis } : {} })) : [{ text: title, ...emphasis && { emphasis } }];
+  return runs.map((p) => ({ ...p, titleField: field }));
+}
 
 // src/records.mjs
 var CACHE_SCHEMA = "citation-inator.cache.v1";
@@ -132,7 +178,7 @@ function normalizeTextParts(parts) {
   return (Array.isArray(parts) ? parts : []).flatMap((part) => {
     if (typeof part?.text !== "string" || !part.text) return [];
     const href = httpsURL(part.href);
-    return [{ text: part.text, ...["italic", "bold"].includes(part.emphasis) && { emphasis: part.emphasis }, ...href && { href } }];
+    return [{ text: part.text, ...part.strong === true && { strong: true }, ...["italic", "bold"].includes(part.emphasis) && { emphasis: part.emphasis }, ...href && { href } }];
   });
 }
 function fullAuthorName(author, inverted = false) {
@@ -161,7 +207,7 @@ function normalizeRecord(input) {
     const authority = cleanText(item?.authority);
     return label && value && authority ? [{ label, value, authority }] : [];
   });
-  const authors2 = array(input.authors).flatMap((author) => {
+  const people = (value) => array(value).flatMap((author) => {
     const literal = cleanText(author?.literal);
     const family = cleanText(author?.family);
     const given = cleanText(author?.given);
@@ -170,6 +216,7 @@ function normalizeRecord(input) {
     const id = cleanText(author?.id);
     return literal ? [{ literal, ...short && { short } }] : family ? [{ family, ...given && { given }, ...suffix && { suffix }, ...id && { id } }] : [];
   });
+  const authors2 = people(input.authors), editors = people(input.editors), translators = people(input.translators);
   const locations = array(input.locations).flatMap((location) => {
     const url = httpsURL(location?.url);
     const provider = cleanText(location?.provider);
@@ -204,7 +251,7 @@ function normalizeRecord(input) {
   const optional = ["inlineAuthor", "jurisdiction", "number", "session", "legalCitation"];
   const originalIssued = dateParts(input.originalIssued);
   const state = ["resolved", "partial", "unresolved"].includes(input.state) ? input.state : "unresolved";
-  const textFields = ["containerTitle", "publisher", "volume", "issue", "pages", "articleNumber", "edition", "publisherPlace", "containerAbbreviation", "apaTitle", "original", "note", "citationText", "unresolvedText", "medium", "dimensions", "holdingInstitution", "accession", "platform", "rightsHolder", "creatorAttribution", "displayDate"];
+  const textFields = ["containerTitle", "publisher", "volume", "issue", "pages", "articleNumber", "edition", "publisherPlace", "containerAbbreviation", "apaTitle", "original", "note", "citationText", "unresolvedText", "releaseVersion", "medium", "dimensions", "holdingInstitution", "accession", "platform", "rightsHolder", "creatorAttribution", "displayDate"];
   return {
     id: input.id.trim(),
     type: kinds.has(input.type) ? input.type : "document",
@@ -219,7 +266,13 @@ function normalizeRecord(input) {
       })
     },
     title,
+    ...Object.fromEntries(["title", "containerTitle"].flatMap((field) => {
+      const parts = normalizeTitleParts(input[field + "Parts"], cleanText(input[field]));
+      return parts.length ? [[field + "Parts", parts]] : [];
+    })),
     authors: authors2,
+    ...editors.length && { editors },
+    ...translators.length && { translators },
     identifiers: [...identifiers.values()],
     locations,
     provenance,
@@ -8149,7 +8202,7 @@ function parseFragment(fragmentContext, html, options) {
 // package.json
 var package_default = {
   name: "cite-inator",
-  version: "0.5.1",
+  version: "0.6.1",
   description: "Portable citations, endnotes, and source inspection",
   type: "module",
   license: "MIT",
@@ -8183,7 +8236,12 @@ var package_default = {
     "./import-files-browser": "./dist/citation-import-files.mjs",
     "./compiler-browser": "./dist/citation-compiler.mjs",
     "./i18n": "./src/i18n.mjs",
-    "./pubmed": "./src/pubmed.mjs"
+    "./pubmed": "./src/pubmed.mjs",
+    "./zotero": "./src/zotero.mjs",
+    "./zotero-browser": "./dist/citation-manager.mjs",
+    "./bibliography": "./src/bibliography-export.mjs",
+    "./library": "./src/library-tools.mjs",
+    "./library-browser": "./dist/citation-library.mjs"
   },
   bin: {
     "cite-inator": "./scripts/compile.mjs",
@@ -8202,23 +8260,34 @@ var package_default = {
     "CHANGELOG.md",
     "CITATION.cff",
     "docs",
+    "!docs/quality/**",
+    "!docs/quality.md",
     "dist/citation-import.mjs",
     "dist/citation-import-files.mjs",
     "dist/citation-pdf.worker.mjs",
     "scripts/import.mjs",
-    "dist/citation-compiler.mjs"
+    "dist/citation-compiler.mjs",
+    "dist/citation-manager.mjs",
+    "dist/citation-library.mjs",
+    "scripts/library-workflow-example.mjs"
   ],
   scripts: {
+    quality: "node scripts/quality.mjs run quick",
+    "quality:full": "node scripts/quality.mjs run full",
+    "quality:prepare": "node scripts/quality.mjs prepare",
+    "quality:history": "node scripts/quality.mjs history",
     build: "node scripts/build.mjs",
     test: "node --test test/*.test.mjs",
-    "test:browser": "node test/browser.mjs",
+    "test:browser": "node test/browser.mjs && node test/zotero-browser.mjs && node test/library-browser.mjs && node test/import-composition-browser.mjs",
     start: "node scripts/serve.mjs",
     prepack: "npm run build",
     "checkin:check": "node scripts/checkin.mjs --staged",
     "milestone:check": "npm test && npm run build && npm run test:browser && npm run test:learn && node scripts/checkin.mjs",
     "hooks:install": "git config --local core.hooksPath .githooks",
     "build:learn": "npm run build && node scripts/build-learning.mjs",
-    "test:learn": "node scripts/build-learning.mjs && node test/learning-browser.mjs"
+    "test:learn": "node scripts/build-learning.mjs && node test/learning-browser.mjs && node test/bibliography-workspace-browser.mjs && node test/responsive-review-browser.mjs",
+    "test:zotero": "node --test test/zotero.test.mjs && node test/zotero-browser.mjs",
+    "example:library": "node scripts/library-workflow-example.mjs"
   },
   devDependencies: {
     "axe-core": "4.14.0",
@@ -8227,6 +8296,9 @@ var package_default = {
     "playwright-core": "1.65.1"
   },
   dependencies: {
+    "@citation-js/core": "0.9.0",
+    "@citation-js/plugin-bibtex": "0.9.0",
+    "@citation-js/plugin-ris": "0.9.0",
     "@noble/hashes": "2.4.0",
     "@xmldom/xmldom": "0.9.12",
     fflate: "0.8.3",
@@ -8299,7 +8371,9 @@ function crossrefRecord(raw, identifier, retrievedAt, url) {
 
 // src/import-enrichment.mjs
 function normalizeImportIdentifier(input) {
-  const id = typeof input === "string" && normalizeIdentifier(/^[\dXx\s-]{10,30}$/.test(input) ? "isbn:" + input : input);
+  const id = typeof input === "string" && normalizeIdentifier(
+    /^[\dXx\s-]{10,30}$/.test(input) ? "isbn:" + input : input
+  );
   return id && ["doi", "isbn", "url", "pmid", "pmcid", "arxiv"].includes(id.scheme) ? id : null;
 }
 function enrichmentIdentifier(input) {
@@ -8311,21 +8385,47 @@ var norm = (value) => String(value || "").normalize("NFKC").toLocaleLowerCase("e
 var present = (value) => Array.isArray(value) ? value.length > 0 : Boolean(value);
 var initials = (value) => norm(value).split(" ").map((word) => word[0]).join("");
 function authorEqual(a, b2) {
-  if (a.id && a.id !== b2.id || norm(a.suffix) !== norm(b2.suffix)) return false;
-  if (a.literal || b2.literal) return norm(a.literal || [a.given, a.family].filter(Boolean).join(" ")) === norm(b2.literal || [b2.given, b2.family].filter(Boolean).join(" "));
-  if (!a.family || norm(a.family) !== norm(b2.family) || !a.given || !b2.given) return false;
+  if (a.id && a.id !== b2.id || norm(a.suffix) !== norm(b2.suffix))
+    return false;
+  if (a.literal || b2.literal)
+    return norm(a.literal || [a.given, a.family].filter(Boolean).join(" ")) === norm(b2.literal || [b2.given, b2.family].filter(Boolean).join(" "));
+  if (!a.family || norm(a.family) !== norm(b2.family) || !a.given || !b2.given)
+    return false;
   const x2 = norm(a.given).split(" "), y2 = norm(b2.given).split(" ");
-  return initials(a.given) === initials(b2.given) && x2.length === y2.length && x2.every((word, i) => word === y2[i] || word.length === 1 || y2[i].length === 1);
+  return initials(a.given) === initials(b2.given) && x2.length === y2.length && x2.every(
+    (word, i) => word === y2[i] || word.length === 1 || y2[i].length === 1
+  );
 }
 function compareIdentity(source, candidate) {
   const comparisons = {
     title: present(source.title) && norm(source.title) === norm(candidate.title),
-    authors: source.authorsComplete !== false && source.authors?.length > 0 && source.authors.length === candidate.authors?.length && source.authors.every((author, i) => authorEqual(author, candidate.authors[i])),
-    year: Boolean(source.issued?.[0] && source.issued[0] === candidate.issued?.[0]),
+    authors: source.authorsComplete !== false && source.authors?.length > 0 && source.authors.length === candidate.authors?.length && source.authors.every(
+      (author, i) => authorEqual(author, candidate.authors[i])
+    ),
+    year: Boolean(
+      source.issued?.[0] && source.issued[0] === candidate.issued?.[0]
+    ),
     type: present(source.type) && source.type !== "document" && source.type === candidate.type && !candidate.version && !candidate.noticeRelations?.length
   };
-  for (const key of ["containerTitle", "publisher", "volume", "issue", "pages", "articleNumber", "edition", "originalIssued", "language", "format"]) if (present(source[key])) comparisons[key] = present(candidate[key]) && norm(source[key]) === norm(candidate[key]);
-  return { policy: ENRICHMENT_POLICY, comparisons, exact: Object.values(comparisons).every(Boolean) };
+  for (const key of [
+    "containerTitle",
+    "publisher",
+    "volume",
+    "issue",
+    "pages",
+    "articleNumber",
+    "edition",
+    "originalIssued",
+    "language",
+    "format"
+  ])
+    if (present(source[key]))
+      comparisons[key] = present(candidate[key]) && norm(source[key]) === norm(candidate[key]);
+  return {
+    policy: ENRICHMENT_POLICY,
+    comparisons,
+    exact: Object.values(comparisons).every(Boolean)
+  };
 }
 var editionQualifier = /\s*\((?:(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|revised|rev\.?|updated|expanded)\s+(?:ed\.?|edition)\b[^)]*|repr\.?|reprint(?:ed)?(?:\s+\d{4})?)\)\s*\.?$/iu;
 function importSearchTitle(source) {
@@ -8333,7 +8433,8 @@ function importSearchTitle(source) {
   return typeof title === "string" ? title.replace(editionQualifier, "").trim() : "";
 }
 function rankingAuthorEqual(a, b2) {
-  if (a.id && b2.id && a.id !== b2.id || a.suffix && b2.suffix && norm(a.suffix) !== norm(b2.suffix)) return false;
+  if (a.id && b2.id && a.id !== b2.id || a.suffix && b2.suffix && norm(a.suffix) !== norm(b2.suffix))
+    return false;
   if (authorEqual(a, b2)) return true;
   const family = norm(a.family), otherFamily = norm(b2.family);
   if (family && otherFamily) {
@@ -8345,8 +8446,10 @@ function rankingAuthorEqual(a, b2) {
   if (!structured || !literal) return false;
   const name2 = norm(literal), surname = norm(structured.family);
   let given;
-  if (name2.endsWith(" " + surname)) given = name2.slice(0, -surname.length).trim();
-  else if (name2.startsWith(surname + " ")) given = name2.slice(surname.length).trim();
+  if (name2.endsWith(" " + surname))
+    given = name2.slice(0, -surname.length).trim();
+  else if (name2.startsWith(surname + " "))
+    given = name2.slice(surname.length).trim();
   else return false;
   const required = norm(structured.given);
   return !required || initials(required) === initials(given) || given.startsWith(required + " ") || required.startsWith(given + " ");
@@ -8358,41 +8461,81 @@ function assessImportCandidate(source, candidate) {
   const title = rankingTitle(source.title), otherTitle = rankingTitle(candidate.title), a = new Set(title.split(" ").filter(Boolean)), b2 = new Set(otherTitle.split(" ").filter(Boolean));
   const overlap = [...a].filter((word) => b2.has(word)).length, titleSimilarity = a.size && b2.size ? overlap / Math.max(a.size, b2.size) : 0;
   if (!title || !otherTitle) missing.push("title");
-  else if (title !== otherTitle && titleSimilarity < 0.8) conflicts.push("title");
+  else if (title !== otherTitle && titleSimilarity < 0.8)
+    conflicts.push("title");
   else if (title !== otherTitle) differences.push("title");
   const authors2 = source.authors || [], otherAuthors = candidate.authors || [];
   let authorsMatch = false;
   if (!authors2.length || !otherAuthors.length) missing.push("authors");
   else {
-    authorsMatch = (source.authorsComplete === false ? otherAuthors.length >= authors2.length : otherAuthors.length === authors2.length) && authors2.every((author, index) => rankingAuthorEqual(author, otherAuthors[index]));
+    authorsMatch = (source.authorsComplete === false ? otherAuthors.length >= authors2.length : otherAuthors.length === authors2.length) && authors2.every(
+      (author, index) => rankingAuthorEqual(author, otherAuthors[index])
+    );
     if (!authorsMatch) conflicts.push("authors");
   }
-  const expectedType = publicationType(source.type === "document" && (present(source.edition) || editionQualifier.test(source.title || "")) ? "book" : source.type), actualType = publicationType(candidate.type);
-  if (!expectedType || expectedType === "document" || !actualType || actualType === "document") missing.push("type");
+  const expectedType = publicationType(
+    source.type === "document" && (present(source.edition) || editionQualifier.test(source.title || "")) ? "book" : source.type
+  ), actualType = publicationType(candidate.type);
+  if (!expectedType || expectedType === "document" || !actualType || actualType === "document")
+    missing.push("type");
   else if (expectedType !== actualType) conflicts.push("type");
   const sourceYear = source.issued?.[0], candidateYear = candidate.issued?.[0], yearDistance = sourceYear && candidateYear ? Math.abs(sourceYear - candidateYear) : null;
   if (sourceYear && !candidateYear) missing.push("year");
   else if (yearDistance) differences.push("year");
-  for (const key of ["containerTitle", "publisher", "volume", "issue", "pages", "articleNumber", "edition", "originalIssued", "language", "format"]) {
+  for (const key of [
+    "containerTitle",
+    "publisher",
+    "volume",
+    "issue",
+    "pages",
+    "articleNumber",
+    "edition",
+    "originalIssued",
+    "language",
+    "format"
+  ]) {
     if (!present(source[key])) continue;
     if (!present(candidate[key])) missing.push(key);
-    else if (norm(source[key]) !== norm(candidate[key])) (key === "originalIssued" ? conflicts : differences).push(key);
+    else if (norm(source[key]) !== norm(candidate[key]))
+      (key === "originalIssued" ? conflicts : differences).push(key);
   }
-  if (expectedType === "document" && actualType === "chapter") reasons.push("unconfirmed-chapter");
+  if (expectedType === "document" && actualType === "chapter")
+    reasons.push("unconfirmed-chapter");
   if (candidate.version || candidate.noticeRelations?.length) {
     conflicts.push("version");
     reasons.push("version-or-notice");
   }
   if (conflicts.includes("authors")) reasons.push("different-authors");
-  if (conflicts.includes("type")) reasons.push(actualType === "chapter" ? "different-work-type-chapter" : "different-work-type");
+  if (conflicts.includes("type"))
+    reasons.push(
+      actualType === "chapter" ? "different-work-type-chapter" : "different-work-type"
+    );
   if (conflicts.includes("title")) reasons.push("different-title");
   if (yearDistance > 2) reasons.push("distant-year");
   const primary = !conflicts.length && !reasons.includes("unconfirmed-chapter") && authorsMatch && titleSimilarity >= 0.8 && (yearDistance === null || yearDistance <= 2);
   const score = (primary ? 1e3 : 0) + (authorsMatch ? 200 : 0) + (expectedType && expectedType !== "document" && expectedType === actualType ? 100 : 0) + Math.round(titleSimilarity * 100) - (yearDistance === null ? 0 : Math.min(yearDistance, 100)) - conflicts.length * 100;
-  return { policy: "candidate-ranking-v1", comparisons: strict.comparisons, exact: strict.exact, conflicts, differences, missing, reasons, primary, score, titleSimilarity, yearDistance };
+  return {
+    policy: "candidate-ranking-v1",
+    comparisons: strict.comparisons,
+    exact: strict.exact,
+    conflicts,
+    differences,
+    missing,
+    reasons,
+    primary,
+    score,
+    titleSimilarity,
+    yearDistance
+  };
 }
 function rankImportCandidates(source, candidates) {
-  return candidates.map((candidate, index) => ({ candidate, assessment: assessImportCandidate(source, candidate), index })).sort((a, b2) => b2.assessment.score - a.assessment.score || a.index - b2.index).map(({ candidate, assessment }) => ({ candidate, assessment }));
+  return candidates.map((candidate, index) => ({
+    candidate,
+    assessment: assessImportCandidate(source, candidate),
+    index
+  })).sort(
+    (a, b2) => b2.assessment.score - a.assessment.score || a.index - b2.index
+  ).map(({ candidate, assessment }) => ({ candidate, assessment }));
 }
 function automaticCandidate(source, candidates) {
   if (publicationType(source.type) === "book") return null;
@@ -8401,26 +8544,58 @@ function automaticCandidate(source, candidates) {
     return id && normalizeIdentifier(id.scheme + ":" + id.value);
   };
   const valid = candidates.filter(identifier);
-  const distinct = [...new Map(valid.map((candidate) => [canonicalIdentifierKey(identifier(candidate)), candidate])).values()];
-  const exact = distinct.filter((candidate) => candidate.identifiers?.[0]?.scheme === "doi" && compareIdentity(source, candidate).exact);
+  const distinct = [
+    ...new Map(
+      valid.map((candidate) => [
+        canonicalIdentifierKey(identifier(candidate)),
+        candidate
+      ])
+    ).values()
+  ];
+  const exact = distinct.filter(
+    (candidate) => candidate.identifiers?.[0]?.scheme === "doi" && compareIdentity(source, candidate).exact
+  );
   return exact.length === 1 && distinct.filter((candidate) => norm(candidate.title) === norm(source.title)).length === 1 ? exact[0] : null;
 }
 function mergeCompletion(source, candidate) {
   const fresh = normalizeRecord(candidate), next = { ...source };
   if (!fresh.identifiers.length) throw Error("Choose a valid identifier.");
   const conflicts = [];
-  if (source.type === "document" && fresh.type !== "document") next.type = fresh.type;
-  for (const key of ["title", "authors", "issued", "containerTitle", "publisher", "publisherPlace", "volume", "issue", "pages", "articleNumber", "edition", "version", "originalIssued"]) {
-    if (present(next[key]) && present(fresh[key]) && JSON.stringify(next[key]) !== JSON.stringify(fresh[key])) conflicts.push(key);
+  if (source.type === "document" && fresh.type !== "document")
+    next.type = fresh.type;
+  for (const key of [
+    "title",
+    "authors",
+    "issued",
+    "containerTitle",
+    "publisher",
+    "publisherPlace",
+    "volume",
+    "issue",
+    "pages",
+    "articleNumber",
+    "edition",
+    "version",
+    "originalIssued"
+  ]) {
+    if (present(next[key]) && present(fresh[key]) && JSON.stringify(next[key]) !== JSON.stringify(fresh[key]))
+      conflicts.push(key);
     else if (!present(next[key]) && present(fresh[key])) next[key] = fresh[key];
   }
   next.identifiers = [...source.identifiers || [], ...fresh.identifiers];
   next.locations = [...source.locations || [], ...fresh.locations];
   next.provenance = [...source.provenance || [], ...fresh.provenance];
-  return { record: normalizeRecord({ ...next, id: source.id, state: "partial" }), conflicts };
+  return {
+    record: normalizeRecord({ ...next, id: source.id, state: "partial" }),
+    conflicts
+  };
 }
 var usableRecord = (record) => record.title.length > 0 && record.title.length <= 1e3 && record.authors.length <= 50 && JSON.stringify(record).length <= 16e3;
-var noticeRelations = (message) => (Array.isArray(message?.["update-to"]) ? message["update-to"] : []).filter((item) => ["correction", "retraction", "expression-of-concern"].includes(item?.type));
+var noticeRelations = (message) => (Array.isArray(message?.["update-to"]) ? message["update-to"] : []).filter(
+  (item) => ["correction", "retraction", "expression-of-concern"].includes(
+    item?.type
+  )
+);
 var year = (value) => {
   const years = String(value || "").match(/\b[1-9]\d{3}\b/g);
   return years?.length === 1 ? [Number(years[0])] : null;
@@ -8428,17 +8603,47 @@ var year = (value) => {
 function isbnRecord(raw, id, at, url) {
   const key = "ISBN:" + id.value, book = raw?.[key];
   if (!book) throw Error("No edition found for this ISBN.");
-  const ids = [...book.identifiers?.isbn_13 || [], ...book.identifiers?.isbn_10 || []].map((value) => normalizeIdentifier("isbn:" + value)).filter(Boolean);
-  if (!ids.some((value) => canonicalIdentifierKey(value) === canonicalIdentifierKey(id))) throw Error("The returned edition does not verify this ISBN.");
-  return normalizeRecord({ id: localRecordId("lookup", canonicalIdentifierKey(id)), type: "book", state: "partial", title: [book.title, book.subtitle].filter(Boolean).join(": "), authors: (book.authors || []).map((author) => ({ literal: author.name })), issued: year(book.publish_date), publisher: book.publishers?.[0]?.name, identifiers: [id], locations: [{ kind: "library", url: book.url, provider: "Open Library" }], provenance: [{ provider: "Open Library", url, retrievedAt: at }] });
+  const ids = [
+    ...book.identifiers?.isbn_13 || [],
+    ...book.identifiers?.isbn_10 || []
+  ].map((value) => normalizeIdentifier("isbn:" + value)).filter(Boolean);
+  if (!ids.some(
+    (value) => canonicalIdentifierKey(value) === canonicalIdentifierKey(id)
+  ))
+    throw Error("The returned edition does not verify this ISBN.");
+  return normalizeRecord({
+    id: localRecordId("lookup", canonicalIdentifierKey(id)),
+    type: "book",
+    state: "partial",
+    title: [book.title, book.subtitle].filter(Boolean).join(": "),
+    authors: (book.authors || []).map((author) => ({ literal: author.name })),
+    issued: year(book.publish_date),
+    publisher: book.publishers?.[0]?.name,
+    identifiers: [id],
+    locations: [{ kind: "library", url: book.url, provider: "Open Library" }],
+    provenance: [{ provider: "Open Library", url, retrievedAt: at }]
+  });
 }
-function createBrowserEnrichment({ fetch: request = globalThis.fetch, now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), minInterval = 1100, timeout = 1e4 } = {}) {
+function createBrowserEnrichment({
+  fetch: request = globalThis.fetch,
+  now = Date.now,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  minInterval = 1100,
+  timeout = 1e4
+} = {}) {
   let generation = 0, retainedBytes = 0;
   const lanes = /* @__PURE__ */ new Map(), pending = /* @__PURE__ */ new Map(), cache = /* @__PURE__ */ new Map(), controllers = /* @__PURE__ */ new Set();
   async function json(url, token) {
     const parsed = new URL(url);
-    if (!["https://api.crossref.org", "https://openlibrary.org"].includes(parsed.origin)) throw Error("Unsupported metadata provider.");
-    const lane = lanes.get(parsed.origin) || { tail: Promise.resolve(), next: 0, pause: 0 };
+    if (!["https://api.crossref.org", "https://openlibrary.org"].includes(
+      parsed.origin
+    ))
+      throw Error("Unsupported metadata provider.");
+    const lane = lanes.get(parsed.origin) || {
+      tail: Promise.resolve(),
+      next: 0,
+      pause: 0
+    };
     lanes.set(parsed.origin, lane);
     const task = lane.tail.then(async () => {
       if (token !== generation) throw Error("Lookup paused.");
@@ -8450,13 +8655,24 @@ function createBrowserEnrichment({ fetch: request = globalThis.fetch, now = Date
       controllers.add(controller);
       const timer = setTimeout(() => controller.abort(), timeout);
       try {
-        const response = await request(url, { headers: { Accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: controller.signal });
+        const response = await request(url, {
+          headers: { Accept: "application/json" },
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          redirect: "error",
+          signal: controller.signal
+        });
         if (response.status === 429 || response.status >= 500) {
           const value = response.headers.get("retry-after");
           const duration = value && /^\d+$/.test(value) ? Number(value) * 1e3 : Date.parse(value) - now();
           lane.pause = now() + Math.max(6e4, Number.isFinite(duration) ? duration : 6e4);
         }
-        if (!response.ok) throw Error("Provider returned HTTP " + response.status + ".");
+        if (!response.ok) {
+          controller.abort();
+          await response.body?.cancel().catch(() => {
+          });
+          throw Error("Provider returned HTTP " + response.status + ".");
+        }
         const reader = response.body?.getReader();
         if (!reader) throw Error("Empty provider response.");
         let size = 0, text = "";
@@ -8477,7 +8693,8 @@ function createBrowserEnrichment({ fetch: request = globalThis.fetch, now = Date
         }
         if (token !== generation) throw Error("Lookup paused.");
         retainedBytes += size;
-        if (retainedBytes > 2e7) throw Error("Metadata session limit reached. Start a new import.");
+        if (retainedBytes > 2e7)
+          throw Error("Metadata session limit reached. Start a new import.");
         return JSON.parse(text);
       } finally {
         clearTimeout(timer);
@@ -8490,74 +8707,194 @@ function createBrowserEnrichment({ fetch: request = globalThis.fetch, now = Date
   }
   async function search(source, kind, token) {
     if (kind === "both") {
-      const results = await Promise.allSettled([search(source, "doi", token), search(source, "isbn", token)]), good = results.filter((result) => result.status === "fulfilled").map((result) => result.value), errors = results.filter((result) => result.status === "rejected").map((result) => result.reason.message);
+      const results = await Promise.allSettled([
+        search(source, "doi", token),
+        search(source, "isbn", token)
+      ]), good = results.filter((result) => result.status === "fulfilled").map((result) => result.value), errors = results.filter((result) => result.status === "rejected").map((result) => result.reason.message);
       const candidates2 = good.flatMap((result) => result.candidates);
       if (errors.length && !candidates2.length) throw Error(errors.join(" "));
-      return { candidates: candidates2, automatic: null, evidence: [...good.flatMap((result) => result.evidence), ...errors.map((error) => ({ error }))], policy: ENRICHMENT_POLICY, limited: true, partial: Boolean(errors.length) };
+      return {
+        candidates: candidates2,
+        automatic: null,
+        evidence: [
+          ...good.flatMap((result) => result.evidence),
+          ...errors.map((error) => ({ error }))
+        ],
+        policy: ENRICHMENT_POLICY,
+        limited: true,
+        partial: Boolean(errors.length)
+      };
     }
     const at = new Date(now()).toISOString(), evidence = [];
     const get = async (url) => {
       const raw2 = await json(url, token);
-      evidence.push({ provider: kind === "doi" ? "Crossref" : "Open Library", url, retrievedAt: at, raw: raw2 });
+      evidence.push({
+        provider: kind === "doi" ? "Crossref" : "Open Library",
+        url,
+        retrievedAt: at,
+        raw: raw2
+      });
       return raw2;
     };
     if (kind === "doi") {
-      if (!source.title || !source.authors?.length) throw Error("Add a title and author in Raw Document, or paste an identifier.");
+      if (!source.title || !source.authors?.length)
+        throw Error(
+          "Add a title and author in Raw Document, or paste an identifier."
+        );
       const byline = source.authors.map((a) => a.literal || [a.family, a.given].filter(Boolean).join(" ")).join("; ");
-      const params = new URLSearchParams({ "query.bibliographic": [source.title, byline, source.issued?.[0], source.containerTitle].filter(Boolean).join(". "), rows: "5" });
+      const params = new URLSearchParams({
+        "query.bibliographic": [
+          source.title,
+          byline,
+          source.issued?.[0],
+          source.containerTitle
+        ].filter(Boolean).join(". "),
+        rows: "5"
+      });
       const url = "https://api.crossref.org/works?" + params, raw2 = await get(url);
-      if (!Array.isArray(raw2?.message?.items)) throw Error("Invalid Crossref results.");
+      if (!Array.isArray(raw2?.message?.items))
+        throw Error("Invalid Crossref results.");
       const candidates2 = [], seen2 = /* @__PURE__ */ new Set();
       for (const item of raw2.message.items.slice(0, 5)) {
         const id = normalizeIdentifier("doi:" + item.DOI);
         if (!id || seen2.has(canonicalIdentifierKey(id))) continue;
         seen2.add(canonicalIdentifierKey(id));
-        const record = { ...crossrefRecord({ message: item }, id, at, url), noticeRelations: noticeRelations(item) };
+        const record = {
+          ...crossrefRecord({ message: item }, id, at, url),
+          noticeRelations: noticeRelations(item)
+        };
         if (usableRecord(record)) candidates2.push(record);
       }
-      if (raw2.message.items.length && !candidates2.length) throw Error("No usable Crossref metadata returned.");
+      if (raw2.message.items.length && !candidates2.length)
+        throw Error("No usable Crossref metadata returned.");
       let automatic = automaticCandidate(source, candidates2);
       if (automatic) {
         const verified = await resolve(automatic.identifiers[0], token);
         evidence.push(...verified.evidence);
-        const replaced = candidates2.map((candidate) => candidate === automatic ? verified.candidates[0] : candidate);
+        const replaced = candidates2.map(
+          (candidate) => candidate === automatic ? verified.candidates[0] : candidate
+        );
         automatic = automaticCandidate(source, replaced);
-        return { candidates: replaced, automatic, evidence, policy: ENRICHMENT_POLICY };
+        return {
+          candidates: replaced,
+          automatic,
+          evidence,
+          policy: ENRICHMENT_POLICY
+        };
       }
-      return { candidates: candidates2, automatic: null, evidence, policy: ENRICHMENT_POLICY };
+      return {
+        candidates: candidates2,
+        automatic: null,
+        evidence,
+        policy: ENRICHMENT_POLICY
+      };
     }
-    if (!source.title || !source.authors?.length) throw Error("Add a title and author in Raw Document, or paste an ISBN.");
+    if (!source.title || !source.authors?.length)
+      throw Error("Add a title and author in Raw Document, or paste an ISBN.");
     const author = source.authors[0].family || source.authors[0].literal;
-    const searchTitle = importSearchTitle(source), searchURL = (title) => "https://openlibrary.org/search.json?" + new URLSearchParams({ title, author, limit: "3", fields: "key,title,author_name" });
+    const searchTitle = importSearchTitle(source), searchURL = (title) => "https://openlibrary.org/search.json?" + new URLSearchParams({
+      title,
+      author,
+      limit: "3",
+      fields: "key,title,author_name"
+    });
     let raw = await get(searchURL(searchTitle));
     const mainTitle2 = searchTitle.split(":")[0].trim();
-    if (Array.isArray(raw?.docs) && raw.docs.length === 0 && mainTitle2.length >= 8 && mainTitle2 !== searchTitle) raw = await get(searchURL(mainTitle2));
+    if (Array.isArray(raw?.docs) && raw.docs.length === 0 && mainTitle2.length >= 8 && mainTitle2 !== searchTitle)
+      raw = await get(searchURL(mainTitle2));
     if (!Array.isArray(raw?.docs)) throw Error("Invalid Open Library results.");
     const candidates = [], seen = /* @__PURE__ */ new Set();
     for (const work of raw.docs.slice(0, 3)) {
       if (!/^\/works\/OL\d+W$/.test(work.key)) continue;
       const editionsURL = "https://openlibrary.org" + work.key + "/editions.json?limit=5", editions = await get(editionsURL);
-      if (!Array.isArray(editions.entries)) throw Error("Invalid edition results.");
+      if (!Array.isArray(editions.entries))
+        throw Error("Invalid edition results.");
       for (const edition of editions.entries.slice(0, 5)) {
-        if (!/^\/books\/OL\d+M$/.test(edition.key) || !edition.works?.some((value) => value.key === work.key)) continue;
-        const ids = [...Array.isArray(edition.isbn_13) ? edition.isbn_13 : [], ...Array.isArray(edition.isbn_10) ? edition.isbn_10 : []].map((value) => normalizeIdentifier("isbn:" + value)).filter(Boolean);
+        if (!/^\/books\/OL\d+M$/.test(edition.key) || !edition.works?.some((value) => value.key === work.key))
+          continue;
+        const ids = [
+          ...Array.isArray(edition.isbn_13) ? edition.isbn_13 : [],
+          ...Array.isArray(edition.isbn_10) ? edition.isbn_10 : []
+        ].map((value) => normalizeIdentifier("isbn:" + value)).filter(Boolean);
         for (const id of ids) {
           const canonical = canonicalIdentifierKey(id);
           if (seen.has(canonical)) continue;
           seen.add(canonical);
-          const record = normalizeRecord({ id: "lookup-" + candidates.length, type: "book", state: "partial", title: [edition.title, edition.subtitle].filter(Boolean).join(": "), authors: (work.author_name || []).map((name2) => ({ literal: name2 })), issued: year(edition.publish_date), publisher: edition.publishers?.[0], identifiers: [id], locations: [{ kind: "library", url: "https://openlibrary.org" + edition.key, provider: "Open Library" }], edition: edition.edition_name, provenance: [{ provider: "Open Library", url: editionsURL, retrievedAt: at, note: "Authors from work; edition choice requires review. " + JSON.stringify({ edition: edition.edition_name, languages: edition.languages, format: edition.physical_format }) }] });
+          const record = normalizeRecord({
+            id: "lookup-" + candidates.length,
+            type: "book",
+            state: "partial",
+            title: [edition.title, edition.subtitle].filter(Boolean).join(": "),
+            authors: (work.author_name || []).map((name2) => ({
+              literal: name2
+            })),
+            issued: year(edition.publish_date),
+            publisher: edition.publishers?.[0],
+            identifiers: [id],
+            locations: [
+              {
+                kind: "library",
+                url: "https://openlibrary.org" + edition.key,
+                provider: "Open Library"
+              }
+            ],
+            edition: edition.edition_name,
+            provenance: [
+              {
+                provider: "Open Library",
+                url: editionsURL,
+                retrievedAt: at,
+                note: "Authors from work; edition choice requires review. " + JSON.stringify({
+                  edition: edition.edition_name,
+                  languages: edition.languages,
+                  format: edition.physical_format
+                })
+              }
+            ]
+          });
           if (!usableRecord(record)) continue;
-          candidates.push({ ...record, edition: edition.edition_name || "", language: (edition.languages || []).map((value) => value.key).join(", "), format: edition.physical_format || "", editionKey: edition.key });
+          candidates.push({
+            ...record,
+            edition: edition.edition_name || "",
+            language: (edition.languages || []).map((value) => value.key).join(", "),
+            format: edition.physical_format || "",
+            editionKey: edition.key
+          });
         }
       }
     }
-    return { candidates: candidates.slice(0, 15), automatic: null, evidence, policy: ENRICHMENT_POLICY, limited: true };
+    return {
+      candidates: candidates.slice(0, 15),
+      automatic: null,
+      evidence,
+      policy: ENRICHMENT_POLICY,
+      limited: true
+    };
   }
   async function resolve(id, token) {
-    const at = new Date(now()).toISOString(), url = id.scheme === "doi" ? "https://api.crossref.org/works/" + encodeURIComponent(id.value) : "https://openlibrary.org/api/books?" + new URLSearchParams({ bibkeys: "ISBN:" + id.value, format: "json", jscmd: "data" }), raw = await json(url, token);
-    const record = id.scheme === "doi" ? { ...crossrefRecord(raw, id, at, url), noticeRelations: noticeRelations(raw.message) } : isbnRecord(raw, id, at, url);
+    const at = new Date(now()).toISOString(), url = id.scheme === "doi" ? "https://api.crossref.org/works/" + encodeURIComponent(id.value) : "https://openlibrary.org/api/books?" + new URLSearchParams({
+      bibkeys: "ISBN:" + id.value,
+      format: "json",
+      jscmd: "data"
+    }), raw = await json(url, token);
+    const record = id.scheme === "doi" ? {
+      ...crossrefRecord(raw, id, at, url),
+      noticeRelations: noticeRelations(raw.message)
+    } : isbnRecord(raw, id, at, url);
     if (!usableRecord(record)) throw Error("No usable metadata returned.");
-    return { candidates: [record], automatic: null, evidence: [{ provider: id.scheme === "doi" ? "Crossref" : "Open Library", url, retrievedAt: at, raw }], policy: ENRICHMENT_POLICY };
+    return {
+      candidates: [record],
+      automatic: null,
+      evidence: [
+        {
+          provider: id.scheme === "doi" ? "Crossref" : "Open Library",
+          url,
+          retrievedAt: at,
+          raw
+        }
+      ],
+      policy: ENRICHMENT_POLICY
+    };
   }
   return {
     cancel() {
@@ -8571,11 +8908,34 @@ function createBrowserEnrichment({ fetch: request = globalThis.fetch, now = Date
       retainedBytes = 0;
     },
     async lookup(source, { kind = "doi", identifier } = {}) {
-      if (!["doi", "isbn", "both"].includes(kind)) throw Error("Choose DOI or ISBN search.");
-      const token = generation, id = identifier && normalizeIdentifier(/^[\dXx\s-]{10,30}$/.test(identifier) ? "isbn:" + identifier : identifier);
-      if (identifier && (!id || !["doi", "isbn"].includes(id.scheme))) throw Error("Paste a DOI or valid ISBN for metadata lookup.");
-      const safe = Object.fromEntries(["title", "authors", "authorsComplete", "issued", "type", "containerTitle", "publisher", "volume", "issue", "pages", "articleNumber", "edition", "originalIssued", "language", "format"].map((key2) => [key2, source[key2]]));
-      if (JSON.stringify(safe).length > 6e3) throw Error("Use shorter reference fields.");
+      if (!["doi", "isbn", "both"].includes(kind))
+        throw Error("Choose DOI or ISBN search.");
+      const token = generation, id = identifier && normalizeIdentifier(
+        /^[\dXx\s-]{10,30}$/.test(identifier) ? "isbn:" + identifier : identifier
+      );
+      if (identifier && (!id || !["doi", "isbn"].includes(id.scheme)))
+        throw Error("Paste a DOI or valid ISBN for metadata lookup.");
+      const safe = Object.fromEntries(
+        [
+          "title",
+          "authors",
+          "authorsComplete",
+          "issued",
+          "type",
+          "containerTitle",
+          "publisher",
+          "volume",
+          "issue",
+          "pages",
+          "articleNumber",
+          "edition",
+          "originalIssued",
+          "language",
+          "format"
+        ].map((key2) => [key2, source[key2]])
+      );
+      if (JSON.stringify(safe).length > 6e3)
+        throw Error("Use shorter reference fields.");
       const key = JSON.stringify({ safe, kind, id, policy: ENRICHMENT_POLICY });
       if (cache.has(key)) return structuredClone(cache.get(key));
       if (pending.has(key)) return pending.get(key).then(structuredClone);
@@ -9120,6 +9480,35 @@ function numberedAuthors(raw) {
 }
 function numberedFields(text, fields, propose, diagnostics) {
   const flat = text.replace(/\s/gu, " "), start = /^\s*[1-9]\d{0,3}\.\s+/u.exec(flat)?.[0].length ?? 0;
+  const parenthesized = new RegExp("^(.+?)\\s+\\((" + year2 + ")\\)\\s+(.+)$", "u").exec(flat.slice(start));
+  if (parenthesized) {
+    const authorText2 = parenthesized[1], people2 = numberedAuthors(authorText2) || (() => {
+      const authors2 = parseOrganizationAuthor(authorText2);
+      return authors2 ? { authors: authors2, authorsComplete: true } : null;
+    })();
+    propose("authorText", authorText2, start, start + authorText2.length, "numbered-parenthesized-byline");
+    if (people2) {
+      Object.assign(fields, people2);
+      propose("authors", people2.authors, start, start + authorText2.length, "numbered-parenthesized-authors");
+    } else diagnostics.push({ code: "import-reference-byline-unparsed" });
+    const yearAt = start + parenthesized[0].indexOf("(" + parenthesized[2] + ")") + 1;
+    propose("issued", [Number(parenthesized[2])], yearAt, yearAt + 4, "numbered-parenthesized-date");
+    const tail = parenthesized[3], after2 = start + parenthesized[0].length - tail.length;
+    const journal = /[.!?]\s+([^!?]{2,150}?)\s+(\d+)(?:\s*\(([^)]+)\))?\s*:\s*([a-z]?\d+(?:[-–][a-z]?\d+)?)(?=\.|\s|$)/iu.exec(tail);
+    const titleEnd = journal ? journal.index : /[.!?](?=\s|$)/u.exec(tail)?.index;
+    if (titleEnd !== void 0 && titleEnd > 0) propose("title", tail.slice(0, titleEnd).trim(), after2, after2 + titleEnd, "numbered-parenthesized-title");
+    else diagnostics.push({ code: "import-reference-fields-unsupported" });
+    if (journal) {
+      const containerStart = after2 + journal.index + journal[0].indexOf(journal[1]);
+      propose("containerTitle", journal[1], containerStart, containerStart + journal[1].length, "numbered-parenthesized-journal");
+      fields.type = "article-journal";
+      fields.volume = journal[2];
+      if (journal[3]) fields.issue = journal[3];
+      if (/^e/i.test(journal[4])) fields.articleNumber = journal[4];
+      else fields.pages = journal[4];
+    }
+    return;
+  }
   const byline = /^(.+?)\.\s+/u.exec(flat.slice(start));
   if (!byline) {
     diagnostics.push({ code: "import-reference-fields-unsupported" });
@@ -9203,70 +9592,6 @@ function parseReferences(entries, options = {}) {
   return { schema: "citation-inator.import-references.v1", entries: entries.map((text) => parseReference(text, options)) };
 }
 
-// src/tag-declarations.mjs
-function applyTagDeclarations(blocks2, index, { tagCatalogue = [], listItemTags = {} } = {}, diagnostics = []) {
-  if (!Array.isArray(tagCatalogue) || !listItemTags || typeof listItemTags !== "object" || Array.isArray(listItemTags)) return { tagCatalogue, listItemTags };
-  const catalogue = tagCatalogue.map((tag) => ({ ...tag, id: normalizeTags([tag?.id])[0], label: cleanText(tag?.label) })), overrides = { ...listItemTags };
-  const assigned = /* @__PURE__ */ new Map();
-  for (const token of blocks2.flat()) {
-    if (token.type !== "tags") continue;
-    const identifier = token.items[0].identifier, key = canonicalIdentifierKey(identifier);
-    const record = identifier.scheme === "local" ? index.byId.get(identifier.value) : index.byIdentifier.get(key);
-    if (!record || record.state === "unresolved") diagnostics.push({ state: "unresolved", code: "citation-unresolved", identifier: key });
-    if (!record) continue;
-    const previous = assigned.get(record.id) || /* @__PURE__ */ new Set();
-    for (const definition of token.definitions) {
-      const configured = catalogue.find((tag) => tag.id === definition.id);
-      if (configured && configured.label !== definition.label) throw new TypeError(`Conflicting label for tag ${definition.id}. Use one label throughout the document.`);
-      if (!configured) catalogue.push(definition);
-      previous.add(definition.id);
-    }
-    assigned.set(record.id, previous);
-  }
-  for (const [id, tags] of assigned) {
-    const prior = index.byId.get(id);
-    const next = normalizeRecord({ ...prior, tags: normalizeTags([...prior.tags || [], ...tags]), provenance: [...prior.provenance, { provider: "Document author", note: JSON.stringify({ tags: [...tags], priorTags: prior.tags || [] }) }] });
-    index.byId.set(id, next);
-    for (const identifier of next.identifiers) index.byIdentifier.set(canonicalIdentifierKey(identifier), next);
-    if (Object.hasOwn(overrides, id)) {
-      if (!Array.isArray(overrides[id])) throw new TypeError("Supply listItemTags values as arrays of topic IDs.");
-      overrides[id] = normalizeTags([...overrides[id], ...tags]);
-    }
-  }
-  return { tagCatalogue: catalogue, listItemTags: overrides };
-}
-
-// src/notation-options.mjs
-function optionSpans(source) {
-  const spans = [];
-  let start = 0, quoted = false;
-  for (let i = 0; i < source.length; i++) {
-    if (source[i] === "\\") {
-      i++;
-      continue;
-    }
-    if (source[i] === '"') {
-      quoted = !quoted;
-      continue;
-    }
-    if (quoted) continue;
-    if (source[i] === "|") {
-      spans.push({ start, end: i });
-      start = i + 1;
-    } else if (/[ \t]/.test(source[i])) {
-      const following = /^[ \t]+(?=[a-z0-9][a-z0-9-]*:|isolated(?:[ \t|]|$))/.exec(source.slice(i));
-      if (following && source.slice(start, i).trim() && !source.slice(start, i).trimEnd().endsWith(";")) {
-        spans.push({ start, end: i });
-        start = i + following[0].length;
-        i = start - 1;
-      }
-    }
-  }
-  spans.push({ start, end: source.length });
-  return spans;
-}
-var optionParts = (source) => optionSpans(source).map(({ start, end }) => source.slice(start, end).trim());
-
 // src/author-fields.mjs
 var authorFields = /* @__PURE__ */ new Set(["original-year", "edition-year", "reference", "attribution", "display-date", "medium", "dimensions", "institution", "accession", "rights", "photographer", "uploader", "pdf", "read-url", "access", "checked"]);
 var recordFields = { "original-year": "originalIssued", "edition-year": "issued", attribution: "creatorAttribution", "display-date": "displayDate", medium: "medium", dimensions: "dimensions", institution: "holdingInstitution", accession: "accession" };
@@ -9333,6 +9658,144 @@ function applyAuthorFields(blocks2, index, { suffixScope }) {
     index.byId.set(id, normalized);
     for (const identifier of normalized.identifiers) index.byIdentifier.set(canonicalIdentifierKey(identifier), normalized);
   }
+}
+
+// src/option-policy.mjs
+var policy = (action, category) => Object.freeze({ action, category });
+var CITATION_OPTION_POLICIES = Object.freeze(Object.fromEntries([
+  ["form", policy("retain", "presentation")],
+  ["isolated", policy("retain", "presentation")],
+  ["cue", policy("recompute", "editor")],
+  ["comment", policy("review", "source")],
+  ["unresolved", policy("replace-fallback", "source")],
+  ...[.../* @__PURE__ */ new Set(["locator", "label", "prefix", "tags", ...authorFields])].map((name2) => [name2, policy("review", "source")])
+]));
+
+// src/tag-declarations.mjs
+function applyTagDeclarations(blocks2, index, { tagCatalogue = [], listItemTags = {} } = {}, diagnostics = []) {
+  if (!Array.isArray(tagCatalogue) || !listItemTags || typeof listItemTags !== "object" || Array.isArray(listItemTags)) return { tagCatalogue, listItemTags };
+  const catalogue = tagCatalogue.map((tag) => ({ ...tag, id: normalizeTags([tag?.id])[0], label: cleanText(tag?.label) })), overrides = { ...listItemTags };
+  const assigned = /* @__PURE__ */ new Map();
+  for (const token of blocks2.flat()) {
+    if (token.type !== "tags") continue;
+    const identifier = token.items[0].identifier, key = canonicalIdentifierKey(identifier);
+    const record = identifier.scheme === "local" ? index.byId.get(identifier.value) : index.byIdentifier.get(key);
+    if (!record || record.state === "unresolved") diagnostics.push({ state: "unresolved", code: "citation-unresolved", identifier: key });
+    if (!record) continue;
+    const previous = assigned.get(record.id) || /* @__PURE__ */ new Set();
+    for (const definition of token.definitions) {
+      const configured = catalogue.find((tag) => tag.id === definition.id);
+      if (configured && configured.label !== definition.label) throw new TypeError(`Conflicting label for tag ${definition.id}. Use one label throughout the document.`);
+      if (!configured) catalogue.push(definition);
+      previous.add(definition.id);
+    }
+    assigned.set(record.id, previous);
+  }
+  for (const [id, tags] of assigned) {
+    const prior = index.byId.get(id);
+    const next = normalizeRecord({ ...prior, tags: normalizeTags([...prior.tags || [], ...tags]), provenance: [...prior.provenance, { provider: "Document author", note: JSON.stringify({ tags: [...tags], priorTags: prior.tags || [] }) }] });
+    index.byId.set(id, next);
+    for (const identifier of next.identifiers) index.byIdentifier.set(canonicalIdentifierKey(identifier), next);
+    if (Object.hasOwn(overrides, id)) {
+      if (!Array.isArray(overrides[id])) throw new TypeError("Supply listItemTags values as arrays of topic IDs.");
+      overrides[id] = normalizeTags([...overrides[id], ...tags]);
+    }
+  }
+  return { tagCatalogue: catalogue, listItemTags: overrides };
+}
+
+// src/notation-options.mjs
+function optionSpans(source) {
+  const spans = [];
+  let start = 0, quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (source[i] === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (quoted) continue;
+    if (source[i] === "|") {
+      spans.push({ start, end: i });
+      start = i + 1;
+    } else if (/[ \t\r\n]/.test(source[i])) {
+      const following = /^[ \t\r\n]+(?=[a-z0-9][a-z0-9-]*:|isolated(?:[ \t\r\n|]|$))/.exec(source.slice(i));
+      if (following && source.slice(start, i).trim() && !source.slice(start, i).trimEnd().endsWith(";")) {
+        spans.push({ start, end: i });
+        start = i + following[0].length;
+        i = start - 1;
+      }
+    }
+  }
+  spans.push({ start, end: source.length });
+  return spans;
+}
+var optionParts = (source) => optionSpans(source).map(({ start, end }) => source.slice(start, end).trim());
+function stripSourceComments(source, { fields = ["comment"] } = {}) {
+  const edits = [];
+  let quoted = false, seen = /* @__PURE__ */ new Set(), valid = true;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (source[i] === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (quoted) continue;
+    if (source[i] === ";") {
+      seen.clear();
+      continue;
+    }
+    const field = fields.find((name2) => source.startsWith(name2 + ":", i));
+    if (!field || i > 0 && !/[\s|;{]/u.test(source[i - 1])) continue;
+    if (seen.has(field)) valid = false;
+    seen.add(field);
+    let value = i + field.length + 1;
+    while (/\s/u.test(source[value] || "") && value < source.length) value++;
+    let end = value;
+    if (source[value] === '"') {
+      end = value + 1;
+      for (; end < source.length; end++) {
+        if (source[end] === "\\") {
+          end++;
+          continue;
+        }
+        if (source[end] === '"') {
+          end++;
+          break;
+        }
+      }
+      if (end > source.length || source[end - 1] !== '"') {
+        valid = false;
+        end = source.length;
+      }
+    } else {
+      valid = false;
+      end = source.length;
+    }
+    let start = i, prior = i;
+    while (prior > 0 && /\s/u.test(source[prior - 1])) prior--;
+    if (source[prior - 1] === "|") start = prior - 1;
+    else {
+      let next = end;
+      while (next < source.length && /\s/u.test(source[next])) next++;
+      if (source[next] === "|") end = next + 1;
+    }
+    edits.push({ start, end });
+    i = end - 1;
+  }
+  let text = "", cursor = 0;
+  for (const edit of edits) {
+    text += source.slice(cursor, Math.max(cursor, edit.start));
+    cursor = Math.max(cursor, edit.end);
+  }
+  text += source.slice(cursor);
+  return { text, valid, hasComments: edits.length > 0, ranges: edits.map(({ start, end }) => ({ start, end })) };
 }
 
 // src/i18n.mjs
@@ -9681,7 +10144,7 @@ var parentheticalForms = /* @__PURE__ */ new Set(["parenthetical", "suppress-aut
 var annotationNames = { evidence: "Citation evidence", credit: "Citation credit" };
 var split = (value, separator) => {
   const parts = [""];
-  for (const [token] of value.matchAll(/\\.|"[^"\\]*(?:\\.[^"\\]*)*"|./gu)) {
+  for (const [token] of value.matchAll(/\\.|"[^"\\]*(?:\\.[^"\\]*)*"|./gsu)) {
     if (token === separator) parts.push("");
     else parts[parts.length - 1] += token;
   }
@@ -9728,11 +10191,12 @@ function parseItem(text) {
       if (unresolvedText !== void 0 || !match) return null;
       unresolvedText = unescape(match[1]);
       if (!unresolvedText.trim()) return null;
-    } else if (option.startsWith("note:")) {
-      const match = /^note:\s*"((?:\\.|[^"\\])*)"$/.exec(option);
+    } else if (option.startsWith("cue:")) {
+      const match = /^cue:\s*"((?:\\.|[^"\\])*)"$/.exec(option);
       if (editorNote !== void 0 || !match) return null;
       editorNote = unescape(match[1]);
-    } else if (option.startsWith("tags:")) {
+    } else if (option.startsWith("note:")) return null;
+    else if (option.startsWith("tags:")) {
       const tags = option.slice(5).trim().split(",").map((tag) => tag.trim());
       if (markerTags !== void 0 || !tags.every((tag) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(tag))) return null;
       markerTags = [...new Set(tags)];
@@ -9777,28 +10241,71 @@ function parseEndnotes(body, raw) {
   }
   return token;
 }
-function directivePattern(citationKeyword) {
+function* directiveMatches(source, citationKeyword) {
   validateKeyword(citationKeyword);
-  return new RegExp(String.raw`\\[\\{}]|\{(${citationKeyword})[ \t]+((?:\\[^\n]|"[^"\\\n]*(?:\\.[^"\\\n]*)*"|[^"{}\\\n])+)\}`, "g");
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === "\\" && /[\\{}]/u.test(source[i + 1] || "")) {
+      yield Object.assign([source.slice(i, i + 2)], { index: i });
+      i++;
+      continue;
+    }
+    if (source[i] !== "{") continue;
+    let keywordStart = i + 1;
+    while (/\s/u.test(source[keywordStart] || "")) keywordStart++;
+    if (!source.startsWith(citationKeyword, keywordStart)) continue;
+    const prefix2 = keywordStart + citationKeyword.length;
+    if (prefix2 < source.length && !/[\s}]/u.test(source[prefix2])) continue;
+    let quoted = false, end = source.length, complete = false;
+    for (let j2 = prefix2; j2 < source.length; j2++) {
+      if (source[j2] === "\\") {
+        j2++;
+        continue;
+      }
+      if (source[j2] === '"') quoted = !quoted;
+      else if (!quoted && source[j2] === "}") {
+        end = j2 + 1;
+        complete = true;
+        break;
+      }
+    }
+    yield Object.assign([source.slice(i, end), citationKeyword, source.slice(prefix2, complete ? end - 1 : end)], { index: i, incomplete: !complete });
+    i = end - 1;
+  }
 }
+var readerMarker = (source) => stripSourceComments(source, { fields: ["comment", "cue", "note"] }).text;
 function malformedSpans(source, citationKeyword) {
-  const starts = new RegExp(`\\{${citationKeyword}(?=[\\s}]|$)`, "g"), spans = [];
+  const starts = new RegExp(`\\{\\s*${citationKeyword}(?=[\\s}]|$)`, "g"), spans = [];
   for (const match of source.matchAll(starts)) {
     if (spans.length && match.index < spans.at(-1).end) continue;
-    const tail = source.slice(match.index), boundary = /[}\r\n]/.exec(tail);
-    const end = boundary ? match.index + boundary.index + (boundary[0] === "}" ? 1 : 0) : source.length;
+    let end = source.length, quoted = false;
+    for (let i = match.index + 1; i < source.length; i++) {
+      if (source[i] === "\\") {
+        i++;
+        continue;
+      }
+      if (source[i] === '"') quoted = !quoted;
+      if (!quoted && source[i] === "}") {
+        end = i + 1;
+        break;
+      }
+    }
     spans.push({ start: match.index, end, raw: source.slice(match.index, end) });
   }
   return spans;
 }
-function scanCitationMarkers(source, { citationKeyword = "cite" } = {}) {
+function scanCitationMarkers(source, { citationKeyword = "cite", firstOnly = false } = {}) {
   if (typeof source !== "string") throw new TypeError("Supply source text.");
-  const matches = [...source.matchAll(directivePattern(citationKeyword))], markers = [];
+  const markers = [];
+  function* matches() {
+    yield* directiveMatches(source, citationKeyword);
+    yield { index: source.length, 0: "" };
+  }
   let cursor = 0;
-  for (const match of [...matches, { index: source.length, 0: "" }]) {
+  for (const match of matches()) {
     for (const span of malformedSpans(source.slice(cursor, match.index), citationKeyword)) markers.push({ ...span, start: cursor + span.start, end: cursor + span.end, token: { type: "text", text: span.raw, raw: span.raw, malformed: true, incomplete: true } });
     if (match[0].startsWith("{")) markers.push({ start: match.index, end: match.index + match[0].length, raw: match[0], token: parseDirectives(match[0], { citationKeyword })[0] });
     cursor = match.index + match[0].length;
+    if (firstOnly && markers.length) break;
   }
   return markers;
 }
@@ -9822,7 +10329,7 @@ function formatRecordId(id, { citationKeyword = "cite", identifierForm = "minima
   return identifierForm === "minimal" && unambiguous && !reserved ? escaped : "local:" + escaped;
 }
 function parseDirectives(source, { citationKeyword = "cite" } = {}) {
-  const directive = directivePattern(citationKeyword);
+  validateKeyword(citationKeyword);
   const tokens = [];
   const appendText = (value) => {
     let at = 0;
@@ -9834,15 +10341,18 @@ function parseDirectives(source, { citationKeyword = "cite" } = {}) {
     if (at < value.length) tokens.push({ type: "text", text: value.slice(at) });
   };
   let cursor = 0;
-  for (const match of source.matchAll(directive)) {
+  for (const match of directiveMatches(source, citationKeyword)) {
     if (match.index > cursor) appendText(source.slice(cursor, match.index));
     const raw = match[0];
     cursor = match.index + raw.length;
-    if (raw.startsWith("\\")) tokens.push({ type: "text", text: raw.slice(1) });
-    else if (match[1] === citationKeyword && /^endnote(?:[ \t]+(?=[a-z][a-z0-9-]*:)|[ \t]*\||$)/.test(match[2].trim())) {
-      tokens.push(parseEndnotes(match[2], raw));
-    } else if (/^tags[ \t]/.test(match[2].trim()) && normalizeIdentifier(unescape(optionParts(match[2].trim().slice(5))[0]))) {
-      const [key, ...values] = optionParts(match[2].trim().slice(5));
+    const commentResult = stripSourceComments(match[2] || "");
+    const bodyText = commentResult.text;
+    if (raw.startsWith("{") && (match.incomplete || !commentResult.valid)) tokens.push({ type: "text", text: raw, malformed: true, ...match.incomplete && { incomplete: true } });
+    else if (raw.startsWith("\\")) tokens.push({ type: "text", text: raw.slice(1) });
+    else if (match[1] === citationKeyword && /^endnote(?:\s+(?=[a-z][a-z0-9-]*:)|\s*\||$)/.test(bodyText.trim())) {
+      tokens.push(parseEndnotes(bodyText, raw));
+    } else if (/^tags\s/.test(bodyText.trim()) && normalizeIdentifier(unescape(optionParts(bodyText.trim().slice(5))[0]))) {
+      const [key, ...values] = optionParts(bodyText.trim().slice(5));
       const identifier = normalizeIdentifier(unescape(key));
       const definitions = values.map((value) => {
         const field = /^([a-z0-9][a-z0-9-]{0,63}):\s*"((?:\\.|[^"\\])+)"$/.exec(value);
@@ -9850,10 +10360,9 @@ function parseDirectives(source, { citationKeyword = "cite" } = {}) {
       });
       if (identifier && definitions.length && definitions.every((value) => value?.label) && new Set(definitions.map((value) => value.id)).size === definitions.length) tokens.push({ type: "tags", items: [{ identifier }], definitions, raw });
       else tokens.push({ type: "text", text: raw, malformed: true });
-    } else if (match[1] === citationKeyword && /^(?:list|nocite)[ \t]/.test(match[2].trim())) {
-      const [, type, body] = /^(list|nocite)\s+(.+)$/.exec(match[2].trim()) || [];
+    } else if (match[1] === citationKeyword && /^(?:list|nocite)\s/.test(bodyText.trim())) {
+      const [, type, body] = /^(list|nocite)\s+([\s\S]+)$/.exec(bodyText.trim()) || [];
       const [keys, ...options] = optionParts(body || "");
-      const sort = options[0]?.match(/^sort:(author|year)$/)?.[1];
       const listOptions = {};
       let valid = true;
       for (const option of options) {
@@ -9877,10 +10386,10 @@ function parseDirectives(source, { citationKeyword = "cite" } = {}) {
           raw
         });
       } else tokens.push({ type: "text", text: raw, malformed: true });
-    } else if (match[1] === citationKeyword && Object.hasOwn(annotationNames, match[2].trim())) {
-      tokens.push({ type: "annotation", name: match[2].trim(), raw });
+    } else if (match[1] === citationKeyword && Object.hasOwn(annotationNames, bodyText.trim())) {
+      tokens.push({ type: "annotation", name: bodyText.trim(), raw });
     } else {
-      const items = split(match[2], ";").map(parseItem);
+      const items = split(bodyText, ";").map(parseItem);
       if (items.every(Boolean) && (items.length === 1 || items.every((item) => parentheticalForms.has(item.form)) || items.every((item) => item.form === "narrative"))) {
         tokens.push({ type: "citation", items, raw });
       } else tokens.push({ type: "text", text: raw, malformed: true });
@@ -9890,7 +10399,12 @@ function parseDirectives(source, { citationKeyword = "cite" } = {}) {
   return tokens;
 }
 var name = (author) => author.literal || author.family;
-var sortName = (record) => (record.type === "legislation" ? record.title : record.authors.map(name).join("")) || record.title || record.original;
+var citationAuthors = (record) => record.authors.length ? record.authors : record.type === "book" ? record.editors || [] : [];
+var editorOnly = (record) => record.type === "book" && !record.authors.length && Boolean(record.editors?.length);
+var joinPeople = (values, last = "and") => values.length < 2 ? values[0] || "" : values.length === 2 ? values[0] + " " + last + " " + values[1] : values.slice(0, -1).join(", ") + ", " + last + " " + values.at(-1);
+var roleNames = (people) => joinPeople(people.map((person) => fullAuthorName(person)));
+var editionText = (value) => /^\d+$/.test(value) ? value + ([11, 12, 13].includes(Number(value) % 100) ? "th" : { 1: "st", 2: "nd", 3: "rd" }[Number(value) % 10] || "th") + " ed." : /\bed(?:ition)?\.?$/i.test(value) ? value : value + " ed.";
+var sortName = (record) => (record.type === "legislation" ? record.title : citationAuthors(record).map(name).join("")) || record.title || record.original;
 var compare = (a, b2) => {
   const left = a.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   const right = b2.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -9918,35 +10432,43 @@ function citationYear(record, suffix, style, bibliography = false, reprintYear =
 }
 var suffixAt = (index) => index < 26 ? String.fromCharCode(97 + index) : suffixAt(Math.floor(index / 26) - 1) + suffixAt(index % 26);
 function authorLabel(record, narrative = false) {
-  const names = record.authors.map(name);
+  const names = citationAuthors(record).map(name);
   if (!names.length) return titleFor(record);
   if (names.length === 1) return names[0];
   if (names.length === 2) return names.join(narrative ? " and " : " & ");
   return `${names[0]} et al.`;
 }
 var hasDefaultCitationText = (record, suffix) => record.citationText && (!suffix || record.citationText.includes(` (${yearFor(record)}).`));
-function defaultBibliography(record, suffix = "") {
-  if (record.state === "unresolved") return titleFor(record);
+function defaultBibliographyParts(record, suffix = "") {
+  if (record.state === "unresolved") return [{ text: titleFor(record) }];
   const year4 = yearFor(record);
-  if (hasDefaultCitationText(record, suffix)) {
-    return record.citationText.replace(` (${year4}).`, ` (${year4}${suffix}).`);
-  }
-  const names = record.authors.map((author) => {
+  if (hasDefaultCitationText(record, suffix)) return [{ text: record.citationText.replace(` (${year4}).`, ` (${year4}${suffix}).`) }];
+  const names = citationAuthors(record).map((author) => {
     if (author.literal) return author.literal;
-    const initials2 = author.given?.match(/\p{L}[\p{L}\p{M}]*/gu)?.map((part) => `${[...part][0]}.`).join(" ");
+    const initials2 = author.given?.match(/\p{L}[\p{L}\p{M}]*/gu)?.map((p) => `${[...p][0]}.`).join(" ");
     return [author.family, initials2, author.suffix].filter(Boolean).join(", ");
   });
   const authors2 = names.length > 1 ? `${names.slice(0, -1).join(", ")}, & ${names.at(-1)}` : names[0];
-  const journal = [record.containerTitle, record.volume + (record.issue ? `(${record.issue})` : ""), record.pages || record.articleNumber].filter(Boolean).join(", ");
-  const source = record.identifiers.find((id) => id.scheme === "doi");
-  const details = [journal || record.publisher, identifierURL(source)].filter(Boolean);
-  return [
-    authors2 ? `${authors2} (${year4}${suffix}). ${titleFor(record)}.` : `${titleFor(record)}. (${year4}${suffix}).`,
-    ...details.map((item) => item.startsWith("https://") ? item : `${item}.`)
-  ].join(" ");
+  const parts = [], add = (text) => parts.push({ text });
+  if (authors2) add(`${authors2} (${year4}${suffix}). `);
+  parts.push(...titleRuns({ ...record, title: titleFor(record) }, "title", ["book", "report", "thesis"].includes(record.type) ? "italic" : void 0));
+  add(".");
+  if (!authors2) add(` (${year4}${suffix}).`);
+  const hasJournal = Boolean(record.containerTitle || record.volume || record.pages || record.articleNumber);
+  if (hasJournal) {
+    add(" ");
+    if (record.containerTitle) parts.push(...titleRuns(record, "containerTitle", "italic"));
+    const rest = [record.volume + (record.issue ? `(${record.issue})` : ""), record.pages || record.articleNumber].filter(Boolean);
+    if (rest.length) add((record.containerTitle ? ", " : "") + rest.join(", "));
+    add(".");
+  } else if (record.publisher) add(` ${record.publisher}.`);
+  const url = identifierURL(record.identifiers.find((id) => id.scheme === "doi"));
+  if (url) add(" " + url);
+  return parts;
 }
 function chicagoBibliography(record, suffix) {
-  const { authors: authors2, type, containerTitle, publisher, edition } = record;
+  const { type, containerTitle, publisher, edition } = record;
+  const authors2 = citationAuthors(record);
   if (type === "legislation") {
     const citation = [record.legalCitation || [record.number, record.session].filter(Boolean).join(", "), record.jurisdiction].filter(Boolean);
     const url2 = identifierURL(record.identifiers.find((item) => item.scheme === "url"));
@@ -9954,29 +10476,38 @@ function chicagoBibliography(record, suffix) {
   }
   const parts = [];
   const add = (text, emphasis) => parts.push(emphasis ? { text, emphasis } : { text });
+  const addTitle = (field, emphasis) => parts.push(...titleRuns(record, field, emphasis));
   if (authors2.length) {
     const names = authors2.slice(0, authors2.length > 6 ? 3 : 6).map((author, index) => fullAuthorName(author, index === 0));
     const head = names.slice(0, -1).join(", ");
-    const byline = names.length === 1 ? names[0] : authors2.length > 6 ? `${names.join(", ")}, et al` : `${head}${names.length > 2 ? "," : ""} and ${names.at(-1)}`;
+    let byline = names.length === 1 ? names[0] : authors2.length > 6 ? `${names.join(", ")}, et al` : `${head}${names.length > 2 ? "," : ""} and ${names.at(-1)}`;
+    if (editorOnly(record)) byline += authors2.length === 1 ? ", ed." : ", eds.";
     add(`${byline}${/[.?!]$/.test(byline) ? "" : "."} ${citationYear(record, suffix, "chicago-author-date", true)}. `);
   }
   const title = titleFor(record);
   const quoted = ["article-journal", "article", "chapter", "webpage", "thesis"].includes(type);
-  if (quoted) add(`\u201C${title}${/[.?!]$/.test(title) ? "" : "."}\u201D`);
-  else {
-    add(title, "italic");
+  if (quoted) {
+    add("\u201C");
+    addTitle("title");
+    add(`${/[.?!]$/.test(title) ? "" : "."}\u201D`);
+  } else {
+    addTitle("title", "italic");
     if (!/[.?!]$/.test(title)) add(".");
   }
   if (!authors2.length) add(` ${citationYear(record, suffix, "chicago-author-date", true)}.`);
   if (containerTitle) {
     add(type === "chapter" ? " In " : " ");
-    add(containerTitle, "italic");
+    addTitle("containerTitle", "italic");
+    if (type === "chapter" && record.editors?.length) add(`, edited by ${roleNames(record.editors)}`);
     if (record.volume) add(` ${record.volume}`);
     if (record.issue) add(` (${record.issue})`);
     if (record.pages || record.articleNumber) add(`${type === "chapter" ? ", " : ": "}${record.pages || record.articleNumber}`);
     add(".");
   }
-  if (edition) add(` ${edition.replace(/\.$/, "")}.`);
+  if (record.releaseVersion) add(` Version ${record.releaseVersion}.`);
+  if (record.translators?.length) add(` Translated by ${roleNames(record.translators)}.`);
+  if (type !== "chapter" && !editorOnly(record) && record.editors?.length) add(` Edited by ${roleNames(record.editors)}.`);
+  if (edition) add(` ${editionText(edition).replace(/\.$/, "")}.`);
   if (publisher) add(` ${publisher.replace(/\.$/, "")}.`);
   const url = identifierURL(record.identifiers.find((item) => item.scheme === "doi" || item.scheme === "url"));
   if (url) add(` ${url}`);
@@ -9992,7 +10523,9 @@ function webpageReferenceURL(record) {
 function styledBibliography(record, suffix, style) {
   const parts = [];
   const add = (text, emphasis) => parts.push(emphasis ? { text, emphasis } : { text });
-  const { authors: authors2, containerTitle, volume, issue, publisher, publisherPlace, edition } = record;
+  const addTitle = (field, emphasis) => parts.push(...titleRuns(style === "apa" && record.apaTitle && field === "title" ? { ...record, title: record.apaTitle, titleParts: [] } : record, field, emphasis));
+  const { containerTitle, volume, issue, publisher, publisherPlace, edition } = record;
+  const authors2 = citationAuthors(record);
   const title = style === "apa" && record.apaTitle || titleFor(record);
   const year4 = citationYear(record, suffix, style, true);
   const pages = record.pages || record.articleNumber;
@@ -10007,11 +10540,17 @@ function styledBibliography(record, suffix, style) {
     const ordinal = { II: "2nd", III: "3rd", IV: "4th", V: "5th", VI: "6th", VII: "7th", VIII: "8th", IX: "9th", X: "10th" };
     const names2 = authors2.slice(0, 6).map((author) => author.literal || [author.family, initials2(author.given, ""), Object.hasOwn(ordinal, author.suffix) ? ordinal[author.suffix] : author.suffix?.replace(/\.$/, "")].filter(Boolean).join(" "));
     if (names2.length) add(`${names2.join(", ")}${authors2.length > 6 ? ", et al" : ""}. `);
-    add(period(title));
+    addTitle("title");
+    if (!/[.?!]$/.test(title)) add(".");
     if (containerTitle) {
       const journal = period(record.containerAbbreviation || containerTitle);
       const issueText = issue ? `(${issue})` : "";
-      add(` ${journal} ${year4}${volume || issue ? `;${volume}${issueText}` : ""}${pages ? `:${pages}` : ""}.`);
+      if (record.containerTitleParts?.length && !record.containerAbbreviation) {
+        add(" ");
+        addTitle("containerTitle");
+        if (!/[.?!]$/.test(containerTitle)) add(".");
+        add(` ${year4}${volume || issue ? `;${volume}${issueText}` : ""}${pages ? `:${pages}` : ""}.`);
+      } else add(` ${journal} ${year4}${volume || issue ? `;${volume}${issueText}` : ""}${pages ? `:${pages}` : ""}.`);
     } else {
       if (edition) add(` ${period(edition)}`);
       add(` ${publisherPlace || "[place unknown]"}: ${publisher || "[publisher unknown]"}; ${year4}.`);
@@ -10027,12 +10566,14 @@ function styledBibliography(record, suffix, style) {
       add(`${byline}${authors2.length > 2 ? ", et al" : authors2.length === 2 ? `, and ${fullAuthorName(authors2[1])}` : ""}. `);
     }
     if (containerTitle) {
-      add(`\u201C${period(title)}\u201D `);
-      add(containerTitle, "italic");
+      add("\u201C");
+      addTitle("title");
+      add(`${/[.?!]$/.test(title) ? "" : "."}\u201D `);
+      addTitle("containerTitle", "italic");
       const details = [volume && `vol. ${volume}`, issue && `no. ${issue}`, record.issued && year4, locator, url].filter(Boolean);
       add(details.length ? period(`, ${details.join(", ")}`) : ".");
     } else {
-      add(title, "italic");
+      addTitle("title", "italic");
       const details = [edition, publisher, record.issued && year4, url].filter(Boolean);
       add(details.length ? `. ${period(details.join(", "))}` : ".");
     }
@@ -10043,26 +10584,62 @@ function styledBibliography(record, suffix, style) {
   if (names.length) {
     const tail = names.at(-1);
     const byline = apa && names.length > 20 ? `${names.slice(0, 19).join(", ")}, \u2026 ${tail}` : names.length === 1 ? tail : `${names.slice(0, -1).join(", ")}${apa || webpage ? ", &" : " and"} ${tail}`;
-    add(apa || webpage ? `${period(byline)} (${year4}). ` : `${byline} (${year4}) `);
+    const role = editorOnly(record) ? authors2.length === 1 ? " (Ed.)." : " (Eds.)." : "";
+    add(apa || webpage ? `${role ? byline + role : period(byline)} (${year4}). ` : `${byline} (${year4}) `);
   }
   if (webpage) {
-    add(title, "italic");
+    addTitle("title", "italic");
     if (!/[.?!]$/.test(title)) add(".");
     if (!names.length) add(` (${year4}).`);
     const site = containerTitle || publisher;
     const sameAsAuthor = site && authors2.length === 1 && authors2[0].literal && compare(authors2[0].literal, site) === 0;
     if (site && !sameAsAuthor) add(` ${period(site)}`);
+  } else if (apa && record.type === "chapter" && containerTitle) {
+    addTitle("title");
+    add(`${/[.?!]$/.test(title) ? "" : "."}${!names.length ? ` (${year4}).` : ""} `);
+    if (record.translators?.length) {
+      const translated = record.translators.map((person) => person.literal || [person.given && `${initials2(person.given)}.`, person.family].filter(Boolean).join(" "));
+      add(`(${joinPeople(translated, "&")}, Trans.). `);
+    }
+    add("In ");
+    if (record.editors?.length) {
+      const names2 = record.editors.map((person) => person.literal || [person.given && `${initials2(person.given)}.`, person.family].filter(Boolean).join(" "));
+      add(`${joinPeople(names2, "&")} (${names2.length === 1 ? "Ed." : "Eds."}), `);
+    }
+    addTitle("containerTitle", "italic");
+    const details = [edition && editionText(edition), pages && `pp. ${pages}`].filter(Boolean);
+    if (details.length) add(` (${details.join(", ")})`);
+    add(".");
+    if (publisher) add(` ${period(publisher)}`);
   } else if (containerTitle) {
-    add(apa ? `${period(title)} ` : `\u2018${title}\u2019, `);
+    if (apa) {
+      addTitle("title");
+      add(`${/[.?!]$/.test(title) ? "" : "."} `);
+    } else {
+      add("\u2018");
+      addTitle("title");
+      add("\u2019, ");
+    }
     if (!names.length) add(`(${year4})${apa ? "." : ","} `);
-    add(apa && volume ? `${containerTitle}, ${volume}` : containerTitle, "italic");
+    if (!record.containerTitleParts?.length) add(apa && volume ? `${containerTitle}, ${volume}` : containerTitle, "italic");
+    else {
+      addTitle("containerTitle", "italic");
+      if (apa && volume) add(`, ${volume}`, "italic");
+    }
     if (!apa && volume) add(`, ${volume}`);
     if (issue) add(`${apa ? "" : " "}(${issue})`);
     if (pages) add(`, ${apa ? record.pages || `Article ${record.articleNumber}` : record.pages ? locator : `article ${record.articleNumber}`}`);
     add(".");
   } else {
-    add(title, "italic");
-    if (edition) add(apa ? ` (${edition})` : `. ${edition}`);
+    addTitle("title", "italic");
+    const apaRoleNames = (people) => joinPeople(people.map((person) => person.literal || [person.given && `${initials2(person.given)}.`, person.family].filter(Boolean).join(" ")), "&");
+    const titleDetails = apa ? [
+      !editorOnly(record) && record.editors?.length && `${apaRoleNames(record.editors)}, ${record.editors.length === 1 ? "Ed." : "Eds."}`,
+      record.translators?.length && `${apaRoleNames(record.translators)}, Trans.`,
+      record.releaseVersion && "Version " + record.releaseVersion,
+      edition && editionText(edition)
+    ].filter(Boolean) : [edition, record.releaseVersion && "Version " + record.releaseVersion].filter(Boolean);
+    if (titleDetails.length) add(apa ? ` (${titleDetails.join("; ")})` : `. ${titleDetails.join("; ")}`);
     if (!/[.?!]$/.test(edition || title)) add(".");
     if (!names.length) add(` (${year4}).`);
     if (publisher) add(` ${!apa && publisherPlace ? `${publisherPlace}: ` : ""}${period(publisher)}`);
@@ -10078,11 +10655,11 @@ function mediaBibliography(record, suffix, style) {
     if (text) parts.push({ text });
   };
   const title = titleFor(record);
-  const creators = record.authors.map((author, index) => fullAuthorName(author, style === "chicago-author-date" && index === 0));
+  const creators = citationAuthors(record).map((author, index) => fullAuthorName(author, style === "chicago-author-date" && index === 0));
   const creator = [record.creatorAttribution, creators.join(" and ")].filter(Boolean).join(" ");
   const year4 = citationYear(record, suffix, style, true);
   if (creator) add(style === "chicago-author-date" ? `${creator}. ${year4}. ` : `${creator}. (${year4}). `);
-  parts.push({ text: title, emphasis: "italic" });
+  parts.push(...titleRuns(record, "title", "italic"));
   if (!/[.?!]$/.test(title)) add(".");
   if (!creator) add(style === "chicago-author-date" ? ` ${year4}.` : ` (${year4}).`);
   if (record.medium) add(` ${record.medium.replace(/\.$/, "")}.`);
@@ -10100,10 +10677,10 @@ function bibliographyParts(record, suffix, style) {
     if (!suffix || style === "mla" || style === "vancouver") return record.citationParts;
     const year4 = String(yearFor(record));
     const marker = style === "chicago-author-date" ? `${year4}.` : `(${year4})`;
-    const text2 = record.citationParts.map((part) => part.text).join("");
-    const at2 = text2.indexOf(marker);
-    if (at2 >= 0) {
-      const insertion = at2 + marker.indexOf(year4) + year4.length;
+    const text = record.citationParts.map((part) => part.text).join("");
+    const at = text.indexOf(marker);
+    if (at >= 0) {
+      const insertion = at + marker.indexOf(year4) + year4.length;
       let offset = 0;
       return record.citationParts.map((part) => {
         const local = insertion - offset;
@@ -10119,30 +10696,25 @@ function bibliographyParts(record, suffix, style) {
   if (style !== "default" || record.type === "webpage" && !hasDefaultCitationText(record, suffix)) {
     return styledBibliography(record, suffix, style);
   }
-  const text = defaultBibliography(record, suffix) + (hasReprintDate(record) ? ` (Original work published ${originalYear(record)})` : "");
-  const title = record.containerTitle || (["book", "report", "thesis"].includes(record.type) ? record.title : "");
-  const at = title ? text.toLowerCase().lastIndexOf(title.toLowerCase()) : -1;
-  return at < 0 ? [{ text }] : [
-    { text: text.slice(0, at) },
-    { text: text.slice(at, at + title.length), emphasis: "italic" },
-    { text: text.slice(at + title.length) }
-  ];
+  const parts = defaultBibliographyParts(record, suffix);
+  if (hasReprintDate(record)) parts.push({ text: ` (Original work published ${originalYear(record)})` });
+  return parts;
 }
 var nameKey = (value) => (value || "").normalize("NFKC").toLowerCase();
 var identity = (author) => author.id ? JSON.stringify([author.id]) : JSON.stringify([author.literal, author.family, author.given, author.suffix].map(nameKey));
 function styleAuthor(record, style, narrative = false, shared = /* @__PURE__ */ new Map()) {
   if (record.inlineAuthor) return record.inlineAuthor;
   if (record.type === "legislation") return titleFor(record);
-  if (style === "chicago-author-date" && record.authors.length) {
-    const names = record.authors.map((author) => {
+  if (style === "chicago-author-date" && citationAuthors(record).length) {
+    const names = citationAuthors(record).map((author) => {
       if (author.literal) return author.short || author.literal;
       const initials2 = author.given?.match(/\p{L}[\p{L}\p{M}]*/gu)?.map((word) => `${[...word][0]}.`).join(" ");
       return shared.get(nameKey(author.family))?.has(identity(author)) && initials2 ? `${initials2} ${author.family}` : author.family;
     });
     return names.length > 2 ? `${names[0]} et al.` : names.join(" and ");
   }
-  if (style === "harvard" && record.authors.length === 3) {
-    const [first, second, third] = record.authors.map(name);
+  if (style === "harvard" && citationAuthors(record).length === 3) {
+    const [first, second, third] = citationAuthors(record).map(name);
     return `${first}, ${second} and ${third}`;
   }
   return authorLabel(record, narrative || ["chicago-author-date", "harvard", "mla"].includes(style));
@@ -10154,7 +10726,10 @@ function pageLocator(item, style) {
   }
   return location ? `, ${location}` : "";
 }
+var provisionalCue = (record, item) => record.state !== "resolved" ? (item.editorNote || "").replace(/\s+/gu, " ").trim() : "";
 function inlineText({ record, suffix, number, titleLabel, chicagoAuthor }, item, style, reprintYear, messages = createCitationMessages()) {
+  const cue = provisionalCue(record, item);
+  if (cue) return `${item.prefix ? item.prefix + " " : ""}${cue}${pageLocator(item, style)}`;
   if (record.state !== "resolved" && (item.unresolvedText || record.unresolvedText)) return item.unresolvedText || record.unresolvedText;
   if (item.label) return item.label;
   const qualify = (text) => `${item.prefix ? item.prefix + " " : ""}${text}`;
@@ -10166,7 +10741,7 @@ function inlineText({ record, suffix, number, titleLabel, chicagoAuthor }, item,
     const location = [titleLabel, item.locator].filter(Boolean).join(" ");
     if (item.form === "suppress-author") return qualify(location || shortTitle(record));
     if (item.form === "narrative") return qualify(location ? `${author} (${location})` : author);
-    if (titleLabel) author = record.authors.length ? `${author}, ${titleLabel}` : titleLabel;
+    if (titleLabel) author = citationAuthors(record).length ? `${author}, ${titleLabel}` : titleLabel;
     return qualify([author, item.form !== "author-only" && item.locator].filter(Boolean).join(" "));
   }
   const locator = pageLocator(item, style);
@@ -10224,7 +10799,7 @@ function occurrenceContext(block, index, item, record, messages) {
   const compact = (text) => text.replace(/\s+/g, " ").trim();
   const before = compact(leadingContext + nearby(-1));
   const after = compact(nearby(1) + trailingContext);
-  const citation = item.label || (record.state === "unresolved" ? messages.text("ui.unresolved") : authorLabel(record));
+  const citation = provisionalCue(record, item) || item.label || (record.state === "unresolved" ? messages.text("ui.unresolved") : authorLabel(record));
   const lead = before.length > 72 ? `\u2026${before.slice(-72).replace(/^\S+\s+/, "")}` : before;
   const tail = after.length > 36 ? `${after.slice(0, 36).replace(/\s+\S*$/, "")}\u2026` : after;
   return [lead, `[${citation}]`, tail].filter(Boolean).join(" ").replace(/\s+([.,;:!?])/g, "$1");
@@ -10253,9 +10828,22 @@ function annotationContent(name2, namespace, records, part, messages) {
   }
   return `<section ${part("annotation-content")} id="${namespace}-${name2}" tabindex="-1" aria-label="${escapeHTML(annotationTitle)}"><h2>${escapeHTML(annotationTitle)}</h2><div data-ci-annotation-body>${content}</div></section>`;
 }
+function splitCitationParagraphs(source, options = {}) {
+  const markers = scanCitationMarkers(source, options);
+  const paragraphs = [];
+  let cursor = 0, index = 0;
+  for (const match of source.matchAll(/\r?\n(?:[ \t]*\r?\n)+/g)) {
+    while (markers[index] && markers[index].end <= match.index) index++;
+    if (markers[index] && markers[index].start <= match.index && markers[index].end > match.index) continue;
+    paragraphs.push(source.slice(cursor, match.index));
+    cursor = match.index + match[0].length;
+  }
+  paragraphs.push(source.slice(cursor));
+  return paragraphs;
+}
 function compileCitations(source, cache, options = {}) {
   const { citationKeyword } = options;
-  const paragraphs = Array.isArray(source) ? source : typeof source === "string" ? source.trim().split(/\r?\n(?:[ \t]*\r?\n)+/) : null;
+  const paragraphs = Array.isArray(source) ? source : typeof source === "string" ? splitCitationParagraphs(source.trim(), { citationKeyword }) : null;
   if (!paragraphs || !paragraphs.every((paragraph) => typeof paragraph === "string")) throw new TypeError("Supply text or an array of paragraphs.");
   const blocks2 = paragraphs.map((block) => parseDirectives(block, { citationKeyword }));
   return compileCitationBlocks(blocks2, cache, options);
@@ -10267,9 +10855,10 @@ function safeFallback(value) {
   if (value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value)) return "";
   return value;
 }
-function renderBibliographyPart({ text, emphasis, href }, record) {
+function renderBibliographyPart({ text, emphasis, href, strong }) {
   const escaped = escapeHTML(text);
   let formatted = emphasis === "italic" ? `<em>${escaped}</em>` : emphasis === "bold" ? `<strong>${escaped}</strong>` : escaped;
+  if (strong) formatted = `<strong>${formatted}</strong>`;
   const value = href ? `<a href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">${formatted}</a>` : formatted;
   return value;
 }
@@ -10353,8 +10942,8 @@ function compileBlocks(blocks2, cache, {
       continue;
     }
     for (const [indexInBlock, token] of block.entries()) {
-      if (token.malformed) diagnostics.push({ state: "malformed", code: "citation-malformed", source: token.text });
-      if (token.misplaced) diagnostics.push({ state: "misplaced-directive", source: token.text });
+      if (token.malformed) diagnostics.push({ state: "malformed", code: "citation-malformed", source: readerMarker(token.text) });
+      if (token.misplaced) diagnostics.push({ state: "misplaced-directive", source: readerMarker(token.text) });
       if (!["citation", "list", "nocite"].includes(token.type)) continue;
       if (token.type === "list" && block.some((other) => other !== token && (other.type !== "text" || other.text.trim()))) continue;
       if (token.type === "list" && token.tags) token.items = token.items.filter((item) => {
@@ -10385,7 +10974,8 @@ function compileBlocks(blocks2, cache, {
           }
           record = missing.get(key);
         }
-        if (record.state === "unresolved" || record.state !== "resolved" && (item.unresolvedText || record.unresolvedText)) diagnostics.push({ state: "unresolved", code: item.unresolvedText || record.unresolvedText ? "citation-unresolved-placeholder" : "citation-unresolved", identifier: key, ...item.unresolvedText || record.unresolvedText ? { recordId: record.id, original: item.unresolvedText || record.unresolvedText } : {} });
+        if (record.state === "unresolved" || provisionalCue(record, item) || record.state !== "resolved" && (item.unresolvedText || record.unresolvedText)) diagnostics.push({ state: "unresolved", code: provisionalCue(record, item) || item.unresolvedText || record.unresolvedText ? "citation-unresolved-placeholder" : "citation-unresolved", identifier: key, ...provisionalCue(record, item) || item.unresolvedText || record.unresolvedText ? { recordId: record.id, original: provisionalCue(record, item) || item.unresolvedText || record.unresolvedText } : {} });
+        if ((record.editors?.length || record.translators?.length) && !["apa", "chicago-author-date"].includes(citationStyle) && !used.has(record.id)) diagnostics.push({ state: "review", code: "citation-creator-role-style-review-required", recordId: record.id, citationStyle });
         if (!used.has(record.id)) used.set(record.id, { record, occurrences: [], suffix: "" });
         const entry = used.get(record.id);
         item.entry = entry;
@@ -10420,7 +11010,7 @@ function compileBlocks(blocks2, cache, {
     const surnames = /* @__PURE__ */ new Map();
     for (const { record } of numbering) {
       if (record.inlineAuthor || record.type === "legislation" || record.state === "unresolved") continue;
-      const byline = record.authors.slice(0, record.authors.length > 2 ? 1 : 2);
+      const byline = citationAuthors(record).slice(0, citationAuthors(record).length > 2 ? 1 : 2);
       const bylineKey = JSON.stringify(byline.map(identity));
       for (const author of byline) {
         if (!author.family || !author.given) continue;
@@ -10461,7 +11051,7 @@ function compileBlocks(blocks2, cache, {
         const { record } = entry;
         const full = titleFor(record);
         const short = shortTitle(record);
-        if (record.authors.length) entry.titleLabel = titleCounts.get(short.toLowerCase()) > 1 ? full : short;
+        if (citationAuthors(record).length) entry.titleLabel = titleCounts.get(short.toLowerCase()) > 1 ? full : short;
         if (fullCounts.get(full.toLowerCase()) < 2) continue;
         const identifier = record.identifiers.find((item) => ["isbn", "doi"].includes(item.scheme)) || record.identifiers[0];
         if (identifier) {
@@ -10510,8 +11100,8 @@ function compileBlocks(blocks2, cache, {
     items: token.items.map((item) => ({
       recordId: item.entry.record.id,
       identifier: canonicalIdentifierKey(item.identifier),
-      state: item.entry.record.state !== "resolved" && (item.unresolvedText || item.entry.record.unresolvedText) ? "unresolved" : item.entry.record.state,
-      text: item.entry.record.state !== "resolved" && (item.unresolvedText || item.entry.record.unresolvedText) ? item.unresolvedText || item.entry.record.unresolvedText : inlineText(item.entry, { form: "parenthetical" }, citationStyle, reprintYear, messages).replace(/\s+/g, " ").trim(),
+      state: item.entry.record.state !== "resolved" && (provisionalCue(item.entry.record, item) || item.unresolvedText || item.entry.record.unresolvedText) ? "unresolved" : item.entry.record.state,
+      text: provisionalCue(item.entry.record, item) ? inlineText(item.entry, item, citationStyle, reprintYear, messages) : item.entry.record.state !== "resolved" && (item.unresolvedText || item.entry.record.unresolvedText) ? item.unresolvedText || item.entry.record.unresolvedText : inlineText(item.entry, { form: "parenthetical" }, citationStyle, reprintYear, messages).replace(/\s+/g, " ").trim(),
       anchorId: item.occurrence,
       context: item.entry.occurrences.find((value) => value.id === item.occurrence)?.context || ""
     }))
@@ -10548,33 +11138,41 @@ function compileBlocks(blocks2, cache, {
     const { record } = item.entry;
     const parts = bibliography(item.entry);
     const text = parts.map((part2) => part2.text).join("");
-    const formatting = parts.some((part2) => part2.emphasis || part2.href) ? ` data-ci-bibliography-parts="${escapeHTML(JSON.stringify(parts))}"` : "";
+    const formatting = parts.some((part2) => part2.emphasis || part2.href || part2.strong) ? ` data-ci-bibliography-parts="${escapeHTML(JSON.stringify(parts))}"` : "";
     const tags = features.tags(record, item.list);
     const visibleTags = !inspectLabel && inlineTags === "marker" ? features.tags({ ...record, tags: item.markerTags || [] }) : tags;
     const usage = features.occurrences(record.id);
     const metadata = (tags.length ? ` data-ci-tags="${escapeHTML(JSON.stringify(tags))}"` : "") + (usage.length ? ` data-ci-site-occurrences="${escapeHTML(JSON.stringify(usage))}"` : "") + (siteOrigin ? ` data-ci-site-origin="${escapeHTML(siteOrigin)}"` : "");
     const fallback = isolatedHref && safeFallback(isolatedHref.replaceAll("{id}", encodeURIComponent(record.id))) || record.identifiers.map(identifierURL).find(Boolean) || record.locations[0]?.url;
     const href = item.occurrence ? "#" + noteID(record, item.scope) : fallback;
-    const placeholder = record.state !== "resolved" && Boolean(item.unresolvedText || record.unresolvedText);
+    const placeholder = record.state !== "resolved" && Boolean(provisionalCue(record, item) || item.unresolvedText || record.unresolvedText);
     const unresolvedAttributes = placeholder ? ` data-ci-state="unresolved-placeholder" aria-description="${escapeHTML(messages.text("ui.unresolvedBadge"))}"` : "";
     return `<a ${part("cite")}${unresolvedAttributes}${item.occurrence ? ` id="${item.occurrence}"` : ""}${href ? ` href="${escapeHTML(href)}"` : ""} data-ci-record="${record.id}"${inspectLabel ? ` data-ci-inspect-label="${escapeHTML(inspectLabel)}" aria-label="${escapeHTML(inspectLabel)}"` : ""} data-ci-bibliography="${escapeHTML(text)}"${formatting}${metadata} dir="auto">${escapeHTML(label)}</a>${inlineTags && !inspectLabel ? tagsHTML(visibleTags) : ""}`;
   };
   function titleOffset(parts, record, suffix) {
     const title = record.apaTitle && citationStyle === "apa" ? record.apaTitle : titleFor(record);
     let offset = 0;
+    for (const p of parts) {
+      if (p.titleField === "title") {
+        const marked = parts.filter((p2) => p2.titleField === "title");
+        return { start: offset, length: marked.reduce((n, p2) => n + p2.text.length, 0) };
+      }
+      offset += p.text.length;
+    }
+    offset = 0;
     const generatedDefault = citationStyle === "default" && !record.citationParts?.length && !["artwork", "image", "webpage"].includes(record.type);
     for (const [index2, part2] of parts.entries()) {
       const plain = part2.text.trim().replace(/^[“‘]/, "").replace(/[”’]$/, "");
-      if (!generatedDefault && !(record.authors.length && index2 === 0) && (plain === title || plain === title + ".")) {
+      if (!generatedDefault && !(citationAuthors(record).length && index2 === 0) && (plain === title || plain === title + ".")) {
         return { start: offset + part2.text.indexOf(title), length: title.length };
       }
       offset += part2.text.length;
     }
     const text = parts.map((part2) => part2.text).join("");
     const year4 = String(yearFor(record)) + suffixFor(yearFor(record), suffix, citationStyle);
-    const afterYear = record.authors.length ? text.indexOf(`(${year4}). `) : -1;
+    const afterYear = citationAuthors(record).length ? text.indexOf(`(${year4}). `) : -1;
     const start = text.indexOf(title, afterYear < 0 ? 0 : afterYear + year4.length + 4);
-    return start >= 0 && (afterYear >= 0 || !record.authors.length || text.indexOf(title, start + title.length) < 0) ? { start, length: title.length } : null;
+    return start >= 0 && (afterYear >= 0 || !citationAuthors(record).length || text.indexOf(title, start + title.length) < 0) ? { start, length: title.length } : null;
   }
   let nextInspectMask = 0;
   function referencesHTML(items, scope2, list = false, marker = {}) {
@@ -10584,10 +11182,10 @@ function compileBlocks(blocks2, cache, {
     const rows = items.map((item) => {
       const { record } = item.entry;
       const formatted = bibliography(item.entry);
-      const text = formatted.map((value) => renderBibliographyPart(value, record)).join("");
+      const text = formatted.map((value) => renderBibliographyPart(value)).join("");
       const title2 = titleOffset(formatted, record, item.entry.suffix);
       const titleAttributes = title2 ? ` data-ci-title-start="${title2.start}" data-ci-title-length="${title2.length}"` : "";
-      const status = [record.state === "unresolved" || record.state !== "resolved" && record.unresolvedText ? messages.text("ui.unresolvedBadge") : "", record.integrity?.state].filter(Boolean).join(" \xB7 ");
+      const status = [record.state === "unresolved" || provisionalCue(record, item) || record.state !== "resolved" && record.unresolvedText ? messages.text("ui.unresolvedBadge") : "", record.integrity?.state].filter(Boolean).join(" \xB7 ");
       const links = destinations(record, part, messages);
       const backlinks = (local?.get(record.id) || []).map(({ id, context }, index2) => {
         const letter = suffixAt(index2);
@@ -10641,6 +11239,10 @@ function compileBlocks(blocks2, cache, {
       emittedNotes = true;
       return referencesHTML(scopeItems(marker.scope ?? 0), marker.scope ?? 0, false, marker);
     }
+    if (marker && !scoped && emittedNotes) {
+      diagnostics.push({ state: "duplicate-endnotes", code: "citation-duplicate-endnotes", source: readerMarker(marker.raw), message: "Only one full endnote list is needed. Use scope:since-last for separate section lists." });
+      return "";
+    }
     if (meaningful.length === 1 && meaningful[0].type === "list") {
       const token = meaningful[0];
       const items = [...token.items];
@@ -10652,12 +11254,12 @@ function compileBlocks(blocks2, cache, {
       return referencesHTML(items, 0, true, token);
     }
     const content = tokens.map((token) => {
-      if (token.type === "text") return escapeHTML(token.text);
+      if (token.type === "text") return escapeHTML(token.malformed || token.misplaced ? readerMarker(token.text) : token.text);
       if (token.type === "markup") return token.text;
       if (token.type === "nocite" || token.type === "tags") return "";
       if (token.type === "endnotes" || token.type === "list") {
-        diagnostics.push({ state: "misplaced-directive", source: token.raw });
-        return escapeHTML(token.raw);
+        diagnostics.push({ state: "misplaced-directive", source: readerMarker(token.raw) });
+        return escapeHTML(readerMarker(token.raw));
       }
       if (token.type === "annotation") {
         if (references === "isolated") return escapeHTML(messages.text("ui." + token.name));
@@ -10675,7 +11277,7 @@ function compileBlocks(blocks2, cache, {
         return separator + trigger(item, label2);
       }).join("");
       const { label, form } = token.items[0];
-      const verbatimPlaceholder = token.items.length === 1 && token.items[0].entry.record.state !== "resolved" && (token.items[0].unresolvedText || token.items[0].entry.record.unresolvedText);
+      const verbatimPlaceholder = token.items.length === 1 && !provisionalCue(token.items[0].entry.record, token.items[0]) && token.items[0].entry.record.state !== "resolved" && (token.items[0].unresolvedText || token.items[0].entry.record.unresolvedText);
       const parenthetical = !verbatimPlaceholder && (token.items.length > 1 && form !== "narrative" || !label && (citationStyle === "vancouver" || parentheticalForms.has(form)));
       return parenthetical ? `<span ${part("cluster")}>(${citations})</span>` : citations;
     }).join("");
@@ -10698,15 +11300,43 @@ function compileBlocks(blocks2, cache, {
 
 // src/import-matcher.mjs
 var styles = /* @__PURE__ */ new Set(["apa", "chicago-author-date", "vancouver"]);
-var particles = /* @__PURE__ */ new Set(["de", "del", "da", "dos", "van", "von", "der", "den", "la", "le"]);
-var nonNames = /* @__PURE__ */ new Set(["in", "see", "however", "according", "figure", "table", "equation", "appendix", "since", "from", "between"]);
+var particles = /* @__PURE__ */ new Set([
+  "de",
+  "del",
+  "da",
+  "dos",
+  "van",
+  "von",
+  "der",
+  "den",
+  "la",
+  "le"
+]);
+var nonNames = /* @__PURE__ */ new Set([
+  "in",
+  "see",
+  "however",
+  "according",
+  "figure",
+  "table",
+  "equation",
+  "appendix",
+  "since",
+  "from",
+  "between"
+]);
 var folded = (text) => text.normalize("NFKC").toLocaleLowerCase("en").replace(/’/g, "'").replace(/\s+/g, " ").trim();
 var year3 = "(?:1[5-9]\\d{2}|20\\d{2})";
 function authors(text) {
   const etAl = /\s+et\s+al\.?$/i.test(text);
   const raw = text.replace(/\s+et\s+al\.?$/i, "").replace(/,\s*$/, "").trim();
   const names = raw.split(/\s*(?:,\s*(?:(?:and|&)\s*)?|\s+and\s+|&)\s*/u);
-  if (!names.length || names.some((name2) => !name2 || name2.split(/\s+/).some((word) => nonNames.has(folded(word)) || !particles.has(folded(word)) && !/^\p{Lu}[\p{L}\p{M}'’.\-]*$/u.test(word)))) return parseOrganizationAuthor(raw) ? { names: [raw], etAl } : null;
+  if (!names.length || names.some(
+    (name2) => !name2 || name2.split(/\s+/).some(
+      (word) => nonNames.has(folded(word)) || !particles.has(folded(word)) && !/^\p{Lu}[\p{L}\p{M}'’.\-]*$/u.test(word)
+    )
+  ))
+    return parseOrganizationAuthor(raw) ? { names: [raw], etAl } : null;
   return { names, etAl };
 }
 function dated(text) {
@@ -10714,10 +11344,19 @@ function dated(text) {
   if (undated) {
     const tail2 = undated[2].trim();
     const location = tail2 && /^(?:,|:)\s*((?:pp?\.\s*)?\d+(?:\s*[-–—]\s*\d+)?)$/u.exec(tail2);
-    if (tail2 && (!location || new RegExp(`^${year3}$`).test(location[1]))) return null;
-    return { year: null, undated: true, sourceSuffix: (undated[1] || "").toLowerCase(), ...location && { locator: location[1] } };
+    if (tail2 && (!location || new RegExp(`^${year3}$`).test(location[1])))
+      return null;
+    return {
+      year: null,
+      undated: true,
+      sourceSuffix: (undated[1] || "").toLowerCase(),
+      ...location && { locator: location[1] }
+    };
   }
-  const match = new RegExp(`^\\s*(?:\\[(${year3})\\]\\s*)?(${year3})([a-z]?)(.*)$`, "u").exec(text);
+  const match = new RegExp(
+    `^\\s*(?:\\[(${year3})\\]\\s*)?(${year3})([a-z]?)(.*)$`,
+    "u"
+  ).exec(text);
   if (!match) return null;
   let printedYear = Number(match[2]), sourceSuffix = match[3], originalYear2 = match[1] ? Number(match[1]) : void 0;
   let tail = match[4].trim();
@@ -10731,12 +11370,19 @@ function dated(text) {
   }
   let locator = "";
   if (tail) {
-    const location = /^(?:,|:)\s*((?:pp?\.\s*)?\d+(?:\s*[-–—]\s*\d+)?)$/u.exec(tail);
+    const location = /^(?:,|:)\s*((?:pp?\.\s*)?\d+(?:\s*[-–—]\s*\d+)?)$/u.exec(
+      tail
+    );
     if (!location) return null;
     if (new RegExp(`^${year3}$`).test(location[1])) return null;
     locator = location[1];
   }
-  return { year: printedYear, sourceSuffix, ...originalYear2 !== void 0 && { originalYear: originalYear2 }, ...locator && { locator } };
+  return {
+    year: printedYear,
+    sourceSuffix,
+    ...originalYear2 !== void 0 && { originalYear: originalYear2 },
+    ...locator && { locator }
+  };
 }
 function datedList(text) {
   const one = dated(text);
@@ -10749,35 +11395,78 @@ function parentheticalItem(text) {
   if (secondary) {
     const original = parentheticalItem(secondary[1].replace(/,\s*$/u, "")), cited = parentheticalItem(secondary[2]);
     if (!original || original.length !== 1 || !cited) return null;
-    return cited.map((item) => ({ ...item, prefix: secondary[1].trim().replace(/,\s*$/u, "") + ", as cited in" + (item.prefix ? " " + item.prefix : ""), secondarySource: { raw: secondary[1].trim().replace(/,\s*$/u, ""), authors: original[0].authors, year: original[0].year }, requiresRelationshipReview: true }));
+    return cited.map((item) => ({
+      ...item,
+      prefix: secondary[1].trim().replace(/,\s*$/u, "") + ", as cited in" + (item.prefix ? " " + item.prefix : ""),
+      secondarySource: {
+        raw: secondary[1].trim().replace(/,\s*$/u, ""),
+        authors: original[0].authors,
+        year: original[0].year
+      },
+      requiresRelationshipReview: true
+    }));
   }
   const prefix2 = /^(see also|see|cf\.|e\.g\.,?)\s+/i.exec(text.trim());
   const body = text.trim().slice(prefix2?.[0].length || 0);
-  const dateAt = new RegExp(`(?:(?:\\[${year3}\\]\\s*)?${year3}[a-z]?|n\\.d\\.(?:-?[a-z])?)`, "iu").exec(body);
+  const dateAt = new RegExp(
+    `(?:(?:\\[${year3}\\]\\s*)?${year3}[a-z]?|n\\.d\\.(?:-?[a-z])?)`,
+    "iu"
+  ).exec(body);
   if (!dateAt) return null;
-  const byline = authors(body.slice(0, dateAt.index).replace(/,\s*$/, "").trim());
+  const byline = authors(
+    body.slice(0, dateAt.index).replace(/,\s*$/, "").trim()
+  );
   const dates = datedList(body.slice(dateAt.index));
   if (!byline || !dates) return null;
-  return dates.map((date2) => ({ authors: byline.names, etAl: byline.etAl, ...date2, ...prefix2 && { prefix: prefix2[1] } }));
+  return dates.map((date2) => ({
+    authors: byline.names,
+    etAl: byline.etAl,
+    ...date2,
+    ...prefix2 && { prefix: prefix2[1] }
+  }));
 }
 function parseInTextCitations(text, options = {}) {
   if (typeof options === "string") options = { style: options };
-  const { style = "apa", range = { start: 0, end: text?.length }, citationKeyword, format = "text", maxCitations = Infinity, maxItems = Infinity } = options;
-  if (typeof text !== "string") throw new TypeError("Supply visible plain text.");
-  if (format !== "text") throw new TypeError("Initial detection accepts visible plain text, not markup or files.");
-  if (!styles.has(style)) throw new TypeError("Initial detection supports apa, chicago-author-date and vancouver.");
-  if (!range || !Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end < range.start || range.end > text.length) throw new TypeError("Supply a valid source range.");
-  if (![maxCitations, maxItems].every((value) => value === Infinity || Number.isSafeInteger(value) && value > 0)) throw new TypeError("Citation limits must be positive integers.");
+  const {
+    style = "apa",
+    range = { start: 0, end: text?.length },
+    citationKeyword,
+    format = "text",
+    maxCitations = Infinity,
+    maxItems = Infinity
+  } = options;
+  if (typeof text !== "string")
+    throw new TypeError("Supply visible plain text.");
+  if (format !== "text")
+    throw new TypeError(
+      "Initial detection accepts visible plain text, not markup or files."
+    );
+  if (!styles.has(style))
+    throw new TypeError(
+      "Initial detection supports apa, chicago-author-date and vancouver."
+    );
+  if (!range || !Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end < range.start || range.end > text.length)
+    throw new TypeError("Supply a valid source range.");
+  if (![maxCitations, maxItems].every(
+    (value) => value === Infinity || Number.isSafeInteger(value) && value > 0
+  ))
+    throw new TypeError("Citation limits must be positive integers.");
   const limits = { maxCitations, maxItems };
   let itemCount = 0;
-  const protectedRanges = scanCitationMarkers(text, { citationKeyword });
+  const opaque = normalizeOpaqueRanges(text, options.opaque);
+  const protectedRanges = [
+    ...scanCitationMarkers(maskOpaqueRanges(text, opaque), { citationKeyword }),
+    ...opaque
+  ];
   const citations = [], diagnostics = [];
   const source = text.slice(range.start, range.end);
-  if (style === "vancouver") return detectNumeric(source, range.start, protectedRanges, style, limits);
+  if (style === "vancouver")
+    return detectNumeric(source, range.start, protectedRanges, style, limits);
   for (const match of source.matchAll(/\(([^()]*)\)/gu)) {
     let start = range.start + match.index;
     const end = start + match[0].length;
-    if (protectedRanges.some((item) => start < item.end && end > item.start)) continue;
+    if (protectedRanges.some((item) => start < item.end && end > item.start))
+      continue;
     if (/\n\s*\n/.test(match[1])) continue;
     const parts = match[1].split(";");
     let partOffset = 1;
@@ -10785,14 +11474,24 @@ function parseInTextCitations(text, options = {}) {
       const parsed = parentheticalItem(part), rawText = part.trim();
       const rawStart = partOffset + (part.length - part.trimStart().length);
       partOffset += part.length + 1;
-      return parsed?.length === 1 ? [{ ...parsed[0], rawText, rawRange: { start: rawStart, end: rawStart + rawText.length } }] : parsed;
+      return parsed?.length === 1 ? [
+        {
+          ...parsed[0],
+          rawText,
+          rawRange: { start: rawStart, end: rawStart + rawText.length }
+        }
+      ] : parsed;
     });
     let items = grouped.every(Boolean) ? grouped.flat() : [null];
     let form = "parenthetical";
     if (items.some((item) => !item)) {
       const dates = parts.length === 1 && datedList(match[1]);
       if (dates) {
-        let beforeStart = Math.max(range.start, start - 180, citations.at(-1)?.end ?? range.start);
+        let beforeStart = Math.max(
+          range.start,
+          start - 180,
+          citations.at(-1)?.end ?? range.start
+        );
         let before = text.slice(beforeStart, start);
         const paragraph = [...before.matchAll(/\r?\n[ \t]*\r?\n/gu)].at(-1);
         if (paragraph) {
@@ -10803,13 +11502,24 @@ function parseInTextCitations(text, options = {}) {
         const alternatives = [];
         for (let index = Math.max(0, words.length - 8); index < words.length; index++) {
           if (index > 1 && /^(?:and|&)$/i.test(words[index - 1][0])) continue;
-          if (index && (/^(?:\p{Lu}\.)+$/u.test(words[index - 1][0]) || particles.has(folded(words[index - 1][0])))) continue;
+          if (index && (/^(?:\p{Lu}\.)+$/u.test(words[index - 1][0]) || particles.has(folded(words[index - 1][0]))))
+            continue;
           const raw = before.slice(words[index].index).trim();
           const parsed = authors(raw);
-          if (parsed) alternatives.push({ authors: parsed.names, etAl: parsed.etAl, start: beforeStart + words[index].index });
+          if (parsed)
+            alternatives.push({
+              authors: parsed.names,
+              etAl: parsed.etAl,
+              start: beforeStart + words[index].index
+            });
         }
         if (!alternatives.length) {
-          diagnostics.push({ code: "import-unparsed-author-date", start, end, raw: match[0] });
+          diagnostics.push({
+            code: "import-unparsed-author-date",
+            start,
+            end,
+            raw: match[0]
+          });
           continue;
         }
         const byline = alternatives.at(-1);
@@ -10818,21 +11528,57 @@ function parseInTextCitations(text, options = {}) {
           authors: byline.authors,
           etAl: byline.etAl,
           ...date2,
-          ...alternatives.length > 1 && { authorAlternatives: alternatives, boundaryUncertain: true }
+          ...alternatives.length > 1 && {
+            authorAlternatives: alternatives,
+            boundaryUncertain: true
+          }
         }));
-        if (alternatives.length > 1) diagnostics.push({ code: "import-uncertain-narrative-boundary", start: alternatives[0].start, end });
+        if (alternatives.length > 1)
+          diagnostics.push({
+            code: "import-uncertain-narrative-boundary",
+            start: alternatives[0].start,
+            end
+          });
         form = "narrative";
       } else {
-        if (new RegExp(year3, "u").test(match[1]) || /n\.d\./iu.test(match[1])) diagnostics.push({ code: "import-unparsed-author-date", start, end, raw: match[0] });
+        if (new RegExp(year3, "u").test(match[1]) || /n\.d\./iu.test(match[1]))
+          diagnostics.push({
+            code: "import-unparsed-author-date",
+            start,
+            end,
+            raw: match[0]
+          });
         continue;
       }
     }
-    if (items.some((item) => item.requiresRelationshipReview)) diagnostics.push({ code: "import-secondary-source-review-required", start, end, raw: text.slice(start, end) });
+    if (intersectsOpaque(start, end, protectedRanges)) continue;
+    if (items.some((item) => item.requiresRelationshipReview))
+      diagnostics.push({
+        code: "import-secondary-source-review-required",
+        start,
+        end,
+        raw: text.slice(start, end)
+      });
     itemCount += items.length;
-    if (citations.length >= maxCitations || itemCount > maxItems) throw new RangeError("Citation review budget exceeded. Use a shorter source or smaller groups.");
-    citations.push({ start, end, raw: text.slice(start, end), form, items, requiresReview: true });
+    if (citations.length >= maxCitations || itemCount > maxItems)
+      throw new RangeError(
+        "Citation review budget exceeded. Use a shorter source or smaller groups."
+      );
+    citations.push({
+      start,
+      end,
+      raw: text.slice(start, end),
+      form,
+      items,
+      requiresReview: true
+    });
   }
-  return { schema: "citation-inator.import-detection.v1", style, citations, diagnostics };
+  return {
+    schema: "citation-inator.import-detection.v1",
+    style,
+    citations,
+    diagnostics
+  };
 }
 function* bracketGroups(source) {
   let start = -1, depth = 0, nested = false;
@@ -10851,28 +11597,48 @@ function* bracketGroups(source) {
           nested = true;
           end++;
         }
-        yield { index: start, raw: source.slice(start, end), body: source.slice(start + 1, index), malformed: nested };
+        yield {
+          index: start,
+          raw: source.slice(start, end),
+          body: source.slice(start + 1, index),
+          malformed: nested
+        };
         index = end - 1;
       }
     }
   }
-  if (depth) yield { index: start, raw: source.slice(start), body: source.slice(start + 1), malformed: true };
+  if (depth)
+    yield {
+      index: start,
+      raw: source.slice(start),
+      body: source.slice(start + 1),
+      malformed: true
+    };
 }
 function detectNumeric(source, offset, protectedRanges, style, limits) {
   let itemCount = 0;
   const citations = [], diagnostics = [];
   for (const match of bracketGroups(source)) {
     const start = offset + match.index, end = start + match.raw.length;
-    if (protectedRanges.some((item) => start < item.end && end > item.start) || /\n\s*\n/.test(match.body)) continue;
+    if (protectedRanges.some((item) => start < item.end && end > item.start) || /\n\s*\n/.test(match.body))
+      continue;
     if (match.malformed) {
-      if (/\d/.test(match.body)) diagnostics.push({ code: "import-unparsed-numeric-citation", start, end, raw: match.raw });
+      if (/\d/.test(match.body))
+        diagnostics.push({
+          code: "import-unparsed-numeric-citation",
+          start,
+          end,
+          raw: match.raw
+        });
       continue;
     }
     if (!/^\s*\d[\d\s,–—-]*$/u.test(match.body)) continue;
     const numbers = [];
     let valid = true;
     for (const part of match.body.split(",")) {
-      const span = /^\s*([1-9]\d{0,3})(?:\s*[-–—]\s*([1-9]\d{0,3}))?\s*$/u.exec(part);
+      const span = /^\s*([1-9]\d{0,3})(?:\s*[-–—]\s*([1-9]\d{0,3}))?\s*$/u.exec(
+        part
+      );
       if (!span) {
         valid = false;
         break;
@@ -10885,80 +11651,218 @@ function detectNumeric(source, offset, protectedRanges, style, limits) {
       for (let number = first; number <= last; number++) numbers.push(number);
     }
     if (!valid) {
-      diagnostics.push({ code: "import-unparsed-numeric-citation", start, end, raw: match.raw });
+      diagnostics.push({
+        code: "import-unparsed-numeric-citation",
+        start,
+        end,
+        raw: match.raw
+      });
       continue;
     }
-    if (new Set(numbers).size !== numbers.length) diagnostics.push({ code: "import-repeated-reference-number", start, end, raw: match.raw });
+    if (new Set(numbers).size !== numbers.length)
+      diagnostics.push({
+        code: "import-repeated-reference-number",
+        start,
+        end,
+        raw: match.raw
+      });
     itemCount += numbers.length;
-    if (citations.length >= limits.maxCitations || itemCount > limits.maxItems) throw new RangeError("Citation review budget exceeded. Use a shorter source or smaller groups.");
-    citations.push({ start, end, raw: match.raw, form: "numeric", items: numbers.map((referenceNumber) => ({ referenceNumber })), requiresReview: true });
+    if (citations.length >= limits.maxCitations || itemCount > limits.maxItems)
+      throw new RangeError(
+        "Citation review budget exceeded. Use a shorter source or smaller groups."
+      );
+    citations.push({
+      start,
+      end,
+      raw: match.raw,
+      form: "numeric",
+      items: numbers.map((referenceNumber) => ({ referenceNumber })),
+      requiresReview: true
+    });
   }
-  return { schema: "citation-inator.import-detection.v1", style, citations, diagnostics };
+  return {
+    schema: "citation-inator.import-detection.v1",
+    style,
+    citations,
+    diagnostics
+  };
 }
 function organizationAlias(name2, author) {
-  return Boolean(author.literal && /^[A-Z]{2,12}$/u.test(name2) && ![author.literal, author.short].filter(Boolean).some((label) => folded(label) === folded(name2)) && author.literal.split(/[^\p{L}\p{N}]+/u).filter((word) => word && !["of", "the", "and", "for", "in"].includes(folded(word))).map((word) => [...word][0]).join("").toUpperCase() === name2);
+  return Boolean(
+    author.literal && /^[A-Z]{2,12}$/u.test(name2) && ![author.literal, author.short].filter(Boolean).some((label) => folded(label) === folded(name2)) && author.literal.split(/[^\p{L}\p{N}]+/u).filter(
+      (word) => word && !["of", "the", "and", "for", "in"].includes(folded(word))
+    ).map((word) => [...word][0]).join("").toUpperCase() === name2
+  );
 }
 function authorMatches(name2, author) {
   const initials2 = /^(?:(?:\p{Lu}\.\s*)+)(.+)$/u.exec(name2);
   const family = initials2 ? initials2[1] : name2;
   const labels = [author.family, author.literal, author.short].filter(Boolean);
-  if (!labels.some((label) => folded(label) === folded(family))) return organizationAlias(name2, author);
+  if (!labels.some((label) => folded(label) === folded(family)))
+    return organizationAlias(name2, author);
   if (!initials2) return true;
   const required = (name2.slice(0, name2.length - family.length).match(/\p{Lu}/gu) || []).join("");
   const actual = ((author.given || "").match(/\p{L}[\p{L}\p{M}]*/gu) || []).map((word) => [...word][0]).join("");
   return Boolean(actual) && folded(actual).startsWith(folded(required));
 }
 function matchCitations(detection, references) {
-  if (detection?.schema !== "citation-inator.import-detection.v1" || !Array.isArray(detection.citations)) throw new TypeError("Supply a detection result.");
-  if (!Array.isArray(references)) throw new TypeError("Supply an array of bibliographic records.");
+  if (detection?.schema !== "citation-inator.import-detection.v1" || !Array.isArray(detection.citations))
+    throw new TypeError("Supply a detection result.");
+  if (!Array.isArray(references))
+    throw new TypeError("Supply an array of bibliographic records.");
   const seen = /* @__PURE__ */ new Set();
   const records = references.map((input) => {
     const record = normalizeRecord(input);
-    if (seen.has(record.id)) throw new TypeError("Reference IDs must be unique.");
+    if (seen.has(record.id))
+      throw new TypeError("Reference IDs must be unique.");
     seen.add(record.id);
-    if (input.sourceSuffix !== void 0 && !/^[a-z]+$/.test(input.sourceSuffix)) throw new TypeError("A sourceSuffix must be a lowercase year letter.");
-    if (input.referenceNumber !== void 0 && (!Number.isInteger(input.referenceNumber) || input.referenceNumber < 1 || input.referenceNumber > 9999)) throw new TypeError("A referenceNumber must be an integer from 1 to 9999.");
-    if (input.undated === true && record.issued) throw new TypeError("An explicitly undated record cannot also have an issued date.");
-    return { record, sourceSuffix: input.sourceSuffix || "", referenceNumber: input.referenceNumber, undated: input.undated === true };
+    if (input.sourceSuffix !== void 0 && !/^[a-z]+$/.test(input.sourceSuffix))
+      throw new TypeError("A sourceSuffix must be a lowercase year letter.");
+    if (input.referenceNumber !== void 0 && (!Number.isInteger(input.referenceNumber) || input.referenceNumber < 1 || input.referenceNumber > 9999))
+      throw new TypeError(
+        "A referenceNumber must be an integer from 1 to 9999."
+      );
+    if (input.undated === true && record.issued)
+      throw new TypeError(
+        "An explicitly undated record cannot also have an issued date."
+      );
+    return {
+      record,
+      sourceSuffix: input.sourceSuffix || "",
+      referenceNumber: input.referenceNumber,
+      undated: input.undated === true
+    };
   });
-  return { schema: "citation-inator.import-matches.v1", matches: detection.citations.map((citation) => ({
-    citation,
-    items: citation.items.map((item) => {
-      if (item.referenceNumber !== void 0) {
-        const candidates2 = records.filter((entry) => entry.referenceNumber === item.referenceNumber).map(({ record }) => ({
-          recordId: record.id,
-          title: record.title,
-          evidence: { referenceNumber: item.referenceNumber, identity: "document-local-label" }
-        }));
-        return { item, state: !candidates2.length ? "unmatched" : candidates2.length === 1 ? "unique" : "ambiguous", candidates: candidates2, requiresReview: true };
-      }
-      let uncertain = Boolean(item.boundaryUncertain || item.requiresRelationshipReview);
-      const candidates = records.flatMap(({ record, sourceSuffix, undated }) => {
-        if (record.state === "unresolved" || !item.undated && !record.issued || item.undated && record.issued) return [];
-        const bylines = (item.authorAlternatives || [item]).filter((byline) => byline.authors.every((name2, index) => record.authors[index] && authorMatches(name2, record.authors[index])) && (byline.etAl ? record.authors.length > byline.authors.length || record.authorsComplete === false && record.authors.length >= byline.authors.length : record.authors.length === byline.authors.length));
-        if (!bylines.length) return [];
-        const yearField = item.undated ? undated ? "explicitly-undated" : "date-not-recorded" : record.issued[0] === item.year ? "issued" : record.originalIssued?.[0] === item.year ? "originalIssued" : "";
-        if (!yearField || item.originalYear && (record.originalIssued?.[0] !== item.originalYear || record.issued[0] !== item.year)) return [];
-        if (item.sourceSuffix && sourceSuffix && item.sourceSuffix !== sourceSuffix) return [];
-        const missingSuffix = Boolean(item.sourceSuffix && !sourceSuffix), abbreviated = bylines.some((byline) => byline.authors.some((name2, index) => organizationAlias(name2, record.authors[index])));
-        uncertain ||= abbreviated || missingSuffix || record.authorsComplete === false || item.undated && !undated;
-        return [{ recordId: record.id, title: record.title, ...item.authorAlternatives && { authorStarts: bylines.map((byline) => byline.start) }, evidence: {
-          authors: abbreviated ? "possible-organization-abbreviation" : record.authorsComplete === false ? "incomplete-byline" : item.boundaryUncertain ? "uncertain-narrative-span" : "exact-normalized",
-          year: yearField,
-          suffix: missingSuffix ? "unknown-source-suffix" : item.sourceSuffix ? "exact-source-suffix" : "not-specified"
-        } }];
-      });
-      return { item, state: !candidates.length ? "unmatched" : candidates.length === 1 && !uncertain ? "unique" : "ambiguous", candidates, requiresReview: true };
-    })
-  })), diagnostics: detection.diagnostics };
+  return {
+    schema: "citation-inator.import-matches.v1",
+    matches: detection.citations.map((citation) => ({
+      citation,
+      items: citation.items.map((item) => {
+        if (item.referenceNumber !== void 0) {
+          const candidates2 = records.filter((entry) => entry.referenceNumber === item.referenceNumber).map(({ record }) => ({
+            recordId: record.id,
+            title: record.title,
+            evidence: {
+              matchKind: "bibliography-entry",
+              identifierVerification: "not-checked",
+              referenceNumber: item.referenceNumber,
+              identity: "document-local-label"
+            }
+          }));
+          return {
+            item,
+            state: !candidates2.length ? "unmatched" : candidates2.length === 1 ? "unique" : "ambiguous",
+            candidates: candidates2,
+            requiresReview: true
+          };
+        }
+        let uncertain = Boolean(
+          item.boundaryUncertain || item.requiresRelationshipReview
+        );
+        const candidates = records.flatMap(
+          ({ record, sourceSuffix, undated }) => {
+            if (record.state === "unresolved" || !item.undated && !record.issued || item.undated && record.issued)
+              return [];
+            const bylines = (item.authorAlternatives || [item]).filter(
+              (byline) => byline.authors.every(
+                (name2, index) => record.authors[index] && authorMatches(name2, record.authors[index])
+              ) && (byline.etAl ? record.authors.length > byline.authors.length || record.authorsComplete === false && record.authors.length >= byline.authors.length : record.authors.length === byline.authors.length)
+            );
+            if (!bylines.length) return [];
+            const yearField = item.undated ? undated ? "explicitly-undated" : "date-not-recorded" : record.issued[0] === item.year ? "issued" : record.originalIssued?.[0] === item.year ? "originalIssued" : "";
+            if (!yearField || item.originalYear && (record.originalIssued?.[0] !== item.originalYear || record.issued[0] !== item.year))
+              return [];
+            if (item.sourceSuffix && sourceSuffix && item.sourceSuffix !== sourceSuffix)
+              return [];
+            const missingSuffix = Boolean(item.sourceSuffix && !sourceSuffix), abbreviated = bylines.some(
+              (byline) => byline.authors.some(
+                (name2, index) => organizationAlias(name2, record.authors[index])
+              )
+            );
+            uncertain ||= abbreviated || missingSuffix || record.authorsComplete === false || item.undated && !undated;
+            return [
+              {
+                recordId: record.id,
+                title: record.title,
+                ...item.authorAlternatives && {
+                  authorStarts: bylines.map((byline) => byline.start)
+                },
+                evidence: {
+                  matchKind: "bibliography-entry",
+                  identifierVerification: "not-checked",
+                  authors: abbreviated ? "possible-organization-abbreviation" : record.authorsComplete === false ? "incomplete-byline" : item.boundaryUncertain ? "uncertain-narrative-span" : "exact-normalized",
+                  year: yearField,
+                  suffix: missingSuffix ? "unknown-source-suffix" : item.sourceSuffix ? "exact-source-suffix" : "not-specified"
+                }
+              }
+            ];
+          }
+        );
+        return {
+          item,
+          state: !candidates.length ? "unmatched" : candidates.length === 1 && !uncertain ? "unique" : "ambiguous",
+          candidates,
+          requiresReview: true
+        };
+      })
+    })),
+    diagnostics: detection.diagnostics
+  };
+}
+
+// src/import-decisions.mjs
+function decisionTargets(decision, match) {
+  return decision?.targets ?? decision?.recordIds?.map((recordId) => ({ recordId })) ?? (decision?.action === "placeholder" ? match.items.map(() => ({ placeholder: true })) : void 0);
+}
+function createPlaceholderAllocator(review, existingIds) {
+  const taken = new Set(existingIds);
+  return (citationIndex, itemIndex, requestedId) => {
+    const base = "pending-" + importHash(
+      review.sourceHash + ":" + citationIndex + ":" + itemIndex
+    ).slice(0, 20);
+    let id = requestedId ?? base;
+    if (requestedId === void 0) {
+      let counter = 0;
+      while (taken.has(id)) id = base + "-" + ++counter;
+    }
+    if (typeof id !== "string" || normalizeIdentifier("local:" + id)?.value !== id || taken.has(id)) {
+      throw new TypeError(
+        "Placeholder IDs must be valid and distinct from existing records."
+      );
+    }
+    taken.add(id);
+    return id;
+  };
+}
+function citationSourceSpan(citation, sourceLength, source) {
+  const fragments = citation.sourceFragments ?? [
+    { sourceStart: citation.start, sourceEnd: citation.end, exact: true }
+  ];
+  const start = fragments[0]?.sourceStart;
+  let end = start;
+  let safe = fragments.length > 0 && Number.isInteger(start) && start >= 0;
+  for (const fragment of fragments) {
+    safe &&= fragment.exact === true && fragment.link === void 0 && Number.isInteger(fragment.sourceStart) && Number.isInteger(fragment.sourceEnd) && fragment.sourceStart === end && fragment.sourceEnd > fragment.sourceStart && fragment.sourceEnd <= sourceLength;
+    end = fragment.sourceEnd;
+  }
+  safe &&= typeof citation.raw === "string" && end - start === citation.raw.length;
+  if (source !== void 0) safe &&= source.slice(start, end) === citation.raw;
+  return { start, end, safe };
 }
 
 // src/import-review.mjs
 var hash = importHash;
 var quote = (value) => '"' + String(value).replace(/[\\"{};|]/g, (character) => "\\" + character) + '"';
+var importCue = (item, original, form) => {
+  const names = Array.isArray(item.authors) ? item.authors.filter((name2) => typeof name2 === "string" && name2.trim()) : [];
+  if (names.length && (Number.isInteger(item.year) || item.undated))
+    return names.join(" & ") + (item.etAl ? " et al." : "") + (form === "narrative" ? " (" : ", ") + (item.undated ? "n.d." : item.year) + (item.sourceSuffix || "") + (form === "narrative" ? ")" : "");
+  return String(original).replace(/\s+/gu, " ").trim();
+};
 var digest = (sourceHash, matches) => hash(sourceHash + "\n" + JSON.stringify(matches));
 function createImportReview(source, matched) {
-  if (typeof source !== "string" || matched?.schema !== "citation-inator.import-matches.v1" || !Array.isArray(matched.matches)) throw new TypeError("Supply original source and matched proposals.");
+  if (typeof source !== "string" || matched?.schema !== "citation-inator.import-matches.v1" || !Array.isArray(matched.matches))
+    throw new TypeError("Supply original source and matched proposals.");
   const sourceHash = hash(source), matches = structuredClone(matched.matches);
   return {
     schema: "citation-inator.import-review.v1",
@@ -10968,108 +11872,266 @@ function createImportReview(source, matched) {
     matches
   };
 }
-function planImportEdits(source, review, { reviewId, decisions = [], citationKeyword = "cite", identifierForm = "minimal", existingRecordIds = [] } = {}) {
-  if (typeof source !== "string" || review?.schema !== "citation-inator.import-review.v1" || review.sourceHash !== hash(source) || review.sourceLength !== source.length) throw new Error("The source revision has changed; review again.");
-  if (reviewId !== review.reviewId || review.reviewId !== digest(review.sourceHash, review.matches)) throw new Error("Review decisions belong to a different or changed snapshot.");
+function placeholderOriginal(match, itemIndex) {
+  const citation = match.citation, item = match.items[itemIndex].item, range = item.rawRange;
+  return match.items.length === 1 ? citation.raw : range && Number.isInteger(range.start) && Number.isInteger(range.end) && range.start >= 0 && range.end > range.start && citation.raw.slice(range.start, range.end) === item.rawText ? item.rawText : null;
+}
+function planImportEdits(source, review, {
+  reviewId,
+  decisions = [],
+  citationKeyword = "cite",
+  identifierForm = "minimal",
+  existingRecordIds = [],
+  referenceEntries = []
+} = {}) {
+  if (typeof source !== "string" || review?.schema !== "citation-inator.import-review.v1" || review.sourceHash !== hash(source) || review.sourceLength !== source.length)
+    throw new Error("The source revision has changed; review again.");
+  if (reviewId !== review.reviewId || review.reviewId !== digest(review.sourceHash, review.matches))
+    throw new Error(
+      "Review decisions belong to a different or changed snapshot."
+    );
   scanCitationMarkers("", { citationKeyword });
-  if (!["minimal", "explicit"].includes(identifierForm)) throw new TypeError("Use minimal or explicit identifierForm.");
-  if (!Array.isArray(decisions)) throw new TypeError("Supply review decisions.");
-  if (!Array.isArray(existingRecordIds) || existingRecordIds.some((id) => normalizeIdentifier("local:" + id)?.value !== id)) throw new TypeError("Supply valid existing record IDs.");
-  const taken = /* @__PURE__ */ new Set([...existingRecordIds, ...review.matches.flatMap((match) => match.items.flatMap((item) => item.candidates.map((candidate) => candidate.recordId)))]);
+  if (!["minimal", "explicit"].includes(identifierForm))
+    throw new TypeError("Use minimal or explicit identifierForm.");
+  if (!Array.isArray(decisions))
+    throw new TypeError("Supply review decisions.");
+  if (!Array.isArray(existingRecordIds) || existingRecordIds.some(
+    (id) => normalizeIdentifier("local:" + id)?.value !== id
+  ))
+    throw new TypeError("Supply valid existing record IDs.");
+  if (!Array.isArray(referenceEntries))
+    throw new TypeError("Supply source reference entries.");
+  const references = new Map(
+    referenceEntries.map((entry) => {
+      if (typeof entry?.id !== "string" || !Number.isInteger(entry.start) || !Number.isInteger(entry.end) || entry.start < 0 || entry.end <= entry.start || entry.end > source.length)
+        throw new TypeError(
+          "Supply source reference entries with valid ranges."
+        );
+      return [entry.id, source.slice(entry.start, entry.end).trim()];
+    })
+  );
+  const taken = /* @__PURE__ */ new Set([
+    ...existingRecordIds,
+    ...review.matches.flatMap(
+      (match) => match.items.flatMap(
+        (item) => item.candidates.map((candidate) => candidate.recordId)
+      )
+    )
+  ]);
+  const allocatePlaceholder = createPlaceholderAllocator(review, taken);
   const edits = [], outcomes = [], seen = /* @__PURE__ */ new Set(), placeholderRecords = [];
   for (const decision of decisions) {
     const index = decision?.citationIndex;
-    if (!Number.isInteger(index) || index < 0 || index >= review.matches.length || seen.has(index)) throw new TypeError("Each decision must address one distinct citation group.");
+    if (!Number.isInteger(index) || index < 0 || index >= review.matches.length || seen.has(index))
+      throw new TypeError(
+        "Each decision must address one distinct citation group."
+      );
     seen.add(index);
-    if (!["accept", "placeholder", "reject", "defer"].includes(decision.action)) throw new TypeError("Choose accept, placeholder, reject or defer.");
+    if (!["accept", "placeholder", "reject", "defer"].includes(decision.action))
+      throw new TypeError("Choose accept, placeholder, reject or defer.");
     const match = review.matches[index], citation = match.citation;
     if (!["accept", "placeholder"].includes(decision.action)) {
       outcomes.push({ citationIndex: index, state: decision.action });
       continue;
     }
-    const targets = decision.targets ?? decision.recordIds?.map((recordId) => ({ recordId })) ?? (decision.action === "placeholder" ? match.items.map(() => ({ placeholder: true })) : void 0);
+    const targets = decisionTargets(decision, match);
     const pending = [];
-    if (!Array.isArray(targets) || targets.length !== match.items.length) throw new TypeError("Accept a target for every item in the citation group.");
-    if (decision.action === "placeholder" && targets.some((target) => target?.placeholder !== true)) throw new TypeError("Use accept with explicit targets for mixed citation groups.");
+    if (!Array.isArray(targets) || targets.length !== match.items.length)
+      throw new TypeError(
+        "Accept a target for every item in the citation group."
+      );
+    if (decision.action === "placeholder" && targets.some((target) => target?.placeholder !== true))
+      throw new TypeError(
+        "Use accept with explicit targets for mixed citation groups."
+      );
     const identities = targets.map((target, itemIndex) => {
       if (target?.placeholder === true) {
-        if (target.identifier !== void 0 || match.items[itemIndex].state !== "unmatched") throw new TypeError("Use placeholders only for unmatched citation items.");
-        const base = "pending-" + hash(review.sourceHash + ":" + index + ":" + itemIndex).slice(0, 20);
-        let id = target.recordId ?? base;
-        if (target.recordId === void 0) {
-          let counter = 0;
-          while (taken.has(id)) id = base + "-" + ++counter;
-        }
-        if (typeof id !== "string" || normalizeIdentifier("local:" + id)?.value !== id || taken.has(id)) throw new TypeError("Placeholder IDs must be valid and distinct from existing records.");
-        taken.add(id);
+        if (target.identifier !== void 0)
+          throw new TypeError(
+            "A placeholder cannot also select an identifier."
+          );
+        const id = allocatePlaceholder(index, itemIndex, target.recordId);
         const item = match.items[itemIndex].item;
-        const rawRange = item.rawRange;
-        const original = match.items.length === 1 ? citation.raw : rawRange && Number.isInteger(rawRange.start) && Number.isInteger(rawRange.end) && rawRange.start >= 0 && rawRange.end > rawRange.start && citation.raw.slice(rawRange.start, rawRange.end) === item.rawText ? item.rawText : null;
-        pending.push({ id, original, itemIndex });
-        return { scheme: "local", value: id, placeholder: true, original };
+        const original = placeholderOriginal(match, itemIndex);
+        const referenceTexts = [
+          ...new Set(
+            match.items[itemIndex].candidates.map((candidate) => references.get(candidate.recordId)).filter(Boolean)
+          )
+        ];
+        const cue = importCue(item, original, citation.form);
+        const comment = "Original: " + original + " " + (referenceTexts.length ? "Bibliographic identity remains unconfirmed." : "No matching bibliography entry.");
+        pending.push({ id, original, itemIndex, referenceTexts, cue, comment });
+        return {
+          scheme: "local",
+          value: id,
+          placeholder: true,
+          original,
+          cue,
+          comment
+        };
       }
       if (target && typeof target.recordId === "string" && target.identifier === void 0 && target.placeholder === void 0) {
         const id = target.recordId, identifier2 = normalizeIdentifier(id);
-        if (identifier2?.scheme !== "local" || identifier2.value !== id || !match.items[itemIndex].candidates.some((candidate) => candidate.recordId === id)) throw new TypeError("Choose a supplied candidate record ID for each item.");
+        if (identifier2?.scheme !== "local" || identifier2.value !== id || !match.items[itemIndex].candidates.some(
+          (candidate) => candidate.recordId === id
+        ))
+          throw new TypeError(
+            "Choose a supplied candidate record ID for each item."
+          );
         return { scheme: "local", value: id };
       }
-      if (!target || typeof target.identifier !== "string" || target.recordId !== void 0 || target.placeholder !== void 0) throw new TypeError("Choose a candidate or supply an identifier for each item.");
-      const raw = target.identifier.trim(), identifier = normalizeIdentifier(/^[\dXx\s-]{10,30}$/.test(raw) ? "isbn:" + raw : raw);
-      if (!identifier || !["doi", "isbn", "url", "pmid", "pmcid", "arxiv"].includes(identifier.scheme)) throw new TypeError("Enter a valid DOI, ISBN, URL, PMID, PMCID or arXiv identifier.");
+      if (!target || typeof target.identifier !== "string" || target.recordId !== void 0 || target.placeholder !== void 0)
+        throw new TypeError(
+          "Choose a candidate or supply an identifier for each item."
+        );
+      const raw = target.identifier.trim(), identifier = normalizeIdentifier(
+        /^[\dXx\s-]{10,30}$/.test(raw) ? "isbn:" + raw : raw
+      );
+      if (!identifier || !["doi", "isbn", "url", "pmid", "pmcid", "arxiv"].includes(
+        identifier.scheme
+      ))
+        throw new TypeError(
+          "Enter a valid DOI, ISBN, URL, PMID, PMCID or arXiv identifier."
+        );
       return identifier;
     });
-    const selection = decision.targets || decision.action === "placeholder" ? { targets: identities.map((id) => id.placeholder ? { placeholder: true, recordId: id.value } : id.scheme === "local" ? { recordId: id.value } : { identifier: id.scheme + ":" + id.value }) } : { recordIds: [...decision.recordIds] };
+    const selection = decision.targets || decision.action === "placeholder" ? {
+      targets: identities.map(
+        (id) => id.placeholder ? { placeholder: true, recordId: id.value } : id.scheme === "local" ? { recordId: id.value } : { identifier: id.scheme + ":" + id.value }
+      )
+    } : { recordIds: [...decision.recordIds] };
     if (pending.some((item) => item.original === null)) {
-      outcomes.push({ citationIndex: index, state: "accepted-needs-span", ...selection, code: "import-placeholder-span-review-required" });
+      outcomes.push({
+        citationIndex: index,
+        state: "accepted-needs-span",
+        ...selection,
+        code: "import-placeholder-span-review-required"
+      });
       continue;
     }
     if (pending.some((item) => /[\r\n]/.test(item.original))) {
-      outcomes.push({ citationIndex: index, state: "accepted-needs-adapter", ...selection, code: "import-placeholder-linebreak-review-required" });
+      outcomes.push({
+        citationIndex: index,
+        state: "accepted-needs-adapter",
+        ...selection,
+        code: "import-placeholder-linebreak-review-required"
+      });
       continue;
     }
     const items = match.items.map((proposal, itemIndex) => {
       const identifier = identities[itemIndex], item = proposal.item;
-      return (identifier.scheme === "local" ? formatRecordId(identifier.value, { citationKeyword, identifierForm }) : (identifier.scheme + ":" + identifier.value).replace(/[\\"{};|]/g, (character) => "\\" + character)) + (identifier.placeholder ? " | unresolved:" + quote(identifier.original) : "") + (item.prefix ? " | prefix:" + quote(item.prefix) : "") + (item.locator ? " | locator:" + quote(item.locator) : "") + (citation.form === "narrative" ? " | form:narrative" : "");
+      return (identifier.scheme === "local" ? formatRecordId(identifier.value, {
+        citationKeyword,
+        identifierForm
+      }) : (identifier.scheme + ":" + identifier.value).replace(
+        /[\\"{};|]/g,
+        (character) => "\\" + character
+      )) + (identifier.placeholder ? " | cue:" + quote(identifier.cue) + " | comment:" + quote(identifier.comment) : "") + (item.prefix ? " | prefix:" + quote(item.prefix) : "") + (item.locator ? " | locator:" + quote(item.locator) : "") + (citation.form === "narrative" ? " | form:narrative" : "");
     });
     if (match.items.some((proposal) => proposal.item.boundaryUncertain)) {
-      outcomes.push({ citationIndex: index, state: "accepted-needs-span", ...selection, code: "import-author-span-review-required" });
+      outcomes.push({
+        citationIndex: index,
+        state: "accepted-needs-span",
+        ...selection,
+        code: "import-author-span-review-required"
+      });
       continue;
     }
-    const fragments = citation.sourceFragments || [{ sourceStart: citation.start, sourceEnd: citation.end, exact: true }];
-    let start = fragments[0]?.sourceStart, end = start, safe = fragments.length > 0;
-    for (const fragment of fragments) {
-      safe &&= fragment.exact === true && fragment.link === void 0 && Number.isInteger(fragment.sourceStart) && Number.isInteger(fragment.sourceEnd) && fragment.sourceStart === end && fragment.sourceEnd > fragment.sourceStart && fragment.sourceEnd <= source.length;
-      end = fragment.sourceEnd;
-    }
-    safe &&= start >= 0 && source.slice(start, end) === citation.raw;
+    const { start, end, safe } = citationSourceSpan(
+      citation,
+      source.length,
+      source
+    );
     if (!safe) {
-      outcomes.push({ citationIndex: index, state: "accepted-needs-adapter", ...selection, code: "import-noncontiguous-or-decoded-source" });
+      outcomes.push({
+        citationIndex: index,
+        state: "accepted-needs-adapter",
+        ...selection,
+        code: "import-noncontiguous-or-decoded-source"
+      });
       continue;
     }
     const text = `{${citationKeyword} ${items.join("; ")}}`;
     const token = scanCitationMarkers(text, { citationKeyword })[0]?.token;
-    if (token?.type !== "citation" || token.items.length !== identities.length || token.items.some((item, index2) => item.identifier.scheme !== identities[index2].scheme || item.identifier.value !== identities[index2].value)) throw new Error("Could not encode accepted record identities.");
-    placeholderRecords.push(...pending.map((item) => normalizeRecord({ id: item.id, state: "unresolved", original: item.original, unresolvedText: item.original, provenance: [{ provider: "Import review", note: "Unmatched citation retained for editorial completion; no bibliographic identity has been inferred." }] })));
-    edits.push({ start, end, before: source.slice(start, end), text, citationIndex: index, ...selection });
-    outcomes.push({ citationIndex: index, state: "accepted", ...selection, ...pending.length && { placeholderRecordIds: pending.map((item) => item.id), code: "import-unresolved-placeholder" } });
+    if (token?.type !== "citation" || token.items.length !== identities.length || token.items.some(
+      (item, index2) => item.identifier.scheme !== identities[index2].scheme || item.identifier.value !== identities[index2].value
+    ))
+      throw new Error("Could not encode accepted record identities.");
+    placeholderRecords.push(
+      ...pending.map(
+        (item) => normalizeRecord({
+          id: item.id,
+          state: "unresolved",
+          original: item.referenceTexts.length === 1 ? item.referenceTexts[0] : item.cue,
+          provenance: [
+            {
+              provider: "Import review",
+              note: "Citation retained for editorial completion; no bibliographic identity has been inferred."
+            },
+            ...item.referenceTexts.map((text2) => ({
+              provider: "Import review",
+              note: "Unverified candidate reference; not an accepted identity: " + text2
+            }))
+          ]
+        })
+      )
+    );
+    edits.push({
+      start,
+      end,
+      before: source.slice(start, end),
+      text,
+      citationIndex: index,
+      ...selection
+    });
+    outcomes.push({
+      citationIndex: index,
+      state: "accepted",
+      ...selection,
+      ...pending.length && {
+        placeholderRecordIds: pending.map((item) => item.id),
+        code: "import-unresolved-placeholder"
+      }
+    });
   }
-  for (let index = 0; index < review.matches.length; index++) if (!seen.has(index)) outcomes.push({ citationIndex: index, state: "pending" });
+  for (let index = 0; index < review.matches.length; index++)
+    if (!seen.has(index))
+      outcomes.push({ citationIndex: index, state: "pending" });
   edits.sort((a, b2) => a.start - b2.start);
-  for (let index = 1; index < edits.length; index++) if (edits[index].start < edits[index - 1].end) throw new Error("Citation edits overlap; review source boundaries again.");
-  const plan = { schema: "citation-inator.import-edit-plan.v1", sourceHash: review.sourceHash, reviewId: review.reviewId, edits, outcomes, placeholderRecords };
+  for (let index = 1; index < edits.length; index++)
+    if (edits[index].start < edits[index - 1].end)
+      throw new Error(
+        "Citation edits overlap; review source boundaries again."
+      );
+  const plan = {
+    schema: "citation-inator.import-edit-plan.v1",
+    sourceHash: review.sourceHash,
+    reviewId: review.reviewId,
+    edits,
+    outcomes,
+    placeholderRecords
+  };
   return { ...plan, planHash: hash(JSON.stringify(plan)) };
 }
 function applyImportEdits(source, plan) {
   const { planHash, ...snapshot } = plan || {};
-  if (typeof source !== "string" || plan?.schema !== "citation-inator.import-edit-plan.v1" || planHash !== hash(JSON.stringify(snapshot)) || plan.sourceHash !== hash(source) || !Array.isArray(plan.edits)) throw new Error("Source or edit plan changed; review again.");
+  if (typeof source !== "string" || plan?.schema !== "citation-inator.import-edit-plan.v1" || planHash !== hash(JSON.stringify(snapshot)) || plan.sourceHash !== hash(source) || !Array.isArray(plan.edits))
+    throw new Error("Source or edit plan changed; review again.");
   let cursor = 0;
   for (const edit of plan.edits) {
-    if (!Number.isInteger(edit.start) || !Number.isInteger(edit.end) || edit.start < cursor || edit.end <= edit.start || edit.end > source.length || source.slice(edit.start, edit.end) !== edit.before || typeof edit.text !== "string") throw new Error("Invalid edit boundary; nothing was applied.");
+    if (!Number.isInteger(edit.start) || !Number.isInteger(edit.end) || edit.start < cursor || edit.end <= edit.start || edit.end > source.length || source.slice(edit.start, edit.end) !== edit.before || typeof edit.text !== "string")
+      throw new Error("Invalid edit boundary; nothing was applied.");
     cursor = edit.end;
   }
   let output = source;
-  for (const edit of [...plan.edits].reverse()) output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
-  return { source: output, changed: output !== source, sourceHash: hash(output), outcomes: structuredClone(plan.outcomes) };
+  for (const edit of [...plan.edits].reverse())
+    output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
+  return {
+    source: output,
+    changed: output !== source,
+    sourceHash: hash(output),
+    outcomes: structuredClone(plan.outcomes)
+  };
 }
 
 // src/import-format.mjs
@@ -12304,7 +13366,24 @@ var interactiveRoles = /* @__PURE__ */ new Set([
   "textbox",
   "treeitem"
 ]);
-var blockParents = /* @__PURE__ */ new Set(["body", "article", "aside", "blockquote", "dd", "div", "figcaption", "figure", "footer", "header", "li", "main", "section", "td", "th", "#document-fragment"]);
+var blockParents = /* @__PURE__ */ new Set([
+  "body",
+  "article",
+  "aside",
+  "blockquote",
+  "dd",
+  "div",
+  "figcaption",
+  "figure",
+  "footer",
+  "header",
+  "li",
+  "main",
+  "section",
+  "td",
+  "th",
+  "#document-fragment"
+]);
 var proseBoundaries = /* @__PURE__ */ new Set([
   ...blockParents,
   "blockquote",
@@ -12328,7 +13407,9 @@ var proseBoundaries = /* @__PURE__ */ new Set([
   "ul"
 ]);
 var attr = (node, name2) => node.attrs?.find((item) => item.name === name2);
-var skip = (node) => excluded.has(node.tagName) || attr(node, "role")?.value.split(/\s+/).some((role) => interactiveRoles.has(role)) || ["", "true", "plaintext-only"].includes(attr(node, "contenteditable")?.value.toLowerCase()) || attr(node, "data-ci-record") || attr(node, "data-citation-part");
+var skip = (node) => excluded.has(node.tagName) || attr(node, "role")?.value.split(/\s+/).some((role) => interactiveRoles.has(role)) || ["", "true", "plaintext-only"].includes(
+  attr(node, "contenteditable")?.value.toLowerCase()
+) || attr(node, "data-ci-record") || attr(node, "data-citation-part");
 
 // src/import-extraction.mjs
 var blocks = /* @__PURE__ */ new Set(["address", "article", "aside", "blockquote", "body", "caption", "dd", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "section", "table", "tbody", "td", "th", "thead", "tr", "ul"]);
@@ -12341,6 +13422,7 @@ var decodeEntity = (entity) => {
   const nodes = parseFragment(entity).childNodes;
   return nodes.length === 1 && nodes[0].nodeName === "#text" ? nodes[0].value : entity;
 };
+var isImportInlineFormatting = (token) => token.type === "html" && /^<\/?(?:sup|sub|em|strong|u|s)>$/u.test(token.raw);
 function protectedMarkers(source, citationKeyword) {
   let decoded = "", cursor = 0;
   const starts = [], ends = [];
@@ -12466,7 +13548,7 @@ function extractMarkdown(source, { result, append, boundary, includeURLLabels = 
   offsets.push(source.length);
   const location = (start, end) => ({ startOffset: offsets[start], endOffset: offsets[end] });
   const children = (token) => token.items || token.tokens || [];
-  const containsHTML = (token) => token.type === "html" || children(token).some(containsHTML);
+  const containsHTML = (token) => token.type === "html" && !isImportInlineFormatting(token) || children(token).some(containsHTML);
   const skipped = (start, end, reason) => {
     boundary();
     result.diagnostics.push({ code: "import-markdown-region-skipped", sourceStart: offsets[start], sourceEnd: offsets[end], reason });
@@ -12504,6 +13586,7 @@ function extractMarkdown(source, { result, append, boundary, includeURLLabels = 
         skipped(at, until, "raw-html-context");
         continue;
       }
+      if (isImportInlineFormatting(token)) continue;
       if (["code", "codespan", "image", "def", "hr", "br", "space"].includes(token.type)) {
         boundary();
         continue;
@@ -12569,7 +13652,7 @@ function markdownBlocks(source) {
     const at = normalized.indexOf(token.raw, cursor), until = at + token.raw.length;
     if (at < cursor) throw new Error("Cannot map Markdown blocks to source.");
     cursor = until;
-    const html = (item) => item.type === "html" || (item.tokens || item.items || []).some(html);
+    const html = (item) => item.type === "html" && !isImportInlineFormatting(item) || (item.tokens || item.items || []).some(html);
     const block = { eligible: !html(token), type: token.type, start: offsets[at], end: offsets[until], text: token.type === "heading" ? extractImportText(token.raw, { format: "markdown" }).text.trim() : token.text, depth: token.depth, ordered: token.ordered };
     if (token.type === "list") {
       let itemCursor = at;
@@ -12592,8 +13675,9 @@ function partitionImportDocument(source, { startLine = "auto", endLine = null, l
     while (blockIndex < blocks2.length && blocks2[blockIndex].end <= line2.start) blockIndex++;
     const block = blocks2[blockIndex];
     if (!block?.eligible) continue;
+    const headingText = line2.text.replace(/<\/?(?:sup|sub|em|strong|u|s)>/gu, "");
     if (block.type === "heading" && block.start === line2.start && /^(?:References|Bibliography|Works cited):?$/iu.test(block.text?.trim() || "")) headings.push({ line: line2.line, start: block.start, end: block.end, label: block.text.trim(), depth: block.depth });
-    else if (block.type === "paragraph" && heading.test(line2.text) && eligible.some((segment) => segment.sourceStart < line2.end && segment.sourceEnd > line2.start)) headings.push({ line: line2.line, start: line2.start, end: line2.end, label: line2.text.trim() });
+    else if (block.type === "paragraph" && heading.test(headingText) && eligible.some((segment) => segment.sourceStart < line2.end && segment.sourceEnd > line2.start)) headings.push({ line: line2.line, start: line2.start, end: line2.end, label: headingText.trim() });
     if (headings.length > 100) throw new RangeError("Too many bibliography heading candidates. Use a smaller document.");
   }
   let boundaryRequired = false, selected = null;
@@ -12611,10 +13695,10 @@ function partitionImportDocument(source, { startLine = "auto", endLine = null, l
   const start = selected?.start ?? source.length;
   let end = selected ? endLine === null ? source.length : lines[endLine - 1].end : source.length;
   if (selected && endLine === null) {
-    const next = blocks2.find((block) => block.start >= selected.end && (block.type === "heading" || block.type === "paragraph" && /^(?:Notes|Appendix|Appendices|Acknowledg(?:e)?ments|Supporting information)\s*$/iu.test(block.text || "")));
+    const next = blocks2.find((block) => block.start >= selected.end && (block.type === "heading" || block.type === "paragraph" && /^(?:Notes|Appendix|Appendices|Acknowledg(?:e)?ments|Supporting information)\s*$/iu.test((block.text || "").replace(/<\/?(?:sup|sub|em|strong|u|s)>/gu, ""))));
     if (next) end = next.start;
   }
-  const entriesStart = selected ? heading.test(selected.text ?? selected.label) ? selected.end : selected.start : source.length;
+  const entriesStart = selected ? heading.test(selected.label ?? selected.text) ? selected.end : selected.start : source.length;
   const bodyRanges = selected ? [{ start: 0, end: start }, ...end < source.length ? [{ start: end, end: source.length }] : []] : [{ start: 0, end: boundaryRequired ? headings[0].start : source.length }];
   return {
     schema: "citation-inator.import-document.v1",
@@ -12697,8 +13781,11 @@ function bibliographyEntries(source, document, style, limits) {
   const { entriesStart, end } = document.bibliography;
   const entries = [];
   const appendEntry = (entry) => {
-    const previous = entries.at(-1);
-    if (style === "vancouver" && previous && /^(?:1[5-9]\d{2}|20\d{2})\.$/u.test(source.slice(entry.start, entry.end).trim()) && /^\s*[1-9]\d{0,3}\.\s+\S/u.test(source.slice(previous.start, previous.end)) && !source.slice(previous.end, entry.start).trim()) previous.end = entry.end;
+    const previous = entries.at(-1), text = source.slice(entry.start, entry.end).trim(), prior = previous ? source.slice(previous.start, previous.end).trimEnd() : "";
+    const numericTail = /^\d{1,6}\.(?:\s+(?:https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/\S+)?$/u.test(text);
+    const wrappedPage = numericTail && /[-–]$/u.test(prior), wrappedDOI = /^\d{1,6}\.$/u.test(text) && /10\.\d{4,9}\/[^\s]*[.\/-]$/u.test(prior);
+    const wrappedYear = /^(?:1[5-9]\d{2}|20\d{2})\.$/u.test(text);
+    if (style === "vancouver" && previous && (wrappedYear || wrappedPage || wrappedDOI) && /^\s*[1-9]\d{0,3}\.\s+\S/u.test(prior) && !source.slice(previous.end, entry.start).trim()) previous.end = entry.end;
     else entries.push(entry);
   };
   for (const block of document.blocks.filter((block2) => block2.end > entriesStart && block2.start < end)) {
@@ -12706,7 +13793,7 @@ function bibliographyEntries(source, document, style, limits) {
       for (const item of block.items) if (item.start >= entriesStart && item.start < end) appendEntry({ start: item.start, end: Math.min(item.end, end) });
     } else if (block.type === "paragraph" && block.eligible) {
       const lines = document.lines.filter((line2) => line2.start >= Math.max(block.start, entriesStart) && line2.start < Math.min(block.end, end) && line2.text.trim());
-      const starts = (text) => style === "vancouver" ? /^\s*[1-9]\d{0,3}\.\s+/u.test(text) : style === "apa" ? /^(?:[^,\n]+,.*|[\p{L}\p{M} .&’'-]{1,150})\s*\((?:1[5-9]\d{2}|20\d{2}|n\.d\.)[a-z]?\)\.\s+/iu.test(text) : /^[^,\n]+,.*\.\s+(?:1[5-9]\d{2}|20\d{2})/u.test(text);
+      const starts = (text) => style === "vancouver" ? /^\s*[1-9]\d{0,3}\.\s+(?=[‘’“"']?\p{L})/u.test(text) : style === "apa" ? /^(?:[^,\n]+,.*|[\p{L}\p{M} .&’'-]{1,150})\s*\((?:1[5-9]\d{2}|20\d{2}|n\.d\.)[a-z]?\)\.\s+/iu.test(text) : /^[^,\n]+,.*\.\s+(?:1[5-9]\d{2}|20\d{2})/u.test(text);
       const boundaries = lines.filter((line2) => starts(referenceExtraction(line2.text, style).text.trim()));
       if (boundaries.length > 1) {
         const beginning = Math.max(block.start, entriesStart);
@@ -12759,17 +13846,22 @@ function bibliographyEntries(source, document, style, limits) {
     return { ...parsed, ...entry, line: line2, raw, id: "ref-" + digest2(raw).slice(0, 20), evidence };
   });
 }
-function analyzeImportDocument(source, { style = "auto", bibliography = {}, limits: overrides, citationKeyword = "cite" } = {}) {
-  const limits = normalizeImportLimits(overrides), document = partitionImportDocument(source, { ...bibliography, limits, citationKeyword });
+function analyzeImportDocument(source, { style = "auto", bibliography = {}, limits: overrides, citationKeyword = "cite", opaque: protectedRanges } = {}) {
+  const opaque = normalizeOpaqueRanges(source, protectedRanges), analysisSource = maskOpaqueRanges(source, opaque);
+  const limits = normalizeImportLimits(overrides), document = partitionImportDocument(analysisSource, { ...bibliography, limits, citationKeyword });
+  document.sourceHash = digest2(source);
   const parts = document.bodyRanges.filter((range) => range.end > range.start).map((range) => {
-    const extraction = extractImportText(source.slice(range.start, range.end), { format: "markdown", citationKeyword });
+    const extraction = extractImportText(analysisSource.slice(range.start, range.end), { format: "markdown", citationKeyword });
     return { range, extraction };
   });
   const visible = parts.map((part) => part.extraction.text).join("\n\n");
   const formatDetection = detectCitationFormat(visible, { limits }), formatChoiceRequired = style === "auto" && !formatDetection.style && visible.trim().length > 0;
   const effectiveStyle = style === "auto" ? formatDetection.style || "apa" : style;
   if (!["apa", "chicago-author-date", "vancouver"].includes(effectiveStyle)) throw new TypeError("Choose a supported citation format.");
-  const entries = bibliographyEntries(source, document, effectiveStyle, limits), seen = /* @__PURE__ */ new Set(), records = [];
+  const entries = bibliographyEntries(analysisSource, document, effectiveStyle, limits).map((entry) => {
+    if (!intersectsOpaque(entry.start, entry.end, opaque)) return entry;
+    return { ...entry, raw: source.slice(entry.start, entry.end), id: "ref-" + digest2(source.slice(entry.start, entry.end)).slice(0, 20), state: "unparsed", fields: {}, evidence: [], diagnostics: [...entry.diagnostics || [], { code: "import-reference-opaque-review-required", start: entry.start, end: entry.end }] };
+  }), seen = /* @__PURE__ */ new Set(), records = [];
   for (const entry of entries) {
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
@@ -12779,7 +13871,7 @@ function analyzeImportDocument(source, { style = "auto", bibliography = {}, limi
     record.identifiers = record.identifiers.filter((id) => !recovered.has(id.value));
     records.push({ ...record, ...identifierProposals.length && { identifierProposals }, ...entry.fields.referenceNumber && { referenceNumber: entry.fields.referenceNumber }, ...entry.fields.sourceSuffix && { sourceSuffix: entry.fields.sourceSuffix }, ...entry.fields.undated && { undated: true } });
   }
-  const citations = [], diagnostics = [];
+  const citations = [], diagnostics = entries.flatMap((entry) => entry.diagnostics.filter((item) => item.code === "import-reference-opaque-review-required"));
   const claims = /* @__PURE__ */ new Map();
   for (const record of records) for (const identifier of record.identifiers) {
     if (!["doi", "isbn"].includes(identifier.scheme)) continue;
@@ -12806,7 +13898,7 @@ function analyzeImportDocument(source, { style = "auto", bibliography = {}, limi
     for (const item of detected.citations) {
       if (effectiveStyle === "vancouver" && localFormat.ignoredNumericRanges.some((ignore) => item.start < ignore.end && item.end > ignore.start)) continue;
       const fragments = item.sourceFragments.map((fragment) => ({ ...fragment, sourceStart: fragment.sourceStart + range.start, sourceEnd: fragment.sourceEnd + range.start }));
-      if (!fragments.length) continue;
+      if (!fragments.length || intersectsOpaque(fragments[0].sourceStart, fragments.at(-1).sourceEnd, opaque)) continue;
       citations.push({ ...item, start: fragments[0].sourceStart, end: fragments.at(-1).sourceEnd, sourceFragments: fragments });
     }
   }
@@ -12829,38 +13921,310 @@ function createDocumentImporter(options = {}) {
   return { limits, analyze: (source) => analyzeImportDocument(source, { ...options, limits }) };
 }
 
+// src/import-classifier.mjs
+function classifyReview(result, { reviewId, decisions = [], recordDecisions = [], policy: policy2 = {} } = {}) {
+  const review = result?.review;
+  if (review?.schema !== "citation-inator.import-review.v1" || typeof review.reviewId !== "string" || !Array.isArray(review.matches) || review.matches.length > 1e4)
+    throw TypeError("Supply a current import analysis result.");
+  if (!Array.isArray(decisions) || !Array.isArray(recordDecisions) || !policy2 || typeof policy2 !== "object" || Array.isArray(policy2) || Object.keys(policy2).some((key) => key !== "siteWorks"))
+    throw TypeError(
+      "Supply decisions, record decisions and a siteWorks policy."
+    );
+  if ((decisions.length || recordDecisions.length || reviewId !== void 0) && reviewId !== review.reviewId)
+    throw Error("Decisions belong to a different review snapshot.");
+  const siteWorks = policy2.siteWorks ?? "offer";
+  if (!["offer", "prefer", "require"].includes(siteWorks))
+    throw TypeError("Use offer, prefer or require for siteWorks.");
+  const choices = /* @__PURE__ */ new Map(), siteChoices = /* @__PURE__ */ new Map(), sites = new Map(
+    (result.siteMatches || []).map((item) => [item.recordId, item])
+  );
+  for (const choice of decisions) {
+    if (!Number.isInteger(choice?.citationIndex) || choice.citationIndex < 0 || choice.citationIndex >= review.matches.length || choices.has(choice.citationIndex) || !["accept", "placeholder", "reject", "defer"].includes(choice.action))
+      throw TypeError("Supply one valid current decision per citation group.");
+    choices.set(choice.citationIndex, choice);
+  }
+  for (const choice of recordDecisions) {
+    const match = sites.get(choice?.recordId);
+    if (!match || siteChoices.has(choice.recordId) || choice.siteRecordId !== null && !match.candidates.some((item) => item.recordId === choice.siteRecordId))
+      throw TypeError(
+        "Choose one current proposed site record or null for a new record."
+      );
+    siteChoices.set(choice.recordId, choice.siteRecordId);
+  }
+  const attention = [], probable = [], groups = [], used = /* @__PURE__ */ new Set(), blockers = [];
+  const taken = /* @__PURE__ */ new Set([
+    ...(result.referenceRecords || []).map((item) => item.id),
+    ...result.siteRecordIds || [],
+    ...review.matches.flatMap(
+      (match) => match.items.flatMap(
+        (item) => item.candidates.map((candidate) => candidate.recordId)
+      )
+    ),
+    ...[...sites.values()].flatMap(
+      (item) => item.candidates.map((candidate) => candidate.recordId)
+    )
+  ]);
+  const allocatePlaceholder = createPlaceholderAllocator(review, taken), invalidPlaceholders = /* @__PURE__ */ new Set();
+  for (const choice of choices.values()) {
+    if (!["accept", "placeholder"].includes(choice.action)) continue;
+    const targets = decisionTargets(
+      choice,
+      review.matches[choice.citationIndex]
+    );
+    if (!Array.isArray(targets)) continue;
+    for (const [itemIndex, target] of targets.entries()) {
+      if (target?.placeholder !== true || target.identifier !== void 0)
+        continue;
+      try {
+        allocatePlaceholder(choice.citationIndex, itemIndex, target.recordId);
+      } catch {
+        invalidPlaceholders.add(choice.citationIndex);
+      }
+    }
+  }
+  if (result.document?.boundaryRequired)
+    blockers.push({ code: "import-bibliography-boundary-required" });
+  if (result.formatChoiceRequired)
+    blockers.push({ code: "import-citation-format-required" });
+  for (const [citationIndex, match] of review.matches.entries()) {
+    if (!Array.isArray(match.items) || !match.items.length || match.items.some((item) => !Array.isArray(item.candidates)))
+      throw TypeError("Supply complete citation proposals.");
+    const suggestion = match.items.every(
+      (item) => item.state === "unique" && item.candidates.length === 1
+    ) ? match.items.map((item) => ({ recordId: item.candidates[0].recordId })) : null;
+    const choice = choices.get(citationIndex), targets = decisionTargets(choice, match);
+    let decided = choice?.action === "reject", valid = Boolean(
+      !invalidPlaceholders.has(citationIndex) && Array.isArray(targets) && targets.length === match.items.length && !(choice?.action === "placeholder" && targets.some((target) => target?.placeholder !== true))
+    ), manual = false;
+    if (choice && ["accept", "placeholder"].includes(choice.action)) {
+      for (const [index, item] of match.items.entries()) {
+        const target = targets?.[index];
+        if (!target) {
+          valid = false;
+          continue;
+        }
+        if (target.placeholder === true && target.identifier === void 0) {
+          manual = true;
+          continue;
+        }
+        const fields = ["recordId", "identifier", "placeholder"].filter(
+          (key) => target[key] !== void 0
+        );
+        if (fields.length !== 1) {
+          valid = false;
+          continue;
+        }
+        if (target.recordId !== void 0) {
+          if (typeof target.recordId !== "string" || !item.candidates.some(
+            (candidate) => candidate.recordId === target.recordId
+          ))
+            valid = false;
+        } else if (target.placeholder !== void 0) {
+          if (target.placeholder !== true) valid = false;
+          manual = true;
+        } else {
+          if (!normalizeImportIdentifier(target.identifier)) valid = false;
+          manual = true;
+        }
+      }
+      if (valid) {
+        const uncertain = match.items.some(
+          (item) => item.item?.boundaryUncertain
+        );
+        const unsafe = !citationSourceSpan(match.citation, review.sourceLength).safe;
+        const originals = targets.map(
+          (target, index) => target.placeholder ? placeholderOriginal(match, index) : void 0
+        );
+        const unsafePlaceholder = originals.some(
+          (original) => original === null
+        );
+        const multilinePlaceholder = originals.some(
+          (original) => typeof original === "string" && /[\r\n]/.test(original)
+        );
+        if (uncertain || unsafe || unsafePlaceholder || multilinePlaceholder)
+          blockers.push({
+            code: multilinePlaceholder ? "import-placeholder-linebreak-review-required" : "import-source-span-review-required",
+            citationIndex
+          });
+        else decided = true;
+        for (const target of targets)
+          if (target.recordId) used.add(target.recordId);
+      }
+    }
+    const queue = suggestion && !manual ? "probable" : "attention";
+    (queue === "probable" ? probable : attention).push(citationIndex);
+    if (!decided && !blockers.some((item) => item.citationIndex === citationIndex))
+      blockers.push({
+        code: "import-citation-decision-required",
+        citationIndex
+      });
+    groups.push({
+      citationIndex,
+      queue,
+      decided,
+      action: choice?.action ?? "pending",
+      suggestedTargets: suggestion,
+      selectedRecordIds: valid && targets ? targets.flatMap(
+        (target) => target.recordId ? [target.recordId] : []
+      ) : [],
+      evidence: match.items.map((item, index) => ({
+        itemIndex: index,
+        bibliographyMatched: item.candidates.length > 0,
+        identifierVerification: "not-checked"
+      }))
+    });
+  }
+  const site = [];
+  for (const match of sites.values()) {
+    if (!match.candidates.length) continue;
+    const only = match.candidates.length === 1 ? match.candidates[0] : null;
+    const clear = only && ![].concat(only.evidence || []).some((item) => item.assessment?.conflicts?.length);
+    const suggestedSiteRecordId = only && (clear || siteWorks !== "offer") ? only.recordId : null;
+    const chosen = siteChoices.get(match.recordId), required = used.has(match.recordId), decided = siteChoices.has(match.recordId) && !(siteWorks === "require" && chosen === null);
+    if (required && !decided)
+      blockers.push({
+        code: siteWorks === "require" && chosen === null ? "import-site-reuse-required" : "import-site-decision-required",
+        recordId: match.recordId
+      });
+    site.push({
+      recordId: match.recordId,
+      candidateRecordIds: match.candidates.map((item) => item.recordId),
+      required,
+      decided,
+      ...siteChoices.has(match.recordId) && { siteRecordId: chosen },
+      suggestedSiteRecordId
+    });
+  }
+  const count = (indexes) => ({
+    total: indexes.length,
+    undecided: indexes.filter((index) => !groups[index].decided).length
+  });
+  return {
+    schema: "citation-inator.import-classification.v1",
+    reviewId: review.reviewId,
+    ...result.revision !== void 0 && { revision: result.revision },
+    attention,
+    probable,
+    site,
+    groups,
+    counts: {
+      attention: count(attention),
+      probable: count(probable),
+      site: {
+        total: site.length,
+        required: site.filter((item) => item.required).length,
+        undecided: site.filter((item) => item.required && !item.decided).length
+      }
+    },
+    blockers,
+    canApply: blockers.length === 0
+  };
+}
+
 // src/import-api.mjs
 function processImportRequest(input) {
   const limits = normalizeImportLimits(input?.limits);
-  if (!input || typeof input !== "object" || typeof input.source !== "string" || input.source.length > limits.sourceCharacters) throw new TypeError("Use a document of at most " + limits.sourceCharacters.toLocaleString("en") + " characters.");
-  const { source, style: requestedStyle = "apa", action = "analyze", citationKeyword = "cite", namespace = "import-preview", identifierForm = "minimal" } = input;
+  if (!input || typeof input !== "object" || typeof input.source !== "string" || input.source.length > limits.sourceCharacters)
+    throw new TypeError(
+      "Use a document of at most " + limits.sourceCharacters.toLocaleString("en") + " characters."
+    );
+  const {
+    source,
+    style: requestedStyle = "apa",
+    action = "analyze",
+    citationKeyword = "cite",
+    namespace = "import-preview",
+    identifierForm = "minimal"
+  } = input;
   formatRecordId("import-validation", { citationKeyword, identifierForm });
   scanCitationMarkers("", { citationKeyword });
-  if (typeof namespace !== "string" || !/^[-A-Za-z0-9_]{1,80}$/u.test(namespace)) throw new TypeError("Use a namespace of up to 80 letters, digits, hyphens or underscores.");
-  if (!["auto", "apa", "chicago-author-date", "vancouver"].includes(requestedStyle)) throw new TypeError("Choose APA, Chicago author\u2013date or Vancouver.");
+  if (typeof namespace !== "string" || !/^[-A-Za-z0-9_]{1,80}$/u.test(namespace))
+    throw new TypeError(
+      "Use a namespace of up to 80 letters, digits, hyphens or underscores."
+    );
+  if (!["auto", "apa", "chicago-author-date", "vancouver"].includes(
+    requestedStyle
+  ))
+    throw new TypeError("Choose APA, Chicago author\u2013date or Vancouver.");
+  const opaque = normalizeOpaqueRanges(source, input.opaque);
+  if (input.revision !== void 0 && !(typeof input.revision === "string" && input.revision.length > 0 && input.revision.length <= 200 || Number.isSafeInteger(input.revision) && input.revision >= 0))
+    throw new TypeError(
+      "Supply a nonempty revision string of at most 200 characters or a nonnegative integer."
+    );
   const fullDocument = input.mode === "document";
-  if (fullDocument && (input.records !== void 0 || input.referenceText !== void 0)) throw new TypeError("Full-document import derives references from the source.");
-  const model = fullDocument ? analyzeImportDocument(source, { style: requestedStyle, bibliography: input.bibliography, limits, citationKeyword }) : null;
+  if (fullDocument && (input.records !== void 0 || input.referenceText !== void 0))
+    throw new TypeError(
+      "Full-document import derives references from the source."
+    );
+  const model = fullDocument ? analyzeImportDocument(source, {
+    style: requestedStyle,
+    bibliography: input.bibliography,
+    limits,
+    citationKeyword,
+    opaque
+  }) : null;
   const records = model?.records ?? input.records;
-  if (!Array.isArray(records) || records.length > limits.references) throw new TypeError("Supply at most " + limits.references + " reference records.");
-  if (input.referenceText !== void 0 && (typeof input.referenceText !== "string" || input.referenceText.length > limits.sourceCharacters)) throw new TypeError("Supply bounded reference text.");
-  const formatDetection = model?.formatDetection ?? detectCitationFormat(source, { limits }), formatChoiceRequired = model?.formatChoiceRequired ?? (requestedStyle === "auto" && !formatDetection.style);
+  if (!Array.isArray(records) || records.length > limits.references)
+    throw new TypeError(
+      "Supply at most " + limits.references + " reference records."
+    );
+  if (input.referenceText !== void 0 && (typeof input.referenceText !== "string" || input.referenceText.length > limits.sourceCharacters))
+    throw new TypeError("Supply bounded reference text.");
+  const formatDetection = model?.formatDetection ?? detectCitationFormat(maskOpaqueRanges(source, opaque), { limits }), formatChoiceRequired = model?.formatChoiceRequired ?? (requestedStyle === "auto" && !formatDetection.style);
   const style = model?.effectiveStyle ?? (requestedStyle === "auto" ? formatDetection.style || "apa" : requestedStyle);
   const cache = makeCache(records);
-  if (cache.records.some((record) => record.title.length > limits.titleCharacters || record.authors.length > limits.authorsPerRecord) || records.some((record) => JSON.stringify(record).length > limits.recordCharacters)) throw new TypeError("Use shorter reference records.");
-  const recoveredProposals = new Map((model?.records || []).filter((record) => record.identifierProposals?.length).map((record) => [record.id, record.identifierProposals]));
+  if (cache.records.some(
+    (record) => record.title.length > limits.titleCharacters || record.authors.length > limits.authorsPerRecord
+  ) || records.some(
+    (record) => JSON.stringify(record).length > limits.recordCharacters
+  ))
+    throw new TypeError("Use shorter reference records.");
+  const recoveredProposals = new Map(
+    (model?.records || []).filter((record) => record.identifierProposals?.length).map((record) => [record.id, record.identifierProposals])
+  );
   const site = importSiteContext(cache.records, input.siteCache, limits);
   const hostRecords = input.recordDecisions !== void 0 || input.siteCache !== void 0 || input.recordId !== void 0 || input.recordIds !== void 0;
-  const contextHash = importHash(JSON.stringify({ siteCache: input.siteCache ?? null, limits, mode: fullDocument ? "document" : "fixture", bibliography: input.bibliography ?? {}, records, style: requestedStyle, citationKeyword, namespace, referenceText: input.referenceText || "" }));
+  const contextHash = importHash(
+    JSON.stringify({
+      opaque,
+      revision: input.revision ?? null,
+      siteCache: input.siteCache ?? null,
+      limits,
+      mode: fullDocument ? "document" : "fixture",
+      bibliography: input.bibliography ?? {},
+      records,
+      style: requestedStyle,
+      citationKeyword,
+      namespace,
+      referenceText: input.referenceText || ""
+    })
+  );
   const detect = () => {
     if (model) return model.detection;
-    const result = parseInTextCitations(source, { style, maxCitations: limits.citationGroups, maxItems: limits.citedItems });
-    if (style === "vancouver") result.citations = result.citations.filter((item) => !formatDetection.ignoredNumericRanges.some((range) => item.start < range.end && item.end > range.start));
+    const result = parseInTextCitations(source, {
+      style,
+      citationKeyword,
+      opaque,
+      maxCitations: limits.citationGroups,
+      maxItems: limits.citedItems
+    });
+    if (style === "vancouver")
+      result.citations = result.citations.filter(
+        (item) => !formatDetection.ignoredNumericRanges.some(
+          (range) => item.start < range.end && item.end > range.start
+        )
+      );
     return result;
   };
   const match = () => {
     const result = matchCitations(detect(), records);
-    if (result.matches.reduce((n, m2) => n + m2.items.reduce((n2, i) => n2 + i.candidates.length, 0), 0) > limits.candidateChoices) throw new RangeError("Too many candidate choices. Use a smaller reference set.");
+    if (result.matches.reduce(
+      (n, m2) => n + m2.items.reduce((n2, i) => n2 + i.candidates.length, 0),
+      0
+    ) > limits.candidateChoices)
+      throw new RangeError(
+        "Too many candidate choices. Use a smaller reference set."
+      );
     return result;
   };
   if (action === "analyze") {
@@ -12868,83 +14232,261 @@ function processImportRequest(input) {
     const review = { ...createImportReview(source, matched), contextHash };
     let parsedReferences = model ? { entries: model.entries } : void 0;
     if (input.referenceText !== void 0) {
-      if (typeof input.referenceText !== "string" || input.referenceText.length > limits.sourceCharacters) throw new TypeError("Supply bounded reference text.");
+      if (typeof input.referenceText !== "string" || input.referenceText.length > limits.sourceCharacters)
+        throw new TypeError("Supply bounded reference text.");
       const entries = input.referenceText.split(/\r?\n/).filter((line2) => line2.trim());
-      if (entries.length > limits.references) throw new TypeError("Use at most " + limits.references + " explicitly separated entries.");
+      if (entries.length > limits.references)
+        throw new TypeError(
+          "Use at most " + limits.references + " explicitly separated entries."
+        );
       parsedReferences = parseReferences(entries, { style });
     }
-    return { siteMatches: site.matches, review, document: model?.document, referenceEntries: model?.entries, formatDetection, formatChoiceRequired, effectiveStyle: style, diagnostics: matched.diagnostics, parsedReferences, referenceRecords: cache.records.map((record) => ({ id: record.id, type: record.type, authorsComplete: record.authorsComplete, title: record.title, authors: record.authors, issued: record.issued, originalIssued: record.originalIssued, publisher: record.publisher, publisherPlace: record.publisherPlace, containerTitle: record.containerTitle, volume: record.volume, issue: record.issue, pages: record.pages, articleNumber: record.articleNumber, identifiers: record.identifiers, ...recoveredProposals.has(record.id) && { identifierProposals: recoveredProposals.get(record.id) }, referenceNumber: records.find((input2) => input2.id === record.id)?.referenceNumber, undated: records.find((input2) => input2.id === record.id)?.undated === true })) };
+    return {
+      ...input.revision !== void 0 && { revision: input.revision },
+      ...input.opaque !== void 0 && { opaque },
+      siteRecordIds: site.records.map((record) => record.id),
+      siteMatches: site.matches,
+      review,
+      document: model?.document,
+      referenceEntries: model?.entries,
+      formatDetection,
+      formatChoiceRequired,
+      effectiveStyle: style,
+      diagnostics: matched.diagnostics,
+      parsedReferences,
+      referenceRecords: cache.records.map((record) => ({
+        id: record.id,
+        state: record.state,
+        type: record.type,
+        authorsComplete: record.authorsComplete,
+        title: record.title,
+        authors: record.authors,
+        issued: record.issued,
+        originalIssued: record.originalIssued,
+        publisher: record.publisher,
+        publisherPlace: record.publisherPlace,
+        containerTitle: record.containerTitle,
+        volume: record.volume,
+        issue: record.issue,
+        pages: record.pages,
+        articleNumber: record.articleNumber,
+        identifiers: record.identifiers,
+        ...recoveredProposals.has(record.id) && {
+          identifierProposals: recoveredProposals.get(record.id)
+        },
+        referenceNumber: records.find((input2) => input2.id === record.id)?.referenceNumber,
+        undated: records.find((input2) => input2.id === record.id)?.undated === true
+      }))
+    };
   }
   if (action !== "preview") throw new TypeError("Choose analyze or preview.");
-  if (model?.document.boundaryRequired) throw new TypeError("Choose the bibliography boundary.");
+  if (model?.document.boundaryRequired)
+    throw new TypeError("Choose the bibliography boundary.");
   if (formatChoiceRequired) throw new TypeError("Choose a citation format.");
   const current = createImportReview(source, match());
-  if (current.reviewId !== input.review?.reviewId || contextHash !== input.review?.contextHash) throw new Error("Source, reference records or style changed. Analyze again.");
+  if (current.reviewId !== input.review?.reviewId || contextHash !== input.review?.contextHash)
+    throw new Error(
+      "Source, reference records or style changed. Analyze again."
+    );
   const completions = input.completions ?? [];
-  if (!Array.isArray(completions) || completions.length > limits.references || JSON.stringify(completions).length > limits.recordCharacters * 10) throw new TypeError("Use bounded reference completions.");
+  if (!Array.isArray(completions) || completions.length > limits.references || JSON.stringify(completions).length > limits.recordCharacters * 10)
+    throw new TypeError("Use bounded reference completions.");
   const enriched = /* @__PURE__ */ new Map(), extra = [], completionIds = /* @__PURE__ */ new Set();
   for (const original of records) {
-    const identifier = original.identifiers?.find((id) => ["doi", "isbn"].includes(id.scheme));
-    if (identifier && input.decisions?.some((decision) => decision.action === "accept" && (decision.targets || decision.recordIds?.map((recordId) => ({ recordId })))?.some((target) => target.recordId === original.id))) enriched.set(original.id, { record: normalizeRecord(original), identifier });
+    const identifier = original.identifiers?.find(
+      (id) => ["doi", "isbn"].includes(id.scheme)
+    );
+    if (identifier && input.decisions?.some(
+      (decision) => decision.action === "accept" && (decision.targets || decision.recordIds?.map((recordId) => ({ recordId })))?.some((target) => target.recordId === original.id)
+    ))
+      enriched.set(original.id, {
+        record: normalizeRecord(original),
+        identifier
+      });
   }
   for (const completion of completions) {
-    if (!completion || JSON.stringify(completion).length > 2e4) throw new TypeError("Use bounded completion metadata.");
+    if (!completion || JSON.stringify(completion).length > 2e4)
+      throw new TypeError("Use bounded completion metadata.");
     const record = normalizeRecord(completion.record), id = record.identifiers[0];
-    if (!id || !["doi", "isbn"].includes(id.scheme)) throw new TypeError("Choose DOI or ISBN completion metadata.");
+    if (!id || !["doi", "isbn"].includes(id.scheme))
+      throw new TypeError("Choose DOI or ISBN completion metadata.");
     if (completion.recordId) {
-      const original = records.find((record2) => record2.id === completion.recordId);
-      if (!original || completionIds.has(original.id)) throw new TypeError("Choose one completion per source reference.");
-      const selected = input.decisions?.some((decision) => decision.action === "accept" && (decision.targets || decision.recordIds?.map((recordId) => ({ recordId })))?.some((target) => target.recordId === original.id));
+      const original = records.find(
+        (record2) => record2.id === completion.recordId
+      );
+      if (!original || completionIds.has(original.id))
+        throw new TypeError("Choose one completion per source reference.");
+      const selected = input.decisions?.some(
+        (decision) => decision.action === "accept" && (decision.targets || decision.recordIds?.map((recordId) => ({ recordId })))?.some((target) => target.recordId === original.id)
+      );
       if (!selected) continue;
       completionIds.add(original.id);
-      enriched.set(original.id, { record: mergeCompletion(original, record).record, identifier: id });
+      enriched.set(original.id, {
+        record: mergeCompletion(original, record).record,
+        identifier: id
+      });
     } else {
-      const selected = input.decisions?.some((decision) => decision.action === "accept" && (decision.targets || decision.recordIds?.map((recordId) => ({ recordId })))?.some((target) => {
-        const value = typeof target.identifier === "string" && normalizeIdentifier(/^[\dXx\s-]{10,30}$/.test(target.identifier) ? "isbn:" + target.identifier : target.identifier);
-        return value && canonicalIdentifierKey(value) === canonicalIdentifierKey(id);
-      }));
+      const selected = input.decisions?.some(
+        (decision) => decision.action === "accept" && (decision.targets || decision.recordIds?.map((recordId) => ({ recordId })))?.some((target) => {
+          const value = typeof target.identifier === "string" && normalizeIdentifier(
+            /^[\dXx\s-]{10,30}$/.test(target.identifier) ? "isbn:" + target.identifier : target.identifier
+          );
+          return value && canonicalIdentifierKey(value) === canonicalIdentifierKey(id);
+        })
+      );
       if (selected) extra.push(record);
     }
   }
-  const existingRecordIds = [...records, ...site.records].map((record) => record.id);
-  const originalPlan = planImportEdits(source, input.review, { reviewId: input.reviewId, decisions: input.decisions, citationKeyword, identifierForm, existingRecordIds });
-  const sourceRecords = [...records.map((record) => enriched.get(record.id)?.record || normalizeRecord(record)), ...extra, ...originalPlan.placeholderRecords];
-  if (originalPlan.placeholderRecords.some((record) => JSON.stringify(record).length > limits.recordCharacters)) throw new RangeError("A citation placeholder exceeds the configured record size; shorten the citation or raise the record limit.");
-  if (sourceRecords.length > limits.references) throw new RangeError("Too many source and placeholder records; raise the configured reference limit or use a smaller document.");
+  const existingRecordIds = [...records, ...site.records].map(
+    (record) => record.id
+  );
+  const referenceEntries = model?.entries || [];
+  const originalPlan = planImportEdits(source, input.review, {
+    reviewId: input.reviewId,
+    decisions: input.decisions,
+    citationKeyword,
+    identifierForm,
+    existingRecordIds,
+    referenceEntries
+  });
+  const sourceRecords = [
+    ...records.map(
+      (record) => enriched.get(record.id)?.record || normalizeRecord(record)
+    ),
+    ...extra,
+    ...originalPlan.placeholderRecords
+  ];
+  if (originalPlan.placeholderRecords.some(
+    (record) => JSON.stringify(record).length > limits.recordCharacters
+  ))
+    throw new RangeError(
+      "A citation placeholder exceeds the configured record size; shorten the citation or raise the record limit."
+    );
+  if (sourceRecords.length > limits.references)
+    throw new RangeError(
+      "Too many source and placeholder records; raise the configured reference limit or use a smaller document."
+    );
   const allocation = hostRecords || originalPlan.placeholderRecords.length ? allocateImportRecords(sourceRecords, site, input) : null;
   const decisions = input.decisions.map((decision) => {
-    const selection = originalPlan.outcomes.find((outcome) => outcome.citationIndex === decision.citationIndex);
+    const selection = originalPlan.outcomes.find(
+      (outcome) => outcome.citationIndex === decision.citationIndex
+    );
     const targets = selection?.targets || decision.targets || decision.recordIds?.map((recordId) => ({ recordId }));
-    return { ...decision, ...targets && { targets: targets.map((target) => allocation?.mapping.has(target.recordId) ? { ...target, recordId: allocation.mapping.get(target.recordId) } : enriched.has(target.recordId) ? { identifier: enriched.get(target.recordId).identifier.scheme + ":" + enriched.get(target.recordId).identifier.value } : target) } };
+    return {
+      ...decision,
+      ...targets && {
+        targets: targets.map(
+          (target) => allocation?.mapping.has(target.recordId) ? { ...target, recordId: allocation.mapping.get(target.recordId) } : enriched.has(target.recordId) ? {
+            identifier: enriched.get(target.recordId).identifier.scheme + ":" + enriched.get(target.recordId).identifier.value
+          } : target
+        )
+      }
+    };
   });
-  const outputReview = allocation ? createImportReview(source, { schema: "citation-inator.import-matches.v1", matches: input.review.matches.map((match2) => ({ ...match2, items: match2.items.map((item) => ({ ...item, candidates: item.candidates.map((candidate) => ({ ...candidate, recordId: allocation.mapping.get(candidate.recordId) || candidate.recordId })) })) })) }) : input.review;
-  const plan = planImportEdits(source, outputReview, { reviewId: outputReview.reviewId, decisions, citationKeyword, identifierForm, existingRecordIds });
+  const outputReview = allocation ? createImportReview(source, {
+    schema: "citation-inator.import-matches.v1",
+    matches: input.review.matches.map((match2) => ({
+      ...match2,
+      items: match2.items.map((item) => ({
+        ...item,
+        candidates: item.candidates.map((candidate) => ({
+          ...candidate,
+          recordId: allocation.mapping.get(candidate.recordId) || candidate.recordId
+        }))
+      }))
+    }))
+  }) : input.review;
+  const plan = planImportEdits(source, outputReview, {
+    reviewId: outputReview.reviewId,
+    decisions,
+    citationKeyword,
+    identifierForm,
+    existingRecordIds,
+    referenceEntries: referenceEntries.map((entry) => ({
+      ...entry,
+      id: allocation?.mapping.get(entry.id) || entry.id
+    }))
+  });
   const portable = [], owners = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Set();
   for (const rawRecord of allocation?.records || sourceRecords) {
     const record = normalizeRecord(rawRecord);
-    const identifiers = record.identifiers.filter((identifier) => !owners.has(canonicalIdentifierKey(identifier)));
+    const identifiers = record.identifiers.filter(
+      (identifier) => !owners.has(canonicalIdentifierKey(identifier))
+    );
     if (ids.has(record.id)) continue;
-    if (!identifiers.length && !(allocation?.records || [...records, ...originalPlan.placeholderRecords]).some((source2) => source2.id === record.id)) continue;
-    const aliases = record.identifiers.filter((identifier) => owners.has(canonicalIdentifierKey(identifier)));
-    const next = normalizeRecord({ ...record, identifiers, provenance: [...record.provenance, ...aliases.map((identifier) => ({ provider: "Import review", note: "Accepted identifier " + canonicalIdentifierKey(identifier) + " is shared with " + owners.get(canonicalIdentifierKey(identifier)) + ". Source record retained separately." }))] });
+    if (!identifiers.length && !(allocation?.records || [...records, ...originalPlan.placeholderRecords]).some((source2) => source2.id === record.id))
+      continue;
+    const aliases = record.identifiers.filter(
+      (identifier) => owners.has(canonicalIdentifierKey(identifier))
+    );
+    const next = normalizeRecord({
+      ...record,
+      identifiers,
+      provenance: [
+        ...record.provenance,
+        ...aliases.map((identifier) => ({
+          provider: "Import review",
+          note: "Accepted identifier " + canonicalIdentifierKey(identifier) + " is shared with " + owners.get(canonicalIdentifierKey(identifier)) + ". Source record retained separately."
+        }))
+      ]
+    });
     portable.push(next);
     ids.add(record.id);
-    for (const identifier of identifiers) owners.set(canonicalIdentifierKey(identifier), record.id);
+    for (const identifier of identifiers)
+      owners.set(canonicalIdentifierKey(identifier), record.id);
   }
   const completedCache = makeCache(portable);
   const output = applyImportEdits(source, plan);
-  const hasEndnotes = scanCitationMarkers(output.source, { citationKeyword }).some((marker) => markerKind(marker.raw, { citationKeyword }) === "endnote");
-  const partialNumeric = style === "vancouver" && current.matches.some((match2, index) => !plan.edits.some((edit) => edit.citationIndex === index));
+  const partialNumeric = style === "vancouver" && current.matches.some(
+    (match2, index) => !plan.edits.some((edit) => edit.citationIndex === index)
+  );
   const previewNotice = partialNumeric ? "Some original reference numbers remain. The reading preview is withheld until every numeric group is converted; the reviewed source remains available." : "";
-  const readingSource = model ? model.document.bodyRanges.map((range) => {
+  const readingSource = (model ? model.document.bodyRanges : [{ start: 0, end: source.length }]).map((range) => {
     let part = source.slice(range.start, range.end);
-    for (const edit of [...plan.edits].reverse()) if (edit.start >= range.start && edit.end <= range.end) part = part.slice(0, edit.start - range.start) + edit.text + part.slice(edit.end - range.start);
+    const changes = plan.edits.filter(
+      (edit) => edit.start >= range.start && edit.end <= range.end
+    );
+    for (const area of opaque) {
+      const start = Math.max(area.start, range.start), end = Math.min(area.end, range.end);
+      if (start < end)
+        changes.push({
+          start,
+          end,
+          text: source.slice(start, end).replace(/[\\{}]/g, "\\$&")
+        });
+    }
+    for (const edit of changes.sort((a, b2) => b2.start - a.start))
+      part = part.slice(0, edit.start - range.start) + edit.text + part.slice(edit.end - range.start);
     return part;
-  }).join("\n\n") : output.source;
-  const reader = compileCitations(readableImportSource(readingSource) + (hasEndnotes ? "" : `
+  }).join("\n\n");
+  const hasEndnotes = scanCitationMarkers(readingSource, {
+    citationKeyword
+  }).some(
+    (marker) => markerKind(marker.raw, { citationKeyword }) === "endnote"
+  );
+  const reader = compileCitations(
+    readableImportSource(readingSource) + (hasEndnotes ? "" : `
 
-{${citationKeyword} endnote}`), completedCache, { citationStyle: style, namespace, citationKeyword });
-  return { ...allocation && { recordMap: Object.fromEntries(allocation.mapping), newRecordIds: allocation.newRecordIds, reusedRecordIds: allocation.reusedRecordIds }, source: output.source, changed: output.changed, outcomes: plan.outcomes, edits: plan.edits, html: partialNumeric ? "" : reader.html, previewNotice, cache: completedCache, diagnostics: reader.diagnostics };
+{${citationKeyword} endnote}`),
+    completedCache,
+    { citationStyle: style, namespace, citationKeyword }
+  );
+  return {
+    ...input.revision !== void 0 && { revision: input.revision },
+    ...allocation && {
+      recordMap: Object.fromEntries(allocation.mapping),
+      newRecordIds: allocation.newRecordIds,
+      reusedRecordIds: allocation.reusedRecordIds
+    },
+    source: output.source,
+    changed: output.changed,
+    outcomes: plan.outcomes,
+    edits: plan.edits,
+    html: partialNumeric ? "" : reader.html,
+    previewNotice,
+    cache: completedCache,
+    diagnostics: reader.diagnostics
+  };
 }
 export {
   IMPORT_LIMITS,
@@ -12952,6 +14494,7 @@ export {
   applyImportEdits,
   assessImportCandidate,
   automaticCandidate,
+  classifyReview,
   compareIdentity,
   createBrowserEnrichment,
   createDocumentImporter,
@@ -12967,6 +14510,7 @@ export {
   mergeCompletion,
   normalizeImportIdentifier,
   normalizeImportLimits,
+  normalizeOpaqueRanges,
   parseInTextCitations,
   parseReference,
   parseReferences,

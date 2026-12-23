@@ -9,6 +9,58 @@
   waiting. The `header` option puts a host's own fields above the text, and `bodyOnly: true` keeps the whole text in
   the text box whatever the fields say. Additive: nothing a block reads or writes changes. `docs/editor.md`, "API for
   hosts".
+- **cite.inator 0.6.1, and `note:` is now `cue:`** (**breaking**, with cite.inator 0.6). The vendored bundles move
+  from 0.5.1 to 0.6.1 (`vendor/citation-inator/`, checked against the release's `SHA256SUMS`). cite.inator 0.6
+  renamed a marker's `note:` to `cue:`, and reads a `note:` marker as malformed. The Cite block now writes `cue:`, and
+  reads an old `note:` and writes it back as `cue:` in the same place; every other byte is kept, multi-line markers
+  and tags as written included. A placeholder keeps its own words as its cue. The new `comment:` (the writer's own
+  words in the source; readers never see it) is kept as written. `draft-inator cues` (`notes` still works) fails on a
+  marker still written `note:`, and `--write` moves it with cite.inator's own `migrateCitationCues`; `draft-inator
+  migrate --write` moves it too, without a citation cache. `draft-inator tags` reads an old `note:` as a cue. The
+  editor counts cite.inator 0.6's import placeholders (`{cite pending-… | cue:"…" | comment:"…"}`) as unresolved.
+  From cite.inator 0.6 and 0.6.1: markers written over several lines now compile in the preview, the endnote
+  back-link arrow stays inside its box, and the citation panel and back-links have dark-scheme colours (#67). Sites
+  run `draft-inator cues --write` once when upgrading (data contract, "Changes to this contract").
+- **Grammarly leaves chips alone** (Randal, 24 Dec 2026). It underlined, and could change, the words inside Tidy view's
+  chips. Those words are now drawn by the stylesheet, not written into the page, so writing tools can't read or edit
+  them; screen readers still hear each chip's full name.
+- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
+  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
+  cursor is just before it.
+- **Page, column, and section breaks** (requested by the contamination writing desk; Randal, 23 Dec 2026: a chip, an
+  editor, and the kinds docs.inator will need). A line of its own: `{break page}`, `{break column}`, or
+  `{break section}`, with a section's options after a `|`: `start:` (`new-page`, the default; `continuous`; `odd`;
+  `even`) and `columns:` (1 to 6). Insert → Break (a submenu) puts one at the cursor. The preview shows a labelled
+  marker for each (`role="separator"`), hidden in print, where the break happens; a section with columns is set in
+  columns in the preview and in print. Tidy view shows a chip ("Section break · new page · 2 columns"); clicking it,
+  Enter just before it, or Edit (Ctrl+E) on the line with Tidy off opens the Break dialog: kind, start, columns, what it
+  writes, Save, Delete, and Cancel. Not in code; options and kinds it doesn't know are kept as written. Data
+  contract: "Breaks" (additive). Replaces `{pagebreak}`, proposed earlier in this release and never merged.
+- **Tables as their own objects, and a table editor** (Randal, 23 Dec 2026). A grid to type in, or to paste cells
+  into from Excel, Google Sheets, or Numbers, with the title above it and the caption under it, as the table will be
+  set. Rows and columns are added with "+" handles that appear between them, or from each row's and column's menu
+  (insert, move, delete; a column's alignment as three toggles); all of it works from the keyboard and is announced.
+  It writes an ordinary Markdown table, wrapped in `{table …}` … `{/table}` when it has a title (above the table,
+  after "Table 1."), a label (for `{ref tab:name}`), a caption
+  (under it), or a style from the site's list (data contract, additive). In Tidy view every table, bare or wrapped,
+  is a card: its number and title, its first rows drawn small, and its caption's first line; a figure is a card too,
+  with a thumbnail. Click one, or press Enter just before it, to edit. A table with a title is numbered on its own,
+  labelled or not (the label is needed only for `{ref tab:…}`; the editor suggests one from the title). Cells pasted
+  from a spreadsheet straight into the text become a Markdown table; a small box by the cursor asks Table or Text, to
+  have what was copied instead. Each row and column has a ▾ menu, as in Google Sheets and Excel, and
+  right-click in a cell opens its row's menu. Fix: Tidy view kept its padding and focus ring only until it was first focused. Fix: with a card above, a click at the end of a
+  line could land on the line below.
+- **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
+  buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
+  file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit
+  shows only with Tidy off (with it on, a chip is clicked instead). Grammarly shows in View only when its extension
+  is installed. New: strikethrough,
+  superscript, subscript, headings 1 to 3, code block, horizontal rule, a table to fill in, a footnote (numbered for
+  you, its line added at the end), and a cross-reference chooser. Tidy and Grammarly moved into View; Grammarly on is
+  shown in the status line. A keyboard menu bar; rows scroll sideways on a phone.
+- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
+  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
+  cursor is just before it.
 - **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs

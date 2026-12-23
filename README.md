@@ -9,7 +9,7 @@ callouts, links) to [Sveltia CMS](https://github.com/sveltia/sveltia-cms), with
 
 **Status: 0.4.0.** Two blocks, **Cite** and **Figure**, and draft.inator's own article editor, with citation import. The Cite block was built inside korazonresearch.org (Korazon Research), where it
 reads and writes every one of that site's 163 citation markers without changing what readers see. This repository is
-where it becomes a plug-in any site can use. Build tools (`draft-inator notes`, `tags`, `works`) keep a whole site's citations tidy.
+where it becomes a plug-in any site can use. Build tools (`draft-inator cues`, `tags`, `works`) keep a whole site's citations tidy.
 
 ## See it working
 

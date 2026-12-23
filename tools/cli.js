@@ -1,28 +1,30 @@
 #!/usr/bin/env node
 // draft-inator: build-side tools for a site using draft.inator's blocks.
-//   draft-inator notes [--write] [--config draft-inator.json] [--cache citations.json] [--style S] [content…]
+//   draft-inator cues [--write] [--config draft-inator.json] [--cache citations.json] [--style S] [content…]
 //   draft-inator tags  [--out tags.json] [--curation curation.json] [--topics topics.json] [...]
 //   draft-inator works [--out works.js | --check] [--topics topics.json] [...]
 //   draft-inator migrate [--from citation] [--to cite] [--write] [content…]
 //   draft-inator check [content…]
-// With no --write, notes only checks: it exits 1 if any note is stale or missing. works --check exits 1 if the
+// With no --write, cues only checks: it exits 1 if any cue is stale or missing, or still written note: ("notes" is
+// the same command's name before cite.inator 0.6). migrate also moves note: to cue:. works --check exits 1 if the
 // works file on disk differs from what the cache gives.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { loadSettings, contentFiles } from './site.js';
-import { checkNotes, report } from './notes.js';
+import { loadSettings, contentFiles, formatOf } from './site.js';
+import { checkCues, report } from './notes.js';
 import { totalTags, recordTags } from './tags.js';
 import { buildWorks, worksJs, topicsFrom } from './works.js';
 import { migrateText } from './migrate.js';
-import { lineCol } from './core.js';
+import { lineCol, migrateCitationCues, citationOptions } from './core.js';
 import { checkText } from './check.js';
 import katex from '../vendor/katex/katex.mjs';
 
-const USAGE = `Usage: draft-inator <notes|tags|works|migrate|check> [options] [content folders or files]
+const USAGE = `Usage: draft-inator <cues|tags|works|migrate|check> [options] [content folders or files]
 
-  notes            Check every marker's note: against the citation cache (exit 1 if any is stale)
-    --write        Refresh stale notes in place instead
+  cues             Check every marker's cue: against the citation cache, and find markers still written with the
+                   old note: (exit 1 if any is stale or old). "notes" still works.
+    --write        Refresh stale cues, and move note: to cue:, in place instead
     --strict       Also fail on unresolved or malformed citations
   tags             Total the tags writers gave each work, with the curator's additions and blocks
     --out FILE     Write { work id: [tags] } as JSON (default: print the full report)
@@ -30,10 +32,11 @@ const USAGE = `Usage: draft-inator <notes|tags|works|migrate|check> [options] [c
     --out FILE     Where to write it (default: settings.works, else print)
     --check        Fail if FILE is out of date instead of writing it
 
-  migrate          Move citation markers to the site's one keyword (cite.inator 0.5.1). Exits 1 while any are left
+  migrate          Move citation markers to the site's one keyword (cite.inator 0.5.1), and their old note: to cue:
+                   (cite.inator 0.6). Exits 1 while any are left
     --from WORD    The old keyword (default: citation)
     --to WORD      The site's keyword (default: settings.keyword, else cite)
-    --write        Rewrite the files instead (only the keyword changes)
+    --write        Rewrite the files instead (only the keyword and the field's name change)
 
   check            Equations and cross-references: maths that doesn't parse, {ref …} to a missing label, and labels
                    used twice (exit 1 if any)
@@ -59,12 +62,12 @@ export function main(argv, { out = s => process.stdout.write(s + '\n'), err = s 
   try {
     const settings = loadSettings(v.config, { cache: v.cache, style: v.style, keyword: v.keyword, curation: v.curation,
       topics: v.topics, content: content.length ? content : undefined });
-    if (command === 'notes') {
+    if (command === 'cues' || command === 'notes') {
       if ((!settings.content || !settings.content.length)) throw new Error('Name the content folders (or set "content" in the settings).');
-      const result = checkNotes(settings, { write: v.write });
+      const result = checkCues(settings, { write: v.write });
       out(report(result, { write: v.write }));
       const unresolved = result.files.some(f => f.diagnostics.length);
-      return !v.write && (result.stale || (v.strict && unresolved)) ? 1 : 0;
+      return !v.write && (result.stale || result.migrated || (v.strict && unresolved)) ? 1 : 0;
     }
     if (command === 'tags') {
       const result = totalTags(settings);
@@ -90,20 +93,26 @@ export function main(argv, { out = s => process.stdout.write(s + '\n'), err = s 
     if (command === 'migrate') {
       if ((!settings.content || !settings.content.length)) throw new Error('Name the content folders (or set "content" in the settings).');
       const from = v.from || 'citation', to = v.to || settings.keyword || 'cite';
-      let pending = 0, files = 0, reviews = 0;
+      let pending = 0, files = 0, reviews = 0, cues = 0;
       for (const file of contentFiles(settings.content)) {
         const text = fs.readFileSync(file, 'utf8');
-        const { text: next, changes } = migrateText(text, { from, to });
+        const { text: keyed, changes } = migrateText(text, { from, to });
         const rewrites = changes.filter(c => !c.review);
         for (const c of changes.filter(c => c.review)) { err(`${file}:${lineCol(text, c.at)}: check: ${c.review}`); reviews++; }
-        if (!rewrites.length) continue;
-        files++; pending += rewrites.length;
-        if (v.write) fs.writeFileSync(file, next);
-        out(`${file}: ${rewrites.length} marker${rewrites.length === 1 ? '' : 's'} ${v.write ? 'moved' : 'to move'} to {${to} …}`);
+        // Then the old note: becomes cue: (cite.inator 0.6), by cite.inator's own migration: only the field's name
+        // changes, and code, comments, and prose are left alone.
+        const moved = migrateCitationCues(keyed, { ...citationOptions({ ...settings, keyword: to }), format: formatOf(file) });
+        for (const d of moved.diagnostics.filter(d => d.code === 'cue-migration-needs-review')) { err(`${file}:${lineCol(keyed, d.start)}: check: this marker's note: can't become cue: by itself. Check it by hand.`); reviews++; }
+        if (!rewrites.length && !moved.edits.length) continue;
+        files++; pending += rewrites.length; cues += moved.edits.length;
+        if (v.write) fs.writeFileSync(file, moved.source);
+        const said = [rewrites.length && `${rewrites.length} marker${rewrites.length === 1 ? '' : 's'} ${v.write ? 'moved' : 'to move'} to {${to} …}`,
+          moved.edits.length && `${moved.edits.length} note: ${v.write ? 'now' : 'to become'} cue:`].filter(Boolean).join('; ');
+        out(`${file}: ${said}`);
       }
-      if (!pending) out(`Every marker uses {${to} …}.${reviews ? ` ${reviews} to check by hand (above).` : ''}`);
-      else if (!v.write) out(`${pending} marker${pending === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'} still use another keyword. Run with --write to move them.`);
-      return !v.write && pending ? 1 : 0;
+      if (!pending && !cues) out(`Every marker uses {${to} …} and cue:.${reviews ? ` ${reviews} to check by hand (above).` : ''}`);
+      else if (!v.write) out(`${pending + cues} change${pending + cues === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}: markers on another keyword, or note: not yet cue:. Run with --write to make them.`);
+      return !v.write && (pending || cues) ? 1 : 0;
     }
     if (command === 'check') {
       if ((!settings.content || !settings.content.length)) throw new Error('Name the content folders (or set "content" in the settings).');

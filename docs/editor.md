@@ -108,7 +108,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `undo`, `redo` | Undo or Redo (the keys, or Undo in a message) |
 | `api` | Setting `editor.text` (once per setting) |
 | `insert` | `editor.insert()` |
-| `block` | A form saved: a citation, figure, equation, or cross-reference |
+| `block` | A form saved: a citation, figure, equation, cross-reference, table, or break (or a break inserted) |
 | `open-file` | Open a file |
 | `import` | Import citations, or Save without importing |
 | `details` | The Details panel (debounced like typing) |
@@ -121,11 +121,11 @@ never anything beyond the words put in:
 
 | `kind` | When | `detail` |
 |---|---|---|
-| `paste` | A paste | `{ types }`: the clipboard's MIME types, such as `['text/plain', 'text/html']` |
+| `paste` | A paste | `{ types }`: the clipboard's MIME types, such as `['text/plain', 'text/html']`; spreadsheet cells add `as: 'table'` (written as a Markdown table), or `as: 'text'` when the writer chose Text instead |
 | `drop` | A drop from outside the text (a drag within it is a move, and isn't reported) | `{ types }` |
 | `open-file` | Open a file | `{ name, how }`: the file's name, and `'insert'` or `'replace'` |
 | `import` | Import citations converting, or Save without importing | `{ citations: 'converted' }` or `{ citations: 'unresolved' }`. The range is the stretch rewritten, which can include the writer's own words between citations |
-| `block` | A citation, figure, equation, or cross-reference form saving | `{ block }`: `'citation'`, `'figure'`, `'equation'`, or `'reference'` |
+| `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, or `'break'` |
 | `insert` | `editor.insert()` | `{}` |
 
 ### insert()
@@ -243,15 +243,18 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
 
 ## Tidy view
 
-Markers are hard to read past: `{cite turner-1969-ritual | note:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
+Markers are hard to read past: `{cite turner-1969-ritual | cue:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
 in the middle of a sentence. **Tidy view** shows the same text with each one as a small chip: a citation in
-cite.inator's own words, *(see Turner 1969)*; a figure by its caption; maths drawn; a reference as *Eq. 3*. The text
+cite.inator's own words, *(see Turner 1969)*; maths drawn; a reference as *Eq. 3*. Tables and figures, which take
+lines of their own, are cards instead: a table's number and title, its first rows drawn small, and its caption; a
+figure's thumbnail, its number (when it has a label), and its caption. The text
 itself never changes, so saving, the round-trip rule, and Sveltia are untouched: a chip is only how a stretch of text
 is shown.
 
-- **Editing:** click a chip, or press Enter with the cursor beside it (or Ctrl+E), and its form opens. The arrow keys
-  step over a chip in one go; Backspace removes it whole, and Undo brings it back.
-- **The markers as written:** the toolbar's **Tidy** switch (or View, then **Tidy view: markers as chips**) turns it off and on. The choice is
+- **Editing:** click a chip or card, or press Enter with the cursor just before it (or Ctrl+E), and its form opens.
+  The arrow keys step over a chip in one go (Up and Down stop just before a card, then step over it); Backspace
+  removes it whole, and Undo brings it back. A screen reader hears a card as one picture, with its whole description.
+- **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:
 
@@ -261,7 +264,8 @@ is shown.
   ```
 
   Without it, the text pane is the plain text box, and everything else works the same.
-- **Grammarly** (the toolbar's switch, off by default, remembered in that browser): the text pane asks Grammarly and
+- **Grammarly** (View, then **Grammarly**, shown only when the extension is installed; off by default, remembered in that browser, and shown in
+  the status line while on): the text pane asks Grammarly and
   extensions like it to stay out (`data-gramm="false"` and its newer spellings), since they read markers and LaTeX as
   mistakes. Ordinary fields, such as a caption, keep it. Turning the switch on lets it check the text.
 - **Security policy:** the pane lives in a shadow root, where CodeMirror adds its styles as a constructed stylesheet,
@@ -384,8 +388,28 @@ site's build should compile citations with citation.inator.
 
 ## Using it
 
-- **View** menu: side by side, stacked, write only, or preview only; the toolbar on or off; plain, for nothing but the
-  text (Escape leaves).
-- **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation or a figure, **Edit**
-  (Ctrl+E) opens it.
+- **The menu bar** (just above the buttons) holds everything; the two rows of buttons under it are shortcuts. It's a real
+  menu bar: Left and Right move between menus, Down opens one, Escape closes it, and each item shows its shortcut.
+  - **File:** Open a file, Import citations.
+  - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
+    the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
+    plain, for nothing but the text (Escape leaves).
+  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break (a submenu: page,
+    column, or section break); and, with Tidy off, Edit the block at the cursor.
+  - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,
+    quote, and lists.
+- **The buttons:** row one formats (heading, bold, italic, strikethrough, superscript, subscript, link, code, lists,
+  quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote, Horizontal rule), with Edit when Tidy is
+  off. Insert and Format menu items show the same icons as their buttons.
+  On a phone each row scrolls sideways.
+- **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a
+  reference, or on a break's line, **Edit** (Ctrl+E) opens it.
+- **Break** (Insert menu only, a submenu) puts `{break page}`, `{break column}`, or `{break section}` on a line of
+  its own at the cursor. The preview shows a labelled rule for each (dashed, dotted, double), and a section with
+  columns shows its columns; printing, or saving as a PDF, breaks there and leaves the marker out. In Tidy view each
+  is a chip ("Section break · new page · 2 columns"); clicking it, or Enter just before it, opens the Break dialog:
+  the kind, a section's start (new page, continuous, odd, or even page) and columns (1 to 6), what it writes, and
+  Save (once something changes), Delete (takes out the line), or Cancel. With Tidy off, Edit (Ctrl+E) on the line
+  opens it. Options the dialog doesn't know are kept. `src/editor/breaks.js` finds, draws, and writes them, for a
+  JavaScript site; the HTML, the columns wrapper, and the print rules are in the data contract ("Breaks").
 - Ctrl+B, Ctrl+I, and Ctrl+K for bold, italic, and a link.

@@ -14,7 +14,7 @@ draft.inator never formats a citation for readers. cite.inator does that, in the
 | A form for writers | **Cite block** | |
 | Citations, endnotes, and reading lists readers see | | Compiler |
 | A work's short description ("Bell 1992") | Shows it | `describeCitation` |
-| Notes in markers kept current | `draft-inator notes` (runs it over a site) | `annotateMarkers` |
+| Cues in markers kept current | `draft-inator cues` (runs it over a site) | `migrateCitationCues`, `annotateMarkers` |
 | Tag totals per work | `draft-inator tags` (adds curation) | `collectMarkerTags` |
 | The editor's list of works | `draft-inator works` | `describeCitation` over the cache |
 | Looking works up (Crossref, Open Library) | | Its resolvers |
@@ -32,7 +32,7 @@ flowchart LR
   cache -- "draft-inator works" --> works
   works --> block
   block -- "writes markers" --> pages
-  cache -- "draft-inator notes" --> pages
+  cache -- "draft-inator cues" --> pages
   pages -- "draft-inator tags" --> tags["record tags"]
   tags --> cache
   pages -- "cite.inator compiler" --> html
@@ -41,17 +41,19 @@ flowchart LR
 
 1. The site's build keeps a cite.inator cache: one record per work.
 2. `draft-inator works` turns the cache into `works.js`, which the Cite block reads in the editor.
-3. Writers cite works; the block writes markers into the page files, each with a `note:`.
-4. In each pull request, `draft-inator notes` checks every note against the cache, so a changed record never leaves
-   a misleading note behind.
+3. Writers cite works; the block writes markers into the page files, each with a `cue:` (called `note:` before
+   cite.inator 0.6; the block moves an old one to `cue:`).
+4. In each pull request, `draft-inator cues` checks every cue against the cache, so a changed record never leaves
+   a misleading cue behind.
 5. `draft-inator tags` totals the topics writers gave each work; curators adjust them; they become the records' tags.
 6. The site's build compiles the pages with cite.inator for readers.
 
 ## Versions
 
-draft.inator vendors cite.inator's tools bundle (`vendor/citation-inator/`, currently 0.3.0), so its tools and
+draft.inator vendors cite.inator's browser bundles (`vendor/citation-inator/`, currently 0.6.1), so its tools and
 tests need nothing installed. The site's own build uses whatever cite.inator version it takes; keep the two on the
-same version, and the same citation style, so notes agree with what readers see.
+same version, and the same citation style, so cues agree with what readers see. cite.inator 0.6 renamed the marker's
+`note:` to `cue:`; a site's build on 0.6 or later needs its markers moved (`draft-inator cues --write`).
 
 ## What draft.inator has asked of cite.inator
 

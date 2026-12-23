@@ -25,17 +25,19 @@ real editor, with both blocks, where nothing you do is published.
 The editor shows the citation as it will read, "(Bell 1992, 12)". The page's file holds a short marker instead:
 
 ```
-{cite bell-1992-ritual | note:"Bell 1992" | locator:12}
+{cite bell-1992-ritual | cue:"Bell 1992" | locator:12}
 ```
 
-You never need to type one, but you can read it. `note:` is there so anyone reading the file can tell what it cites.
+You never need to type one, but you can read it. `cue:` is there so anyone reading the file can tell what it cites.
+Older pages say `note:`, which means the same and becomes `cue:` when you save. You can add your own
+`comment:"…"` to a citation: it stays in the file, unchanged, and readers never see it.
 
 ## Change a citation
 
 Open the citation block in the editor. Everything it holds appears in the form; change what you need and save.
 
 - **Nothing you didn't touch changes.** Opening and saving a citation keeps everything as it was, except that its
-  note is brought up to date.
+  cue is brought up to date.
 - **Other settings in this citation (kept as written)** appears only when there are some. It holds anything the form doesn't have a field for, such as a custom label. Leave
   it alone unless someone has asked you to change it.
 - **Choosing a different work** for a citation marks the page, the words before it, and each tag, because they
@@ -63,7 +65,7 @@ The preview shows the image as soon as it's uploaded, before it's published. The
 ```
 
 A caption can cite a work, refer to an equation or figure, and hold maths, written just as in the article:
-`caption:"Sample size against $p$, from {cite guest-2006 | note:"Guest et al. 2006"}"`. Citations in captions
+`caption:"Sample size against $p$, from {cite guest-2006 | cue:"Guest et al. 2006"}"`. Citations in captions
 count as cited and appear among the works cited.
 
 ## Write an equation
@@ -96,7 +98,32 @@ editor says which were left behind. If the paper has citations like (Bell, 1992)
   usually at the end: `[^1]: The note's text.` Notes are numbered for you in the order you use them, so the label can
   be any word (`[^method]`). A second paragraph of a note is indented four spaces.
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O. Inside maths, use `$x^2$` as usual.
+- **The table editor:** choose **Table** in the toolbar (or Insert, then Table). Type in the grid, or **paste cells
+  straight from Excel, Google Sheets, or Numbers**. Point between two rows or columns for a **+** that adds one there;
+  each row and column has a small menu (insert, move, delete, and a column's alignment). From the keyboard: Tab and
+  Enter move through the cells and add a row at the end, Alt+R and Alt+C (⌥R, ⌥C on a Mac) open the row's and
+  column's menus. Give the table a **title** (above it: "Table 1. Themes found"), a **caption** (under it: what it
+  shows, where it comes from), a label (to number it and refer to it as `{ref tab:name}`; tables are numbered apart
+  from figures), and a style. In Tidy view every table is a chip: click it to change it later (or put the cursor in
+  it and choose **Edit**).
 - From Word, tables, footnotes, endnotes, and Word's own superscript and subscript come across as these.
+
+## Page, column, and section breaks
+
+For a page that will be printed or saved as a PDF (a letter, or References starting on a new page), a break goes on a
+line of its own, with a blank line above and below. **Insert → Break** has all three and puts one in for you:
+
+- `{break page}`: a new page starts here.
+- `{break section}`: a new section starts here, on a new page. A section can start on the same page instead
+  (`{break section | start:continuous}`), or on the next odd or even page (`start:odd`, `start:even`), and can have
+  columns: `{break section | columns:2}` sets what follows in two columns, until the next section break.
+- `{break column}`: inside a section with columns, the next column starts here. Elsewhere it does nothing.
+
+On screen each shows as a line saying what it is ("Section break · new page · 2 columns"), and columns show as
+columns; in print the break happens and the line isn't printed. In Tidy view each is a chip: click it (or press Enter
+just before it) to change its kind and options, or to delete it. With Tidy off, put the cursor on the line and choose
+**Edit** (Ctrl+E). A break written inside a sentence, or in code, is just text. (Browsers start an odd or even section
+on the next page, not always the right-hand or left-hand one.)
 
 ## If something looks wrong
 
