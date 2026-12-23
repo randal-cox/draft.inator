@@ -18,7 +18,7 @@
  */
 export function tidySource(cm, { label, chips, open, tidy = true }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
-    historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
+    historyKeymap, defaultKeymap, Prec } = cm;
   const listeners = {};
   const fire = (type, e = new Event(type)) => (listeners[type] || []).forEach(fn => fn(e));
   let quiet = false;   // setting .value (loading a file) isn't the writer typing: no 'input'
@@ -33,6 +33,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
       span.title = this.c.title;
       span.setAttribute('aria-label', this.c.title);
       span.dataset.from = String(this.c.from);
+      // Writing tools (Grammarly and the like) leave a chip alone: its words are a picture of a marker, not prose.
+      span.setAttribute('spellcheck', 'false');
+      for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) span.setAttribute(a, 'false');
       return span;
     }
     ignoreEvent() { return false; }
@@ -72,7 +75,9 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
     state: EditorState.create({
       doc: '',
       extensions: [
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField,
+        // The browser's own cursor and selection (no drawSelection): they show even where a browser refuses the styles
+        // CodeMirror adds itself, as Safari does under a strict policy; tidy.css carries the layout it needs.
+        history(), EditorView.lineWrapping, tidyOn, chipField,
         EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
         Prec.high(keymap.of([{ key: 'Enter', run: v => {
           const c = v.state.selection.main.empty && v.state.field(tidyOn) && chipAt(v.state, v.state.selection.main.head);

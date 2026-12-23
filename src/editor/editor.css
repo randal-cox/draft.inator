@@ -416,3 +416,5 @@
 .di-editor .di-ref-option:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-ref-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
+/* The toolbar's switches (Tidy, Grammarly): pressed looks pressed. */
+.di-editor .di-switches button[aria-pressed=true] { border-color: var(--di-accent); color: var(--di-accent); }

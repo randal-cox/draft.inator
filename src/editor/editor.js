@@ -283,6 +283,7 @@ export function mountEditor(root, options = {}) {
   // Grammarly (and extensions that honour the same request) in the text pane: off unless the writer turns it on, since
   // it reads markers and LaTeX as mistakes and fills the console. Ordinary fields (a caption, a title) keep it.
   const grammarlyButton = tb('grammarly', 'Grammarly: off', 'Let Grammarly check the text (it can\'t read markers or maths)', { 'aria-pressed': 'false' });
+  const tidyButton = o.tidy?.codemirror && tb('tidy', 'Tidy: on', 'Show citations, figures, and maths as chips, or as written', { 'aria-pressed': 'true' });
   const editButton = tb('edit', 'Edit', 'Put the cursor in a citation or figure (Ctrl+E)', { disabled: true });
   const toolbar = el('div', { class: 'di-toolbar', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [tb('heading', 'H', 'Heading', { 'aria-label': 'Heading' }), tb('bold', [el('b', { text: 'B' })], 'Bold (Ctrl+B)', { 'aria-label': 'Bold' }),
@@ -293,7 +294,7 @@ export function mountEditor(root, options = {}) {
       (cite || figure) && editButton, o.openFiles !== false && tb('open', 'Open a file', 'Bring in a Word file (.docx, from Word or Google Docs), with its equations, or a Markdown or text file'),
       (o.importer || o.showImport) && tb('import', 'Import citations',
         o.importer ? 'Find citations such as (Bell, 1992) and convert them' : 'Coming with citation.inator\'s importer', { disabled: !o.importer })]),
-    el('div', { class: 'di-group di-switches' }, [grammarlyButton])
+    el('div', { class: 'di-group di-switches' }, [tidyButton, grammarlyButton].filter(Boolean))
   ]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
@@ -659,6 +660,7 @@ export function mountEditor(root, options = {}) {
       if (ref) openReference(ref);
     },
     reference: () => openReference(null),
+    tidy: () => setTidy(!source.tidyOn),
     grammarly: () => setGrammarly(grammarlyButton.getAttribute('aria-pressed') !== 'true'),
     import: async () => {
       typed.reviewed = true;
@@ -752,6 +754,8 @@ export function mountEditor(root, options = {}) {
     if (!source.tidy) return;
     source.setTidy(on);
     tidyItem.setAttribute('aria-checked', String(on));
+    tidyButton.setAttribute('aria-pressed', String(on));
+    tidyButton.textContent = on ? 'Tidy: on' : 'Tidy: off';
     store.set('tidy', on ? '1' : '0');
     if (!quiet) announce(on ? 'Tidy view: citations, figures, and maths shown as chips. Click one, or press Enter beside it, to edit.' : 'Markers shown as written.');
   }

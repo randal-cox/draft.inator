@@ -164,7 +164,7 @@ is shown.
 
 - **Editing:** click a chip, or press Enter with the cursor beside it (or Ctrl+E), and its form opens. The arrow keys
   step over a chip in one go; Backspace removes it whole, and Undo brings it back.
-- **The markers as written:** View, then **Tidy view: markers as chips**, switches it off and on. The choice is
+- **The markers as written:** the toolbar's **Tidy** switch (or View, then **Tidy view: markers as chips**) turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:
 
