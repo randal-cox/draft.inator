@@ -2,7 +2,7 @@
 // atoms that are never cut, round-trip properties, resolve, and the two-way comparison.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { merge3, resolve, revert, compare, splitUnits, tokenize, sentencesOf, alignUnits } from '../src/editor/merge.js';
+import { merge3, resolve, revert, compare, checkAudience, splitUnits, tokenize, sentencesOf, alignUnits } from '../src/editor/merge.js';
 import { compareVersions, countWords, wordDelta } from '../src/editor/versions.js';
 
 const P = (...paras) => paras.join('\n\n') + '\n';
@@ -562,13 +562,27 @@ test('audience: marker structure the merge broke is flagged, not guessed at', ()
   assert.equal(merge3(base, mine, theirs).clean, true);
   const r = merge3(base, mine, theirs, Z);
   assert.equal(r.clean, false);
-  const orphan = r.conflicts.find(c => c.problem === 'unmatched');
+  // Merged on words, the {otherwise} is orphaned: the audience is unclear, so every paragraph either side changed is
+  // asked about, and the held text (mine at each) has no orphan left.
+  const orphan = r.conflicts.find(c => c.kind === 'audience' && c.theirs.trim() === '{otherwise}');
   assert.ok(orphan, JSON.stringify(r.conflicts));
-  assert.equal(r.text.slice(orphan.regions[0].start, orphan.regions[0].end).trim(), '{otherwise}');
+  assert.deepEqual(orphan.unclear, ['merged']);
   assert.ok(r.conflicts.some(c => c.kind === 'audience' && /Y for everyone/.test(c.theirs)));
-  // Breakage one of the versions already had is not the merge's doing, and isn't flagged again.
+  assert.equal(r.text, mine);
+  // Answering "theirs" to the orphan alone puts it back, and checkAudience says so before Accept.
+  const back = resolve(r, { [orphan.id]: 'theirs' }).text;
+  const check = checkAudience(base, mine, theirs, back, Z);
+  assert.equal(check.ok, false);
+  assert.ok(check.changes.some(c => c.why === 'problem' && c.problem === 'unmatched'), JSON.stringify(check));
+  // A problem one of the versions already had still makes that whole text's audience unclear: every stretch either
+  // side wrote or changed asks (cms.inator: a clean merge here could leave words public).
   const broken = P(A_, END, Z_);
-  assert.equal(merge3(broken, broken.replace('Z closing', 'Z final'), broken.replace('A paragraph', 'A first paragraph'), Z).clean, true);
+  const b2 = merge3(broken, broken.replace('Z closing', 'Z final'), broken.replace('A paragraph', 'A first paragraph'), Z);
+  assert.equal(b2.clean, false);
+  assert.deepEqual(kinds(b2), ['audience', 'audience']);
+  assert.deepEqual(b2.conflicts[0].unclear, ['base', 'mine', 'theirs', 'merged']);
+  // Unchanged by both, it stays as it is, cleanly.
+  assert.equal(merge3(broken, broken, broken, Z).clean, true);
 });
 
 test('undoing one version’s changes uses the zones too', () => {
@@ -593,4 +607,167 @@ test('audience: random merges with zones on keep ranges exact; with no markers i
     if (!withMarkers) assert.deepEqual(merge3(b, m, t, Z), merge3(b, m, t), `case ${n}`);
     assert.ok(plain);
   }
+});
+
+// ---------- Audience after cms.inator's second review ----------
+
+test('audience: a choice held in one conflict can change who reads paragraphs outside it, and is caught', () => {
+  // cms.inator's case: no blank line between a marker and its first paragraph. Mine edits P; theirs changes the
+  // marker line to {only members, editors}, moves Q into the {otherwise} part, and adds S to R there. The first
+  // paragraph is a conflict holding mine, so the line reads {only editors} again: S, written for people who are
+  // neither members nor editors, and Q would reach members, unmarked, unless the check runs on the held text.
+  const base = P('{only editors}\nP for editors. Second sentence.', 'Q for editors.', '{otherwise}\nR for the rest.', '{end only}\nZ closing.');
+  const mine = P('{only editors}\nP for editors. Second sentence, edited.', 'Q for editors.', '{otherwise}\nR for the rest.', '{end only}\nZ closing.');
+  const theirs = P('{only members, editors}\nP for editors. Second sentence.', '{otherwise}\nR for the rest. S new sentence.', 'Q for editors.', '{end only}\nZ closing.');
+  const r = merge3(base, mine, theirs, Z);
+  assert.equal(r.clean, false);
+  const first = r.conflicts.find(c => /P for editors/.test(c.mine));
+  assert.ok(first && first.kind === 'audience', JSON.stringify(r.conflicts));
+  assert.match(r.text, /^\{only editors\}\n/);   // mine held
+  const inConflict = at => r.conflicts.some(c => c.regions.some(g => at >= g.start && at < g.end));
+  // S is not in the held text at all, or only inside a conflict; so is Q, which theirs moved.
+  const s = r.text.indexOf('S new sentence');
+  assert.ok(s < 0 || inConflict(s), r.text);
+  assert.ok(inConflict(r.text.indexOf('Q for editors')), JSON.stringify(r.conflicts));
+  assert.ok(r.conflicts.some(c => /S new sentence/.test(c.theirs)), JSON.stringify(r.conflicts));
+  // The held text passes the word-by-word check wherever no conflict stands.
+  for (const ch of checkAudience(base, mine, theirs, r.text, Z).changes) {
+    assert.ok(r.conflicts.some(c => c.regions.some(g => ch.start < g.end && ch.end > g.start)), JSON.stringify(ch));
+  }
+});
+
+test('checkAudience: what a final text changes, with each zone; the person’s own words are theirs to place', () => {
+  const base = P(A_, OPEN, G_, END, Z_);
+  const mine = P(A_, OPEN, G_ + ' ' + S_, END, Z_);
+  const theirs = P(A_, G_, Z_);
+  // Theirs alone, entire, is what theirs meant. Mine entire keeps G for members, where theirs had made it public: a
+  // change from what one side meant, listed (fewer readers or more, draft.inator can't tell; a person can).
+  assert.equal(checkAudience(base, mine, theirs, theirs, Z).ok, true);
+  const kept = checkAudience(base, mine, theirs, mine, Z);
+  assert.deepEqual(kept.changes.map(c => [c.why, c.text, c.zones]), [['moved', 'G paragraph for members only', { base: 'members', mine: 'members', theirs: null, text: 'members' }]]);
+  // Mine's words with theirs' markers: S (mine's) reaches everyone; G was moved to everyone by theirs alone, so it's
+  // what theirs meant and isn't listed.
+  const leak = P(A_, G_ + ' ' + S_, Z_);
+  const c = checkAudience(base, mine, theirs, leak, Z);
+  assert.equal(c.ok, false);
+  assert.equal(c.changes.length, 1, JSON.stringify(c.changes));
+  assert.equal(c.changes[0].why, 'mine');
+  assert.match(c.changes[0].text, /^S a secret sentence/);
+  assert.deepEqual(c.changes[0].zones, { mine: 'members', text: null });
+  assert.equal(c.changes[0].text, leak.slice(c.changes[0].start, c.changes[0].end));
+  // Words nobody wrote (typed in the merge view) stand where the person put them.
+  assert.equal(checkAudience(base, mine, theirs, P(A_, G_, Z_, 'Brand new closing words.'), Z).ok, true);
+  // Without zones there is nothing to check.
+  assert.equal(checkAudience(base, mine, theirs, leak).ok, true);
+});
+
+// Random texts with parts for some readers, every word written once (b…, m…, t…), so where each word came from is
+// certain: an oracle for "words reach new readers" that doesn't share checkAudience's alignment.
+function zoneWorld(seed) {
+  const r = rng(seed);
+  let n = 0;
+  const word = p => p + (++n);
+  const sentence = p => { const w = Array.from({ length: 2 + Math.floor(r() * 4) }, () => word(p)); return w.join(' ') + '.'; };
+  const para = p => Array.from({ length: 1 + Math.floor(r() * 2) }, () => sentence(p)).join(' ');
+  const GROUPS = ['members', 'editors', 'members, editors'];
+  const group = () => GROUPS[Math.floor(r() * GROUPS.length)];
+  const baseDoc = () => {
+    const paras = Array.from({ length: 3 + Math.floor(r() * 4) }, () => para('b'));
+    const i = Math.floor(r() * paras.length), j = i + 1 + Math.floor(r() * (paras.length - i));
+    const attach = r() < 0.5;   // a marker as a paragraph's first line, or a paragraph of its own
+    const end = '{end only}', open = `{only ${group()}}`;
+    if (attach && j < paras.length) paras[j] = end + '\n' + paras[j]; else paras.splice(j, 0, end);
+    if (r() < 0.4 && j - i > 1) paras.splice(i + 1 + Math.floor(r() * (j - i - 1)), 0, '{otherwise}');
+    if (attach) paras[i] = open + '\n' + paras[i]; else paras.splice(i, 0, open);
+    return paras.join('\n\n') + '\n';
+  };
+  const editDoc = (doc, p) => {
+    const paras = doc.replace(/\n$/, '').split('\n\n');
+    for (let e = 0, k; e < 1 + Math.floor(r() * 3); e++) {
+      k = Math.floor(r() * paras.length);
+      const what = r();
+      if (what < 0.25) paras[k] = paras[k].replace(/[bmt]\d+/, () => word(p));
+      else if (what < 0.45) paras[k] += ' ' + sentence(p);
+      else if (what < 0.6) paras.splice(k, 0, para(p));
+      else if (what < 0.7 && paras.length > 2) paras.splice(k, 1);
+      else if (what < 0.85 && paras.length > 1) { const [x] = paras.splice(k, 1); paras.splice(Math.floor(r() * (paras.length + 1)), 0, x); }
+      else paras[k] = paras[k].replace(/\{only [^}]+\}/, () => `{only ${group()}}`);
+    }
+    return paras.join('\n\n') + '\n';
+  };
+  const b = baseDoc();
+  return { base: b, mine: editDoc(b, 'm'), theirs: editDoc(b, 't') };
+}
+const zoneAtText = (text, at) => {
+  const z = testZones(text).find(e => !e.marker && !e.problem && at >= e.start && at < e.end);
+  return z ? z.zone : null;
+};
+const wordsAt = text => [...text.matchAll(/\b[bmt]\d+\b/g)].map(m => ({ w: m[0], at: m.index }));
+// Words in `text` whose readers no version gave them.
+function leaks({ base, mine, theirs }, text) {
+  const had = new Map();
+  for (const t of [base, mine, theirs]) for (const { w, at } of wordsAt(t)) { if (!had.has(w)) had.set(w, new Set()); had.get(w).add(zoneAtText(t, at)); }
+  return wordsAt(text).filter(({ w, at }) => had.has(w) && !had.get(w).has(zoneAtText(text, at)));
+}
+
+test('audience: random merges with parts: no word in the held text reaches new readers outside a conflict', () => {
+  let leaky = 0;
+  for (let n = 0; n < 400; n++) {
+    const v = zoneWorld(9000 + n);
+    const r = merge3(v.base, v.mine, v.theirs, Z);
+    for (const c of r.conflicts) for (const reg of c.regions) assert.equal(r.text.slice(reg.start, reg.end), reg.text.mine, `case ${n}`);
+    const inConflict = (s, e) => r.conflicts.some(c => c.regions.some(g => s < g.end && e > g.start));
+    for (const { w, at } of leaks(v, r.text)) { leaky++; assert.ok(inConflict(at, at + w.length), `case ${n}: ${w} leaks in ${JSON.stringify(r.text)}`); }
+    // And by the word-by-word check: nothing it lists in the held text stands outside a conflict.
+    for (const ch of checkAudience(v.base, v.mine, v.theirs, r.text, Z).changes) assert.ok(inConflict(ch.start, Math.max(ch.end, ch.start + 1)), `case ${n}: ${JSON.stringify(ch)}`);
+  }
+  assert.ok(leaky > 0);   // the held texts do hold such words, inside conflicts: the test is not empty
+});
+
+test('checkAudience: answering every conflict "mine", or every one "theirs", is caught whenever words reach new readers', () => {
+  let caught = 0, texts = 0;
+  for (let n = 0; n < 400; n++) {
+    const v = zoneWorld(5000 + n);
+    const r = merge3(v.base, v.mine, v.theirs, Z);
+    for (const choice of ['mine', 'theirs']) {
+      const text = resolved(r, choice);
+      texts++;
+      const found = leaks(v, text);
+      if (!found.length) continue;
+      caught++;
+      const check = checkAudience(v.base, v.mine, v.theirs, text, Z);
+      assert.equal(check.ok, false, `case ${n} (${choice})`);
+      for (const { w, at } of found) assert.ok(check.changes.some(c => at >= c.start && at + w.length <= c.end), `case ${n} (${choice}): ${w} not listed in ${JSON.stringify(check.changes)}`);
+    }
+  }
+  assert.ok(caught > 0 && caught < texts, `${caught} of ${texts}`);
+});
+
+test('audience: a marker problem in any version makes that merge’s audience unclear; one side mending a marker never merges cleanly', () => {
+  // Base's part is never closed (a problem). Mine mends it; theirs adds S to Z, which in theirs is in the broken part.
+  const base = P(A_, OPEN, G_, Z_);
+  const mine = P(A_, OPEN, G_, END, Z_);
+  const theirs = P(A_, OPEN, G_, Z_ + ' ' + S_);
+  // Hosts may say only that there's a problem (no zones for the broken text), or also give the whole text the zone
+  // "unclear" (cms.inator does both now). Each is safe.
+  const problemOnly = text => { const zs = testZones(text); return zs.some(z => z.problem) ? zs.filter(z => z.problem || z.marker) : zs; };
+  const wholeUnclear = text => { const zs = problemOnly(text); return zs.some(z => z.problem) ? [...zs, { start: 0, end: text.length, zone: 'unclear' }] : zs; };
+  for (const zones of [testZones, problemOnly, wholeUnclear]) {
+    const r = merge3(base, mine, theirs, { zones });
+    assert.equal(r.clean, false, zones.name);
+    const c = r.conflicts.find(x => /S a secret/.test(x.theirs));
+    assert.ok(c && c.kind === 'audience', `${zones.name}: ${JSON.stringify(r.conflicts)}`);
+    assert.ok(c.unclear.includes('base'), zones.name);
+    assert.ok(!r.text.includes('S a secret'), zones.name);   // mine held
+    // Answering theirs makes S public; the check lists it, as unclear at least.
+    const out = resolved(r, 'theirs');
+    const check = checkAudience(base, mine, theirs, out, { zones });
+    const at = out.indexOf('S a secret');
+    assert.ok(check.changes.some(x => at >= x.start && at < x.end), `${zones.name}: ${JSON.stringify(check)}`);
+  }
+  // A problem only in mine (theirs adds words elsewhere) asks too.
+  const ok = P(A_, OPEN, G_, END, Z_);
+  const r2 = merge3(ok, P(A_, OPEN, G_, Z_), ok.replace('A paragraph', 'A paragraph, with more words,'), { zones: problemOnly });
+  assert.equal(r2.clean, false);
+  assert.ok(r2.conflicts.every(c => c.kind === 'audience'));
 });

@@ -19,6 +19,12 @@
   and a new conflict kind, `audience`, so words never change who can read them without a person deciding (also for
   `revert`, undoing one version's changes); and the design now covers a host that can't offer a merge, a second
   round, the host's own items in the merge view, and its timings.
+  After cms.inator's second review (48,000 random merges, no clean merge leaking): the audience check runs on the
+  text as held (yours at each conflict) until nothing new is flagged, since a held choice can change who reads
+  paragraphs outside it; `checkAudience(base, mine, theirs, text, { zones })` lists what any final text changes in
+  audience, and Accept (and a host's save of a merged text) waits until it passes or each change is confirmed; and a
+  marker `problem` in any of the texts makes the merge's audience unclear, so nothing either side changed merges
+  cleanly.
 - **`file: { save: false }` also removes the head's Save button** (for cms.inator, 24 Dec 2026), so a host with its own
   Save (covering its fields as well) doesn't show two; it calls `editor.saveVersion()` after its own save.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The

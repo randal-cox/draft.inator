@@ -5,6 +5,7 @@
 //   resolve(result, choices)             →  the same, with the chosen conflicts settled
 //   compare(a, b, options)               →  what changed from a to b, paragraph by paragraph, then word by word
 //   revert(before, after, current, opts) →  undo one version's changes (merge3(after, current, before, opts))
+//   checkAudience(base, mine, theirs, text, { zones }) → what a final text changes in who reads it (before Accept)
 //
 // A three-way merge of prose, not of lines: paragraphs are aligned first (so a reflowed or moved paragraph is still
 // the same paragraph), then, inside a paragraph both sides changed, sentences and words. Markers ({cite …},
@@ -13,7 +14,7 @@
 // paragraphs or different sentences, and identical edits, merge on their own; anything else is a conflict a person
 // decides (CLAUDE.md: nothing guessed silently). The merged text holds "mine" (the writer's own) at each conflict
 // until it is decided, and `conflicts` says exactly where. With the host's `zones`, words never change audience (a
-// part of the text for some readers only) without a person deciding: see audience() below.
+// part of the text for some readers only) without a person deciding: see audience() and checkAudience() below.
 //
 // Built on words.js (the tokenizer and bounded alignment shared with the Versions panel, adapted from the
 // contamination writing desk) and on the editor's own finders: findMath (crossref.js), findTables (tables.js), and
@@ -489,7 +490,7 @@ export function revert(before, after, current, options = {}) {
   return merge3(after, current, before, options);
 }
 
-// ---------- Audience zones (docs/merging.md, section 3) ----------
+// ---------- Audience zones (docs/merging.md, section 3a) ----------
 
 // A text's zones as a table: for each character, 0 (no zone: everyone), -1 (a marker line: structure, not words), or
 // a zone's number; and the host's `problem` entries (marker structure it can't make sense of).
@@ -524,55 +525,241 @@ function zoneSig(table, start, end) {
 
 const zoneNames = sig => JSON.parse(sig);
 
+/** Why checkAudience lists a stretch (its `why`), in words for the merge view. */
+export const AUDIENCE_REASONS = Object.freeze({
+  mine: 'Words “mine” wrote would reach other readers than the ones they were written for',
+  theirs: 'Words “theirs” wrote would reach other readers than the ones they were written for',
+  moved: 'Words would reach other readers than the ones both sides meant',
+  both: 'Both sides changed who reads these words, differently',
+  elsewhere: 'Words from another place, now with readers they had nowhere',
+  unclear: 'A marker problem makes who reads this text unclear',
+  problem: 'Marker structure is broken here',
+  unchecked: 'Too long to check word by word: a person reads it'
+});
+
+const MARK = Symbol('marker line');
+const AGAINST = Symbol('both changed it, differently');
+
+// A text's words for the audience check: its paragraphs and their tokens other than spaces, with offsets in the text.
+function wordsOf(text) {
+  const split = splitUnits(text), toks = [], units = [], byKey = new Map();
+  for (const u of split.units) {
+    const from = toks.length;
+    for (const t of tokenize(u.content, { whole: u.whole })) if (t.kind !== 'space') toks.push({ start: u.start + t.at, end: u.start + t.at + t.text.length, key: t.key });
+    units.push([from, toks.length]);
+  }
+  toks.forEach((t, i) => { if (!byKey.has(t.key)) byKey.set(t.key, []); byKey.get(t.key).push(i); });
+  return { split, toks, units, byKey };
+}
+
+// Each word of A, matched to a word of B (or -1): paragraphs aligned as the merge aligns them (moves found), then
+// words inside each pair. A word left over (a paragraph moved and rewritten) is matched by spelling only when it is
+// the one such word on each side, so nothing is guessed between look-alikes. null when the budget ran out.
+function mapWords(A, B, budget) {
+  const al = alignUnits(A.split.units, B.split.units, budget);
+  if (!al) return null;
+  const map = new Int32Array(A.toks.length).fill(-1), taken = new Uint8Array(B.toks.length);
+  for (let i = 0; i < A.units.length; i++) {
+    const j = al.aToB[i];
+    if (j < 0) continue;
+    const [a0, a1] = A.units[i], [b0, b1] = B.units[j];
+    const pairs = myers(A.toks.slice(a0, a1).map(t => t.key), B.toks.slice(b0, b1).map(t => t.key), budget);
+    if (!pairs) return null;
+    for (const [x, y] of pairs) { map[a0 + x] = b0 + y; taken[b0 + y] = 1; }
+  }
+  const loose = new Map();
+  const note = (key, side, i) => { let e = loose.get(key); if (!e) loose.set(key, (e = [[], []])); e[side].push(i); };
+  A.toks.forEach((t, i) => { if (map[i] < 0) note(t.key, 0, i); });
+  B.toks.forEach((t, j) => { if (!taken[j]) note(t.key, 1, j); });
+  for (const [a, b] of loose.values()) if (a.length === 1 && b.length === 1) map[a[0]] = b[0];
+  return map;
+}
+
+const zoneAt = (table, tok) => { const v = table.at[tok.start]; return v === -1 ? MARK : table.names[v]; };
+const shownZone = z => (z === MARK ? false : z);
+
+// What can be worked out once for base, mine, and theirs: their words, zones, and which words each side wrote.
+function prepareAudience(texts, zonesOf, maxWork) {
+  const budget = budgetOf(maxWork);
+  const w = texts.map(wordsOf), z = texts.map(t => zoneTable(t, zonesOf));
+  const toBase = [null, mapWords(w[1], w[0], budget), mapWords(w[2], w[0], budget)];
+  return { w, z, toBase, zonesOf, maxWork, simplified: !toBase[1] || !toBase[2] };
+}
+
+// The check itself, on any text (see checkAudience).
+function checkPrepared(prep, text, zX = zoneTable(text, prep.zonesOf)) {
+  const { w, z, toBase } = prep;
+  const X = wordsOf(text), budget = budgetOf(prep.maxWork);
+  const maps = prep.simplified ? [] : w.map(S => mapWords(X, S, budget));
+  const problems = { base: z[0].problems, mine: z[1].problems, theirs: z[2].problems, text: zX.problems };
+  const unclear = Object.keys(problems).filter(k => problems[k].length);
+  const out = { ok: true, changes: [], unclear, problems, simplified: prep.simplified || maps.some(m => !m) };
+  if (out.simplified) {
+    // Nothing is assumed: the text goes to a person whole.
+    if (text.trim()) out.changes.push({ start: 0, end: text.length, text, why: 'unchecked', zones: {} });
+    out.ok = !out.changes.length;
+    return out;
+  }
+  const flags = [];
+  X.toks.forEach((tok, x) => {
+    const zr = zoneAt(zX, tok);
+    if (zr === MARK) return;   // marker lines are structure; broken structure is a `problem`
+    const [b, m, t] = maps.map(mp => mp[x]);
+    const bm = m >= 0 ? toBase[1][m] : -1, bt = t >= 0 ? toBase[2][t] : -1;
+    const bi = b >= 0 ? b : bm >= 0 ? bm : bt;
+    const zones = {};
+    if (bi >= 0) zones.base = zoneAt(z[0], w[0].toks[bi]);
+    if (m >= 0) zones.mine = zoneAt(z[1], w[1].toks[m]);
+    if (t >= 0) zones.theirs = zoneAt(z[2], w[2].toks[t]);
+    zones.text = zr;
+    const wrote = { mine: m >= 0 && bm < 0, theirs: t >= 0 && bt < 0 };
+    let why = null;
+    if (bi < 0 && m < 0 && t < 0) {
+      // Found in no version where it stands: the person's own words (written where they are), unless the same words
+      // stand elsewhere in a version, never with these readers.
+      const seen = new Set();
+      w.forEach((S, s) => (S.byKey.get(tok.key) || []).forEach(i => seen.add(zoneAt(z[s], S.toks[i]))));
+      if (seen.size && !seen.has(zr)) why = 'elsewhere';
+    } else if (wrote.mine && zr !== zones.mine) why = 'mine';
+    else if (wrote.theirs && zr !== zones.theirs) why = 'theirs';
+    else if (!wrote.mine && !wrote.theirs) {
+      const { base: zb, mine: zm, theirs: zt } = zones;
+      const expected = m >= 0 && t >= 0 ? (zm === zt ? zm : zm === zb ? zt : zt === zb ? zm : AGAINST) : m >= 0 ? zm : t >= 0 ? zt : zb;
+      if (expected === AGAINST) why = 'both';
+      else if (zr !== expected) why = 'moved';
+    }
+    if (!why && unclear.length && (wrote.mine || wrote.theirs || new Set(Object.values(zones)).size > 1)) why = 'unclear';
+    if (why) flags.push({ x, why, zones });
+  });
+  let last = null;
+  for (const f of flags) {
+    const tok = X.toks[f.x], zones = Object.fromEntries(Object.entries(f.zones).map(([k, v]) => [k, shownZone(v)]));
+    const sig = f.why + JSON.stringify(zones);
+    if (last && last.x === f.x - 1 && last.sig === sig) { last.change.end = tok.end; last.x = f.x; continue; }
+    const change = { start: tok.start, end: tok.end, why: f.why, zones };
+    out.changes.push(change);
+    last = { x: f.x, sig, change };
+  }
+  // Marker structure broken in the text that none of the three versions had as much of.
+  const count = (list, name) => list.filter(p => p.problem === name).length;
+  for (const p of zX.problems) {
+    if (count(zX.problems, p.problem) > Math.max(...z.map(t => count(t.problems, p.problem)))) out.changes.push({ start: p.start, end: p.end, why: 'problem', problem: p.problem, zones: {} });
+  }
+  out.changes.sort((x, y) => x.start - y.start || x.end - y.end);
+  for (const c of out.changes) c.text = text.slice(c.start, c.end);
+  out.ok = !out.changes.length;
+  return out;
+}
+
+/**
+ * What would change audience in a final text, compared with what each side meant (docs/merging.md, section 3a): for
+ * any text made from a merge, after any mix of choices and the person's own edits. The merge view runs it before
+ * Accept, and a host before saving a merged text: Accept stays off until it passes, or until the person has confirmed
+ * each change it lists.
+ *
+ * A word one side wrote must keep the zone it had in that side's text; a word from base must be in the zone the two
+ * sides agree on (the one a side changed it to, where only one did); a word both sides moved to different zones is
+ * listed whatever its zone; and the person's own words (in no version) are theirs to place. A `problem` the host
+ * reports in any of the four texts makes the audience unclear: then every word a side wrote or changed is listed.
+ *
+ * @param {string} base  @param {string} mine  @param {string} theirs  @param {string} text  The final text.
+ * @param {{ zones: Function, maxWork?: number }} options  The same `zones` as merge3's.
+ * @returns {{ ok: boolean, changes: Array<{ start: number, end: number, text: string, why: string, problem?: string,
+ *   zones: { base?, mine?, theirs?, text? } }>, unclear: string[], problems: object, simplified: boolean }}
+ *   Each change's `zones` gives its zone in each text that has those words (null: everyone; false: a marker line);
+ *   `why` is a key of AUDIENCE_REASONS; `unclear` names the texts with a `problem`.
+ */
+export function checkAudience(base, mine, theirs, text, { zones, maxWork = MERGE_LIMITS.maxWork } = {}) {
+  text = String(text ?? '');
+  if (typeof zones !== 'function') return { ok: true, changes: [], unclear: [], problems: {}, simplified: false };
+  const prep = prepareAudience([String(base ?? ''), String(mine ?? ''), String(theirs ?? '')], zones, maxWork);
+  return checkPrepared(prep, text);
+}
+
 // Words never change audience without a person deciding. After an ordinary merge, each paragraph the merge placed on
-// its own is checked: its zones in the merged text against its zones in base, mine, and theirs. A paragraph whose words
-// would land in a different zone from the one they had in the text of the side that wrote them, or whose zone one side
-// changed while the other changed or moved it, or whose zone both changed differently, becomes an `audience` conflict
-// and the text is assembled again with it marked. Then marker structure the host reports as broken (`problem`) in the
-// merged text, and not already broken in one of the three versions, is an `audience` conflict too.
+// its own is checked: its zones in the merged text against its zones in base, mine, and theirs; and the text as held
+// (mine at every conflict) is checked word by word (checkAudience). A paragraph that fails either becomes an
+// `audience` conflict, the text is assembled again with it marked, and the check runs again on the new held text,
+// until nothing new is flagged: a held choice (a marker line kept as mine) can change who reads paragraphs outside
+// the conflict. Flags only grow, so this ends. A `problem` the host reports in any of base, mine, theirs, or the held
+// text makes the audience unclear: then every paragraph either side wrote, changed, or moved is a conflict. Last,
+// marker structure broken in the merged text, and not already broken in one of the three versions, is a conflict too.
 function audience(items, env, first, zonesOf, { stM, stT, changed }) {
   const { B, M, T, alM, alT } = env;
-  const zB = zoneTable(env.base, zonesOf), zM = zoneTable(env.mine, zonesOf), zT = zoneTable(env.theirs, zonesOf);
-  const zR = zoneTable(first.text, zonesOf);
+  const prep = prepareAudience([env.base, env.mine, env.theirs], zonesOf, MERGE_LIMITS.maxWork);
+  const [zB, zM, zT] = prep.z;
   const sigU = (table, u) => zoneSig(table, u.start, u.start + u.content.length);
-  const flagged = new Map();
-  items.forEach((it, idx) => {
-    const span = first.spans[idx];
-    if (!span) return;
+  // One paragraph: its zones in each text, and whether the paragraph rules ask (strict: any change asks).
+  const judge = (it, span, zR, strict) => {
     const zr = zoneSig(zR, span[0], span[1]);
     if (it.unit) {
       const sides = it.from === 'both' ? [['mine', zM, it.unit], ['theirs', zT, it.tunit]] : [[it.from, it.from === 'mine' ? zM : zT, it.unit]];
       const had = sides.map(([, z, u]) => sigU(z, u));
-      if (had.some(h => h !== zr)) flagged.set(idx, { zones: { base: null, mine: it.from === 'theirs' ? null : zoneNames(had[0]), theirs: it.from === 'mine' ? null : zoneNames(had[had.length - 1]), merged: zoneNames(zr) } });
-      return;
+      const zones = { base: null, mine: it.from === 'theirs' ? null : zoneNames(had[0]), theirs: it.from === 'mine' ? null : zoneNames(had[had.length - 1]), merged: zoneNames(zr) };
+      return { zones, asks: strict || had.some(h => h !== zr) };
     }
-    if (it.k === undefined || it.conflict) return;
     const k = it.k;
     const zb = sigU(zB, B.units[k]), zm = sigU(zM, M.units[alM.aToB[k]]), zt = sigU(zT, T.units[alT.aToB[k]]);
-    if (zb === '[]' && zm === '[]' && zt === '[]' && zr === '[]') return;   // marker lines only: structure, checked below
+    const zones = { base: zoneNames(zb), mine: zoneNames(zm), theirs: zoneNames(zt), merged: zoneNames(zr) };
     const wrote = { mine: changed(k, 'mine'), theirs: changed(k, 'theirs') };
     const moved = { mine: !stM.has(k), theirs: !stT.has(k) };
     const rezoned = { mine: zm !== zb, theirs: zt !== zb };
+    if (strict) return { zones, asks: wrote.mine || wrote.theirs || moved.mine || moved.theirs || rezoned.mine || rezoned.theirs || zr !== zb };
+    if (zb === '[]' && zm === '[]' && zt === '[]' && zr === '[]') return { zones, asks: false };   // marker lines only: structure, checked below
     const expected = zm === zt ? zm : zm === zb ? zt : zt === zb ? zm : null;
     const asks =
       (wrote.mine && zr !== zm) || (wrote.theirs && zr !== zt) ||
       (rezoned.mine && rezoned.theirs && zm !== zt) ||
       (rezoned.mine && (wrote.theirs || moved.theirs)) || (rezoned.theirs && (wrote.mine || moved.mine)) ||
       zr !== expected;
-    if (asks) flagged.set(idx, { zones: { base: zoneNames(zb), mine: zoneNames(zm), theirs: zoneNames(zt), merged: zoneNames(zr) } });
-  });
-  const result = flagged.size ? assemble(items, { ...env, audience: flagged }) : first;
+    return { zones, asks };
+  };
+  const overlaps = (a, s, e) => a.start < e && a.end > s;
+  const flagged = new Map();
+  let result = first, strays = [], unclear = [];
+  for (let round = 0; ; round++) {
+    const zR = zoneTable(result.text, zonesOf);
+    const check = checkPrepared(prep, result.text, zR);
+    unclear = check.unclear.map(n => (n === 'text' ? 'merged' : n));
+    const strict = unclear.length > 0 || check.simplified;
+    let grew = false;
+    const flag = (idx, zones) => { flagged.set(idx, { zones, ...(unclear.length && { unclear }) }); grew = true; };
+    items.forEach((it, idx) => {
+      const span = result.spans[idx];
+      if (!span || flagged.has(idx)) return;
+      const j = judge(it, span, zR, strict);
+      if (j.asks) flag(idx, j.zones);
+    });
+    strays = [];
+    for (const ch of check.changes) {
+      if (ch.why === 'problem') continue;   // broken structure: below
+      const hit = [];
+      result.spans.forEach((s, idx) => { if (s && overlaps({ start: s[0], end: s[1] }, ch.start, ch.end)) hit.push(idx); });
+      for (const idx of hit) if (!flagged.has(idx)) flag(idx, judge(items[idx], result.spans[idx], zR, true).zones);
+      if (!hit.length && !result.conflicts.some(c => c.regions.some(r => overlaps(r, ch.start, ch.end)))) strays.push(ch);
+    }
+    if (!grew) break;
+    result = assemble(items, { ...env, audience: flagged });
+    if (round > items.length) { strays = []; break; }   // never reached: each round flags at least one more paragraph
+  }
   delete result.spans;
   // Marker structure: problems in the merged text that none of the three versions had as many of.
-  const zF = flagged.size ? zoneTable(result.text, zonesOf) : zR;
+  const zF = zoneTable(result.text, zonesOf);
   const count = (z, name) => z.problems.filter(p => p.problem === name).length;
   const added = [];
+  const whole = (s, extra) => ({ id: '', kind: 'audience', ...extra, base: s, mine: s, theirs: s });
   for (const p of zF.problems) {
     if (count(zF, p.problem) <= Math.max(count(zB, p.problem), count(zM, p.problem), count(zT, p.problem))) continue;
     const over = result.conflicts.find(c => c.regions.some(r => p.start < r.end && p.end > r.start) || c.regions.some(r => r.start === r.end && r.start > p.start && r.start < p.end));
     if (over) { (over.problems ||= []).push(p.problem); continue; }
     const s = result.text.slice(p.start, p.end);
-    added.push({ id: '', kind: 'audience', problem: p.problem, base: s, mine: s, theirs: s, regions: [{ start: p.start, end: p.end, text: { base: s, mine: s, theirs: s, both: s } }] });
+    added.push({ ...whole(s, { problem: p.problem }), regions: [{ start: p.start, end: p.end, text: { base: s, mine: s, theirs: s, both: s } }] });
+  }
+  // Words the word-by-word check lists that lie in no paragraph the merge placed (not expected): a person decides.
+  for (const ch of strays) {
+    const list = z => (z === undefined ? [] : [z]);
+    const zones = { base: list(ch.zones.base), mine: list(ch.zones.mine), theirs: list(ch.zones.theirs), merged: list(ch.zones.text) };
+    added.push({ ...whole(ch.text, { why: ch.why, zones, ...(unclear.length && { unclear }) }), regions: [{ start: ch.start, end: ch.end, text: { base: ch.text, mine: ch.text, theirs: ch.text, both: ch.text } }] });
   }
   if (added.length) {
     result.conflicts = [...result.conflicts, ...added].sort((x, y) => x.regions[0].start - y.regions[0].start);
@@ -618,7 +805,7 @@ function assemble(items, { B, M, T, alM, alT, ctx, audience }) {
     if (it.unit) {
       if (flag) {
         const m = it.from === 'theirs' ? '' : it.unit.content, t = it.from === 'mine' ? '' : (it.tunit ?? it.unit).content;
-        pieces.push({ conflict: { id: newId(), kind: 'audience', zones: flag.zones }, raw: { base: '', mine: m, theirs: t, both: it.from === 'both' ? m : null }, sep: null });
+        pieces.push({ conflict: { id: newId(), kind: 'audience', zones: flag.zones, ...(flag.unclear && { unclear: flag.unclear }) }, raw: { base: '', mine: m, theirs: t, both: it.from === 'both' ? m : null }, sep: null });
         return;
       }
       pieces.push({ content: it.unit.content, sep: it.unit.sep, sources: [{ start: 0, end: it.unit.content.length, from: it.from }], inner: [], item: idx });
@@ -628,7 +815,7 @@ function assemble(items, { B, M, T, alM, alT, ctx, audience }) {
       const u = B.units[it.k];
       const r = mergeContent(u.content, sideUnit(it.k, 'mine').content, sideUnit(it.k, 'theirs').content, ctx, u.whole);
       if (flag) {
-        pieces.push({ conflict: { id: newId(), kind: 'audience', zones: flag.zones }, raw: { base: u.content, mine: sideUnit(it.k, 'mine').content, theirs: sideUnit(it.k, 'theirs').content, both: r.conflicts.length ? null : r.text }, sep: null });
+        pieces.push({ conflict: { id: newId(), kind: 'audience', zones: flag.zones, ...(flag.unclear && { unclear: flag.unclear }) }, raw: { base: u.content, mine: sideUnit(it.k, 'mine').content, theirs: sideUnit(it.k, 'theirs').content, both: r.conflicts.length ? null : r.text }, sep: null });
         return;
       }
       pieces.push({ content: r.text, sep: sep3(it.k), sources: r.sources, inner: r.conflicts, item: idx });
