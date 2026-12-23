@@ -82,9 +82,17 @@ refer to it. To change one later, put the cursor in it and choose **Edit equatio
 
 ## Bring in a paper from Word or Google Docs
 
-In Google Docs, choose File › Download › Microsoft Word (.docx); in Word, save as .docx. Then choose **Open a file**
+In Google Docs, choose File › Download › Microsoft Word (.docx); in Word, save as .docx. Then choose **File → Import a file…**
 in the editor. Your text, headings, italics, and equations come in; footnotes, tables, and images don't yet, and the
 editor says which were left behind. If the paper has citations like (Bell, 1992), the banner offers to import them.
+
+## Save, export, and print
+
+**File → Save** (or ⌘S, Ctrl+S on Windows) does what the Save button does: on most sites it sends your changes to be
+reviewed. **File → Export** downloads the article as Markdown (the text exactly as written) or as a web page (HTML) you
+can open or send anywhere, with citations, figures, and maths as the preview shows them. **File → Print** (or ⌘P)
+prints just the article, without the editor around it, with your page breaks; to make a PDF, print and choose "Save
+as PDF". A site may leave some of these out of File when it saves, exports, or prints its own way.
 
 ## Check spelling and grammar
 
