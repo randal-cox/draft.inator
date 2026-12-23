@@ -1,0 +1,410 @@
+# Versions, Undo, Save, and the File menu (proposal, 24 Dec 2026)
+
+Status: **a proposal for Randal to decide**. Nothing here is built. The direction was agreed with Randal on 24 Dec
+2026; this writes it out, fills in the details, and names the pitfalls. Nothing in it changes what a block reads or
+writes in a page, and the data contract is untouched: the storage interface below is editor API (`docs/editor.md`),
+like the host hooks in PR #74.
+
+Randal (24 Dec 2026): "we are moving sort of towards a no-save model if we can roll back fluidly and we capture stuff
+frequently. Save in the File menu is a reasonably standard thing. We maybe should replicate standard File menu
+conventions."
+
+Sources: the contamination writing desk's notes and code (`docs/handoffs/contamination/` on `handoff/contamination`:
+`draft-engineering-handoff.md` sections 3, 4, 5, and 12, `store.mjs`, `diff.mjs`, `word-comparison.mjs`; MIT, Randal's);
+cms.inator's PRD, sections 6 and 6a; PR #74's host hooks (`src/editor/host.js` on `feature/host-hooks`); and
+`src/editor/editor.js` and `github.js` on `main`.
+
+## What happens today
+
+| Thing | Today |
+|---|---|
+| **Undo and Redo** | The text pane's own: the browser's for the plain text box, CodeMirror's in Tidy view. Every insert (a block, Open a file, an import, Restore of a kept draft) is one undoable step. Lost on reload. No Edit menu |
+| **Recovery copy** | Only when the host passes `storageKey`. 400 ms after typing stops, the whole text goes to `localStorage` as `{ text, base, at }`, and the status line says "Draft kept in this browser". On opening, the page's own text always loads; a kept copy that differs is offered (Restore them or Discard), with a warning if the page changed since. A successful Save forgets it. Uploads under 1.5 MB are kept beside it |
+| **Versions** | None in the editor. KR has `admin/history.html` (a file's commits on `main`, a comparison of any two, and Restore that opens a pull request) |
+| **Save** | A button, only when the host passes `save(text)`. Refuses when nothing changed or when citations typed by hand wait to be imported. No keyboard shortcut, and not in the File menu |
+| **Sveltia-style saving** | `github.js`: each Save is a commit on `cms/<collection>/<slug>` in one draft pull request labelled `sveltia-cms/draft`; a stale `sha` throws `SaveConflict` and writes nothing |
+| **File menu** (PR #72) | Open a file… (Word, Markdown, or text, replacing the article or put in at the cursor) and Import citations… |
+
+## 1. The three layers
+
+The desk found that people need three different things, and that mixing them confuses everyone (a disabled Save
+button looked like autosaving every keystroke). Keep them apart, in the code and in the words on screen.
+
+| Layer | What it's for | How long it lasts | Where it lives | What the writer sees |
+|---|---|---|---|---|
+| **1. Undo and Redo** | Taking back the last few changes | This sitting; gone on reload | The text pane, in memory | ⌘Z and ⇧⌘Z; later an Edit menu |
+| **2. Recovery copy** | A crash, a closed tab, a dead battery | Until the next version, Save, or Discard | This browser (`localStorage`), one copy, overwritten | "Kept in this browser"; Recover or set aside on return |
+| **3. Versions** | Going back days later; seeing what changed; "what I sent Christopher" | Until pruned (automatic ones) or removed by the writer | The host (the site, a server, or this browser) | File → Versions…: a list, a comparison word by word, Restore, a name |
+
+**Restoring makes a new version.** Nothing in the list is ever overwritten or rewound, so restoring the wrong one
+costs nothing: restore again.
+
+The recovery copy stays in `localStorage` because it is written synchronously, which is the only kind of write a
+browser reliably finishes while a tab is closing. Versions go somewhere bigger and slower (below). On return, a
+recovery copy newer than the latest version is still offered, but **Discard becomes "Set aside"**: the copy becomes a
+version ("Set aside on 24 Dec, 14:02") instead of vanishing, so nothing is lost by a wrong click.
+
+## 2. Towards no Save
+
+Versions are captured often enough that nobody needs to press Save to be safe.
+
+### When an automatic version is made
+
+| Moment | Rule (defaults, to tune with use) |
+|---|---|
+| A pause | Typing stops for 30 seconds, and the text differs from the last version by at least 20 words or 2 minutes of work |
+| Steady typing | At most one every 5 minutes while the text keeps changing |
+| Leaving | The tab is hidden or closed (`visibilitychange`, `pagehide`). The recovery copy is written at once; the version is made from it on return if the write couldn't finish |
+| Big changes | Just before and just after Open a file, Import citations, Save without importing, a paste or drop of 200 words or more, replacing the whole text, and Restore |
+| Coming back | The first change of a new sitting |
+
+Identical text never makes a second version. A change that only alters spacing still does: whitespace is part of the
+source (the desk's rule), but the list says "only spacing changed".
+
+### Sittings keep the list readable
+
+A **sitting** is a stretch of work without a 30-minute gap, or until the page is reopened. The list shows one line per
+sitting ("Today, 09:10 to 10:40 · 7 versions · +420 words, −35"), closed; open it to see every version in it.
+Named and saved versions always show on their own line, even inside a closed sitting.
+
+### Save (⌘S) stays
+
+Hands expect ⌘S, and "Save" in a File menu is the convention, so both stay. They mean **"make a version now"**:
+
+- **⌘S or File → Save** makes a version at once, with no dialog, marked *saved*. The status line says what happened
+  ("Version saved, 14:02 · Name it"), and **Name it** opens a field in place.
+- **File → Save a named version…** asks for a name first ("sent to Christopher", "before the reviewers' changes").
+- Where the host also sends text somewhere (a pull request, a server), Save does that too; see "Hosts".
+- Save still refuses as it does today (citations typed by hand, Details that fail their checks), and says why. A
+  refused Save still leaves an automatic version, so refusing never risks the text.
+- Save when nothing changed says so ("No changes since the version saved at 14:02") rather than looking broken.
+
+### What the status line says
+
+Words must never claim more than happened. "Saved" means a version exists *where the host keeps versions*; "sent" or
+"on the site" means the host's own save (a pull request) succeeded.
+
+| State | Wording |
+|---|---|
+| Typing, recovery copy written | "Kept in this browser" |
+| Automatic version made | "Version kept, 14:02" |
+| Saved, browser store | "Version saved in this browser, 14:02" |
+| Saved, and the host's save succeeded | "Saved, 14:02 · pull request updated" (the host's message, as today) |
+| Changes since the host's last save | "3 changes not yet on the site" (git hosts only) |
+| Storage failing | "Versions aren't being kept: browser storage is full" (never silent) |
+
+## 3. Save and the File menu
+
+Randal (24 Dec): the File menu also holds **Document settings…**, like Page Setup or Properties: the dialog proposed
+in [document settings](document-settings.md) (numbering, placement, print, and cite.inator's own document options,
+such as the endnotes heading, as a Citations group). It is placed here, not designed here.
+
+| Item | Shortcut | Today | Notes |
+|---|---|---|---|
+| New | none | New | Only where the host has somewhere to put a new document (the standalone page; cms.inator's new entry). Hidden otherwise |
+| Open… | ⌘O | New | The host's list of documents (cms.inator's entry list; the standalone page's documents in this browser). Hidden when the host has none |
+| Open a file… | none | **Exists** (#72) | Word, Markdown, or text; see question 2 about its name |
+| Import citations… | none | **Exists** (#72) | |
+| — | | | |
+| Save | ⌘S | Button exists; menu item and shortcut new | Makes a version; and the host's save, if any |
+| Save a named version… | none | New | |
+| Versions… | none | New | Opens the Versions panel |
+| — | | | |
+| Document settings… | none | Proposed (#80) | See [document settings](document-settings.md) |
+| — | | | |
+| Export ▸ Markdown (.md) | none | New | The text exactly as saved, front matter included when the editor holds it |
+| Export ▸ HTML (.html) | none | New | The preview as one standalone file, citations and maths drawn, styles inlined |
+| Export ▸ PDF | none | New | Print, with "Save as PDF" chosen by the writer; the print rules breaks already use |
+| Print… | ⌘P | New | The article as the preview draws it, without the editor around it |
+
+Later, from the roadmap: Check the article, and Word count. An Edit menu (Undo, Redo, Cut, Copy, Paste, Find) is
+still "perhaps, later".
+
+Every export names the version it came from (its time, and its name if it has one) in the file: in the HTML's
+`<meta>` and a line at the end, so a copy sent out can be traced back (the desk's rule).
+
+### Shortcuts the browser already uses
+
+The editor listens only while focus is inside it, so the host page's own keys are untouched. ⌘ on a Mac, Ctrl
+elsewhere, shown that way in the menus.
+
+| Keys | Browser's own | Can a page take it? | Proposal |
+|---|---|---|---|
+| ⌘S | Save the web page | **Yes**, everywhere (`preventDefault`); Google Docs and Figma do | Take it: Save |
+| ⌘P | Print | Yes, but no need | Let the browser print; a print stylesheet and a `beforeprint` listener draw the article (even in write-only view) and hide the editor |
+| ⌘O | Open a local file | Yes in Chrome, Edge, and Firefox (Google Docs takes it); to check in Safari | Take it for Open… only where Open… exists; otherwise leave it alone |
+| ⌘N | New window | **No**: Chrome and Edge never pass it to a page, and the others can't be relied on | No shortcut for New |
+| ⌘Z, ⇧⌘Z | Undo, Redo | Already the text pane's | Unchanged |
+| ⌘W, ⌘T, ⌘Q | Tab, window, quit | No | Never used. Leaving is covered by the recovery copy |
+
+## 4. The storage interface
+
+**The host stores versions; draft.inator draws the panel.** A host passes a small object, in the style of PR #74's
+hooks. Everything is asynchronous; ids are opaque strings (a commit SHA, a database key, a UUID), never counted on as
+numbers, because two copies can each make "revision 17" (the desk's warning).
+
+```js
+mountEditor(el, { …, versions: store });
+
+const store = {
+  where: 'this browser',                  // in words, for the panel: "this browser", "the site", "the server"
+  async list({ before, limit = 50 } = {}),  // → { items: [VersionInfo], more: boolean }, newest first
+  async read(id),                         // → { ...VersionInfo, text }
+  async add({ text, kind, reason, name, base, restoredFrom }),
+                                          // → { version: VersionInfo, newer: VersionInfo | null }
+  async rename(id, name),                 // optional → VersionInfo
+  async remove(id),                       // optional → nothing
+  subscribe(fn)                           // optional: fn(VersionInfo) when another tab or person adds one; returns unsubscribe
+};
+```
+
+**VersionInfo:**
+
+| Field | Meaning |
+|---|---|
+| `id` | Opaque string |
+| `at` | ISO time it was made |
+| `kind` | `auto`, `saved`, `restored`, or `set-aside` |
+| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered` |
+| `name` | The writer's name for it, or none |
+| `base` | The version the text was edited from (its parent) |
+| `restoredFrom` | For `restored`: the version whose text this is |
+| `actor` | `{ id, name, basis }` when the host knows who: `basis` is `signed-in`, `declared`, or `this-browser`. Null when unknown, never guessed |
+| `sitting` | Opaque id grouping versions of one sitting |
+| `words`, `size` | For the list; optional |
+| `removable` | Whether `remove` will truly remove it; `whyNot` says why not ("On the site's public history") |
+| `sent` | Optional: the host's save that carried it (a pull request, a commit) |
+
+**Rules for `add`:**
+
+- The editor calls `flush()` (PR #74) first, takes the text at that moment, and keeps typing open: words typed while
+  `add` is in flight belong to the next version (a desk test worth porting).
+- One `add` at a time per document; the editor queues the rest (the desk's `enqueue`).
+- An automatic version **never conflicts**: it records what this window had. If someone else has added a newer
+  version since `base`, `add` succeeds and returns it as `newer`, and the panel says "A newer version was saved
+  elsewhere at 14:10 · Compare". Two windows make two branches of the list, both kept.
+- A *saved* version may be refused with `conflict` when the host's own save can't go on (github.js's stale `sha`).
+  Nothing is overwritten; the text is kept as an automatic version; the panel offers Compare with the newer one.
+
+**Errors** are thrown with a `code`, so a host needn't import classes:
+
+| `code` | Meaning | What the editor does |
+|---|---|---|
+| `offline` | Can't reach the store now | Keeps the version in this browser's outbox and retries on `online`, on the next pause, and on the next visit. "Kept in this browser until you're back online" |
+| `conflict` | Saved version refused: `error.newer` is what's there | As above |
+| `full` | No room | Says so plainly; the recovery copy goes on |
+| `forbidden` | Not allowed (signed out, no rights) | Says so; keeps the outbox |
+| `not-found` | `read` or `remove` of a version that's gone | Removes it from the list |
+| anything else | A failure | Shown verbatim, as Save's errors are today |
+
+A version going to a server as the tab closes can't count on `fetch` with `keepalive` (its body is limited to 64 KB)
+or `sendBeacon`. So leaving only writes the recovery copy, and the version reaches the server on the next visit.
+
+**New on the editor** (beside PR #74's `on`, `flush`, and `insert`): a `'version'` event with the VersionInfo made,
+and `editor.saveVersion({ name })`, so a host can make one (before publishing, say).
+
+### The default: versions in this browser
+
+`createBrowserVersions({ key, limits })` in `src/editor/versions.js`, for the standalone page and any host that wants
+it. It uses IndexedDB (far more room than `localStorage`, and asynchronous), one record per version, the text
+compressed with the browser's own `CompressionStream` (the editor already uses its partner to read Word files);
+prose compresses three to four times. The pure parts (pruning, sittings, comparison) are tested in Node; the storage
+is a thin layer over a key-value store, so tests use an in-memory one.
+
+| Limit | Default |
+|---|---|
+| Automatic versions | All from the last 24 hours; then the last of each sitting for 30 days; then the last of each week |
+| Room per document | 20 MB compressed (a 10,000-word article is about 20 KB compressed, so this is hundreds of versions) |
+| Room in all | 200 MB, or half of what `navigator.storage.estimate()` says is free, whichever is less |
+| When over | Remove the oldest automatic versions first |
+| Never pruned | Named versions, saved versions, set-aside versions, and the newest version |
+| Still over | Stop making automatic versions and say so; Save still tries and reports `full` |
+
+Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
+
+- **It isn't safe storage.** Clearing site data wipes it; a private window drops it on close; Safari may delete a
+  site's storage after seven days without a visit; any browser may evict it under pressure unless the site asked for
+  persistent storage (`navigator.storage.persist()`, requested the first time a writer names a version). So the
+  panel offers **Download all versions** (one JSON file) and **Load versions from a file**.
+- **Same origin, same storage.** Every page on an origin can read it. The demo lives on `randal-cox.github.io`,
+  which all of Randal's GitHub Pages projects share, so the demo says not to keep confidential writing there.
+- **Two tabs, one document.** They'd overwrite each other's recovery copy. Each tab keys its recovery copy by a tab id,
+  and a `BroadcastChannel` message lets the second tab say "This document is open in another tab". Both tabs' versions
+  are kept.
+- **Images aren't versioned.** A version holds text; figures name images by path. Uploads kept in the browser stay
+  only as today (under 1.5 MB). A restored version whose image is gone shows the figure as missing, and says so.
+
+## 5. The Versions panel
+
+File → Versions… opens a panel beside the text (the preview's place), not a dialog, so the writer can read the text
+while choosing.
+
+- **The list:** sittings, newest first, closed; named and saved versions shown on their own; each with its time, kind,
+  name, actor when known, and the words added and removed. "Current text" at the top. Keyboard: arrows move, Enter
+  opens, and every action is a button with a label.
+- **Comparing:** choosing a version shows **what changed between it and the current text**; "Compare two…" picks any
+  two (as KR's history page does). Comparing never changes anything and never makes a version.
+- **Restore:** "Restore this version" replaces the text (below). "Copy its text" puts it on the clipboard.
+- **Name** and **Remove**, where the store allows; Remove asks first and says whether removal is real.
+
+### The comparison, word by word
+
+Line comparisons fail on long paragraphs: one changed word shows as a whole paragraph removed and put back. So:
+
+1. **Align paragraphs first** (a paragraph moved whole is shown as moved, not as deleted and inserted), then
+2. **words inside each changed paragraph**, deleted words struck through and inserted ones underlined, with
+   `<del>` and `<ins>` so screen readers say "deleted" and "inserted", not only colour.
+3. **Unchanged paragraphs fold** ("12 unchanged paragraphs"); Next change and Previous change move between changes.
+4. **Markers as markers:** a citation, figure, or break that changed shows as its chip with what changed ("page 94 →
+   95"; "width half → full"), with **Show source** for the exact text. Front matter, when the editor holds it, shows
+   field by field ("date: 3 Dec → 5 Dec"), never as raw YAML.
+5. **The exact source** is always one switch away. A readable view may fold spacing, but it says "and spacing
+   changes" rather than hiding that the source changed.
+6. **Bounded work:** a comparison that would take too long shows the paragraph replaced whole and says it was
+   simplified, instead of freezing the page.
+
+**From the desk:** `word-comparison.mjs` supplies the parts worth reusing: its tokenizer (which keeps "12.5" one word,
+so changing it to "13.5" isn't shown as keeping the "5"), NFC normalisation, whole-paragraph moves, and its bounded
+Myers alignment. It answers a different question ("which wording still matches?") and returns only kept ranges in the
+newer text, so it needs extending to return deletions and insertions on both sides. `diff.mjs`'s bounded line
+comparison, with its marked fallback, becomes the exact-source view. `store.mjs` is the reference for the semantics
+and their tests (append against a base, restore appends with `restoredFrom`, typing during a save survives, identical
+saves don't duplicate), not for its file storage, which is a local server's.
+
+### Restore, and how Undo works with it
+
+1. If the current text isn't already the latest version, it becomes one first (`reason: restore`), so the text being
+   replaced is always in the list.
+2. The old text replaces the current text as **one undoable step** (PR #74's `restore` change source).
+3. A new version is added: `kind: restored`, `restoredFrom` the chosen one. The status line says "Restored the version
+   of 3 Dec, 14:02 · Undo puts back what you had".
+4. **Undo after Restore** puts the earlier text back in the pane, as any Undo does. The list keeps everything: the
+   restored version stays, and the next automatic version records the undone text. Redo works the same way. Undo
+   never removes a version, and a version never rewrites the Undo history.
+5. Restore doesn't wait on the host: in a git host, the restored text reaches the site with the next Save, as any
+   change does.
+
+A restored version keeps its words' history: the person who restores becomes the version's actor, not the author of
+the restored words (section 7).
+
+## 6. Hosts
+
+| Host | Automatic versions | Save (⌘S) | The list shows | Remove |
+|---|---|---|---|---|
+| **Standalone demo** | This browser | A saved version in this browser | This browser's versions | Really removed from this browser |
+| **KR and other github.js sites** (`/admin/edit.html`) | This browser | A saved version in this browser, **and** a commit to the entry's draft pull request (as today) | This browser's versions, then the commits on the draft branch, then `main`'s commits for the file (as `admin/history.js` reads them) | Browser versions: yes. Commits: no (below) |
+| **Sveltia itself** | None | Sveltia's own | Nothing: the blocks live inside Sveltia's editor, which owns saving | Not draft.inator's |
+| **cms.inator** | Its server: metadata in D1, texts in R2, private to the site | A saved version on the server; publishing or sending for review is a separate, explicit action that commits to git | The server's versions, then the git history | Server: must really remove. Git: no |
+| **docs.inator** (later) | Its local store, on the desk's `store.mjs` semantics | A saved version | Its store | Yes |
+
+**Why automatic versions are never commits.** On KR every push to a pull request builds a Cloudflare preview and
+updates the test site. A commit every five minutes would flood the pull request, the builds, and reviewers. So git
+hosts keep automatic versions in the browser (or, for cms.inator, its server) and commit only on Save, which is what
+writers do today.
+
+**Git pitfalls:**
+
+- Sveltia's publish squash-merges and deletes the draft branch, so the draft's commits drop out of the branch
+  history afterwards. The list then reads `main`'s commits; the pull request on GitHub still has the old ones.
+- github.js's `SaveConflict` becomes the `conflict` error: nothing written, text kept, Compare offered.
+- The composite list (browser plus commits) is one store built from two, `combineVersions(browser, gitHistory)`, the
+  git side read-only and marked `removable: false`.
+
+**cms.inator** needs one line of its PRD amended. Section 6 says "'Saved' is never inferred from a timer". With this
+proposal, automatic versions *are* kept on a timer, but **sending to the site, review, and publishing are never
+inferred from a timer**. Question 3 asks who may see automatic versions there.
+
+## 7. Authorship and provenance
+
+Three questions, three records, kept apart (cms.inator 6a; the desk's section 5):
+
+| Question | Record | Who keeps it |
+|---|---|---|
+| Who made this change? | The version's `actor`, when the host knows (the signed-in person); null otherwise | The store |
+| Where did the wording come from? | PR #74's `provenance` events: paste, drop, open-file, import, block, insert, with safe details only | The host, as they happen |
+| Who accepted it? | A decision tied to the exact text and version (a curator's approval, a merge) | The host's workflow |
+
+- A version records **why** it was made (`reason`), never a claim about authorship. The browser store has no actor
+  (`basis: this-browser` at most): a name typed into a browser isn't evidence of who wrote.
+- Restoring, setting aside, and recovering keep the words' lineage; the person who restores is the actor of the
+  restore only. Unknown origins stay unknown.
+- Colouring who wrote what is a separate view (the roadmap's decoration hook), drawn over the host's records, not
+  read out of versions.
+
+## 8. Privacy and deletion
+
+Versions keep text the writer later deletes: a name, a confidential passage, a draft accusation. That is their point,
+and their risk.
+
+- **Remove a version:** the panel's Remove, after a question that says what removal means here ("Removed from this
+  browser" or "Removed from the server"). Named versions too; pruning never removes them, but the writer can.
+- **Remove a passage everywhere:** "Find in versions…" lists every version containing some words, to remove those
+  versions together. The recovery copy and the Undo history are cleared too, or the writer is told to reload.
+- **Remove everything:** "Remove all versions of this document" (and, on the standalone page, "Forget everything in
+  this browser").
+- **Hosts must honour removal** of anything they mark `removable`: removed from the store, from caches and search
+  indexes, and from backups within a period the host states. A host that can't remove something marks it
+  `removable: false` with `whyNot`, and the panel says so before the writer relies on it.
+- **Public git can't forget.** A Save committed to a public repository (KR's is public) is public, and can't be
+  removed by the editor; rewriting history is an administrator's job, and copies may survive anyway. Before the first
+  Save of a document in a public repository, the editor says so once ("Saving puts this text in the site's public
+  history"). Automatic versions never leave the browser, so text typed and deleted between Saves never reaches git.
+  This is already true today; the warning is new.
+- **Shared computers:** browser versions stay for the next person. Hosts with sign-in clear a document's browser
+  versions on sign-out, or offer to; a host can turn browser versions off (`versions: false`).
+- Versions are never in a published page or export, unless the writer exports one deliberately.
+
+## 9. Not now
+
+- Live editing together, and merging two branches of versions (both are kept and comparable; merging is by hand).
+- Restoring one paragraph, or accepting changes one by one, from a comparison.
+- A retained edit log or replay (the desk: optional at most, and its own privacy question).
+- Encrypting browser versions (the key would sit in the same browser), and syncing them between devices.
+- Versioned images and media (cms.inator's media library).
+- Several documents versioned together (the desk's letter plus model).
+- Signed or tamper-evident history.
+- The Edit menu.
+
+## 10. Questions for Randal
+
+1. **Save on git hosts:** keep ⌘S as "a version and a commit to the draft pull request" (today's behaviour, as
+   recommended), or make ⌘S a version only and add a separate "Send to the site" for the commit?
+2. **"Open a file…":** it actually imports into the current article. Rename it "Import a file…" and keep Open… for
+   opening another document where a host has a list, or leave its name?
+3. **cms.inator's automatic versions:** visible only to the writer who made them until they Save (recommended: a
+   half-written sentence isn't for colleagues), or to everyone who may edit the entry?
+4. **Browser limits:** are the defaults in section 4 (24 hours of everything, a sitting a day for 30 days, then weekly;
+   20 MB a document) right? And are browser versions on wherever a host passes `storageKey` (KR gets them at once), or
+   only when it passes `versions`?
+5. **The public-history warning** (section 8): once per document, as proposed, or on every Save in a public
+   repository?
+
+### Randal's answers (24 Dec 2026)
+
+1. **⌘S on git hosts:** as recommended: a version plus a commit to the draft pull request.
+2. **Rename "Open a file…" to "Import a file…":** yes; Open… is kept for opening another document where a host has a
+   list.
+3. **cms.inator's automatic versions:** visible only to the writer until they Save.
+4. **Browser limits:** likely too small for Randal's own use; make them adjustable, per site or configuration (KR can
+   raise them). The defaults here are a starting point.
+5. **Public-history warning:** on every Save into a public repository, for now; revisit later (the aim is no
+   friction, but text in public git can't be taken back).
+
+**Also (Randal):** a **Tools** menu comes back, for Word count (with the word count rules in document settings) and
+more; later, optional AI assistance would live there too (behind the rules in CLAUDE.md: optional, and the editor
+works the same without it).
+
+## 11. Build order
+
+1. **Pure parts, with Node tests:** pruning, sittings, and the word comparison (the desk's tokenizer and bounded
+   alignment, extended to deletions), in `src/editor/versions.js`. Tests: restoring gives back the exact bytes; a
+   second restore changes nothing; named versions survive any pruning; identical text makes no version; whitespace
+   changes are reported.
+2. **The browser store** (IndexedDB, compression, limits, Download and Load), behind a key-value layer tested in
+   memory; the recovery copy's "Set aside".
+3. **The Versions panel** on the standalone demo: list, compare, Restore, name, remove; automatic capture; ⌘S.
+4. **The File menu:** Save, Save a named version, Versions, Export, Print, Document settings (once #80's dialog
+   exists), and New and Open for the standalone page.
+5. **KR and github.js:** the combined list (browser plus commits), Save as version plus commit, the public-history
+   warning. A KR pull request, for its curators to review.
+6. **cms.inator's store** (D1 and R2), in cms.inator, against the same interface and the same tests.
