@@ -43,5 +43,11 @@
 .di-tidy-math, .di-tidy-display { border-style: dashed; padding: 0 .35em; font-family: inherit; }
 .di-tidy-display { display: inline-block; padding: .2em .6em; }
 .di-tidy-ref { border-style: dotted; color: var(--di-accent); }
-.di-tidy-table { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.di-tidy-table::before { content: "\25A6\00A0"; }
+/* A table: its grid icon, "Table 1", its title (or headings), and its size, on one line cut short with "…". */
+.di-tidy-table { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;
+  border-radius: 8px; padding: .1em .6em .1em .45em; background: var(--di-surface, var(--di-bg)); }
+.di-tidy-table svg { width: 1.05em; height: 1.05em; vertical-align: -.17em; margin-right: .3em; fill: none; stroke: var(--di-accent);
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.di-tidy-table b { font-weight: 650; }
+.di-tidy-table small { font-size: .82em; color: var(--di-muted); margin-left: .25em; }
+.di-tidy-table small::before { content: "· "; }

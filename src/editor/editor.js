@@ -17,7 +17,7 @@ import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
-import { findTables, tableAt, TABLE_LABEL, pastedTable } from './tables.js';
+import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -153,13 +153,15 @@ export function renderArticle(text, options = {}) {
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
     } else if (b.kind === 'table-open') {
-      // A table's caption goes above it, as papers set them; numbered on its own (Table 1, apart from figures).
+      // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
+      // under it. Numbered on its own (Table 1, apart from figures).
       const d = b.options, n = d.label && numbers.get(d.label);
-      const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, { ...REF_NAMES, ...(options.refNames || {}) }))}.</span> ` : '';
+      const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, { ...REF_NAMES, ...(options.refNames || {}) }))}.</span>` : '';
       const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
-      out += '\n\n' + hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${d.caption || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}</figcaption>` : ''}`) + '\n\n';
+      const head = d.title || name ? `<figcaption class="di-table-title">${name}${name && d.title ? ' ' : ''}${d.title ? inline(d.title) : ''}</figcaption>` : '';
+      out += '\n\n' + hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${head}`) + '\n\n';
     } else if (b.kind === 'table-close') {
-      out += '\n\n' + hold(`${b.options.notes ? `<p class="di-table-notes">${inline(b.options.notes)}</p>` : ''}</figure>`) + '\n\n';
+      out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
     } else out += hold(draw(b));
     last = b.end;
   }
@@ -451,6 +453,7 @@ export function mountEditor(root, options = {}) {
   // A citation in cite.inator's own words when the editor has the site's records ((Bell 1992, 94)), else as the Cite
   // block outlines it; a figure by its caption; maths drawn. Maths with a mistake stays as written, so it can be seen.
   const chipWords = new Map();
+  const TABLE_CHIP_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS.table}"/></svg>`;
   const plain = t => String(t || '').replace(/\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\$[^$]*\$/g, '…').replace(/\s+/g, ' ').trim();
   function chipsIn(text) {
     if (!text) return [];
@@ -474,17 +477,21 @@ export function mountEditor(root, options = {}) {
         out.push({ from: b.start, to: b.end, kind: 'figure', text: 'Figure: ' + what, title: `Figure: ${what}. Click, or press Enter beside it, to edit.` });
       }
     }
-    // A wrapped table is one chip ("▦ Table 1: Themes …"); the table editor opens it. Bare tables stay as text.
-    const wrapped = findTables(text).filter(t => t.options && !found.inCode(t.start));
-    const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || wrapped.some(t => a >= t.start && z <= t.end);
+    // Every table is one chip (wrapped or bare): its icon, "Table 1", its title, and its headings or size. The table
+    // editor opens it.
+    const tables = findTables(text).filter(t => !found.inCode(t.start));
+    const wrapped = tables.filter(t => t.options);
+    const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || tables.some(t => a >= t.start && z <= t.end);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
     const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label),
       ...wrapped.filter(t => TABLE_LABEL.test(t.options.label)).map(t => ({ start: t.start, label: t.options.label }))]);
-    for (const t of wrapped) {
-      const n = t.options.label && numbers.get(t.options.label), what = plain(t.options.caption) || `${t.table.header.length} columns, ${t.table.rows.length} rows`;
-      out.push({ from: t.start, to: t.end, kind: 'table', text: `${n ? `Table ${n}: ` : 'Table: '}${what}`, title: `Table${n ? ' ' + n : ''}: ${what}. Click, or press Enter beside it, to edit.` });
+    for (const t of tables) {
+      const n = t.options?.label && numbers.get(t.options.label), d = tableSummary(t.table, t.options, n, plain);
+      const html = `${TABLE_CHIP_ICON}<b>${esc(d.name)}</b>${d.title ? ` <span>${esc(d.title)}</span>` : ''}${d.cells && !d.title ? ` <span>${esc(d.cells)}</span>` : ''}`
+        + ` <small>${esc(d.size)}</small>`;
+      out.push({ from: t.start, to: t.end, kind: 'table', html, title: `${d.description}. Click, or press Enter beside it, to edit.` });
     }
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
@@ -797,8 +804,7 @@ export function mountEditor(root, options = {}) {
     const t = !b && !m && !r && tableAt(source.value, at);
     editButton.disabled = !b && !m && !r && !t;
     editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : 'Edit';
-    // With Tidy on, chips are clicked instead, so Edit shows only when the cursor is in something that isn't a chip
-    // (a table without a caption).
+    // With Tidy on, chips are clicked instead, so Edit shows only when the cursor is in something that isn't a chip.
     const hide = !!source.tidyOn && editButton.disabled;
     editButton.hidden = hide;
     if (editItem) { editItem.hidden = hide; editItem.previousElementSibling.hidden = hide; }
@@ -1257,7 +1263,7 @@ export function mountEditor(root, options = {}) {
     const post = !after ? '\n' : /^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n';
     replace(start, end, pre + md + post);
     const n = md.split('\n').length - 2, cols = (md.split('\n')[0].match(/ \| /g) || []).length + 1;
-    doneText.textContent = `Pasted as a table: ${n} row${n === 1 ? '' : 's'} under a header, ${cols} columns. With the cursor in it, Edit (${keyName('E')}) gives it a caption and a number; Undo takes it out.`;
+    doneText.textContent = `Pasted as a table: ${n} row${n === 1 ? '' : 's'} under a header, ${cols} columns. ${source.tidyOn ? 'Click its chip' : `With the cursor in it, Edit (${keyName('E')})`} to give it a title, a number, and a caption; Undo takes it out.`;
     doneBar.hidden = false; announce(doneText.textContent);
   }, true);
   source.addEventListener('paste', () => setTimeout(async () => { const before = typed.count; await checkTyped();

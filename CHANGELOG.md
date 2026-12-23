@@ -3,11 +3,14 @@
 ## Unreleased
 
 - **Tables as their own objects, and a table editor** (Randal, 23 Dec 2026). A grid to type in, or to paste cells
-  into from Excel, Google Sheets, or Numbers; each column's alignment; rows and columns added or removed. It writes
-  an ordinary Markdown table, wrapped in `{table …}` … `{/table}` when it has a caption (above the table), a label
-  (numbered on its own: Table 1, apart from figures and equations; `{ref tab:name}`), notes, or a style from the
-  site's list (data contract, additive). In Tidy view a wrapped table is one chip that opens the editor. Cells pasted from a spreadsheet straight into the text become a Markdown table
-  (Undo takes it out); with the cursor in one, Edit gives it a caption and a number.
+  into from Excel, Google Sheets, or Numbers, with the title above it and the caption under it, as the table will be
+  set. Rows and columns are added with "+" handles that appear between them, or from each row's and column's menu
+  (insert, move, delete; a column's alignment as three toggles); all of it works from the keyboard and is announced.
+  It writes an ordinary Markdown table, wrapped in `{table …}` … `{/table}` when it has a title (above the table,
+  after "Table 1."), a label (numbered on its own, apart from figures and equations; `{ref tab:name}`), a caption
+  (under it), or a style from the site's list (data contract, additive). In Tidy view every table, bare or wrapped,
+  is one chip ("Table 1 Themes · 3 columns × 4 rows") that opens the editor. Cells pasted from a spreadsheet straight
+  into the text become a Markdown table (Undo takes it out).
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
   file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit

@@ -1,8 +1,8 @@
-// draft.inator: tables. A table is an ordinary Markdown (GFM) table, optionally wrapped so it can have a caption, a
-// label (numbered on its own: Table 1, Table 2, apart from figures and equations), notes, and a style from the site's
-// list:
+// draft.inator: tables. A table is an ordinary Markdown (GFM) table, optionally wrapped so it can have a title (above
+// it, after "Table 1."), a label (numbered on its own: Table 1, Table 2, apart from figures and equations), a caption
+// (the explanation under it), and a style from the site's list:
 //
-//   {table label:tab:themes | caption:"Themes found by sample size" | style:compact | notes:"Counts from 12 studies."}
+//   {table label:tab:themes | title:"Themes found by sample size" | caption:"Counts from 12 studies." | style:compact}
 //   | Interviews | Themes |
 //   | ---: | ---: |
 //   | 10 | 6 |
@@ -116,13 +116,13 @@ function splitOptions(s) {
 }
 const unquote = v => (/^"(.*)"$/s.test(v) ? v.slice(1, -1).replace(/\\(.)/g, '$1') : v);
 const quote = v => '"' + String(v).replace(/["\\]/g, '\\$&') + '"';
-const KNOWN = ['label', 'caption', 'style', 'notes'];
+const KNOWN = ['label', 'title', 'caption', 'style'];
 
-/** `{table …}` options: { label, caption, style, notes, extra: ['other:option', …] } (extra kept as written). */
+/** `{table …}` options: { label, title, caption, style, extra: ['other:option', …] } (extra kept as written). */
 export function parseTableOptions(line) {
   const m = /^\{table(?:\s+(.*))?\}\s*$/.exec(line.trim());
   if (!m) return null;
-  const o = { label: '', caption: '', style: '', notes: '', extra: [] };
+  const o = { label: '', title: '', caption: '', style: '', extra: [] };
   for (const part of splitOptions(m[1] || '')) {
     const kv = /^([a-z][a-z-]*):([\s\S]*)$/.exec(part);
     if (kv && KNOWN.includes(kv[1])) o[kv[1]] = unquote(kv[2].trim());
@@ -132,14 +132,14 @@ export function parseTableOptions(line) {
 }
 
 /** Write the opening line; empty options are left out, other options go back where they were (at the end). */
-export function writeTableOptions({ label = '', caption = '', style = '', notes = '', extra = [] }) {
-  const parts = [label && 'label:' + label, caption && 'caption:' + quote(caption), style && 'style:' + style, notes && 'notes:' + quote(notes), ...extra].filter(Boolean);
+export function writeTableOptions({ label = '', title = '', caption = '', style = '', extra = [] }) {
+  const parts = [label && 'label:' + label, title && 'title:' + quote(title), caption && 'caption:' + quote(caption), style && 'style:' + style, ...extra].filter(Boolean);
   return '{table' + (parts.length ? ' ' + parts.join(' | ') : '') + '}';
 }
 
 /** A wrapped table and its parts: whole range, options, and the table's own Markdown. */
 export function writeTableBlock(options, table) {
-  const wrapped = options && (options.label || options.caption || options.style || options.notes || options.extra?.length);
+  const wrapped = options && (options.label || options.title || options.caption || options.style || options.extra?.length);
   return wrapped ? writeTableOptions(options) + '\n' + writeTable(table) + '\n{/table}' : writeTable(table);
 }
 
@@ -176,3 +176,18 @@ export function findTables(text) {
 
 /** The table the cursor is in (or right at the edge of), or null. */
 export const tableAt = (text, pos) => findTables(text).find(t => pos >= t.start && pos <= t.end) || null;
+
+/**
+ * What a table chip says: { name: 'Table 1' (or 'Table'), title, cells: 'Interviews · Themes', size: '2 columns × 3
+ * rows', description } — the description is the whole of it, for the chip's tooltip and screen readers. `plain` turns a
+ * title's markers into plain words (the editor passes its own).
+ */
+export function tableSummary(table, options, number, plain = s => String(s || '').replace(/\s+/g, ' ').trim()) {
+  const cols = table.header.length, rows = table.rows.length;
+  const name = number ? `Table ${number}` : 'Table';
+  const title = plain(options?.title || '');
+  const cells = table.header.map(c => plain(c)).filter(Boolean).join(' · ');
+  const size = `${cols} column${cols === 1 ? '' : 's'} × ${rows} row${rows === 1 ? '' : 's'}`;
+  const description = [name + (title ? ': ' + title : ''), cells && `headings ${table.header.map(c => plain(c) || '(blank)').join(', ')}`, size].filter(Boolean).join('; ');
+  return { name, title, cells, size, description };
+}

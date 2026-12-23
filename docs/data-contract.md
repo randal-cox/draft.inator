@@ -206,12 +206,12 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Maths (`$…$`) and markers are not Markdown: they're held before it is read.
 
-## Tables with captions (0.4.1)
+## Tables with titles and captions (0.4.1)
 
-A table is an ordinary Markdown table. To give it a caption, a number, notes, or a style, wrap it:
+A table is an ordinary Markdown table. To give it a number, a title, a caption, or a style, wrap it:
 
 ```
-{table label:tab:themes | caption:"Themes found by sample size" | style:compact | notes:"Counts from 12 studies."}
+{table label:tab:themes | title:"Themes found by sample size" | caption:"Counts from 12 studies." | style:compact}
 | Interviews | Themes |
 | ---------: | -----: |
 | 10         | 6      |
@@ -220,12 +220,17 @@ A table is an ordinary Markdown table. To give it a caption, a number, notes, or
 
 - The `{table …}` and `{/table}` lines each stand alone; the table between them stays readable in any Markdown tool.
 - `label:tab:name` numbers the table on its own (Table 1, Table 2, apart from figures and equations); `{ref tab:name}`
-  reads "Table 1". `caption:` goes above the table, as papers set them; `notes:` under it. Both may hold citations
-  and maths, like a figure's caption.
+  reads "Table 1". `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by
+  sample size"); `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold
+  citations and maths, like a figure's caption.
 - `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
   each looks like). Options the editor doesn't know are kept as written.
-- A host renders the frame as `<figure class="di-table style-…" id="tab:name"><figcaption>Table 1. …</figcaption>`,
-  the table, then `<p class="di-table-notes">…</p></figure>`.
+- A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
+  with nothing set writes it back bare.
+- A host renders the frame as `<figure class="di-table style-…" id="tab:name">`, then
+  `<figcaption class="di-table-title"><span class="di-fig-number">Table 1.</span> Title</figcaption>` (left out when
+  the table has neither number nor title), the table, then `<p class="di-table-caption">Caption</p>` (left out when
+  there is none), and `</figure>`. The `id` is there only when the table is numbered.
 
 ## What the host keeps at save (0.4.1)
 
@@ -259,7 +264,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1: replacing a work no longer carries the old work's options silently (above).
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
-- 0.4.1 (additive): tables with captions: `{table …}` … `{/table}`, numbered on their own (above).
+- 0.4.1 (additive): tables with titles and captions: `{table …}` … `{/table}`, numbered on their own (above). (Before
+  it was released the options were renamed: the line above the table is `title:`, the explanation under it
+  `caption:`; no page used the earlier names.)
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

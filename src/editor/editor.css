@@ -455,28 +455,83 @@
 /* On a phone the title gives way, so Save stays beside it; a submenu opens below its item, not off the screen. */
 @media (max-width: 40rem) { .di-head .di-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .di-menu.di-submenu { position: static; box-shadow: none; border: 0; padding: 0 0 0 .8rem; } }
-/* Tables in the preview: a wrapped table is a figure-like frame, its caption above (as papers set them), notes below.
-   Styles a site may offer: compact, striped, plain. */
+/* Tables in the preview: a wrapped table is a figure-like frame, "Table 1." and its title above (as papers set them),
+   its caption below. Styles a site may offer: compact, striped, plain. */
 .di-article figure.di-table { margin: 1.25rem 0; }
-.di-article figure.di-table > figcaption { margin-bottom: .4rem; font-size: .92em; }
-.di-article .di-table-notes { font-size: .85em; color: var(--di-muted); margin: .35rem 0 0; }
+.di-article figure.di-table > .di-table-title { margin-bottom: .4rem; font-size: .95em; }
+.di-article .di-table-title .di-fig-number { font-weight: 700; }
+.di-article .di-table-caption { font-size: .88em; color: var(--di-muted); margin: .4rem 0 0; }
 .di-article .style-compact th, .di-article .style-compact td { padding: .15rem .45rem; }
 .di-article .style-striped tbody tr:nth-child(odd) { background: var(--di-surface); }
 .di-article .style-plain th, .di-article .style-plain td { border: 0; }
 .di-article .style-plain thead th { border-bottom: 1px solid var(--di-line); }
 
-/* The table editor. */
-.di-editor .di-table-dialog { width: min(52rem, calc(100vw - 2rem)); }
-.di-tab-scroll { overflow-x: auto; max-width: 100%; margin: .5rem 0; }
-.di-tab-grid { border-collapse: collapse; }
-.di-tab-grid td, .di-tab-grid th { border: 1px solid var(--di-line); padding: 0; min-width: 7rem; }
-.di-editor .di-tab-grid input { width: 100%; box-sizing: border-box; border: 0; border-radius: 0; background: transparent; padding: .35rem .5rem; }
-.di-editor .di-tab-grid th input { font-weight: 700; background: var(--di-surface); }
-.di-editor .di-tab-grid input:focus-visible { outline: 2px solid var(--di-focus); outline-offset: -2px; }
-.di-tab-align td { border: 0 !important; padding-bottom: .2rem !important; }
-.di-editor .di-tab-align select { width: 100%; font-size: .8rem; }
-.di-tab-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
-.di-tab-meta { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1rem; }
-@media (max-width: 40rem) { .di-tab-meta { grid-template-columns: 1fr; } }
-.di-tab-field label { display: block; font-weight: 600; margin-bottom: .2rem; }
+/* The table editor: the title field, the grid with its handles and menus, the caption field, then label and style. */
+.di-editor .di-table-dialog { width: min(54rem, calc(100vw - 2rem)); }
+.di-tab-field label { display: block; font-weight: 600; margin: .6rem 0 .2rem; }
+.di-tab-field .hint { margin: .2rem 0 0; font-size: .8rem; }
 .di-editor .di-tab-field input, .di-editor .di-tab-field select, .di-editor .di-tab-field textarea { width: 100%; box-sizing: border-box; }
+.di-tab-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+@media (max-width: 40rem) { .di-tab-meta { grid-template-columns: 1fr; } }
+.di-tab-area { display: grid; grid-template-columns: minmax(0, max-content) auto; grid-template-rows: auto auto; justify-content: start;
+  gap: .3rem; margin: .7rem 0 .2rem; }
+/* Room on the right and below for the last column's and last row's "+". */
+.di-tab-scroll { overflow: auto; max-width: 100%; max-height: 55vh; padding: 0 .8rem .8rem 0; }
+.di-tab-grid { border-collapse: separate; border-spacing: 0; }
+.di-tab-cell { border: 1px solid var(--di-line); border-width: 0 1px 1px 0; padding: 0; min-width: 7.5rem; background: var(--di-bg); }
+.di-tab-grid tr > .di-tab-cell:nth-child(2) { border-left-width: 1px; }
+.di-tab-grid thead tr:last-child > .di-tab-cell { border-top-width: 1px; background: var(--di-surface); }
+.di-tab-grid thead tr:last-child > .di-tab-cell:nth-child(2) { border-top-left-radius: 8px; }
+.di-tab-grid thead tr:last-child > .di-tab-cell:last-child { border-top-right-radius: 8px; }
+.di-tab-grid tbody tr:last-child > .di-tab-cell:nth-child(2) { border-bottom-left-radius: 8px; }
+.di-tab-grid tbody tr:last-child > .di-tab-cell:last-child { border-bottom-right-radius: 8px; }
+.di-editor .di-tab-grid input { width: 100%; box-sizing: border-box; border: 0; border-radius: inherit; background: transparent; padding: .45rem .55rem; }
+.di-editor .di-tab-grid th input { font-weight: 700; }
+.di-editor .di-tab-grid input:focus-visible, .di-editor .di-tab-grid input:focus { outline: 2px solid var(--di-focus); outline-offset: -2px; }
+.di-editor .di-tab-grid input.di-al-center { text-align: center; }
+.di-editor .di-tab-grid input.di-al-right { text-align: right; }
+/* The bars over the columns and beside the rows: a quiet menu button each, and a "+" on the edge that appears when
+   pointed at (and for the row and column the cursor is in). */
+.di-tab-corner { width: 1.6rem; }
+.di-tab-cbar { position: relative; height: 1.7rem; padding: 0 0 .15rem; text-align: center; }
+.di-tab-rbar { position: relative; width: 1.6rem; padding: 0 .15rem 0 0; vertical-align: middle; font-weight: inherit; }
+.di-editor .di-tab-cmenu, .di-editor .di-tab-rmenu { display: inline-flex; align-items: center; gap: .1rem; border: 1px solid transparent; background: transparent;
+  color: var(--di-muted); padding: .1rem .3rem; border-radius: 6px; }
+.di-editor .di-tab-rmenu { padding: .25rem .05rem; }
+.di-editor .di-tab-cmenu:hover, .di-editor .di-tab-rmenu:hover, .di-tab-cur > .di-tab-cmenu, .di-tab-cur > .di-tab-rmenu,
+.di-editor .di-tab-cmenu[aria-expanded=true], .di-editor .di-tab-rmenu[aria-expanded=true] { color: var(--di-accent); background: var(--di-surface); border-color: var(--di-line); }
+.di-tab-icon { width: 1rem; height: 1rem; }
+.di-tab-cmenu .di-tab-icon + .di-tab-icon { width: .8rem; height: .8rem; }
+.di-editor .di-tab-ins { position: absolute; z-index: 2; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; border-radius: 50%;
+  border: 1px solid var(--di-accent); background: var(--di-surface); color: var(--di-accent); opacity: 0; transition: opacity .12s; }
+.di-tab-ins .di-tab-icon { width: .8rem; height: .8rem; stroke-width: 2.4; }
+.di-tab-ins-col { right: -.65rem; top: .2rem; }
+.di-tab-ins-row { bottom: -.65rem; left: .15rem; }
+.di-tab-cbar:hover > .di-tab-ins, .di-tab-rbar:hover > .di-tab-ins, .di-tab-ins:focus-visible { opacity: 1; }
+.di-tab-cur > .di-tab-ins { opacity: .45; }
+.di-editor .di-tab-ins:hover { opacity: 1; background: var(--di-accent); color: var(--di-accent-ink); }
+/* Where it will go: a line across the grid while the "+" is pointed at. */
+.di-tab-ins::after { content: ""; position: absolute; background: var(--di-accent); pointer-events: none; opacity: 0; }
+.di-tab-ins-col::after { left: calc(50% - 1px); top: 100%; width: 2px; height: calc(var(--di-tab-h, 10rem) - 1.7rem); }
+.di-tab-ins-row::after { top: calc(50% - 1px); left: 100%; height: 2px; width: calc(var(--di-tab-w, 20rem) - 1.6rem); }
+.di-tab-ins:hover::after { opacity: 1; }
+/* Add at the end: a slim column to the right of the grid, a slim row under it. */
+.di-editor .di-tab-add { display: flex; align-items: center; justify-content: center; gap: .3rem; border: 1px dashed var(--di-line); background: transparent;
+  color: var(--di-muted); font-weight: 500; }
+.di-editor .di-tab-add:hover { border-color: var(--di-accent); color: var(--di-accent); background: var(--di-surface); }
+.di-editor .di-tab-add-col { grid-column: 2; grid-row: 1; width: 1.9rem; padding: 0; margin: 1.85rem 0 .8rem; }
+.di-editor .di-tab-add-row { grid-column: 1; grid-row: 2; margin: -.6rem .8rem 0 1.75rem; padding: .25rem; }
+/* A row's or column's menu: the editor's menu look; alignment as three toggles on a line. */
+.di-tab-pop.di-menu { position: fixed; z-index: 40; min-width: 13rem; }
+.di-tab-pop-label { font-size: .75rem; color: var(--di-muted); padding: .15rem .6rem; }
+.di-tab-aligns { display: flex; gap: .25rem; padding: .1rem .5rem .2rem; }
+.di-editor .di-menu .di-tab-aligns button { padding: .3rem .55rem; border: 1px solid var(--di-line); border-radius: 6px; }
+.di-editor .di-menu .di-tab-aligns button[aria-checked=true] { background: var(--di-accent); border-color: var(--di-accent); color: var(--di-accent-ink); }
+.di-menu .di-tab-aligns [aria-checked="true"]::before { content: none; }
+.di-tab-keys { margin: .6rem 0 0; font-size: .85rem; }
+.di-tab-keys summary, .di-tab-written summary { cursor: pointer; color: var(--di-muted); font-weight: 600; }
+.di-tab-keys dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: .4rem 0 0; }
+.di-tab-keys dd { margin: 0; color: var(--di-muted); }
+.di-tab-keys kbd { font: .78rem var(--di-mono); border: 1px solid var(--di-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: var(--di-surface); }
+.di-tab-written { margin-top: .5rem; font-size: .85rem; }
+.di-tab-written .di-code { margin-top: .35rem; }

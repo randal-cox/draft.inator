@@ -95,8 +95,8 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 **Tables, as their own objects.** In papers, figures and tables are distinct, each numbered on its own (Figure 1,
 Figure 2; Table 1, Table 2).
 - [ ] **A Table block** wrapping an ordinary Markdown table, so the table stays readable anywhere:
-      `{table label:tab:themes | caption:"…" | style:compact | notes:"…"}` … `{/table}`. It carries the caption, a label
-      numbered separately from figures and equations (`{ref tab:themes}` reads "Table 1"), notes under the table,
+      `{table label:tab:themes | title:"…" | caption:"…" | style:compact}` … `{/table}`. It carries the title, a label
+      numbered separately from figures and equations (`{ref tab:themes}` reads "Table 1"), a caption under the table,
       and a style from the site's list (the site's stylesheet decides what each looks like). A data-contract
       addition, Randal's call.
 - [ ] **A table editor** (a dialog, like Equation's): a grid to type in; add or remove rows and columns; each column's
