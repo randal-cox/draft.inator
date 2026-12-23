@@ -5,6 +5,14 @@
 - **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
   ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
   cursor is just before it.
+- **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
+  buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
+  file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit
+  shows only with Tidy off (with it on, a chip is clicked instead). Grammarly shows in View only when its extension
+  is installed. New: strikethrough,
+  superscript, subscript, headings 1 to 3, code block, horizontal rule, a table to fill in, a footnote (numbered for
+  you, its line added at the end), and a cross-reference chooser. Tidy and Grammarly moved into View; Grammarly on is
+  shown in the status line. A keyboard menu bar; rows scroll sideways on a phone.
 - **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs

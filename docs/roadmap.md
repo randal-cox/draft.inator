@@ -80,12 +80,15 @@ Also in the 0.4.0 release (25 Nov 2026), the most important features beyond the 
 In this order: the menu-bar toolbar, then tables, then cite.inator 0.6 (with the `cue:` rename) once Theandra's patch
 release is out.
 
-**The menu-bar toolbar.** Menus in the editor's top bar hold everything; two rows of icon buttons are shortcuts for
-the most used.
-- **View:** layout (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Let Grammarly check.
+**The menu-bar toolbar.** Menus just above the buttons hold everything; two rows of icon buttons are shortcuts for
+the most used. (Randal, 24 Dec: the menus belong with the toolbar, not the top bar; Open and Import are File, not
+buttons; Arrangement is a submenu; Grammarly only when installed.)
+- **File:** Open a file, Import citations; later Check the article, Word count.
+- **View:** Arrangement ▸ (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Grammarly.
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; later Page break and Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
-- **Tools:** Import citations, Open a file, Check the article, Word count; later Proofread a selection.
+- Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
+  the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
 
