@@ -279,13 +279,19 @@ Raise them for a writer who wants more (Randal: the defaults are a starting poin
 storage: clearing site data removes it, and every page on the same origin can read it.
 
 **Your own store.** Pass an object with `list({ before, limit })` → `{ items, more }` (newest first), `read(id)` →
-`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, at, key })` → `{ version, newer }`;
+`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, at, age, key })` → `{ version, newer }`;
 optionally `rename(id, name)`, `remove(id)`, `subscribe(fn)` (returns a function that stops it), `where` (in words: "the
 site", "the server"; the editor's messages use it), and `restore(id, { text })`, which replaces the editor's own Restore
 (for a host whose versions are whole files). Ids are opaque strings. One `add` runs at a time. In each `add`:
 
-- `at` is when the editor captured the text (ISO). Keep it as the version's time and order the list by it, so a text
-  sent late (after being offline) takes its place in time rather than the top of the list.
+- `at` is when the editor captured the text (ISO), by the writer's computer's clock. Order the list by the version's
+  time, so a text sent late (after being offline) takes its place in time rather than the top of the list.
+- `age` is the milliseconds from capture to this send, recomputed on every retry. A store shared between computers
+  should time the version by its own clock, its now minus `age`, not by `at`: computers' clocks differ, and a slow
+  one would put an older text on top. A store with one clock (the browser store) may keep `at`.
+- **The `at` your store returns is authoritative.** The editor uses `version.at` from `add`'s answer, never its own
+  clock, to decide whether the version became its newest, and compares versions heard through `subscribe` by the
+  same times.
 - `key` is an idempotency key, made once per version and the same on every retry. If an `add` with a key you already
   have arrives (the first got through and its answer was lost), return that version and add nothing. The browser store
   does.
@@ -303,6 +309,14 @@ Throw errors with a `code`:
   through starts them again, and so does reopening the page.
 - `conflict` (with `error.newer`), `full`, and `not-found`. Messages name your `where` ("no room left on the site"),
   never browser storage.
+- These four (`forbidden`, `full`, `not-found`, and `conflict`, the editor's `FINAL_ERRORS`) are final: sending the
+  same version again would get the same answer. On a first send the error is shown; a version waiting in the outbox
+  that meets one is dropped, and the writer is told once (`forbidden` by its own message).
+- Anything else (a plain Error, a server's 500) may pass. The version stays in the outbox, the status line says it
+  isn't sent yet and will be tried again, and it is sent again after 5 seconds, then 15 seconds, 1 minute, 2 minutes,
+  and 5 minutes (`RETRY`), as well as when the browser is back online and before the next version; later versions
+  wait behind it, so nothing arrives out of order. After 6 failures it is given up, and the writer is told once, with
+  the time of the version and the error. `offline` isn't counted: it waits for the network, however long.
 
 **`subscribe`** tells the editor of versions added elsewhere: the panel refreshes, and if the version holds the
 editor's text (its newest version's, or what's in the pane now) it becomes the newest version the editor knows, so its

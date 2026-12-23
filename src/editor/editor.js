@@ -1612,6 +1612,13 @@ export function mountEditor(root, options = {}) {
     onElsewhere(info) {
       const m = `A newer version was saved elsewhere at ${hhmm(info.at)}: File, then Versions…, compares them.`;
       saved.textContent = m; versionsPanel?.say(m);
+    },
+    // A version waiting in this tab was given up (refused for good, or still failing after several tries): said once.
+    onGiveUp(e, entry) {
+      const why = e?.code === 'full' ? `there’s no room left ${inWhere(where())}.` : String(e?.message || e).replace(/[.!?]$/, '') + '.';
+      saved.textContent = `The version from ${hhmm(entry.at)} couldn’t be kept ${inWhere(where())}, and won’t be tried again: ${why}`;
+      if (o.storageKey) saved.textContent += ' The text is still in the page, and in this browser’s recovery copy.';
+      announce(saved.textContent); versionsPanel?.say(saved.textContent);
     }
   });
   const latest = sender ? sender.latest : { id: null, text: null, info: null };   // the newest version this window knows

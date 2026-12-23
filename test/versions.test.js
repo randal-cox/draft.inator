@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   createBrowserVersions, memoryStore, prunePlan, pruneTotal, groupSittings, autoVersions, planRestore, applyReplace,
   compareVersions, lineDiff, wordDelta, resolveVersions, isVersionStore, kindLabel, changeLabel, versionError,
-  DEFAULT_LIMITS, pack, unpack, versionSender, troubleText, inWhere
+  DEFAULT_LIMITS, pack, unpack, versionSender, troubleText, inWhere, FINAL_ERRORS, RETRY
 } from '../src/editor/versions.js';
 
 const H = 3600e3, D = 24 * H;
@@ -568,4 +568,185 @@ test('versionSender: after `forbidden`, no automatic versions for the rest of th
   assert.equal(v.paused, true);
   newSitting('s2');
   assert.equal(v.paused, false);
+});
+
+// ---------- cms.inator's second review: clocks that differ, and brief server errors ----------
+
+// A store shared between computers, as a server keeps it: it times each version by its own clock (its now minus the
+// `age` the editor sends), never the computer's `at`, and tells every subscriber of each version added.
+function sharedServer(start = '2026-12-23T12:00:00Z') {
+  const clock = { now: Date.parse(start) };
+  const items = [], fns = new Set(), calls = [];
+  let n = 0;
+  const s = {
+    where: 'the site', clock, calls, mode: 'ok',
+    async list({ limit = 50 } = {}) { const all = [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.n - a.n); return { items: all.slice(0, limit), more: all.length > limit }; },
+    async read(id) { const v = items.find(i => i.id === id); if (!v) throw versionError('not-found'); return { ...v }; },
+    async add(fields) {
+      calls.push({ ...fields, serverNow: clock.now });
+      if (s.mode === 'offline') throw versionError('offline', 'No network.');
+      if (s.mode === '500') { s.mode = 'ok'; throw new Error('500'); }
+      if (s.mode === 'always500') throw new Error('500');
+      if (FINAL_ERRORS.includes(s.mode)) throw versionError(s.mode, 'Refused: ' + s.mode);
+      const seen = fields.key && items.find(i => i.key === fields.key);
+      if (seen) return { version: { ...seen }, newer: null, unchanged: true, duplicate: true };
+      return { version: s.put(fields), newer: null };
+    },
+    put({ text, kind = 'auto', name, base, key, age = 0 }) {
+      const v = { id: 's' + ++n, n, at: new Date(clock.now - age).toISOString(), kind, ...(name ? { name } : {}), base: base ?? null, text, key };
+      items.push(v);
+      for (const fn of fns) fn({ ...v });
+      return { ...v };
+    },
+    subscribe(fn) { fns.add(fn); return () => fns.delete(fn); },
+    items
+  };
+  return s;
+}
+// A computer whose clock is `skew` milliseconds off the server's.
+const computer = (s, skew, extra = {}) => versionSender({ store: s, now: () => s.clock.now + skew, sitting: () => 's1', ...extra });
+
+test('versionSender: a slow clock doesn’t put an older text on top; the store’s time decides', async () => {
+  const s = sharedServer();
+  const a = computer(s, 0), b = computer(s, -10 * 60e3);   // B is 10 minutes slow
+  const one = await a.add({ text: 'one', kind: 'auto', reason: 'pause' });   // 12:00
+  await b.start();
+  assert.equal(b.latest.id, one.version.id);
+  s.clock.now += 5 * 60e3;                                                     // 12:05, though B thinks 11:55
+  const two = await b.add({ text: 'one two', kind: 'auto', reason: 'pause' });
+  assert.equal(s.calls.at(-1).at, '2026-12-23T11:55:00.000Z');                 // B's own clock, sent as it is
+  assert.equal(s.calls.at(-1).age, 0);
+  assert.equal(two.version.at, '2026-12-23T12:05:00.000Z');                    // stored by the server's
+  assert.equal(two.moved, true);
+  assert.equal(b.latest.id, two.version.id);
+  assert.equal(b.latest.text, 'one two');
+  assert.equal((await s.list()).items[0].id, two.version.id);
+  s.clock.now += 60e3;
+  await b.add({ text: 'one two three', kind: 'auto', reason: 'pause' });
+  assert.equal(s.calls.at(-1).base, two.version.id);                           // the right base next time
+});
+
+test('versionSender: with a fast clock, a version the server adds for the details is still heard', async () => {
+  const s = sharedServer();
+  const b = computer(s, 10 * 60e3);   // B is 10 minutes fast
+  s.subscribe(info => b.heard(info));
+  const mine = await b.add({ text: 'the body', kind: 'auto', reason: 'pause' });
+  assert.equal(mine.version.at, '2026-12-23T12:00:00.000Z');
+  assert.equal(b.latest.at, Date.parse('2026-12-23T12:00:00Z'));              // the store's time, not B's 12:10
+  s.clock.now += 5 * 60e3;
+  const title = s.put({ text: 'the body', kind: 'saved', name: 'title changed' });   // 12:05 on the server
+  await b.settled();
+  assert.equal(b.latest.id, title.id);
+  s.clock.now += 60e3;
+  await b.add({ text: 'the body, edited', kind: 'auto', reason: 'pause' });
+  assert.equal(s.calls.at(-1).base, title.id);
+});
+
+test('versionSender: `age` is recomputed on every retry, so a late version keeps its place by the server’s clock', async () => {
+  const s = sharedServer();
+  const b = computer(s, -7 * 60e3);   // and B's clock is wrong, too
+  await b.add({ text: 'one', kind: 'auto', reason: 'pause' });
+  s.clock.now += 60e3;
+  s.mode = 'offline';
+  await assert.rejects(b.add({ text: 'one, offline', kind: 'auto', reason: 'pause' }), e => e.code === 'offline');   // 12:01
+  s.clock.now += 60e3;
+  s.mode = 'ok';
+  const later = s.put({ text: 'one', kind: 'saved', name: 'host’s' });       // 12:02, on the server
+  await b.heard(later);
+  s.clock.now += 3 * 60e3;                                                     // back online at 12:05
+  await b.retry();
+  const [first, again] = s.calls.slice(-2);
+  assert.equal(first.key, again.key);
+  assert.equal(first.at, again.at);
+  assert.equal(first.age, 0);
+  assert.equal(again.age, 4 * 60e3);
+  const late = s.items.find(i => i.text === 'one, offline');
+  assert.equal(late.at, '2026-12-23T12:01:00.000Z');                            // when it was written, by the server's clock
+  assert.equal(b.latest.id, later.id);                                         // not moved back to the older text
+  assert.equal((await s.list()).items[0].id, later.id);
+});
+
+test('the browser store keeps `at` (one clock), and uses `age` only when `at` is missing', async () => {
+  let t = Date.parse('2026-12-23T12:00:00Z');
+  const s = store({ now: () => t });
+  assert.equal((await s.add({ text: 'a', at: '2026-12-23T11:00:00.000Z', age: 5000 })).version.at, '2026-12-23T11:00:00.000Z');
+  assert.equal((await s.add({ text: 'b', age: 60e3 })).version.at, '2026-12-23T11:59:00.000Z');
+});
+
+// A fake timer: the retry the sender asked for, run by hand.
+function timers() {
+  const q = [];
+  return { q, setTimer: (fn, ms) => { const h = { fn, ms }; q.push(h); return h; }, clearTimer: h => { const i = q.indexOf(h); if (i >= 0) q.splice(i, 1); },
+    async run() { const h = q.shift(); h.fn(); } };
+}
+
+test('versionSender: a brief server error on a retry doesn’t lose the waiting version; it is kept once', async () => {
+  const s = sharedServer(), tm = timers(), gaveUp = [];
+  const b = computer(s, 0, { setTimer: tm.setTimer, clearTimer: tm.clearTimer, onGiveUp: (e, entry) => gaveUp.push([e.message, entry.fields.text]) });
+  s.mode = 'offline';
+  await assert.rejects(b.add({ text: 'written offline', kind: 'auto', reason: 'pause' }), e => e.code === 'offline');
+  assert.equal(tm.q.length, 0);                                                // offline waits for `online`
+  s.mode = '500';                                                              // the first retry meets a 500…
+  await b.retry();
+  assert.equal(b.outbox.length, 1);                                            // …and the version is kept
+  assert.equal(b.outbox[0].tries, 1);
+  assert.equal(tm.q.length, 1);
+  assert.equal(tm.q[0].ms, RETRY.waits[0]);                                    // tried again after a wait
+  await tm.run(); await b.settled();                                           // the next succeeds
+  assert.equal(b.outbox.length, 0);
+  assert.deepEqual(s.items.map(i => i.text), ['written offline']);             // kept, once
+  assert.equal(b.latest.text, 'written offline');
+  assert.equal(new Set(s.calls.map(c => c.key)).size, 1);
+  assert.deepEqual(gaveUp, []);
+  assert.equal(tm.q.length, 0);
+});
+
+test('versionSender: a server error on a first send keeps the version too, and later ones wait behind it, in order', async () => {
+  const s = sharedServer(), tm = timers();
+  const b = computer(s, 0, { setTimer: tm.setTimer, clearTimer: tm.clearTimer });
+  s.mode = '500';
+  const e = await b.add({ text: 'one', kind: 'auto', reason: 'pause' }).catch(x => x);
+  assert.equal(e.willRetry, true);
+  assert.match(troubleText(e, 'the site'), /^Version not sent yet \(500\): it’s kept in this tab and will be tried again\.$/);
+  s.mode = 'always500';
+  await assert.rejects(b.add({ text: 'one two', kind: 'auto', reason: 'pause' }), x => x.willRetry === true);
+  assert.deepEqual(b.outbox.map(x => x.fields.text), ['one', 'one two']);
+  assert.equal(tm.q.at(-1).ms, RETRY.waits[1]);                                // the wait grows
+  s.mode = 'ok';
+  await tm.run(); await b.settled();
+  assert.deepEqual(s.items.map(i => i.text), ['one', 'one two']);
+  assert.equal(b.latest.text, 'one two');
+});
+
+test('versionSender: a version that keeps failing is given up after RETRY.tries, and the writer is told once', async () => {
+  const s = sharedServer(), tm = timers(), gaveUp = [];
+  const b = computer(s, 0, { setTimer: tm.setTimer, clearTimer: tm.clearTimer, onGiveUp: (e, entry) => gaveUp.push([e.message, entry.fields.text]) });
+  s.mode = 'always500';
+  await assert.rejects(b.add({ text: 'doomed', kind: 'auto', reason: 'pause' }));
+  while (tm.q.length) { await tm.run(); await b.settled(); }
+  assert.equal(s.calls.length, RETRY.tries);
+  assert.equal(b.outbox.length, 0);
+  assert.deepEqual(gaveUp, [['500', 'doomed']]);
+  await b.retry();
+  assert.equal(s.calls.length, RETRY.tries);                                    // not tried again
+});
+
+test('versionSender: a waiting version refused for good is dropped and said; forbidden is said by onPause', async () => {
+  for (const code of FINAL_ERRORS) {
+    const s = sharedServer(), gaveUp = [], paused = [];
+    const b = computer(s, 0, { onGiveUp: e => gaveUp.push(e.code), onPause: e => paused.push(e.code) });
+    s.mode = 'offline';
+    await assert.rejects(b.add({ text: 'x', kind: 'saved', reason: 'save' }));
+    s.mode = code;
+    await b.retry();
+    assert.equal(b.outbox.length, 0, code);
+    assert.equal(s.calls.length, 2, code);
+    assert.deepEqual(gaveUp, code === 'forbidden' ? [] : [code], code);
+    assert.deepEqual(paused, code === 'forbidden' ? ['forbidden'] : [], code);
+  }
+  // On a first send, a final refusal is thrown to the caller and nothing waits.
+  const s = sharedServer(), b = computer(s, 0);
+  s.mode = 'full';
+  await assert.rejects(b.add({ text: 'y', kind: 'auto', reason: 'pause' }), e => e.code === 'full' && !e.willRetry);
+  assert.equal(b.outbox.length, 0);
 });

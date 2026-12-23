@@ -333,10 +333,12 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
      * `base`, it comes back as `newer`. An automatic version over the room left is refused with code 'full'; Save
      * still tries. `at`: when the editor captured the text (ISO; default now), so a retried older text takes its place
      * in time, not the top of the list. `key`: an idempotency key; a second add with a key already here returns that
-     * version (`duplicate: true`) and adds nothing.
+     * version (`duplicate: true`) and adds nothing. `age` (milliseconds from capture to this send) is for stores shared
+     * between computers, whose clocks differ; this store has one clock, so it keeps `at`, and uses `age` only when
+     * `at` is missing.
      * @returns {Promise<{ version: object, newer: object | null, unchanged?: boolean, duplicate?: boolean, full?: boolean }>}
      */
-    add({ text, kind = 'auto', reason, name, base, restoredFrom, sitting, actor = null, at, key: idem } = {}) {
+    add({ text, kind = 'auto', reason, name, base, restoredFrom, sitting, actor = null, at, age, key: idem } = {}) {
       return enqueue(async () => {
         if (typeof text !== 'string') throw new TypeError('add({ text }): text must be a string.');
         if (!VERSION_KINDS.includes(kind)) throw new TypeError(`add({ kind }): one of ${VERSION_KINDS.join(', ')}.`);
@@ -345,7 +347,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
           const seen = list.find(m => m.key === String(idem));
           if (seen) return { version: info(seen), newer: null, unchanged: true, duplicate: true };
         }
-        const when = Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at)).toISOString() : new Date(now()).toISOString();
+        const when = new Date(Number.isFinite(Date.parse(at)) ? Date.parse(at) : now() - (Number.isFinite(age) && age > 0 ? age : 0)).toISOString();
         const latest = list[0] || null;
         const newer = latest && base !== undefined && base !== null && latest.id !== base ? info(latest) : null;
         // The version just before this one in time (the newest, unless this text was captured earlier and retried).
@@ -436,9 +438,18 @@ export function troubleText(e, where) {
   if (e?.code === 'full') return `Versions aren’t being kept: there’s no room left ${inWhere(w)}.`;
   if (e?.code === 'forbidden') return 'Versions aren’t being kept: ' + (e.message || 'not allowed') + (/[.!?]$/.test(e.message || '') ? '' : '.');
   if (e?.code === 'offline') return `Can’t reach ${w}: versions are kept in this tab until you’re back online.`;
+  if (e?.willRetry) return `Version not sent yet (${String(e.message || e).replace(/[.!?]$/, '')}): it’s kept in this tab and will be tried again.`;
   return 'Version not kept: ' + (e?.message || e);
 }
 const timeOf = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t : -Infinity; };
+
+/** Errors that refuse a version for good: sending it again unchanged would get the same answer. */
+export const FINAL_ERRORS = Object.freeze(['forbidden', 'full', 'not-found', 'conflict']);
+/**
+ * Sending again after a failure that may pass (a plain Error, a server's 500): how many such failures before the
+ * version is given up, and the wait before each retry (the last repeats). `offline` isn't counted: it waits for the network, however long.
+ */
+export const RETRY = Object.freeze({ tries: 6, waits: Object.freeze([5_000, 15_000, 60_000, 120_000, 300_000]) });
 
 /**
  * The editor's side of the storage interface, apart from the page so it can be tested with a fake clock and an
@@ -448,10 +459,20 @@ const timeOf = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t
  * - Each version is captured once, when the editor asks for it: its text, the time (`at`), an idempotency key
  *   (`key`), and its sitting. Its `base` is the newest version this window knew when it was first sent. A retry sends
  *   all of these unchanged, so a store can ignore a second copy (the first arrived, the answer was lost), and a retried
- *   text keeps its place in time.
+ *   text keeps its place in time. Each send also carries `age`, the milliseconds from capture to this send, so a
+ *   store shared between computers can time the version by its own clock (its now minus `age`) without trusting
+ *   this computer's.
+ * - The store's `at` is authoritative: whether a version became `latest` (`moved`), and every later comparison
+ *   (`heard`), use the times the store returned, never this computer's clock.
  * - `offline`: the version waits in the outbox (in memory, in this tab: closing the tab loses it), and is sent again
  *   on `retry()` (the editor calls it on `online`) and before the next version. A retried text older than `latest`
  *   doesn't become `latest`.
+ * - A failure that may pass (a plain Error, a server's 500: any code but `offline` and FINAL_ERRORS): the version
+ *   stays in the outbox too, the error is thrown with `willRetry: true`, and it is tried again after a wait
+ *   (RETRY.waits), on `retry()`, and before the next version. After RETRY.tries tries it is given up, and
+ *   `onGiveUp(error, entry)` is called once for it.
+ * - A final refusal (FINAL_ERRORS) of a version waiting in the outbox drops it; `onGiveUp` says so (`forbidden` is
+ *   said by `onPause` instead). A final refusal on a first send is thrown to the caller, which says it.
  * - `forbidden`: automatic versions stop for the rest of the sitting (`paused`); Save's versions are still tried, and
  *   one that succeeds ends the pause. `onPause(error)` is called once.
  * - `heard(info)`: a version added elsewhere (the store's `subscribe`). If its text is the text this window has (the
@@ -467,47 +488,96 @@ const timeOf = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t
  * @param {(r: object, entry: object) => void} [p.onAdded]  After every add the store took (`r.moved`: it became latest).
  * @param {(error: Error) => void} [p.onPause]
  * @param {(info: object) => void} [p.onElsewhere]
+ * @param {(error: Error, entry: object) => void} [p.onGiveUp]  A waiting version was given up (tries spent, or refused for good).
+ * @param {{ tries: number, waits: number[] }} [p.retry]  RETRY by default.
+ * @param {Function} [p.setTimer]
+ * @param {Function} [p.clearTimer]
  */
-export function versionSender({ store, getText = () => null, sitting = () => null, now = () => Date.now(), newKey = newId, onAdded = () => {}, onPause = () => {}, onElsewhere = () => {} }) {
+export function versionSender({ store, getText = () => null, sitting = () => null, now = () => Date.now(), newKey = newId, onAdded = () => {}, onPause = () => {}, onElsewhere = () => {}, onGiveUp = () => {}, retry = RETRY, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const latest = { id: null, text: null, info: null, at: -Infinity };
   const outbox = [];
   let pausedIn = undefined;   // the sitting automatic versions stopped in, or undefined
+  let timer = null;           // the next automatic retry after a failure that may pass
   let tail = Promise.resolve();
   const enqueue = task => { const r = tail.then(task); tail = r.catch(() => {}); return r; };
   const paused = () => pausedIn !== undefined && pausedIn === sitting();
   const setLatest = (info, text, at = timeOf(info.at)) => { latest.id = info.id; latest.info = info; latest.text = text; latest.at = at; };
+  const isFinal = e => FINAL_ERRORS.includes(e?.code);
+  const mayPass = e => e?.code !== 'offline' && !isFinal(e);
+  const tell = (fn, ...a) => { try { fn(...a); } catch { /* the editor's trouble isn't the store's */ } };
+  const mark = e => { try { if (e && typeof e === 'object') e.willRetry = true; } catch { /* a frozen error: said as it is */ } return e; };
 
   async function send(entry) {
     const { text, kind, reason, name, restoredFrom } = entry.fields;
     const r = await store.add({
       text, kind, reason, ...(name ? { name } : {}), ...(restoredFrom ? { restoredFrom } : {}),
-      base: entry.base, at: entry.at, key: entry.key, sitting: entry.sitting
+      base: entry.base, at: entry.at, age: Math.max(0, now() - entry.captured), key: entry.key, sitting: entry.sitting
     });
-    const t = timeOf(entry.at);
+    // The store's time, not this computer's: a store shared between computers may time it by its own clock.
+    const stored = timeOf(r.version?.at);
+    const t = Number.isFinite(stored) ? stored : timeOf(entry.at);
     const moved = t >= latest.at || r.version.id === latest.id;
     if (moved) setLatest(r.version, text, t);
     if (kind !== 'auto') pausedIn = undefined;   // a version Save made got through: access is back
     const out = { ...r, moved };
-    try { onAdded(out, entry); } catch { /* the editor's trouble isn't the store's */ }
+    tell(onAdded, out, entry);
     return out;
   }
+  function pause(e, entry) {
+    if (e?.code === 'forbidden' && pausedIn === undefined) { pausedIn = entry.sitting; tell(onPause, e); }
+  }
+  // Try the outbox again after a wait that grows with the head's tries.
+  function schedule() {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    const head = outbox[0];
+    if (!head || !head.lastError) return;   // offline waits for `online`, or the next version
+    const waits = retry.waits || [];
+    const wait = waits[Math.min(Math.max(head.tries - 1, 0), waits.length - 1)] ?? 0;
+    timer = setTimer(() => { timer = null; enqueue(drain).catch(() => {}); }, wait);
+    timer?.unref?.();   // Node: a pending retry mustn't keep the process alive
+  }
+  // A version that failed on a first send: final refusals are thrown as they are; anything else waits in the outbox.
   function trouble(e, entry) {
-    if (e?.code === 'offline') { if (!outbox.includes(entry)) outbox.push(entry); entry.waiting = true; }
-    if (e?.code === 'forbidden' && pausedIn === undefined) { pausedIn = entry.sitting; try { onPause(e); } catch { /* as above */ } }
+    pause(e, entry);
+    if (!isFinal(e)) {
+      if (!outbox.includes(entry)) outbox.push(entry);
+      entry.waiting = true;
+      entry.lastError = mayPass(e) ? e : null;
+      if (mayPass(e)) {
+        entry.tries = (entry.tries || 0) + 1;   // offline isn't counted: it waits for the network
+        if (entry.tries >= retry.tries) return giveUp(e, entry, true);
+        mark(e); schedule();
+      }
+    }
     throw e;
   }
-  // The outbox first, oldest first, each as it was captured. Stops at the first that is still offline.
+  function giveUp(e, entry, thrown = false) {
+    const i = outbox.indexOf(entry);
+    if (i >= 0) outbox.splice(i, 1);
+    entry.waiting = false; entry.givenUp = true;
+    if (thrown) throw e;   // the caller is told; nothing more to say
+    if (e?.code !== 'forbidden') tell(onGiveUp, e, entry);   // forbidden: onPause said it
+  }
+  // The outbox first, oldest first, each as it was captured. Stops at the first that is still offline, or still
+  // failing in a way that may pass (it keeps its place, so nothing is sent out of order).
   async function drain() {
     while (outbox.length) {
       const entry = outbox[0];
       if (entry.fields.kind === 'auto' && paused()) return 'paused';
-      try { await send(entry); outbox.shift(); entry.waiting = false; }
+      try { await send(entry); outbox.shift(); entry.waiting = false; entry.lastError = null; }
       catch (e) {
-        if (e?.code === 'offline') return 'offline';
-        outbox.shift();   // refused for good (forbidden, full, …): said once, not retried forever
-        if (e?.code === 'forbidden' && pausedIn === undefined) { pausedIn = entry.sitting; try { onPause(e); } catch { /* as above */ } }
+        if (e?.code === 'offline') { entry.lastError = null; schedule(); return 'offline'; }
+        pause(e, entry);
+        if (isFinal(e)) { giveUp(e, entry); continue; }   // refused for good: said once, not retried
+        entry.lastError = e;
+        entry.tries = (entry.tries || 0) + 1;
+        if (entry.tries >= retry.tries) { giveUp(e, entry); continue; }
+        schedule();
+        return 'waiting';
       }
     }
+    schedule();
     return 'done';
   }
 
@@ -527,17 +597,26 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
      * an automatic version while paused resolves to { skipped: 'forbidden' } without calling the store.
      */
     add(fields) {
-      const entry = { fields: { ...fields }, at: new Date(now()).toISOString(), key: newKey(), sitting: sitting() ?? null };
+      const captured = now();
+      const entry = { fields: { ...fields }, captured, at: new Date(captured).toISOString(), key: newKey(), sitting: sitting() ?? null, tries: 0 };
       return enqueue(async () => {
         if (fields.kind === 'auto' && paused()) return { skipped: 'forbidden' };
         entry.base = latest.id;   // the newest this window knows as it asks: kept on every retry
-        if (await drain() === 'offline') return trouble(versionError('offline', 'Still offline.'), entry);   // waits behind them
+        const before = await drain();
+        if (before === 'offline' || before === 'waiting') {   // waits behind them
+          outbox.push(entry); entry.waiting = true;
+          const e = before === 'offline' ? versionError('offline', 'Still offline.') : mark(new Error(outbox[0].lastError?.message || 'An earlier version is still waiting to be sent'));
+          throw e;
+        }
         try { return await send(entry); } catch (e) { return trouble(e, entry); }
       });
     },
     /** Send the outbox again (on `online`). */
     retry() { return enqueue(drain); },
-    /** A version added elsewhere (the store's subscribe). Resolves to whether it became `latest`. */
+    /**
+     * A version added elsewhere (the store's subscribe). Resolves to whether it became `latest`. Its time is compared
+     * with `latest.at`, which is always the store's time too.
+     */
     heard(info) {
       return enqueue(async () => {
         if (!info?.id || info.id === latest.id) return false;
@@ -550,7 +629,9 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
       });
     },
     /** Wait for every add asked for so far. */
-    settled: () => tail
+    settled: () => tail,
+    /** Stop the automatic retry (the page is going away). */
+    stop() { if (timer !== null) clearTimer(timer); timer = null; }
   };
 }
 
