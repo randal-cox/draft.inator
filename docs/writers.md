@@ -86,6 +86,14 @@ In Google Docs, choose File › Download › Microsoft Word (.docx); in Word, sa
 in the editor. Your text, headings, italics, and equations come in; footnotes, tables, and images don't yet, and the
 editor says which were left behind. If the paper has citations like (Bell, 1992), the banner offers to import them.
 
+## Check spelling and grammar
+
+- **Proofread** (View, then **Proofread: just the prose**) shows only your paragraphs, headings, and list items, one
+  box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as
+  grey words you can't change, so Grammarly can't break them. Press **Done** (or Escape) to put your changes into the
+  article; Undo takes the whole session back. If a grey word gets deleted, that paragraph is marked and left as it
+  was, with **Restore** to start it again. Nothing is sent anywhere.
+
 ## Tables, footnotes, and raised or lowered text
 
 - **A table:** a line of column names between bars, a line of dashes, then a line per row:

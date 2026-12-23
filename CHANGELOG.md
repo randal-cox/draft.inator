@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Proofread view** (Randal, 23 Dec 2026). View, then **Proofread: just the prose**: paragraphs, headings, list items,
+  quotes, and footnotes, one box each, where Grammarly may check them. Citations, maths, references, links'
+  addresses, and code are kept as grey words it can't change; code, tables, figures, and displayed equations aren't
+  shown. Done (or Escape) writes back only the prose that changed, as one Undo step; a box whose grey words were
+  disturbed is marked and left as it was. `src/editor/proofread.js`, with tests; nothing is sent anywhere.
 - **An API for hosts** (for cms.inator, 23 Dec 2026). `editor.on('change' | 'provenance', fn)` and `editor.off()`:
   `'change'` says the text changed and why (typing, once per pause, a paste, a block form, Open a file, Import
   citations, undo, and so on); `'provenance'` says where words came from when they didn't come from typing, and where
