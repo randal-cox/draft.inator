@@ -644,7 +644,7 @@ test('checkAudience: what a final text changes, with each zone; the person’s o
   // change from what one side meant, listed (fewer readers or more, draft.inator can't tell; a person can).
   assert.equal(checkAudience(base, mine, theirs, theirs, Z).ok, true);
   const kept = checkAudience(base, mine, theirs, mine, Z);
-  assert.deepEqual(kept.changes.map(c => [c.why, c.text, c.zones]), [['moved', 'G paragraph for members only', { base: 'members', mine: 'members', theirs: null, text: 'members' }]]);
+  assert.deepEqual(kept.changes.map(c => [c.why, c.text, c.zones]), [['moved', 'G paragraph for members only.', { base: 'members', mine: 'members', theirs: null, text: 'members' }]]);
   // Mine's words with theirs' markers: S (mine's) reaches everyone; G was moved to everyone by theirs alone, so it's
   // what theirs meant and isn't listed.
   const leak = P(A_, G_ + ' ' + S_, Z_);
@@ -770,4 +770,132 @@ test('audience: a marker problem in any version makes that merge’s audience un
   const r2 = merge3(ok, P(A_, OPEN, G_, Z_), ok.replace('A paragraph', 'A paragraph, with more words,'), { zones: problemOnly });
   assert.equal(r2.clean, false);
   assert.ok(r2.conflicts.every(c => c.kind === 'audience'));
+});
+
+// ---------- After cms.inator's third review ----------
+
+// A host that, when the marker structure is broken, gives the whole text one zone, marker lines included (no marker
+// entries): then every paragraph can become an audience conflict, side by side with no text round them.
+const wholeZone = text => { const zs = testZones(text); return zs.some(z => z.problem) ? [...zs.filter(z => z.problem), { start: 0, end: text.length, zone: 'unclear' }] : zs; };
+
+test('conflicts side by side never join paragraphs: the held text and every answer keep them apart', () => {
+  // cms.inator's smallest case: base's part is never closed; mine closes it; theirs adds S at the end.
+  const base = P('A', OPEN, 'G', 'Z'), mine = P('A', OPEN, 'G', END, 'Z'), theirs = P('A', OPEN, 'G', 'Z', 'S');
+  const r = merge3(base, mine, theirs, { zones: wholeZone });
+  assert.equal(r.clean, false);
+  assert.equal(r.text, mine);   // mine held, its paragraphs apart
+  for (const c of r.conflicts) for (const reg of c.regions) assert.equal(r.text.slice(reg.start, reg.end), reg.text.mine);
+  assert.equal(resolved(r, 'mine'), mine);
+  assert.equal(resolved(r, 'theirs'), theirs);
+  assert.equal(resolved(r, 'base'), base);
+  assert.equal(resolved(r, 'both'), P('A', OPEN, 'G', END, 'Z', 'S'));
+  // Answering one at a time gives the same, and what is left still holds its ranges exactly.
+  let step = r;
+  while (step.conflicts.length) {
+    step = resolve(step, { [step.conflicts[0].id]: 'theirs' });
+    for (const c of step.conflicts) for (const reg of c.regions) assert.equal(step.text.slice(reg.start, reg.end), reg.text.mine);
+  }
+  assert.equal(step.text, theirs);
+  // Leaving out the first paragraph (an empty answer of one's own) leaves no blank lines at the start.
+  const first = r.conflicts.find(c => c.mine.trim() === 'A');
+  assert.equal(resolve(r, { [first.id]: { text: '' } }).text, P(OPEN, 'G', END, 'Z'));
+});
+
+// Paragraphs that are the same, and separate, in all three texts; and whether any one paragraph of `text` holds two
+// of them. A paragraph is known by its first word or marker (every word is written once in these texts).
+const paraId = s => /\b[bmt]\d+\b|\{[^}\n]*\}/.exec(s)?.[0];
+function joined({ base, mine, theirs }, text) {
+  const keys = t => new Set(splitUnits(t).units.map(u => u.key));
+  const [kb, km, kt] = [base, mine, theirs].map(keys);
+  const ids = new Set([...kb].filter(k => km.has(k) && kt.has(k)).map(paraId).filter(Boolean));
+  return splitUnits(text).units.filter(u => (u.content.match(/\b[bmt]\d+\b|\{[^}\n]*\}/g) || []).filter(w => ids.has(w)).length > 1).map(u => u.content);
+}
+
+test('random merges, zones on and off: no answer joins two paragraphs that are separate in all three texts', () => {
+  let conflicts = 0;
+  for (let n = 0; n < 400; n++) {
+    const v = zoneWorld(31000 + n);
+    for (const zones of [undefined, testZones, wholeZone]) {
+      const r = merge3(v.base, v.mine, v.theirs, zones ? { zones } : {});
+      conflicts += r.conflicts.length;
+      assert.deepEqual(joined(v, r.text), [], `case ${n} (${zones?.name}, held)`);
+      for (const choice of ['mine', 'theirs', 'both', 'base']) assert.deepEqual(joined(v, resolved(r, choice)), [], `case ${n} (${zones?.name}, ${choice})`);
+    }
+  }
+  assert.ok(conflicts > 0);
+});
+
+test('both re-breaking a paragraph’s lines differently keeps the writer’s line breaks, without asking (question 4)', () => {
+  const b = P('One two three four five six. Seven eight nine ten.', 'Other paragraph here.');
+  const m = P('One two three\nfour five six. Seven eight\nnine ten.', 'Other paragraph here.');
+  const t = P('One two three four\nfive six. Seven eight nine\nten.', 'Other paragraph here.');
+  const r = merge3(b, m, t);
+  assert.equal(r.clean, true);
+  assert.equal(r.text, m);   // the writer's breaks, never a mix of the two
+  assert.equal(r.spacing, 1);   // counted, for the view to mention
+  // With the other side's word edit too: the edit is taken, the writer's breaks kept.
+  const e = merge3(b, m, t.replace('Seven eight', 'Seven EIGHT').replace('Other paragraph', 'Other edited paragraph'));
+  assert.equal(e.clean, true);
+  assert.equal(e.text, P('One two three\nfour five six. Seven EIGHT\nnine ten.', 'Other edited paragraph here.'));
+  // One side alone re-breaking still gives its breaks, with the other's edit.
+  assert.equal(merge3(b, b.replace('nine', 'NINE'), t).text, t.replace('nine', 'NINE'));
+});
+
+test('checkAudience checks every copy: words both in their old place and where one side moved them', () => {
+  // cms.inator's case: mine moves P into the members' part; the final text has P there and in its old public place.
+  const P_ = 'P a paragraph that moves.';
+  const base = P(A_, P_, OPEN, G_, END, Z_), mine = P(A_, OPEN, G_, P_, END, Z_);
+  const twice = P(A_, P_, OPEN, G_, P_, END, Z_);
+  const c = checkAudience(base, mine, base, twice, Z);
+  assert.equal(c.ok, false);
+  assert.deepEqual(c.changes.map(x => [x.why, x.text, x.start]), [['moved', P_, twice.indexOf(P_)]]);   // the public copy
+  // P only in its old place is flagged as before; only where mine put it, it passes.
+  assert.equal(checkAudience(base, mine, base, base, Z).changes[0]?.why, 'moved');
+  assert.equal(checkAudience(base, mine, base, mine, Z).ok, true);
+  // A third copy, matched to no version, is the same words: public again, it is listed too.
+  const thrice = twice + '\n' + P_ + '\n';
+  const third = checkAudience(base, mine, base, thrice, Z).changes.filter(x => x.start >= twice.length);
+  assert.ok(third.length && third.every(x => x.why === 'elsewhere'), JSON.stringify(third));
+});
+
+// What each side meant for each word: its zone in the side that wrote it; for a base word, the zone the sides agree
+// on, or the one a side changed it to where only one did (none when both changed it differently: always asked).
+function intended({ base, mine, theirs }) {
+  const zoneOf = t => new Map(wordsAt(t).map(({ w, at }) => [w, zoneAtText(t, at)]));
+  const [zb, zm, zt] = [base, mine, theirs].map(zoneOf);
+  const out = new Map();
+  for (const w of new Set([...zb.keys(), ...zm.keys(), ...zt.keys()])) {
+    const b = zb.get(w), inM = zm.has(w), inT = zt.has(w), m = zm.get(w), t = zt.get(w);
+    let z;
+    if (inM && inT) z = m === t ? [m] : m === b ? [t] : t === b ? [m] : [];
+    else if (inM) z = [m];
+    else if (inT) z = [t];
+    else z = [b];
+    out.set(w, z);
+  }
+  return out;
+}
+
+test('checkAudience: random mixed answers (mine, theirs, both, base): every copy of words outside the zone meant is listed', () => {
+  const CHOICES = ['mine', 'theirs', 'both', 'base'];
+  let listed = 0, texts = 0;
+  for (let n = 0; n < 600; n++) {
+    const v = zoneWorld(41000 + n);
+    const r = merge3(v.base, v.mine, v.theirs, Z);
+    if (!r.conflicts.length) continue;
+    const meant = intended(v);
+    const pick = rng(n + 1);
+    for (let k = 0; k < 4; k++) {
+      const text = resolve(r, Object.fromEntries(r.conflicts.map(c => [c.id, CHOICES[Math.floor(pick() * 4)]]))).text;
+      texts++;
+      const check = checkAudience(v.base, v.mine, v.theirs, text, Z);
+      if (check.unclear.length) continue;   // a marker problem: every word a side touched is listed anyway
+      for (const { w, at } of wordsAt(text)) {
+        if (meant.get(w).includes(zoneAtText(text, at))) continue;
+        listed++;
+        assert.ok(check.changes.some(c => at >= c.start && at + w.length <= c.end), `case ${n}.${k}: ${w} at ${at} not listed in ${JSON.stringify(text)}: ${JSON.stringify(check.changes)}`);
+      }
+    }
+  }
+  assert.ok(listed > 0, `${listed} in ${texts}`);
 });

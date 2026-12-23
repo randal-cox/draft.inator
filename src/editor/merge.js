@@ -282,7 +282,19 @@ function mergeContent(b, m, t, ctx, whole = false) {
   }
   let text = '';
   const emit = (s, from) => { if (!s) return; src.add(text.length, text.length + s.length, from); text += s; };
-  const tok3 = i => pick3(A[i].text, M[mi[i]].text, T[ti[i]].text, ctx);
+  // Both re-broke the paragraph's lines (or otherwise respaced it), differently: the writer's spacing is kept for the
+  // whole paragraph, counted once, never a mix of the two (Randal, question 4: "this is not a REAL change").
+  let respacedM = false, respacedT = false, differ = false;
+  for (let x = 0; x < A.length; x++) {
+    if (A[x].kind !== 'space' || mi[x] < 0 || ti[x] < 0) continue;
+    const a = A[x].text, ms = M[mi[x]].text, ts = T[ti[x]].text;
+    if (ms !== a) respacedM = true;
+    if (ts !== a) respacedT = true;
+    if (ms !== ts) differ = true;
+  }
+  const mineSpacing = respacedM && respacedT && differ;
+  if (mineSpacing) ctx.spacing++;
+  const tok3 = i => (mineSpacing && A[i].kind === 'space' ? M[mi[i]].text : pick3(A[i].text, M[mi[i]].text, T[ti[i]].text, ctx));
   // A side's text over a cluster: its own tokens (own) or, for unchanged tokens, the three-way pick.
   const walk = (c, side, own) => {
     const S = side === 'mine' ? M : T, si = side === 'mine' ? mi : ti, parts = [];
@@ -531,7 +543,7 @@ export const AUDIENCE_REASONS = Object.freeze({
   theirs: 'Words “theirs” wrote would reach other readers than the ones they were written for',
   moved: 'Words would reach other readers than the ones both sides meant',
   both: 'Both sides changed who reads these words, differently',
-  elsewhere: 'Words from another place, now with readers they had nowhere',
+  elsewhere: 'Words from another place, now with readers no side meant them for',
   unclear: 'A marker problem makes who reads this text unclear',
   problem: 'Marker structure is broken here',
   unchecked: 'Too long to check word by word: a person reads it'
@@ -583,12 +595,19 @@ function prepareAudience(texts, zonesOf, maxWork) {
   const budget = budgetOf(maxWork);
   const w = texts.map(wordsOf), z = texts.map(t => zoneTable(t, zonesOf));
   const toBase = [null, mapWords(w[1], w[0], budget), mapWords(w[2], w[0], budget)];
-  return { w, z, toBase, zonesOf, maxWork, simplified: !toBase[1] || !toBase[2] };
+  // And back: each base word's word in mine and in theirs (or -1).
+  const fromBase = toBase.map(map => {
+    if (!map) return null;
+    const back = new Int32Array(w[0].toks.length).fill(-1);
+    map.forEach((b, i) => { if (b >= 0 && back[b] < 0) back[b] = i; });
+    return back;
+  });
+  return { w, z, toBase, fromBase, zonesOf, maxWork, simplified: !toBase[1] || !toBase[2] };
 }
 
 // The check itself, on any text (see checkAudience).
 function checkPrepared(prep, text, zX = zoneTable(text, prep.zonesOf)) {
-  const { w, z, toBase } = prep;
+  const { w, z, toBase, fromBase } = prep;
   const X = wordsOf(text), budget = budgetOf(prep.maxWork);
   const maps = prep.simplified ? [] : w.map(S => mapWords(X, S, budget));
   const problems = { base: z[0].problems, mine: z[1].problems, theirs: z[2].problems, text: zX.problems };
@@ -604,9 +623,16 @@ function checkPrepared(prep, text, zX = zoneTable(text, prep.zonesOf)) {
   X.toks.forEach((tok, x) => {
     const zr = zoneAt(zX, tok);
     if (zr === MARK) return;   // marker lines are structure; broken structure is a `problem`
-    const [b, m, t] = maps.map(mp => mp[x]);
-    const bm = m >= 0 ? toBase[1][m] : -1, bt = t >= 0 ? toBase[2][t] : -1;
+    let [b, m, t] = maps.map(mp => mp[x]);
+    let bm = m >= 0 ? toBase[1][m] : -1, bt = t >= 0 ? toBase[2][t] : -1;
     const bi = b >= 0 ? b : bm >= 0 ? bm : bt;
+    // Every copy is checked against what each side did with these words, not only the copy the alignment matched: a
+    // copy left in base's place while one side moved the words elsewhere is found through base (cms.inator's third
+    // review: P both in its old public place and where mine moved it, for members, passed).
+    if (bi >= 0) {
+      if (m < 0 && fromBase[1][bi] >= 0) { m = fromBase[1][bi]; bm = bi; }
+      if (t < 0 && fromBase[2][bi] >= 0) { t = fromBase[2][bi]; bt = bi; }
+    }
     const zones = {};
     if (bi >= 0) zones.base = zoneAt(z[0], w[0].toks[bi]);
     if (m >= 0) zones.mine = zoneAt(z[1], w[1].toks[m]);
@@ -616,10 +642,18 @@ function checkPrepared(prep, text, zX = zoneTable(text, prep.zonesOf)) {
     let why = null;
     if (bi < 0 && m < 0 && t < 0) {
       // Found in no version where it stands: the person's own words (written where they are), unless the same words
-      // stand elsewhere in a version, never with these readers.
-      const seen = new Set();
-      w.forEach((S, s) => (S.byKey.get(tok.key) || []).forEach(i => seen.add(zoneAt(z[s], S.toks[i]))));
-      if (seen.size && !seen.has(zr)) why = 'elsewhere';
+      // stand elsewhere in a version, and no copy of them was meant for these readers (a side's own words in that
+      // side's zone; base's in the zone the sides agree on).
+      let any = false;
+      const meant = new Set();
+      (w[0].byKey.get(tok.key) || []).forEach(i => {
+        any = true;
+        const zb = zoneAt(z[0], w[0].toks[i]), mi = fromBase[1][i], ti = fromBase[2][i];
+        const zm = mi >= 0 ? zoneAt(z[1], w[1].toks[mi]) : undefined, zt = ti >= 0 ? zoneAt(z[2], w[2].toks[ti]) : undefined;
+        meant.add(zm !== undefined && zt !== undefined ? (zm === zt ? zm : zm === zb ? zt : zt === zb ? zm : AGAINST) : zm !== undefined ? zm : zt !== undefined ? zt : zb);
+      });
+      [1, 2].forEach(s => (w[s].byKey.get(tok.key) || []).forEach(i => { any = true; if (toBase[s][i] < 0) meant.add(zoneAt(z[s], w[s].toks[i])); }));
+      if (any && !meant.has(zr)) why = 'elsewhere';
     } else if (wrote.mine && zr !== zones.mine) why = 'mine';
     else if (wrote.theirs && zr !== zones.theirs) why = 'theirs';
     else if (!wrote.mine && !wrote.theirs) {
@@ -846,7 +880,10 @@ function assemble(items, { B, M, T, alM, alT, ctx, audience }) {
     }
   });
   // Writing it out. A paragraph-level conflict's region carries the separator that joins it to the text before it
-  // (or, at the very start, the one after it), so any choice leaves the paragraphs apart.
+  // (or, at the very start, the one after it), so any choice leaves the paragraphs apart. Where no text stands before
+  // or after (conflicts side by side, from the start to the end), what comes before a region depends on the choices
+  // made before it: such a region carries `join`, the separator to put before it when anything stands before it, and
+  // resolve() works it out again for each answer (cms.inator's third review: "A{only members}G" on one line).
   const prefix = pick3(B.prefix, M.prefix, T.prefix, ctx), trailing = pick3(B.trailing, M.trailing, T.trailing, ctx);
   let text = prefix, pendingSep = null, started = false;
   const src = sourceList(), conflicts = new Map(), spans = [];
@@ -872,7 +909,8 @@ function assemble(items, { B, M, T, alM, alT, ctx, audience }) {
       pendingSep = sepOf(p.sep);
       return;
     }
-    const before = started ? pendingSep : '', after = !started && later ? '\n\n' : '';
+    const alone = !started && !later;
+    const before = started ? pendingSep : alone && /\S/.test(text) ? '\n\n' : '', after = !started && later ? '\n\n' : '';
     const place = s => (s ? before + s + after : '');
     const raw = p.raw, both = raw.both ?? [raw.mine, raw.theirs].filter(Boolean).join('\n\n');
     const entry = region(p.conflict, raw);
@@ -881,7 +919,7 @@ function assemble(items, { B, M, T, alM, alT, ctx, audience }) {
     text += shown;
     src.add(start, text.length, 'conflict');
     const baseText = p.conflict.kind === 'move' ? shown : place(raw.base);
-    entry.regions.push({ start, end: text.length, text: { base: baseText, mine: shown, theirs: place(raw.theirs), both: place(both) }, before, after });
+    entry.regions.push({ start, end: text.length, text: { base: baseText, mine: shown, theirs: place(raw.theirs), both: place(both) }, before, after, ...(alone && { join: '\n\n' }) });
   });
   src.add(text.length, text.length + trailing.length, 'base');
   text += trailing;
@@ -903,12 +941,18 @@ export function resolve(result, choices = {}) {
   regions.sort((x, y) => x.r.start - y.r.start);
   let text = '', at = 0, shift = 0;
   const moved = new Map(), changes = [];
-  for (const { c, r, n } of regions) {
+  for (let { c, r, n } of regions) {
     const choice = pick(c.id);
-    let put = r.text.mine;
-    if (choice && typeof choice === 'object') put = n === 0 ? (r.before ?? '') + choice.text + (r.after ?? '') : '';
-    else if (choice) put = r.text[choice] ?? r.text.mine;
     text += result.text.slice(at, r.start);
+    if (r.join !== undefined) {
+      // Conflicts side by side with no text round them: the separator before this one is there only if something
+      // stands before it, as answered so far.
+      const before = /\S/.test(text) ? r.join : '', core = s => (s && s.startsWith(r.before ?? '') ? s.slice((r.before ?? '').length) : s || '');
+      r = { ...r, before, text: Object.fromEntries(Object.entries(r.text).map(([k, s]) => [k, core(s) ? before + core(s) : ''])) };
+    }
+    let put = r.text.mine;
+    if (choice && typeof choice === 'object') put = n === 0 && choice.text ? (r.before ?? '') + choice.text + (r.after ?? '') : '';
+    else if (choice) put = r.text[choice] ?? r.text.mine;
     const start = r.start + shift;
     text += put;
     changes.push({ from: r.start, to: r.end, delta: put.length - (r.end - r.start), start, end: start + put.length, chosen: !!choice });

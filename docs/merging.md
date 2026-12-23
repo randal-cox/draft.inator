@@ -17,6 +17,14 @@ outside the conflict; `checkAudience` checks any final text, and is now a rule b
 marker `problem` in any of the texts makes that merge's audience unclear, so nothing either side changed merges
 cleanly.
 
+**Updated after cms.inator's third review.** Another 48,000 random merges found two bugs, both fixed and tested.
+Conflicts side by side, with no text round them, could join paragraphs onto one line, in the held text and in any
+answer (section 8: such a region now carries `join`, and `resolve` works out its separator from the answers before
+it). And `checkAudience` checked only one copy of words that stand in the text twice: a paragraph one side moved into
+a members' part, left both there and in its old public place, passed; now every copy is checked (section 3a). Section
+3a also gains cms.inator's condition on counting an answer as confirming a change, and section 10 records two answers
+from Randal: question 4 (re-broken lines keep the writer's breaks) and that condition.
+
 Randal (24 Dec 2026), after versions (#87): merge management when there's a conflict, "like regular code
 development", but prose-aware: "turn your attention to the slightly more complicated diffing that contamination did,
 since writing isn't as line-based as computer code." Also on his list: comparing two versions, searching versions,
@@ -82,9 +90,11 @@ or bracket; not after a single letter ("J. Smith", "e.g.") or a common abbreviat
 line starting a list item or a quotation starts one too. When unsure it does not split: a longer sentence only means a
 person is asked more often, never that something is merged that shouldn't be.
 
-**Spacing.** Where both sides changed only the spacing of the same stretch differently (each rewrapped a paragraph
-their own way), mine is kept and the result counts it (`spacing`), for the merge view to mention. A paragraph one
-side deleted and the other only rewrapped is deleted.
+**Spacing.** Where both sides changed only the spacing of a paragraph, differently (each re-broke its lines their own
+way, with the same words), the writer's spacing is kept for the whole paragraph, never a mix of the two, without
+asking ("this is not a REAL change", Randal, question 4); the result counts it (`spacing`), for the merge view to
+mention. Word edits from the other side are still taken, with the writer's line breaks. A paragraph one side deleted
+and the other only rewrapped is deleted.
 
 **Bounded work.** The alignment has a work budget. Over it, a paragraph is treated whole (a conflict if both changed
 it) and `simplified` says so. A merge never freezes the page and is never wrong to save time.
@@ -194,16 +204,22 @@ with what each side meant: `{ ok, changes, unclear, problems, simplified }`, eac
 marker line, and left out where that text doesn't have the words). It works word by word: a word a side wrote must
 keep the zone it had in that side's text (`why: 'mine'` or `'theirs'`); a word from base must be in the zone the
 sides agree on, or the one a side changed it to where only one did (`'moved'`); a word both sides moved to different
-zones is always listed (`'both'`); words the same as words elsewhere, now with readers they had nowhere, are listed
-(`'elsewhere'`); a `problem` in any of the four texts lists every word a side wrote or changed (`'unclear'`); and
+zones is always listed (`'both'`); words the same as words elsewhere, now with readers no side meant them for, are
+listed (`'elsewhere'`); a `problem` in any of the four texts lists every word a side wrote or changed (`'unclear'`); and
 marker structure broken in the final text that no version had is listed (`'problem'`). The person's own words, in no
-version, stand where they put them. `AUDIENCE_REASONS` says each `why` in words. Too long to check within the work
+version, stand where they put them. **Every copy is checked:** words that stand in the text more than once (an
+answer of "both" to a move, or a paragraph pasted back) are each held to what the sides did with those words, so a
+copy left in its old public place, while one side moved the words into a part for members, is listed (`'moved'`),
+and so is a further copy matched to no version (`'elsewhere'`). `AUDIENCE_REASONS` says each `why` in words. Too long to check within the work
 budget, the whole text is listed (`'unchecked'`): nothing is assumed.
 
 **The rule: Accept stays off until `checkAudience` passes, or until the person has confirmed each change it lists.**
 The merge view runs it on the text after every choice and edit, and lists what it finds with the conflicts ("These
 words were for members; here everyone would read them · Keep · Change"). A change inside an `audience` conflict the
-person has answered, as shown, counts as confirmed by that answer; anything else needs its own confirmation. **A host
+person has answered, as shown, counts as confirmed by that answer, **but only if the view told them who would be able
+to read it before they answered**: the view must show each choice's audience (from the conflict's `zones`: "Keep
+yours: members only · Take theirs: everyone"). An answer given without that shown confirms nothing, and anything
+else needs its own confirmation (cms.inator's condition; Randal agreed, section 10). **A host
 calls it before saving a merged text** (also one merged by other means, or edited after the view closed), and does
 not save while it lists anything unconfirmed.
 
@@ -320,7 +336,9 @@ unknown.
   `AUDIENCE_REASONS`.
 - `revert(before, after, current, options)`: undo one version's changes (section 5), zones included.
   A region's `text` is what to put at `[start, end)` for each choice, separators included, so any choice leaves
-  paragraphs apart. A move has two regions (one at each place).
+  paragraphs apart. A move has two regions (one at each place). Where conflicts stand side by side with no text
+  round them, a region also has `join` (the separator to put before it when anything stands before it), and
+  `resolve` recomputes its texts from the answers before it, so no answer, in any order, joins two paragraphs.
 - `resolve(result, { c1: 'theirs', c2: { text } })` settles some or all conflicts; the rest keep moved ranges.
 - `compare(a, b)`; and, for tests and the view, `splitUnits`, `tokenize`, `sentencesOf`, and `alignUnits`.
 - `src/editor/words.js`: the tokenizer, word counts, similarity, and bounded alignment, moved out of versions.js
@@ -340,12 +358,18 @@ case; a marker problem in base with one side mending it (with a host that gives 
 also gives the zone "unclear"), and a problem in mine alone; `checkAudience` on chosen texts; and, on random texts
 with parts where every word is written once (so where each word came from is certain), 400 merges in which no word
 of the held text reaches new readers outside a conflict, and 800 all-"mine" or all-"theirs" answers in which
-`checkAudience` lists every word that does.
+`checkAudience` lists every word that does. After cms.inator's third review: its side-by-side case (held text, every
+answer, answers one at a time, and an empty answer of one's own), and 1,200 random merges with zones off, on, and
+from a host that gives a broken text one zone, in which neither the held text nor answering everything "mine",
+"theirs", "both", or "base" joins two paragraphs that are separate in all three texts; both sides re-breaking a
+paragraph's lines differently (question 4); its paragraph in the text twice, and a third copy; and random mixed
+answers (mine, theirs, both, and base, about 1,700 texts) in which `checkAudience` lists every copy of any word
+outside the zone the sides meant for it.
 
 ## 9. Not now
 
-- The merge view, and calling the merge from Save, `subscribe`, and Restore (next; Randal has answered all but
-  question 4).
+- The merge view, and calling the merge from Save, `subscribe`, and Restore (next; Randal has answered every
+  question).
 - Merging inside a marker option by option, a table cell by cell, or front matter field by field: later, by Randal's
   answer to question 3 (two people correcting nearby cells of one table shouldn't have to choose one or the other).
 - Live editing together; this is the "level 2" of the roadmap's Editing together, done the prose way.
@@ -366,8 +390,9 @@ of the held text reaches new readers outside a conflict, and 800 all-"mine" or a
    to something else, and the conflict resolution says it's either one or the other." So merging tables cell by cell,
    and markers option by option, is on the list for later (section 9).
 4. **Spacing:** when both rewrap the same paragraph differently, keep yours and say so (as now), or ask?
-   **Still open:** Randal asked what "rewrap" means (where a paragraph's lines break, with the same words); being
-   explained.
+   **Randal:** keep the writer's line breaks without asking: when both sides only re-break a paragraph's lines
+   differently (the same words), "this is not a REAL change". Built (section 2): the writer's spacing is kept for the
+   whole paragraph, never a mix of the two sides' breaks, and counted in `spacing`; no conflict.
 5. **The Versions panel:** move its comparison onto `compare` (markers shown whole, any two versions) when the merge
    view is built?
    **Randal:** yes, the Versions panel switches to `compare`.
@@ -377,3 +402,8 @@ of the held text reaches new readers outside a conflict, and 800 all-"mine" or a
    notice.
    **Randal:** the recommendation ("your pick is SLICK"): a clean merge is shown collapsed, for one click, before it's
    accepted, matching cms.inator's view.
+7. **An answer as confirmation:** does a change `checkAudience` lists inside an `audience` conflict the person
+   answered count as confirmed by that answer?
+   *A host's view:* cms.inator: only if the view told them who would be able to read it before they answered (the
+   view shows each choice's audience).
+   **Randal:** yes, with cms.inator's condition (section 3a).

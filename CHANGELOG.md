@@ -25,6 +25,10 @@
   audience, and Accept (and a host's save of a merged text) waits until it passes or each change is confirmed; and a
   marker `problem` in any of the texts makes the merge's audience unclear, so nothing either side changed merges
   cleanly.
+  After cms.inator's third review: conflicts side by side no longer join paragraphs onto one line (in the held text or
+  any answer); `checkAudience` checks every copy of words that stand in the text more than once; and, by Randal's
+  answer to question 4, both sides re-breaking a paragraph's lines differently keeps the writer's breaks, without
+  asking. An answer to an `audience` conflict confirms a change only if the view showed each choice's audience first.
 - **`file: { save: false }` also removes the head's Save button** (for cms.inator, 24 Dec 2026), so a host with its own
   Save (covering its fields as well) doesn't show two; it calls `editor.saveVersion()` after its own save.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
