@@ -20,7 +20,7 @@ const md = s => s.split(/\n{2,}/).map(p => (p.startsWith('<') || /^DRAFT/.test(p
 
 const PAGE = `# Letter
 
-Dear editor, {cite bell-1992-ritual | note:"Bell 1992" | locator:12}.
+Dear editor, {cite bell-1992-ritual | cue:"Bell 1992" | locator:12}.
 
 {break page}
 
