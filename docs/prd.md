@@ -73,8 +73,8 @@ A set of **blocks** for Sveltia CMS's text editor, plus the **build-side rendere
 
 ### Citations, with citation.inator
 
-- **Notes stay current.** A host build step (`annotateMarkers`) refreshes every marker's `note:`; a check fails a
-  pull request with a stale note. (citation.inator F3, delivered in 0.2.0.)
+- **Notes stay current.** A host build step (`annotateMarkers`) refreshes every marker's `cue:` (`note:` before
+  cite.inator 0.6); a check fails a pull request with a stale cue. (citation.inator F3, delivered in 0.2.0.)
 - **Tags given while citing** accumulate into a work's topics (citation.inator F5: `tags:` in markers,
   `collectMarkerTags`). The block writes them; the host totals them.
 - **Works editable in the CMS.** One file per work, so writers can add a work they want to cite, with its topics and

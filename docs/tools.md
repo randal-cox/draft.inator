@@ -1,11 +1,11 @@
-# Build tools: notes, tags, and works
+# Build tools: cues, tags, and works
 
 The Cite block runs in the writer's browser. Three jobs need the whole site instead, so they run in the site's build
 (or by hand, or in a pull-request check):
 
 | Command | What it does | When to run it |
 |---|---|---|
-| `draft-inator notes` | Checks that every marker's `note:` is cite.inator's current description of the work | In every pull request (fails on a stale note); `--write` to fix |
+| `draft-inator cues` | Checks that every marker's `cue:` is cite.inator's current description of the work, and finds markers still written with the old `note:` (`notes` still works as the command's name) | In every pull request (fails on a stale cue or an old `note:`); `--write` to fix |
 | `draft-inator tags` | Totals the topics writers gave each work while citing it, plus a curator's additions and blocks | When you rebuild the citation records |
 | `draft-inator works` | Writes `works.js`, the list of works the Cite block offers (`docs/data-contract.md`) | Whenever the citation cache changes; `--check` in pull requests |
 | `draft-inator check` | Checks equations and cross-references: maths that parses, `{ref …}` to labels that exist, no label twice | In every pull request |
@@ -53,27 +53,31 @@ Paths are relative to the settings file. Any setting can be given as a flag inst
 content folders as plain arguments; flags win over the file. The name and format of the site file are still open
 (`docs/prd.md`, "One site file"); this JSON file may grow into it.
 
-## Keep notes current: `draft-inator notes`
+## Keep cues current: `draft-inator cues`
 
 ![The notes check in the build tools demo: a page's text, what the check reports, and the refreshed text with each change marked](images/notes-demo.png)
 
 Try it in the [build tools demo](https://randal-cox.github.io/draft.inator/demo/tools.html).
 
 ```sh
-npx draft-inator notes --config draft-inator.json
+npx draft-inator cues --config draft-inator.json
 ```
 
 ```
-content/essays/ritual.md:4:93  add note:"Turner 1969"
-content/essays/ritual.md:5:42  note:"Bell 1991" → note:"Bell 1992"
-content/essays/ritual.md  (citation-unresolved local:smith-2003-rites)
-2 stale or missing note(s). Run with --write to refresh them.
+content/essays/ritual.md:5:38  note: → cue:
+content/essays/ritual.md:4:89  add cue:"Turner 1969"
+content/essays/ritual.md:5:38  cue:"Bell 1991" → cue:"Bell 1992"
+content/essays/ritual.md  (citation-unresolved-placeholder local:smith-2003-rites)
+1 marker field(s) still say note: (cite.inator 0.6 calls it cue:); 2 stale or missing cue(s). Run with --write to update them.
 ```
 
-It exits with 1 when a note is stale or missing, so it can fail a pull request. With `--write` it saves the refreshed
-files. It uses cite.inator's `annotateMarkers`, which:
+A cue is what cite.inator 0.6 calls the field that before 0.6 was `note:`; a marker still written with `note:` is
+malformed in 0.6. The check exits with 1 when a cue is stale or missing, or a marker still says `note:`, so it can fail
+a pull request. With `--write` it saves the updated files. It uses cite.inator's `migrateCitationCues`, then its
+`annotateMarkers`, which:
 
-- changes only `note:` options; every other byte of the file is kept;
+- change only `cue:` options, and the name of an old `note:`; every other byte of the file is kept, `comment:`
+  included;
 - leaves code, links, and raw HTML in Markdown alone;
 - leaves a citation of an unresolved work as it is and reports it (shown in parentheses). Those don't fail the check
   unless you add `--strict`.
@@ -135,6 +139,10 @@ HTML) is left alone. Two cases change more than the word, and both are reported:
 
 `--from` and `--to` name other keywords; `--to` defaults to the `keyword` setting. A second run changes nothing.
 
+`migrate` also moves the old `note:` to `cue:` (cite.inator 0.6), with cite.inator's own `migrateCitationCues`: only the
+field's name changes, and code, comments, and prose are left alone. It needs no citation cache. A marker it can't move
+by itself is printed as `check:` for a person.
+
 ## Equations and cross-references: `draft-inator check`
 
 ```sh
@@ -148,7 +156,7 @@ the file, line, and column of each. Site macros can go in the settings as `mathM
 
 ```yaml
 - run: npx draft-inator works --config draft-inator.json --check
-- run: npx draft-inator notes --config draft-inator.json
+- run: npx draft-inator cues --config draft-inator.json
 - run: npx draft-inator check --config draft-inator.json
 ```
 

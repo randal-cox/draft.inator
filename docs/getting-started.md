@@ -74,22 +74,24 @@ photo services. Your build renders `{figure …}` lines (see `docs/data-contract
 The order matters: the Cite block reads the works list when it loads. Neither file uses inline scripts or event handlers,
 so a strict Content Security Policy is fine. Open the editor: **Citation** and **Figure** are now in the text editor's Insert menu.
 
-## 5. Check notes in pull requests
+## 5. Check cues in pull requests
 
 Add to the site's checks:
 
 ```yaml
 - run: npx draft-inator works --config draft-inator.json --check
-- run: npx draft-inator notes --config draft-inator.json
+- run: npx draft-inator cues --config draft-inator.json
 ```
 
-The first fails if `works.js` is out of date; the second if any citation's note is. To fix notes:
+The first fails if `works.js` is out of date; the second if any citation's cue is, or a citation still says `note:`
+(the cue's name before cite.inator 0.6). To fix them:
 
 ```sh
-npx draft-inator notes --config draft-inator.json --write
+npx draft-inator cues --config draft-inator.json --write
 ```
 
-It changes only `note:` options. Run it once now: older citations may have no notes yet.
+It changes only `cue:` options, and the name of an old `note:`. Run it once now: older citations may have no cues
+yet, or still say `note:`.
 
 ## 6. Optional: tag totals
 
@@ -108,8 +110,8 @@ The block writes cite.inator markers; your build already compiles those with cit
 ## Check it worked
 
 - Open a page with citations in the editor, open one, and save without changing anything. Your pull request should
-  show at most a changed `note:`.
-- `npx draft-inator notes --config draft-inator.json` reports "All notes are current."
+  show at most a changed `cue:` (or an old `note:` become `cue:`).
+- `npx draft-inator cues --config draft-inator.json` reports "All cues are current."
 
 ## Something not working?
 

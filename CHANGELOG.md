@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **cite.inator 0.6.1, and `note:` is now `cue:`** (**breaking**, with cite.inator 0.6). The vendored bundles move
+  from 0.5.1 to 0.6.1 (`vendor/citation-inator/`, checked against the release's `SHA256SUMS`). cite.inator 0.6
+  renamed a marker's `note:` to `cue:`, and reads a `note:` marker as malformed. The Cite block now writes `cue:`, and
+  reads an old `note:` and writes it back as `cue:` in the same place; every other byte is kept, multi-line markers
+  and tags as written included. A placeholder keeps its own words as its cue. The new `comment:` (the writer's own
+  words in the source; readers never see it) is kept as written. `draft-inator cues` (`notes` still works) fails on a
+  marker still written `note:`, and `--write` moves it with cite.inator's own `migrateCitationCues`; `draft-inator
+  migrate --write` moves it too, without a citation cache. `draft-inator tags` reads an old `note:` as a cue. The
+  editor counts cite.inator 0.6's import placeholders (`{cite pending-… | cue:"…" | comment:"…"}`) as unresolved.
+  From cite.inator 0.6 and 0.6.1: markers written over several lines now compile in the preview, the endnote
+  back-link arrow stays inside its box, and the citation panel and back-links have dark-scheme colours (#67). Sites
+  run `draft-inator cues --write` once when upgrading (data contract, "Changes to this contract").
 - **Grammarly leaves chips alone** (Randal, 24 Dec 2026). It underlined, and could change, the words inside Tidy view's
   chips. Those words are now drawn by the stylesheet, not written into the page, so writing tools can't read or edit
   them; screen readers still hear each chip's full name.
