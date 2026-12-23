@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
+  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
+  cursor is just before it.
 - **Tidy view** (Randal, 22 Dec 2026). The text pane can show citations, figures, maths, and references as chips:
   *(see Turner 1969)*, *Figure: A red mask*, the equation drawn, *Eq. 3*. Click one, or press Enter beside it, to
   edit it; View switches back to the markers as written. The text never changes, only how it's shown. It needs
