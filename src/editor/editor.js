@@ -134,9 +134,11 @@ export function renderArticle(text, options = {}) {
     if (cite) for (const m of s.matchAll(new RegExp(cite.pattern.source, 'g'))) marks.push({ kind: 'citation', start: m.index, end: m.index + m[0].length, match: m });
     for (const m of findMath(s, () => false)) if (m.kind !== 'math' || !m.display) if (!marks.some(x => m.start < x.end && m.end > x.start)) marks.push(m);
     marks.sort((x, y) => x.start - y.start);
+    // A figure's value holds \{ and \} for braces that are text, not a marker (figure.js): they show as braces.
+    const text = t => esc(t.replace(/\\([{}])/g, '$1'));
     let o = '', at = 0;
-    for (const m of marks) { o += esc(s.slice(at, m.start)) + draw(m); at = m.end; }
-    return o + esc(s.slice(at));
+    for (const m of marks) { o += text(s.slice(at, m.start)) + draw(m); at = m.end; }
+    return o + text(s.slice(at));
   };
   function draw(b) {
     if (b.kind === 'math') {
