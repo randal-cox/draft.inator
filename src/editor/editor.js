@@ -270,8 +270,34 @@ export function mountEditor(root, options = {}) {
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
   const keyName = k => k && (MAC ? '⌘' : 'Ctrl+') + k;
+  // Small line icons (no fonts, no images; drawn with currentColor so they follow the theme).
+  const SVG = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
+    ul: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+    ol: 'M10 6h10M10 12h10M10 18h10M4 5l1.5-1V9M3.5 14.5c.5-1 2.5-1 2.5.3 0 1-2.5 2-2.5 3.2H6',
+    quote: 'M5 10c0-3 2-5 4-5M5 10v4h4v-4H5zM14 10c0-3 2-5 4-5M14 10v4h4v-4h-4z',
+    code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
+    citation: 'M6 6h5v5c0 3-2 5-5 6M14 6h5v5c0 3-2 5-5 6',
+    figure: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01',
+    equation: 'M17 5H7l6 7-6 7h10',
+    reference: 'M7 4v16M17 4v16M4 9h16M4 15h16',
+    table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+    footnote: 'M5 18h9M5 13h14M16 4v5M14.5 5l1.5-1',
+    edit: 'M4 20h4l10-10-4-4L4 16v4zM13 7l4 4',
+    import: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14',
+    rule: 'M4 12h16',
+    codeblock: 'M4 5h16v14H4zM9 10l-2 2 2 2M15 10l2 2-2 2',
+    open: 'M4 6h6l2 2h8v11H4z'
+  };
+  const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
+    const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
+  // A menu item, with the same icon (or letter) as its button, where it has one: the menus and the buttons look alike.
+  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
+  const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
+    : ICONS[cmd] ? (i => (i.setAttribute('class', 'di-icon di-mi-icon'), i))(icon(cmd)) : null;
   const mi = (cmd, label, { key, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
-    [el('span', { text: label }), key && el('kbd', { class: 'di-key', text: keyName(key), 'aria-hidden': 'true' })]);
+    [kind === 'menuitem' && mark(cmd), el('span', { text: label }), key && el('kbd', { class: 'di-key', text: keyName(key), 'aria-hidden': 'true' })].filter(Boolean));
   const sep = () => el('div', { role: 'separator' });
   const layoutItems = LAYOUTS.map(l => mi('layout', l.label, { kind: 'menuitemradio', extra: { 'data-layout': l.id } }));
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
@@ -312,25 +338,6 @@ export function mountEditor(root, options = {}) {
 
   // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  // Small line icons (no fonts, no images; drawn with currentColor so they follow the theme).
-  const SVG = 'http://www.w3.org/2000/svg';
-  const ICONS = {
-    link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
-    ul: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
-    ol: 'M10 6h10M10 12h10M10 18h10M4 5l1.5-1V9M3.5 14.5c.5-1 2.5-1 2.5.3 0 1-2.5 2-2.5 3.2H6',
-    quote: 'M5 10c0-3 2-5 4-5M5 10v4h4v-4H5zM14 10c0-3 2-5 4-5M14 10v4h4v-4h-4z',
-    code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
-    citation: 'M6 6h5v5c0 3-2 5-5 6M14 6h5v5c0 3-2 5-5 6',
-    figure: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01',
-    equation: 'M17 5H7l6 7-6 7h10',
-    reference: 'M7 4v16M17 4v16M4 9h16M4 15h16',
-    table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
-    footnote: 'M5 18h9M5 13h14M16 4v5M14.5 5l1.5-1',
-    edit: 'M4 20h4l10-10-4-4L4 16v4zM13 7l4 4',
-    import: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14'
-  };
-  const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
-    const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
   const ib = (cmd, label, { glyph, key, show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
     label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, or reference (' + keyName('E') + ')', { disabled: true });
@@ -344,7 +351,7 @@ export function mountEditor(root, options = {}) {
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
     el('div', { class: 'di-group' }, [cite && ib('citation', 'Citation', { show: true }), figure && ib('figure', 'Figure', { show: true }),
       o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
-      ib('table', 'Table', { show: true }), ib('footnote', 'Footnote', { show: true })].filter(Boolean)),
+      ib('table', 'Table', { show: true }), ib('footnote', 'Footnote', { show: true }), ib('rule', 'Horizontal rule')].filter(Boolean)),
     el('div', { class: 'di-group' }, [(cite || figure) && editButton].filter(Boolean))
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.

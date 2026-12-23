@@ -87,6 +87,8 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **View:** Arrangement ▸ (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Grammarly.
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; later Page break and Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
+- Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
+  the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
 

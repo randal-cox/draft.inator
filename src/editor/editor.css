@@ -76,6 +76,10 @@
 .di-menu [aria-checked="true"]::before { content: "✓"; position: absolute; left: .6rem; color: var(--di-accent); }
 .di-menu [role=separator] { height: 1px; background: var(--di-line); margin: .3rem .2rem; }
 .di-editor .di-menu [hidden], .di-editor .di-toolbar button[hidden] { display: none; }
+/* An item's icon sits where a check mark would, so labels line up. */
+.di-menu .di-mi-icon { position: absolute; left: .45rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; font-size: .8rem; text-align: center; color: var(--di-muted); }
+.di-menu .di-glyph.di-mi-icon { width: auto; min-width: 1rem; }
+.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; }
 .di-key { font: inherit; font-size: .8em; color: var(--di-muted); }
 
 /* Two rows of buttons: formatting, then what can be inserted. On a narrow screen each row scrolls sideways. */
