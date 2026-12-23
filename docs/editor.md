@@ -181,7 +181,7 @@ is shown.
   ```
 
   Without it, the text pane is the plain text box, and everything else works the same.
-- **Grammarly** (View, then **Let Grammarly check the text**; off by default, remembered in that browser, and shown in
+- **Grammarly** (View, then **Grammarly**, shown only when the extension is installed; off by default, remembered in that browser, and shown in
   the status line while on): the text pane asks Grammarly and
   extensions like it to stay out (`data-gramm="false"` and its newer spellings), since they read markers and LaTeX as
   mistakes. Ordinary fields, such as a caption, keep it. Turning the switch on lets it check the text.
@@ -304,16 +304,18 @@ site's build should compile citations with citation.inator.
 
 ## Using it
 
-- **The menu bar** (in the top bar) holds everything; the two rows of buttons under it are shortcuts. It's a real
+- **The menu bar** (just above the buttons) holds everything; the two rows of buttons under it are shortcuts. It's a real
   menu bar: Left and Right move between menus, Down opens one, Escape closes it, and each item shows its shortcut.
-  - **View:** side by side, stacked, write only, or preview only; Tidy (markers as chips); the toolbar buttons on or
-    off (the menus stay); Let Grammarly check the text; plain, for nothing but the text (Escape leaves).
-  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule.
+  - **File:** Open a file, Import citations.
+  - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
+    the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
+    plain, for nothing but the text (Escape leaves).
+  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; and, with Tidy off,
+    Edit the block at the cursor.
   - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,
     quote, and lists.
-  - **Tools:** Edit what the cursor is in, Open a file, Import citations.
 - **The buttons:** row one formats (heading, bold, italic, strikethrough, superscript, subscript, link, code, lists,
-  quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote), with Edit and Import citations.
+  quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote), with Edit when Tidy is off.
   On a phone each row scrolls sideways.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation or a figure, **Edit**
   (Ctrl+E) opens it.

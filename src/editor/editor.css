@@ -62,7 +62,7 @@
 .di-label { font: 700 .72rem/1 var(--di-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--di-accent-ink); background: var(--di-accent); border-radius: 999px; padding: .3rem .6rem; }
 .di-title { color: var(--di-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .di-spacer { flex: 1; }
-.di-menubar { display: flex; gap: .1rem; align-items: center; }
+.di-menubar { display: flex; gap: .1rem; align-items: center; padding: .25rem .5rem 0; }
 .di-view { position: relative; }
 .di-editor .di-menu-button { border: 0; background: transparent; font-weight: 500; padding: .3rem .6rem; border-radius: 6px; color: var(--di-ink); }
 .di-editor .di-menu-button:hover, .di-editor .di-menu-button[aria-expanded=true] { background: var(--di-bg); }
@@ -75,6 +75,7 @@
 .di-editor .di-menu button[disabled] { opacity: .45; }
 .di-menu [aria-checked="true"]::before { content: "✓"; position: absolute; left: .6rem; color: var(--di-accent); }
 .di-menu [role=separator] { height: 1px; background: var(--di-line); margin: .3rem .2rem; }
+.di-editor .di-menu [hidden], .di-editor .di-toolbar button[hidden] { display: none; }
 .di-key { font: inherit; font-size: .8em; color: var(--di-muted); }
 
 /* Two rows of buttons: formatting, then what can be inserted. On a narrow screen each row scrolls sideways. */
@@ -91,7 +92,11 @@
 .di-s .di-glyph { text-decoration: line-through; }
 .di-tb-label { font-size: .85rem; }
 .di-note-on { color: var(--di-accent); font-weight: 600; }
-.di-no-toolbar .di-toolbars { display: none; }
+.di-no-toolbar .di-toolbar { display: none; }
+.di-no-toolbar .di-menubar { padding-bottom: .25rem; }
+/* The Arrangement submenu opens to the right of its item. */
+.di-subwrap { position: relative; display: grid; }
+.di-menu.di-submenu { left: calc(100% - .2rem); top: -.4rem; min-width: 12rem; }
 
 /* Panes and layouts. */
 .di-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
@@ -441,5 +446,6 @@
 .di-editor .di-ref-option:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-ref-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
-/* On a phone the menus take their own row under the title, so Save stays beside it. */
-@media (max-width: 40rem) { .di-menubar { order: 10; flex-basis: 100%; margin-left: -.6rem; } .di-head .di-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+/* On a phone the title gives way, so Save stays beside it; a submenu opens below its item, not off the screen. */
+@media (max-width: 40rem) { .di-head .di-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .di-menu.di-submenu { position: static; box-shadow: none; border: 0; padding: 0 0 0 .8rem; } }

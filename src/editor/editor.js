@@ -262,7 +262,8 @@ export function mountEditor(root, options = {}) {
   if (o.fullWindow) root.classList.add('di-full');
   root.textContent = '';
   const title = el('span', { class: 'di-title', text: '' });
-  // The menu bar: View, Insert, Format, and Tools hold everything; the two rows of buttons below are shortcuts.
+  // The menu bar: File, View, Insert, and Format hold everything; the two rows of buttons under it are shortcuts to the
+  // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
   const keyName = k => k && (MAC ? '⌘' : 'Ctrl+') + k;
   const mi = (cmd, label, { key, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
@@ -271,16 +272,24 @@ export function mountEditor(root, options = {}) {
   const layoutItems = LAYOUTS.map(l => mi('layout', l.label, { kind: 'menuitemradio', extra: { 'data-layout': l.id } }));
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
   const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
-  const grammarlyItem = mi('grammarly', 'Let Grammarly check the text', { kind: 'menuitemcheckbox' });
+  // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
+  const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
+  // Arrangement is a submenu: the three ways to lay out the panes, one chosen.
+  const arrangeItem = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub' },
+    [el('span', { text: 'Arrangement' }), el('span', { class: 'di-key', 'aria-hidden': 'true', text: '▸' })]);
+  const arrangeMenu = el('div', { class: 'di-menu di-submenu', role: 'menu', 'aria-label': 'Arrangement', hidden: true }, layoutItems);
+  // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
+  const editItem = (cite || figure) && mi('edit', 'Edit the block at the cursor', { key: 'E' });
   const MENUS = [
-    ['View', [...layoutItems, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text')]],
+    ['File', [o.openFiles !== false && mi('open', 'Open a file…'),
+      (o.importer || o.showImport) && mi('import', 'Import citations…', { extra: { disabled: !o.importer } })]],
+    ['View', [el('div', { class: 'di-subwrap' }, [arrangeItem, arrangeMenu]), sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text')]],
     ['Insert', [cite && mi('citation', 'Citation…'), figure && mi('figure', 'Figure…'), o.math?.katex && mi('equation', 'Equation…', { key: 'M' }),
-      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule')]],
+      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'),
+      editItem && sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
-    ['Tools', [(cite || figure) && mi('edit', 'Edit what the cursor is in', { key: 'E' }), o.openFiles !== false && mi('open', 'Open a file…'),
-      (o.importer || o.showImport) && mi('import', 'Import citations…', { extra: { disabled: !o.importer } })]]
+      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]]
   ].map(([name, list]) => [name, list.filter(Boolean)]).filter(([, list]) => list.some(x => x.getAttribute('role') !== 'separator'));
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
@@ -290,7 +299,7 @@ export function mountEditor(root, options = {}) {
     return { name, button, panel };
   });
   const head = el('div', { class: 'di-head' }, [
-    el('span', { class: 'di-label', text: o.label }), title, menubar, el('span', { class: 'di-spacer' })
+    el('span', { class: 'di-label', text: o.label }), title, el('span', { class: 'di-spacer' })
   ]);
   const resetButton = o.reset && el('button', { type: 'button', class: 'di-quiet', text: 'Reset', title: 'Start again from the sample' });
   const doneButton = o.done && el('button', { type: 'button', class: 'di-quiet', text: 'Done' });
@@ -332,10 +341,10 @@ export function mountEditor(root, options = {}) {
     el('div', { class: 'di-group' }, [cite && ib('citation', 'Citation', { show: true }), figure && ib('figure', 'Figure', { show: true }),
       o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
       ib('table', 'Table', { show: true }), ib('footnote', 'Footnote', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [(cite || figure) && editButton,
-      (o.importer || o.showImport) && ib('import', 'Import citations', { show: true, extra: { disabled: !o.importer } })].filter(Boolean))
+    el('div', { class: 'di-group' }, [(cite || figure) && editButton].filter(Boolean))
   ]);
-  const toolbar = el('div', { class: 'di-toolbars' }, [formatRow, insertRow]);
+  // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
+  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
   const tidyChips = text => chipsIn(text);
@@ -743,7 +752,7 @@ export function mountEditor(root, options = {}) {
         addWorks: addImportedWorks }, o.importer);
     }
   };
-  toolbar.addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'); if (b && !b.disabled && COMMANDS[b.dataset.cmd]) COMMANDS[b.dataset.cmd](); });
+  toolbar.addEventListener('click', e => { if (e.target.closest('.di-menubar')) return; const b = e.target.closest('button[data-cmd]'); if (b && !b.disabled && COMMANDS[b.dataset.cmd]) COMMANDS[b.dataset.cmd](); });
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
   function updateEditButton() {
@@ -824,6 +833,8 @@ export function mountEditor(root, options = {}) {
     if (!source.tidy) return;
     source.setTidy(on);
     tidyItem.setAttribute('aria-checked', String(on));
+    if (editItem) { editItem.hidden = on; editItem.previousElementSibling.hidden = on; }
+    if (editButton) editButton.hidden = on;
     store.set('tidy', on ? '1' : '0');
     if (!quiet) announce(on ? 'Tidy: citations, figures, and maths shown as chips. Click one, or press Enter beside it, to edit.' : 'Markers shown as written.');
   }
@@ -833,7 +844,7 @@ export function mountEditor(root, options = {}) {
       if (on) box.removeAttribute(a); else box.setAttribute(a, 'false');
     }
     grammarlyItem.setAttribute('aria-checked', String(on));
-    grammarlyNote.hidden = !on;
+    grammarlyNote.hidden = !on || !grammarlyNote.dataset.here;
     store.set('grammarly', on ? '1' : '0');
     if (!quiet) announce(on ? 'Grammarly may check the text. It reads markers and maths as mistakes; ignore those.' : 'Grammarly is off in the text.');
   }
@@ -846,7 +857,7 @@ export function mountEditor(root, options = {}) {
   // A menu bar as WAI-ARIA describes it: Left and Right move between menus (and keep one open), Down or Enter opens,
   // Up and Down move inside, Escape closes and returns to its name, Tab leaves.
   let openIndex = -1;
-  const itemsOf = m => [...m.panel.querySelectorAll('[role^=menuitem]:not([disabled])')];
+  const itemsOf = m => [...m.panel.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
   function openMenu(k, focusLast) {
     closeMenu(false);
     const m = menus[k]; openIndex = k;
@@ -855,6 +866,7 @@ export function mountEditor(root, options = {}) {
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
   }
   function closeMenu(refocus) {
+    closeSub(false);
     if (openIndex < 0) return;
     const m = menus[openIndex]; openIndex = -1;
     m.panel.hidden = true; m.button.setAttribute('aria-expanded', 'false');
@@ -872,6 +884,7 @@ export function mountEditor(root, options = {}) {
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k + (e.key === 'ArrowRight' ? 1 : -1), false); }
     });
     m.panel.addEventListener('keydown', e => {
+      if (e.target === arrangeItem && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSub(true); return; }
       const list = itemsOf(m), i = list.indexOf(document.activeElement);
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length].focus(); }
@@ -882,11 +895,41 @@ export function mountEditor(root, options = {}) {
     m.panel.addEventListener('click', e => {
       const item = e.target.closest('[role^=menuitem]');
       if (!item || item.disabled) return;
+      if (item === arrangeItem) { arrangeMenu.hidden ? openSub(true) : closeSub(true); return; }
       closeMenu(true);
       if (item.dataset.layout) setLayout(item.dataset.layout);
       else if (COMMANDS[item.dataset.cmd]) COMMANDS[item.dataset.cmd]();
     });
   });
+  // The Arrangement submenu: Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
+  function openSub(focus) {
+    arrangeMenu.hidden = false; arrangeItem.setAttribute('aria-expanded', 'true');
+    if (focus) (layoutItems.find(x => x.getAttribute('aria-checked') === 'true') || layoutItems[0]).focus();
+  }
+  function closeSub(refocus) {
+    if (arrangeMenu.hidden) return;
+    arrangeMenu.hidden = true; arrangeItem.setAttribute('aria-expanded', 'false');
+    if (refocus) arrangeItem.focus();
+  }
+  arrangeMenu.addEventListener('keydown', e => {
+    const i = layoutItems.indexOf(document.activeElement), n = layoutItems.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); layoutItems[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSub(true); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); layoutItems[e.key === 'Home' ? 0 : n - 1].focus(); }
+  });
+  arrangeItem.parentElement.addEventListener('mouseenter', () => openSub(false));
+  arrangeItem.parentElement.addEventListener('mouseleave', () => closeSub(false));
+  // Grammarly marks the page when its extension is installed (an attribute on <body>, or its own elements). Until it
+  // does, there is no Grammarly setting to show.
+  const grammarlyHere = () => document.body && (document.body.hasAttribute('data-gr-ext-installed') || document.body.hasAttribute('data-new-gr-c-s-check-loaded') ||
+    document.querySelector('grammarly-desktop-integration, grammarly-extension, grammarly-popups'));
+  const showGrammarly = () => { grammarlyItem.hidden = false; grammarlyNote.dataset.here = '1'; grammarlyNote.hidden = grammarlyItem.getAttribute('aria-checked') !== 'true'; };
+  if (grammarlyHere()) showGrammarly();
+  else if (typeof MutationObserver === 'function' && document.body) {
+    const watch = new MutationObserver(() => { if (grammarlyHere()) { showGrammarly(); watch.disconnect(); } });
+    watch.observe(document.body, { attributes: true, childList: true });
+    watch.observe(document.documentElement, { childList: true });
+  }
   document.addEventListener('click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
   exitPlain.addEventListener('click', () => setPlain(false));
 
