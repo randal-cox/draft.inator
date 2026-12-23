@@ -174,6 +174,9 @@ is shown.
   ```
 
   Without it, the text pane is the plain text box, and everything else works the same.
+- **Grammarly** (the toolbar's switch, off by default, remembered in that browser): the text pane asks Grammarly and
+  extensions like it to stay out (`data-gramm="false"` and its newer spellings), since they read markers and LaTeX as
+  mistakes. Ordinary fields, such as a caption, keep it. Turning the switch on lets it check the text.
 - **Security policy:** the pane lives in a shadow root, where CodeMirror adds its styles as a constructed stylesheet,
   which `style-src 'self'` allows. Its look is `src/editor/tidy.css`, coloured by the page's `--di-*` variables.
 - Try it: `demo/editor/` (and `?tidy=off` for the plain text box).

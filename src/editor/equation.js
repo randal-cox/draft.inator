@@ -55,7 +55,9 @@ export function openEquation(editor, math) {
   const { el } = editor;
   const text = editor.getText(), [selStart, selEnd] = editor.getSelection();
   const existing = findMath(text).find(m => m.kind === 'math' && selStart >= m.start && selStart <= m.end) || null;
-  const taken = new Set(findMath(text).filter(m => m.label && m !== existing).map(m => m.label));
+  // Every other equation's label (this one's own doesn't count: compared by place, since each findMath gives new objects).
+  // (References to a label, {ref eq:…}, aren't labels: only equations that carry one count.)
+  const taken = new Set(findMath(text).filter(m => m.kind === 'math' && m.label && !(existing && m.start === existing.start)).map(m => m.label));
   const opener = document.activeElement;
 
   const state = existing

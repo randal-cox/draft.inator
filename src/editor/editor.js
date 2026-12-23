@@ -280,6 +280,9 @@ export function mountEditor(root, options = {}) {
 
   // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
+  // Grammarly (and extensions that honour the same request) in the text pane: off unless the writer turns it on, since
+  // it reads markers and LaTeX as mistakes and fills the console. Ordinary fields (a caption, a title) keep it.
+  const grammarlyButton = tb('grammarly', 'Grammarly: off', 'Let Grammarly check the text (it can\'t read markers or maths)', { 'aria-pressed': 'false' });
   const editButton = tb('edit', 'Edit', 'Put the cursor in a citation or figure (Ctrl+E)', { disabled: true });
   const toolbar = el('div', { class: 'di-toolbar', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [tb('heading', 'H', 'Heading', { 'aria-label': 'Heading' }), tb('bold', [el('b', { text: 'B' })], 'Bold (Ctrl+B)', { 'aria-label': 'Bold' }),
@@ -289,7 +292,8 @@ export function mountEditor(root, options = {}) {
       o.math?.katex && tb('equation', 'Equation', 'Insert an equation, or edit the one the cursor is in (Ctrl+M)'),
       (cite || figure) && editButton, o.openFiles !== false && tb('open', 'Open a file', 'Bring in a Word file (.docx, from Word or Google Docs), with its equations, or a Markdown or text file'),
       (o.importer || o.showImport) && tb('import', 'Import citations',
-        o.importer ? 'Find citations such as (Bell, 1992) and convert them' : 'Coming with citation.inator\'s importer', { disabled: !o.importer })])
+        o.importer ? 'Find citations such as (Bell, 1992) and convert them' : 'Coming with citation.inator\'s importer', { disabled: !o.importer })]),
+    el('div', { class: 'di-group di-switches' }, [grammarlyButton])
   ]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
@@ -462,7 +466,10 @@ export function mountEditor(root, options = {}) {
       list, el('div', { class: 'di-actions' }, [cancelB, ...(ref ? [goB] : []), changeB])]);
     function sync() {
       const same = ref && chosen.label === ref.label;
-      if (ref) { changeB.toggleAttribute('aria-disabled', same); changeB.title = same ? 'It already refers to this' : ''; }
+      if (!ref) return;
+      // Nothing to change while the chosen one is the one it refers to: looks unavailable, still says why.
+      if (same) { changeB.setAttribute('aria-disabled', 'true'); changeB.title = 'It already refers to this'; }
+      else { changeB.removeAttribute('aria-disabled'); changeB.removeAttribute('title'); }
     }
     sync();
     const close = () => { ask.close(); ask.remove(); };
@@ -473,7 +480,7 @@ export function mountEditor(root, options = {}) {
       announce(`At ${chosen.words}.`);
     });
     changeB.addEventListener('click', () => {
-      if (changeB.getAttribute('aria-disabled') === 'true') return;
+      if (changeB.getAttribute('aria-disabled') === 'true') { announce('It already refers to this. Choose another, or Go to it.'); return; }
       close();
       const text = `{ref ${chosen.label}}`;
       if (ref) replace(ref.start, ref.end, text); else replace(source.selectionStart, source.selectionEnd, text);
@@ -652,6 +659,7 @@ export function mountEditor(root, options = {}) {
       if (ref) openReference(ref);
     },
     reference: () => openReference(null),
+    grammarly: () => setGrammarly(grammarlyButton.getAttribute('aria-pressed') !== 'true'),
     import: async () => {
       typed.reviewed = true;
       const { openImport } = await import('./importer.js');
@@ -746,6 +754,16 @@ export function mountEditor(root, options = {}) {
     tidyItem.setAttribute('aria-checked', String(on));
     store.set('tidy', on ? '1' : '0');
     if (!quiet) announce(on ? 'Tidy view: citations, figures, and maths shown as chips. Click one, or press Enter beside it, to edit.' : 'Markers shown as written.');
+  }
+  function setGrammarly(on, quiet) {
+    const box = source.tidy ? source.view.contentDOM : source;
+    for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) {
+      if (on) box.removeAttribute(a); else box.setAttribute(a, 'false');
+    }
+    grammarlyButton.setAttribute('aria-pressed', String(on));
+    grammarlyButton.textContent = on ? 'Grammarly: on' : 'Grammarly: off';
+    store.set('grammarly', on ? '1' : '0');
+    if (!quiet) announce(on ? 'Grammarly may check the text. It reads markers and maths as mistakes; ignore those.' : 'Grammarly is off in the text.');
   }
   function setPlain(on) {
     root.classList.toggle('di-plain', on);
@@ -1077,6 +1095,7 @@ export function mountEditor(root, options = {}) {
     setLayout(store.get('layout') || o.layout || 'split', true);
     setToolbar(store.get('toolbar') !== '0', true);
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
+    setGrammarly(store.get('grammarly') === '1', true);
     let kept = readDraft();
     // A body kept before the panel was turned on would replace the front matter with nothing: never offered.
     if (fields && kept?.text != null && splitFrontMatter(given).frontMatter && !splitFrontMatter(kept.text).frontMatter) kept = null;

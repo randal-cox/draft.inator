@@ -410,5 +410,9 @@
 .di-editor .di-ref-option { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: .6rem; padding: .35rem .5rem;
   border: 1px solid var(--di-line); border-radius: 8px; font-weight: 400; margin: 0; cursor: pointer; }
 .di-editor .di-ref-option:has(input:checked) { border-color: var(--di-accent); background: var(--di-bg); }
+/* The radio itself stays plain; the whole row shows focus, so there's no square ring around a round button. */
+.di-editor .di-ref-option input[type=radio] { width: 1rem; height: 1rem; margin: 0; accent-color: var(--di-accent); }
+.di-editor .di-ref-option input[type=radio]:focus-visible { outline: none; box-shadow: none; }
+.di-editor .di-ref-option:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-ref-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
