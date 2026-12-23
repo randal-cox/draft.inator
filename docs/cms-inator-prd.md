@@ -389,7 +389,8 @@ are public.
 
 ## Open questions for Randal
 
-**New, from KR-web's plan:**
+**New, from KR-web's plan** (Randal, 23 Dec: **6 — D1**, as long as Google sign-in stays; **7 — not decided**;
+**8 — Miniflare**):
 6. **Role grants:** in D1 (private, edited on the admin page; my recommendation, since they name people) or as data
    in the repository (reviewable in pull requests, but public in a public repository)? Group definitions can be
    repository data either way.
