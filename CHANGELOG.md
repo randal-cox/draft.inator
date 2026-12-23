@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
+  ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
+  cursor is just before it.
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
   file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit
