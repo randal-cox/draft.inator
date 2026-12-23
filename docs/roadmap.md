@@ -88,6 +88,29 @@ rich-text field. See [cms.inator's PRD](cms-inator-prd.md).
 - draft.inator gains a header slot and a body-only mode, so cms.inator can put an entry's fields above the text.
   The `fields` option keeps working until cms.inator 0.1.
 
+## From the contamination writing desk (Randal and Theandra, handoff 23 Dec 2026)
+
+A local writing desk built on draft.inator 0.4.0 for a scientific letter showed what the editor should offer hosts.
+draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.md#lessons-from-the-contamination-writing-desk)):
+
+- [ ] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
+      the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
+      helpers so hosts don't re-implement it. Prove it with a second small renderer.
+- [ ] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
+      exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
+      docs.inator).
+- [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+- [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
+      rediscovered from HTML.
+- [ ] **A page-break block** (proposed `{pagination break}`): a marker in the preview, a real break in print.
+- [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
+- [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
+      Randal's call.
+- [ ] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
+      switch in #66 is the first step).
+- [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
+- [x] Superscript, subscript, and strikethrough in prose (#68).
+
 ## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)
 
 From `docs/plan-full-editor.md` (decided 21 Nov 2026).
