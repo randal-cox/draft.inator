@@ -75,6 +75,34 @@ Also in the 0.4.0 release (25 Nov 2026), the most important features beyond the 
       typed, and **Save without importing** keeps them that way instead of as plain text; the status line counts them.
 - [x] **The Details panel and minimal-edit front matter**, early from 0.5 (below).
 
+## Next in the editor (Randal, 23 Dec 2026)
+
+In this order: the menu-bar toolbar, then tables, then cite.inator 0.6 (with the `cue:` rename) once Theandra's patch
+release is out.
+
+**The menu-bar toolbar.** Menus in the editor's top bar hold everything; two rows of icon buttons are shortcuts for
+the most used.
+- **View:** layout (side by side, stacked, write only, preview only), ✓ Tidy, ✓ Toolbar, Plain, ✓ Let Grammarly check.
+- **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule; later Page break and Blocks.
+- **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
+- **Tools:** Import citations, Open a file, Check the article, Word count; later Proofread a selection.
+- Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
+  shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
+
+**Tables, as their own objects.** In papers, figures and tables are distinct, each numbered on its own (Figure 1,
+Figure 2; Table 1, Table 2).
+- [ ] **A Table block** wrapping an ordinary Markdown table, so the table stays readable anywhere:
+      `{table label:tab:themes | caption:"…" | style:compact | notes:"…"}` … `{/table}`. It carries the caption, a label
+      numbered separately from figures and equations (`{ref tab:themes}` reads "Table 1"), notes under the table,
+      and a style from the site's list (the site's stylesheet decides what each looks like). A data-contract
+      addition, Randal's call.
+- [ ] **A table editor** (a dialog, like Equation's): a grid to type in; add or remove rows and columns; each column's
+      alignment and the header row; **paste from Excel or Google Sheets**; a live preview; writes the Markdown.
+      In Tidy view a table is a chip ("▦ Table 1: …") that opens it.
+- [ ] **Word import** brings a table's caption across when Word has one (tables already come across, #68).
+- [ ] Later: merged cells (Markdown can't express them; a decision of its own), and computed tables from data,
+      sharing the computed figures' renderer machinery but with a table's own semantics.
+
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
 draft.inator is the editor for **one text**. Managing a site's content (entries and their fields, people, who may read
