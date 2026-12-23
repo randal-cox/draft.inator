@@ -873,11 +873,14 @@ export function mountEditor(root, options = {}) {
         doneMode(false); doneText.textContent = `Bringing in ${file.name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
         const shownAt = performance.now();
         await new Promise(r => setTimeout(r, 30));   // let the message show before the work starts
-        let markdown, notes = [], equations = 0, carried = {};
+        let markdown, notes = [], equations = 0, carried = {}, review = [], media = [];
         try {
           if (/\.docx$/i.test(file.name)) {
             const { docxToMarkdown } = await import('./docx.js');
-            ({ markdown, notes, equations, carried = {} } = await docxToMarkdown(await file.arrayBuffer()));
+            // Its pictures are kept like uploads, named after the file so two papers' image1.png can't meet.
+            const stem = file.name.replace(/\.docx$/i, '').toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'word';
+            const mediaPath = name => `${o.publicFolder}/${stem}-${name.replace(/[^\w.-]+/g, '-')}`;
+            ({ markdown, notes, equations, carried = {}, review = [], media = [] } = await docxToMarkdown(await file.arrayBuffer(), { mediaPath }));
           } else if (/\.(md|markdown|txt)$/i.test(file.name) || /^text\//.test(file.type)) markdown = await file.text();
           else throw new Error('The editor opens Word (.docx), Markdown, and text files.');
         } catch (e) { doneBar.classList.remove('di-busy'); doneMode(false); doneText.textContent = `${file.name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
@@ -898,6 +901,12 @@ export function mountEditor(root, options = {}) {
         if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
         if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
         markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
+        for (const m of media) {
+          const picture = new File([m.bytes], m.path.split('/').pop(), { type: m.type });
+          F.assets[m.path] = URL.createObjectURL(picture);
+          if (!F.imageSources.some(s => s.path === m.path)) F.imageSources.push({ label: `${m.name} (from ${file.name})`, path: m.path });
+          F.onUpload?.(m.path, picture);
+        }
         replaceAs('open-file', at, end, markdown, [0, 0], { name: file.name, how });
         // The work isn't done until the preview shows it; and long enough to be seen either way (a sign that flashes for
         // a few milliseconds reads as a glitch, not as work).
@@ -906,9 +915,11 @@ export function mountEditor(root, options = {}) {
         doneBar.classList.remove('di-busy');
         const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
         const came = [equations && count(equations, 'equation'), carried.footnotes && count(carried.footnotes, 'footnote'),
-          carried.tables && count(carried.tables, 'table')].filter(Boolean);
+          carried.tables && count(carried.tables, 'table') + (carried.titles ? ` (${carried.titles} with ${carried.titles === 1 ? 'its title' : 'titles'})` : ''),
+          carried.figures && count(carried.figures, 'figure') + (carried.captions ? ` (${carried.captions} with ${carried.captions === 1 ? 'its caption' : 'captions'})` : ''),
+          carried.references && count(carried.references, 'cross-reference')].filter(Boolean);
         doneText.textContent = `${file.name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` +
-          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + ' Undo takes it out again.';
+          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') + ' Undo takes it out again.';
         doneBar.hidden = false; announce(doneText.textContent); checkTyped();
       });
       root.append(pick); pick.click();

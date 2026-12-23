@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Word import: figures and their captions** (Randal: attach a paper's figure captions to their images). Import a
+  file now brings in a Word file's pictures as figures (kept in this browser like uploads, alt text from Word's
+  description), and attaches a caption when Word marks it as one (Caption style, or a SEQ field) just above or below
+  the picture, as `{figure … | caption:"…"}`. A label (`label:fig:N`) only when a Word cross-reference points to the
+  caption, which then becomes `{ref fig:N}`; otherwise none. Table captions marked the same way become the table's
+  `title:`. A caption that's only probable (a plain "Figure 3" paragraph nearby, or a caption between two pictures) is
+  left as text and named under "To check" in the result, with figures lacking alt text. Pictures inside a line of text
+  or a table, text boxes, charts, and formats browsers can't show (EMF) are named, never dropped.
 - **`file: { save: false }` also removes the head's Save button** (for cms.inator, 24 Dec 2026), so a host with its own
   Save (covering its fields as well) doesn't show two; it calls `editor.saveVersion()` after its own save.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
