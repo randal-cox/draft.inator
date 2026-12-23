@@ -234,6 +234,19 @@ and a third host event, `'document'`, with the article's settings when they chan
 8. **Contract version:** these are additive; do they go in the next 0.x contract with tables and page breaks, or wait
    for their own?
 
+### Randal's answers (24 Dec 2026)
+
+1. **Yes, both, with cascading precedence:** built-in, then site (and collection), then the article; the article's
+   `document:` key wins.
+2. **Locking: a good idea, later.**
+3. **Numbering figures and tables together: dropped for now.** (One word for both may be why papers rarely do it.)
+   Figures and tables keep separate counters.
+4. **By section:** still open; explained in chat (a section here is a heading, not a section break).
+5. **Profiles:** still open; explained in chat.
+6. **Table parts:** title above, caption below (decided in #73).
+7. **KR's numbers:** still open; explained in chat.
+8. **Contract version:** yes, the next 0.x contract, once the open questions are settled.
+
 ## 6. Rough build order
 
 1. `resolveDocument` and the numbering settings in `crossref.js` (together or separate, labelled or all, plain or by
