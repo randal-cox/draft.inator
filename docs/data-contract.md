@@ -111,7 +111,7 @@ cite.inator's marker grammar (0.6), shown with the default keyword:
   chosen work is written bare, unless the bare id is a directive word (`endnote`, `list`, `nocite`, `evidence`,
   `credit`, `tags`), which is written `local:list`.
 - Options the form doesn't show (`label:`, fallback words, anything newer) are kept as written, in place.
-- **Changing the work an item cites** (0.4.1): in draft.inator's own form, the old work's page, words before it, topics,
+- **Changing the work an item cites** (0.5.0): in draft.inator's own form, the old work's page, words before it, topics,
   and other options stay but are marked, each tag and option on its own, and the form saves only once the writer has
   chosen Keep or Clear for each; going back to the old work clears the marks (and restores what was cleared). A
   placeholder's `unresolved:` is never carried to the work that replaces it (that is what finishing it means). In
@@ -151,7 +151,7 @@ One line of its own (a block, not inline):
 
 - The same notation as citation markers: options separated by `|`, values quoted when they hold `;|"{}\:` or edge
   spaces, `\` escapes.
-- A value may hold whole `{…}` markers (up to two deep) and `$…$` maths (0.4.1). Inside them nothing is an escape,
+- A value may hold whole `{…}` markers (up to two deep) and `$…$` maths (0.5.0). Inside them nothing is an escape,
   and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold maths:
   `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006"}"`. A host renders a caption's
   citations, maths, and `{ref …}`s as it does the article's, and counts its citations as cited.
@@ -164,10 +164,10 @@ One line of its own (a block, not inline):
 Guarantee (tested, and checked in Sveltia 0.262.4): reading a figure and writing it back changes nothing, and a
 second pass changes nothing.
 
-- `label:fig:depth` (0.4.1) names the figure for cross-references. It's read only when it's a valid label
+- `label:fig:depth` (0.5.0) names the figure for cross-references. It's read only when it's a valid label
   (`kind:name`, lowercase letters, digits, and hyphens); anything else is kept as another option, as before.
 
-### Equations and cross-references (0.4.1)
+### Equations and cross-references (0.5.0)
 
 The article's own Markdown, not a block, so Sveltia leaves it as text and nothing round-trips through a form:
 
@@ -199,7 +199,7 @@ didn't have is left out; new keys go at the end. A value that would read as some
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
 
-### Breaks (0.4.1)
+### Breaks (0.5.0)
 
 The article's own Markdown, not a Sveltia block (nothing round-trips through a form). One line of its own, the
 keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{figure …}`:
@@ -280,7 +280,7 @@ One column again, on a new page.
 Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
 doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
 
-## The Markdown (0.4.1)
+## The Markdown (0.5.0)
 
 An article's text is CommonMark with GitHub's tables and `~~strikethrough~~`, plus three things a host's renderer
 must also understand, so the preview and the site agree:
@@ -297,7 +297,7 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Maths (`$…$`) and markers are not Markdown: they're held before it is read.
 
-## Tables with titles and captions (0.4.1)
+## Tables with titles and captions (0.5.0)
 
 A table is an ordinary Markdown table. To give it a number, a title, a caption, or a style, wrap it:
 
@@ -329,7 +329,7 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
   there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
   is the `id`).
 
-## What the host keeps at save (0.4.1)
+## What the host keeps at save (0.5.0)
 
 An import, the Zotero picker, or a Word file can stage new things for the page before the text refers to them: new
 citation records (through the editor's `onRecords`) and, from Word, images for the site's media folder. The text then
@@ -357,18 +357,18 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.5.1 (**breaking**, Randal's decision on #33): one configured keyword, `DRAFT_CITATION_KEYWORD`, default `cite`.
   Markers written `{citation …}` are no longer read under the default; run `draft-inator migrate` (or set the keyword
   to `citation`). Also: whitespace-separated options, the `tags` directive, and import placeholders.
-- 0.4.1 (additive): equations (`$…$`, `$$…$$ {#eq:…}`), a figure's `label:`, and `{ref …}`.
-- 0.4.1: replacing a work no longer carries the old work's options silently (above).
-- 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
-- 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
-- 0.4.1 (additive): tables with titles and captions: `{table …}` … `{/table}`, numbered on their own (above). (Before
+- 0.5.0 (additive): equations (`$…$`, `$$…$$ {#eq:…}`), a figure's `label:`, and `{ref …}`.
+- 0.5.0: replacing a work no longer carries the old work's options silently (above).
+- 0.5.0 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
+- 0.5.0 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
+- 0.5.0 (additive): tables with titles and captions: `{table …}` … `{/table}`, numbered on their own (above). (Before
   it was released the options were renamed: the line above the table is `title:`, the explanation under it
   `caption:`; no page used the earlier names.)
-- 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
-- 0.4.1 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
+- 0.5.0 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
+- 0.5.0 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
   cite.inator 0.6). The Cite block reads an old `note:` and writes it back as `cue:`; run `draft-inator cues --write`
   (or `migrate --write`) once when upgrading. `comment:` is kept as written. `DRAFT_WORKS[].note` keeps its name.
-- 0.4.1 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
+- 0.5.0 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
   `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
   proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
 
