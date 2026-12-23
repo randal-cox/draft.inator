@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The demo article shows everything** (Randal, 24 Dec 2026): two numbered figures, two tables, two numbered
+  equations, a cross-reference to each, a footnote, a strikethrough, and a page break, beside the citations it had.
 - **The File menu, decided by configuration** (Randal, 24 Dec 2026: "Some things in File like Export and Print are
   not defined in, say, a CMS"). A new `file` option says which File items exist (`new`, `open`, `importFile`,
   `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `export`, `print`), each `true`, `false`, or the
