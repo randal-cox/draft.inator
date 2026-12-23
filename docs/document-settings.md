@@ -241,10 +241,13 @@ and a third host event, `'document'`, with the article's settings when they chan
 2. **Locking: a good idea, later.**
 3. **Numbering figures and tables together: dropped for now.** (One word for both may be why papers rarely do it.)
    Figures and tables keep separate counters.
-4. **By section:** still open; explained in chat (a section here is a heading, not a section break).
-5. **Profiles:** still open; explained in chat.
+4. **By section: a setting, off by default.** Numbers restarting at each `##` would be annoying in most papers, but
+   some need it, so numbering by section is a choice a document turns on, never automatic.
+5. **Profiles: separate settings first, then bundles.** Bundles matching Chicago and APA would be a big win, so they
+   come next (named for what they set; the proposal's caution about claiming compliance still applies).
 6. **Table parts:** title above, caption below (decided in #73).
-7. **KR's numbers:** still open; explained in chat.
+7. **KR's numbers: the editor's own numbering code, run in Node,** with a shared test that fails if the two ever
+   disagree.
 8. **Contract version:** yes, the next 0.x contract, once the open questions are settled.
 
 ## 6. Rough build order
