@@ -379,6 +379,21 @@ and their risk.
 5. **The public-history warning** (section 8): once per document, as proposed, or on every Save in a public
    repository?
 
+### Randal's answers (24 Dec 2026)
+
+1. **⌘S on git hosts:** as recommended: a version plus a commit to the draft pull request.
+2. **Rename "Open a file…" to "Import a file…":** yes; Open… is kept for opening another document where a host has a
+   list.
+3. **cms.inator's automatic versions:** visible only to the writer until they Save.
+4. **Browser limits:** likely too small for Randal's own use; make them adjustable, per site or configuration (KR can
+   raise them). The defaults here are a starting point.
+5. **Public-history warning:** on every Save into a public repository, for now; revisit later (the aim is no
+   friction, but text in public git can't be taken back).
+
+**Also (Randal):** a **Tools** menu comes back, for Word count (with the word count rules in document settings) and
+more; later, optional AI assistance would live there too (behind the rules in CLAUDE.md: optional, and the editor
+works the same without it).
+
 ## 11. Build order
 
 1. **Pure parts, with Node tests:** pruning, sittings, and the word comparison (the desk's tokenizer and bounded
