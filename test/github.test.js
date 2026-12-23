@@ -24,9 +24,11 @@ function fakeGitHub(files) {
       const br = state.branches[body.branch], old = br.files[m[1]];
       if ((old == null ? undefined : sha(old)) !== body.sha) return json(409, { message: 'sha mismatch' });
       br.files[m[1]] = Buffer.from(body.content, 'base64').toString('utf8');
-      br.sha = 'c' + (++state.n);
+      br.sha = 'c' + (++state.n); br.ahead = (br.ahead || 0) + 1;
       return json(200, { commit: { sha: br.sha }, content: { sha: sha(br.files[m[1]]) } });
     }
+    if (method === 'GET' && (m = /^\/compare\/([^.]+)\.\.\.(.+)$/.exec(p))) return json(200, { ahead_by: state.branches[m[2]].ahead || 0 });
+    if (method === 'PATCH' && (m = /^\/git\/refs\/heads\/(.+)$/.exec(p))) { state.branches[m[1]] = { sha: body.sha, files: { ...state.branches.main.files } }; return json(200, {}); }
     if (method === 'GET' && p === '/pulls') return json(200, state.pulls.filter(pr => `o:${pr.head}` === u.searchParams.get('head') && pr.state === 'open'));
     if (method === 'POST' && p === '/pulls') { const pr = { number: 100 + state.pulls.length, html_url: 'https://github.com/o/r/pull/' + (100 + state.pulls.length), ...body, state: 'open' }; state.pulls.push(pr); return json(201, pr); }
     if (method === 'POST' && (m = /^\/issues\/(\d+)\/labels$/.exec(p))) { state.labels[m[1]] = body.labels; return json(200, []); }
@@ -106,4 +108,33 @@ test('each save returns the sha for the next one', async () => {
   ({ sha } = await saver.save({ ...ENTRY, text: 'v2\n', sha }));
   ({ sha } = await saver.save({ ...ENTRY, text: 'v3\n', sha }));
   assert.equal(gh.state.branches['cms/essays/masks'].files[PATH], 'v3\n');
+});
+
+test('an entry whose last draft was merged (its branch left behind) saves again: the branch moves up to main', async () => {
+  const gh = fakeGitHub({ [PATH]: 'v1' });
+  const saver = createWorkflowSaver({ token: 'T', owner: 'o', repo: 'r', fetch: gh.fetch });
+  let got = await saver.load(ENTRY);
+  await saver.save({ ...ENTRY, text: 'v2', sha: got.sha });
+  // The pull request is merged; its branch is left behind; main then changes again.
+  const br = gh.state.branches['cms/essays/masks'];
+  gh.state.pulls[0].state = 'closed'; br.ahead = 0;
+  gh.state.branches.main.files[PATH] = 'v3';
+  got = await saver.load(ENTRY);
+  assert.equal(got.text, 'v3', 'no open draft: read from main');
+  const r = await saver.save({ ...ENTRY, text: 'v4', sha: got.sha });
+  assert.equal(gh.state.branches['cms/essays/masks'].files[PATH], 'v4');
+  assert.ok(gh.state.calls.includes('PATCH /git/refs/heads/cms/essays/masks'), 'the old branch was moved up to main');
+  assert.ok(r.created, 'and a new draft pull request opened');
+});
+
+test('a left-behind branch with unmerged work is never moved: the save says why and writes nothing', async () => {
+  const gh = fakeGitHub({ [PATH]: 'v1' });
+  const saver = createWorkflowSaver({ token: 'T', owner: 'o', repo: 'r', fetch: gh.fetch });
+  const got = await saver.load(ENTRY);
+  await saver.save({ ...ENTRY, text: 'v2', sha: got.sha });
+  gh.state.pulls[0].state = 'closed';   // closed without merging: the branch's v2 isn't on main
+  const again = await saver.load(ENTRY);
+  await assert.rejects(saver.save({ ...ENTRY, text: 'v9', sha: again.sha }), /never merged/);
+  assert.equal(gh.state.branches['cms/essays/masks'].files[PATH], 'v2', 'untouched');
+  assert.ok(!gh.state.calls.some(c => c.startsWith('PATCH')));
 });

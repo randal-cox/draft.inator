@@ -62,6 +62,13 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
 draft.inator never decides where text goes.
 
+
+**Your Markdown renderer must escape.** draft.inator hands the article to the renderer you pass as `render`. marked,
+which the demos use, doesn't sanitise: it leaves a picture's description unescaped (`![x" onerror="…"](a.png)` becomes a
+real attribute) and passes `javascript:` addresses through. The demos' renderer (`demo/editor/setup.mjs`) shows the
+overrides: raw HTML shown as text, links and pictures limited to safe addresses, descriptions and titles escaped. A
+strict Content Security Policy stops inline handlers from running either way, but the markup should be right.
+
 ## Importing citations
 
 With citation.inator's importer, the toolbar's **Import citations** finds author–date citations such as

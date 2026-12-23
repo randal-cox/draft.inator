@@ -10,6 +10,13 @@ marked.use({
   gfm: true,
   renderer: {
     html({ text }) { return esc(text); },
+    // A picture's description and title are text: escaped, so quotes in them can't become attributes (marked doesn't
+    // escape them itself); its address may only be the web, the site, or a browser-local upload.
+    image({ href, title, text }) {
+      const h = String(href || ''), scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h);
+      const src = !scheme || /^(https?|blob)$/i.test(scheme[1]) || /^data:image\/(?:png|jpeg|gif|webp);/i.test(h) ? h : '';
+      return `<img src="${esc(src)}" alt="${esc(text)}"${title ? ` title="${esc(title)}"` : ''}>`;
+    },
     link({ href, title, tokens }) {
       const inner = this.parser.parseInline(tokens);
       return /^(https?:|mailto:|#|\/|\.{0,2}\/)/i.test(href || '') ? `<a href="${esc(href)}"${title ? ` title="${esc(title)}"` : ''}>${inner}</a>` : inner;
