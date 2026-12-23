@@ -4,6 +4,7 @@
 //   merge3(base, mine, theirs, options)  →  { text, conflicts, sources, clean, spacing, simplified }
 //   resolve(result, choices)             →  the same, with the chosen conflicts settled
 //   compare(a, b, options)               →  what changed from a to b, paragraph by paragraph, then word by word
+//   revert(before, after, current, opts) →  undo one version's changes (merge3(after, current, before, opts))
 //
 // A three-way merge of prose, not of lines: paragraphs are aligned first (so a reflowed or moved paragraph is still
 // the same paragraph), then, inside a paragraph both sides changed, sentences and words. Markers ({cite …},
@@ -11,7 +12,8 @@
 // addresses, and HTML tags are atoms: a merge takes one whole or the other, and never cuts one. Edits in different
 // paragraphs or different sentences, and identical edits, merge on their own; anything else is a conflict a person
 // decides (CLAUDE.md: nothing guessed silently). The merged text holds "mine" (the writer's own) at each conflict
-// until it is decided, and `conflicts` says exactly where.
+// until it is decided, and `conflicts` says exactly where. With the host's `zones`, words never change audience (a
+// part of the text for some readers only) without a person deciding: see audience() below.
 //
 // Built on words.js (the tokenizer and bounded alignment shared with the Versions panel, adapted from the
 // contamination writing desk) and on the editor's own finders: findMath (crossref.js), findTables (tables.js), and
@@ -30,7 +32,8 @@ export const CONFLICT_KINDS = Object.freeze({
   edit: 'Both changed the same sentence differently',
   'delete-edit': 'One side deleted a paragraph the other changed or moved',
   move: 'Both moved the same paragraph, to different places',
-  insert: 'Both added or rearranged paragraphs at the same place'
+  insert: 'Both added or rearranged paragraphs at the same place',
+  audience: 'Words would change who can read them (the host’s audience zones)'
 });
 
 // ---------- Paragraphs (units) ----------
@@ -381,6 +384,9 @@ function stableOf(n, bToA, budget) {
  * @param {'sentence' | 'word'} [options.within]  Inside a paragraph both changed, edits conflict when they touch the
  *   same sentence (default) or only when they touch the same words.
  * @param {number} [options.maxWork]  The work budget (MERGE_LIMITS.maxWork).
+ * @param {(text: string) => Array<{ start: number, end: number, zone?: string, marker?: boolean, problem?: string }>}
+ *   [options.zones]  The host's audience zones (docs/merging.md, section 3a): which stretches are for which readers,
+ *   which lines are markers, and any marker structure it can't make sense of. Without it, nothing changes.
  * @returns {{ text: string, clean: boolean, conflicts: Array<{ id: string, kind: string, base: string, mine: string,
  *   theirs: string, regions: Array<{ start: number, end: number, text: { base, mine, theirs, both } }> }>,
  *   sources: Array<{ start: number, end: number, from: 'base' | 'mine' | 'theirs' | 'both' | 'conflict' }>,
@@ -408,7 +414,7 @@ export function merge3(base, mine, theirs, options = {}) {
     const LM = listOf(Mj, alM), LT = listOf(Tk, alT);
     const sig = (list, S) => list.map(x => (typeof x === 'number' ? '#' + x : 'n:' + S.units[x.j].key)).join('\u0001');
     if (sig(LM, M) === sig(LT, T)) {
-      for (const x of LM) items.push(typeof x === 'number' ? { k: x, via: inB.has(x) ? 'both' : 'mine' } : { unit: M.units[x.j], from: 'both' });
+      LM.forEach((x, n) => items.push(typeof x === 'number' ? { k: x, via: inB.has(x) ? 'both' : 'mine' } : { unit: M.units[x.j], tunit: T.units[LT[n].j], from: 'both' }));
       return;
     }
     const ins = list => list.filter(x => typeof x !== 'number' || !inB.has(x));
@@ -469,7 +475,111 @@ export function merge3(base, mine, theirs, options = {}) {
     items[at] = { ...group, side: 'mine', group };
     items[n] = { ...group, side: 'theirs', group };
   });
-  return assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs });
+  const env = { B, M, T, alM, alT, ctx, base, mine, theirs };
+  const result = assemble(items, env);
+  if (typeof options.zones !== 'function') { delete result.spans; return result; }
+  return audience(items, env, result, options.zones, { stM, stT, changed });
+}
+
+/**
+ * Undo the changes one version made, keeping everything since (like `git revert`): bring back what `before` had
+ * where `after` changed it, onto `current`. It is merge3(after, current, before), so `zones` applies here too.
+ */
+export function revert(before, after, current, options = {}) {
+  return merge3(after, current, before, options);
+}
+
+// ---------- Audience zones (docs/merging.md, section 3) ----------
+
+// A text's zones as a table: for each character, 0 (no zone: everyone), -1 (a marker line: structure, not words), or
+// a zone's number; and the host's `problem` entries (marker structure it can't make sense of).
+function zoneTable(text, zonesOf) {
+  const at = new Int32Array(text.length), names = [null], ids = new Map(), problems = [];
+  let entries;
+  try { entries = zonesOf(text); } catch (e) { entries = [{ start: 0, end: text.length, problem: 'unreadable: ' + (e?.message || e) }]; }
+  for (const z of Array.isArray(entries) ? entries : []) {
+    const a = Math.max(0, Math.min(text.length, z?.start | 0)), b = Math.max(a, Math.min(text.length, z?.end | 0));
+    if (z?.problem) { problems.push({ start: a, end: b, problem: String(z.problem) }); continue; }
+    let v;
+    if (z?.marker) v = -1;
+    else if (z?.zone == null || z.zone === '') continue;
+    else { const key = String(z.zone); if (!ids.has(key)) { ids.set(key, names.length); names.push(key); } v = ids.get(key); }
+    for (let i = a; i < b; i++) if (at[i] !== -1) at[i] = v;
+  }
+  return { text, at, names, problems };
+}
+
+// The zones a stretch's words are in, in order (runs folded): JSON, so it compares as a string. "[]" means no words
+// at all (only spaces and marker lines); "[null]" means words everyone can read.
+function zoneSig(table, start, end) {
+  const runs = [];
+  for (let i = start; i < end; i++) {
+    const v = table.at[i];
+    if (v === -1 || /\s/.test(table.text[i])) continue;
+    const name = table.names[v];
+    if (!runs.length || runs[runs.length - 1] !== name) runs.push(name);
+  }
+  return JSON.stringify(runs);
+}
+
+const zoneNames = sig => JSON.parse(sig);
+
+// Words never change audience without a person deciding. After an ordinary merge, each paragraph the merge placed on
+// its own is checked: its zones in the merged text against its zones in base, mine, and theirs. A paragraph whose words
+// would land in a different zone from the one they had in the text of the side that wrote them, or whose zone one side
+// changed while the other changed or moved it, or whose zone both changed differently, becomes an `audience` conflict
+// and the text is assembled again with it marked. Then marker structure the host reports as broken (`problem`) in the
+// merged text, and not already broken in one of the three versions, is an `audience` conflict too.
+function audience(items, env, first, zonesOf, { stM, stT, changed }) {
+  const { B, M, T, alM, alT } = env;
+  const zB = zoneTable(env.base, zonesOf), zM = zoneTable(env.mine, zonesOf), zT = zoneTable(env.theirs, zonesOf);
+  const zR = zoneTable(first.text, zonesOf);
+  const sigU = (table, u) => zoneSig(table, u.start, u.start + u.content.length);
+  const flagged = new Map();
+  items.forEach((it, idx) => {
+    const span = first.spans[idx];
+    if (!span) return;
+    const zr = zoneSig(zR, span[0], span[1]);
+    if (it.unit) {
+      const sides = it.from === 'both' ? [['mine', zM, it.unit], ['theirs', zT, it.tunit]] : [[it.from, it.from === 'mine' ? zM : zT, it.unit]];
+      const had = sides.map(([, z, u]) => sigU(z, u));
+      if (had.some(h => h !== zr)) flagged.set(idx, { zones: { base: null, mine: it.from === 'theirs' ? null : zoneNames(had[0]), theirs: it.from === 'mine' ? null : zoneNames(had[had.length - 1]), merged: zoneNames(zr) } });
+      return;
+    }
+    if (it.k === undefined || it.conflict) return;
+    const k = it.k;
+    const zb = sigU(zB, B.units[k]), zm = sigU(zM, M.units[alM.aToB[k]]), zt = sigU(zT, T.units[alT.aToB[k]]);
+    if (zb === '[]' && zm === '[]' && zt === '[]' && zr === '[]') return;   // marker lines only: structure, checked below
+    const wrote = { mine: changed(k, 'mine'), theirs: changed(k, 'theirs') };
+    const moved = { mine: !stM.has(k), theirs: !stT.has(k) };
+    const rezoned = { mine: zm !== zb, theirs: zt !== zb };
+    const expected = zm === zt ? zm : zm === zb ? zt : zt === zb ? zm : null;
+    const asks =
+      (wrote.mine && zr !== zm) || (wrote.theirs && zr !== zt) ||
+      (rezoned.mine && rezoned.theirs && zm !== zt) ||
+      (rezoned.mine && (wrote.theirs || moved.theirs)) || (rezoned.theirs && (wrote.mine || moved.mine)) ||
+      zr !== expected;
+    if (asks) flagged.set(idx, { zones: { base: zoneNames(zb), mine: zoneNames(zm), theirs: zoneNames(zt), merged: zoneNames(zr) } });
+  });
+  const result = flagged.size ? assemble(items, { ...env, audience: flagged }) : first;
+  delete result.spans;
+  // Marker structure: problems in the merged text that none of the three versions had as many of.
+  const zF = flagged.size ? zoneTable(result.text, zonesOf) : zR;
+  const count = (z, name) => z.problems.filter(p => p.problem === name).length;
+  const added = [];
+  for (const p of zF.problems) {
+    if (count(zF, p.problem) <= Math.max(count(zB, p.problem), count(zM, p.problem), count(zT, p.problem))) continue;
+    const over = result.conflicts.find(c => c.regions.some(r => p.start < r.end && p.end > r.start) || c.regions.some(r => r.start === r.end && r.start > p.start && r.start < p.end));
+    if (over) { (over.problems ||= []).push(p.problem); continue; }
+    const s = result.text.slice(p.start, p.end);
+    added.push({ id: '', kind: 'audience', problem: p.problem, base: s, mine: s, theirs: s, regions: [{ start: p.start, end: p.end, text: { base: s, mine: s, theirs: s, both: s } }] });
+  }
+  if (added.length) {
+    result.conflicts = [...result.conflicts, ...added].sort((x, y) => x.regions[0].start - y.regions[0].start);
+    result.conflicts.forEach((c, n) => { c.id = 'c' + (n + 1); });
+    result.clean = false;
+  }
+  return result;
 }
 
 const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, n) => a + n);
@@ -492,7 +602,7 @@ function wholeText(base, mine, theirs) {
   return result;
 }
 
-function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
+function assemble(items, { B, M, T, alM, alT, ctx, audience }) {
   const bSeps = seps(B), mSeps = seps(M), tSeps = seps(T);
   const sideUnit = (k, side) => (side === 'mine' ? M.units[alM.aToB[k]] : T.units[alT.aToB[k]]);
   const sideSep = (k, side) => { const al = side === 'mine' ? alM : alT; const j = al.aToB[k]; return j < 0 ? null : (side === 'mine' ? mSeps : tSeps)[j]; };
@@ -503,18 +613,31 @@ function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
   const moves = new Map();
   let n = 0;
   const newId = () => 'c' + ++n;
-  for (const it of items) {
-    if (it.unit) { pieces.push({ content: it.unit.content, sep: it.unit.sep, sources: [{ start: 0, end: it.unit.content.length, from: it.from }], inner: [] }); continue; }
+  items.forEach((it, idx) => {
+    const flag = audience?.get(idx);
+    if (it.unit) {
+      if (flag) {
+        const m = it.from === 'theirs' ? '' : it.unit.content, t = it.from === 'mine' ? '' : (it.tunit ?? it.unit).content;
+        pieces.push({ conflict: { id: newId(), kind: 'audience', zones: flag.zones }, raw: { base: '', mine: m, theirs: t, both: it.from === 'both' ? m : null }, sep: null });
+        return;
+      }
+      pieces.push({ content: it.unit.content, sep: it.unit.sep, sources: [{ start: 0, end: it.unit.content.length, from: it.from }], inner: [], item: idx });
+      return;
+    }
     if (it.k !== undefined && !it.conflict) {
       const u = B.units[it.k];
       const r = mergeContent(u.content, sideUnit(it.k, 'mine').content, sideUnit(it.k, 'theirs').content, ctx, u.whole);
-      pieces.push({ content: r.text, sep: sep3(it.k), sources: r.sources, inner: r.conflicts });
-      continue;
+      if (flag) {
+        pieces.push({ conflict: { id: newId(), kind: 'audience', zones: flag.zones }, raw: { base: u.content, mine: sideUnit(it.k, 'mine').content, theirs: sideUnit(it.k, 'theirs').content, both: r.conflicts.length ? null : r.text }, sep: null });
+        return;
+      }
+      pieces.push({ content: r.text, sep: sep3(it.k), sources: r.sources, inner: r.conflicts, item: idx });
+      return;
     }
     if (it.deleted !== undefined) {
       const kept = sideUnit(it.deleted, it.keeper).content;
       pieces.push({ conflict: { id: newId(), kind: 'delete-edit', moved: !!it.moved, deletedBy: it.keeper === 'mine' ? 'theirs' : 'mine' }, raw: { base: B.units[it.deleted].content, mine: it.keeper === 'mine' ? kept : '', theirs: it.keeper === 'theirs' ? kept : '' }, sep: null });
-      continue;
+      return;
     }
     if (it.conflict === 'move') {
       let c = moves.get(it.group);
@@ -529,17 +652,17 @@ function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
         moves.set(it.group, c);
       }
       pieces.push({ conflict: c.conflict, raw: { base: c.base, mine: it.side === 'mine' ? c.mine : '', theirs: it.side === 'theirs' ? c.theirs : '' }, sep: null });
-      continue;
+      return;
     }
     if (it.conflict === 'insert') {
       pieces.push({ conflict: { id: newId(), kind: 'insert' }, raw: { base: unitsText(it.Bm.map(x => B.units[x])), mine: unitsText(it.Mj.map(x => M.units[x])), theirs: unitsText(it.Tk.map(x => T.units[x])) }, sep: null });
     }
-  }
+  });
   // Writing it out. A paragraph-level conflict's region carries the separator that joins it to the text before it
   // (or, at the very start, the one after it), so any choice leaves the paragraphs apart.
   const prefix = pick3(B.prefix, M.prefix, T.prefix, ctx), trailing = pick3(B.trailing, M.trailing, T.trailing, ctx);
   let text = prefix, pendingSep = null, started = false;
-  const src = sourceList(), conflicts = new Map();
+  const src = sourceList(), conflicts = new Map(), spans = [];
   const region = (c, raw) => {
     let entry = conflicts.get(c.id);
     if (!entry) { entry = { ...c, base: '', mine: '', theirs: '', regions: [] }; conflicts.set(c.id, entry); }
@@ -552,6 +675,7 @@ function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
       if (started) { src.add(text.length, text.length + pendingSep.length, 'base'); text += pendingSep; }
       const at = text.length;
       text += p.content;
+      if (p.item !== undefined) spans[p.item] = [at, text.length];
       for (const s of p.sources) src.add(at + s.start, at + s.end, s.from);
       for (const c of p.inner) {
         const id = newId();
@@ -563,7 +687,7 @@ function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
     }
     const before = started ? pendingSep : '', after = !started && later ? '\n\n' : '';
     const place = s => (s ? before + s + after : '');
-    const raw = p.raw, both = [raw.mine, raw.theirs].filter(Boolean).join('\n\n');
+    const raw = p.raw, both = raw.both ?? [raw.mine, raw.theirs].filter(Boolean).join('\n\n');
     const entry = region(p.conflict, raw);
     const start = text.length;
     const shown = place(raw.mine);
@@ -576,7 +700,7 @@ function assemble(items, { B, M, T, alM, alT, ctx, base, mine, theirs }) {
   text += trailing;
   const list = [...conflicts.values()].sort((x, y) => x.regions[0].start - y.regions[0].start);
   list.forEach((c, n) => { c.id = 'c' + (n + 1); });
-  return { text, clean: !list.length, conflicts: list, sources: src.list, spacing: ctx.spacing, simplified: ctx.simplified };
+  return { text, clean: !list.length, conflicts: list, sources: src.list, spacing: ctx.spacing, simplified: ctx.simplified, spans };
 }
 
 /**

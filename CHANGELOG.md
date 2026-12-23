@@ -15,6 +15,10 @@
   engine, with ranges in both. The tokenizer and bounded alignment move to `src/editor/words.js`, shared with
   versions.js (whose exports are unchanged). Tests in `test/merge.test.js`, including random round trips. No merge
   view yet, and nothing calls it yet: nothing a block reads or writes changes, and the data contract is unchanged.
+  After cms.inator's review (a clean merge could make private words public): a `zones` option, supplied by the host,
+  and a new conflict kind, `audience`, so words never change who can read them without a person deciding (also for
+  `revert`, undoing one version's changes); and the design now covers a host that can't offer a merge, a second
+  round, the host's own items in the merge view, and its timings.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
   essay with its front matter and Details panel (as KR's edit page has) is `?sample=details`, also in File → Open….
 - **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,

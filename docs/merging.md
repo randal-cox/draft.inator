@@ -4,6 +4,11 @@ Status: **a proposal for Randal, with the pure core built** (`src/editor/merge.j
 No merge view yet, and nothing in the editor calls it yet. Nothing here changes what a block reads or writes in a
 page, and the data contract is untouched: the merge works on the page's text as it is.
 
+**Updated after cms.inator's review.** cms.inator (a host whose texts have parts for some readers only) found that a
+clean merge could make private words public; audience zones (section 3a) fix that. Its other notes are folded into
+sections 5, 8, and 10: a host that can't offer a merge, a second round, the host's own items in the merge view, its
+view on question 6, and its timings.
+
 Randal (24 Dec 2026), after versions (#87): merge management when there's a conflict, "like regular code
 development", but prose-aware: "turn your attention to the slightly more complicated diffing that contamination did,
 since writing isn't as line-based as computer code." Also on his list: comparing two versions, searching versions,
@@ -91,9 +96,77 @@ it) and `simplified` says so. A merge never freezes the page and is never wrong 
 | one deleted a paragraph the other edited, or moved | **Conflict** (`delete-edit`) |
 | moved the same paragraph to different places, or added the same new paragraph in different places | **Conflict** (`move`) |
 | added (or rearranged) different paragraphs at the same place | **Conflict** (`insert`) |
+| (with the host's `zones`) wrote words that would land in a different audience, or changed a paragraph's audience while the other changed or moved it, or left marker structure broken | **Conflict** (`audience`) |
 
 A conflict is **never resolved silently** (CLAUDE.md: nothing guessed silently). Until a person decides, the merged
 text holds **mine** there (the writer's own words stay in front of them), and `conflicts` says exactly where.
+
+## 3a. Audience zones: words never change who can read them without a person deciding
+
+Some hosts give parts of a text to some readers only. cms.inator marks them with lines of their own, enforced on its
+server:
+
+```
+Everyone reads this.
+
+{only members}
+
+Only members read this.
+
+{otherwise}
+
+Everyone else reads this instead.
+
+{end only}
+```
+
+A merge that looks only at words can move words across those lines. cms.inator's review found five clean merges that
+did. In each, A, G, and Z are paragraphs, G inside a part for members, and S is a new secret sentence or paragraph:
+
+| | Mine | Theirs | Without zones |
+|---|---|---|---|
+| a | adds S to G | moves G out of the part | G, with S, in the public text |
+| b | adds S to G | removes the two markers | the same |
+| c | adds S as its own paragraph in the part | removes the two markers | S public |
+| d | (no markers in base) puts markers round G | moves G to the top | G public at the top; the markers wrapped round nothing |
+| e | deletes the part, markers and all | adds S inside it | S public, where the part was |
+
+**The `zones` option.** `merge3(base, mine, theirs, { zones })`, where `zones(text)` returns
+`[{ start, end, zone }]`, supplied by the host, so draft.inator needn't know any markers. Text in no entry is for
+everyone. Two more kinds of entry, both optional: `{ start, end, marker: true }` marks a marker line (structure, not
+words), and `{ start, end, problem }` reports marker structure the host can't make sense of (an `{end only}` with no
+opener, markers wrapped round nothing). Without the option, the merge is exactly as before.
+
+**The rule.** After the ordinary merge, every paragraph it placed on its own is checked: its zones in the merged text
+against its zones in base, mine, and theirs. It becomes a conflict of kind **`audience`**, even when the words don't
+clash, when:
+
+- words a side wrote (a paragraph it changed or added) would land in a different zone from the one they had in that
+  side's text;
+- one side changed a paragraph's zone (added, removed, or moved markers round it, or moved it across a boundary) and
+  the other changed or moved that paragraph;
+- both changed its zone, differently (both wrapped the same paragraph, for different groups); or
+- its zone in the merged text is not the one the two sides agree on.
+
+Then the merged text is checked as a whole: a `problem` the host reports in it that none of the three versions had (a
+marker orphaned, markers left round nothing) is an `audience` conflict too, over the marker lines. Nothing is
+guessed: the merge never moves a marker to "fix" it. All five cases above now give an `audience` conflict.
+
+Each `audience` conflict carries `zones: { base, mine, theirs, merged }` (each the list of zones the paragraph's words
+are in, `null` for everyone), for the view to say "Your words were for members; here everyone would read them". Its
+choices are as for other conflicts (Keep yours, Take theirs, Keep the original, Edit), and **Keep both** is the words
+as a merge of both would have them; for a structure problem, Edit or Keep as it is. As everywhere, the merged text
+holds yours until a person decides. A paragraph-level conflict of another kind already goes to a person, so it is
+not checked again; the view should run `zones` over the result after each choice and say if a choice moves words
+across a boundary.
+
+**Undo one version's changes** (`revert(before, after, current, options)`, which is
+`merge3(after, current, before, options)`) uses the same zones: undoing the version that put G in the members part,
+after someone added S to G, asks rather than publishing S.
+
+**Audience settings elsewhere are never access control.** The zones only stop a merge from moving words between
+audiences without a person deciding; who may read what is the host's server's job (cms.inator's enforces its parts).
+An "Audience" setting in draft.inator's details, or a zone in a merge, protects nothing by itself.
 
 ## 4. The merge view
 
@@ -134,6 +207,33 @@ needed (`base` on every version, `error.newer` on a `conflict`, and `read`).
 A merge that comes out clean still goes through the view, collapsed to its summary ("14 changes merged, none need
 you · Review · Accept"), because it changes the writer's text (question 6).
 
+**When the host says a merge isn't possible.** There may be no "theirs": the writer lost access, or the entry was
+deleted or moved. Then the editor keeps the writer's text in front of them, with an automatic version of it
+wherever one can still be kept (this browser's versions, or the host's recovery copy), so nothing is lost, and says so
+plainly ("This entry can't be saved here any more: you no longer have access. Your text is kept."). No merge view
+opens. The host says why with the codes the storage interface already has (`docs/editor.md`): `forbidden` (no longer
+allowed) or `not-found` (the entry is gone), on the save or on reading the newer version.
+
+**A second round.** Accepting a merge saves the merged text against the newer base (the "theirs" just merged). If
+someone saved again meanwhile, that save may be refused too. The view copes:
+
+- If the merge was **accepted** and the save refused, it is simply a new merge: base is the version just merged
+  against, mine is the merged text (so every decision already made is in it), theirs the newest. Only what changed
+  since comes back, usually nothing that needs the writer.
+- If a newer version arrives **while the view is open** (through `subscribe`), the view re-merges the writer's own
+  text with the new theirs and carries over each decision whose conflict is still there unchanged (the same base,
+  mine, and theirs words at it); a decision whose conflict changed is asked again, with a note ("Ana changed this
+  again"). Nothing decided is applied where it no longer fits.
+
+**The host's own items in the merge view.** A host that gives draft.inator only the body (cms.inator) merges its own
+fields itself (front matter, including "who can read it"), and those need a person too. Proposed shape: the host
+passes `extraItems` when it opens the view, each
+`{ id, title, summary, choices: [{ id, label }], chosen, resolved }`, and an `onExtraItem(id, choiceId)` callback.
+The view lists them with the text's conflicts (same headings, buttons, and announcements), and **Accept stays off
+until every item is resolved** and every conflict decided. The host updates an item with `view.updateExtraItem(id,
+{ chosen, resolved, summary })` (it may show its own editor for a field, then mark it resolved). draft.inator never
+reads or writes the host's fields.
+
 ## 6. Comparing any two versions
 
 `compare(a, b)` is the same engine two ways: paragraphs aligned (moves found), then words, with atoms whole, and
@@ -142,6 +242,12 @@ versions**, not only a version against now; the merge view uses it for its highl
 ("Find in versions…", `docs/versions-and-save.md` section 8) can show where in each version the words appear and
 when they first came and went, from the same ranges. The panel's `compareVersions` stays as it is until the merge
 view is built; then it can draw from `compare` (question 5).
+
+## 6a. How fast
+
+cms.inator measured the core: a text of 400 paragraphs with 40 edits on each side merges in 13 ms; with every
+paragraph edited by both, 58 ms. The `zones` check adds the host's `zones` call on four texts and a walk over each
+paragraph (a few milliseconds at that size).
 
 ## 7. Who wrote what, later
 
@@ -157,8 +263,11 @@ unknown.
 
 `src/editor/merge.js`, no DOM:
 
-- `merge3(base, mine, theirs, { within, maxWork })` → `{ text, clean, conflicts, sources, spacing, simplified }`.
-  Each conflict: `{ id, kind, base, mine, theirs, regions: [{ start, end, text: { base, mine, theirs, both } }] }`.
+- `merge3(base, mine, theirs, { within, maxWork, zones })` → `{ text, clean, conflicts, sources, spacing,
+  simplified }`. Each conflict: `{ id, kind, base, mine, theirs, regions: [{ start, end, text: { base, mine, theirs,
+  both } }] }`; an `audience` one also has `zones` (or `problem`, for broken marker structure, and `problems` when a
+  structure problem falls inside another conflict).
+- `revert(before, after, current, options)`: undo one version's changes (section 5), zones included.
   A region's `text` is what to put at `[start, end)` for each choice, separators included, so any choice leaves
   paragraphs apart. A move has two regions (one at each place).
 - `resolve(result, { c1: 'theirs', c2: { text } })` settles some or all conflicts; the rest keep moved ranges.
@@ -172,7 +281,10 @@ one place), moves (moved by one and edited by the other, moved to the end, moved
 both, moved against deleted, the same paragraph added in two places), atoms never cut (every marker in every choice's
 result was written by some side), sentences, 900 random round trips (`merge3(b, b, x)`, `merge3(b, x, b)`, and
 `merge3(b, x, x)` all give exactly `x`, cleanly), 300 random merges (ranges exact, and a second pass changes
-nothing), the budget, and `compare`.
+nothing), the budget, and `compare`. Audience zones, with a small parser of cms.inator's three marker lines: its five
+cases (each an `audience` conflict, never `clean`), both sides wrapping the same paragraph for different groups, an
+orphaned marker reported by the host, undoing a version, round trips with zones on, and 200 random merges (ranges
+exact; with no markers in sight, exactly the result without zones).
 
 ## 9. Not now
 
@@ -194,3 +306,5 @@ nothing), the budget, and `compare`.
    view is built?
 6. **A clean merge from someone else's newer version:** show it collapsed for one click (recommended), or apply it
    with a notice and Undo?
+   *A host's view:* cms.inator always wants a clean merge shown before it's accepted, never applied with only a
+   notice. Recorded here for Randal to decide; a host option could allow it either way.

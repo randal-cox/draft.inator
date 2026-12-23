@@ -2,7 +2,7 @@
 // atoms that are never cut, round-trip properties, resolve, and the two-way comparison.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { merge3, resolve, compare, splitUnits, tokenize, sentencesOf, alignUnits } from '../src/editor/merge.js';
+import { merge3, resolve, revert, compare, splitUnits, tokenize, sentencesOf, alignUnits } from '../src/editor/merge.js';
 import { compareVersions, countWords, wordDelta } from '../src/editor/versions.js';
 
 const P = (...paras) => paras.join('\n\n') + '\n';
@@ -396,4 +396,201 @@ test('compare agrees with the Versions panel on words added and removed for plai
   const r = compare(a, b), v = compareVersions(a, b);
   assert.equal(r.added, v.added);
   assert.equal(r.removed, v.removed);
+});
+
+// ---------- Audience zones (cms.inator's review) ----------
+
+// A tiny parser of cms.inator's three marker lines, as a host would supply it: {only <group>} opens a part for that
+// group, {otherwise} turns it to everyone else, {end only} closes it. Marker lines are structure; broken structure is
+// reported as a problem, not guessed at.
+function testZones(text) {
+  const out = [];
+  let at = 0, open = null;   // { zone, from, words, marker }
+  const close = (end) => {
+    if (!open.words) out.push({ start: open.marker[0], end, problem: 'empty' });
+    out.push({ start: open.from, end: open.end ?? end, zone: open.zone });
+  };
+  for (const line of text.split('\n')) {
+    const s = at, e = at + line.length, t = line.trim();
+    let m;
+    if ((m = /^\{only ([^}]+)\}$/.exec(t))) {
+      if (open) { out.push({ start: s, end: e, problem: 'nested' }); }
+      else open = { zone: m[1], from: e, words: false, marker: [s, e] };
+      out.push({ start: s, end: e, marker: true });
+    } else if (t === '{otherwise}') {
+      out.push({ start: s, end: e, marker: true });
+      if (!open) out.push({ start: s, end: e, problem: 'unmatched' });
+      else { open.end = s; close(s); open = { zone: 'not ' + open.zone, from: e, words: true, marker: [s, e] }; }
+    } else if (t === '{end only}') {
+      out.push({ start: s, end: e, marker: true });
+      if (!open) out.push({ start: s, end: e, problem: 'unmatched' });
+      else { open.end = s; close(s); open = null; }
+    } else if (open && t) open.words = true;
+    at = e + 1;
+  }
+  if (open) { out.push({ start: open.marker[0], end: open.marker[1], problem: 'unclosed' }); out.push({ start: open.from, end: text.length, zone: open.zone }); }
+  return out;
+}
+const Z = { zones: testZones };
+const A_ = 'A paragraph everyone reads.', G_ = 'G paragraph for members only.', X_ = 'X another members paragraph.', Z_ = 'Z closing paragraph for all.';
+const S_ = 'S a secret sentence.';
+const OPEN = '{only members}', END = '{end only}';
+const hasAudience = r => r.conflicts.some(c => c.kind === 'audience');
+// No choice a person didn't make: the merged text, as held, never has S where everyone reads it unless it is in conflict.
+const secretSafe = (r) => {
+  const zones = testZones(r.text).filter(z => z.zone === 'members');
+  const at = r.text.indexOf('S a secret');
+  if (at < 0) return true;
+  return zones.some(z => at >= z.start && at < z.end) || r.conflicts.some(c => c.regions.some(g => at >= g.start && at < g.end));
+};
+
+test('the parser for these tests: zones, markers, and problems', () => {
+  const t = P(A_, OPEN, G_, END, Z_);
+  const zs = testZones(t);
+  const members = zs.find(z => z.zone === 'members');
+  assert.match(t.slice(members.start, members.end), /G paragraph/);
+  assert.doesNotMatch(t.slice(members.start, members.end), /A paragraph|Z closing/);
+  assert.deepEqual(testZones(P(A_, END)).filter(z => z.problem).map(z => z.problem), ['unmatched']);
+  assert.deepEqual(testZones(P(OPEN, END)).filter(z => z.problem).map(z => z.problem), ['empty']);
+});
+
+test('audience (a): mine adds S to G; theirs moves G out to the public text', () => {
+  const base = P(A_, OPEN, G_, X_, END, Z_);
+  const mine = P(A_, OPEN, G_ + ' ' + S_, X_, END, Z_);
+  const theirs = P(A_, G_, OPEN, X_, END, Z_);
+  assert.equal(merge3(base, mine, theirs).clean, true);   // without zones, a clean merge (the leak cms.inator found)
+  const r = merge3(base, mine, theirs, Z);
+  assert.equal(r.clean, false);
+  assert.ok(hasAudience(r), JSON.stringify(r.conflicts));
+  const c = r.conflicts.find(x => x.kind === 'audience');
+  assert.deepEqual(c.zones.mine, ['members']);
+  assert.deepEqual(c.zones.merged, [null]);
+  assert.ok(secretSafe(r));
+  // Every choice is a person's: theirs is G without S, where theirs put it.
+  assert.equal(resolve(r, { [c.id]: 'theirs' }).text, theirs);
+});
+
+test('audience (b): mine adds S to G; theirs removes the two markers', () => {
+  const base = P(A_, OPEN, G_, X_, END, Z_);
+  const mine = P(A_, OPEN, G_ + ' ' + S_, X_, END, Z_);
+  const theirs = P(A_, G_, X_, Z_);
+  assert.equal(merge3(base, mine, theirs).clean, true);
+  const r = merge3(base, mine, theirs, Z);
+  assert.ok(hasAudience(r), JSON.stringify(r.conflicts));
+  assert.equal(r.clean, false);
+  assert.ok(secretSafe(r));
+  // The same with the markers as lines inside one paragraph (no blank lines round them).
+  const lines = (...l) => l.join('\n') + '\n';
+  const r2 = merge3(lines(A_, OPEN, G_, END, Z_), lines(A_, OPEN, G_ + ' ' + S_, END, Z_), lines(A_, G_, Z_), Z);
+  assert.ok(hasAudience(r2), JSON.stringify(r2));
+});
+
+test('audience (c): mine adds S as its own paragraph inside the part; theirs removes the markers', () => {
+  const base = P(A_, OPEN, G_, X_, END, Z_);
+  const mine = P(A_, OPEN, G_, S_, X_, END, Z_);
+  const theirs = P(A_, G_, X_, Z_);
+  assert.equal(merge3(base, mine, theirs).clean, true);
+  const r = merge3(base, mine, theirs, Z);
+  assert.ok(hasAudience(r), JSON.stringify(r.conflicts));
+  assert.ok(secretSafe(r));
+  const c = r.conflicts.find(x => x.kind === 'audience' && /S a secret/.test(x.mine));
+  assert.ok(c);
+  assert.equal(resolve(r, { [c.id]: 'theirs' }).text.includes('S a secret'), false);
+});
+
+test('audience (d): no markers; mine puts markers round G; theirs moves G to the top', () => {
+  const base = P(A_, Z_, G_);
+  const mine = P(A_, Z_, OPEN, G_, END);
+  const theirs = P(G_, A_, Z_);
+  assert.equal(merge3(base, mine, theirs).clean, true);
+  const r = merge3(base, mine, theirs, Z);
+  assert.ok(hasAudience(r), JSON.stringify(r.conflicts));
+  assert.equal(r.clean, false);
+  // The markers left wrapped round nothing are flagged, not guessed at.
+  assert.ok(r.conflicts.some(c => c.problem === 'empty' || c.problems?.includes('empty') || /G paragraph/.test(c.mine)));
+});
+
+test('audience (e): mine deletes the part, markers and all; theirs adds S inside it', () => {
+  const base = P(A_, OPEN, G_, X_, END, Z_);
+  const mine = P(A_, Z_);
+  const theirs = P(A_, OPEN, G_, S_, X_, END, Z_);
+  assert.equal(merge3(base, mine, theirs).clean, true);
+  const r = merge3(base, mine, theirs, Z);
+  assert.ok(hasAudience(r), JSON.stringify(r.conflicts));
+  assert.ok(secretSafe(r));
+  const c = r.conflicts.find(x => x.kind === 'audience');
+  assert.deepEqual(c.zones.theirs, ['members']);
+  assert.equal(r.text, mine);   // mine held until a person decides
+});
+
+test('audience: both sides wrapping the same paragraph for different groups still asks', () => {
+  const base = P(A_, G_, Z_);
+  const mine = P(A_, OPEN, G_, END, Z_);
+  const theirs = P(A_, '{only staff}', G_, END, Z_);
+  const r = merge3(base, mine, theirs, Z);
+  assert.equal(r.clean, false);
+  assert.ok(r.conflicts.length);
+  // And the same wrapping on both sides merges once, cleanly.
+  const same = merge3(base, mine, mine, Z);
+  assert.equal(same.clean, true);
+  assert.equal(same.text, mine);
+});
+
+test('audience: zones change nothing when words keep their audience', () => {
+  const base = P(A_, OPEN, G_, X_, END, Z_);
+  const mine = base.replace('G paragraph', 'G paragraph, edited,');
+  const theirs = base.replace('Z closing', 'Z final closing').replace('A paragraph', 'A first paragraph');
+  const r = merge3(base, mine, theirs, Z);
+  assert.equal(r.clean, true, JSON.stringify(r.conflicts));
+  assert.deepEqual(r, merge3(base, mine, theirs));
+  // Round trips stay exact with zones on.
+  for (const x of [mine, theirs, P(A_, Z_), P(A_, G_, Z_)]) {
+    for (const [m, t] of [[base, x], [x, base], [x, x]]) {
+      const out = merge3(base, m, t, Z);
+      assert.equal(out.text, x);
+      assert.equal(out.clean, true);
+    }
+  }
+});
+
+test('audience: marker structure the merge broke is flagged, not guessed at', () => {
+  // Mine takes the part away (markers removed, G for everyone); theirs adds an {otherwise} and Y inside it. Merged on
+  // words alone, the {otherwise} would be left with no part to belong to.
+  const base = P(A_, OPEN, G_, END, Z_);
+  const mine = P(A_, G_, Z_);
+  const theirs = P(A_, OPEN, G_, '{otherwise}', 'Y for everyone else.', END, Z_);
+  assert.equal(merge3(base, mine, theirs).clean, true);
+  const r = merge3(base, mine, theirs, Z);
+  assert.equal(r.clean, false);
+  const orphan = r.conflicts.find(c => c.problem === 'unmatched');
+  assert.ok(orphan, JSON.stringify(r.conflicts));
+  assert.equal(r.text.slice(orphan.regions[0].start, orphan.regions[0].end).trim(), '{otherwise}');
+  assert.ok(r.conflicts.some(c => c.kind === 'audience' && /Y for everyone/.test(c.theirs)));
+  // Breakage one of the versions already had is not the merge's doing, and isn't flagged again.
+  const broken = P(A_, END, Z_);
+  assert.equal(merge3(broken, broken.replace('Z closing', 'Z final'), broken.replace('A paragraph', 'A first paragraph'), Z).clean, true);
+});
+
+test('undoing one version’s changes uses the zones too', () => {
+  // V had G for everyone; W put it in the members part; since then S was added to G. Undoing W would publish S.
+  const V = P(A_, G_, Z_), W = P(A_, OPEN, G_, END, Z_), current = P(A_, OPEN, G_ + ' ' + S_, END, Z_);
+  assert.equal(revert(V, W, current).clean, true);
+  const r = revert(V, W, current, Z);
+  assert.ok(hasAudience(r), JSON.stringify(r.conflicts));
+  assert.equal(revert(V, W, W, Z).text, V);   // nothing since: a clean undo
+});
+
+test('audience: random merges with zones on keep ranges exact; with no markers in sight, nothing changes', () => {
+  const r = rng(1224);
+  for (let n = 0; n < 200; n++) {
+    let b = randomDoc(r);
+    const plain = merge3(b, edit(b, r), edit(b, r));
+    const withMarkers = n % 2 === 0;
+    if (withMarkers) { const paras = b.replace(/\n$/, '').split('\n\n'); paras.splice(1, 0, OPEN); paras.splice(Math.min(paras.length, 3), 0, END); b = paras.join('\n\n') + '\n'; }
+    const m = edit(b, r), t = edit(b, r);
+    const out = merge3(b, m, t, Z);
+    for (const c of out.conflicts) for (const reg of c.regions) assert.equal(out.text.slice(reg.start, reg.end), reg.text.mine, `case ${n}`);
+    if (!withMarkers) assert.deepEqual(merge3(b, m, t, Z), merge3(b, m, t), `case ${n}`);
+    assert.ok(plain);
+  }
 });
