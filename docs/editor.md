@@ -315,7 +315,8 @@ site's build should compile citations with citation.inator.
   - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,
     quote, and lists.
 - **The buttons:** row one formats (heading, bold, italic, strikethrough, superscript, subscript, link, code, lists,
-  quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote), with Edit when Tidy is off.
+  quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote, Horizontal rule), with Edit when Tidy is
+  off. Insert and Format menu items show the same icons as their buttons.
   On a phone each row scrolls sideways.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation or a figure, **Edit**
   (Ctrl+E) opens it.
