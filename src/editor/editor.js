@@ -17,6 +17,7 @@ import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -95,7 +96,9 @@ export function renderArticle(text, options = {}) {
   // Maths and cross-references ({ref eq:n}), outside code and outside other blocks; then numbers for every label.
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
   const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end));
-  const found = [...blocks, ...maths].sort((x, y) => x.start - y.start);
+  // Breaks ({break page}, a line of its own) outside code and outside other blocks.
+  const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end));
+  const found = [...blocks, ...maths, ...breaks].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, diagnostics: refProblems } = numberLabels([
@@ -103,7 +106,7 @@ export function renderArticle(text, options = {}) {
     ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label }))]);
   const crossref = [...refProblems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
-  let out = '', last = 0;
+  let out = '', last = 0, columns = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
   const inline = s => {
     const marks = [];
@@ -143,10 +146,18 @@ export function renderArticle(text, options = {}) {
       const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
-    } else out += hold(draw(b));
+    } else if (b.kind === 'break') {
+      // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
+      // puts what follows, up to the next section break or the end, in a wrapper with N columns.
+      const section = b.type === 'section', ends = section && columns, starts = section && b.columns > 1;
+      out += '\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : '');
+      if (section) columns = starts;
+    }
+    else out += hold(draw(b));
     last = b.end;
   }
   out += text.slice(last);
+  if (columns) out += '\n\n' + hold(COLUMNS_CLOSE);
   let placed = false;
   const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
   out = out.replace(new RegExp(`\\{${kw} endnote(?:[\\s|][^}\\n]*)?\\}`, 'g'), (m, at) => (found.inCode(at) ? m : (placed = true, compiler ? hold(esc(m)) : 'DRAFTENDNOTES')));
@@ -284,7 +295,11 @@ export function mountEditor(root, options = {}) {
     import: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14',
     rule: 'M4 12h16',
     codeblock: 'M4 5h16v14H4zM9 10l-2 2 2 2M15 10l2 2-2 2',
-    open: 'M4 6h6l2 2h8v11H4z'
+    open: 'M4 6h6l2 2h8v11H4z',
+    break: 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
+    'break-page': 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
+    'break-column': 'M5 4h5v16H5zM14 4h5v16h-5zM12 3v2M12 8v2M12 14v2M12 19v2',
+    'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -300,19 +315,27 @@ export function mountEditor(root, options = {}) {
   const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
-  // Arrangement is a submenu: the three ways to lay out the panes, one chosen.
-  const arrangeItem = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub' },
-    [el('span', { text: 'Arrangement' }), el('span', { class: 'di-key', 'aria-hidden': 'true', text: '▸' })]);
-  const arrangeMenu = el('div', { class: 'di-menu di-submenu', role: 'menu', 'aria-label': 'Arrangement', hidden: true }, layoutItems);
+  // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
+  const subs = [];
+  const submenu = (label, items, iconName) => {
+    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub' },
+      [iconName && mark(iconName), el('span', { text: label }), el('span', { class: 'di-key', 'aria-hidden': 'true', text: '▸' })].filter(Boolean));
+    const menu = el('div', { class: 'di-menu di-submenu', role: 'menu', 'aria-label': label, hidden: true }, items);
+    subs.push({ item, menu, items });
+    return el('div', { class: 'di-subwrap' }, [item, menu]);
+  };
+  // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
+  const arrangeSub = submenu('Arrangement', layoutItems);
+  const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
-  const editItem = (cite || figure) && mi('edit', 'Edit the block at the cursor', { key: 'E' });
+  const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
   const MENUS = [
     ['File', [o.openFiles !== false && mi('open', 'Open a file…'),
       (o.importer || o.showImport) && mi('import', 'Import citations…', { extra: { disabled: !o.importer } })]],
-    ['View', [el('div', { class: 'di-subwrap' }, [arrangeItem, arrangeMenu]), sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text')]],
+    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text')]],
     ['Insert', [cite && mi('citation', 'Citation…'), figure && mi('figure', 'Figure…'), o.math?.katex && mi('equation', 'Equation…', { key: 'M' }),
-      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'),
-      editItem && sep(), editItem]],
+      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'), breakSub,
+      sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
       mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]]
@@ -336,7 +359,7 @@ export function mountEditor(root, options = {}) {
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
   const ib = (cmd, label, { glyph, key, show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
     label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
-  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, or reference (' + keyName('E') + ')', { disabled: true });
+  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, or break (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
       ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
@@ -348,7 +371,7 @@ export function mountEditor(root, options = {}) {
     el('div', { class: 'di-group' }, [cite && ib('citation', 'Citation', { show: true }), figure && ib('figure', 'Figure', { show: true }),
       o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
       ib('table', 'Table', { show: true }), ib('footnote', 'Footnote', { show: true }), ib('rule', 'Horizontal rule')].filter(Boolean)),
-    el('div', { class: 'di-group' }, [(cite || figure) && editButton].filter(Boolean))
+    el('div', { class: 'di-group' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
@@ -459,6 +482,7 @@ export function mountEditor(root, options = {}) {
     }
     const inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
+    for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
     const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label)]);
@@ -480,6 +504,8 @@ export function mountEditor(root, options = {}) {
   }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
+    const brk = breakAt(at);
+    if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
     source.setSelectionRange(at + 1, at + 1);
@@ -665,6 +691,11 @@ export function mountEditor(root, options = {}) {
       const pre = a && value[a - 1] !== '\n' ? '\n\n' : '', md = pre + '```\n' + t + '\n```\n';
       replace(a, b, md, [pre.length + 4, pre.length + 4 + t.length]); },
     rule: () => { const a = source.selectionStart, v = source.value; const md = (a && v[a - 1] !== '\n' ? '\n\n' : '') + '---\n\n'; replace(a, source.selectionEnd, md, [md.length, md.length]); },
+    // Breaks for print and PDF, each its own paragraph at the cursor (Insert → Break; not shortcut buttons).
+    ...Object.fromEntries(BREAK_KINDS.map(k => ['break-' + k.id, () => {
+      const a = source.selectionStart, b = source.selectionEnd, p = breakInsert(source.value, a, b, `{break ${k.id}}`);
+      replace(a, b, p.text, [p.caret, p.caret]); announce(`${k.label} inserted. ${k.hint}${source.tidyOn ? ' Click its chip to change it.' : ''}`);
+    }])),
     table: () => { const a = source.selectionStart, v = source.value; const pre = a && v[a - 1] !== '\n' ? '\n\n' : (a && v[a - 2] !== '\n' ? '\n' : '');
       const md = pre + '| Column | Column |\n| --- | --- |\n| Cell | Cell |\n\n'; replace(a, source.selectionEnd, md, [pre.length + 2, pre.length + 8]); },
     // A footnote: [^n] at the cursor and its line at the end of the article, as one undoable step; the cursor goes to the note.
@@ -740,6 +771,8 @@ export function mountEditor(root, options = {}) {
       const at = source.selectionStart, b = blockAt(source.value, at);
       if (b) { openBlock(b.kind, b); return; }
       if (mathAt()) { COMMANDS.equation(); return; }
+      const brk = breakAt(at);
+      if (brk) { editBreak(brk); return; }
       const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
       if (ref) openReference(ref);
     },
@@ -760,13 +793,20 @@ export function mountEditor(root, options = {}) {
     }
   };
   toolbar.addEventListener('click', e => { if (e.target.closest('.di-menubar')) return; const b = e.target.closest('button[data-cmd]'); if (b && !b.disabled && COMMANDS[b.dataset.cmd]) COMMANDS[b.dataset.cmd](); });
+  // The break on the cursor's line (outside code and other blocks): the Edit button and Ctrl+E open the Break dialog.
+  function breakAt(at) {
+    const v = source.value, found = blocks(v), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
+    return findBreaks(v, found.inCode).find(p => at >= p.start && at <= p.end && !inBlock(p.start, p.end)) || null;
+  }
+  const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace, announce, focus: () => source.focus() }, brk);
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
   function updateEditButton() {
     const at = source.selectionStart, b = blockAt(source.value, at), m = !b && mathAt();
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
-    editButton.disabled = !b && !m && !r;
-    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : 'Edit';
+    const k = !b && !m && !r && breakAt(at);
+    editButton.disabled = !b && !m && !r && !k;
+    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : k ? 'Edit break' : 'Edit';
   }
 
   // ---------- The block dialog ----------
@@ -840,7 +880,7 @@ export function mountEditor(root, options = {}) {
     if (!source.tidy) return;
     source.setTidy(on);
     tidyItem.setAttribute('aria-checked', String(on));
-    if (editItem) { editItem.hidden = on; editItem.previousElementSibling.hidden = on; }
+    editItem.hidden = on; editItem.previousElementSibling.hidden = on;
     if (editButton) editButton.hidden = on;
     store.set('tidy', on ? '1' : '0');
     if (!quiet) announce(on ? 'Tidy: citations, figures, and maths shown as chips. Click one, or press Enter just before it, to edit.' : 'Markers shown as written.');
@@ -873,7 +913,7 @@ export function mountEditor(root, options = {}) {
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
   }
   function closeMenu(refocus) {
-    closeSub(false);
+    closeSub(null);
     if (openIndex < 0) return;
     const m = menus[openIndex]; openIndex = -1;
     m.panel.hidden = true; m.button.setAttribute('aria-expanded', 'false');
@@ -891,7 +931,8 @@ export function mountEditor(root, options = {}) {
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k + (e.key === 'ArrowRight' ? 1 : -1), false); }
     });
     m.panel.addEventListener('keydown', e => {
-      if (e.target === arrangeItem && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSub(true); return; }
+      const sub = subs.find(x => x.item === e.target);
+      if (sub && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSub(sub, true); return; }
       const list = itemsOf(m), i = list.indexOf(document.activeElement);
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length].focus(); }
@@ -902,30 +943,35 @@ export function mountEditor(root, options = {}) {
     m.panel.addEventListener('click', e => {
       const item = e.target.closest('[role^=menuitem]');
       if (!item || item.disabled) return;
-      if (item === arrangeItem) { arrangeMenu.hidden ? openSub(true) : closeSub(true); return; }
+      const sub = subs.find(x => x.item === item);
+      if (sub) { sub.menu.hidden ? openSub(sub, true) : closeSub(sub, true); return; }
       closeMenu(true);
       if (item.dataset.layout) setLayout(item.dataset.layout);
       else if (COMMANDS[item.dataset.cmd]) COMMANDS[item.dataset.cmd]();
     });
   });
-  // The Arrangement submenu: Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
-  function openSub(focus) {
-    arrangeMenu.hidden = false; arrangeItem.setAttribute('aria-expanded', 'true');
-    if (focus) (layoutItems.find(x => x.getAttribute('aria-checked') === 'true') || layoutItems[0]).focus();
+  // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
+  function openSub(sub, focus) {
+    for (const x of subs) if (x !== sub) closeSub(x, false);
+    sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
+    if (focus) (sub.items.find(x => x.getAttribute('aria-checked') === 'true') || sub.items[0]).focus();
   }
-  function closeSub(refocus) {
-    if (arrangeMenu.hidden) return;
-    arrangeMenu.hidden = true; arrangeItem.setAttribute('aria-expanded', 'false');
-    if (refocus) arrangeItem.focus();
+  function closeSub(sub, refocus) {
+    if (!sub) { for (const x of subs) closeSub(x, false); return; }
+    if (sub.menu.hidden) return;
+    sub.menu.hidden = true; sub.item.setAttribute('aria-expanded', 'false');
+    if (refocus) sub.item.focus();
   }
-  arrangeMenu.addEventListener('keydown', e => {
-    const i = layoutItems.indexOf(document.activeElement), n = layoutItems.length;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); layoutItems[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus(); }
-    else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSub(true); }
-    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); layoutItems[e.key === 'Home' ? 0 : n - 1].focus(); }
-  });
-  arrangeItem.parentElement.addEventListener('mouseenter', () => openSub(false));
-  arrangeItem.parentElement.addEventListener('mouseleave', () => closeSub(false));
+  for (const sub of subs) {
+    sub.menu.addEventListener('keydown', e => {
+      const list = sub.items, i = list.indexOf(document.activeElement), n = list.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); list[(i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].focus(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSub(sub, true); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); list[e.key === 'Home' ? 0 : n - 1].focus(); }
+    });
+    sub.item.parentElement.addEventListener('mouseenter', () => openSub(sub, false));
+    sub.item.parentElement.addEventListener('mouseleave', () => closeSub(sub, false));
+  }
   // Grammarly marks the page when its extension is installed (an attribute on <body>, or its own elements). Until it
   // does, there is no Grammarly setting to show.
   const grammarlyHere = () => document.body && (document.body.hasAttribute('data-gr-ext-installed') || document.body.hasAttribute('data-new-gr-c-s-check-loaded') ||

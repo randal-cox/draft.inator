@@ -5,6 +5,15 @@
 - **Fix: Enter after a citation opened it** (Randal, 24 Dec 2026). In Tidy view, Enter at the end of a paragraph
   ending "(Cox 1995)." opened the citation instead of starting a new line. Enter now opens a chip only when the
   cursor is just before it.
+- **Page, column, and section breaks** (requested by the contamination writing desk; Randal, 23 Dec 2026: a chip, an
+  editor, and the kinds docs.inator will need). A line of its own: `{break page}`, `{break column}`, or
+  `{break section}`, with a section's options after a `|`: `start:` (`new-page`, the default; `continuous`; `odd`;
+  `even`) and `columns:` (1 to 6). Insert → Break (a submenu) puts one at the cursor. The preview shows a labelled
+  marker for each (`role="separator"`), hidden in print, where the break happens; a section with columns is set in
+  columns in the preview and in print. Tidy view shows a chip ("Section break · new page · 2 columns"); clicking it,
+  Enter just before it, or Edit (Ctrl+E) on the line with Tidy off opens the Break dialog: kind, start, columns, what it
+  writes, Save, Delete, and Cancel. Not in code; options and kinds it doesn't know are kept as written. Data
+  contract: "Breaks" (additive). Replaces `{pagebreak}`, proposed earlier in this release and never merged.
 - **A menu bar, and two rows of buttons** (Randal, 23 Dec 2026). File, View, Insert, and Format, just above the
   buttons, hold everything; the buttons are shortcuts, with icons: row one formats, row two inserts. File has Open a
   file and Import citations; View has Arrangement (a submenu: side by side, stacked, write only, preview only). Edit

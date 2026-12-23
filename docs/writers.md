@@ -98,6 +98,23 @@ editor says which were left behind. If the paper has citations like (Bell, 1992)
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O. Inside maths, use `$x^2$` as usual.
 - From Word, tables, footnotes, endnotes, and Word's own superscript and subscript come across as these.
 
+## Page, column, and section breaks
+
+For a page that will be printed or saved as a PDF (a letter, or References starting on a new page), a break goes on a
+line of its own, with a blank line above and below. **Insert → Break** has all three and puts one in for you:
+
+- `{break page}`: a new page starts here.
+- `{break section}`: a new section starts here, on a new page. A section can start on the same page instead
+  (`{break section | start:continuous}`), or on the next odd or even page (`start:odd`, `start:even`), and can have
+  columns: `{break section | columns:2}` sets what follows in two columns, until the next section break.
+- `{break column}`: inside a section with columns, the next column starts here. Elsewhere it does nothing.
+
+On screen each shows as a line saying what it is ("Section break · new page · 2 columns"), and columns show as
+columns; in print the break happens and the line isn't printed. In Tidy view each is a chip: click it (or press Enter
+just before it) to change its kind and options, or to delete it. With Tidy off, put the cursor on the line and choose
+**Edit** (Ctrl+E). A break written inside a sentence, or in code, is just text. (Browsers start an odd or even section
+on the next page, not always the right-hand or left-hand one.)
+
 ## If something looks wrong
 
 | You see | It means | What to do |

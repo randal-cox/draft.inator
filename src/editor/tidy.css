@@ -43,3 +43,4 @@
 .di-tidy-math, .di-tidy-display { border-style: dashed; padding: 0 .35em; font-family: inherit; }
 .di-tidy-display { display: inline-block; padding: .2em .6em; }
 .di-tidy-ref { border-style: dotted; color: var(--di-accent); }
+.di-tidy-break { border-style: dashed; color: var(--di-muted); }

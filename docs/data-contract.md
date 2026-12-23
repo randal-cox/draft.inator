@@ -189,6 +189,87 @@ didn't have is left out; new keys go at the end. A value that would read as some
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
 
+### Breaks (0.4.1)
+
+The article's own Markdown, not a Sveltia block (nothing round-trips through a form). One line of its own, the
+keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{figure …}`:
+
+```
+…the last paragraph before References.
+
+{break page}
+
+## References
+
+{break section | start:continuous | columns:2}
+
+Two columns from here, on the same page, until the next section break.
+
+{break column}
+
+The second column starts here.
+
+{break section}
+
+One column again, on a new page.
+```
+
+| Line | Means in print and PDF |
+|---|---|
+| `{break page}` | a new page starts here |
+| `{break column}` | the next column starts here; only inside a section with columns (elsewhere it does nothing) |
+| `{break section}` | a new section starts here, on a new page, in one column |
+| `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
+| `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+
+- Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
+  blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
+- Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
+  `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
+  outside those, `start:` on a page break) is kept as written and ignored. Kinds other than page, column, and section
+  are kept as written too, for later (docs.inator may want more).
+- Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
+  options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
+  end; `start:` and `columns:` go when the kind is no longer a section.
+- A host renders each as its own block, between paragraphs, a labelled marker:
+  ```html
+  <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
+  <div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>
+  <div class="di-break di-break-section di-break-start-odd" role="separator"
+    aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
+  ```
+  The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
+  `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+- A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
+  article, in `<div class="di-columns di-columns-N">…</div>`, after its marker. Each section break closes the wrapper
+  before it, so wrappers never nest. A class, not a `style` attribute, so a strict Content Security Policy is no
+  obstacle. (Why a wrapper rather than a class on each following block: CSS columns flow one box's contents, so the
+  blocks have to share a parent; and a host that ignores the class still shows everything, in one column.)
+- The print rules (and, on screen, the columns) a host adds:
+  ```css
+  .di-columns { column-gap: 2rem; }
+  .di-columns-2 { column-count: 2; } /* … through .di-columns-6 */
+  @media print {
+    .di-break { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+    .di-break-page, .di-break-start-new-page { break-after: page; page-break-after: always; }
+    .di-break-start-odd { break-after: right; page-break-after: right; }
+    .di-break-start-even { break-after: left; page-break-after: left; }
+    .di-break-column { break-after: column; }
+  }
+  ```
+  (Not `display: none`: a box that isn't drawn can't break a page.) `right` and `left` are for left-to-right pages;
+  Chromium (Chrome, Edge, and Playwright's PDFs) treats them as a plain page break and adds no blank page, so in those
+  `odd` and `even` start a new page, not necessarily the right one. On screen, a site may show the markers (the editor
+  draws a labelled rule: dashed for a page, dotted for a column, double for a section) or hide them.
+- A host that doesn't know a kind keeps the line in the file, may leave it out of screen output, and breaks nothing
+  in print (a kind it doesn't know might not be a page-level break). A host that knows the kinds but not the options
+  draws a `{break section …}` as a page break.
+- `src/editor/breaks.js` has the pattern (`BREAK`), a finder that skips code (`findBreaks`), the HTML (`breakHTML`,
+  `columnsOpen`, `COLUMNS_CLOSE`), and the writer the dialog uses (`writeBreak`).
+
+Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
+doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
 ## The Markdown (0.4.1)
 
 An article's text is CommonMark with GitHub's tables and `~~strikethrough~~`, plus three things a host's renderer
@@ -239,5 +320,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.4.1 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
 - 0.4.1 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
 - 0.4.1 (additive): what a host keeps at save: only the staged records and media the saved text refers to.
+- 0.4.1 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
+  `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
+  proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
