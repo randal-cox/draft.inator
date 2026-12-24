@@ -26,6 +26,37 @@
   `citations`). The headline numbers stay in view; **What counts** (the parts and the rules) and **Notes on citations,
   maths, and code** are disclosures (`<details>`), whose open or closed state this browser remembers.
 
+- **The merge view** (`src/editor/merge-view.js`; docs/merging.md, section 4; docs/editor.md, "Merging"). When two
+  people change the same text, nothing is overwritten and nothing is merged unseen. A panel in the preview's place
+  lists each conflict with yours, theirs, and the original side by side, the words that differ marked (`<del>`,
+  `<ins>`, from `compare`), and the choices: Keep yours, Take theirs, Keep both, Keep the original, or Edit. Each choice
+  is one Undo step in the view; Accept replaces the text as one Undo step (versions before and after, reason `merge`),
+  and stays off until every conflict is decided, every host item is resolved, and `checkAudience` passes or the writer
+  confirms each change it lists. For an `audience` conflict the view shows who would be able to read each choice
+  before it is answered, and only such an answer confirms a change inside it (cms.inator's condition). A clean merge
+  is shown collapsed, focus on Accept, for one click (Randal: "your pick is SLICK"). Keys: N and P between conflicts,
+  1 to 4 and E to choose, ⌘Z and ⇧⌘Z; answers announced; light and dark.
+- **It opens** when a Save is refused with `conflict` (the host's new optional `merge.fetch` returns `{ base, theirs }`,
+  or `null` when no merge is possible: the text is kept and the writer told; `forbidden` and `not-found` say so plainly),
+  then saves again against the newer version, and a second refusal merges again keeping decisions where conflicts are
+  unchanged; when a newer version arrives through `subscribe` while the writer has changes (offered in a bar: Compare,
+  Bring in their changes, Not now); and from the Versions panel's new **Undo this version's changes** (`revert`). Hosts
+  can open it too (`editor.openMerge`), add their own items (`extraItems`, `onExtraItem`, `editor.mergeView.updateExtraItem`),
+  and hear `merge.accepted`. The `zones` and `zoneLabel` options pass through to the merge and its audience check.
+- **The Versions panel compares on the merge engine** (`compare`; Randal, question 5): markers, maths, and code show
+  whole; a paragraph moved and changed shows its changes. **Compare two…** compares any two versions.
+- Smaller: `resolve()` also returns `settled` (where each answer stands); `versionSender` has `adopt(info, text)`;
+  github.js's `SaveConflict` carries `code: 'conflict'`; the File menu takes a host's own items (`file.more`); the
+  `'change'` event has `source: 'merge'`.
+- **Demo:** File → Simulate someone else's save (in another paragraph, in the sentence you changed, or opening the
+  members' part to everyone), with a demo host's save that refuses with `conflict`, and `?sample=members`, a text with
+  a part for members only, with demo `zones`. Tests: `test/merge-view.test.js`, and a browser check,
+  `test/browser/merge-view.check.cjs` (Playwright; not part of `npm test`).
+
+- **cite.inator 0.6.2** (tag `v0.6.2`, tarball checked against its `SHA256SUMS`): a quoted tag list
+  (`tags:"a, b"`) means the same as the bare one (#70); no lone "·" before an endnote's back-links when a work has no
+  access links (#76); and a long run of backslashes no longer stalls the importer (#99). `test/cite-inator-fixes.test.js`
+  checks all three against the vendored bundles.
 - **The Cite block's pattern runs in linear time** (found by cms.inator). `{cite ` followed by a run of spaces and no
   closing brace made it backtrack: 67 ms at 500 spaces, 364 ms at 1,000, 2.8 s at 2,000 (×8 for each doubling), and
   `numberDocument` took 30 s on 5,000. Each run of spaces is now taken whole, in `src/blocks/citation.js` and

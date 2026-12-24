@@ -48,6 +48,9 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
 | `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. It doesn't turn versions on |
 | `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
+| `merge` | Merging, when your `save` is refused with `conflict` or a newer version arrives: `{ fetch, accepted, extraItems, onExtraItem }`, all optional (see Merging) |
+| `zones` | Your audience zones, `zones(text)` → `[{ start, end, zone }]` (and `marker`, `problem` entries): parts of a text for some readers only. Merges, and the merge view's check before Accept, use them so words never change who can read them without a person deciding (see Merging) |
+| `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
@@ -67,7 +70,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
 
 `mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
-versions, openVersions(), document, documentSettings, openDocumentSettings() }`. `text`
+versions, openVersions(), openMerge(), mergeView, document, documentSettings, openDocumentSettings() }`. `text`
 reads and replaces the Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
@@ -111,6 +114,7 @@ mountEditor(el, {
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
 | `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
+| `more` | Your own items, after Versions… | None | `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }` for a submenu. The demo's File → Simulate someone else's save is one |
 
 **Export ▸ Markdown** downloads the text exactly as it stands, front matter included when the editor holds it, as
 `<slug>.md` (the `slug` option), or the title made into a file name, or `article.md`. **Export ▸ HTML** downloads one
@@ -270,6 +274,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `details` | The Details panel (debounced like typing) |
 | `document` | File → Document settings… saved a change into the front matter's `document:` key (with the Details panel only; a body-only host hears `'document'` instead) |
 | `restore`, `reset` | Restoring kept changes, or File → Start again |
+| `merge` | Accepting a merge (a newer version brought in, or Undo this version's changes) |
 
 **`'provenance'`**, with `{ kind, range, text, detail }`: words arrived from somewhere other than typing. It comes just
 after that change's `'change'`. `range` (`{ start, end }`) is where the words are in `editor.text` after the change,
@@ -410,8 +415,12 @@ defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
 **The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
 newest first, grouped by sitting (a stretch without a 30-minute gap), with saved and named ones shown even when a
 sitting is closed; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
-and underlined, with words for screen readers; paragraphs moved whole shown as moved; unchanged ones folded), or line
-by line with Show the exact source. **Restore this version** keeps the current text as a version first, replaces the
+and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
+their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
+engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare two…** compares
+any two versions (or a version with the current text). **Undo this version's changes** takes out what that version
+changed, keeping everything since, through the merge view (see Merging): "before" is the version it was made from
+(its `base`), or else the one listed before it. **Restore this version** keeps the current text as a version first, replaces the
 text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
 A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
 version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
@@ -483,12 +492,98 @@ audience that makes no editor version. A version with other text (another tab, a
 status line says a newer version was saved elsewhere.
 
 **VersionInfo:** `id`, `at` (ISO time), `kind` (`auto`, `saved`, `restored`, `set-aside`), `reason` (`pause`,
-`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`), `name`, `base`,
+`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`, `merge`), `name`, `base`,
 `restoredFrom`, `actor` (null when unknown; the browser store never claims who wrote), `sitting`, `words`, `size`,
 `added` and `removed` (words, against the version before), `spacing` (only spacing changed), `removable`, `whyNot`,
 `sent`.
 
 Versions aren't page data: nothing in them reaches a published page, and the data contract is unchanged.
+
+## Merging
+
+When two people change the same text, nothing is overwritten and nothing is merged unseen ([merging](merging.md) is
+the design; Randal answered its questions on 24 Dec 2026). The merge view opens in the preview's place, like Versions,
+in three cases:
+
+| When | base | mine | theirs |
+|---|---|---|---|
+| Your `save` (or, with versions alone, the store's `add` of a saved version) throws `conflict` | `merge.fetch`'s `base`, else the text as loaded or last saved | the text | `merge.fetch`'s `theirs`; without `fetch`, the store's `read(error.newer.id)` |
+| A newer version heard through `subscribe`, while the writer has changes of their own | the same | the text | that version (or `merge.fetch`'s) |
+| Undo this version's changes (the Versions panel) | that version | the text | the version before it |
+
+The second is offered, not forced: a bar above the text says "Ana saved a newer version", with **Compare**, **Bring in
+their changes**, and **Not now**. You can also open the view yourself: `editor.openMerge({ theirs, base?, label?,
+extraItems? })` resolves to `{ accepted, text }` once the writer accepts or leaves (nothing is saved: save after).
+
+**The view.** A summary ("3 changes merged, 1 needs you"), with **Review what merged** (collapsed) so nothing merged
+is hidden. Each conflict is a region headed "Conflict 1 of 2: Both changed the same sentence differently", with
+**Yours**, **Theirs**, and **What it was** side by side (stacked when narrow), the words that differ from the original
+marked `<del>` and `<ins>` (said as "deleted" and "inserted"), markers and maths whole. Its choices: Keep yours, Take
+theirs, Keep both, Keep the original, or Edit… (a box holding yours); for a move, Your place, Their place, or Both
+places. Each choice is one Undo step in the view (**Undo** and **Redo**, or ⌘Z and ⇧⌘Z there). Keys, while the focus
+is in the view and not in a box: N and P (or J and K) for the next and previous conflict, 1 to 4 to choose, E to edit.
+Each answer is announced ("Conflict 1 settled: took theirs. 1 left."). Light and dark follow the editor's colours.
+
+**Accept stays off** until every conflict is decided, every one of your `extraItems` is resolved, and, with `zones`,
+`checkAudience` passes on the text the answers make, or the writer has confirmed each change it lists (shown in the
+words of `AUDIENCE_REASONS`, with Keep and Change). For an `audience` conflict the view shows, before the writer
+answers, who would be able to read the words with each choice ("Keep yours: everyone · Keep the original: members
+only"), from your `zones` run on the text that choice makes; only such an answer counts as confirming a change inside
+it (cms.inator's condition). A **clean merge** is shown too, collapsed, with the focus on **Accept the merge**: one
+click (Randal, question 6).
+
+**Accept** replaces the text, as one Undo step, with versions just before and after (reason `merge`), and the
+`'change'` event says `source: 'merge'`. Undo (⌘Z in the text) puts back the text as it was. Until then the writer's
+text is untouched: **Leave the merge** keeps it exactly as it was. The writer can go on typing while the view is open;
+the merge is made again, keeping each decision whose conflict is unchanged. After a refused Save, Accept saves again
+against the newer version (the editor's base becomes `theirs`, and with versions the newer version becomes the base
+of the next one). If that Save is refused too, the merge opens again with the merged text as mine: only what changed
+since comes back, and decisions whose conflict is unchanged are carried over; one that changed is asked again with a
+note ("They changed this again since you decided").
+
+**Your functions** (all optional, in `merge`):
+
+```js
+mountEditor(el, { text, render, save,
+  zones: text => myZones(text),                       // [{ start, end, zone }], { start, end, marker: true }, { start, end, problem }
+  zoneLabel: name => `${name} only`,
+  merge: {
+    // A Save was refused with `conflict` (reason 'save'), or a newer version arrived (reason 'newer', with `version`).
+    // Return the two texts, and take note of the newer version: your next save is against it.
+    fetch: async ({ reason, error, version, base, text, editor }) => {
+      const newer = await readTheDraftAgain();
+      if (!newer) return null;                          // no merge possible: the writer's text is kept, and they're told
+      return { base: textAsOpened, theirs: newer.text, label: `Ana’s save at ${newer.time}`, extraItems: [...] };
+    },
+    accepted: ({ trigger, text, base, theirs, version }) => { /* the writer merged with `theirs` */ },
+    extraItems: ({ trigger, editor }) => [],            // your own items, when you don't return them from fetch
+    onExtraItem: (id, choiceId, view) => ({ chosen: choiceId, resolved: true })   // or later: view.updateExtraItem(id, { … })
+  }
+});
+```
+
+- **`fetch`** returns `{ base?, theirs, label?, extraItems? }`, or `null` when no merge is possible (the writer lost
+  access, or the entry was deleted or moved). It may instead throw an error with code `forbidden` or `not-found`, as a
+  `save` may: the editor keeps the text, keeps a version of it (and the recovery copy, with `storageKey`), and says so
+  plainly ("This entry can't be saved here any more: you no longer have access. Your text is kept."). No view opens.
+  github.js's `SaveConflict` now carries `code: 'conflict'`; for KR, `fetch` reads the file again for `theirs` and
+  keeps its new `sha` for the next save, and `base` is the text the editor loaded.
+- **`extraItems`**: your own fields that need a person too (front matter merged by you, such as "who can read it"),
+  each `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`. The view lists them under "From the
+  site", with the same buttons and announcements. Answering calls `onExtraItem(id, choiceId, view)`; return
+  `{ chosen, resolved, summary }` (or a promise of it), or call `editor.mergeView.updateExtraItem(id, { chosen,
+  resolved, summary })` later (after your own editor for the field, say). Accept stays off until each is `resolved`.
+  draft.inator never reads or writes your fields.
+- Without `fetch`, a refused Save of the version store is merged from the store (`error.newer`, and the newest version
+  this window knows as base); without either, the refusal is shown as before.
+- **Before you save a merged text** (including one changed after the view closed), call
+  `checkAudience(base, mine, theirs, text, { zones })` from `merge.js`, and don't save while it lists anything the
+  writer hasn't confirmed (docs/merging.md, section 3a).
+- **The zones are not access control**: they only stop a merge from moving words between readers without a person
+  deciding. Who may read what is your server's job.
+
+The demo shows all of this without a host: File → Simulate someone else's save (in another paragraph, in the sentence
+you changed, or opening the members' part of `?sample=members` to everyone), then Save.
 
 ## Importing citations
 
