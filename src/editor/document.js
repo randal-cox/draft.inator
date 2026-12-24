@@ -60,7 +60,20 @@ export const SETTINGS = [
   { path: 'word_count.citations', group: 'word_count', type: 'flag', default: false, label: 'Citations count as their cue words',
     states: ['Yes', 'No'], hint: 'As the cue reads, with any prefix and page: {cite bell-1992 | cue:"Bell 1992" | locator:94} is three words.' },
   { path: 'word_count.limit', group: 'word_count', type: 'count', default: 0, max: 10000000, label: 'Word limit',
-    hint: 'Empty or 0 for none. Over it, the status line warns (“4,212 / 4,000 words”).' }
+    aliases: ['word_count.limits.words'],
+    hint: 'Empty or 0 for none. Over it, the status line warns (“4,212 / 4,000 words”).' },
+  // Limits in other units (limits.js): each counts by the rules above, and the meter above the text shows the one
+  // closest to full. `limits.words` is another way to write `limit` (an alias: read, never written).
+  { path: 'word_count.limits.characters', group: 'word_count', type: 'count', default: 0, max: 100000000, label: 'Character limit',
+    hint: 'Characters with spaces, in what counts. Empty or 0 for none.' },
+  { path: 'word_count.limits.characters_no_spaces', group: 'word_count', type: 'count', default: 0, max: 100000000, label: 'Character limit (no spaces)',
+    hint: 'Empty or 0 for none.' },
+  { path: 'word_count.limits.paragraphs', group: 'word_count', type: 'count', default: 0, max: 1000000, label: 'Paragraph limit',
+    hint: 'Empty or 0 for none.' },
+  { path: 'word_count.limits.pages', group: 'word_count', type: 'count', default: 0, max: 100000, label: 'Page limit',
+    hint: 'An estimate: counted words, at the words a page below. Empty or 0 for none.' },
+  { path: 'word_count.words_per_page', group: 'word_count', type: 'count', default: 500, min: 1, max: 100000, label: 'Words a page',
+    hint: 'For the page estimate: about 500 for a single-spaced page, 250 double-spaced.' }
 ];
 
 /** The groups, in order, with their headings. */
@@ -91,6 +104,9 @@ function setPath(obj, path, value) {
 }
 
 const SETTING = Object.fromEntries(SETTINGS.map(s => [s.path, s]));
+// Other ways to write a setting (`word_count.limits.words` for `word_count.limit`): read as the setting, never
+// written, and never reported as unknown. In one layer, the setting itself wins over its alias.
+const ALIAS = Object.fromEntries(SETTINGS.flatMap(s => (s.aliases || []).map(a => [a, s.path])));
 
 /** Whether a value is one this setting takes. */
 export function validValue(setting, v) {
@@ -99,7 +115,7 @@ export function validValue(setting, v) {
   if (s.type === 'choice') return s.choices.some(c => c.value === v);
   if (s.type === 'word') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v) && (s.empty || v.trim() !== '');
   if (s.type === 'flag') return typeof v === 'boolean';
-  if (s.type === 'count') return Number.isInteger(v) && v >= 0 && v <= s.max;
+  if (s.type === 'count') return Number.isInteger(v) && v >= (s.min || 0) && v <= s.max;
   return false;
 }
 
@@ -111,7 +127,7 @@ function leaves(obj, prefix = '') {
   const out = [];
   for (const [k, v] of Object.entries(isMap(obj) ? obj : {})) {
     const p = prefix ? `${prefix}.${k}` : k;
-    if (isMap(v) && !SETTING[p]) out.push(...leaves(v, p)); else out.push(p);
+    if (isMap(v) && !SETTING[p] && !ALIAS[p]) out.push(...leaves(v, p)); else out.push(p);
   }
   return out;
 }
@@ -131,12 +147,13 @@ export function describeDocument(layers = {}) {
     if (given === undefined || given === null) continue;
     if (!isMap(given)) { notes.push({ layer, path: '', problem: 'invalid', value: given }); continue; }
     for (const s of SETTINGS) {
-      const v = getPath(given, s.path);
+      let v = getPath(given, s.path), at = s.path;
+      if (v === undefined) for (const a of s.aliases || []) { v = getPath(given, a); at = a; if (v !== undefined) break; }
       if (v === undefined) continue;
-      if (!validValue(s, v)) { notes.push({ layer, path: s.path, problem: 'invalid', value: v }); continue; }
+      if (!validValue(s, v)) { notes.push({ layer, path: at, problem: 'invalid', value: v }); continue; }
       settings = setPath(settings, s.path, v); from[s.path] = layer;
     }
-    for (const p of leaves(given)) if (!SETTING[p]) notes.push({ layer, path: p, problem: 'unknown' });
+    for (const p of leaves(given)) if (!SETTING[p] && !ALIAS[p]) notes.push({ layer, path: p, problem: 'unknown' });
   }
   for (const s of SETTINGS) if (getPath(settings, s.path) === undefined) { settings = setPath(settings, s.path, s.default); from[s.path] = 'builtIn'; }
   return { settings, from, notes };

@@ -170,6 +170,14 @@ abstract, and block quotes count, and captions, tables, footnotes, references, a
 citations count, counts as its cue ("Bell 1992, 94" is three words). If your page or site sets a **word limit**, the
 status line shows "4,212 / 4,000 words", and Count's What counts says where the limit comes from.
 
+**Limits as you write.** When your page or site sets a limit (in words, characters, paragraphs, or pages), a thin bar
+just above your text fills as you write, with the percent at its end: "81%". It changes colour when you're within
+10% of the limit, and again when you're over it ("112%"). If there are several limits, it shows the one you're
+closest to. Point at it, or Tab to it, to see every limit in words ("3,240 of 4,000 words (81%), set by the site; and
+18,200 of 25,000 characters (72%)"); click it, or press Enter, to open Count. Pages are an estimate, from your word
+count (500 words a page unless your site says otherwise), so the bar says "about 6.5 of 10 pages". You can set a
+limit for one page in **File → Document settings…**, What counts.
+
 To count differently, open **What counts** in the Count dialog and switch parts on or off, or citations: the numbers
 change at once, for this count. **Save to document** saves your choices in the page's document settings (Undo puts
 them back); **Restore** goes back to the page's. **Notes** explain anything in your text that counts

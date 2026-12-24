@@ -19,7 +19,8 @@ test('the built-in settings are today\'s behaviour', () => {
   assert.deepEqual(DEFAULTS, { numbering: { equations: 'labelled', equation_style: 'plain', section_level: 2 },
     words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' },
     word_count: { body: true, headings: true, abstract: true, quotes: true, captions: false, tables: false, footnotes: false,
-      references: false, citations: false, limit: 0 } });
+      references: false, citations: false, limit: 0, limits: { characters: 0, characters_no_spaces: 0, paragraphs: 0, pages: 0 },
+      words_per_page: 500 } });
   const names = documentNames(DEFAULTS);
   for (const k of ['eq', 'fig', 'tab']) assert.equal(names[k](3), REF_NAMES[k](3), `words.${k} reads as REF_NAMES did`);
   assert.equal(captionSeparator(DEFAULTS), '.');
@@ -186,7 +187,9 @@ test('documentChanges names only known settings that changed', () => {
   assert.deepEqual(changes, { numbering: { equations: 'labelled' }, words: { fig: 'Fig.' } });
   const removed = documentChanges(before, {});
   assert.ok('equations' in removed.changes.numbering && removed.changes.numbering.equations === undefined, 'undefined: back to inherited');
-  assert.equal(SETTINGS.every(s => s.default === undefined || s.path.split('.').length === 2), true);
+  assert.equal(SETTINGS.every(s => s.default === undefined || [2, 3].includes(s.path.split('.').length)), true);
+  assert.deepEqual(documentChanges({ word_count: { limits: { pages: 2, mine: 1 } } }, { word_count: { limits: { pages: 3, mine: 9 } } }).paths,
+    ['word_count.limits.pages'], 'a limit three deep, and nothing unknown beside it');
 });
 
 test('hosts can listen for the document event', () => {
