@@ -172,6 +172,13 @@ One line of its own (a block, not inline):
   and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold maths:
   `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006"}"`. A host renders a caption's
   citations, maths, and `{ref …}`s as it does the article's, and counts its citations as cited.
+- Any other brace in a value is text, and is written escaped, `\{` or `\}` (a lone brace written bare would unbalance
+  the tag, and the figure would no longer be found). The block writes a lone brace typed in the form escaped, and
+  shows it in the form unescaped. Escaped braces that would pair up if unescaped (`"the set \{a, b\}"`) are text,
+  not a marker: the form keeps them as `\{` and `\}`, and they are written back so. A host renders `\{` and `\}`
+  outside markers and maths as `{` and `}`. Inside `$…$` maths, braces are the maths' own, as written; only when the
+  form holds maths with a lone brace that would hide the figure (`$a{b$`), or markers more than two deep, are those
+  braces written escaped.
 - Options the form doesn't show, and values the menus don't offer (`align:middle`), are kept as written, in place.
   Renderers should ignore options they don't know.
 - The image's provenance is in the tag, so every change to it shows in a diff. A host that keeps provenance records
@@ -437,5 +444,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive, next 0.x): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
   with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
   section; the words for figures, tables, and equations). With no settings, everything is as before.
+- Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
+  is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
+  then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

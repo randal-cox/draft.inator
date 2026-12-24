@@ -691,3 +691,9 @@
 .di-v-diff [data-change]:focus { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-editor .di-link-button { padding: 0 .2rem; border: 0; background: none; color: var(--di-accent); text-decoration: underline; font-size: inherit; }
 .di-name-dialog input[type="text"] { width: 100%; margin: .25rem 0 .4rem; }
+
+/* Document settings: a radio's focus ring goes round its whole choice (the browser's square box around a round
+   button looked broken). */
+.di-editor .di-doc-radio input[type=radio]:focus-visible { outline: none; box-shadow: none; }
+.di-editor .di-doc-radio:has(input:focus-visible) { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 6px; }
+.di-doc-radio { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .3rem; }

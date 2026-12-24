@@ -42,6 +42,15 @@
     them with its own Save) and **Save** with the Details panel; `documentDialog: { applyLabel }` words it.
   - Docs: a version holds only the text, so restoring one brings back its document settings with the Details panel
     (the `document:` key is in the text) but not in body-only mode.
+- **Fix: a lone brace in a figure's caption (or any value) no longer loses the figure** (found building Word import
+  captions, #93). The Figure block wrote a lone `{` or `}` back bare, after which its own pattern no longer found the
+  tag. It now writes a brace that isn't part of a whole marker or maths escaped, `\{` or `\}`, as the data contract
+  says, and shows it unescaped in the form; escaped braces that would pair up (`\{a, b\}`) stay literal instead of
+  becoming a marker; maths with a lone brace and markers nested three deep, typed in the form, are escaped only when
+  the figure would otherwise not be found. Lone braces typed in "Other settings" are escaped too. Escaped figure tags
+  read and write back byte for byte, and a second pass changes nothing; whole markers and maths stay as written. The
+  previews show `\{` as `{`, and `draft-inator check` finds a figure's label after an escaped brace. Breaks write no
+  braces, so are unaffected, and the `{table …}` line is found whatever braces it holds.
 - **Merging, prose-aware: the design and the pure core** (Randal, 24 Dec 2026: merge management when there's a
   conflict, "like regular code development", but for writing, which "isn't as line-based as computer code"). The
   proposal is `docs/merging.md`. `src/editor/merge.js`, no DOM: `merge3(base, mine, theirs)` aligns paragraphs first
