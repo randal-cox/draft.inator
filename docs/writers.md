@@ -164,15 +164,15 @@ footnotes, and references. Select some text first to count that too: the numbers
 stand in two columns, Whole text and Selection. The status line at the bottom shows the same
 count all the time.
 
-What counts is a document setting (**File → Document settings…**, What counts): by default body text, headings, the abstract, and block quotes count, and captions, tables, footnotes,
-references, and citations don't. Set a **word limit** and the status line shows "4,212 / 4,000 words", marked as a
-warning when you're over. Code and equations on their own line are never counted; maths in a sentence counts as one
-word; a citation, when citations count, counts as its cue ("Bell 1992, 94" is three words).
+What counts is a document setting (**File → Document settings…**, What counts): by default body text, headings, the
+abstract, and block quotes count, and captions, tables, footnotes, references, and citations don't. A citation, when
+citations count, counts as its cue ("Bell 1992, 94" is three words). If your page or site sets a **word limit**, the
+status line shows "4,212 / 4,000 words", and Count's What counts says where the limit comes from.
 
-To count differently just this once, open **What counts** in the Count dialog and switch parts on or off, or
-citations: the numbers change, and the dialog says **Changed for this count** (with **Reset**) or **Matches the
-document's settings**. These switches don't change your page or the status line; they last until you close or reload
-the page. **Change the document's settings…** there opens Document settings, to change what counts for good.
+To count differently, open **What counts** in the Count dialog and switch parts on or off, or citations: the numbers
+change at once, for this count. **Use for the document** saves your choices in the page's document settings (Undo puts
+them back); **Back to document settings** goes back to the page's. **Notes** explain anything in your text that counts
+in a less obvious way, such as maths or code.
 
 Things with numbers read "3 (2 numbered)" when only some are numbered; when all are, or none, just the number.
 

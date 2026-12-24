@@ -343,9 +343,10 @@ the data contract.
 ended up with, for one dialog (`forThisCount(settings, choices)` in `wordcount-dialog.js`): today only what counts
 (each part, and citations), not the limit, numbering, or words. It never reaches the front matter, the `'document'`
 event, or the status line; it lasts while the page is open (kept in memory, per editor), and the dialog says when it
-differs: "Matches the document's settings" or "Changed for this count", with Reset. A later tool that wants its own
+differs: "Matches the document's settings" or "Changed for this count", with **Use for the document** (writes the
+differing keys into the article layer, with Undo) and **Back to document settings**. A later tool that wants its own
 viewing choices (Proofread's rules, Check anonymity's strictness) uses the same pattern: start from the resolved
-settings, keep the difference in memory, show the state, and offer Reset and a link to Document settings.
+settings, keep the difference in memory, show the state, and offer both buttons and a link to Document settings.
 
 **Showing where each value comes from.** `describeDocument` already returns `from[path]`, the layer that set each
 setting, and Document settings shows it ("From: Site", "Set for this article", "Use the site's setting"). For the
@@ -363,8 +364,6 @@ cascade to read well:
   list the dialog uses, so the two never disagree.
 - A separate `app` layer, if apps and sites must be told apart (above).
 - Locking a setting at a layer, so a writer can't override it below.
-- A way for a host to hear the viewing choices, if it ever wants to (for example to offer "Save these as the
-  document's settings"); today they stay in the dialog.
 - Viewing choices for anything but what counts.
 
 **Open questions for Randal, with recommendations.**
@@ -376,8 +375,8 @@ cascade to read well:
 3. **Per-viewing choices: session or nothing?** Chosen: in memory for the session (until the page is closed or
    reloaded), never in storage, so reopening Count keeps what you switched, and the dialog says so. The alternative,
    starting fresh every time, is one line to change if you prefer it.
-4. **Should Count offer "Use these for the document"?** Recommend not yet: Change the document's settings… is one
-   click away, and saving from Count would blur "for this count" and "for good".
+4. **Should Count offer "Use these for the document"?** Chosen (Randal, 24 Dec 2026): yes, **Use for the document**,
+   shown only while the switches differ, with Undo; and **Back to document settings** for the other way.
 5. **Should the viewing layer reach the limit (count against a different limit just now)?** Recommend no: a limit
    belongs to the document (or the venue), and changing it for a viewing invites mistakes.
 6. **Locking (from question 2 above):** recommend it come with the app layer, so an app or journal site can fix what

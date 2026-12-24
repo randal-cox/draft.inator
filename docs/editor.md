@@ -199,13 +199,25 @@ numbered when only some are, "Figures: 3 (2 numbered)", and just the number when
 (notes with a mark in the text; one marked twice is one), and cross-references (with how many point to a missing
 label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
 like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
-the rules; closed, its line lists the parts that count) and **Notes on citations, maths, and code**. Whether each is
+what a part takes in, for the parts this text has; the word limit, quietly, "No word limit." when there is none; closed,
+its line lists the parts that count) and **Notes**, named for what they cover ("Notes on citations and maths"), with
+one note for each thing this text has that counts in a way worth saying: citations (how many, their cue words, and
+whether they count), cross-references, maths in a sentence, displayed equations, code, figures' alt text and credits,
+and front matter. A note shows only when it applies: no maths, no note on maths; nothing to say, no Notes. Whether each is
 open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). Inside What counts, a switch for
 each part (in the table of words in each part) and for citations changes what counts **for this count only**: the
-numbers change at once, a line says "Matches the document's settings" or "Changed for this count" with **Reset**, and
-the change is said to a screen reader. The switches start from the document's settings and are kept in memory for the
-session (until the page is closed or reloaded), never saved; the status line keeps counting by the document's
-settings. **Change the document's settings…** there opens File → Document settings…, where the What counts group says
+numbers change at once, a line says "Matches the document's settings" or "Changed for this count", and the change is
+said to a screen reader; nothing asks for confirmation. The switches start from the document's settings and are kept in
+memory for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+document's settings. While they differ, two buttons follow the line: **Use for the document** writes them into the
+document's settings (the article layer: the front matter's `document:` key's `word_count`, or for a body-only host
+that listens for `'document'`, the host's), through the same write as Document settings' Save, so only the keys that
+differ from the settings in force are written (`choicesForDocument`), as one change (source `document`) and one
+`'document'` event; the status line then counts by them, "Saved to the document's settings" is said, and **Undo**
+beside the line puts the document's settings back, byte for byte. **Back to document settings** sets the switches back
+to the document's settings. After either, the line reads "Matches the document's settings". Use for the document is
+offered only where the editor keeps document settings itself (File → Document settings… is the editor's) and they
+last (front matter, or a host listening for `'document'`). **Change the document's settings…** there opens File → Document settings…, where the What counts group says
 which parts count (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with
 a simple HTML table as a second flavour: the title, the date, the counts (with the Selection column when there is
 one), and what counted ("Counted: body text, headings, abstract, and block quotes; citations not counted; changed for

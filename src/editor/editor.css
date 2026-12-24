@@ -177,6 +177,10 @@
 .di-wc-dialog .di-wc-check { display: flex; gap: .45rem; align-items: center; margin: .25rem 0 .5rem; font-size: .9rem; }
 .di-wc-dialog .di-wc-state { margin: .4rem 0; font-size: .88rem; color: var(--di-muted); }
 .di-wc-dialog .di-wc-state.di-wc-changed { color: var(--di-warn-ink); }
+.di-wc-dialog .di-wc-state { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.di-wc-dialog .di-wc-state-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.di-editor .di-wc-dialog .di-wc-use { padding: .15rem .6rem; font-size: .85rem; }
+.di-wc-dialog .di-wc-limit-note { margin: .25rem 0; font-size: .85rem; }
 .di-editor .di-wc-dialog .di-wc-settings { display: block; margin: .25rem 0 .5rem; font-size: .88rem; font-weight: 400; }
 .di-editor .di-wc-dialog .di-wc-manual { width: 100%; margin: .5rem 0; font: .8rem/1.4 var(--di-mono); }
 .di-wc-dialog .di-wc-table { border-collapse: collapse; width: 100%; margin: .75rem 0; font-size: .9rem; }

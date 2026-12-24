@@ -5,7 +5,8 @@
 // It needs Playwright (require('playwright')) with its Chromium. It checks the Count dialog: its name and the menu's
 // icon, its icons (aria-hidden, every row named in text), and column headers only with a selection; with a selection,
 // in the plain text box and in Tidy view, in a short window, that it opens at its top with every row and both columns
-// (Randal's "half-dialog, half-menu with no contents" in Safari); the switches for this count; and Copy report. The text pane's
+// (Randal's "half-dialog, half-menu with no contents" in Safari); the switches for this count, Back to document
+// settings, and Use for the document (with its Undo); the notes that apply; and Copy report. The text pane's
 // focus ring (no flash after Start again or opening Tools) is test/browser/focus-ring.check.cjs.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -134,7 +135,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     });
   }
 
-  await check('for this count: switches change the numbers shown, say so, Reset goes back, and nothing is saved', async () => {
+  await check('for this count: switches change the numbers shown, say so, Back to document settings goes back, and nothing is saved', async () => {
     const { page, context } = await open(browser, '?tidy=off');
     await page.evaluate(() => localStorage.setItem('draft.inator:word-count:open', '{"parts":true}'));
     const status = await statusLine(page);
@@ -142,7 +143,8 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     const words = () => dialog.locator('.di-wc-summary tbody tr:first-child td').first().innerText();
     const before = await words();
     assert.equal(await dialog.locator('.di-wc-state-text').innerText(), 'Matches the document’s settings.');
-    assert.ok(await dialog.locator('.di-wc-state button', { hasText: 'Reset' }).isHidden());
+    assert.ok(await dialog.getByRole('button', { name: 'Back to document settings' }).isHidden());
+    assert.ok(await dialog.getByRole('button', { name: 'Use for the document' }).isHidden(), 'no buttons while the choices match');
     const headings = dialog.getByRole('checkbox', { name: 'Headings counts' });
     assert.ok(await headings.isChecked());
     await headings.press('Space');
@@ -157,12 +159,57 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     const again = await openCountFromMenu(page);
     assert.equal(await again.locator('.di-wc-state-text').innerText(), 'Changed for this count.');
     assert.ok(!(await again.getByRole('checkbox', { name: 'Headings counts' }).isChecked()));
-    await again.locator('.di-wc-state button', { hasText: 'Reset' }).click();
+    assert.ok(await again.getByRole('button', { name: 'Use for the document' }).isVisible());
+    await again.getByRole('button', { name: 'Back to document settings' }).click();
+    assert.ok(await again.getByRole('button', { name: 'Back to document settings' }).isHidden());
     assert.equal(await again.locator('.di-wc-state-text').innerText(), 'Matches the document’s settings.');
     assert.equal(await again.locator('.di-wc-summary tbody tr:first-child td').first().innerText(), before);
     assert.equal(await again.locator('.di-wc-settings').innerText(), 'Change the document’s settings…');
     await again.locator('.di-wc-settings').click();
     await page.locator('dialog.di-doc-dialog').waitFor({ state: 'visible' });
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  for (const [where, query] of [['the front matter', '?sample=details&tidy=off'], ['a body-only host', '?tidy=off']]) await check(`Use for the document, in ${where}: written, the status line follows, said, and Undo puts it back`, async () => {
+    const { page, context } = await open(browser, query);
+    const inFront = query.includes('details');
+    await page.evaluate(() => localStorage.setItem('draft.inator:word-count:open', '{"parts":true,"notes":true}'));
+    const page0 = await page.evaluate(() => window.draftEditor.text);
+    const status = await statusLine(page);
+    let changes = 0;
+    await page.exposeFunction('countChange', () => { changes++; });
+    await page.evaluate(() => window.draftEditor.on('document', () => window.countChange()));
+    const dialog = await openCountFromMenu(page);
+    // Only the notes that apply to the sample (it has citations and figures; no maths, code, or front matter).
+    const notes = await dialog.locator('.di-wc-more').nth(1).locator('li').allInnerTexts();
+    assert.ok(notes.some(t => /citations? \(/.test(t)), notes.join(' | '));
+    const fm = await page.evaluate(() => window.draftEditor.text.startsWith('---'));
+    assert.equal(notes.some(t => /^Front matter/.test(t)), fm, 'front matter only when the page has it');
+    assert.ok(!notes.some(t => /^Code/.test(t)), 'no code in the sample, so no note on code: ' + notes.join(' | '));
+    assert.match(await dialog.locator('.di-wc-limit-note').innerText(), /^No word limit\.$|^Word limit: /);
+    await dialog.getByRole('checkbox', { name: 'Headings counts' }).uncheck();
+    const words = await dialog.locator('.di-wc-summary tbody tr:first-child td').first().innerText();
+    const use = dialog.getByRole('button', { name: 'Use for the document' });
+    await use.click();
+    assert.equal(await dialog.locator('.di-wc-state-text').innerText(), 'Matches the document’s settings.');
+    assert.ok(await use.isHidden() && await dialog.getByRole('button', { name: 'Back to document settings' }).isHidden());
+    await page.waitForFunction(() => /^Saved to the document’s settings: [\d,]+ words\.$/.test(document.querySelector('dialog.di-wc-dialog [role=status]').textContent));
+    assert.equal(await page.evaluate(() => window.draftEditor.documentSettings.word_count.headings), false, 'in the document\'s settings now');
+    if (inFront) assert.match(await page.evaluate(() => window.draftEditor.text), /document:\n(?:.*\n)*?  word_count:\n    headings: false\n/, 'in the front matter');
+    else assert.equal(await page.evaluate(() => window.draftEditor.document.word_count.headings), false, 'handed to the host');
+    assert.equal(changes, 1, 'one \'document\' event');
+    await page.waitForFunction(w => document.querySelector('.di-editor').textContent.includes(w + ' words'), words);
+    assert.notEqual(await statusLine(page), status, 'the status line follows the new settings');
+    assert.equal(await dialog.locator('.di-wc-summary tbody tr:first-child td').first().innerText(), words, 'the count is the same');
+    const undo = dialog.getByRole('button', { name: 'Undo' });
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Undo', 'focus goes to Undo');
+    await undo.click();
+    assert.equal(await page.evaluate(() => window.draftEditor.text), page0, 'the page is back, byte for byte');
+    assert.equal(await dialog.locator('.di-wc-state-text').innerText(), 'Changed for this count.', 'the switches are as they were');
+    assert.ok(await use.isVisible());
+    await page.waitForFunction(() => /^Document settings put back: /.test(document.querySelector('dialog.di-wc-dialog [role=status]').textContent));
+    assert.equal(await statusLine(page), status);
     assert.deepEqual(page.errors, []);
     await context.close();
   });

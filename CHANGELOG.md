@@ -11,20 +11,20 @@
   (the `document:` key's `word_count`, additive, recorded in the data contract): which parts count (by default body
   text, headings, the abstract, and quotes), whether citations count as their cue words (off), and a limit (none).
   The status line counts by the same rules, so it matches the dialog, and over a limit reads "4,212 / 4,000 words",
-  marked, and said once to a screen reader. Inline maths is one word; displayed maths, code, and front matter are
-  never counted; a section is the Abstract or the References only when its heading says so exactly. The counting is
+  marked, and said once to a screen reader. Inline maths is one word; displayed maths and code don't count; a section
+  is the Abstract or the References only when its heading says so. The counting is
   pure (`src/editor/wordcount.js`, `wordCount` and `wordCountLine`), for servers and builds; the menu's configuration
   is `src/editor/tools-menu.js`; the dialog `src/editor/wordcount-dialog.js`. `editor.wordCount()` and
   `editor.openWordCount()` for hosts; `renderArticle`'s `words` uses the same rules. The document settings dialog takes
-  checkboxes and a number now. No language model anywhere. Tests in `test/wordcount.test.js`.
+  checkboxes and a number now. Tests in `test/wordcount.test.js`.
 
   Updated after Randal's look: the dialog **counts things too**, for the text and the selection: figures, tables, and
   displayed equations (each with how many are numbered, by `numberDocument`, as the preview numbers them), citations
   (and the distinct works cited), footnotes, and cross-references (and how many point to a missing label), in
-  `wordCount`'s new `things` (and `THINGS`, `citationWorks`). Nothing in code counts. A citation in a figure's caption or
-  a table's title or caption now counts in the status line too, as it did in the dialog (and in `renderArticle`'s
-  `citations`). The headline numbers stay in view; **What counts** (the parts and the rules) and **Notes on citations,
-  maths, and code** are disclosures (`<details>`), whose open or closed state this browser remembers.
+  `wordCount`'s new `things` (and `THINGS`, `citationWorks`). A citation in a figure's caption or a table's title or
+  caption now counts in the status line too, as it did in the dialog (and in `renderArticle`'s `citations`). The
+  headline numbers stay in view; **What counts** and **Notes** are disclosures (`<details>`), whose open or closed
+  state this browser remembers.
 
   Updated after Randal's second look: **Word count… is Count…** (it counts more than words): the menu item, with a
   tally icon drawn like the other menu icons; the dialog's title; the option `tools.count` (`tools.wordCount`, its first
@@ -43,7 +43,7 @@
   columns. Numbered things read **"3 (2 numbered)"**, and just "2" when all or none are numbered ("7 (6 works)" is
   unchanged). **What counts, for this count:** inside the What counts disclosure, a switch for each part and for
   citations changes the numbers shown now, never the page: it says "Matches the document's settings" or "Changed
-  for this count" with **Reset**, and **Change the document's settings…** opens File → Document settings… (it
+  for this count", and **Change the document's settings…** opens File → Document settings… (it
   replaces the footer's Change what counts…). The switches start from the document's settings and are kept in memory
   for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
   document's settings. **Copy report** puts a plain-text report on the clipboard (and a simple HTML table as a second
@@ -53,6 +53,17 @@
   the dialog adds `countChoices`, `sameChoices`, `forThisCount`, `countedLine`, and `countReport`. Tests in
   `test/report.test.js` and `test/wordcount.test.js`. The plan for settings cascades (app, site, collection,
   document, viewing) is in `docs/document-settings.md`.
+
+  Updated after Randal's fourth look: **choices to the document, and back.** While Count's switches differ from the
+  document's settings, **Use for the document** writes them into the document's settings (the `document:` key's
+  `word_count`, through Document settings' own write, so only the keys that differ are written), as one change; the
+  status line follows, "Saved to the document's settings" is said, and **Undo** puts the page back byte for byte.
+  **Back to document settings** (it was Reset) sets the switches back. **Notes only where they apply:** a note on
+  citations, cross-references, maths, code, figures' alt text, or front matter shows only when the text has one, and
+  Notes is named for what it covers ("Notes on citations and maths"); the rest is cut, along with the What counts
+  hint. What counts shows the word limit quietly ("No word limit.", or "Word limit: 4,000 words, set by the site.").
+  The dialog adds `choicesForDocument`, `partNotes`, `countNotes`, and `limitNote`; tests in `test/wordcount.test.js`
+  and the browser check.
 
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each

@@ -31,7 +31,7 @@ import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js'
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
-import { openCount } from './wordcount-dialog.js';
+import { openCount, choicesForDocument } from './wordcount-dialog.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 
@@ -661,11 +661,28 @@ export function mountEditor(root, options = {}) {
   // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
   // it matches the document's settings.
   let countViewing = null;
+  // Count's Use for the document: the switches into the article's settings, through saveDocument (only the changed
+  // word_count keys are written; one 'change', source 'document'). Returns what puts them back, for its Undo.
+  function useCountChoices(choices) {
+    const st = docState();
+    if (fields && !st.article.readable) throw new Error('the document’s settings are written in a form the editor keeps as it is');
+    const before = fields ? st.article.value : hostDoc;
+    const next = choicesForDocument(before, st.settings, choices);
+    if (next === before) return null;
+    saveDocument(next);
+    return () => saveDocument(before);
+  }
+  // Offered only where the editor keeps the settings itself (its own Document settings), and they last: in the front
+  // matter, or with a host that listens for 'document'.
+  const canUseForDocument = () => FILE.settings === true && (!!fields || events.has('document'));
   function openCountDialog() {
     if (preview.classList.contains('di-updating')) render();
     const selection = selectionNow();
     openCount({ el, root, icon, count: (settings = docSettings()) => countWords(settings, selection), settings: () => docSettings(),
       viewing: { get: () => countViewing, set: v => { countViewing = v; } }, title: () => title.textContent.trim(), announce,
+      useForDocument: canUseForDocument() ? useCountChoices : null,
+      frontMatter: () => !!(fields ? frontMatter : splitFrontMatter(source.value).frontMatter),
+      limitFrom: () => docState().from['word_count.limit'],
       openSettings: FILE.settings ? () => COMMANDS.settings() : null, focus: () => source.focus() });
   }
 

@@ -3,9 +3,11 @@
 // citations, footnotes, and cross-references, as the preview numbers them), each with the editor's icon for it, for
 // the whole text and, under column headers "Whole text" and "Selection", for the selection if there is one. Folded
 // away in two disclosures (<details>, which a keyboard and a screen reader open like a button): What counts (words in
-// each part, with a switch for each part and for citations, for this count only, and the rules) and Notes (citations,
-// maths, and code). Whether each is open is remembered in this browser. The counting is wordcount.js's, the same the
-// status line uses, so the two agree unless the writer changed what counts for this count (which the dialog says).
+// each part, with a switch for each part and for citations, for this count, and Use for the document or Back to
+// document settings when they differ) and Notes (only those that apply to this text: citations, cross-references,
+// maths, code, figures, front matter). Whether each is open is remembered in this browser. The counting is
+// wordcount.js's, the same the status line uses, so the two agree unless the writer changed what counts for this count
+// (which the dialog says).
 // Copy report puts it on the clipboard (report.js). Real tables with headers, a heading, keyboard order, Escape to
 // close; no inline handlers, no inline styles. Icons are aria-hidden: each row's name is its text.
 //
@@ -98,6 +100,83 @@ export function forThisCount(settings, choices) {
   return { ...s, word_count: wc };
 }
 
+/**
+ * The document's settings (the article layer: the front matter's `document:` value, or a body-only host's) with what
+ * counts set as `choices` says, changing only the `word_count` keys whose choice differs from the settings in force
+ * (`settings`, every layer resolved). Everything else, unknown keys included, is kept. Returns `article` itself when
+ * nothing differs. For Count's Use for the document; the editor writes the result with writeDocumentSettings, so only
+ * the changed keys reach the page.
+ * @param {object|undefined} article  The article layer now (undefined: none).
+ * @param {object} settings  The settings in force.
+ * @param {{ parts?: Record<string, boolean>, citations?: boolean }} choices
+ * @returns {object|undefined}
+ */
+export function choicesForDocument(article, settings, choices) {
+  const wc = asSettings(settings).word_count, set = {};
+  for (const p of PARTS) if (typeof choices?.parts?.[p.id] === 'boolean' && choices.parts[p.id] !== !!wc[p.id]) set[p.id] = choices.parts[p.id];
+  if (typeof choices?.citations === 'boolean' && choices.citations !== !!wc.citations) set.citations = choices.citations;
+  if (!Object.keys(set).length) return article;
+  const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (article !== undefined && !isMap(article)) throw new Error('the document’s settings are written in a form the editor keeps as it is');
+  const had = article?.word_count;
+  if (had !== undefined && had !== null && !isMap(had)) throw new Error('word_count is written in a form the editor keeps as it is');
+  return { ...(article || {}), word_count: { ...(had || {}), ...set } };
+}
+
+/**
+ * The notes under Count's What counts table: what a part takes in, only for the parts this text has (captions when it
+ * has figures or tables; the abstract and the references when they have words).
+ * @param {object} result  wordCount's result.
+ * @returns {string[]}
+ */
+export function partNotes(result) {
+  const r = result || {}, t = r.things || {}, words = id => (r.parts || []).find(p => p.id === id)?.words || 0;
+  return [
+    (t.figures?.count || t.tables?.count) ? 'Captions: figure captions, and table titles and captions.' : '',
+    words('abstract') ? 'Abstract: the section headed “Abstract”, up to the next heading of its level.' : '',
+    words('references') ? 'References: the works cited list, and the section headed “References” or the like.' : ''
+  ].filter(Boolean);
+}
+
+/**
+ * Count's Notes: one for each kind of thing this text has that counts in a way worth saying (citations,
+ * cross-references, maths, code, figures' alt text, front matter), and nothing for what it hasn't. `topics` names
+ * them, for the disclosure's label ("Notes on citations and maths"); both are empty when nothing applies.
+ * @param {object} result  wordCount's result.
+ * @param {{ frontMatter?: boolean }} [o]  Whether the page has front matter.
+ * @returns {{ topics: string[], notes: string[] }}
+ */
+export function countNotes(result, { frontMatter = false } = {}) {
+  const r = result || {}, c = r.citations || {}, m = r.maths || {}, t = r.things || {};
+  const topics = [], notes = [];
+  if (c.count) {
+    topics.push('citations');
+    notes.push(`${plural(c.count, 'citation')} (${plural(c.words, 'cue word')}): ${c.counted ? 'counted, each in its part' : 'not counted'}.`);
+  }
+  if (t.crossrefs?.count) { topics.push('cross-references'); notes.push('A cross-reference counts as it reads: “Figure 2” is two words.'); }
+  if (m.inline || m.displayed) topics.push('maths');
+  if (m.inline) notes.push(`Maths in a sentence: one word each (${f(m.inline)}).`);
+  if (m.displayed) notes.push(`${plural(m.displayed, 'displayed equation')}: not counted.`);
+  if (r.code) { topics.push('code'); notes.push(`Code: not counted (${f(r.code)}).`); }
+  if (t.figures?.count) { topics.push('figures'); notes.push('Figures’ alt text and credits: not counted.'); }
+  if (frontMatter) { topics.push('front matter'); notes.push('Front matter: not counted.'); }
+  return { topics, notes };
+}
+
+/** How the limit's layer reads: "set by the site". */
+const LIMIT_FROM = { site: 'set by the site', collection: 'set for this kind of page', host: 'set for this page', article: 'set for this page' };
+
+/**
+ * The word limit as Count's What counts shows it: "Word limit: 4,000 words, set by the site." or "No word limit."
+ * @param {object} result  wordCount's result.
+ * @param {string} [from]  The layer that set it (describeDocument's `from['word_count.limit']`).
+ * @returns {string}
+ */
+export function limitNote(result, from) {
+  if (!result?.limit) return 'No word limit.';
+  return `Word limit: ${f(result.limit)} words${LIMIT_FROM[from] ? ', ' + LIMIT_FROM[from] : ''}.`;
+}
+
 const listed = items => items.length <= 1 ? items.join('') : items.length === 2 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
 
 /**
@@ -150,6 +229,11 @@ export function countReport(result, { title = '', date = reportDate(), changed =
  * @param {{ get: () => object|null, set: (choices: object|null) => void }} [bridge.viewing]  Where this viewing's
  *   choices are kept between openings (the editor keeps them in memory for the session; never saved). Without it,
  *   each opening starts from the document's settings.
+ * @param {(choices: object) => ((() => void)|null)} [bridge.useForDocument]  Write these choices into the document's
+ *   settings (one write; throws, changing nothing, if it can't); returns a function that puts them back, or null when
+ *   nothing changed. Without it, no Use for the document.
+ * @param {() => boolean} [bridge.frontMatter]  Whether the page has front matter (for its note).
+ * @param {() => string} [bridge.limitFrom]  The layer that set the word limit ('site', 'collection', 'host', 'article').
  * @param {() => string} [bridge.title]  The document's title, for Copy report.
  * @param {(msg: string) => void} [bridge.announce]  The editor's live region (the dialog also has its own).
  * @param {(() => void)|null} [bridge.openSettings]  Open File → Document settings… (null when the host took it out).
@@ -160,9 +244,9 @@ export function openCount(bridge) {
   const opener = document.activeElement;
   const id = 'di-wc-' + (++uid);
   const docSettings = () => asSettings(bridge.settings ? bridge.settings() : undefined);
-  const docChoices = countChoices(docSettings());
-  let choices = bridge.viewing?.get?.() || docChoices;
-  const changed = () => !sameChoices(choices, docChoices);
+  const docChoices = () => countChoices(docSettings());
+  let choices = bridge.viewing?.get?.() || docChoices();
+  const changed = () => !sameChoices(choices, docChoices());
   const count = () => bridge.count(changed() ? forThisCount(docSettings(), choices) : undefined);
   let r = count();
   const sel = r.selection;
@@ -213,10 +297,16 @@ export function openCount(bridge) {
   const citeBox = el('input', { type: 'checkbox', id: id + '-cite' });
   const citeSwitch = el('p', { class: 'di-wc-check' }, [citeBox, el('label', { for: id + '-cite', text: 'Citations count as their cue words' })]);
   const stateText = el('span', { class: 'di-wc-state-text' });
-  const reset = el('button', { type: 'button', class: 'di-link-button', text: 'Reset' });
-  const state = el('p', { class: 'di-wc-state' }, [stateText, ' ', reset]);
+  // When the switches differ from the document's settings: send them to the document (a page change, said so), or
+  // back to the document's. After sending, Undo puts the document's settings back.
+  const useBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-use', text: 'Use for the document' });
+  const back = el('button', { type: 'button', class: 'di-link-button di-wc-back', text: 'Back to document settings' });
+  const undoBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-link-button di-wc-undo', text: 'Undo' });
+  const state = el('div', { class: 'di-wc-state' }, [stateText, el('span', { class: 'di-wc-state-actions' }, [useBtn, back, undoBtn].filter(Boolean))]);
+  let undo = null, failed = '';
   const settingsLink = bridge.openSettings && el('button', { type: 'button', class: 'di-link-button di-wc-settings', text: 'Change the document’s settings…' });
   const rulesList = el('ul', { class: 'di-wc-notes' });
+  const limitLine = el('p', { class: 'di-hint di-wc-limit-note' });
   const notesList = el('ul', { class: 'di-wc-notes' });
   const limitSlot = el('div', { class: 'di-wc-limit-slot' });
 
@@ -232,11 +322,9 @@ export function openCount(bridge) {
     d.addEventListener('toggle', () => remember(key, d.open));
     return d;
   };
-  const whatCounts = disclosure('parts', 'What counts', [
-    el('p', { class: 'di-hint', text: 'For this count only: the document’s settings don’t change, and the status line counts by them.' }),
-    state, byPart, citeSwitch, settingsLink, rulesList
-  ].filter(Boolean));
-  const aside = disclosure('notes', 'Notes on citations, maths, and code', [notesList]);
+  const whatCounts = disclosure('parts', 'What counts', [state, byPart, rulesList, citeSwitch, limitLine, settingsLink].filter(Boolean));
+  const aside = disclosure('notes', 'Notes', [notesList]);
+  const asideLabel = aside.querySelector('.di-wc-more-label');
 
   // Everything that depends on what counts, from the count `r`.
   function fill() {
@@ -251,27 +339,21 @@ export function openCount(bridge) {
     }
     citeBox.checked = !!r.citations.counted;
     const isChanged = changed();
-    stateText.textContent = isChanged ? 'Changed for this count.' : 'Matches the document’s settings.';
-    reset.hidden = !isChanged;
+    stateText.textContent = failed || (isChanged ? 'Changed for this count.' : 'Matches the document’s settings.');
+    if (useBtn) useBtn.hidden = !isChanged;
+    back.hidden = !isChanged;
+    if (undoBtn) undoBtn.hidden = !undo || isChanged;
     state.classList.toggle('di-wc-changed', isChanged);
     const counted = r.parts.filter(p => p.counts).map(p => p.label);
     whatCounts.peek.textContent = `(${counted.length ? counted.join(', ') : 'Nothing'}${isChanged ? '; changed for this count' : ''})`;
-    rulesList.replaceChildren(...[
-      ...PARTS.filter(p => p.hint).map(p => `${p.label}: ${p.hint}`),
-      `Citations: ${r.citations.counted ? 'counted as their cue words (prefix, cue, and page), in the part each is in' : 'not counted as words'}.`,
-      'Inline maths is one word; a cross-reference counts as it reads (“Figure 2” is two words); a web address is one word.',
-      'Never counted: front matter, code, displayed maths, alt text and credits, link addresses, footnote marks, and markers on a line of their own.'
-    ].map(t => el('li', { text: t })));
-    const c = r.citations, m = r.maths;
-    notesList.replaceChildren(...[
-      c.count ? `${plural(c.count, 'citation')} (${plural(c.words, 'cue word')}): ${c.counted ? 'counted, in the part each is in' : 'not counted'}.` : '',
-      'Citations in a figure’s caption or a table’s title or caption are counted with the rest, here and in the status line.',
-      m.inline ? `${plural(m.inline, 'piece')} of maths in a sentence: one word each.` : '',
-      m.displayed ? `${plural(m.displayed, 'displayed equation')}: not counted as words.` : '',
-      r.code ? `Code (${f(r.code)} block${r.code === 1 ? '' : 's'} or span${r.code === 1 ? '' : 's'}): not counted, and nothing in it is a figure, table, equation, or citation.` : '',
-      'Numbered things are numbered as the preview numbers them (File → Document settings… says how). A footnote is a note with a mark in the text.',
-      'Front matter is never counted.'
-    ].filter(Boolean).map(t => el('li', { text: t })));
+    const hints = partNotes(r);
+    rulesList.replaceChildren(...hints.map(t => el('li', { text: t })));
+    rulesList.hidden = !hints.length;
+    limitLine.textContent = limitNote(r, bridge.limitFrom?.());
+    const { topics, notes } = countNotes(r, { frontMatter: !!bridge.frontMatter?.() });
+    notesList.replaceChildren(...notes.map(t => el('li', { text: t })));
+    asideLabel.textContent = topics.length ? `Notes on ${listed(topics)}` : 'Notes';
+    aside.hidden = !notes.length;
     limitSlot.replaceChildren(...(r.limit ? [el('p', { class: 'di-wc-limit' + (r.over ? ' di-wc-over' : ''),
       text: r.over ? `Over the limit of ${f(r.limit)} words by ${f(r.over)}.` : `Limit: ${f(r.limit)} words; ${f(r.limit - r.words)} to go.` })] : []));
   }
@@ -280,16 +362,29 @@ export function openCount(bridge) {
   // Said inside the dialog (a live region outside a modal dialog may not be read while it is open).
   const status = el('p', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   const say = msg => { status.textContent = ''; setTimeout(() => { status.textContent = msg; }, 30); bridge.announce?.(msg); };
-  function recount(next) {
+  function recount(next, { said, keepUndo = false } = {}) {
     choices = next;
+    failed = '';
+    if (!keepUndo) undo = null;
     bridge.viewing?.set?.(changed() ? choices : null);
     r = count();
     fill();
-    say(`${changed() ? 'Changed for this count' : 'Matches the document’s settings'}: ${plural(r.words, 'word')}.`);
+    say(`${said || (changed() ? 'Changed for this count' : 'Matches the document’s settings')}: ${plural(r.words, 'word')}.`);
   }
+  const firstSwitch = () => boxes[PARTS[0].id] || citeBox;
   for (const p of PARTS) boxes[p.id].addEventListener('change', () => recount({ ...choices, parts: { ...choices.parts, [p.id]: boxes[p.id].checked } }));
   citeBox.addEventListener('change', () => recount({ ...choices, citations: citeBox.checked }));
-  reset.addEventListener('click', () => { recount(docChoices); (boxes[PARTS[0].id] || citeBox).focus(); });
+  back.addEventListener('click', () => { recount(docChoices()); firstSwitch().focus(); });
+  if (useBtn) useBtn.addEventListener('click', () => {
+    const was = choices;
+    let putBack;
+    try { putBack = bridge.useForDocument(was); }
+    catch (e) { failed = `Not saved: ${e?.message || e}.`; fill(); say(failed); return; }
+    undo = putBack ? () => { undo = null; putBack(); recount(was, { said: 'Document settings put back' }); (useBtn.hidden ? firstSwitch() : useBtn).focus(); } : null;
+    recount(docChoices(), { said: 'Saved to the document’s settings', keepUndo: true });
+    (undoBtn && !undoBtn.hidden ? undoBtn : firstSwitch()).focus();
+  });
+  if (undoBtn) undoBtn.addEventListener('click', () => undo?.());
 
   // Copy report: a plain-text report (and a simple table) for an email. Where the browser won't copy for the page,
   // the report is shown selected, for ⌘C.
@@ -303,7 +398,7 @@ export function openCount(bridge) {
   const close = el('button', { type: 'submit', class: 'di-primary', text: 'Close' });
   const form = el('form', { method: 'dialog', class: 'di-wc-form' }, [
     el('div', { class: 'di-wc-top' }, [title,
-      el('p', { class: 'di-hint', text: sel ? 'For the whole text, and for what’s selected.' : 'For the whole text. Select some text first to count it too.' })]),
+      !sel && el('p', { class: 'di-hint', text: 'Select some text first to count it too.' })].filter(Boolean)),
     el('div', { class: 'di-wc-body' }, [limitSlot, summary, things, whatCounts, aside, manualBox]),
     status,
     el('div', { class: 'di-actions' }, [copy, close])

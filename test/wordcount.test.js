@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { wordCount, wordCountLine, citationWords, citationWorks, wordsIn, PARTS, THINGS, formatCount } from '../src/editor/wordcount.js';
-import { thingText, OPEN_KEY, countColumns, ROW_ICONS, openCount, openWordCount, countChoices, sameChoices, forThisCount, countedLine, countReport } from '../src/editor/wordcount-dialog.js';
+import { thingText, OPEN_KEY, countColumns, ROW_ICONS, openCount, openWordCount, countChoices, sameChoices, forThisCount, countedLine, countReport, choicesForDocument, partNotes, countNotes, limitNote } from '../src/editor/wordcount-dialog.js';
 import { reportText } from '../src/editor/report.js';
 import { numberDocument } from '../src/editor/numbering.js';
 import { resolveToolsMenu, RESERVED_TOOLS } from '../src/editor/tools-menu.js';
@@ -381,6 +381,73 @@ test('Count for this viewing: switches start from the document, change only what
   assert.equal(countedLine(wordCount(text, forThisCount(doc, mine)), { changed: true }),
     'Counted: body text, abstract, block quotes, and captions; citations counted as their cue words; changed for this count.');
   assert.equal(countedLine(wordCount(text, {})), 'Counted: body text, headings, abstract, and block quotes; citations not counted.');
+});
+
+test('Count\'s Use for the document: only the word_count keys that differ are written, the rest kept, and a second pass changes nothing', () => {
+  const fm = '---\ntitle: A\nmystery: [1, 2]   # not ours\ndocument:\n  words:\n    fig: Fig.   # kept\n  someday: yes\n---\n';
+  const article = readDocumentSettings(fm).value;
+  const site = { word_count: { captions: true } };
+  const settings = describeDocument({ site, article }).settings;
+  const start = countChoices(settings);
+  assert.equal(choicesForDocument(article, settings, start), article, 'nothing differs: the article itself, nothing to write');
+  // Headings off, and captions off (on from the site): both differ from the settings in force, so both are written.
+  const mine = { ...start, parts: { ...start.parts, headings: false, captions: false } };
+  const next = choicesForDocument(article, settings, mine);
+  assert.deepEqual(next.word_count, { headings: false, captions: false });
+  assert.equal(next.someday, 'yes', 'an unknown setting is kept');
+  assert.equal(article.word_count, undefined, 'the article value given is not changed');
+  const out = writeDocumentSettings(fm, article, next);
+  assert.equal(out, fm.replace('  someday: yes\n', '  someday: yes\n  word_count:\n    headings: false\n    captions: false\n'));
+  // Read back, the settings in force match the choices, so a second pass writes nothing.
+  const again = readDocumentSettings(out).value;
+  const now = describeDocument({ site, article: again }).settings;
+  assert.ok(sameChoices(countChoices(now), mine));
+  assert.equal(choicesForDocument(again, now, mine), again);
+  assert.equal(writeDocumentSettings(out, again, choicesForDocument(again, now, mine)), out);
+  // Undo: writing the old value back gives the page back byte for byte.
+  assert.equal(writeDocumentSettings(out, again, article), fm);
+  // A page with no document: key, and one with no front matter at all.
+  const plain = '---\ntitle: B\n---\n';
+  const n2 = choicesForDocument(undefined, resolveDocument({}), { ...countChoices({}), citations: true });
+  assert.deepEqual(n2, { word_count: { citations: true } });
+  const w2 = writeDocumentSettings(plain, undefined, n2);
+  assert.equal(w2, '---\ntitle: B\ndocument:\n  word_count:\n    citations: true\n---\n');
+  assert.equal(writeDocumentSettings(w2, readDocumentSettings(w2).value, undefined), plain, 'undone: the key goes');
+  const w3 = writeDocumentSettings('', undefined, n2);
+  assert.equal(readDocumentSettings(w3).value.word_count.citations, true);
+  // A word_count written in a form the editor keeps as is: not overwritten.
+  assert.throws(() => choicesForDocument({ word_count: 'strict' }, resolveDocument({}), { ...countChoices({}), citations: true }), /keeps as it is/);
+});
+
+test('Count\'s notes: only what applies to this text, short', () => {
+  const plain = wordCount('# Title\n\nJust some words here.\n', {});
+  assert.deepEqual(countNotes(plain), { topics: [], notes: [] }, 'plain prose: no notes at all');
+  assert.deepEqual(partNotes(plain), []);
+  assert.deepEqual(countNotes(plain, { frontMatter: true }), { topics: ['front matter'], notes: ['Front matter: not counted.'] });
+  const text = '## Abstract\n\nShort.\n\n## Body\n\nWhere $n$ is {cite bell-1992 | cue:"Bell 1992"}, see {ref fig:a}.\n\n' +
+    '{figure /a.png | caption:"A" | label:fig:a}\n\n$$x = 1$$\n\n`code`\n';
+  const r = wordCount(text, {});
+  const n = countNotes(r);
+  assert.deepEqual(n.topics, ['citations', 'cross-references', 'maths', 'code', 'figures']);
+  assert.deepEqual(n.notes, [
+    '1 citation (2 cue words): not counted.',
+    'A cross-reference counts as it reads: “Figure 2” is two words.',
+    'Maths in a sentence: one word each (1).',
+    '1 displayed equation: not counted.',
+    'Code: not counted (1).',
+    'Figures’ alt text and credits: not counted.'
+  ]);
+  assert.deepEqual(partNotes(r), ['Captions: figure captions, and table titles and captions.', 'Abstract: the section headed “Abstract”, up to the next heading of its level.']);
+  for (const t of [...n.notes, ...partNotes(r)]) assert.doesNotMatch(t, /never|always|Front matter/, 'nothing defensive or beside the point');
+});
+
+test('Count\'s word limit: quiet when there is none, and where it comes from when there is', () => {
+  assert.equal(limitNote(wordCount('One two.', {})), 'No word limit.');
+  const r = wordCount('One two three.', { word_count: { limit: 4000 } });
+  assert.equal(limitNote(r, 'site'), 'Word limit: 4,000 words, set by the site.');
+  assert.equal(limitNote(r, 'article'), 'Word limit: 4,000 words, set for this page.');
+  assert.equal(limitNote(r), 'Word limit: 4,000 words.');
+  assert.equal(wordCountLine(r).text, '3 / 4,000 words');
 });
 
 test('Count\'s report: title, date, both columns with a selection, and what counted', () => {
