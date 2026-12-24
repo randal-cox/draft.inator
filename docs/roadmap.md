@@ -121,6 +121,38 @@ Figure 2; Table 1, Table 2).
 **Document settings** (Randal, 24 Dec 2026; proposed, not decided): where figures, tables, and notes go, and how
 figures, tables, and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
 
+## On the list (Randal, 24 Dec 2026; not started)
+
+- **A launcher for people who'd rather not use the command line.** Christopher needs the local setup (`bin/serve`
+  and its relatives, for KR web above all) but isn't at home in Terminal; Randal would use it too ("Set up #93").
+  The idea: a very small Mac app (a menu-bar item) that Claude can drive by sending it a request, such as "serve
+  branch feature/x of korazonresearch" or "stop", which it runs the right way and shows plainly (what it's doing,
+  the address to open, a Stop button). Only known, named actions, never an arbitrary command line, so it's less
+  alarming, and safer, than handing Claude a terminal. General enough for any of these projects (draft, cms, KR,
+  cite), each declaring its actions in a small file. Where it lives (its own repository, most likely) is Randal's
+  call.
+- **Accountable citations, the shared PRD** (Theandra, cite.inator, `docs/design/shared-citation-evidence-prd.md` at
+  commit `9bb74cb`; read 24 Dec). draft.inator is a required participant and owns the editing side: authoring
+  controls; choosing a claim and its citations; **"Does this citation do what I claim it does?"** for one citation
+  or a paragraph; review overlays and a document-wide review (assessment, then repair, then a final human pass over
+  every citation use); proposed edits as ordinary attributed edits; repair decisions linked to the assessment they
+  answer; and the final human review that takes responsibility for an exact version. Model assessments (for
+  example, from Claude) are recorded and credited as the model's, never as the human's decision. What draft already
+  has towards it: the provenance events (#74), versions (#87), and the merge core's `sources` (#90), which record
+  who wrote what. Hosts (docs.inator, cms.inator) store the materials and records. Its owner decisions (section 14)
+  come first.
+- **Trusted JavaScript for figures.** Computed figures (BEST and the contamination desk are good examples): a figure
+  whose picture is drawn by registered code from parameters kept in the figure's tag, with its rendered result kept
+  per version so an old version still shows the picture it had. Starts from the desk's `js-figure.mjs` and its
+  "one `{figure …}` grammar" proposal (branch `handoff/contamination`). Running authors' own code needs its own
+  design: a sandbox (an isolated frame under the strict security policy), what it may load, and how results are
+  exported.
+- **Checking that citations support their claims** (from the shared PRD and Theandra's use cases): a model (Claude,
+  through Codex or an API) reads a paragraph with its citations and the cached sources (PDFs included) and says
+  whether each source supports the claim, marked as the model's; a person repairs the failures; and a final human
+  pass confirms every citation. Algorithms first and AI last still hold: optional, behind rules, and the editor
+  works the same without it.
+
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
 draft.inator is the editor for **one text**. Managing a site's content (entries and their fields, people, who may read
