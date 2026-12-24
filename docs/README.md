@@ -36,6 +36,7 @@ These were proposals; most of what they describe is now built. Where they and th
 
 | Document | Status |
 |---|---|
+| [tag-language.md](tag-language.md) | Proposal, 24 Dec 2026, for Randal's decisions: one curly-brace tag language for cite, draft, cms, docs, and the hosts, with an audit of every tag in use |
 | [versions-and-save.md](versions-and-save.md) | Proposal, 24 Dec 2026. Versions, Save, and the Versions panel built; some later steps open (pull request #106) |
 | [merging.md](merging.md) | Proposal, 24 Dec 2026. The merge engine and merge view built |
 | [document-settings.md](document-settings.md) | Proposal, 24 Dec 2026. Numbering and words built; the other groups not yet |

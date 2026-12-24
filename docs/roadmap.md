@@ -133,6 +133,9 @@ figures, tables, and equations are numbered and worded, per site and per article
 
 ## On the list (Randal, 24 Dec 2026; not started)
 
+- **One tag language** for cite, draft, cms, docs, and the hosts: tag word first, `{tag …}` … `{tag otherwise}` …
+  `{tag end}` blocks with `case:`, `{access …}` for audiences, and tags draft recognises but others enforce. The
+  proposal, with an audit of every tag in use and questions for Randal, is [tag-language.md](tag-language.md).
 - **A launcher for people who'd rather not use the command line.** Christopher needs the local setup (`bin/serve`
   and its relatives, for KR web above all) but isn't at home in Terminal; Randal would use it too ("Set up #93").
   The idea: a very small Mac app (a menu-bar item) that Claude can drive by sending it a request, such as "serve
