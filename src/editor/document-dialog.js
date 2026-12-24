@@ -92,14 +92,14 @@ export function openDocumentSettings(bridge) {
         write = v => { control.checked = v === true; };
         fs.append(el('div', { class: 'di-doc-row di-doc-flag', 'data-path': s.path }, [el('label', { for: rid, class: 'di-doc-check' }, [control, document.createTextNode(' ' + s.label)]), el('div', { class: 'di-doc-meta' }, [from, reset]), hint, note].filter(Boolean)));
       } else if (s.type === 'count') {
-        control = el('input', { type: 'number', id: rid, class: 'di-short', min: '0', max: String(s.max), step: '1', inputmode: 'numeric', placeholder: 'None', 'aria-describedby': describedBy, disabled: !readable });
+        control = el('input', { type: 'number', id: rid, class: 'di-short', min: String(s.min || 0), max: String(s.max), step: '1', inputmode: 'numeric', placeholder: s.min ? String(s.default) : 'None', 'aria-describedby': describedBy, disabled: !readable });
         control.addEventListener('input', () => {
-          const t = control.value.trim(), v = t === '' ? 0 : Number(t);
-          if (!validValue(s, v)) { note.textContent = 'A whole number, 0 or more (0 for none).'; note.hidden = false; control.setAttribute('aria-invalid', 'true'); return; }
+          const t = control.value.trim(), v = t === '' ? (s.min ? s.default : 0) : Number(t);
+          if (!validValue(s, v)) { note.textContent = s.min ? `A whole number, ${s.min} or more.` : 'A whole number, 0 or more (0 for none).'; note.hidden = false; control.setAttribute('aria-invalid', 'true'); return; }
           control.removeAttribute('aria-invalid');
           changed(s, v);
         });
-        read = () => (control.value.trim() === '' ? 0 : Number(control.value));
+        read = () => (control.value.trim() === '' ? (s.min ? s.default : 0) : Number(control.value));
         write = v => { if (read() !== v) control.value = v ? String(v) : ''; };
         fs.append(el('div', { class: 'di-doc-row', 'data-path': s.path }, [el('label', { for: rid, text: s.label }), control, el('div', { class: 'di-doc-meta' }, [from, reset]), hint, note].filter(Boolean)));
       } else if (s.type === 'choice') {

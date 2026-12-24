@@ -27,6 +27,36 @@
   (`demo/editor/history.js`), put in this browser's versions under its own key only when there are none, and put back
   by File → Start again. No language model anywhere. Tests in `test/authorship.test.js`.
 
+- **Drag chips to move them** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut
+  and paste. That feels slightly unnatural."). In Tidy view a chip or card can be dragged: with the mouse or a pen
+  after a 5-pixel move (a click still opens its form), or after a press and hold on a touch screen. A marker shows
+  where it will land; Escape cancels. The tag's text moves byte for byte, options and all, as one Undo step, with a
+  single space added or taken away so it doesn't glue to a word; it never lands inside a word, another chip, a block's
+  line, or code. Breaks, figures, and tables move as whole lines between paragraphs; a box's start or end moves between
+  lines, but a start can't go below its end (refused, with a short note), and Alt while dropping a box's start moves
+  the whole box. **Alt+Shift+Arrow** does the same from the keyboard (Left and Right a word at a time, Up and Down for
+  blocks), and a screen reader hears where it went. Nothing a block reads or writes changes. The moving is pure,
+  `src/editor/chip-move.js` (`moveChip`, `inlineTarget`, `lineTarget`, `stepChip`, `isLineChip`, `LINE_KINDS`),
+  tested in `test/chip-move.test.js`; `tidySource` takes `announce`; a browser check,
+  `test/browser/drag-chips.check.cjs`.
+
+- **A live limit meter** (Randal, 24 Dec: "a LIVE display of word counts and the optional word limit … something like
+  a progress bar … the percent shown up top as you write, with a hover telling you what this is"). Limits now come in
+  five units: `word_count.limit` (words, as before; `word_count.limits.words` is another way to write it) and, new,
+  `word_count.limits.characters`, `characters_no_spaces`, `paragraphs`, and `pages`, with `word_count.words_per_page`
+  (500) for the page estimate (additive, recorded in the data contract). Each comes from the strongest layer that sets
+  it (built-in, site, collection, host, or article), so a CMS can set them app-wide, and counts by the What counts
+  rules. Pages are an estimate (counted words ÷ words a page), said so everywhere ("about 6.5 of 10 pages"). A thin
+  bar between the menus and the text, shown only when a limit is set, fills toward the limit closest to full, with a
+  small percent; a warning colour from 90%, and a distinct colour over the limit, full, "112%" (`--di-meter`,
+  `--di-meter-near`, `--di-meter-over`, `--di-meter-track`, from the host's own colours). Hover or focus shows every
+  limit ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."); click or Enter opens
+  Count, which lists each limit with a bar. `role="meter"` with `aria-valuenow`, `aria-valuemax`, and
+  `aria-valuetext`; crossing 90% and 100% is said once each. Drawn with the status line's count, which keeps "4,212 /
+  4,000 words". `meter: false` hides it. The maths is pure (`src/editor/limits.js`: `limitStatus`, `meterText`, …).
+  The Document settings dialog shows the new limits, and a number setting can have a minimum. Demo:
+  `?sample=limit`. Tests in `test/limits.test.js`; a browser check in `test/browser/meter.check.cjs`.
+
 - **A Tools menu, with Word count** (Randal, 24 Dec: "Word count first, and likely more"). Tools comes after Format,
   configured like File by a new `tools` option: `{ wordCount, items: [{ id, label, run }] }`, an item turned off
   absent, `tools: false` for no menu, and a host's own tools after the editor's. **Tools → Word count…** shows words,

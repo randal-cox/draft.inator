@@ -1,7 +1,8 @@
 // The demo's whole-window editor: draft.inator's editor (src/editor/editor.js) with the sample essay (the text alone,
 // as a CMS mounts it; ?sample=details adds its front matter in a Details panel), images, marked (vendored) as the
 // preview's Markdown renderer, and cite.inator's importer and compiler (vendored). ?sample=import opens an essay
-// with citations written out by hand, to try Import citations; ?sample=equations, numbered equations.
+// with citations written out by hand, to try Import citations; ?sample=equations, numbered equations; ?sample=limit,
+// the sample essay with small limits set by the site, to see the limit meter fill as you type.
 import { mountEditor } from '../../src/editor/editor.js';
 import { splitFrontMatter } from '../../src/editor/frontmatter.js';
 import { render, SAMPLE_IMAGES, sampleArticle } from './setup.mjs';
@@ -111,6 +112,7 @@ const SAMPLES = [
   { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
   { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
+  { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
   { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' }
 ];
 function openList() {
@@ -177,8 +179,12 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     ] }]
   },
   render,
+  // ?sample=limit: limits the site sets (as window.DRAFT_DOCUMENT or documentDefaults would), small enough that the
+  // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.
+  ...(sample === 'limit' && { documentDefaults: { word_count: { limit: 275, limits: { characters: 1500, pages: 1 }, words_per_page: 300 } } }),
+  meter: new URLSearchParams(location.search).get('meter') !== 'off',
   images: SAMPLE_IMAGES,
-  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

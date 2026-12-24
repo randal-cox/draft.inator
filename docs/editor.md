@@ -69,6 +69,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
+| `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | Which items the Tools menu has: `{ count, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
@@ -306,6 +307,35 @@ wordCountLine(r).text;   // "4,212 / 4,000 words"
 `editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openCount()` (or `openWordCount()`, its first name) opens
 the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
 (without the works cited list, which only the drawn page has); `citations` includes those in captions.
+
+### The limit meter
+
+When the document has a limit (`word_count.limit`, or `word_count.limits` in characters, characters without spaces,
+paragraphs, or pages, from any layer: see [Document settings](document-settings.md#limits)), a thin bar sits between
+the menus and the text. It shows the limit closest to full, with a small percent at its end ("81%"): in
+`--di-meter` under 90%, `--di-meter-near` from 90%, and `--di-meter-over` past the limit, when the bar is full and the
+percent goes on ("112%"). By default those are the host's own `--di-focus`, `--di-warn-line`, and `--di-error`, so a
+host's look carries over. Hovering it, or focusing it (Tab reaches it after the toolbars), shows a tooltip with every
+limit, the closest first: "3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."; pages
+read "about 6.5 of 10 pages", with a line saying how they're estimated. Escape hides the tooltip. Clicking it, or
+Enter or Space, opens Tools → Count…, whose top lists each limit with a bar (fullest first) and whose What counts
+lists them ("Limits: 4,000 words, set by the site; 10 pages (estimated)."); a word limit alone shows as before.
+
+For a screen reader it is `role="meter"`, named "Limit", with `aria-valuenow` (the percent, at most 100),
+`aria-valuemin` 0, `aria-valuemax` 100, and `aria-valuetext` (the words, "Over the limit: …" when it is). The editor's
+live region says the words once when the fullest limit reaches 90% and once when it passes 100%, and again only after
+the text drops two points back below; while the meter shows, the status line's own "Over the word limit" isn't said
+too. It is drawn with the status line's count, when the preview is drawn, so typing costs nothing more. Hidden in Plain
+view and in print; `meter: false` hides it altogether. The counting is `limitStatus(wordCount(…), settings, from)` in
+`src/editor/limits.js`, pure, for a server or a build.
+
+```js
+import { limitStatus, meterText } from './limits.js';
+const { settings, from } = describeDocument(layers);
+const status = limitStatus(wordCount(body, settings), settings, from);
+status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, level: 'ok', from: 'site', … }
+meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
+```
 
 ## API for hosts
 
@@ -813,6 +843,27 @@ is shown.
 - **Editing:** click a chip or card, or press Enter with the cursor just before it (or Ctrl+E), and its form opens.
   The arrow keys step over a chip in one go (Up and Down stop just before a card, then step over it); Backspace
   removes it whole, and Undo brings it back. A screen reader hears a card as one picture, with its whole description.
+- **Moving a chip** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut and
+  paste"). Drag a chip or card with the mouse or a pen (it starts after 5 pixels, so a click still opens the form), or
+  press and hold it for a moment on a touch screen (a quick swipe still scrolls, a tap still opens). It fades, and a
+  marker shows where it will land: a caret between words for a chip in a sentence, a bar between lines for one on lines
+  of its own. Escape cancels. Letting go moves the marker's whole text byte for byte, options and all, as one Undo
+  step; the only other change is a single space added or taken away so it doesn't glue to a word or leave two spaces
+  behind (a block on lines of its own takes its blank line with it). A citation never lands inside a word (it goes to
+  the nearer end), inside another chip, on a box, break, figure, or table line, or in code.
+  - **On lines of their own:** a break, figure, or table moves between paragraphs; a box's start or end moves between
+    any two lines (so the box takes in more or less text), but a start never goes below its end, or an end above its
+    start: that is refused with a short note. Holding Alt (Option) while dropping a box's start moves the **whole
+    box**, start, text, and end. Plain dragging moves the line alone, because changing what a box encloses is the
+    commoner edit and the end line moves the same way.
+  - **Keyboard:** with the cursor just before a chip (or just after it), Alt+Shift+Left and Right move a chip in a
+    sentence to the next edge of a word (before a full stop counts), never past the end of its paragraph; Alt+Shift+Up
+    and Down move a box's line one line, and a break, figure, or table past the next paragraph. The cursor stays in
+    front of the chip, so the keys repeat, and a screen reader hears where it went ("Moved Citation (Bell 1992) after
+    “Nobody”"). CodeMirror's own Alt+Shift+Up and Down (copy the line) still work anywhere else.
+  - The moving is pure (`src/editor/chip-move.js`, tested in `test/chip-move.test.js`); the pointer handling is in
+    `tidy.js`, with pointer events (no inline handlers, nothing a strict policy refuses). The plain text box (Tidy off)
+    keeps the browser's own drag of selected text. `test/browser/drag-chips.check.cjs` checks it in Chromium.
 - **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:

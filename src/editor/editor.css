@@ -136,6 +136,34 @@
   opacity: .4; background: transparent; color: var(--di-muted); font-size: .78rem; padding: .25rem .6rem; }
 .di-editor .di-exit-plain:hover, .di-editor .di-exit-plain:focus-visible { opacity: 1; }
 
+/* The limit meter (limits.js): a thin bar between the menus and the text, its percent small at the end. Its colours are
+   custom properties drawn from the host's own (docs/api.md): normal, near the limit (90% or more), and over it. */
+.di-editor { --di-meter: var(--di-focus); --di-meter-near: var(--di-warn-line); --di-meter-over: var(--di-error); --di-meter-track: var(--di-line); }
+.di-meter { position: relative; z-index: 5; flex: none; display: flex; align-items: center; gap: .5rem; padding: 0 .9rem; height: .95rem;
+  background: var(--di-bg); color: var(--di-muted); font: 600 .68rem/1 var(--di-sans); font-variant-numeric: tabular-nums; outline: none; }
+.di-meter[hidden] { display: none; }
+.di-meter.di-meter-opens { cursor: pointer; }
+.di-meter-track { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--di-meter-track) 70%, transparent); overflow: hidden; }
+.di-meter-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--di-meter); transition: width .2s ease, background-color .2s ease; }
+.di-meter[data-level="near"] .di-meter-fill { background: var(--di-meter-near); }
+.di-meter[data-level="over"] .di-meter-fill { background: var(--di-meter-over); }
+.di-meter[data-level="near"] .di-meter-label { color: var(--di-warn-ink); }
+.di-meter[data-level="over"] .di-meter-label { color: var(--di-meter-over); }
+.di-meter-label { min-width: 2.4em; text-align: right; }
+.di-meter:hover .di-meter-track, .di-meter:focus-visible .di-meter-track { height: 5px; }
+.di-meter:focus-visible { box-shadow: inset 0 0 0 2px var(--di-focus); }
+.di-meter-tip { position: absolute; top: calc(100% + 2px); right: .6rem; max-width: min(30rem, calc(100% - 1.2rem)); padding: .4rem .6rem;
+  border: 1px solid var(--di-line); border-radius: 6px; background: var(--di-surface); color: var(--di-ink); box-shadow: 0 4px 14px rgb(0 0 0 / .16);
+  font: 400 .8rem/1.4 var(--di-sans); white-space: normal; visibility: hidden; opacity: 0; transition: opacity .12s ease; pointer-events: none; }
+.di-meter:hover .di-meter-tip, .di-meter:focus-visible .di-meter-tip { visibility: visible; opacity: 1; pointer-events: auto; }
+.di-meter-line { display: block; }
+.di-meter-line + .di-meter-line { margin-top: .1rem; }
+.di-meter-hint { color: var(--di-muted); font-size: .75rem; margin-top: .25rem; }
+.di-meter.di-meter-quiet .di-meter-tip { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .di-meter-fill, .di-meter-tip { transition: none; } }
+.di-plain .di-meter { display: none; }
+@media print { .di-meter { display: none; } }
+
 .di-status { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .3rem .9rem; border-top: 1px solid var(--di-line);
   background: var(--di-surface); color: var(--di-muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .di-note { margin-top: 2rem; font-size: .78rem; color: var(--di-muted); border-top: 1px dashed var(--di-line); padding-top: .5rem; }
@@ -197,6 +225,13 @@
 .di-wc-dialog .di-wc-icon { width: 1rem; height: 1rem; color: var(--di-muted); }
 .di-wc-dialog .di-wc-off { color: var(--di-muted); }
 .di-wc-dialog .di-wc-notes { margin: .5rem 0 0; padding-left: 1.2rem; font-size: .85rem; color: var(--di-muted); }
+.di-wc-dialog .di-wc-limits { list-style: none; margin: .5rem 0; padding: .4rem .6rem; border: 1px solid var(--di-line); border-radius: 6px; font-size: .88rem; display: grid; gap: .3rem; }
+.di-wc-dialog .di-wc-limit-row { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: .6rem; }
+.di-wc-dialog .di-wc-bar { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--di-meter-track) 70%, transparent); overflow: hidden; }
+.di-wc-dialog .di-wc-bar-fill { display: block; height: 100%; background: var(--di-meter); }
+.di-wc-dialog .di-wc-limit-row[data-level="near"] .di-wc-bar-fill { background: var(--di-meter-near); }
+.di-wc-dialog .di-wc-limit-row[data-level="over"] .di-wc-bar-fill { background: var(--di-meter-over); }
+.di-wc-dialog .di-wc-limit-row[data-level="over"] { font-weight: 600; color: var(--di-warn-ink); }
 .di-wc-dialog .di-wc-limit { margin: .5rem 0; padding: .4rem .6rem; border: 1px solid var(--di-line); border-radius: 6px; font-size: .9rem; }
 .di-wc-dialog .di-wc-over { color: var(--di-warn-ink); background: var(--di-warn-bg); border-color: var(--di-warn-line); font-weight: 600; }
 .di-wc-dialog .di-wc-more { margin: .5rem 0; border: 1px solid var(--di-line); border-radius: 6px; }

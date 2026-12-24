@@ -34,6 +34,7 @@ import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDo
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
 import { openCount, choicesForDocument } from './wordcount-dialog.js';
+import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 
@@ -495,12 +496,24 @@ export function mountEditor(root, options = {}) {
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
+  // The limit meter (limits.js): a thin bar between the menus and the text, shown only when the document has a limit
+  // (words, characters, paragraphs, or pages, from any layer of its settings), and not at all with `meter: false`.
+  // It shows the limit closest to full, as a bar and a small percent; hovering or focusing it shows every limit, in
+  // words (its tooltip, also its aria-valuetext); clicking it, or Enter, opens Tools → Count…. Updated with the status
+  // line's count, when the preview is drawn (renderSoon), so it costs typing nothing more.
+  const meterId = 'di-meter-' + Math.random().toString(36).slice(2, 8);
+  const meterFill = el('span', { class: 'di-meter-fill' });
+  const meterLabel = el('span', { class: 'di-meter-label', 'aria-hidden': 'true' });
+  const meterTip = el('span', { class: 'di-meter-tip', role: 'tooltip', id: meterId + '-tip' });
+  const meter = o.meter !== false && el('div', { class: 'di-meter', role: 'meter', tabindex: '0', 'aria-label': 'Limit', 'aria-valuemin': '0',
+    'aria-valuemax': '100', 'aria-describedby': meterTip.id, hidden: true },
+  [el('span', { class: 'di-meter-track', 'aria-hidden': 'true' }, [meterFill]), meterLabel, meterTip]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
   const tidyChips = text => chipsIn(text);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      tidy: store.get('tidy') !== '0' })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0' })
     : el('textarea', { class: 'di-source', spellcheck: 'true', 'aria-label': 'The article, in Markdown' });
   const sourceBox = source.element || source;
   const sourceFocused = () => (source.tidy ? source.focused : document.activeElement === source);
@@ -582,7 +595,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, panes, status, exitPlain, dialog, nameDialog].filter(Boolean));
+  root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog].filter(Boolean));
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 
@@ -715,6 +728,7 @@ export function mountEditor(root, options = {}) {
       useForDocument: canUseForDocument() ? useCountChoices : null,
       frontMatter: () => !!(fields ? frontMatter : splitFrontMatter(source.value).frontMatter),
       limitFrom: () => docState().from['word_count.limit'],
+      limits: result => { const st = docState(); return limitStatus(result, st.settings, st.from); },
       focus: () => source.focus() });
   }
 
@@ -907,6 +921,26 @@ export function mountEditor(root, options = {}) {
     renderTimer = setTimeout(render, Math.min(900, 150 + renderCost / 2));
   }
   let overLimit = null;   // over the word limit at the last drawing (null: not drawn yet, so nothing is said)
+  let meterSaid = null;   // limitCrossing's state: what the meter has said (null: not drawn yet, so nothing is said)
+  // The meter, from the status line's count: returns whether it is showing (then it, not the status line, speaks).
+  function drawMeter(wc) {
+    if (!meter) return false;
+    const st = docState(), status = limitStatus(wc, st.settings, st.from);
+    meter.hidden = !status.closest;
+    if (!status.closest) { meterSaid = null; return false; }
+    const text = meterText(status);
+    meterFill.style.width = Math.min(100, status.percent) + '%';
+    meterLabel.textContent = status.percent + '%';
+    meterTip.replaceChildren(...meterLines(status).map(t => el('span', { class: 'di-meter-line', text: t })),
+      ...(COMMANDS.count ? [el('span', { class: 'di-meter-line di-meter-hint', text: 'Click for Count.' })] : []));
+    meter.dataset.level = status.level;
+    meter.setAttribute('aria-valuenow', String(Math.min(100, status.percent)));
+    meter.setAttribute('aria-valuetext', text);
+    const c = limitCrossing(meterSaid, status);
+    meterSaid = c.state;
+    if (c.say) announce(text);
+    return true;
+  }
   function render() {
     clearTimeout(renderTimer);
     const started = performance.now();
@@ -937,7 +971,8 @@ export function mountEditor(root, options = {}) {
     // Words by the document's word count settings (wordcount.js), as Tools → Count… counts them; over a limit,
     // "4,212 / 4,000 words", marked, and said once when it goes over.
     const wc = countWords(), line = wordCountLine(wc);
-    if (line.over && overLimit === false) announce(`Over the word limit: ${line.said}.`);
+    const metered = drawMeter(wc);
+    if (line.over && overLimit === false && !metered) announce(`Over the word limit: ${line.said}.`);
     overLimit = line.over;
     // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too).
     const th = wc.things;
@@ -1510,6 +1545,18 @@ export function mountEditor(root, options = {}) {
   else if (TOOLS.compare && VERS.on) COMMANDS['compare-versions'] = () => openHistoryPanel('compare');
   if (typeof TOOLS.authorship === 'function') COMMANDS['who-wrote-what'] = hostItem(TOOLS.authorship);
   else if (TOOLS.authorship && VERS.on) COMMANDS['who-wrote-what'] = () => openHistoryPanel('authorship');
+  // The meter opens Count (by click, or Enter or Space when it has focus); Escape hides its tooltip until it is left.
+  if (meter) {
+    meter.classList.toggle('di-meter-opens', !!COMMANDS.count);
+    meter.addEventListener('click', () => { if (COMMANDS.count) COMMANDS.count(); });
+    meter.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && COMMANDS.count) { e.preventDefault(); COMMANDS.count(); }
+      else if (e.key === 'Escape' && !meter.classList.contains('di-meter-quiet')) { e.preventDefault(); e.stopPropagation(); meter.classList.add('di-meter-quiet'); }
+    });
+    const awake = () => meter.classList.remove('di-meter-quiet');
+    meter.addEventListener('blur', awake);
+    meter.addEventListener('mouseleave', awake);
+  }
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
