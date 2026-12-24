@@ -486,8 +486,10 @@ export function mountEditor(root, options = {}) {
   const doneText = el('span');
   const doneUndo = el('button', { type: 'button', class: 'di-quiet', text: 'Undo' });
   const doneClose = el('button', { type: 'button', class: 'di-quiet di-done-close', 'aria-label': 'Dismiss', text: '×' });
+  // After a Word file whose captions were only probable: the To check dialog, reopened from here while any are left.
+  const doneReview = el('button', { type: 'button', class: 'di-primary di-done-review', hidden: true });
   // After cells were pasted as a table, Text (in the box by the cursor) puts back what was copied instead.
-  const doneBar = el('div', { class: 'di-done', role: 'region', 'aria-label': 'Import result', hidden: true }, [doneText, el('span', { class: 'di-typed-actions' }, [doneUndo, doneClose])]);
+  const doneBar = el('div', { class: 'di-done', role: 'region', 'aria-label': 'Import result', hidden: true }, [doneText, el('span', { class: 'di-typed-actions' }, [doneReview, doneUndo, doneClose])]);
   let pastedAs = null;   // { at, inserted, original }: the table just pasted, for Text in the paste box
   const doneMode = () => {};   // the bar is for imports and files only (a paste asks in a box by the cursor)
 
@@ -941,11 +943,14 @@ export function mountEditor(root, options = {}) {
         doneMode(false); doneText.textContent = `Bringing in ${file.name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
         const shownAt = performance.now();
         await new Promise(r => setTimeout(r, 30));   // let the message show before the work starts
-        let markdown, notes = [], equations = 0, carried = {};
+        let markdown, notes = [], equations = 0, carried = {}, review = [], media = [], probable = [];
         try {
           if (/\.docx$/i.test(file.name)) {
             const { docxToMarkdown } = await import('./docx.js');
-            ({ markdown, notes, equations, carried = {} } = await docxToMarkdown(await file.arrayBuffer()));
+            // Its pictures are kept like uploads, named after the file so two papers' image1.png can't meet.
+            const stem = file.name.replace(/\.docx$/i, '').toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'word';
+            const mediaPath = name => `${o.publicFolder}/${stem}-${name.replace(/[^\w.-]+/g, '-')}`;
+            ({ markdown, notes, equations, carried = {}, review = [], media = [], probable = [] } = await docxToMarkdown(await file.arrayBuffer(), { mediaPath }));
           } else if (/\.(md|markdown|txt)$/i.test(file.name) || /^text\//.test(file.type)) markdown = await file.text();
           else throw new Error('The editor opens Word (.docx), Markdown, and text files.');
         } catch (e) { doneBar.classList.remove('di-busy'); doneMode(false); doneText.textContent = `${file.name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
@@ -966,6 +971,12 @@ export function mountEditor(root, options = {}) {
         if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
         if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
         markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
+        for (const m of media) {
+          const picture = new File([m.bytes], m.path.split('/').pop(), { type: m.type });
+          F.assets[m.path] = URL.createObjectURL(picture);
+          if (!F.imageSources.some(s => s.path === m.path)) F.imageSources.push({ label: `${m.name} (from ${file.name})`, path: m.path });
+          F.onUpload?.(m.path, picture);
+        }
         replaceAs('open-file', at, end, markdown, [0, 0], { name: file.name, how });
         // The work isn't done until the preview shows it; and long enough to be seen either way (a sign that flashes for
         // a few milliseconds reads as a glitch, not as work).
@@ -974,10 +985,15 @@ export function mountEditor(root, options = {}) {
         doneBar.classList.remove('di-busy');
         const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
         const came = [equations && count(equations, 'equation'), carried.footnotes && count(carried.footnotes, 'footnote'),
-          carried.tables && count(carried.tables, 'table')].filter(Boolean);
+          carried.tables && count(carried.tables, 'table') + (carried.titles ? ` (${carried.titles} with ${carried.titles === 1 ? 'its title' : 'titles'})` : ''),
+          carried.figures && count(carried.figures, 'figure') + (carried.captions ? ` (${carried.captions} with ${carried.captions === 1 ? 'its caption' : 'captions'})` : ''),
+          carried.references && count(carried.references, 'cross-reference')].filter(Boolean);
         doneText.textContent = `${file.name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` +
-          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + ' Undo takes it out again.';
+          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') + ' Undo takes it out again.';
         doneBar.hidden = false; announce(doneText.textContent); checkTyped();
+        // Captions only guessed at: a person confirms each one (nothing is attached without a click).
+        captions = probable.length ? { seed: (await import('./caption-review.js')).seedFrom(probable), left: new Set() } : null;
+        if (await reviewCount()) openReview();
       });
       root.append(pick); pick.click();
     },
@@ -1541,9 +1557,40 @@ export function mountEditor(root, options = {}) {
   // ---------- Citations typed by hand ----------
   const typed = { count: 0, examples: [], reviewed: false, override: false, acceptedLeft: 0 };
   const importMemory = new Map();   // the writer's choices in the import review, kept while the page is open
-  doneUndo.addEventListener('click', () => { source.focus(); if (source.tidy) source.undo(); else document.execCommand && document.execCommand('undo'); doneBar.hidden = true; changed(); checkTyped(); announce('Import undone.'); });
+  doneUndo.addEventListener('click', () => {
+    const wasCaption = captionStep;
+    undoStep();
+    if (wasCaption) { changed(); reviewCount(); announce('Caption undone: it is text again.'); return; }
+    doneBar.hidden = true; changed(); checkTyped(); announce('Import undone.');
+  });
+  doneReview.addEventListener('click', () => openReview());
+  source.addEventListener('input', () => { captionStep = false; clearTimeout(reviewTimer); if (captions) reviewTimer = setTimeout(reviewCount, 400); });
   doneClose.addEventListener('click', () => { doneBar.hidden = true; source.focus(); });
   let typedTimer;
+  // ---------- Probable captions (src/editor/caption-review.js) ----------
+  let captions = null, captionStep = false, reviewTimer = null;   // captions: { seed, left } from the last Word import
+  const undoStep = () => { source.focus(); if (source.tidy) source.undo(); else document.execCommand && document.execCommand('undo'); };
+  // How many are still in the text; the bar's button says so, and goes once none are left.
+  async function reviewCount() {
+    const figure = window.DRAFT_FIGURE;
+    if (!captions || !figure) { doneReview.hidden = true; return 0; }
+    const { proposeCaptions } = await import('./caption-review.js');
+    const n = proposeCaptions(source.value, { seed: captions.seed, figure, left: captions.left }).length;
+    doneReview.textContent = `Review ${n} caption${n === 1 ? '' : 's'}`;
+    doneReview.hidden = !n;
+    return n;
+  }
+  async function openReview() {
+    if (!captions || !window.DRAFT_FIGURE) return;
+    const { openCaptionReview } = await import('./caption-review.js');
+    openCaptionReview({ el, root, figure: window.DRAFT_FIGURE, seed: captions.seed, left: captions.left, imageURL, announce,
+      getText: () => source.value,
+      replace: (a, b, t, detail) => { replaceAs('block', a, b, t, null, detail); captionStep = true; },
+      undo: () => { undoStep(); captionStep = false; },
+      focus: () => source.focus(),
+      changed: () => { reviewCount(); } });
+  }
+
   async function checkTyped() {
     if (typedPolicy === 'off') return;
     const { findHandTyped } = await import('./importer.js');
