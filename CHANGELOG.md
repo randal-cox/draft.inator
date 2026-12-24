@@ -15,6 +15,23 @@
   tested in `test/chip-move.test.js`; `tidySource` takes `announce`; a browser check,
   `test/browser/drag-chips.check.cjs`.
 
+- **A live limit meter** (Randal, 24 Dec: "a LIVE display of word counts and the optional word limit … something like
+  a progress bar … the percent shown up top as you write, with a hover telling you what this is"). Limits now come in
+  five units: `word_count.limit` (words, as before; `word_count.limits.words` is another way to write it) and, new,
+  `word_count.limits.characters`, `characters_no_spaces`, `paragraphs`, and `pages`, with `word_count.words_per_page`
+  (500) for the page estimate (additive, recorded in the data contract). Each comes from the strongest layer that sets
+  it (built-in, site, collection, host, or article), so a CMS can set them app-wide, and counts by the What counts
+  rules. Pages are an estimate (counted words ÷ words a page), said so everywhere ("about 6.5 of 10 pages"). A thin
+  bar between the menus and the text, shown only when a limit is set, fills toward the limit closest to full, with a
+  small percent; a warning colour from 90%, and a distinct colour over the limit, full, "112%" (`--di-meter`,
+  `--di-meter-near`, `--di-meter-over`, `--di-meter-track`, from the host's own colours). Hover or focus shows every
+  limit ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."); click or Enter opens
+  Count, which lists each limit with a bar. `role="meter"` with `aria-valuenow`, `aria-valuemax`, and
+  `aria-valuetext`; crossing 90% and 100% is said once each. Drawn with the status line's count, which keeps "4,212 /
+  4,000 words". `meter: false` hides it. The maths is pure (`src/editor/limits.js`: `limitStatus`, `meterText`, …).
+  The Document settings dialog shows the new limits, and a number setting can have a minimum. Demo:
+  `?sample=limit`. Tests in `test/limits.test.js`; a browser check in `test/browser/meter.check.cjs`.
+
 - **A Tools menu, with Word count** (Randal, 24 Dec: "Word count first, and likely more"). Tools comes after Format,
   configured like File by a new `tools` option: `{ wordCount, items: [{ id, label, run }] }`, an item turned off
   absent, `tools: false` for no menu, and a host's own tools after the editor's. **Tools → Word count…** shows words,

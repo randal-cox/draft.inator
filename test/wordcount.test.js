@@ -195,7 +195,8 @@ test('settings precedence: built-in, site, collection, host, article; invalid va
   assert.equal(wordCount(text, resolveDocument(layers)).words, 2);
   assert.equal(wordCount(text, { word_count: { captions: true } }).words, 4, 'a partial object is filled in from the defaults');
   assert.equal(GROUPS.at(-1).id, 'word_count');
-  assert.deepEqual(SETTINGS.filter(s => s.group === 'word_count').map(s => s.path.slice(11)), [...PARTS.map(p => p.id), 'citations', 'limit']);
+  assert.deepEqual(SETTINGS.filter(s => s.group === 'word_count').map(s => s.path.slice(11)), [...PARTS.map(p => p.id), 'citations', 'limit',
+    'limits.characters', 'limits.characters_no_spaces', 'limits.paragraphs', 'limits.pages', 'words_per_page']);
 });
 
 test('front matter: the word_count group written changing only what changed, and a second pass changes nothing', () => {

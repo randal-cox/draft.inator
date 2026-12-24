@@ -185,7 +185,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     const fm = await page.evaluate(() => window.draftEditor.text.startsWith('---'));
     assert.equal(notes.some(t => /^Front matter/.test(t)), fm, 'front matter only when the page has it');
     assert.ok(!notes.some(t => /^Code/.test(t)), 'no code in the sample, so no note on code: ' + notes.join(' | '));
-    assert.match(await dialog.locator('.di-wc-limit-note').innerText(), /^No word limit\.$|^Word limit: /);
+    assert.match(await dialog.locator('.di-wc-limit-note').innerText(), /^No limits\.$|^Word limit: |^Limits?: /);
     await dialog.getByRole('checkbox', { name: 'Headings counts' }).uncheck();
     const words = await dialog.locator('.di-wc-summary tbody tr:first-child td').first().innerText();
     const use = dialog.getByRole('button', { name: 'Save to document' });

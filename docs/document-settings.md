@@ -6,6 +6,8 @@ the article's `document:` key or a body-only host's `document` option), numberin
 or by section) and words, `numberLabels` taking the settings, File → Document settings…, and the `'document'` event.
 Word count built too (pull request "Tools menu and Word count"): the `word_count` group (which parts count, whether
 citations do, and a limit; headed What counts in the dialog), Tools → Count… (Word count… at first), and the status line's count by the same rules (`src/editor/wordcount.js`).
+Limits built too (pull request "Limit meter"): limits in characters, paragraphs, and pages besides words, and the
+limit meter above the text (see [Limits](#limits)).
 Not yet: the Citations group, `draft-inator numbers` and KR's build, placement, captions, notes, print, profiles and
 bundles, locking, and the other groups of the second list.
 
@@ -167,6 +169,56 @@ print), never what they say.
 
 The defaults keep what the status line counted before (body text, headings, and quotes; no citations). Front matter,
 code, and displayed maths never count; inline maths is one word (docs/editor.md, "Count", has every rule).
+
+### Limits
+
+Randal (24 Dec 2026): "a LIVE display of word counts and the optional word limit. Instead of numbers, something like a
+progress bar. The app may define limits in terms of words, characters, paragraphs, pages, etc. Hopefully not a lot of
+those together! And then the percent shown up top as you write, with a hover telling you what this is."
+
+Built (pull request "Limit meter"): limits in any of five units, from any layer, so a CMS or docs.inator can set them
+app-wide (`window.DRAFT_DOCUMENT`, `documentDefaults`, a collection) and an article can change one. Each counts by
+the What counts rules above (`src/editor/limits.js`, pure).
+
+| Setting | Values | Default | Where |
+|---|---|---|---|
+| `word_count.limit` | Words: a whole number; `0` for none (as before). `word_count.limits.words` is another way to write it (read, never written; in one layer, `limit` wins) | `0` | screen |
+| `word_count.limits.characters` | Characters with spaces; `0` for none | `0` | screen |
+| `word_count.limits.characters_no_spaces` | Characters without spaces; `0` for none | `0` | screen |
+| `word_count.limits.paragraphs` | Paragraphs; `0` for none | `0` | screen |
+| `word_count.limits.pages` | Pages, estimated; `0` for none | `0` | screen |
+| `word_count.words_per_page` | Counted words a page, for the estimate; 1 or more | `500` | screen |
+
+For every page of a site (or, under `collections`, of one kind of page), in JavaScript:
+
+```js
+window.DRAFT_DOCUMENT = { word_count: { limits: { words: 4000, characters: 25000, pages: 10 } } };
+```
+
+For one article, in its front matter, a block map, one key a line (a map written on one line, `{ … }`, is kept as
+written but not read, as everywhere in `document:`):
+
+```yaml
+document:
+  word_count:
+    limit: 3000
+    limits:
+      pages: 8
+```
+
+**Pages are an estimate.** draft.inator has no page layout of its own (print is the browser's, with its own fonts and
+paper), so a page is `words_per_page` counted words: 500 by default, about a single-spaced page of 12-point type with
+one-inch margins (250 for double-spaced). The meter and Count say "about 6.5 of 10 pages", and the meter's text says
+how pages are estimated.
+
+**The limit meter.** A thin bar between the menus and the text, shown only when at least one limit is set, and hidden
+by the host option `meter: false`. It shows the limit closest to full, with a small percent ("81%"); near the limit
+(90% or more) it takes a warning colour, and over it a distinct colour, full, with the percent past 100 ("112%").
+Hovering or focusing it shows every limit: "3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000
+characters (72%)." Clicking it, or Enter, opens Tools → Count…, which lists each limit with a bar. It is a
+`role="meter"` with `aria-valuenow` (the percent, 100 at most), `aria-valuemax` (100), and `aria-valuetext` (the
+words); crossing 90% and crossing 100% are each said once, not on every keystroke. It is drawn with the status line's
+count, when the preview is, so typing costs nothing more. The status line keeps "4,212 / 4,000 words".
 
 ### Not now
 

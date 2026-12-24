@@ -22,6 +22,7 @@
 import { formatCount as f, THINGS, PARTS } from './wordcount.js';
 import { asSettings } from './document.js';
 import { reportText, reportDate, copyReport } from './report.js';
+import { limitPhrase, limitsNote, LIMIT_FROM as FROM } from './limits.js';
 
 let uid = 0;
 
@@ -163,8 +164,21 @@ export function countNotes(result, { frontMatter = false } = {}) {
   return { topics, notes };
 }
 
-/** How the limit's layer reads: "set by the site". */
-const LIMIT_FROM = { site: 'set by the site', collection: 'set for this kind of page', host: 'set for this page', article: 'set for this page' };
+/** How the limit's layer reads: "set by the site" (limits.js's LIMIT_FROM). */
+const LIMIT_FROM = FROM;
+
+/**
+ * Each limit as Count's top line shows it, closest to full first: "3,240 of 4,000 words (81%), set by the site", with
+ * its level ('ok', 'near', 'over') and how full its bar is (0 to 100). For a document with only a word limit, the old
+ * line ("Limit: 4,000 words; 760 to go.") is kept by the dialog; this is for several, or other units.
+ * @param {object} status  limits.js's limitStatus result.
+ * @returns {Array<{ text: string, level: string, fill: number, unit: string }>}
+ */
+export function limitRows(status) {
+  const ls = [...(status?.limits || [])].sort((a, b) => b.ratio - a.ratio);
+  return ls.map(l => ({ unit: l.unit, level: l.level, fill: Math.min(100, l.percent),
+    text: (l.level === 'over' ? 'Over: ' : '') + limitPhrase(l) + (l.estimate ? ` (an estimate, at ${f(l.wordsPerPage)} words a page)` : '') }));
+}
 
 /**
  * The word limit as Count's What counts shows it: "Word limit: 4,000 words, set by the site." or "No word limit."
@@ -199,7 +213,7 @@ export function countedLine(result, { changed = false } = {}) {
  * @param {{ title?: string, date?: string, changed?: boolean }} [o]
  * @returns {{ title: string, date: string, sections: object[], notes: string[] }}
  */
-export function countReport(result, { title = '', date = reportDate(), changed = false } = {}) {
+export function countReport(result, { title = '', date = reportDate(), changed = false, limits = null } = {}) {
   const r = result, sel = r.selection;
   const columns = countColumns(!!sel);
   const row = (label, k) => [label, f(r[k]), ...(sel ? [f(sel[k])] : [])];
@@ -212,10 +226,14 @@ export function countReport(result, { title = '', date = reportDate(), changed =
     ],
     notes: [
       countedLine(r, { changed }),
-      r.limit ? (r.over ? `Over the limit of ${f(r.limit)} words by ${f(r.over)}.` : `Limit: ${f(r.limit)} words; ${f(r.limit - r.words)} to go.`) : ''
+      ...(several(limits) ? limitRows(limits).map(x => `Limit: ${x.text}.`)
+        : [r.limit ? (r.over ? `Over the limit of ${f(r.limit)} words by ${f(r.over)}.` : `Limit: ${f(r.limit)} words; ${f(r.limit - r.words)} to go.`) : ''])
     ].filter(Boolean)
   };
 }
+
+// Whether the limits are more than the one word limit Count always showed (then each gets its own line and bar).
+const several = st => !!st && (st.limits.length > 1 || (st.limits.length === 1 && st.limits[0].unit !== 'words'));
 
 /**
  * Open the dialog.
@@ -234,6 +252,8 @@ export function countReport(result, { title = '', date = reportDate(), changed =
  *   nothing changed. Without it, no Use for the document.
  * @param {() => boolean} [bridge.frontMatter]  Whether the page has front matter (for its note).
  * @param {() => string} [bridge.limitFrom]  The layer that set the word limit ('site', 'collection', 'host', 'article').
+ * @param {(result: object) => object} [bridge.limits]  limits.js's limitStatus for a count: every limit the document
+ *   has (words, characters, paragraphs, pages), each with a bar. Without it, only the word limit.
  * @param {() => string} [bridge.title]  The document's title, for Copy report.
  * @param {(msg: string) => void} [bridge.announce]  The editor's live region (the dialog also has its own).
  * @param {() => void} [bridge.focus]  Where focus goes after, when the opener is gone.
@@ -347,12 +367,19 @@ export function openCount(bridge) {
     const hints = partNotes(r);
     rulesList.replaceChildren(...hints.map(t => el('li', { text: t })));
     rulesList.hidden = !hints.length;
-    limitLine.textContent = limitNote(r, bridge.limitFrom?.());
+    const lims = bridge.limits ? bridge.limits(r) : null;
+    limitLine.textContent = lims ? limitsNote(lims) : limitNote(r, bridge.limitFrom?.());
     const { topics, notes } = countNotes(r, { frontMatter: !!bridge.frontMatter?.() });
     notesList.replaceChildren(...notes.map(t => el('li', { text: t })));
     asideLabel.textContent = topics.length ? `Notes on ${listed(topics)}` : 'Notes';
     aside.hidden = !notes.length;
-    limitSlot.replaceChildren(...(r.limit ? [el('p', { class: 'di-wc-limit' + (r.over ? ' di-wc-over' : ''),
+    if (several(lims)) {
+      limitSlot.replaceChildren(el('ul', { class: 'di-wc-limits', 'aria-label': 'Limits' }, limitRows(lims).map(x => {
+        const bar = el('span', { class: 'di-wc-bar-fill' });
+        bar.style.width = x.fill + '%';
+        return el('li', { class: 'di-wc-limit-row', 'data-level': x.level }, [el('span', { class: 'di-wc-bar', 'aria-hidden': 'true' }, [bar]), el('span', { text: x.text })]);
+      })));
+    } else limitSlot.replaceChildren(...(r.limit ? [el('p', { class: 'di-wc-limit' + (r.over ? ' di-wc-over' : ''),
       text: r.over ? `Over the limit of ${f(r.limit)} words by ${f(r.over)}.` : `Limit: ${f(r.limit)} words; ${f(r.limit - r.words)} to go.` })] : []));
   }
   fill();
@@ -389,7 +416,7 @@ export function openCount(bridge) {
   const manualBox = el('textarea', { class: 'di-wc-manual', readonly: true, rows: '8', 'aria-label': 'The report, to copy', hidden: true });
   const copy = el('button', { type: 'button', class: 'di-quiet', text: 'Copy report' });
   copy.addEventListener('click', () => {
-    const report = countReport(r, { title: bridge.title?.() || '', changed: changed() });
+    const report = countReport(r, { title: bridge.title?.() || '', changed: changed(), limits: bridge.limits ? bridge.limits(r) : null });
     copyReport(report, { announce: say, fallback: text => { manualBox.value = text; manualBox.hidden = false; manualBox.focus(); manualBox.select(); } });
   });
 
@@ -419,7 +446,9 @@ export function openCount(bridge) {
   // Close without scrolling: the dialog opens at its top, heading in view (see the note at the top of this file).
   try { close.focus({ preventScroll: true }); } catch { close.focus(); }
   dialog.scrollTop = 0;
-  if (r.over) say(`Over the limit of ${f(r.limit)} words by ${f(r.over)}.`);
+  const opened = bridge.limits ? bridge.limits(r) : null;
+  if (several(opened)) { const over = limitRows(opened).filter(x => x.level === 'over'); if (over.length) say(`Over the limit: ${over.map(x => x.text).join('; ')}.`); }
+  else if (r.over) say(`Over the limit of ${f(r.limit)} words by ${f(r.over)}.`);
   return dialog;
 }
 /** Its first name, for hosts that imported it before Randal's second look. */

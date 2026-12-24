@@ -38,6 +38,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `save` | `(text) => Promise<string \| void>` | Adds Save. The returned string is shown; a throw is shown (`code: 'conflict'` merges; `'forbidden'`, `'not-found'` say it can't be saved here) |
 | `done` | `(text) => void` | Adds Done |
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
+| `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | `{ count, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), then the host's own items; `false` for no menu |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
@@ -257,6 +258,23 @@ Counting for Tools → Count… and the status line, with no DOM, for servers an
 | `formatCount(n)` | A number as the dialog shows it |
 | `PARTS`, `THINGS` | The parts and the things counted, in order |
 
+### limits.js
+
+Limits in words, characters, characters without spaces, paragraphs, and pages (an estimate), for the limit meter and
+Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
+
+| Export | |
+|---|---|
+| `limitStatus(result, settings, from)` | `{ limits, closest, percent, level }`: each limit set (`{ unit, one, many, limit, count, ratio, percent, level, from, estimate, wordsPerPage? }`), the fullest, its percent, and `'none'`, `'ok'`, `'near'`, or `'over'`. `from` is `describeDocument`'s |
+| `documentLimits(settings, from)` | The limits set (above 0): `[{ unit, limit, from }]` |
+| `meterText(status)`, `meterLines(status)` | The meter's words ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."), whole or as the tooltip's lines |
+| `limitPhrase(limit, { from })` | One limit in words; pages read "about 6.5 of 10 pages" |
+| `limitsNote(status)` | Count's line: "Limits: 4,000 words, set by the site; 10 pages (estimated)." or "No limits." |
+| `limitCrossing(state, status, slack)` | What to say as the fullest limit passes 90% and 100%: `{ state, say }`, `say` `'near'`, `'over'`, or `null`, once each until the text drops back by `slack` (0.02) |
+| `limitLevel(ratio)`, `limitPercent(ratio)` | `'ok'`, `'near'` (90% or more), or `'over'` (past 100%); a whole percent that never rounds across the limit |
+| `pagesEstimate(words, wordsPerPage)` | Pages, to one decimal place, at `wordsPerPage` (default `WORDS_PER_PAGE`, 500) |
+| `LIMIT_UNITS`, `LIMIT_FROM`, `WORDS_PER_PAGE`, `NEAR` | The units in order; how each layer reads ("set by the site"); 500; 0.9 |
+
 ### tables.js
 
 | Export | |
@@ -381,7 +399,7 @@ Exported for tests; open them through the editor, not directly.
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
 | `document-dialog.js` | `openDocumentSettings(bridge)` |
-| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed })` (the dialog as a report.js report) |
+| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |
@@ -411,6 +429,7 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-error` | `#b3261e` | Errors |
 | `--di-warn-bg`, `--di-warn-ink`, `--di-warn-line` | `#fff4d6`, `#6b3d00`, `#c27a00` | Banners and warnings |
 | `--di-del-bg`, `--di-del-ink`, `--di-ins-bg`, `--di-ins-ink` | `#fbe3df`, `#8a1c12`, `#dff1e3`, `#1d5a2c` | Deleted and inserted words in comparisons and merges |
+| `--di-meter`, `--di-meter-near`, `--di-meter-over`, `--di-meter-track` | `var(--di-focus)`, `var(--di-warn-line)`, `var(--di-error)`, `var(--di-line)` | The limit meter (and Count's limit bars): under 90%, from 90%, over the limit, and the empty track |
 | `--di-sans`, `--di-serif`, `--di-mono` | System stacks | Fonts (none are loaded) |
 | `--di-radius` | `12px` | The frame's corner radius |
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |

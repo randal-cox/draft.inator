@@ -264,7 +264,13 @@ document:
     footnotes: false            # default false
     references: false           # the works cited list, and a section headed References, Bibliography, … (default false)
     citations: false            # citations count as their cue words (default false)
-    limit: 0                    # a whole number; 0 for none (default)
+    limit: 0                    # words: a whole number; 0 for none (default). limits.words is another way to write it
+    limits:                     # limits in other units, each counted by the rules above; 0 for none (default)
+      characters: 0             # characters with spaces
+      characters_no_spaces: 0
+      paragraphs: 0
+      pages: 0                  # an estimate: counted words ÷ words_per_page
+    words_per_page: 500         # for the page estimate (default 500; 1 or more)
 ```
 
 - **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
@@ -301,7 +307,11 @@ document:
     words, as before.
 - **The word count** (`word_count:`) changes nothing a reader sees; it says what the editor counts. A host that shows
   a count of its own and wants it to match counts with `wordCount(body, settings)` in `src/editor/wordcount.js` (pure,
-  like `numberDocument`); its rules are in docs/editor.md, "Count".
+  like `numberDocument`); its rules are in docs/editor.md, "Count". The limits (`limit`, and `limits:` in other
+  units) are read by `limitStatus(wordCount(…), settings, from)` in `src/editor/limits.js` (pure): each limit is
+  taken from the strongest layer that sets it, so a site or collection can set them for every page and an article
+  can change one; `0` takes one away. `limits.words` is read as `limit` (in one layer, `limit` wins), never written.
+  Pages are an estimate, never a measurement: counted words ÷ `words_per_page`.
 - Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
@@ -559,6 +569,10 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive, next 0.x): the `document:` key and `DRAFT_DOCUMENT` take a `word_count` group (which parts
   of the text the editor's word count includes, whether citations count, and a limit). It changes nothing a reader
   sees; with no settings the count is what the status line counted before.
+- Unreleased (additive, next 0.x): `word_count` takes `limits:` (`characters`, `characters_no_spaces`,
+  `paragraphs`, and `pages`, each a whole number, 0 for none; `words` as another way to write `limit`) and
+  `words_per_page` (default 500), for the editor's limit meter and Count. Nothing a reader sees changes; with none set,
+  nothing shows. Unknown keys under `limits:` are kept as written, like any other.
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
