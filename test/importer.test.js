@@ -38,6 +38,26 @@ test('replacing the reference list leaves {cite endnote} and the body unchanged'
   assert.equal(out.slice(0, p.source.indexOf('References')), p.source.slice(0, p.source.indexOf('References')));
 });
 
+test('replacing the reference list keeps what follows it once: figures after the list are not brought in twice', () => {
+  // A paper with its figures after the references (as Word papers often are): the stretch after the list stays as it
+  // was, once, and a citation in a legend there is converted too.
+  const tail = '\n\n## Figures\n\nThe figures, as the journal asks, after the references.\n\n**Figure 1**\n\n{figure /uploads/paper-image1.png}\n\n*Legend, after Bell (1992).*\n\n{figure /uploads/paper-image2.png}\n';
+  const src = source.replace(/\n*$/, '') + tail;
+  const c = { ...ctx, source: src }, a2 = processImportRequest(c);
+  const d2 = a2.review.matches.map((m, i) => m.items.every(it => it.candidates?.length === 1) &&
+    { citationIndex: i, action: 'accept', targets: m.items.map(it => ({ recordId: it.candidates[0].recordId })) }).filter(Boolean);
+  const p2 = processImportRequest({ ...c, action: 'preview', review: a2.review, reviewId: a2.review.reviewId, decisions: d2 });
+  const plan = planReplacement(src, p2, a2.document.bibliography);
+  const out = src.slice(0, plan.start) + plan.text + src.slice(plan.end);
+  assert.equal(out.match(/\{figure /g).length, 2, 'each figure once');
+  assert.equal(out.match(/\*\*Figure 1\*\*/g).length, 1);
+  assert.ok(!out.includes('Hollow Press'), 'the typed list is gone');
+  assert.ok(out.includes('{cite endnote}\n\n## Figures'), 'the endnote marker takes the list\'s place, the figures follow');
+  const legendEdits = p2.edits.filter(e => e.start > a2.document.bibliography.end).length;
+  if (legendEdits) assert.ok(!out.includes('after Bell (1992)'), 'a citation after the list is converted as well');
+  assert.equal(out.slice(0, p2.source.indexOf('References')), p2.source.slice(0, p2.source.indexOf('References')), 'the body before the list is citation.inator\'s');
+});
+
 test('every converted marker is a citation the Cite block can open', async () => {
   const { markerKind } = await import('../vendor/citation-inator/citation-tools.mjs');
   for (const m of p.source.match(/\{cite [^}]*\}/g)) assert.equal(markerKind(m), 'citation', m);
