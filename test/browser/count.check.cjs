@@ -3,7 +3,9 @@
 //   NO_OPEN=1 node scripts/serve.js 8810 &
 //   node test/browser/count.check.cjs            (DRAFT_URL=… for another address; SHOTS=<folder> for pictures)
 // It needs Playwright (require('playwright')) with its Chromium. It checks the Count dialog: its name and the menu's
-// icon, its icons (aria-hidden, every row named in text), and column headers only with a selection. The text pane's
+// icon, its icons (aria-hidden, every row named in text), and column headers only with a selection; with a selection,
+// in the plain text box and in Tidy view, in a short window, that it opens at its top with every row and both columns
+// (Randal's "half-dialog, half-menu with no contents" in Safari); the switches for this count; and Copy report. The text pane's
 // focus ring (no flash after Start again or opening Tools) is test/browser/focus-ring.check.cjs.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -14,8 +16,8 @@ async function check(name, fn) {
   try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
   catch (e) { results.push(['FAIL', name]); console.log('FAIL ' + name + '\n     ' + (e.stack || e).toString().split('\n').slice(0, 4).join('\n     ')); }
 }
-async function open(browser, query, { dark = false, scale = 1 } = {}) {
-  const context = await browser.newContext({ colorScheme: dark ? 'dark' : 'light', viewport: { width: 1400, height: 900 }, deviceScaleFactor: scale });
+async function open(browser, query, { dark = false, scale = 1, height = 900 } = {}) {
+  const context = await browser.newContext({ colorScheme: dark ? 'dark' : 'light', viewport: { width: 1400, height }, deviceScaleFactor: scale });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -76,6 +78,106 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     const look = await heads.first().evaluate(h => { const s = getComputedStyle(h); return { tt: s.textTransform, border: s.borderBottomWidth }; });
     assert.deepEqual(look, { tt: 'uppercase', border: '2px' });
     await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+
+  // Select a stretch of prose in the text pane: the plain text box, or Tidy view (CodeMirror, in a shadow root).
+  const selectProse = page => page.evaluate(() => {
+    const t = window.draftEditor.text, a = t.indexOf('A mask changes'), z = a + 220;
+    const host = document.querySelector('.di-tidy-host');
+    if (host) { host.tidyView.focus(); host.tidyView.dispatch({ selection: { anchor: a, head: z } }); }
+    else { const ta = document.querySelector('.di-write textarea'); ta.focus(); ta.setSelectionRange(a, z); }
+    return window.draftEditor.wordCount({ selection: true }).selection?.words || 0;
+  });
+  // The status line's counts ("219 words · 7 citations · …").
+  const statusLine = page => page.evaluate(() => [...document.querySelectorAll('.di-editor span')].find(x => /^[\d,]+ (\/ [\d,]+ )?words? · /.test(x.textContent))?.textContent);
+  const openCountFromMenu = async page => {
+    await menu(page, 'Tools').click();
+    await page.getByRole('menuitem', { name: 'Count…' }).click();
+    const dialog = page.locator('dialog.di-wc-dialog');
+    await dialog.waitFor({ state: 'visible' });
+    return dialog;
+  };
+
+  for (const [view, query] of [['the plain text box', '?tidy=off'], ['Tidy view', '']]) {
+    await check(`with a selection in ${view}, in a short window: the dialog opens at its top, with every row and both columns`, async () => {
+      const { page, context } = await open(browser, query, { height: 640 });
+      assert.equal(await page.locator('.di-tidy-host').count(), query ? 0 : 1, view);
+      assert.ok(await selectProse(page) > 0, 'something is selected');
+      const dialog = await openCountFromMenu(page);
+      // Every row, with its name and both columns.
+      for (const t of ['.di-wc-summary', '.di-wc-things']) {
+        const rows = dialog.locator(`${t} tbody tr`);
+        assert.equal(await rows.count(), t === '.di-wc-summary' ? 4 : 6, t);
+        assert.deepEqual(await rows.evaluateAll(rs => rs.map(r => r.children.length)), Array(t === '.di-wc-summary' ? 4 : 6).fill(3), 'a name and two numbers in each row');
+        assert.deepEqual(await dialog.locator(`${t} thead th[scope=col]`).evaluateAll(h => h.map(x => x.textContent)), ['Whole text', 'Selection']);
+      }
+      assert.ok(Number(await dialog.locator('.di-wc-summary tbody tr:first-child td:last-child').innerText()) > 0, 'the selection is counted');
+      // Opened at its top: the heading and Close both in the window, and the dialog itself not scrolled.
+      const geo = await dialog.evaluate(d => {
+        const h = d.querySelector('h2').getBoundingClientRect(), c = d.querySelector('.di-actions .di-primary').getBoundingClientRect(), r = d.getBoundingClientRect();
+        return { scroll: d.scrollTop, hTop: h.top, hBottom: h.bottom, cTop: c.top, cBottom: c.bottom, top: r.top, bottom: r.bottom, vh: innerHeight };
+      });
+      assert.equal(geo.scroll, 0, 'the dialog is not scrolled as a whole');
+      assert.ok(geo.hTop >= geo.top && geo.hBottom <= geo.vh, `the heading is in view (${JSON.stringify(geo)})`);
+      assert.ok(geo.cBottom <= geo.bottom && geo.cBottom <= geo.vh, 'Close is in view');
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Close');
+      // The numbers are text a writer can select.
+      assert.notEqual(await dialog.locator('.di-wc-summary td').first().evaluate(td => getComputedStyle(td).userSelect), 'none');
+      // Built as floating.js's watchDialogs expects: a <dialog> named by its <h2>.
+      assert.equal(await dialog.getAttribute('aria-labelledby'), await dialog.locator('h2').getAttribute('id'));
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      assert.deepEqual(page.errors, []);
+      await context.close();
+    });
+  }
+
+  await check('for this count: switches change the numbers shown, say so, Reset goes back, and nothing is saved', async () => {
+    const { page, context } = await open(browser, '?tidy=off');
+    await page.evaluate(() => localStorage.setItem('draft.inator:word-count:open', '{"parts":true}'));
+    const status = await statusLine(page);
+    const dialog = await openCountFromMenu(page);
+    const words = () => dialog.locator('.di-wc-summary tbody tr:first-child td').first().innerText();
+    const before = await words();
+    assert.equal(await dialog.locator('.di-wc-state-text').innerText(), 'Matches the document’s settings.');
+    assert.ok(await dialog.locator('.di-wc-state button', { hasText: 'Reset' }).isHidden());
+    const headings = dialog.getByRole('checkbox', { name: 'Headings counts' });
+    assert.ok(await headings.isChecked());
+    await headings.press('Space');
+    assert.notEqual(await words(), before, 'the count changed');
+    assert.equal(await dialog.locator('.di-wc-state-text').innerText(), 'Changed for this count.');
+    await page.waitForFunction(() => /^Changed for this count: [\d,]+ words\.$/.test(document.querySelector('dialog.di-wc-dialog [role=status]').textContent));
+    assert.equal(await page.evaluate(() => window.draftEditor.documentSettings.word_count.headings), true, 'the document\'s settings are unchanged');
+    assert.equal(await statusLine(page), status, 'the status line still counts by them');
+    await dialog.getByRole('checkbox', { name: 'Citations count as their cue words' }).check();
+    // Kept for the session: open again, still changed.
+    await page.keyboard.press('Escape');
+    const again = await openCountFromMenu(page);
+    assert.equal(await again.locator('.di-wc-state-text').innerText(), 'Changed for this count.');
+    assert.ok(!(await again.getByRole('checkbox', { name: 'Headings counts' }).isChecked()));
+    await again.locator('.di-wc-state button', { hasText: 'Reset' }).click();
+    assert.equal(await again.locator('.di-wc-state-text').innerText(), 'Matches the document’s settings.');
+    assert.equal(await again.locator('.di-wc-summary tbody tr:first-child td').first().innerText(), before);
+    assert.equal(await again.locator('.di-wc-settings').innerText(), 'Change the document’s settings…');
+    await again.locator('.di-wc-settings').click();
+    await page.locator('dialog.di-doc-dialog').waitFor({ state: 'visible' });
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Copy report: plain text on the clipboard, and "Copied" said', async () => {
+    const { page, context } = await open(browser, '?tidy=off');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
+    await selectProse(page);
+    const dialog = await openCountFromMenu(page);
+    await dialog.getByRole('button', { name: 'Copy report' }).click();
+    await page.waitForFunction(() => document.querySelector('dialog.di-wc-dialog [role=status]').textContent === 'Copied');
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(text, /^Count: Masks in ritual\n\d+ \w{3} \d{4}\n\nText\n +Whole text  Selection\nWords +[\d,]+ +\d+\n/);
+    assert.match(text, /\nCounted: body text, headings, abstract, and block quotes; citations not counted\.\n/);
+    assert.deepEqual(page.errors, []);
     await context.close();
   });
 

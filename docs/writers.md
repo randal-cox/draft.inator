@@ -164,11 +164,20 @@ footnotes, and references. Select some text first to count that too: the numbers
 stand in two columns, Whole text and Selection. The status line at the bottom shows the same
 count all the time.
 
-What counts is a document setting (**File → Document settings…**, What counts, or **Change what counts…** in the Count
-dialog): by default body text, headings, the abstract, and block quotes count, and captions, tables, footnotes,
+What counts is a document setting (**File → Document settings…**, What counts): by default body text, headings, the abstract, and block quotes count, and captions, tables, footnotes,
 references, and citations don't. Set a **word limit** and the status line shows "4,212 / 4,000 words", marked as a
 warning when you're over. Code and equations on their own line are never counted; maths in a sentence counts as one
 word; a citation, when citations count, counts as its cue ("Bell 1992, 94" is three words).
+
+To count differently just this once, open **What counts** in the Count dialog and switch parts on or off, or
+citations: the numbers change, and the dialog says **Changed for this count** (with **Reset**) or **Matches the
+document's settings**. These switches don't change your page or the status line; they last until you close or reload
+the page. **Change the document's settings…** there opens Document settings, to change what counts for good.
+
+Things with numbers read "3 (2 numbered)" when only some are numbered; when all are, or none, just the number.
+
+**Copy report** copies the counts as a short report (the title, today's date, the numbers, with a Selection column
+if you selected text, and what counted) to paste into an email. You can also select the numbers and copy them.
 
 ## Footnotes, breaks, and other marks
 

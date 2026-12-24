@@ -195,13 +195,23 @@ row has the editor's icon for it (words, characters, paragraphs, and the Insert 
 equations, citations, footnotes, and cross-references), hidden from a screen reader, which reads the row's name. Always
 shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
 the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
-numbered, "Figures: 2 (numbered 2)"), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
+numbered when only some are, "Figures: 3 (2 numbered)", and just the number when all or none are), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
 (notes with a mark in the text; one marked twice is one), and cross-references (with how many point to a missing
 label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
 like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
 the rules; closed, its line lists the parts that count) and **Notes on citations, maths, and code**. Whether each is
-open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). **Change what counts…** opens File
-→ Document settings…, where the What counts group says which parts count (see Document settings). The status line counts
+open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). Inside What counts, a switch for
+each part (in the table of words in each part) and for citations changes what counts **for this count only**: the
+numbers change at once, a line says "Matches the document's settings" or "Changed for this count" with **Reset**, and
+the change is said to a screen reader. The switches start from the document's settings and are kept in memory for the
+session (until the page is closed or reloaded), never saved; the status line keeps counting by the document's
+settings. **Change the document's settings…** there opens File → Document settings…, where the What counts group says
+which parts count (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with
+a simple HTML table as a second flavour: the title, the date, the counts (with the Selection column when there is
+one), and what counted ("Counted: body text, headings, abstract, and block quotes; citations not counted; changed for
+this count."); it says "Copied", and where the browser won't copy for the page, shows the report selected for ⌘C. The
+numbers are ordinary text, to select and copy. The heading and the buttons stay in view and only the middle scrolls,
+so a tall dialog (a selection adds column headers) never opens scrolled past its heading. The status line counts
 by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
 when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
 numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line

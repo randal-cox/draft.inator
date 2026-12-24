@@ -35,6 +35,25 @@
   **Selection**, in small capitals over a firmer rule. The Document settings group is **What counts**, as in the
   dialog. The flash he saw is fixed here and in #109 (below). A browser check, `test/browser/count.check.cjs`.
 
+  Updated after Randal's third look: **the empty half-dialog is fixed.** With a selection the dialog gains column
+  headers, which made it taller than a laptop's window; focusing Close then scrolled the whole dialog to its foot as
+  it opened, heading out of sight, and Safari left it unpainted. Now the heading and the buttons always stay in view,
+  only the middle scrolls, and Close is focused without scrolling; the browser check opens Count with a selection in
+  the plain text box and in Tidy view, in a short window, and checks it opens at its top with every row and both
+  columns. Numbered things read **"3 (2 numbered)"**, and just "2" when all or none are numbered ("7 (6 works)" is
+  unchanged). **What counts, for this count:** inside the What counts disclosure, a switch for each part and for
+  citations changes the numbers shown now, never the page: it says "Matches the document's settings" or "Changed
+  for this count" with **Reset**, and **Change the document's settings…** opens File → Document settings… (it
+  replaces the footer's Change what counts…). The switches start from the document's settings and are kept in memory
+  for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+  document's settings. **Copy report** puts a plain-text report on the clipboard (and a simple HTML table as a second
+  flavour), with the title, the date, both columns, and what counted, says "Copied" to a screen reader, and where the
+  browser won't copy for the page shows the report selected for ⌘C. The copying is a new module for every tool
+  dialog that sums something up, `src/editor/report.js` (`reportText`, `reportHTML`, `reportDate`, `copyReport`);
+  the dialog adds `countChoices`, `sameChoices`, `forThisCount`, `countedLine`, and `countReport`. Tests in
+  `test/report.test.js` and `test/wordcount.test.js`. The plan for settings cascades (app, site, collection,
+  document, viewing) is in `docs/document-settings.md`.
+
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen

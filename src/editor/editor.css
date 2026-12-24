@@ -165,7 +165,20 @@
 .di-editor .di-doc-dialog .di-doc-check input { width: auto; margin: 0; }
 .di-editor .di-doc-dialog input[type=number].di-short { min-width: 8rem; }
 /* Tools → Count… */
-.di-editor .di-wc-dialog { width: min(34rem, calc(100vw - 32px)); }
+/* The dialog itself never scrolls: its heading and its buttons stay in view, and only the middle scrolls (Safari left a
+   tall dialog that opened scrolled to its foot unpainted). Its numbers are text a writer can select and copy. */
+.di-editor .di-wc-dialog { width: min(34rem, calc(100vw - 32px)); overflow: hidden; }
+.di-wc-dialog .di-wc-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px - 2rem - 2px); min-height: 0; }
+.di-wc-dialog .di-wc-top, .di-wc-dialog .di-actions { flex: none; }
+.di-wc-dialog .di-wc-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 4px; margin: 0 -4px; user-select: text; -webkit-user-select: text; }
+.di-wc-dialog .di-wc-switch { text-align: center; }
+.di-editor .di-wc-dialog .di-wc-switch input, .di-editor .di-wc-dialog .di-wc-check input { width: auto; margin: 0; vertical-align: middle; }
+.di-editor .di-wc-dialog .di-wc-check label { font-weight: 400; margin: 0; }
+.di-wc-dialog .di-wc-check { display: flex; gap: .45rem; align-items: center; margin: .25rem 0 .5rem; font-size: .9rem; }
+.di-wc-dialog .di-wc-state { margin: .4rem 0; font-size: .88rem; color: var(--di-muted); }
+.di-wc-dialog .di-wc-state.di-wc-changed { color: var(--di-warn-ink); }
+.di-editor .di-wc-dialog .di-wc-settings { display: block; margin: .25rem 0 .5rem; font-size: .88rem; font-weight: 400; }
+.di-editor .di-wc-dialog .di-wc-manual { width: 100%; margin: .5rem 0; font: .8rem/1.4 var(--di-mono); }
 .di-wc-dialog .di-wc-table { border-collapse: collapse; width: 100%; margin: .75rem 0; font-size: .9rem; }
 .di-wc-dialog .di-wc-table caption { text-align: left; font-weight: 600; padding-bottom: .3rem; }
 .di-wc-dialog .di-wc-table th, .di-wc-dialog .di-wc-table td { border-bottom: 1px solid var(--di-line); padding: .3rem .5rem; text-align: right; font-variant-numeric: tabular-nums; }

@@ -329,6 +329,20 @@ Saving where Sveltia's editorial workflow would:
 
 `resolveToolsMenu(options)` (what Tools holds, from the `tools` option) and `RESERVED_TOOLS` (the editor's own item ids).
 
+### report.js
+
+Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
+`{ title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }`.
+
+- `reportText(report)`: plain text, the labels padded and the values lined up on the right, ending in a newline.
+- `reportHTML(report)`: a simple HTML table per section (heading as caption, column headers, a header cell for each
+  row), everything escaped; the clipboard's second flavour, for mail programs that paste tables.
+- `reportDate(date?)`: "24 Dec 2026".
+- `copyReport(report, { announce, fallback, clipboard })`: puts both on the clipboard (`text/plain` and `text/html`,
+  or plain text alone where the browser takes only that) and calls `announce('Copied')`; where there is no clipboard
+  or it refuses, calls `fallback(text)` (show it selected, for ⌘C) and says how to copy it. Call it straight from a
+  click or a key. Resolves to `'copied'` or `'manual'`.
+
 ### host.js
 
 `createEmitter()`, `HOST_EVENTS`, `DEBOUNCED`, `changeFeed(emit, options)`, `inputSource(inputType)`,
@@ -344,7 +358,7 @@ Exported for tests; open them through the editor, not directly.
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
 | `document-dialog.js` | `openDocumentSettings(bridge)` |
-| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)`, `ROW_ICONS`, `OPEN_KEY` |
+| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |

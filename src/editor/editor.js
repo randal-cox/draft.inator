@@ -658,10 +658,15 @@ export function mountEditor(root, options = {}) {
   }
   const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
   const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `Word count: ${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}.`; };
+  // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
+  // it matches the document's settings.
+  let countViewing = null;
   function openCountDialog() {
     if (preview.classList.contains('di-updating')) render();
     const selection = selectionNow();
-    openCount({ el, root, icon, count: () => countWords(docSettings(), selection), openSettings: FILE.settings ? () => COMMANDS.settings() : null, focus: () => source.focus() });
+    openCount({ el, root, icon, count: (settings = docSettings()) => countWords(settings, selection), settings: () => docSettings(),
+      viewing: { get: () => countViewing, set: v => { countViewing = v; } }, title: () => title.textContent.trim(), announce,
+      openSettings: FILE.settings ? () => COMMANDS.settings() : null, focus: () => source.focus() });
   }
 
   function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }

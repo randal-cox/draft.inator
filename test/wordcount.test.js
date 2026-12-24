@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { wordCount, wordCountLine, citationWords, citationWorks, wordsIn, PARTS, THINGS, formatCount } from '../src/editor/wordcount.js';
-import { thingText, OPEN_KEY, countColumns, ROW_ICONS, openCount, openWordCount } from '../src/editor/wordcount-dialog.js';
+import { thingText, OPEN_KEY, countColumns, ROW_ICONS, openCount, openWordCount, countChoices, sameChoices, forThisCount, countedLine, countReport } from '../src/editor/wordcount-dialog.js';
+import { reportText } from '../src/editor/report.js';
 import { numberDocument } from '../src/editor/numbering.js';
 import { resolveToolsMenu, RESERVED_TOOLS } from '../src/editor/tools-menu.js';
 import { resolveDocument, readDocumentSettings, writeDocumentSettings, withSetting, describeDocument, SETTINGS, GROUPS } from '../src/editor/document.js';
@@ -336,8 +337,12 @@ test('things in the selection: any thing any of which is selected', () => {
 });
 
 test('how each thing reads in the dialog', () => {
-  assert.equal(thingText('figures', { count: 2, numbered: 2 }), '2 (numbered 2)');
-  assert.equal(thingText('equations', { count: 3, numbered: 1 }), '3 (numbered 1)');
+  // Randal: "3 (2 numbered)"; just the number when all are numbered, or none.
+  assert.equal(thingText('figures', { count: 2, numbered: 2 }), '2');
+  assert.equal(thingText('tables', { count: 2, numbered: 0 }), '2');
+  assert.equal(thingText('equations', { count: 3, numbered: 2 }), '3 (2 numbered)');
+  assert.equal(thingText('figures', { count: 1200, numbered: 1 }), '1,200 (1 numbered)');
+  assert.equal(thingText('figures', { count: 0, numbered: 0 }), '0');
   assert.equal(thingText('citations', { count: 5, works: 1 }), '5 (1 work)');
   assert.equal(thingText('citations', { count: 1200, works: 3 }), '1,200 (3 works)');
   assert.equal(thingText('crossrefs', { count: 4, missing: 1 }), '4 (1 to a missing label)');
@@ -353,6 +358,61 @@ test('the Count dialog: column headers only with a selection, an icon for every 
   // The things use the Insert menu's own icons.
   assert.deepEqual(THINGS.map(t => ROW_ICONS[t.id]), ['figure', 'table', 'equation', 'citation', 'footnote', 'reference']);
   assert.equal(openWordCount, openCount);
+});
+
+test('Count for this viewing: switches start from the document, change only what counts, and say so', () => {
+  const doc = { word_count: { captions: true, limit: 500 }, words: { fig: 'Fig.' } };
+  const start = countChoices(doc);
+  assert.deepEqual(start, { parts: { body: true, headings: true, abstract: true, quotes: true, captions: true, tables: false, footnotes: false, references: false }, citations: false });
+  assert.ok(sameChoices(start, countChoices(doc)));
+  const mine = { ...start, parts: { ...start.parts, headings: false }, citations: true };
+  assert.ok(!sameChoices(start, mine));
+  const s = forThisCount(doc, mine);
+  assert.equal(s.word_count.headings, false);
+  assert.equal(s.word_count.citations, true);
+  assert.equal(s.word_count.limit, 500, 'the limit is the document\'s');
+  assert.equal(s.words.fig, 'Fig.', 'everything else is the document\'s');
+  assert.equal(doc.word_count.headings, undefined, 'the document\'s settings are not changed');
+  assert.deepEqual(forThisCount(doc, null).word_count, forThisCount(doc, start).word_count);
+  // The counts follow.
+  const text = '# A heading here\n\nOne two three {cite bell-1992 | cue:"Bell 1992"}.\n';
+  assert.equal(wordCount(text, forThisCount(doc, start)).words, 6);
+  assert.equal(wordCount(text, forThisCount(doc, mine)).words, 5, 'no heading words, and the cue counts');
+  assert.equal(countedLine(wordCount(text, forThisCount(doc, mine)), { changed: true }),
+    'Counted: body text, abstract, block quotes, and captions; citations counted as their cue words; changed for this count.');
+  assert.equal(countedLine(wordCount(text, {})), 'Counted: body text, headings, abstract, and block quotes; citations not counted.');
+});
+
+test('Count\'s report: title, date, both columns with a selection, and what counted', () => {
+  const text = '# Masks\n\nOne two three four.\n\n{figure /a.png | caption:"A" | label:fig:a}\n\n{figure /b.png | caption:"B"}\n';
+  const r = wordCount(text, {}, { selection: { start: text.indexOf('One'), end: text.indexOf('four') } });
+  const rep = countReport(r, { title: 'Masks', date: '24 Dec 2026' });
+  assert.equal(reportText(rep), [
+    'Count: Masks',
+    '24 Dec 2026',
+    '',
+    'Text',
+    '                          Whole text  Selection',
+    'Words                              5          3',
+    'Characters (with spaces)          24         13',
+    'Characters (no spaces)            21         11',
+    'Paragraphs                         2          1',
+    '',
+    'Things in it',
+    '                      Whole text  Selection',
+    'Figures           2 (1 numbered)          0',
+    'Tables                         0          0',
+    'Equations                      0          0',
+    'Citations                      0          0',
+    'Footnotes                      0          0',
+    'Cross-references               0          0',
+    '',
+    'Counted: body text, headings, abstract, and block quotes; citations not counted.',
+    ''
+  ].join('\n'));
+  const alone = reportText(countReport(wordCount(text, {}), { title: '', date: '1 Jan 2027', changed: true }));
+  assert.match(alone, /^Count\n1 Jan 2027\n\nText\nWords {2,}5\n/);
+  assert.match(alone, /changed for this count\.\n$/);
 });
 
 test('wordsIn is the Versions panel\'s tokenizer', () => {
