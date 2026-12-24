@@ -182,6 +182,9 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
       Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md). The merge view next.
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+      **Who wrote what started** (24 Dec): Tools → Who wrote what (a blame over the versions, with actors and a
+      merge's or suggestion's `sources`; unknown stays unknown) and Tools → Compare versions…, drawn in the preview's
+      place from the source text. Still to do: the hook itself, to mark the text pane or the formatted preview.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
 - [x] **Breaks** (`{break page}`, `{break column}`, `{break section | start:… | columns:N}`): a marker in the preview,

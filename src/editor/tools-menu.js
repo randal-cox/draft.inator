@@ -10,29 +10,33 @@
 //   tools: false                                    no Tools menu at all
 //   tools: { count: false }                         no Count… (and no menu, unless the host adds items)
 //   tools: { count: editor => … }                   the host's own Count…
+//   tools: { compare: false, authorship: false }    no Compare versions… or Who wrote what (both need versions on;
+//                                                   either can be the host's own, as a function)
 //   tools: { items: [{ id: 'readability', label: 'Readability…', run: editor => … }] }   the host's own tools, after
 //                                                   the editor's, in the order given
 
 const isFn = v => typeof v === 'function';
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
 /** Ids the editor's own tools use (and may use later), which a host's items can't take. */
-export const RESERVED_TOOLS = ['count', 'word-count'];
+export const RESERVED_TOOLS = ['count', 'word-count', 'compare-versions', 'who-wrote-what'];
 
 /**
  * Which Tools items exist, from the editor's options. An item turned off is absent, never greyed; with no items, the
  * menu itself is absent.
  * @param {object} o  mountEditor's options.
- * @returns {{ count: boolean|Function, items: Array<{ id: string, label: string, run: Function }>, problems: string[] }}
+ * Compare versions… and Who wrote what are on by default, but the editor shows them only when versions are on.
+ * @returns {{ count: boolean|Function, compare: boolean|Function, authorship: boolean|Function, items: Array<{ id: string, label: string, run: Function }>, problems: string[] }}
  *   `items` are the host's, checked: each needs an `id` (lowercase letters, numbers, and hyphens, starting with a
  *   letter; unique; not one of the editor's), a `label`, and a `run(editor)` function. Others are left out, and
  *   `problems` says why (the editor writes them to the console).
  */
 export function resolveToolsMenu(o = {}) {
-  if (o.tools === false) return { count: false, items: [], problems: [] };
+  if (o.tools === false) return { count: false, compare: false, authorship: false, items: [], problems: [] };
   const t = o.tools && typeof o.tools === 'object' ? o.tools : {};
   // `count`, or `wordCount` (its first name), when `count` isn't given.
   const given = t.count !== undefined ? t.count : t.wordCount;
-  const count = given === undefined ? true : isFn(given) ? given : !!given;
+  const flag = v => (v === undefined ? true : isFn(v) ? v : !!v);
+  const count = flag(given), compare = flag(t.compare), authorship = flag(t.authorship);
   const items = [], problems = [], seen = new Set(RESERVED_TOOLS);
   if (t.items !== undefined && !Array.isArray(t.items)) problems.push('tools.items should be a list of { id, label, run }.');
   for (const [k, it] of (Array.isArray(t.items) ? t.items : []).entries()) {
@@ -45,5 +49,5 @@ export function resolveToolsMenu(o = {}) {
     seen.add(id);
     items.push({ id, label, run: it.run });
   }
-  return { count, items, problems };
+  return { count, compare, authorship, items, problems };
 }
