@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **A writer's own cue is kept, and a better one is suggested** (#122, `host:contamination`; Randal, 24 Dec 2026:
+  "The user needs to be alerted if draft/cite thinks it has a better cue … The user could say keep their existing one
+  or accept the new one"). **This changes what the Cite block writes:** a cue a marker already has is no longer
+  refreshed from `DRAFT_WORKS[].note` on save. A cue equal to the note is the generated one; one that differs is the
+  writer's own and is kept. No option is added to the marker: the comparison tells them apart. The form shows
+  "Suggested cue: …" with **Use suggestion** and **Keep mine**; a bar above the text opens **Check the cues** for the
+  whole article (Use and Keep mine per citation, Use all and Keep all), built like the captions' To check dialog. Keep
+  mine is remembered in this browser (`localStorage`, `draft-inator:cues-kept`), never in the page.
+  `editor.updateWorks(works)` refreshes generated cues when the site's descriptions change while the page is open, as
+  one undo step. DOIs typed by hand (`{cite doi:10.5555/12345678}`) resolve to a readable cue from the site's citation
+  cache, or, when the host passes `cues.lookup` (`lookupWith(createBrowserEnrichment())`, cite.inator 0.6.2's Crossref
+  lookup), from the network, always as a suggestion. New: `src/editor/cues.js`, the `cues` option,
+  `DRAFT_CITATION.updateWorks`, `.suggestion`, `.note`, and the block's `suggest` offer in `forms.js`. Tests:
+  `test/cues.test.js`, and a browser check, `test/browser/cue-suggestion.check.cjs`; the citation and tools tests
+  now expect a differing cue to be kept. In Sveltia the block keeps
+  cues and asks nothing. `draft-inator cues --write` still replaces every differing cue, as a maintainer's choice.
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen

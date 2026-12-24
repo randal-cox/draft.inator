@@ -582,6 +582,47 @@ mountEditor(el, { ..., importer: {
 - **What the site keeps.** Only new works that a converted citation cites join the works list (with notes) and go to
   `onRecords`. The site's own works, reused, are already there; references nobody cites are not kept.
 
+## Suggested cues
+
+A citation's `cue:` tells anyone reading the file which work it is (`{cite smith-2024-tides | cue:"Smith & Lee
+2024"}`). The Cite block owns it, but since #122 (Randal, 24 Dec 2026: "The user needs to be alerted if draft/cite
+thinks it has a better cue … The user could say keep their existing one or accept the new one") it never changes a cue
+the marker already has without the writer.
+
+- **Generated or the writer's own, by comparison.** A cue equal to the work's description (`DRAFT_WORKS[].note`) is
+  the generated one; a cue that differs is the writer's own. Nothing in the page records which is which: the
+  comparison is enough, and it adds no noise to the marker. A marker with no cue, a newly chosen work, and a changed
+  work get the description, as before.
+- **Refreshed when the description changes while the page is open.** `editor.updateWorks(works)` (the host's build ran
+  again, say) refreshes every cue that equalled the old description, as one undo step, and suggests the new wording for
+  the rest. Between visits there is no record of what an older description said, so a cue that no longer matches is
+  offered, not refreshed: one click (or **Use all**) settles it.
+- **In the form.** Under the work: "Suggested cue: Smith & Lee 2024", the writer's own below it, with **Use
+  suggestion** and **Keep mine**. Opening the form changes nothing; Use changes only the cue.
+- **Across the article.** While any citation has a suggestion, a bar above the text says so, with **Review cues**.
+  **Check the cues** lists each one in its sentence, yours and the suggestion side by side, with **Use** and **Keep
+  mine**, and **Use all** and **Keep all**. Each Use is one undo step; Use all is one step for all of them. It is built
+  like the captions' To check dialog.
+- **Keep mine is remembered** in this browser (`localStorage`, `draft-inator:cues-kept`), never in the page, for that
+  work, that cue, and that suggestion: it isn't offered again, but a different suggestion (the description changed
+  again) is. A host that wants the choice to follow the writer passes its own store as `cues.kept`.
+- **DOIs typed by hand.** `{cite doi:10.5555/12345678}` for a work `DRAFT_WORKS` doesn't describe is looked for in the
+  site's citation cache (offline; `cues.cache`, else `citations.cache`, else `importer.siteCache`), and, only when the
+  host turns it on with `cues.lookup`, looked up through cite.inator. The work joins the works list with a readable cue
+  ("Doe & Roe, 2021") as a **suggestion**; the page changes only on Use. A looked-up work's record goes to
+  `importer.onRecords` once its cue is used, like an import's new works. A lookup that fails says so in the bar.
+
+```js
+import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.2
+import { lookupWith } from '/admin/draft-inator/cues.js';
+
+mountEditor(el, { ..., cues: { lookup: lookupWith(createBrowserEnrichment()) } });   // CSP: connect-src api.crossref.org
+```
+
+In Sveltia CMS, which can't ask, the block keeps every cue a marker has, and writes the description only where there
+is none. `draft-inator cues` still reports every cue that differs from its work's description, and `--write`, a
+maintainer's explicit choice, replaces them all.
+
 ## Equations and cross-references
 
 Pass KaTeX (vendored in `vendor/katex/`) and the preview draws LaTeX maths as MathML, numbers labelled equations and

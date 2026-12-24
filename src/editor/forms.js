@@ -168,6 +168,7 @@
           }
           set.appendChild(f);
           if (bound && pendingChecks(item, bound).length && sub.name === bound.key) set.appendChild(checkNotice(item, bound));
+          if (component.suggest && sub.name === component.suggest.after) { var offer = suggestNotice(item, component.suggest); if (offer) set.appendChild(offer); }
         });
         var actions = el('div', { class: 'actions' });
         if (i > 0) {
@@ -229,8 +230,30 @@
       }
       return el('div', { class: 'di-check-notice', role: 'group', 'aria-label': 'Check before saving' }, kids);
     }
+    // A better value the block can offer (the Cite block: a cue from the work's description, when the marker has
+    // words of its own). Nothing changes until the writer chooses; Keep mine is remembered (DraftForms.kept, which the
+    // editor backs with this browser's storage), so it isn't offered again for the same value.
+    function suggestNotice(item, suggest) {
+      var s = suggest.of(item);
+      if (!s) return null;
+      var key = suggest.key(s), kept = window.DraftForms.kept;
+      if (kept && kept.has(key)) return null;
+      var id = 'f' + (++uid);
+      var use = el('button', { type: 'button', text: 'Use suggestion', 'aria-describedby': id });
+      use.addEventListener('click', function () { suggest.use(item, s); redraw('Cue: ' + s.suggested + '.'); });
+      var keep = el('button', { type: 'button', class: 'quiet', text: 'Keep mine', 'aria-describedby': id });
+      keep.addEventListener('click', function () { if (kept) kept.add(key); redraw('Kept your cue, ' + s.own + '. It won’t be suggested again.'); });
+      return el('div', { class: 'di-suggest', role: 'group', 'aria-label': 'Suggested cue' }, [
+        el('p', { id: id }, [el('strong', { text: 'Suggested cue: ' }), document.createTextNode(s.suggested)]),
+        el('p', { class: 'hint', text: 'Your cue: “' + s.own + '”, kept until you choose. The suggestion is how the site describes this work. A cue tells anyone reading the file which work this is; readers see it only while the work is unresolved.' }),
+        el('div', { class: 'actions' }, [use, keep])]);
+    }
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
 
-  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads' };
+  // kept: offers the writer declined (Keep mine), by key. In memory here; the editor replaces it with one kept in this
+  // browser (src/editor/cues.js, keptCues).
+  var declined = {};
+  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads',
+    kept: { has: function (k) { return declined[k] === true; }, add: function (k) { declined[k] = true; } } };
 })();

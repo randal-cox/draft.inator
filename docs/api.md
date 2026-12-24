@@ -58,6 +58,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }` | Import citations. `process` is cite.inator's `processImportRequest`; `handTyped`: `'require'`, `'block'` (default), `'warn'`, `'off'`; `siteWorks`: `'offer'` (default), `'prefer'`, `'require'` |
+| `cues` | `{ lookup?, cache?, describe?, kept? }` | Suggested cues ([cues.js](#cuesjs)). `lookup(id)` → a cite.inator record or `null`: turns on network lookups for DOIs typed in the text (off without it; `lookupWith(createBrowserEnrichment())` uses cite.inator's Crossref lookup). `cache`: where DOIs are found offline (default: `citations.cache`, then `importer.siteCache`). `describe(id, cache)`: a cue's words (default: `importer.describe`). `kept`: `{ has(key), add(key) }` for Keep mine (default: `keptCues()`, this browser's storage) |
 | `showImport` | `boolean` | Import citations shown greyed when there's no importer |
 | `document` | object | The article's own document settings (body-only hosts) |
 | `documentDefaults` | object | Site settings over `window.DRAFT_DOCUMENT` |
@@ -88,6 +89,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `updateWorks(works)` | The site's description of works changed while the page is open (`DRAFT_WORKS`'s shape). Generated cues are refreshed in the text, one undo step (a `'change'` with `source: 'block'`, provenance `{ block: 'citation', cues: 'refreshed' }`); the writer's own cues are kept and the new wording suggested. Resolves `{ refreshed, suggested }` |
+| `openCues()` | Open Check the cues (as the bar's Review cues does) |
 
 ## Events
 
@@ -121,7 +124,7 @@ everything else at once, with typing still waiting reported first.
 | `drop` | `{ types }` |
 | `open-file` | `{ name, how: 'insert' \| 'replace' }` |
 | `import` | `{ citations: 'converted' \| 'unresolved' }` |
-| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }` |
+| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }`; cues changed in Check the cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
@@ -153,8 +156,8 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 
 | Script | Sets | |
 |---|---|---|
-| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `assets`, `imageSources`, `publicFolder`, `citeExample`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia. Load first |
-| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD` |
+| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `assets`, `imageSources`, `publicFolder`, `citeExample`, `kept`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia, with a block's `suggest` offer (Use suggestion / Keep mine). Load first |
+| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `updateWorks(works)` → `[{ id, was, now }]`, `suggestion(item)` → `{ work, own, suggested }` or `null`, `note(id)`, `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD` |
 | `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
@@ -332,6 +335,24 @@ Exported for tests; open them through the editor, not directly.
 | `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy })` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
+
+### cues.js
+
+Cues the writer confirms ([the editor in depth](editor.md#suggested-cues)). Internal, apart from `lookupWith` and
+`keptCues`, which a host may pass in `cues`.
+
+| Export | |
+|---|---|
+| `cueSuggestions(text, { cite, block, kept? })` | Each citation outside code whose work's note differs from its cue: `[{ key, work, own, suggested, start, end, raw, item }]` (`own` `''`: no cue) |
+| `applyCues(text, list, { cite })` | Use: those cues become the suggested ones, nothing else changes; `{ text, start, end, insert, count }` or `null` (a marker changed since is skipped) |
+| `refreshCues(text, changes, { cite })` | Generated cues (equal to `was`) become `now`; the same shape, or `null` |
+| `keptCues(storage?, name?)` | Keep mine, remembered in `storage` (default `localStorage`, key `draft-inator:cues-kept`): `{ has, add, clear }` |
+| `cueKey(s)` | A suggestion's name: its work, its cue, and the suggested cue |
+| `doiOf(id)`, `undescribedDois(text, { cite, block })`, `recordForDoi(cache, id)` | DOIs in markers, those `DRAFT_WORKS` doesn't describe, and a cache's record for one |
+| `resolveDoi(id, { cache?, describe?, lookup? })` | `{ id, note, title, record, from: 'cache' \| 'lookup' }` or `null`; the network only through `lookup` |
+| `lookupWith(enrichment)` | A `lookup` from cite.inator's `createBrowserEnrichment()` (Crossref; allow `api.crossref.org` in `connect-src`) |
+| `noteFor(record)` | "Doe 2021", "Doe & Roe 2021", "Doe et al. 2021" |
+| `openCueReview(editor)` | The Check the cues dialog |
 
 ## CSS custom properties
 
