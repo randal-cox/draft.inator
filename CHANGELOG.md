@@ -26,6 +26,9 @@
   `citations`). The headline numbers stay in view; **What counts** (the parts and the rules) and **Notes on citations,
   maths, and code** are disclosures (`<details>`), whose open or closed state this browser remembers.
 
+- **The insert row, regrouped** (Randal, 24 Dec 2026): Equation, Figure, Table | Footnote, Citation, Cross-ref | Horizontal
+  rule, and a new Page break button (Insert → Break has column and section breaks), with a quiet divider between groups.
+  The Insert menu follows the same order.
 - **The merge view** (`src/editor/merge-view.js`; docs/merging.md, section 4; docs/editor.md, "Merging"). When two
   people change the same text, nothing is overwritten and nothing is merged unseen. A panel in the preview's place
   lists each conflict with yours, theirs, and the original side by side, the words that differ marked (`<del>`,
