@@ -91,6 +91,23 @@
   and after an import or a replaced text) made the browser store's own notice of the first look like another tab's.
   The editor now ignores the store's notices of its own adds (`local`, with the add's idempotency `key`, which its
   sender knows); a host's own add through `editor.versions` is still heard.
+- **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
+  copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
+  palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen
+  readers match the key (WCAG 2.5.3, Label in Name). `keyName` in `src/editor/equation.js`, with a test. The
+  stale `{pagebreak}` in `docs/document-settings.md` now reads `{break page}`, `{break column}`, and
+  `{break section | …}`. Nothing a block reads or writes changes.
+- **Documentation refreshed** (modelled on cite.inator's): a short README that routes writers, host developers, and
+  contributors; `docs/integration.md`, embedding the editor in a web app step by step (files, load order, options,
+  saving, events, versions, merging, the security policy, theming, sizing, shortcuts, common collisions, upgrading
+  from 0.4.0, and who adapts to whom); `docs/api.md`, every export, option, event, global, and CSS property;
+  `docs/writers.md` rewritten around every menu item; `docs/README.md` as an index that marks designs and historical
+  documents as such; `AGENTS.md` for AI agents (requests from host apps are issues labelled `host:<app>`); and
+  `examples/embed/`, the smallest host page. `tools/docs-check.js`, run by `test/docs.test.js`, fails when an export,
+  a `mountEditor` option, or a host event is missing from `docs/api.md`, or a relative link doesn't resolve. The
+  roadmap gains "Now" (host-registered figure renderers, then a shared look with host apps). Nothing a block reads
+  or writes changes.
+
 - **No flash of the text pane's focus ring** (Randal, 24 Dec 2026: File → Start again from the sample "briefly
   highlights the editor window … then went away. Clicking the Tools menu did it again"). Start again puts focus back in
   the text, and the text pane drew its ring on any focus (Tidy view's `.cm-focused`, and a text box, which matches

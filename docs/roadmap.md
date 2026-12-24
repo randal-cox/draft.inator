@@ -3,6 +3,17 @@
 Ordered by what writers at the first host (korazonresearch.org) need next. Each milestone ends with a tagged release
 and the host taking it.
 
+## Now
+
+In this order (Randal, 24 Dec 2026):
+
+1. **Trusted JavaScript figures: host-registered renderers.** `{figure js:<name> | …}`, drawn by a renderer the host
+   registers, with the manuscript keeping only parameters, never code (see "Trusted JavaScript for figures" and
+   "Computed figures as Figures" below). A pull request is coming from branch `feature/js-figures`; contamination
+   needs it.
+2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
+   draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
+
 ## 0.1: Cite (released, v0.1.0)
 
 - [x] Cite block: pick works, page, prefix, form, topics; note from citation.inator; round-trip safe (163 markers).
@@ -176,11 +187,11 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
       the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
       helpers so hosts don't re-implement it. Prove it with a second small renderer.
-- [ ] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
+- [x] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).
       Proposal (24 Dec): [versions, Undo, Save, and the File menu](versions-and-save.md).
-- [ ] **Merging, prose-aware** (Randal, 24 Dec): three-way merge by paragraph, then sentence and word, markers whole;
+- [x] **Merging, prose-aware** (Randal, 24 Dec): three-way merge by paragraph, then sentence and word, markers whole;
       conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
       Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md). The merge view next.
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
@@ -193,7 +204,7 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
       Randal's call.
-- [ ] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
+- [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
       switch in #66 is the first step).
 - [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
 - [x] Superscript, subscript, and strikethrough in prose (#68).

@@ -107,7 +107,7 @@ const live = page => merge(page).locator('[role=status]').first();
   });
 
   await check('a newer version offered while writing; a clean merge is one click, and the next Save goes through', async () => {
-    const { page, context } = await open(browser, '?tidy=off', { dark: true });   // the plain text box, and dark
+    const { page, context } = await open(browser, '?tidy=off&look=plain', { dark: true });   // the plain text box, dark, and the editor's own colours (look.js)
     await writeAfter(page, 'A mask changes who ', 'truly ');
     await simulate(page, 'In another paragraph (merges on its own)');
     const bar = page.locator('.di-offer');

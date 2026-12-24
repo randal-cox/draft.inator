@@ -8,8 +8,26 @@
   <link rel="stylesheet" href="../../src/editor/editor.css">
   <link rel="stylesheet" href="page.css">
   <link rel="stylesheet" href="../../vendor/citation-inator/citation-inspector.css">
+  <link rel="stylesheet" href="look.css">
+  <script src="look.js"></script>
 </head>
 <body>
+  <!-- A reviewing hack (look.js): swap the host's colours to catch places where the editor keeps its own. -->
+  <form class="demo-look" aria-label="Demo look (for reviewing colours)">
+    <fieldset>
+      <legend>Look</legend>
+      <label><input type="radio" name="demo-look" value="kr" checked>KR</label>
+      <label><input type="radio" name="demo-look" value="inator">Inator</label>
+      <label><input type="radio" name="demo-look" value="plain">Plain</label>
+    </fieldset>
+    <fieldset>
+      <legend>Mode</legend>
+      <label><input type="radio" name="demo-mode" value="system" checked>System</label>
+      <label><input type="radio" name="demo-mode" value="light">Light</label>
+      <label><input type="radio" name="demo-mode" value="dark">Dark</label>
+    </fieldset>
+    <span class="demo-look-note">Plain: the editor's own defaults, as a host that sets nothing sees it.</span>
+  </form>
   <!-- The whole window is the editor. To see it inside a site's own page, open ../site/. -->
   <div id="editor" aria-label="draft.inator editor"></div>
   <script src="../../src/editor/forms.js"></script>
