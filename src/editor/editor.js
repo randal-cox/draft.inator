@@ -417,8 +417,9 @@ export function mountEditor(root, options = {}) {
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
     ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
-    ['Insert', [cite && mi('citation', 'Citation…'), figure && mi('figure', 'Figure…'), o.math?.katex && mi('equation', 'Equation…', { key: 'M' }),
-      o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'), breakSub,
+    ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
+      mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
+      mi('rule', 'Horizontal rule'), breakSub,
       sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
@@ -455,9 +456,13 @@ export function mountEditor(root, options = {}) {
     el('div', { class: 'di-group' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
   ]);
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
-    el('div', { class: 'di-group' }, [cite && ib('citation', 'Citation', { show: true }), figure && ib('figure', 'Figure', { show: true }),
-      o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
-      ib('table', 'Table', { show: true }), ib('footnote', 'Footnote', { show: true }), ib('rule', 'Horizontal rule')].filter(Boolean)),
+    // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
+    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column and section breaks).
+    el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
+      ib('table', 'Table', { show: true })].filter(Boolean)),
+    el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
+      o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
+    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)')]),
     el('div', { class: 'di-group' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
