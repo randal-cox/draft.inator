@@ -9,7 +9,7 @@
 // shows different passages to different readers cuts the text for each group first, then numbers what's left.
 import { findMath, numberLabels, refText } from './crossref.js';
 import { findTables, numberTables, TABLE_LABEL } from './tables.js';
-import { DEFAULTS, asSettings, documentNames, sectionStarts } from './document.js';
+import { DEFAULTS, asSettings, documentNames, sectionStarts, endOrder } from './document.js';
 import { codeFinder } from './code.js';
 
 /** Code in Markdown, by CommonMark's rules (code.js): fenced blocks (``` and ~~~, of any length, closed or running to
@@ -102,6 +102,45 @@ export function figureLabel(body) {
 }
 
 /**
+ * Where the text's appendices begin: the first ATX heading, outside code, of `level` or higher (`#` … `##` for 2) whose
+ * words begin "Appendix" or "Appendices" (any case); null when there is none. Everything from there to the end is the
+ * appendices.
+ * @param {string} text
+ * @param {number} [level=2]
+ * @param {(at: number) => boolean} [inCode]
+ * @returns {number|null}
+ */
+export function appendixStart(text, level = 2, inCode = () => false) {
+  const re = /^ {0,3}(#{1,6})[ \t]+(?:appendix|appendices)\b/gim;
+  for (const m of String(text).matchAll(re)) if (m[1].length <= level && !inCode(m.index)) return m.index;
+  return null;
+}
+
+/**
+ * Footnotes ([^label] and their "[^label]: …" lines), outside code, numbered as the Markdown numbers them: in the
+ * order the text first refers to each, counting only notes that are defined; references inside notes come after the
+ * text's own.
+ * @returns {Array<{ label: string, number: number, ref: number, definition: number }>}  `ref` is where the text first
+ *   refers to it; `definition` where its line starts.
+ */
+export function findFootnotes(text, inCode = () => false) {
+  text = String(text ?? '');
+  // Each definition: its line, and the lines after it indented by four spaces or a tab (blank lines between kept).
+  const defs = new Map(), spans = [];
+  const DEF = /^ {0,3}\[\^([^\]\s]+)\]:.*(?:\n(?:(?: {4}|\t).*|[ \t]*(?=\n(?: {4}|\t))))*/gm;
+  for (const m of text.matchAll(DEF)) {
+    if (inCode(m.index)) continue;
+    spans.push([m.index, m.index + m[0].length]);
+    if (!defs.has(m[1])) defs.set(m[1], m.index);
+  }
+  const inSpan = at => spans.some(([a, z]) => at >= a && at < z);
+  const refs = [...text.matchAll(/\[\^([^\]\s]+)\](?!:)/g)].filter(m => defs.has(m[1]) && !inCode(m.index));
+  const order = new Map();
+  for (const m of [...refs.filter(m => !inSpan(m.index)), ...refs.filter(m => inSpan(m.index))]) if (!order.has(m[1])) order.set(m[1], m.index);
+  return [...order].map(([label, ref], i) => ({ label, number: i + 1, ref, definition: defs.get(label) }));
+}
+
+/**
  * Every number in one text, as the preview draws them. Pure: give it the body (without front matter) and the
  * document's settings (resolveDocument's result, or a partial object, resolved against the defaults).
  *
@@ -122,10 +161,14 @@ export function figureLabel(body) {
  *   tables: Array<{ start: number, end: number, label: string|null, number: number }>,
  *   unlabelled: Array<{ start: number, number: number|string }>,
  *   refs: Array<{ start: number, end: number, label: string, words: string|null }>,
+ *   footnotes: Array<{ label: string, number: number, ref: number, definition: number }>,
+ *   placement: object,
  *   diagnostics: object[], settings: object }}
  *   `numbers` (label → number) is what refText takes; `labels` the same as plain data, with how each reads;
  *   `equations`, `figures`, and `tables` each numbered thing in order (an equation numbered only because every
- *   equation is, in `unlabelled` too, by where it starts); `refs` every {ref …} and how it reads (null: no such label).
+ *   equation is, in `unlabelled` too, by where it starts); `refs` every {ref …} and how it reads (null: no such label);
+ *   `footnotes` each defined footnote the text refers to, numbered; `placement` where each figure, table, and footnote
+ *   is drawn and what collects at the end (placeDocument).
  */
 export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATTERN, cite = citePattern(), names } = {}) {
   const text = String(body ?? '');
@@ -162,8 +205,56 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
   const byStart = new Map([...equations, ...figures, ...tables].sort((a, b) => a.start - b.start).map(x => [x.start, x.number]));
   const labels = {};
   for (const [label, n] of numbers) labels[label] = { kind: label.split(':')[0], number: n, words: words(label) };
-  return { numbers, labels, byStart, equations, figures, tables,
+  const footnotes = findFootnotes(text, inCode);
+  const placement = placeDocument(text, s, inCode, {
+    figures: figs.map(f => ({ start: f.start, end: f.end, label: f.label, number: f.label && numbers.has(f.label) ? numbers.get(f.label) : null })),
+    tables: wrapped.map(t => ({ start: t.start, end: t.end, label: TABLE_LABEL.test(t.options.label || '') ? t.options.label : null, number: tableNumbers.byStart.get(t.start) ?? null })),
+    footnotes });
+  return { numbers, labels, byStart, equations, figures, tables, footnotes, placement,
     unlabelled: equations.filter(e => !e.label).map(e => ({ start: e.start, number: e.number })),
     refs: maths.filter(m => m.kind === 'ref').map(m => ({ start: m.start, end: m.end, label: m.label, words: words(m.label) })),
     diagnostics, settings: s };
+}
+
+const PLACES = { inline: ['inline', 'none'], section: ['section', 'none'], end: ['end', 'none'], end_placeholder: ['end', 'placeholder'], end_thumbnail: ['end', 'thumbnail'] };
+
+/**
+ * Where things are drawn, from the settings' placement (docs/document-settings.md; the data contract, "Placement"):
+ * the same plan the preview follows, for a server or a site's build to lay a page out the same way. Numbers never
+ * change with placement: they follow where each thing is written.
+ *
+ * @param {string} text
+ * @param {object} settings  Resolved settings.
+ * @param {(at: number) => boolean} inCode
+ * @param {{ figures: object[], tables: object[], footnotes: object[] }} found  Each figure and wrapped table (start,
+ *   end, label, number) and each footnote (findFootnotes).
+ * @returns {{
+ *   sections: Array<{ start: number, end: number }>,
+ *   appendices: number|null,
+ *   figures: Array<{ start, end, label, number, place: 'inline'|'section'|'end', marker: 'none'|'placeholder'|'thumbnail', section: number }>,
+ *   tables: Array<{ start, end, label, number, place, marker, section }>,
+ *   footnotes: Array<{ label, number, ref, definition, place: 'inline'|'section'|'end', section: number }>,
+ *   end: Array<{ part: string, newPage: boolean, moves: boolean }> }}
+ *   `sections` are cut at each heading of `numbering.section_level` and at the appendices; section i runs from
+ *   sections[i].start to sections[i].end, and things placed at a section's end go just before its `end`. `end` is every
+ *   part in order; `moves` is false for appendices left first (they stay where they're written).
+ */
+export function placeDocument(text, settings, inCode = () => false, { figures = [], tables = [], footnotes = [] } = {}) {
+  text = String(text ?? '');
+  const s = asSettings(settings);
+  const level = s.numbering.section_level;
+  const appendices = appendixStart(text, level, inCode);
+  const cuts = [...new Set([...sectionStarts(text, level, inCode), ...(appendices === null ? [] : [appendices])])].sort((a, b) => a - b);
+  const sections = [0, ...cuts].map((start, i) => ({ start, end: cuts[i] ?? text.length }));
+  const sectionOf = at => cuts.filter(c => c <= at).length;
+  const where = (list, setting) => list.map(x => { const [place, marker] = PLACES[setting] || PLACES.inline; return { ...x, place, marker, section: sectionOf(x.start) }; });
+  const fn = s.placement.footnotes;
+  const order = endOrder(s), pages = s.print.new_page_before;
+  return {
+    sections, appendices,
+    figures: where(figures, s.placement.figures),
+    tables: where(tables, s.placement.tables === 'end_thumbnail' ? 'end_placeholder' : s.placement.tables),
+    footnotes: footnotes.map(f => ({ ...f, place: fn === 'inline' || fn === 'section' ? fn : 'end', section: sectionOf(f.ref) })),
+    end: order.map((part, i) => ({ part, newPage: pages.includes(part), moves: part !== 'appendices' || i > 0 }))
+  };
 }

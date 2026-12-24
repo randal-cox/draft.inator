@@ -19,28 +19,110 @@ import { readFrontMatter, writeFrontMatter } from './yaml.js';
 const WORD = { type: 'word', max: 30 };
 
 /**
+ * What can collect after the text, in a default order (`placement.end_order`). Appendices are the part of the text from
+ * its first "Appendix" heading on (numbering.js, `appendixStart`); left first, they stay where they're written.
+ */
+export const END_PARTS = Object.freeze([
+  { value: 'appendices', label: 'Appendices' }, { value: 'references', label: 'References' },
+  { value: 'footnotes', label: 'Notes' }, { value: 'tables', label: 'Tables' }, { value: 'figures', label: 'Figures' }]);
+const PART_VALUES = END_PARTS.map(p => p.value);
+
+/**
+ * The citation styles citation.inator 0.6.2 formats (its compiler's `citationStyle`), and how each cites in the text.
+ * `site` is "whatever the site gives the compiler". draft.inator never formats a citation itself.
+ */
+export const CITATION_STYLES = Object.freeze([
+  { value: 'site', label: 'The site’s own style', short: 'the site’s style', inText: null },
+  { value: 'apa', label: 'APA (author–date)', short: 'APA', inText: 'author–date' },
+  { value: 'chicago-author-date', label: 'Chicago (author–date)', short: 'Chicago author–date', inText: 'author–date' },
+  { value: 'harvard', label: 'Harvard (author–date)', short: 'Harvard', inText: 'author–date' },
+  { value: 'mla', label: 'MLA (author–page)', short: 'MLA', inText: 'author–page' },
+  { value: 'vancouver', label: 'Vancouver (numeric)', short: 'Vancouver', inText: 'numeric' },
+  { value: 'default', label: 'citation.inator’s default', short: 'citation.inator’s default', inText: 'author–date' }]);
+
+/**
+ * Bundles: named groups of settings a writer picks at once (`document: { bundle: apa-7 }`). Each is a **starting
+ * point**, never a promise that a page meets a style guide or a journal's rules; any setting written beside it wins.
+ * Only settings citation.inator and the renderer can honour are set (no note-style citations: see the roadmap).
+ */
+export const BUNDLES = Object.freeze({
+  'apa-7': {
+    label: 'APA 7',
+    about: 'A starting point for an APA 7 manuscript: APA citations and References; tables and figures after the references, each part on a new page. Not a check that the page meets APA 7 or a journal’s rules.',
+    settings: {
+      words: { eq: 'Equation' },
+      placement: { figures: 'end', tables: 'end', footnotes: 'end', end_order: ['references', 'footnotes', 'tables', 'figures', 'appendices'] },
+      print: { new_page_before: ['references', 'footnotes', 'tables', 'figures', 'appendices'] },
+      citations: { style: 'apa', heading: 'References' }
+    }
+  },
+  'chicago-author-date': {
+    label: 'Chicago (author–date)',
+    about: 'A starting point for Chicago’s author–date system: Chicago citations and References after the notes; figures and tables where they’re written; References on a new page. Not a check that the page meets Chicago or a publisher’s rules.',
+    settings: {
+      placement: { figures: 'inline', tables: 'inline', footnotes: 'end', end_order: ['appendices', 'footnotes', 'references', 'tables', 'figures'] },
+      print: { new_page_before: ['references'] },
+      citations: { style: 'chicago-author-date', heading: 'References' }
+    }
+  }
+});
+
+/**
  * Every setting this version knows, in the order the dialog shows them. `path` is where it lives in a layer
- * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behaviour.
+ * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behaviour; `short` is how
+ * a bundle's summary names it ("changed: figures inline").
  */
 export const SETTINGS = [
-  { path: 'numbering.equations', group: 'numbering', type: 'choice', default: 'labelled', label: 'Which equations are numbered',
+  { path: 'bundle', group: 'general', type: 'choice', default: 'none', label: 'Start from', short: 'bundle',
+    choices: [{ value: 'none', label: 'None: each setting on its own' }, ...Object.entries(BUNDLES).map(([value, b]) => ({ value, label: b.label }))],
+    hint: 'Sets a group of settings at once, as a starting point. Anything changed afterwards wins, and is listed.' },
+  { path: 'numbering.equations', group: 'numbering', type: 'choice', default: 'labelled', label: 'Which equations are numbered', short: 'equations numbered',
     choices: [{ value: 'labelled', label: 'Only labelled ones' }, { value: 'all', label: 'Every displayed equation' }],
     hint: 'An unlabelled equation gets a number nothing can refer to.' },
-  { path: 'numbering.equation_style', group: 'numbering', type: 'choice', default: 'plain', label: 'Equation numbers',
+  { path: 'numbering.equation_style', group: 'numbering', type: 'choice', default: 'plain', label: 'Equation numbers', short: 'equation numbers',
     choices: [{ value: 'plain', label: 'Plain: (1), (2)' }, { value: 'by_section', label: 'By section: (2.1), restarting at each section' }] },
-  { path: 'numbering.section_level', group: 'numbering', type: 'choice', default: 2, label: 'A section starts at',
+  { path: 'numbering.section_level', group: 'numbering', type: 'choice', default: 2, label: 'A section starts at', short: 'sections',
     choices: [1, 2, 3, 4, 5, 6].map(n => ({ value: n, label: `${'#'.repeat(n)} headings (level ${n})` })),
-    hint: 'For numbers by section. Equations before the first such heading are in section 0.' },
-  { path: 'words.fig', group: 'words', ...WORD, empty: false, default: 'Figure', label: 'A figure is called', suggestions: ['Figure', 'Fig.'] },
-  { path: 'words.tab', group: 'words', ...WORD, empty: false, default: 'Table', label: 'A table is called', suggestions: ['Table', 'Tab.'] },
-  { path: 'words.eq', group: 'words', ...WORD, empty: true, default: 'Eq.', label: 'A reference to an equation says', suggestions: ['Eq.', 'Equation', ''],
+    hint: 'For numbers by section, and for things placed at the end of each section. Anything before the first such heading is section 0.' },
+  { path: 'words.fig', group: 'words', ...WORD, empty: false, default: 'Figure', label: 'A figure is called', short: 'figure word', suggestions: ['Figure', 'Fig.'] },
+  { path: 'words.tab', group: 'words', ...WORD, empty: false, default: 'Table', label: 'A table is called', short: 'table word', suggestions: ['Table', 'Tab.'] },
+  { path: 'words.eq', group: 'words', ...WORD, empty: true, default: 'Eq.', label: 'A reference to an equation says', short: 'equation word', suggestions: ['Eq.', 'Equation', ''],
     hint: 'Empty for a bare “(3)”.' },
-  { path: 'words.separator', group: 'words', ...WORD, empty: true, default: '.', label: 'After the number in a caption', suggestions: ['.', ':', ''],
-    hint: 'As in “Figure 2. A mask”.' }
+  { path: 'words.separator', group: 'words', ...WORD, empty: true, default: '.', label: 'After the number in a caption', short: 'caption separator', suggestions: ['.', ':', ''],
+    hint: 'As in “Figure 2. A mask”.' },
+  { path: 'placement.figures', group: 'placement', type: 'choice', default: 'inline', label: 'Figures go', short: 'figures',
+    choices: [{ value: 'inline', label: 'Inline: where each is written', short: 'inline' },
+      { value: 'section', label: 'At the end of their section', short: 'at the end of each section' },
+      { value: 'end', label: 'At the end of the document', short: 'at the end' },
+      { value: 'end_placeholder', label: 'At the end, with “[Figure 2 about here]” where each was', short: 'at the end, with placeholders' },
+      { value: 'end_thumbnail', label: 'At the end, with a small copy where each was', short: 'at the end, with thumbnails' }],
+    hint: 'Numbers follow where a figure is written, not where it’s drawn.' },
+  { path: 'placement.tables', group: 'placement', type: 'choice', default: 'inline', label: 'Tables go', short: 'tables',
+    choices: [{ value: 'inline', label: 'Inline: where each is written', short: 'inline' },
+      { value: 'section', label: 'At the end of their section', short: 'at the end of each section' },
+      { value: 'end', label: 'At the end of the document', short: 'at the end' },
+      { value: 'end_placeholder', label: 'At the end, with “[Table 1 about here]” where each was', short: 'at the end, with placeholders' }] },
+  { path: 'placement.footnotes', group: 'placement', type: 'choice', default: 'end', label: 'Footnotes go', short: 'footnotes',
+    choices: [{ value: 'inline', label: 'Inline: after the paragraph that first refers to each', short: 'inline' },
+      { value: 'section', label: 'At the end of the section that first refers to each', short: 'at the end of each section' },
+      { value: 'end', label: 'At the end of the document', short: 'at the end' }],
+    hint: 'They keep one numbering through the whole text.' },
+  { path: 'placement.end_order', group: 'placement', type: 'order', items: END_PARTS, default: PART_VALUES,
+    label: 'The order at the end', short: 'end order',
+    hint: 'Only what’s there is shown in the text. References written at {cite endnote} stay there. Appendices first stay where they’re written.' },
+  { path: 'print.new_page_before', group: 'placement', type: 'set', items: END_PARTS, default: [],
+    label: 'A new page before', short: 'new pages before', hint: 'In print and PDF. The preview shows a dashed line.' },
+  { path: 'citations.style', group: 'citations', type: 'choice', default: 'site', label: 'Citation style', short: 'citation style',
+    choices: CITATION_STYLES.map(c => ({ value: c.value, label: c.label, short: c.short })),
+    hint: 'citation.inator formats every citation and the list; the style decides how they read in the text (author–date or numeric) and how the list is sorted.' },
+  { path: 'citations.heading', group: 'citations', type: 'word', max: 60, empty: true, default: '', label: 'The list of works is called', short: 'references heading',
+    suggestions: ['References', 'Works cited', 'Bibliography', 'Sources'], hint: 'Empty for citation.inator’s own heading.' }
 ];
+for (const s of SETTINGS) if (Array.isArray(s.default)) Object.freeze(s.default);
 
 /** The groups, in order, with their headings. */
-export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }];
+export const GROUPS = [{ id: 'general', label: 'Bundle' }, { id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' },
+  { id: 'placement', label: 'Placement' }, { id: 'citations', label: 'Citations' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
@@ -68,12 +150,26 @@ function setPath(obj, path, value) {
 
 const SETTING = Object.fromEntries(SETTINGS.map(s => [s.path, s]));
 
+/** Whether two values of a setting are the same (lists by their items; a set in any order). */
+export function sameValue(a, b, setting) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const s = typeof setting === 'string' ? SETTING[setting] : setting;
+    const x = s?.type === 'set' ? [...a].sort() : a, y = s?.type === 'set' ? [...b].sort() : b;
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  }
+  return a === b;
+}
+
 /** Whether a value is one this setting takes. */
 export function validValue(setting, v) {
   const s = typeof setting === 'string' ? SETTING[setting] : setting;
   if (!s) return false;
   if (s.type === 'choice') return s.choices.some(c => c.value === v);
   if (s.type === 'word') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v) && (s.empty || v.trim() !== '');
+  if (s.type === 'order' || s.type === 'set') {
+    const known = s.items.map(i => i.value);
+    return Array.isArray(v) && (s.type === 'set' || v.length > 0) && v.every(x => known.includes(x)) && new Set(v).size === v.length;
+  }
   return false;
 }
 
@@ -92,28 +188,75 @@ function leaves(obj, prefix = '') {
 
 /**
  * The settings a page ends up with, where each came from, and what was ignored.
+ *
+ * A layer's `bundle:` expands at that layer, before the layer's own keys (so anything written beside it wins). A bundle
+ * named at a stronger layer (even `none`) replaces one named below it: what the weaker bundle set, and nothing since
+ * changed, goes back to the value it had before.
  * @param {{ builtIn?: object, site?: object, collection?: object, host?: object, article?: object }} [layers]
- * @returns {{ settings: object, from: Record<string, string>, notes: Array<{ layer: string, path: string, problem: 'unknown'|'invalid', value?: any }> }}
- *   `from[path]` is the layer that set it ('builtIn' when none did); notes list keys no setting has, and values a
- *   setting doesn't take (both kept in the layer as written, and otherwise treated as not set there).
+ * @returns {{ settings: object, from: Record<string, string>, bundled: Record<string, string>,
+ *   bundle: null | { id: string, label: string, layer: string, sets: string[], changed: string[], summary: string },
+ *   notes: Array<{ layer: string, path: string, problem: 'unknown'|'invalid', value?: any }> }}
+ *   `from[path]` is the layer that set it ('builtIn' when none did); `bundled[path]` the bundle whose value stands
+ *   there; `bundle` the bundle in effect (the strongest layer's), the settings it sets, and those changed since (their
+ *   value differs from the bundle's); notes list keys no setting has, and values a setting doesn't take (both kept in
+ *   the layer as written, and otherwise treated as not set there).
  */
 export function describeDocument(layers = {}) {
-  let settings = {};
-  const from = {}, notes = [];
+  let settings = {}, bundle = null;
+  const from = {}, notes = [], bundled = {}, before = {};
   for (const layer of LAYERS) {
     const given = layer === 'builtIn' && layers.builtIn === undefined ? DEFAULTS : layers[layer];
     if (given === undefined || given === null) continue;
     if (!isMap(given)) { notes.push({ layer, path: '', problem: 'invalid', value: given }); continue; }
+    const b = getPath(given, 'bundle');
+    if (b !== undefined && validValue('bundle', b)) {
+      for (const p of Object.keys(bundled)) { settings = setPath(settings, p, before[p].value); from[p] = before[p].from; delete bundled[p]; }
+      if (BUNDLES[b]) for (const s of SETTINGS) {
+        const v = getPath(BUNDLES[b].settings, s.path);
+        if (v === undefined) continue;
+        before[s.path] = { value: getPath(settings, s.path), from: from[s.path] };
+        settings = setPath(settings, s.path, v); from[s.path] = layer; bundled[s.path] = b;
+      }
+      bundle = b === 'none' ? null : { id: b, layer };
+    }
     for (const s of SETTINGS) {
       const v = getPath(given, s.path);
       if (v === undefined) continue;
       if (!validValue(s, v)) { notes.push({ layer, path: s.path, problem: 'invalid', value: v }); continue; }
-      settings = setPath(settings, s.path, v); from[s.path] = layer;
+      if (s.path === 'bundle') { settings = setPath(settings, s.path, v); from[s.path] = layer; continue; }
+      settings = setPath(settings, s.path, v); from[s.path] = layer; delete bundled[s.path];
     }
     for (const p of leaves(given)) if (!SETTING[p]) notes.push({ layer, path: p, problem: 'unknown' });
   }
   for (const s of SETTINGS) if (getPath(settings, s.path) === undefined) { settings = setPath(settings, s.path, s.default); from[s.path] = 'builtIn'; }
-  return { settings, from, notes };
+  if (bundle) {
+    const def = BUNDLES[bundle.id];
+    const sets = SETTINGS.filter(s => s.path !== 'bundle' && getPath(def.settings, s.path) !== undefined).map(s => s.path);
+    const changed = sets.filter(p => !sameValue(getPath(settings, p), getPath(def.settings, p), p));
+    bundle = { ...bundle, label: def.label, sets, changed };
+    bundle.summary = bundleSummary(bundle, settings);
+  }
+  return { settings, from, bundled, bundle, notes };
+}
+
+/** A value as a short phrase ("inline", "References, Notes"), for summaries. */
+export function shortValue(setting, v) {
+  const s = typeof setting === 'string' ? SETTING[setting] : setting;
+  if (!s) return String(v);
+  if (s.type === 'choice') { const c = s.choices.find(x => x.value === v); return c ? (c.short || c.label.split(':')[0]) : String(v); }
+  if (s.type === 'order' || s.type === 'set') return v.length ? v.map(x => s.items.find(i => i.value === x)?.label || x).join(', ') : 'nothing';
+  return v === '' ? '(nothing)' : `“${v}”`;
+}
+
+/**
+ * The bundle in words, with what was changed afterwards: "APA 7", or "APA 7, changed: figures inline, tables inline".
+ * @param {{ label: string, changed: string[] }} bundle  describeDocument()'s `bundle`.
+ * @param {object} settings  describeDocument()'s `settings`.
+ */
+export function bundleSummary(bundle, settings) {
+  if (!bundle) return '';
+  if (!bundle.changed.length) return bundle.label;
+  return `${bundle.label}, changed: ${bundle.changed.map(p => `${SETTING[p].short} ${shortValue(p, getPath(settings, p))}`).join('; ')}`;
 }
 
 /** The settings a page ends up with: one plain object, every known setting filled in. See describeDocument. */
@@ -166,7 +309,7 @@ export function documentChanges(before, after) {
   const paths = [];
   for (const s of SETTINGS) {
     const b = getPath(before, s.path), a = getPath(after, s.path);
-    if (a === b) continue;
+    if (sameValue(a, b, s)) continue;
     paths.push(s.path);
     changes = setPathKeep(changes, s.path, a);
   }
@@ -244,4 +387,44 @@ export function documentNames(settings = DEFAULTS) {
 export function captionSeparator(settings = DEFAULTS) {
   const s = settings?.words?.separator;
   return typeof s === 'string' ? s : DEFAULTS.words.separator;
+}
+
+// ---------- Placement and citations ----------
+
+/**
+ * What collects after the text, in order, every part once: `placement.end_order` as written, then any part it leaves
+ * out (appendices first, as they're written; the rest after, in the default order).
+ * @returns {string[]}
+ */
+export function endOrder(settings = DEFAULTS) {
+  const given = settings?.placement?.end_order;
+  const list = validValue('placement.end_order', given) ? [...given] : [...PART_VALUES];
+  if (!list.includes('appendices')) list.unshift('appendices');
+  for (const p of PART_VALUES) if (!list.includes(p)) list.push(p);
+  return list;
+}
+
+/** Whether the text's appendices move: only when something comes before them at the end. */
+export function appendicesMove(settings = DEFAULTS) {
+  return endOrder(settings)[0] !== 'appendices';
+}
+
+/** How a citation style cites in the text: 'author–date', 'author–page', 'numeric', or null (the site's choice). */
+export function inTextKind(style) {
+  return CITATION_STYLES.find(c => c.value === style)?.inText ?? null;
+}
+
+/**
+ * The options citation.inator's compiler takes from the settings: `citationStyle` (the settings' style, or the site's
+ * when it's `site`) and, when the settings name the list, `endnotesHeading`. draft.inator formats nothing itself.
+ * @param {object} settings
+ * @param {{ citationStyle?: string }} [site]  What the site gives the compiler (default 'chicago-author-date').
+ * @returns {{ citationStyle: string, endnotesHeading?: string }}
+ */
+export function citationOptions(settings = DEFAULTS, site = {}) {
+  const style = settings?.citations?.style;
+  const out = { citationStyle: style && style !== 'site' && validValue('citations.style', style) ? style : site.citationStyle || 'chicago-author-date' };
+  const heading = settings?.citations?.heading;
+  if (typeof heading === 'string' && heading.trim()) out.endnotesHeading = heading.trim();
+  return out;
 }

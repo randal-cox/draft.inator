@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
+  docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
+  contract); with no settings every page looks exactly as before.
+  - **Placement**: figures and tables inline, at the end of their section, or at the end (with "[Figure 2 about here]"
+    or a thumbnail where each was); footnotes at the end, at the end of the section that first refers to each, or
+    inline after the paragraph that does, keeping one numbering. **The order at the end** (references, notes, tables,
+    figures, and appendices: the text from its first "Appendix" heading) and **a new page before** any of them, shown
+    in the preview as the dashed marker `{break page}` draws. Numbers never change with placement.
+  - **For servers**: `numberDocument(body, settings)` now also returns `footnotes` and `placement` (sections,
+    appendices, each figure, table, and footnote's place, and the end in order); `placeFootnotesHTML` (new pure
+    `src/editor/placement.js`) moves a renderer's footnote list (Python-Markdown's, marked's, or markdown-it's).
+  - **Citations**: the style (any citation.inator 0.6.2 formats: APA, Chicago author–date, Harvard, MLA, Vancouver,
+    its default, or the site's) and what the list is called, passed to its compiler (`citationOptions`); the dialog
+    says how the style cites in the text. Note-style citations and a sort order of one's own wait on citation.inator.
+  - **Bundles**: "APA 7" and "Chicago (author–date)" (`bundle: apa-7`) set a group of settings at once, as a starting
+    point, never a claim of compliance. Anything written beside a bundle wins and is listed ("APA 7, changed: figures
+    inline"); a bundle at a stronger layer, or `none`, replaces a weaker one.
+  - **The dialog** has tabs down the left (General, Numbering, Placement, Citations: a tab list with arrow keys, Home,
+    and End), a reorderable end order (Move up and Move down buttons), checkboxes for new pages, and the bundle's
+    summary with "Use the bundle's values again". A reset link now names what removing a setting really gives (a
+    bundle's value, not always the built-in one). Still a plain `<dialog>`, so #106's movable-dialog hook picks it up.
+  - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
+    the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
+
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen

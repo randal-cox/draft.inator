@@ -9,7 +9,7 @@ is missing from this page (`tools/docs-check.js`).
 
 - **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
-- **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `crossref.js`, `code.js`, `merge.js`,
+- **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
   `words.js`, `tables.js`, `breaks.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
@@ -164,18 +164,29 @@ The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_E
 
 ### document.js
 
-Document settings: numbering and words, in layers (built-in, site, collection, host, article).
+Document settings: numbering, words, placement, citations, and bundles, in layers (built-in, site, collection, host,
+article).
 
 | Export | |
 |---|---|
 | `SETTINGS` | Every setting: `{ path, group, label, default, … }`, in dialog order |
-| `GROUPS` | `[{ id: 'numbering' }, { id: 'words' }]` with labels |
+| `GROUPS` | `general`, `numbering`, `words`, `placement`, `citations`, with labels |
+| `BUNDLES` | The bundles (`apa-7`, `chicago-author-date`): `{ label, about, settings }`, each a starting point |
+| `END_PARTS` | What can collect after the text: appendices, references, footnotes, tables, figures |
+| `CITATION_STYLES` | The citation styles citation.inator formats, with how each cites in the text |
 | `LAYERS`, `LAYER_NAMES` | Layer ids, lowest first, and their names |
 | `DEFAULTS` | The built-in settings (frozen) |
 | `getPath(obj, path)` | Read a dotted path |
 | `validValue(setting, v)` | Whether `v` is allowed for a setting |
 | `resolveDocument(layers)` | The settings a page ends up with |
-| `describeDocument(layers)` | `{ settings, from, ignored }`: where each value came from |
+| `describeDocument(layers)` | `{ settings, from, bundled, bundle, notes }`: where each value came from, and the bundle in effect with what changed since |
+| `bundleSummary(bundle, settings)` | "APA 7, changed: figures inline" |
+| `shortValue(setting, v)` | A value as a short phrase, for summaries |
+| `sameValue(a, b, setting)` | Whether two values are the same (lists by items; a set in any order) |
+| `endOrder(settings)` | Every end part, in order |
+| `appendicesMove(settings)` | Whether the appendices move from where they're written |
+| `inTextKind(style)` | `author–date`, `author–page`, `numeric`, or null |
+| `citationOptions(settings, site)` | `{ citationStyle, endnotesHeading? }` for citation.inator's compiler |
 | `asSettings(given)` | Full settings from a resolved or partial object |
 | `mergeLayers(a, b)` | Deep merge, `b` winning |
 | `siteLayers({ global, defaults, collection })` | `{ site, collection }` from `DRAFT_DOCUMENT` and `documentDefaults` |
@@ -191,12 +202,27 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 
 | Export | |
 |---|---|
-| `numberDocument(body, settings, { figure, cite, names })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, unlabelled, refs }` |
+| `numberDocument(body, settings, { figure, cite, names })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, unlabelled, refs, footnotes, placement }` |
+| `placeDocument(text, settings, inCode, found)` | Where each figure, table, and footnote goes, the sections, the appendices, and the end in order |
+| `findFootnotes(text, inCode)` | Defined footnotes the text refers to, numbered in order of first reference |
+| `appendixStart(text, level, inCode)` | Where the appendices begin (the first "Appendix" heading), or null |
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
 | `codeFinder`, `codeRanges` | Re-exported from `code.js` |
 | `CODE` | The old code pattern, kept for hosts that imported it (use `codeFinder`) |
+
+### placement.js
+
+Placement in HTML, after a Markdown renderer: markers, and moving its footnote list.
+
+| Export | |
+|---|---|
+| `placeFootnotesHTML(html, footnotes, { mode, newPage })` | Footnotes at the end slot, by section, or inline, keeping numbers |
+| `footnoteList(html)` | The renderer's footnote list and its items |
+| `newPageHTML()`, `NEW_PAGE_WORDS` | The marker for a new page from the settings |
+| `placeholderHTML(words, id)` | "[Figure 2 about here]" |
+| `thumbnailHTML(words, id, src)` | A small copy linked to the figure at the end |
 
 ### crossref.js
 
@@ -323,7 +349,7 @@ Exported for tests; open them through the editor, not directly.
 |---|---|
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
-| `document-dialog.js` | `openDocumentSettings(bridge)` |
+| `document-dialog.js` | `openDocumentSettings(bridge)`, `DOCUMENT_TABS`, `tabKey(key, index, count)` |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |

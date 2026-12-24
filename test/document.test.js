@@ -16,8 +16,10 @@ const freeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach
 
 test('the built-in settings are today\'s behaviour', () => {
   assert.deepEqual(resolveDocument(), DEFAULTS);
-  assert.deepEqual(DEFAULTS, { numbering: { equations: 'labelled', equation_style: 'plain', section_level: 2 },
-    words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' } });
+  assert.deepEqual(DEFAULTS, { bundle: 'none', numbering: { equations: 'labelled', equation_style: 'plain', section_level: 2 },
+    words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' },
+    placement: { figures: 'inline', tables: 'inline', footnotes: 'end', end_order: ['appendices', 'references', 'footnotes', 'tables', 'figures'] },
+    print: { new_page_before: [] }, citations: { style: 'site', heading: '' } });
   const names = documentNames(DEFAULTS);
   for (const k of ['eq', 'fig', 'tab']) assert.equal(names[k](3), REF_NAMES[k](3), `words.${k} reads as REF_NAMES did`);
   assert.equal(captionSeparator(DEFAULTS), '.');
@@ -41,7 +43,8 @@ test('layers cascade: built-in, then site, then collection, then the host\'s, th
   assert.equal(d.settings.words.eq, '', 'the article wins, key by key');
   assert.equal(d.settings.numbering.equations, 'all');
   assert.equal(d.settings.numbering.equation_style, 'plain');
-  assert.deepEqual(d.from, { 'numbering.equations': 'site', 'numbering.equation_style': 'builtIn', 'numbering.section_level': 'builtIn',
+  const { 'numbering.equations': a1, 'numbering.equation_style': a2, 'numbering.section_level': a3, 'words.fig': a4, 'words.tab': a5, 'words.eq': a6, 'words.separator': a7 } = d.from;
+  assert.deepEqual({ 'numbering.equations': a1, 'numbering.equation_style': a2, 'numbering.section_level': a3, 'words.fig': a4, 'words.tab': a5, 'words.eq': a6, 'words.separator': a7 }, { 'numbering.equations': 'site', 'numbering.equation_style': 'builtIn', 'numbering.section_level': 'builtIn',
     'words.fig': 'site', 'words.tab': 'collection', 'words.eq': 'article', 'words.separator': 'builtIn' });
   assert.deepEqual(resolveDocument({ builtIn: { words: { fig: 'Fig' } } }).words.fig, 'Fig', 'a caller\'s own built-in layer');
 });
@@ -56,7 +59,7 @@ test('keys and values it doesn\'t know are ignored, noted, and never removed fro
   assert.equal(d.settings.words.tab, 'Table', 'too long');
   assert.deepEqual(d.notes.filter(n => n.layer === 'article').map(n => `${n.problem}:${n.path}`).sort(),
     ['invalid:numbering.equations', 'invalid:words.fig', 'invalid:words.tab', 'unknown:house.colour', 'unknown:numbering.figures_and_tables', 'unknown:profile']);
-  assert.equal(Object.keys(d.settings).join(), 'numbering,words', 'the result holds only settings');
+  assert.equal(Object.keys(d.settings).sort().join(), 'bundle,citations,numbering,placement,print,words', 'the result holds only settings');
   // Setting one value keeps every other key, known or not; removing the last value of a group removes the group.
   const next = withSetting(article, 'words.eq', 'Equation');
   assert.deepEqual(next, { ...article, words: { ...article.words, eq: 'Equation' } });
@@ -176,7 +179,7 @@ test('documentChanges names only known settings that changed', () => {
   assert.deepEqual(changes, { numbering: { equations: 'labelled' }, words: { fig: 'Fig.' } });
   const removed = documentChanges(before, {});
   assert.ok('equations' in removed.changes.numbering && removed.changes.numbering.equations === undefined, 'undefined: back to inherited');
-  assert.equal(SETTINGS.every(s => s.default === undefined || s.path.split('.').length === 2), true);
+  assert.equal(SETTINGS.every(s => s.default === undefined || s.path.split('.').length <= 2), true);
 });
 
 test('hosts can listen for the document event', () => {

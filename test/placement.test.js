@@ -1,0 +1,282 @@
+// Placement, the citations group, and bundles (docs/document-settings.md): resolveDocument with bundles and overrides,
+// the bundle's summary, placement in numberDocument (for servers) and in the preview's HTML, the dialog's pure parts,
+// and round trips of the document: key with the new settings, unknown keys kept.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { Marked } from '../demo/vendor/marked/marked.esm.js';
+import { markdownExtras } from '../src/editor/markdown-extras.js';
+import { SETTINGS, DEFAULTS, BUNDLES, resolveDocument, describeDocument, bundleSummary, validValue, endOrder, appendicesMove,
+  citationOptions, inTextKind, documentChanges, withSetting, readDocumentSettings, writeDocumentSettings, sameValue } from '../src/editor/document.js';
+import { numberDocument, findFootnotes, appendixStart } from '../src/editor/numbering.js';
+import { placeFootnotesHTML, footnoteList, newPageHTML } from '../src/editor/placement.js';
+import { splitFrontMatter } from '../src/editor/frontmatter.js';
+
+const root = new URL('..', import.meta.url).pathname;
+const freeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
+
+let renderArticle;
+async function renderer() {
+  if (renderArticle) return renderArticle;
+  globalThis.window = globalThis.window || { DRAFT_WORKS: [] };
+  const ctx = vm.createContext({ window: globalThis.window });
+  for (const f of ['src/editor/forms.js', 'src/blocks/citation.js', 'src/blocks/figure.js']) vm.runInContext(fs.readFileSync(root + f, 'utf8'), Object.assign(ctx, { CMS: globalThis.window.CMS }));
+  ({ renderArticle } = await import('../src/editor/editor.js'));
+  return renderArticle;
+}
+const marked = () => { const m = new Marked({ gfm: true }); m.use(markdownExtras(m)); return s => m.parse(s); };
+
+const PAPER = [
+  'Intro, citing a note.[^a]', '',
+  '## Methods', '',
+  '{figure /mask.png | alt:"A mask" | caption:"A red mask" | label:fig:mask}', '',
+  '{table label:tab:counts | title:"Counts"}', '| A |', '| - |', '| 1 |', '{/table}', '',
+  'See {ref fig:mask} and {ref tab:counts}.[^b]', '',
+  '## Results', '',
+  '{figure /chart.png | alt:"A chart" | caption:"Results" | label:fig:chart}', '',
+  'More.', '',
+  '## Appendix A', '',
+  'Extra material.', '',
+  '[^a]: Note a.', '[^b]: Note b.', ''].join('\n');
+
+test('every setting\'s default is valid, and every bundle\'s values are ones its settings take', () => {
+  for (const s of SETTINGS) assert.ok(validValue(s, s.default), s.path);
+  for (const [id, b] of Object.entries(BUNDLES)) {
+    for (const s of SETTINGS) {
+      const v = s.path.split('.').reduce((o, k) => o?.[k], b.settings);
+      if (v !== undefined) assert.ok(validValue(s, v), `${id}: ${s.path}`);
+    }
+    assert.match(b.about, /starting point/i, `${id} says it's a starting point`);
+    assert.doesNotMatch(b.about, /complian|conform(?!s? )/i);
+  }
+  assert.equal(validValue('placement.end_order', ['references', 'references']), false, 'no repeats');
+  assert.equal(validValue('placement.end_order', []), false, 'an order needs something');
+  assert.equal(validValue('print.new_page_before', []), true, 'no new pages is fine');
+  assert.equal(validValue('print.new_page_before', ['colophon']), false);
+});
+
+test('a bundle sets a group at once; anything written beside it wins, and is listed as changed', () => {
+  const d = describeDocument(freeze({ article: { bundle: 'apa-7', placement: { figures: 'inline' } } }));
+  assert.equal(d.settings.citations.style, 'apa');
+  assert.equal(d.settings.citations.heading, 'References');
+  assert.equal(d.settings.placement.tables, 'end');
+  assert.equal(d.settings.placement.figures, 'inline', 'the article\'s own key wins over its bundle');
+  assert.equal(d.from['placement.tables'], 'article');
+  assert.equal(d.bundled['placement.tables'], 'apa-7');
+  assert.equal(d.bundled['placement.figures'], undefined);
+  assert.deepEqual(d.bundle.changed, ['placement.figures']);
+  assert.equal(d.bundle.summary, 'APA 7, changed: figures inline');
+  assert.equal(bundleSummary(d.bundle, d.settings), d.bundle.summary);
+  // The same value written beside it is not a change.
+  assert.equal(describeDocument({ article: { bundle: 'apa-7', placement: { figures: 'end' } } }).bundle.summary, 'APA 7');
+  // Lists compare by their items; a set in any order.
+  assert.equal(describeDocument({ article: { bundle: 'apa-7', print: { new_page_before: ['appendices', 'figures', 'tables', 'footnotes', 'references'] } } }).bundle.changed.length, 0);
+  assert.equal(describeDocument({ article: { bundle: 'apa-7', placement: { end_order: ['references', 'tables', 'footnotes', 'figures', 'appendices'] } } }).bundle.summary,
+    'APA 7, changed: end order References, Tables, Notes, Figures, Appendices');
+});
+
+test('a bundle at the site, overridden by the collection and the article; a stronger bundle (or none) replaces a weaker one', () => {
+  const site = { bundle: 'apa-7', words: { fig: 'Fig.' } };
+  const a = describeDocument({ site, collection: { placement: { tables: 'inline' } }, article: { words: { eq: 'Eq.' } } });
+  assert.equal(a.bundle.layer, 'site');
+  assert.deepEqual(a.bundle.changed, ['words.eq', 'placement.tables']);
+  assert.equal(a.settings.words.fig, 'Fig.', 'the site\'s own key stands');
+  // The article picks Chicago: what APA set and Chicago doesn't goes back to what it was before APA.
+  const c = describeDocument({ site, article: { bundle: 'chicago-author-date' } });
+  assert.equal(c.bundle.id, 'chicago-author-date');
+  assert.equal(c.settings.words.eq, 'Eq.', 'APA\'s Equation is gone');
+  assert.equal(c.from['words.eq'], 'builtIn');
+  assert.equal(c.settings.words.fig, 'Fig.', 'the site\'s own key is not the bundle\'s, so it stays');
+  assert.equal(c.settings.citations.style, 'chicago-author-date');
+  assert.deepEqual(c.settings.placement.end_order, ['appendices', 'footnotes', 'references', 'tables', 'figures']);
+  const none = describeDocument({ site, article: { bundle: 'none' } });
+  assert.equal(none.bundle, null);
+  assert.equal(none.settings.placement.tables, 'inline');
+  assert.equal(none.settings.citations.style, 'site');
+  assert.equal(none.settings.words.fig, 'Fig.');
+  // An unknown bundle is noted, kept, and changes nothing.
+  const odd = describeDocument({ article: { bundle: 'mla-9' } });
+  assert.deepEqual(odd.notes, [{ layer: 'article', path: 'bundle', problem: 'invalid', value: 'mla-9' }]);
+  assert.deepEqual(odd.settings, DEFAULTS);
+  // resolveDocument of a resolved object is the same object (a server may resolve twice).
+  assert.deepEqual(resolveDocument({ article: c.settings }), c.settings);
+});
+
+test('the end order: as written, then what it leaves out (appendices first, where written)', () => {
+  assert.deepEqual(endOrder(DEFAULTS), ['appendices', 'references', 'footnotes', 'tables', 'figures']);
+  assert.deepEqual(endOrder({ placement: { end_order: ['references', 'tables', 'figures'] } }), ['appendices', 'references', 'tables', 'figures', 'footnotes']);
+  assert.deepEqual(endOrder({ placement: { end_order: ['nonsense'] } }), endOrder(DEFAULTS), 'an order it can\'t read is the default');
+  assert.equal(appendicesMove(DEFAULTS), false);
+  assert.equal(appendicesMove(resolveDocument({ article: { bundle: 'apa-7' } })), true);
+});
+
+test('the citations group: options for citation.inator\'s compiler, never formatting of its own', () => {
+  assert.deepEqual(citationOptions(DEFAULTS), { citationStyle: 'chicago-author-date' });
+  assert.deepEqual(citationOptions(DEFAULTS, { citationStyle: 'harvard' }), { citationStyle: 'harvard' }, 'site: the host\'s style');
+  assert.deepEqual(citationOptions(resolveDocument({ article: { bundle: 'apa-7' } }), { citationStyle: 'harvard' }), { citationStyle: 'apa', endnotesHeading: 'References' });
+  assert.deepEqual(citationOptions(resolveDocument({ article: { citations: { style: 'vancouver', heading: '  Sources ' } } })), { citationStyle: 'vancouver', endnotesHeading: 'Sources' });
+  assert.equal(inTextKind('vancouver'), 'numeric');
+  assert.equal(inTextKind('apa'), 'author–date');
+  assert.equal(inTextKind('site'), null);
+  // Every style offered is one the vendored compiler takes.
+  const src = fs.readFileSync(root + 'vendor/citation-inator/citation-compiler.mjs', 'utf8');
+  const styles = JSON.parse(/citationStyles = \/\* @__PURE__ \*\/ new Set\((\[[^\]]*\])\)/.exec(src)[1]);
+  for (const c of SETTINGS.find(s => s.path === 'citations.style').choices) if (c.value !== 'site') assert.ok(styles.includes(c.value), c.value);
+});
+
+test('numberDocument gives servers the plan: sections, appendices, where each thing goes, and the end in order', () => {
+  const plain = numberDocument(PAPER);
+  assert.ok(plain.placement.figures.every(f => f.place === 'inline' && f.marker === 'none'));
+  assert.deepEqual(plain.footnotes.map(f => [f.label, f.number]), [['a', 1], ['b', 2]]);
+  assert.equal(plain.placement.appendices, PAPER.indexOf('## Appendix A'));
+  assert.deepEqual(plain.placement.end.map(e => e.part), ['appendices', 'references', 'footnotes', 'tables', 'figures']);
+  assert.equal(plain.placement.end[0].moves, false, 'appendices left first stay where they are');
+  const apa = numberDocument(PAPER, resolveDocument({ article: { bundle: 'apa-7', placement: { figures: 'section', footnotes: 'section' } } }));
+  assert.deepEqual(apa.placement.figures.map(f => [f.label, f.number, f.place, f.section]), [['fig:mask', 1, 'section', 1], ['fig:chart', 2, 'section', 2]]);
+  assert.deepEqual(apa.placement.tables.map(t => [t.label, t.number, t.place]), [['tab:counts', 1, 'end']]);
+  assert.deepEqual(apa.placement.footnotes.map(f => [f.label, f.section]), [['a', 0], ['b', 1]]);
+  assert.deepEqual(apa.placement.end.map(e => [e.part, e.newPage]), [['references', true], ['footnotes', true], ['tables', true], ['figures', true], ['appendices', true]]);
+  assert.deepEqual([...apa.numbers], [...plain.numbers], 'placement never changes a number');
+  const ph = numberDocument(PAPER, { placement: { figures: 'end_placeholder', tables: 'end_placeholder' } });
+  assert.deepEqual(ph.placement.figures.map(f => [f.place, f.marker]), [['end', 'placeholder'], ['end', 'placeholder']]);
+});
+
+test('footnotes and appendices are found as the Markdown finds them, outside code', () => {
+  const t = 'A[^x] b[^y] c[^none] `[^x]`\n\n```\n## Appendix Z\n[^y]: not here\n```\n\n### Appendix too deep\n\n# Appendices\n\n[^y]: Why.\n    More of why[^x].\n[^x]: Ex.\n';
+  const inCode = at => t.slice(0, at).split('```').length % 2 === 0;
+  assert.deepEqual(findFootnotes(t, inCode).map(f => [f.label, f.number]), [['x', 1], ['y', 2]]);
+  assert.equal(appendixStart(t, 2, inCode), t.indexOf('# Appendices'));
+  assert.equal(appendixStart('## Appendixes are not this', 2), null);
+});
+
+test('the preview: figures and tables at the end in the settings\' order, placeholders where they were, new pages marked', async () => {
+  const render = await renderer();
+  const md = marked();
+  const settings = resolveDocument({ article: { bundle: 'apa-7', placement: { figures: 'end_placeholder' } } });
+  const html = render(PAPER, { render: md, document: settings }).html;
+  const at = s => { const i = html.indexOf(s); assert.ok(i >= 0, `has ${s}`); return i; };
+  assert.match(html, /<p class="di-placeholder"><a href="#fig:mask">\[Figure 1 about here\]<\/a><\/p>/);
+  assert.doesNotMatch(html, /Table 1 about here/, 'tables at the end with no placeholder (APA 7\'s "end")');
+  // The order: the text, notes, tables, figures, then appendices; a new page before each.
+  const notes = at('<div class="footnote">'), tables = at('<section class="di-end-tables"'), figures = at('<section class="di-end-figures"'), app = at('Appendix A</h2>');
+  assert.ok(at('More.') < notes && notes < tables && tables < figures && figures < app, 'in the settings\' order');
+  assert.equal(html.split(newPageHTML()).length - 1, 4, 'notes, tables, figures, appendices (no references: nothing cited)');
+  assert.match(html, /<figure class="fig" id="fig:mask">/, 'no align or width at the end');
+  assert.match(html, /<figure class="di-table" id="tab:counts"><figcaption class="di-table-title"><span class="di-fig-number">Table 1\.<\/span> Counts/);
+  assert.match(html, /<td>1<\/td>/, 'the table\'s Markdown is still drawn');
+  assert.match(html, /<a class="di-ref" href="#fig:mask">Figure 1<\/a>/, 'references still read and link');
+});
+
+test('the preview: things at the end of their section, and footnotes inline or by section, keeping their numbers', async () => {
+  const render = await renderer();
+  const md = marked();
+  const bySection = render(PAPER, { render: md, document: { placement: { figures: 'section', tables: 'section', footnotes: 'section' } } }).html;
+  const results = bySection.indexOf('<h2 id="results">') >= 0 ? bySection.indexOf('<h2 id="results">') : bySection.indexOf('Results</h2>');
+  const mask = bySection.indexOf('id="fig:mask"'), see = bySection.indexOf('See <a');
+  assert.ok(see < mask && mask < results, 'the figure follows the section\'s text, before the next heading');
+  assert.match(bySection, /<div class="di-section-end">/);
+  assert.match(bySection, /<div class="footnote di-notes-section"><ol><li value="1" id="fn:a">/);
+  assert.match(bySection, /<div class="footnote di-notes-section"><ol><li value="2" id="fn:b">/);
+  assert.doesNotMatch(bySection, /DRAFTFN/);
+  assert.equal((bySection.match(/<div class="footnote">/g) || []).length, 0, 'no list left at the end');
+  const inline = render(PAPER, { render: md, document: { placement: { footnotes: 'inline' } } }).html;
+  assert.match(inline, /Intro, citing a note\.<sup id="fnref:a">.*?<\/p><aside class="footnote di-notes-inline" aria-label="Notes"><ol><li value="1" id="fn:a">/s);
+  assert.doesNotMatch(inline, /<div class="footnote">/);
+  // Thumbnails link to the figure at the end.
+  const thumb = render(PAPER, { render: md, document: { placement: { figures: 'end_thumbnail' } } }).html;
+  assert.match(thumb, /<a class="di-thumb" href="#fig:mask" aria-label="Figure 1, at the end"><img src="\/mask.png" alt=""><\/a>/);
+});
+
+test('with the built-in settings (or a bundle-free page) the preview is exactly as before', async () => {
+  const render = await renderer();
+  const md = marked();
+  const a = render(PAPER, { render: md }).html;
+  assert.equal(render(PAPER, { render: md, document: DEFAULTS }).html, a);
+  assert.equal(render(PAPER, { render: md, document: { placement: { end_order: ['appendices', 'references', 'footnotes', 'tables', 'figures'] } } }).html, a);
+  assert.ok(a.indexOf('Appendix A') < a.indexOf('<div class="footnote">'), 'appendices where written, notes at the very end');
+  assert.doesNotMatch(a, /di-break-settings|di-placeholder|di-end-/);
+});
+
+test('the works-cited heading follows the settings in the notes-only preview', async () => {
+  const render = await renderer();
+  const prev = globalThis.window.DRAFT_WORKS;
+  globalThis.window.DRAFT_WORKS = [{ id: 'bell1992', note: 'Bell 1992', title: 'Faces' }];
+  try {
+    const text = 'Text {cite bell1992 | cue:"Bell 1992"}.\n\n## Appendix A\n\nMore.';
+    const base = render(text, {}).html;
+    assert.match(base, /<h2>Works cited<\/h2>/);
+    const apa = render(text, { document: resolveDocument({ article: { bundle: 'apa-7' } }) }).html;
+    assert.match(apa, /<h2>References<\/h2>/);
+    assert.ok(apa.indexOf('References') < apa.indexOf('Appendix A'), 'APA 7: references, then appendices');
+    assert.ok(apa.indexOf(newPageHTML()) < apa.indexOf('References'), 'a new page before References');
+  } finally { globalThis.window.DRAFT_WORKS = prev; }
+});
+
+test('placeFootnotesHTML works on any renderer\'s list (a server\'s too), and leaves notes it can\'t place at the end', () => {
+  const html = '<p>A<sup id="fnref:1"><a href="#fn:1">1</a></sup></p>\n<p>DRAFTFNSLOTX</p>\n<p>B</p>\n<section class="footnotes"><ol><li id="fn:1"><p>One</p></li></ol></section>\n';
+  assert.equal(footnoteList(html).items.size, 1);
+  const end = placeFootnotesHTML(html, [{ label: '1', section: 0 }], { mode: 'end', newPage: '<hr class="np">' });
+  assert.ok(end.indexOf('<hr class="np"><section class="footnotes">') < end.indexOf('<p>B</p>'));
+  assert.doesNotMatch(end, /DRAFTFN/);
+  const rest = placeFootnotesHTML(html, [], { mode: 'inline' });
+  assert.match(rest, /<div class="footnote di-notes-rest"><ol><li value="1" id="fn:1">/);
+  assert.equal(placeFootnotesHTML('<p>DRAFTFNSEC0X</p>\n<p>x</p>', [], { mode: 'section' }), '<p>x</p>', 'no notes: markers go');
+});
+
+test('front matter: bundles, lists, and the new groups written changing only what changed; unknown keys kept; a second pass changes nothing', () => {
+  const file = '---\ntitle: Paper   # kept\ndocument:\n  bundle: apa-7\n  placement:\n    figures: inline\n    callouts: margin   # a later setting\n  print:\n    new_page_before: [references, tables]\n---\nBody.\n';
+  const { frontMatter } = splitFrontMatter(file);
+  const read = readDocumentSettings(frontMatter);
+  assert.deepEqual(read.value, { bundle: 'apa-7', placement: { figures: 'inline', callouts: 'margin' }, print: { new_page_before: ['references', 'tables'] } });
+  assert.equal(writeDocumentSettings(frontMatter, read.value, structuredClone(read.value)), frontMatter, 'nothing changed: byte for byte');
+  const d = describeDocument({ article: read.value });
+  assert.equal(d.bundle.summary, 'APA 7, changed: figures inline; new pages before References, Tables');
+  assert.deepEqual(d.notes, [{ layer: 'article', path: 'placement.callouts', problem: 'unknown' }]);
+  // The same set in another order is no change.
+  assert.deepEqual(documentChanges(read.value, withSetting(read.value, 'print.new_page_before', ['tables', 'references'])).paths, []);
+  assert.ok(sameValue(['a', 'b'], ['b', 'a'], 'print.new_page_before'));
+  assert.ok(!sameValue(['a', 'b'], ['b', 'a'], 'placement.end_order'));
+  let next = withSetting(read.value, 'placement.figures', undefined);
+  next = withSetting(next, 'citations.style', 'vancouver');
+  next = withSetting(next, 'placement.end_order', ['references', 'figures', 'tables', 'footnotes', 'appendices']);
+  next = withSetting(next, 'print.new_page_before', ['references']);
+  const fm = writeDocumentSettings(frontMatter, read.value, next);
+  assert.equal(fm, '---\ntitle: Paper   # kept\ndocument:\n  bundle: apa-7\n  placement:\n    callouts: margin   # a later setting\n    end_order: [references, figures, tables, footnotes, appendices]\n  print:\n    new_page_before: [references]\n  citations:\n    style: vancouver\n---\n');
+  const again = readDocumentSettings(fm).value;
+  assert.deepEqual(again, next);
+  assert.equal(writeDocumentSettings(fm, again, structuredClone(again)), fm, 'a second pass changes nothing');
+  // Back to the bundle: the article's keys go, the unknown one stays.
+  let back = withSetting(again, 'placement.end_order', undefined);
+  back = withSetting(withSetting(back, 'print.new_page_before', undefined), 'citations.style', undefined);
+  assert.equal(writeDocumentSettings(fm, again, back), '---\ntitle: Paper   # kept\ndocument:\n  bundle: apa-7\n  placement:\n    callouts: margin   # a later setting\n---\n');
+});
+
+test('the dialog\'s tabs: four, in order, with arrow keys that wrap, Home, and End', async () => {
+  const { DOCUMENT_TABS, tabKey } = await import('../src/editor/document-dialog.js');
+  assert.deepEqual(DOCUMENT_TABS.map(t => t.label), ['General', 'Numbering', 'Placement', 'Citations']);
+  const groups = DOCUMENT_TABS.flatMap(t => t.groups);
+  for (const s of SETTINGS) assert.ok(groups.includes(s.group), `${s.path} is on a tab`);
+  assert.equal(tabKey('ArrowDown', 3, 4), 0);
+  assert.equal(tabKey('ArrowUp', 0, 4), 3);
+  assert.equal(tabKey('ArrowRight', 1, 4), 2);
+  assert.equal(tabKey('Home', 2, 4), 0);
+  assert.equal(tabKey('End', 0, 4), 3);
+  assert.equal(tabKey('a', 0, 4), null);
+  const src = fs.readFileSync(root + 'src/editor/document-dialog.js', 'utf8');
+  assert.doesNotMatch(src, /\son[a-z]+\s*=|setAttribute\(['"]on|style=/, 'no inline handlers or styles');
+});
+
+test('placement runs in plain Node, with no window or document', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const script = `
+    if (typeof window !== 'undefined' || typeof document !== 'undefined') throw new Error('a page is here');
+    const d = await import(${JSON.stringify(new URL('../src/editor/document.js', import.meta.url).href)});
+    const n = await import(${JSON.stringify(new URL('../src/editor/numbering.js', import.meta.url).href)});
+    await import(${JSON.stringify(new URL('../src/editor/placement.js', import.meta.url).href)});
+    const r = n.numberDocument(${JSON.stringify(PAPER)}, d.resolveDocument({ site: { bundle: 'apa-7' } }));
+    process.stdout.write(r.placement.end.map(e => e.part).join(','));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout, 'references,footnotes,tables,figures,appendices');
+});

@@ -1,11 +1,16 @@
 # Document settings (proposal, 24 Dec 2026)
 
-Status: **decided (Randal's answers below); first steps built** (pull request "Document settings: first steps"):
-`src/editor/document.js` with `resolveDocument` and the layers (built-in, site and collection in `DRAFT_DOCUMENT`,
-the article's `document:` key or a body-only host's `document` option), numbering (equations labelled or all, plain
-or by section) and words, `numberLabels` taking the settings, File → Document settings…, and the `'document'` event.
-Not yet: the Citations group, `draft-inator numbers` and KR's build, placement, captions, notes, print, profiles and
-bundles, locking, and the other groups of the second list.
+Status: **decided (Randal's answers below); first steps and placement built.** First steps (pull request "Document
+settings: first steps"): `src/editor/document.js` with `resolveDocument` and the layers (built-in, site and collection
+in `DRAFT_DOCUMENT`, the article's `document:` key or a body-only host's `document` option), numbering (equations
+labelled or all, plain or by section) and words, `numberLabels` taking the settings, File → Document settings…, and
+the `'document'` event. **Built next** (pull request "Document settings: placement, citations, and bundles"):
+placement of figures, tables, and footnotes (inline, at the end of the section, or at the end), the end order with
+appendices, a new page before each part, the Citations group (style and the list's heading, through citation.inator
+0.6.2), the bundles "APA 7" and "Chicago (author–date)", and the dialog as tabs down the left. Not yet: previews on
+hover, captions above or below, `page_foot`, `figure_per_page`, `caption_sheet`, note-style citations and a sort
+order of one's own (they wait on citation.inator), `draft-inator numbers` and KR's build, locking, and the other
+groups of the second list.
 
 Randal (24 Dec 2026): "In certain contexts, figures and tables go at the end. We need some settings to control this
 sort of thing. Where endnotes and tables and figures go, probably some other [things]. Oh, yeah, how to number
@@ -60,18 +65,33 @@ keeps them, and its preview shows what it can, but only a print renderer does th
 
 These replace what `refNames` does in code today; a host that passes `refNames` keeps working, and its words win.
 
-### Placement of figures and tables
+### Placement of figures, tables, and footnotes (built)
 
 | Setting | Values | Default | Where |
 |---|---|---|---|
-| `placement.figures` | `inline`; `end`; `end_placeholder` ("[Figure 2 about here]" where it was); `end_thumbnail` (a small copy where it was, linked to the full one) | `inline` | both |
-| `placement.tables` | `inline`, `end`, `end_placeholder` (no thumbnail: a table's thumbnail isn't useful) | `inline` | both |
-| `placement.previews` | `off`, or `on`: hover or focus on a reference or thumbnail shows the figure or table with its caption; Escape closes; activating it goes to the real one | `off` | screen |
-| `placement.end_order` | The order of what collects at the end: `references`, `footnotes`, `tables`, `figures` | `[references, footnotes, tables, figures]` | both |
+| `placement.figures` | `inline`; `section` (at the end of its section); `end`; `end_placeholder` ("[Figure 2 about here]" where it was); `end_thumbnail` (a small copy where it was, linked to the full one) | `inline` | both |
+| `placement.tables` | `inline`, `section`, `end`, `end_placeholder` (no thumbnail: a table's thumbnail isn't useful) | `inline` | both |
+| `placement.footnotes` | `end` (as today); `section` (at the end of the section that first refers to each); `inline` (after the paragraph, list item, table cell, caption, or heading that first refers to each) | `end` | both |
+| `placement.previews` | `off`, or `on`: hover or focus on a reference or thumbnail shows the figure or table with its caption; Escape closes; activating it goes to the real one (**not built yet**) | `off` | screen |
+| `placement.end_order` | The order of what collects at the end: `appendices`, `references`, `footnotes`, `tables`, `figures` | `[appendices, references, footnotes, tables, figures]` | both |
+| `print.new_page_before` | Any of the same five | none | print |
 
 At the end, figures keep their numbers (numbering follows where the tag is written, not where it's drawn) and lose
-their `align`, `wrap`, and `width`, which mean nothing on a page of their own. `{cite endnote}` still places the
-works cited where it is; `end_order` decides only what has no marker.
+their `align`, `wrap`, and `width`, which mean nothing on a page of their own. Footnotes keep one numbering through the
+whole text wherever they're drawn. `{cite endnote}` still places the works cited where it is; `end_order` decides
+only what has no marker. A section is what `numbering.section_level` says (`##` by default), the same as for
+equation numbers by section.
+
+**Appendices** (added while building): the text from its first heading of `section_level` or higher whose words begin
+"Appendix" or "Appendices" to the end. Left first in `end_order` (the default) they stay where they're written, so
+nothing moves; anywhere else they move to that place, as APA's manuscripts put them after the tables and figures. An
+`end_order` that leaves a part out gets it back: appendices first, the others after, in the default order. So the
+order written in the first version of this proposal, `[references, footnotes, tables, figures]`, means the same.
+
+The preview and a server follow one plan, `numberDocument(body, settings).placement` (`placeDocument` in
+`numbering.js`): the sections, where the appendices start, each figure, table, and footnote with its place, and the end
+in order with its new pages. Moving a renderer's footnote list is `placeFootnotesHTML` (`placement.js`, pure), which
+works on the list as Python-Markdown and the editor's marked extension draw it and as markdown-it draws it.
 
 ### Captions
 
@@ -96,7 +116,7 @@ On screen, and in a site's print, footnotes stay at the end.
 
 | Setting | Values | Default | Where |
 |---|---|---|---|
-| `print.new_page_before` | Any of `references`, `footnotes`, `tables`, `figures` | none | print |
+| `print.new_page_before` | Any of `appendices`, `references`, `footnotes`, `tables`, `figures` (**built**: the preview shows the dashed marker) | none | print |
 | `print.figure_per_page` | `no` or `yes` (each end figure on its own page) | `no` | print, docs.inator |
 | `print.caption_sheet` | `no` or `yes` (end figures drawn without captions; the captions listed together on a page before them, as journals ask) | `no` | print, docs.inator |
 
@@ -104,18 +124,47 @@ One-off breaks stay in the text as `{break page}` (or `{break column}`, or `{bre
 for the breaks a document always needs. Both use the same print rule (`.di-break-page` in the data contract's
 "Breaks"), so a site that already honours `{break page}` honours these.
 
-### Profiles
+### Profiles, now bundles (built)
 
-A **profile** is a named set of the settings above, so a writer picks "Manuscript" instead of ten switches:
+Randal (answer 5): separate settings first, then **bundles** matching Chicago and APA, named for what they set, with
+the proposal's caution about claiming compliance. A bundle is written `document: { bundle: apa-7 }` at any layer:
 
-| Profile | What it sets |
+| Bundle | What it sets |
+|---|---|
+| `apa-7` ("APA 7") | Citations `apa`, heading "References"; figures and tables `end`; footnotes `end`; end order references, notes, tables, figures, appendices; a new page before each; equations referred to as "Equation" |
+| `chicago-author-date` ("Chicago (author–date)") | Citations `chicago-author-date`, heading "References"; figures and tables `inline`; footnotes `end`; end order appendices, notes, references; a new page before References |
+| `none` | No bundle (to turn off one a site or collection set) |
+
+- A bundle expands at its layer, before that layer's own keys, so anything written beside it wins. A bundle named at a
+  stronger layer (or `none`) replaces a weaker one: what the weaker bundle set, and nothing since changed, goes back to
+  the value it had before.
+- The dialog names the bundle and what was changed afterwards ("APA 7, changed: figures inline"), lists what it sets,
+  and has "Use the bundle's values again". `describeDocument()` gives the same (`bundle.summary`, `bundle.changed`).
+- Each is a **starting point**, never a check that a page follows APA, Chicago, or a journal's rules; the dialog says
+  so, as the contamination desk insists. "Chicago (notes)" waits on citation.inator, which doesn't yet format note
+  citations (see "The Citations group").
+- `web`, `manuscript`, and `letter` (below, from the first version) are not built; a site can get the same with its
+  own `DRAFT_DOCUMENT` settings. Site-defined bundles are a later step.
+
+| Profile (first version, not built) | What it would set |
 |---|---|
 | `web` (the default) | Everything as today |
 | `manuscript` | Figures and tables `end_placeholder`; `end_order` references, tables, figures; new page before each; `figure_per_page` and `caption_sheet` on |
 | `letter` | Figures `end_thumbnail` with previews; new page before references |
 
-A site can name its own profiles. Each is a starting point, not a promise of journal compliance, and is never called
-"APA" or a journal's name. Any setting written alongside a profile overrides it.
+### The Citations group (built, as far as citation.inator goes)
+
+| Setting | Values | Default |
+|---|---|---|
+| `citations.style` | `site` (whatever the site gives citation.inator's compiler), or one of citation.inator 0.6.2's styles: `apa`, `chicago-author-date`, `harvard`, `mla`, `vancouver`, `default` | `site` |
+| `citations.heading` | What the list of works is called ("References"); empty for citation.inator's own heading | empty |
+
+The in-text form (author–date, author–page, or numeric) and the list's sort order come with the style (Vancouver is
+numeric, in citation order; the others sort by author, year, and title); the dialog says which. draft.inator passes
+these to the compiler (`citationOptions(settings, site)`: `citationStyle`, `endnotesHeading`) and formats nothing
+itself. Asked of citation.inator (a `cite.inator` issue): note-style citations (footnotes, for Chicago's notes and
+bibliography), a sort order separate from the style, and a list of the styles and their in-text form exported by the
+bundle rather than read from it.
 
 ### More settings for the same dialog (Randal, 24 Dec 2026)
 
@@ -160,7 +209,7 @@ Kept out to keep this small; each can be added later without changing anything a
   data contract).
 - Placing figures at a marker of their own (a `{figures}` line, like `{cite endnote}`): a new grammar, so a contract
   change of its own.
-- Audience variants, and the references' heading wording (the citation style's).
+- Audience variants. (The references' heading, once here, is now `citations.heading`.)
 
 ## 2. Where they live
 
@@ -213,8 +262,9 @@ resolved settings. Python-Markdown's footnotes extension can place footnotes at 
 
 ## 3. The interface
 
-- **File, then Document settings…** opens a dialog: a profile at the top, then the groups above as labelled fieldsets
-  (Numbering, Words, Figures and tables, Captions, Notes, Print). Each control says where its value comes from ("Site:
+- **File, then Document settings…** opens a dialog with tabs down the left (**built**): General (the bundle), Numbering
+  (numbering and words), Placement, and Citations, each a page of labelled fieldsets. The tabs are a tab list: Up and
+  Down (or Left and Right) move between them, Home and End go to the first and last. Each control says where its value comes from ("Site:
   separate") and has "Use the site's setting". Print-only settings say "In print and PDF"; docs.inator-only ones are
   shown only when the host says it prints (`document.print: true`), so web writers don't meet switches that do nothing.
 - **Live**: the preview changes as a setting changes; Cancel puts it back; Save writes the front matter (or fires
@@ -294,7 +344,8 @@ and a third host event, `'document'`, with the article's settings when they chan
    default matches today; a page round-trips with its `document:` key unchanged; unknown keys kept.
 2. `draft-inator numbers`, and KR's build using it, with a test that the preview and the build agree on a sample page.
 3. File, then Document settings…, with the minimal-edit write, the host options, and the `'document'` event.
-4. Placement: end, placeholder, thumbnail, previews, and `end_order`; caption positions.
-5. Print: new pages from settings in the preview and the site's print CSS; `page_foot`, `figure_per_page`, and
-   `caption_sheet` with docs.inator.
-6. Profiles, once the separate settings have been used for a while.
+4. Placement: end, placeholder, thumbnail, and `end_order` (**built**, with section placement, footnotes, and
+   appendices); previews and caption positions (not yet).
+5. Print: new pages from settings in the preview (**built**) and the site's print CSS; `page_foot`, `figure_per_page`,
+   and `caption_sheet` with docs.inator.
+6. Bundles (**built**: APA 7 and Chicago author–date) and the Citations group (**built**: style and heading).
