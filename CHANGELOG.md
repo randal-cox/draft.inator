@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Merge view wording** (for cms.inator, 24 Dec 2026): text outside every audience zone is named by `zoneLabel(null)` (an
+  entry only members can read says "members", not "everyone"), and the audience heading no longer mentions "the
+  host's audience zones", which was meant for developers.
 - **The insert row, regrouped** (Randal, 24 Dec 2026): Equation, Figure, Table | Footnote, Citation, Cross-ref | Horizontal
   rule, and a new Page break button (Insert → Break has column and section breaks), with a quiet divider between groups.
   The Insert menu follows the same order.
