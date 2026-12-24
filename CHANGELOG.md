@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **No flash of the text pane's focus ring** (Randal, 24 Dec 2026: File → Start again from the sample "briefly
+  highlights the editor window … then went away. Clicking the Tools menu did it again"). Start again puts focus back in
+  the text, and the text pane drew its ring on any focus (Tidy view's `.cm-focused`, and a text box, which matches
+  `:focus-visible` on every focus), so it lit up and went out again when the next menu took focus. The ring now shows
+  only when the keyboard brought focus to the text (Tab, Enter on a menu item, Escape from a dialog); a click or a menu
+  chosen with the mouse leaves the caret alone. Nothing a block reads or writes changes. A browser check,
+  `test/browser/focus-ring.check.cjs` (Playwright; not part of `npm test`), samples the ring every frame.
 - **Merge view wording** (for cms.inator, 24 Dec 2026): text outside every audience zone is named by `zoneLabel(null)` (an
   entry only members can read says "members", not "everyone"), and the audience heading no longer mentions "the
   host's audience zones", which was meant for developers.
