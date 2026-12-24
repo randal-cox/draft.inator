@@ -1,217 +1,269 @@
-# Citing a work and placing an image
+# The writer's guide
 
-For writers using a site's editor (Sveltia CMS) with draft.inator's Cite and Figure blocks. You don't need to know any markup.
-To try it without a site, use the [demo in Sveltia CMS](https://randal-cox.github.io/draft.inator/demo/sveltia/): the
-real editor, with both blocks, where nothing you do is published.
+For anyone writing in draft.inator's editor, on a site that has it or in the
+[live demo](https://randal-cox.github.io/draft.inator/demo/editor/), where nothing you do is sent anywhere. You don't
+need to know any markup: every block has a form. The last part covers the Cite and Figure blocks inside
+[Sveltia CMS](#in-sveltia-cms).
 
-![The Cite block demo: the page's text with its citations on the left, and one citation open in the form on the right](images/cite-demo.png)
+A site chooses what its editor offers, so some items below may be missing from yours (a site that saves, exports, or
+prints its own way leaves those out of File, and Equation appears only where maths is on). ⌘ means Ctrl on Windows
+and Linux.
 
-## Add a citation
+Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · [View](#view) · [Insert](#insert) ·
+[Format](#format) · [Citations](#citations) · [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) ·
+[Tables](#tables) · [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) ·
+[Saving and versions](#saving-and-versions) · [When someone else saved too](#when-someone-else-saved-too) ·
+[Bringing in a Word file](#bringing-in-a-word-file) · [Importing typed citations](#importing-typed-citations) ·
+[Keys](#keys) · [In Sveltia CMS](#in-sveltia-cms) · [If something looks wrong](#if-something-looks-wrong)
+
+## The editor at a glance
+
+- **The menu bar** (File, View, Insert, Format) holds everything. Left and Right move between menus, Down opens one,
+  Escape closes it; each item shows its shortcut.
+- **Two rows of buttons** under it are shortcuts: the first formats (heading, bold, italic, strikethrough,
+  superscript, subscript, link, code, lists, quote); the second inserts (Equation, Figure, Table | Footnote, Citation,
+  Cross-ref | Horizontal rule, Page break), with **Edit** for the block at the cursor. On a phone each row scrolls
+  sideways.
+- **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
+  readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
+- **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
+
+## File
+
+| Item | What it does |
+|---|---|
+| **New**, **Open…** | Start a new document, or open another, where the site has a list of documents |
+| **Import a file…** | Bring a Word file (`.docx`), Markdown, or text file into this article: replacing it, or at the cursor. See [Bringing in a Word file](#bringing-in-a-word-file) |
+| **Import citations…** | Turn citations typed as "(Bell, 1992, p. 94)" into real citations. See [Importing typed citations](#importing-typed-citations) |
+| **Save** (⌘S) | Does what the Save button does: on most sites, sends your changes to be reviewed. Where versions are kept, it also keeps a *saved* version |
+| **Save a named version…** | Keeps a version with a name you give ("sent to the editor") |
+| **Versions…** | The list of versions beside your text: compare, restore, or undo one. See [Saving and versions](#saving-and-versions) |
+| **Start again from the sample** | In the demo: puts the sample text back |
+| **Document settings…** | How this text is numbered and worded. See below |
+| **Export ▸ Markdown (.md)** | Downloads the text exactly as written |
+| **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and maths as the preview shows them, and its pictures inside it |
+| **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
+| **Print…** (⌘P) | Prints just the article, without the editor around it, honouring page, column, and section breaks |
+
+**Document settings…** says how this text is numbered and worded, without touching what you wrote:
+
+- **Which equations are numbered:** only those with a label (the usual), or every equation on its own line.
+- **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (or
+  another level you choose). Figures and tables keep plain numbers.
+- **Words:** what a figure is called ("Figure" or "Fig."), a table, an equation in a reference ("Eq. 3", "Equation
+  3", or just "(3)"), and what follows the number in a caption.
+
+Each setting says where its value comes from: built in, your site's house style, or set for this article. The
+preview follows every change at once; **Use the site setting** puts one back. **Save** (or **Apply**, on some sites)
+keeps your changes; **Cancel** forgets them.
+
+## View
+
+| Item | What it does |
+|---|---|
+| **Arrangement ▸** | Side by side, stacked, write only, or preview only |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. The text itself never changes. Turn it off to see the markers as written |
+| **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
+| **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
+| **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
+| **Proofread: just the prose** | Only your paragraphs, headings, list items, quotes, and footnotes, one box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as grey words you can't change. **Done** (or Escape) puts your changes back into the article as one step that Undo takes back; **Discard changes** leaves without writing. If a grey word is deleted or moved, that paragraph is marked and left as it was, with **Restore this paragraph** |
+
+The editor remembers your arrangement and these switches in your browser, where the site allows it.
+
+## Insert
+
+| Item | What it does |
+|---|---|
+| **Equation…** (⌘M) | The Equation dialog. See [Equations and cross-references](#equations-and-cross-references) |
+| **Figure…** | The Figure form: an image with alt text, caption, credit, and placement. See [Figures](#figures) |
+| **Table** | The table editor. See [Tables](#tables) |
+| **Footnote** | Puts a numbered mark after the cursor and a line for the note at the end of the article, and takes you there to type it |
+| **Citation…** | The Cite form. See [Citations](#citations) |
+| **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
+| **Horizontal rule** | A line across the page |
+| **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, or break the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+
+## Format
+
+Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
+(⌘K); Code (inside a line) and Code block; Quote; Bulleted list and Numbered list. Each puts the Markdown around the
+selected words (or the lines the cursor is on), and Undo takes it off again.
+
+## Citations
 
 1. Put the cursor where the citation belongs, usually just before the full stop.
-2. In the editor, insert a **Citation** block. It is offered alongside the editor's other blocks, such as images.
-3. Under **Works cited here**, choose the work. The list shows each work's short form and title, such as
-   "Bell 1992 · Ritual Theory, Ritual Practice". Type part of an author's name, a year, or a title to narrow it.
-4. Fill in what you need, and leave the rest empty:
-   - **Page or section**: `12`, or `pp. 4–6`.
-   - **Words before it**: `see also`, `cf.`.
-   - **How it reads**: leave it as "the usual" for "(Bell 1992)". "narrative" gives "Bell (1992)" for a sentence
-     that names the author.
-   - **Topics this citation is about**: tick any that fit. Each tick is a vote for what the work is about; the site's
-     curators see the totals.
-5. To cite several works at once, such as "(Bell 1992; Turner 1969)", choose **Add a work** and fill in the next one.
-6. Save the block.
+2. Choose **Citation** (button or Insert menu).
+3. Under **Works cited here**, choose the work. Type part of an author's name, a year, or a title to narrow the list.
+4. Fill in what you need, and leave the rest empty: **Page or section** (`12`, `pp. 4–6`), **Words before it**
+   (`see also`), **How it reads** (the usual "(Bell 1992)", or "Bell (1992)" for a sentence that names the author),
+   and **Topics** (each tick is a vote for what the work is about).
+5. To cite several works at once, "(Bell 1992; Turner 1969)", choose **Add a work**.
+6. Save the form.
 
-The editor shows the citation as it will read, "(Bell 1992, 12)". The page's file holds a short marker instead:
+The preview shows the citation as it will read; the text holds a short marker, which you never need to type:
 
 ```
 {cite bell-1992-ritual | cue:"Bell 1992" | locator:12}
 ```
 
-You never need to type one, but you can read it. `cue:` is there so anyone reading the file can tell what it cites.
-Older pages say `note:`, which means the same and becomes `cue:` when you save. You can add your own
-`comment:"…"` to a citation: it stays in the file, unchanged, and readers never see it.
+`cue:` tells anyone reading the file which work it is. Older pages say `note:`, which becomes `cue:` when you save.
+You can add your own `comment:"…"`: it stays in the file and readers never see it.
 
-## Change a citation
+**Changing one.** Open it (click its chip, or put the cursor in it and choose Edit). Nothing you didn't touch changes.
+**Other settings in this citation** appears only when there are some; leave it alone unless asked. Choosing a
+different work marks the page, words before it, and topics, which were written for the old work: choose **Keep** or
+**Clear** for each, then save.
 
-Open the citation block in the editor. Everything it holds appears in the form; change what you need and save.
+`{cite endnote}` on a line of its own says where the list of works cited goes; without it, the list goes at the end.
+`{cite list …}` places a reading list. Neither is a citation, so neither opens in the form.
 
-- **Nothing you didn't touch changes.** Opening and saving a citation keeps everything as it was, except that its
-  cue is brought up to date.
-- **Other settings in this citation (kept as written)** appears only when there are some. It holds anything the form doesn't have a field for, such as a custom label. Leave
-  it alone unless someone has asked you to change it.
-- **Choosing a different work** for a citation marks the page, the words before it, and each tag, because they
-  were written for the old work. A notice under **Work** lists each one: choose **Keep** if it still applies, or
-  **Clear**. The form saves once each has an answer. Finishing an
-  unresolved citation (one the import kept as a placeholder) is the same: pick its work, and it stops being flagged.
+## Figures
 
-## Place an image
+1. Put the cursor on an empty line where the image belongs, and choose **Figure**.
+2. Under **Image**, drop an image file, or choose **Browse** to upload one or pick one the site already has.
+3. Fill in **Alt text**: what the image shows, for someone who can't see it. It's required.
+4. Add a **Caption**, and the image's **Credit**, **Licence**, and **Source**.
+5. Give it a **Label** (`fig:depth`) to number it ("Figure 1") and refer to it with a cross-reference.
+6. Choose **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps** around it, or leave
+   them for the site's usual layout. Save.
 
-1. Put the cursor on an empty line where the image belongs.
-2. In the editor, insert a **Figure** block from the **Insert** menu.
-3. Under **Image**, drop an image file, or choose **Browse** to upload one or pick one the site already has.
-4. Fill in **Alt text**: what the image shows, for someone who can't see it ("A carved wooden mask, painted red").
-   It's required. If the caption already says it all, say it briefly anyway.
-5. Add a **Caption** if readers should see one, and the image's **Credit**, **Licence**, and **Source**: who made it,
-   on what terms you can use it, and where it came from. These travel with the image wherever it's used.
-6. Choose how it sits: **Alignment** (left, right, centre, wide, or the full page), **Width**, and whether the text
-   **wraps** around it. Leave them empty for the site's usual layout.
-7. Save the block.
+The preview shows the image at once, before it's published. A caption can hold a citation, a cross-reference, and
+maths, written as in the article; citations in captions count as cited.
 
-The preview shows the image as soon as it's uploaded, before it's published. The file holds one readable line:
+## Equations and cross-references
 
-```
-{figure /uploads/mask.jpg | alt:"A carved wooden mask" | caption:"Mask, about 1910" | credit:"Ann Cox" | licence:"CC BY 4.0"}
-```
+Choose **Equation** (⌘M). Type LaTeX, or build it with the palette (fractions, roots, sums, integrals, matrices, cases,
+Greek letters, relations), and watch it beside you as it will read. Under **Where it goes**, choose **On a line of its own** or **Inside the
+sentence**, and give it a label (`eq:sample-size`) if you'll refer to it. Save. To change one, put the cursor in it
+and choose Edit (or click its chip).
 
-A caption can cite a work, refer to an equation or figure, and hold maths, written just as in the article:
-`caption:"Sample size against $p$, from {cite guest-2006 | cue:"Guest et al. 2006"}"`. Citations in captions
-count as cited and appear among the works cited.
+If you know LaTeX, type it: `$p \ge 0.10$` in a sentence, `$$ … $$` on its own line, with `{#eq:name}` after it to
+number it. Refer to an equation, figure, or table with **Cross-reference…**, or type `{ref eq:name}`, which reads
+"Eq. 1". Never type a number: move things around and every number and reference follows. A mistake in the maths, or a
+reference to a label that doesn't exist, is marked in the preview and counted in the status line.
 
-## Write an equation
+## Tables
 
-Type LaTeX between dollar signs: `$p \ge 0.10$` inside a sentence, or `$$ … $$` on its own line for an equation set
-apart. To number it, give it a label right after it: `$$ n \ge \frac{a}{b} $$ {#eq:sample-size}`. Refer to it anywhere
-as `{ref eq:sample-size}`, which reads "Eq. 1". Figures work the same way, with a label in the Figure form
-(`fig:depth`) and `{ref fig:depth}`, which reads "Figure 1". Never type a number: move things around and every number
-and reference changes with them. A typo in the maths is marked in the preview with what's wrong.
+Choose **Table**. Type in the grid, or **paste cells straight from Excel, Google Sheets, or Numbers**. Point between
+two rows or columns for a **+** that adds one there; each row and column has a small menu (insert, move, delete, a
+column's alignment). From the keyboard: Tab and Enter move through the cells and add a row at the end; Alt+R and
+Alt+C (⌥R, ⌥C) open the row's and column's menus.
 
-You don't have to know LaTeX: choose **Equation** in the toolbar. Type or build the equation with the buttons (a
-fraction, a square root, a sum, Greek letters), watch it beside you as it will read, and give it a label if you'll
-refer to it. To change one later, put the cursor in it and choose **Edit equation**.
+Give the table a **title** (above it: "Table 1. Themes found"), a **caption** (under it), a **label** (to refer to it
+as `{ref tab:name}`; tables are numbered apart from figures), and a **style**. In Tidy view every table is a card:
+click it to change it later.
 
-## Numbering and words
+Pasting cells into the text itself asks whether you want a table or plain text.
 
-**File → Document settings…** says how this text is numbered and worded, without touching what you wrote:
+## Footnotes, breaks, and other marks
 
-- **Which equations are numbered:** only those with a label (as usual), or every equation on its own line.
-- **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (you can
-  choose another heading level). Figures and tables keep plain numbers.
-- **Words:** what a figure is called ("Figure" or "Fig."), a table, and an equation in a reference ("Eq. 3",
-  "Equation 3", or just "(3)"), and what follows the number in a caption.
+- **Footnotes:** Insert → Footnote, or type `[^1]` where the mark goes and `[^1]: The note.` on a line of its own
+  below. Notes are numbered in the order you use them, so the label can be any word (`[^method]`).
+- **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O (or use Format).
+- **Breaks**, for a page that will be printed or saved as a PDF: Insert → Break puts one on a line of its own.
+  `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
+  (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
+  `{break column}` starts the next column. On screen each is a labelled line; in print the break happens and the line
+  isn't printed. In Tidy view each is a chip: click it to change or delete it.
 
-Each setting says where its value comes from: built in, your site's house style, or set for this article. Change one
-and the preview follows at once, references included; **Use the site setting** (or the built-in one) puts one back. **Save** keeps your
-changes with the page (Cancel forgets them). Your text keeps its labels, so numbers always match.
+## Saving and versions
 
-## Bring in a paper from Word or Google Docs
+**Save** (⌘S, or the Save button) sends your changes where the site keeps them. Where the site keeps versions (the
+demo does, in your browser), you don't need to press anything to be safe: a version is kept when you pause, every few
+minutes while you keep writing, when you leave the page, and just before and after big changes (importing, a long
+paste, Restore).
 
-In Google Docs, choose File › Download › Microsoft Word (.docx); in Word, save as .docx. Then choose **File → Import a file…**
-in the editor. Your text, headings, italics, and equations come in; footnotes, tables, and images don't yet, and the
-editor says which were left behind. If the paper has citations like (Bell, 1992), the banner offers to import them.
+- **Save** also keeps a version marked *saved*; **Name it**, in the status line, gives it a name.
+- **Save a named version…** asks for the name first. Named versions are never removed to make room.
+- **Versions…** opens the list beside your text, grouped by sitting (a stretch of work without a half-hour break).
+  Choose one to see what changed between it and your text now, word by word: words only in that version are struck
+  through, words only in your text now underlined. **Show the exact source** shows the Markdown line by line.
+- **Restore this version** puts its text back; what you had is kept as a version first, and Undo puts it back.
+- **Undo this version's changes** takes out only what that version changed, keeping everything written since.
+- **Compare two…** compares any two versions, or one with your text now. **Rename…** and **Remove…** do what they
+  say.
+- If you come back to unsaved changes kept in this browser, a banner offers **Restore them**, or **Set aside**
+  (keep them as a version; **Discard** where the site keeps no versions).
 
-## Save, export, and print
-
-**File → Save** (or ⌘S, Ctrl+S on Windows) does what the Save button does: on most sites it sends your changes to be
-reviewed. **File → Export** downloads the article as Markdown (the text exactly as written) or as a web page (HTML) you
-can open or send anywhere, with citations, figures, and maths as the preview shows them. **File → Print** (or ⌘P)
-prints just the article, without the editor around it, with your page breaks; to make a PDF, print and choose "Save
-as PDF". A site may leave some of these out of File when it saves, exports, or prints its own way.
-
-## Going back to an earlier version
-
-Where a site keeps versions (the demo does, in your browser), the editor keeps one for you as you work: when you
-pause, every few minutes while you keep writing, when you leave the page, and just before and after big changes
-(importing a file or citations, a long paste, Restore). You don't need to press anything to be safe.
-
-- **File → Save** (⌘S) also keeps a version, marked *saved*; the status line says so, and **Name it** gives it a name.
-- **File → Save a named version…** asks for a name first ("sent to Christopher", "before the reviewers' changes").
-  Named versions are never removed to make room; only you can remove them.
-- **File → Versions…** opens the list beside your text, grouped by sitting (a stretch of work without a half-hour
-  break). Choose a version to see what changed between it and your text now, word by word: words only in that version
-  are struck through, words only in your text now are underlined. **Show the exact source** shows the Markdown line by
-  line. **Previous change** and **Next change** move between changes.
-- **Restore this version** puts its text back. What you had is kept as a version first, so nothing is lost, and
-  **Undo** (⌘Z) puts back what you had. **Rename…** and **Remove…** do what they say; Remove asks first.
-- **Undo this version’s changes** takes out only what that version changed, and keeps everything written since. If
-  something written since touches the same words, you're asked (see below); otherwise one click does it.
-- **Compare two…** (at the top of the list) compares any two versions, or a version with your text now.
-- If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
-  aside keeps them as a version instead of throwing them away.
-
-Versions kept in your browser stay in that browser only: clearing the site's data, or a private window closing,
-removes them. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
-them when you sign out.
+Versions kept in your browser stay in that browser only: clearing the site's data removes them, and anyone using the
+same browser can see them.
 
 ## When someone else saved too
 
-Two people can change the same page at once: you in this editor, someone else in another tab or on another computer.
-Nothing is ever overwritten, and nothing of theirs is mixed into your text without you seeing it first.
+Nothing is ever overwritten, and nothing of theirs is mixed into your text without you seeing it.
 
 - **If your Save is refused** because someone saved a newer version, the **merge** opens beside your text. Changes in
-  different paragraphs, or different sentences of one paragraph, are brought together on their own; where you both
-  changed the same sentence, it asks you.
-- **If a newer version arrives while you write**, a bar above your text says so: **Bring in their changes** opens the
-  merge, **Compare** shows what differs between their version and your text, and **Not now** leaves your text alone.
-- **When nothing clashes**, the merge says how many changes came in ("3 changes merged, none need you"); **Review what
-  merged** shows them, and **Accept the merge** brings them in with one click.
-- **Where you both changed the same words**, each place shows your words, theirs, and what it was, with the words that
-  differ struck through or underlined. Choose **Keep yours**, **Take theirs**, **Keep both**, **Keep the original**,
-  or **Edit…** to write it anew. Each choice can be undone (**Undo** in the merge, or ⌘Z there). From the keyboard: N
-  and P move to the next and previous place, 1 to 4 choose, and E edits.
-- **On a site with parts for some readers only** (members, say), the merge also says **who will be able to read** the
-  words with each choice, before you choose, and lists anything that would reach other readers than the ones it was
-  written for. Accept waits until you've answered or confirmed each.
-- **Accept the merge** puts the result into your text as one step: **Undo** (⌘Z) puts back your text as it was, and a
-  version of each is kept. After a refused Save, Save runs again by itself. If someone saved yet again meanwhile, only
-  what's new comes back to you.
-- **Leave the merge** keeps your text exactly as it was.
-- If the page can't be saved any more (you no longer have access, or it was deleted or moved), the editor says so
-  and keeps your text, with a version of it where versions are kept. Nothing is lost.
+  different paragraphs or sentences come together on their own; where you both changed the same sentence, it asks.
+- **If a newer version arrives while you write**, a bar says so: **Bring in their changes**, **Compare**, or **Not
+  now**.
+- Each clash shows **yours**, **theirs**, and **what it was**, with the differences struck through or underlined.
+  Choose **Keep yours**, **Take theirs**, **Keep both**, **Keep the original**, or **Edit…**. Undo works inside the
+  merge. Keys: N and P for the next and previous clash, 1 to 4 to choose, E to edit.
+- **On a site with parts for some readers only**, the merge says who will be able to read the words with each choice,
+  before you choose.
+- **Accept the merge** puts the result into your text as one step (Undo puts it back), and a refused Save runs again
+  by itself. **Leave the merge** keeps your text exactly as it was.
+- If the page can't be saved any more (you lost access, or it was moved), the editor says so and keeps your text.
 
-## Check spelling and grammar
+## Bringing in a Word file
 
-- **Proofread** (View, then **Proofread: just the prose**) shows only your paragraphs, headings, and list items, one
-  box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as
-  grey words you can't change, so Grammarly can't break them. Press **Done** (or Escape) to put your changes into the
-  article; Undo takes the whole session back. If a grey word gets deleted, that paragraph is marked and left as it
-  was, with **Restore** to start it again. Nothing is sent anywhere.
+In Google Docs, File › Download › Microsoft Word (.docx); in Word, save as .docx. Then **File → Import a file…**. If
+the article already has text, you choose: replace it, or put the file in at the cursor. It brings in paragraphs,
+headings, italics and bold, lists, links, tables, footnotes, superscript and subscript, **Word's equations as
+LaTeX**, and **pictures as figures** (with Word's description as alt text).
 
-## Tables, footnotes, and raised or lowered text
+A caption is attached to its picture when Word marks it as one (Insert Caption). One that's only probable (a plain
+"Figure 3" paragraph near a picture) is never attached on its own: a **Check the captions** dialog shows each picture
+beside the paragraphs proposed as its caption, ticked as the layout suggests. **Attach**, **Leave as text**, or
+**Attach all as shown**; **Number it** gives a figure a label so the editor numbers it. Anything that couldn't come
+across (text boxes, charts, pictures inside a line of text) is named in the result line, never dropped silently.
+Nothing is sent anywhere: the file is read in your browser.
 
-- **A table:** a line of column names between bars, a line of dashes, then a line per row:
-  ```
-  | Interviews | Themes found |
-  | --- | --- |
-  | 10 | 6 |
-  ```
-- **A footnote:** `[^1]` where the number should go, and the note itself on a line of its own anywhere below,
-  usually at the end: `[^1]: The note's text.` Notes are numbered for you in the order you use them, so the label can
-  be any word (`[^method]`). A second paragraph of a note is indented four spaces.
-- **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O. Inside maths, use `$x^2$` as usual.
-- **The table editor:** choose **Table** in the toolbar (or Insert, then Table). Type in the grid, or **paste cells
-  straight from Excel, Google Sheets, or Numbers**. Point between two rows or columns for a **+** that adds one there;
-  each row and column has a small menu (insert, move, delete, and a column's alignment). From the keyboard: Tab and
-  Enter move through the cells and add a row at the end, Alt+R and Alt+C (⌥R, ⌥C on a Mac) open the row's and
-  column's menus. Give the table a **title** (above it: "Table 1. Themes found"), a **caption** (under it: what it
-  shows, where it comes from), a label (to number it and refer to it as `{ref tab:name}`; tables are numbered apart
-  from figures), and a style. In Tidy view every table is a chip: click it to change it later (or put the cursor in
-  it and choose **Edit**).
-- From Word, tables, footnotes, endnotes, and Word's own superscript and subscript come across as these.
+## Importing typed citations
 
-## Page, column, and section breaks
+If your text has citations typed as "(Bell, 1992, p. 94)" (pasted from a word processor, say), a banner says so.
+**Import citations** shows each citation in its sentence with the work it matches and why ("same title, authors, and
+year"), in three groups: **Needs your attention** (choose), **Works this site already has**, and **Probably right**
+(chosen for you, and changeable). "Leave as written" is always there. **Convert** turns the accepted ones into real
+citations in one step, and can replace the typed reference list with the automatic one; **Undo** reverses it all.
 
-For a page that will be printed or saved as a PDF (a letter, or References starting on a new page), a break goes on a
-line of its own, with a blank line above and below. **Insert → Break** has all three and puts one in for you:
+Some sites wait for typed citations before saving. **Save without importing** keeps each one as a flagged placeholder
+that holds your words until it's given its work; the status line counts them ("1 unresolved").
 
-- `{break page}`: a new page starts here.
-- `{break section}`: a new section starts here, on a new page. A section can start on the same page instead
-  (`{break section | start:continuous}`), or on the next odd or even page (`start:odd`, `start:even`), and can have
-  columns: `{break section | columns:2}` sets what follows in two columns, until the next section break.
-- `{break column}`: inside a section with columns, the next column starts here. Elsewhere it does nothing.
+## Keys
 
-On screen each shows as a line saying what it is ("Section break · new page · 2 columns"), and columns show as
-columns; in print the break happens and the line isn't printed. In Tidy view each is a chip: click it (or press Enter
-just before it) to change its kind and options, or to delete it. With Tidy off, put the cursor on the line and choose
-**Edit** (Ctrl+E). A break written inside a sentence, or in code, is just text. (Browsers start an odd or even section
-on the next page, not always the right-hand or left-hand one.)
+| Keys | |
+|---|---|
+| ⌘S | Save |
+| ⌘B, ⌘I, ⌘K | Bold, italic, link |
+| ⌘E | Edit the block at the cursor |
+| ⌘M | Equation |
+| ⌘Z, ⇧⌘Z | Undo, Redo |
+| ⌘P | Print (the article alone) |
+| Escape | Close a menu or dialog; leave Plain |
+| Arrows in the menu bar | Move between menus and items |
+
+Coming soon, not yet in the editor: an Edit menu with Find (⌘F), and a Tools menu with word counts.
+
+## In Sveltia CMS
+
+On sites that edit pages in Sveltia CMS, **Citation** and **Figure** are offered among the editor's blocks. Their
+forms are the same as above: insert a **Citation** block and choose the work, page, words before it, how it reads,
+and topics; insert a **Figure** block from the Insert menu and give it an image, alt text, caption, credit, licence,
+source, and placement. Sveltia shows the citation as it will read, and the page's file holds the same marker.
+Try it in the [demo in Sveltia CMS](https://randal-cox.github.io/draft.inator/demo/sveltia/).
+
+![The Cite block demo: the page's text with its citations on the left, and one citation open in the form on the right](images/cite-demo.png)
 
 ## If something looks wrong
 
 | You see | It means | What to do |
 |---|---|---|
-| The work isn't in the list | It isn't in the site's references yet | Ask a curator to add it, or add it yourself if your site lets writers add works |
-| A work shows its in-text wording instead of a title | The site hasn't found the full reference yet | Nothing; cite it as usual. It will fill in when the reference is found |
-| A pull request check says a note is stale | A work's details changed after you cited it | A maintainer runs the notes tool to refresh it; your text is unaffected |
-| Sveltia won't save: "This field is required" | A figure has no image or no alt text | Fill them in; the message can stay on screen until you save again |
-| `{cite endnote}` or `{cite list …}` in a page | These place the endnotes or a reading list | Leave them; they aren't citations and can't be opened in the form |
+| The work isn't in the list | It isn't in the site's references yet | Ask a curator to add it, or import it from your typed reference list |
+| A work shows its cue instead of a title | The site hasn't found the full reference yet | Cite it as usual; it fills in when the reference is found |
+| "2 to fix" in the status line | Maths with a mistake, or a reference to a missing label | Hover it for the list; each is marked in the preview |
+| Save waits for typed citations | The site asks for real citations | Import citations, or Save without importing where allowed |
+| A pull request check says a cue is stale | A work's details changed after you cited it | A maintainer refreshes it; your text is unaffected |
+| Sveltia won't save: "This field is required" | A figure has no image or no alt text | Fill them in |
+| `{cite endnote}` or `{cite list …}` in a page | These place the endnotes or a reading list | Leave them |
