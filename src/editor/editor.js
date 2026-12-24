@@ -1029,8 +1029,9 @@ export function mountEditor(root, options = {}) {
     const k = !b && !m && !r && !t && breakAt(at);
     editButton.disabled = !b && !m && !r && !t && !k;
     editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : 'Edit';
-    // With Tidy on, chips are clicked instead, so Edit shows only when the cursor is in something that isn't a chip.
-    const hide = !!source.tidyOn && editButton.disabled;
+    // With Tidy on, every block is a chip or card you click (tables and breaks included), so Edit stays hidden there;
+    // Ctrl+E still opens what the cursor is beside.
+    const hide = !!source.tidyOn;
     editButton.hidden = hide;
     if (editItem) { editItem.hidden = hide; editItem.previousElementSibling.hidden = hide; }
   }
