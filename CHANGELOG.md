@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
+  copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
+  palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen
+  readers match the key (WCAG 2.5.3, Label in Name). `keyName` in `src/editor/equation.js`, with a test. The
+  stale `{pagebreak}` in `docs/document-settings.md` now reads `{break page}`, `{break column}`, and
+  `{break section | …}`. Nothing a block reads or writes changes.
 - **Documentation refreshed** (modelled on cite.inator's): a short README that routes writers, host developers, and
   contributors; `docs/integration.md`, embedding the editor in a web app step by step (files, load order, options,
   saving, events, versions, merging, the security policy, theming, sizing, shortcuts, common collisions, upgrading

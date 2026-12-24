@@ -29,7 +29,7 @@ numbered is the document's own.
 | Displayed equation (`$$…$$ {#eq:x}`) | Only when labelled, in order, on its own | Where it is | "(3)" at its side; a reference reads "Eq. 3" |
 | Footnote (`[^1]`) | In the order the text uses them | All at the very end | A raised number |
 | Works cited (cite.inator) | By the citation style | At `{cite endnote}` if the text has one, else at the end (before footnotes) | The style's own |
-| Page break (`{pagebreak}`, PR #77) | | Where it is; print only | |
+| Break (`{break page}`, `{break column}`, `{break section \| …}`) | | Where it is; print only | |
 
 A reference, `{ref kind:name}`, reads as its label's number in the site's words (`REF_NAMES`, or the `refNames`
 option). **Files hold labels, never numbers**, which is what makes every setting below safe: changing one renumbers
@@ -100,8 +100,9 @@ On screen, and in a site's print, footnotes stay at the end.
 | `print.figure_per_page` | `no` or `yes` (each end figure on its own page) | `no` | print, docs.inator |
 | `print.caption_sheet` | `no` or `yes` (end figures drawn without captions; the captions listed together on a page before them, as journals ask) | `no` | print, docs.inator |
 
-One-off breaks stay in the text as `{pagebreak}`; these settings are for the breaks a document always needs. Both use
-the same print rule (`.page-break` in the data contract), so a site that already honours `{pagebreak}` honours these.
+One-off breaks stay in the text as `{break page}` (or `{break column}`, or `{break section | …}`); these settings are
+for the breaks a document always needs. Both use the same print rule (`.di-break-page` in the data contract's
+"Breaks"), so a site that already honours `{break page}` honours these.
 
 ### Profiles
 
@@ -155,7 +156,8 @@ Kept out to keep this small; each can be added later without changing anything a
 - Numbered headings, and lists of figures and tables.
 - Equation numbers on the left, and "Figure" capitalised differently at the start of a sentence.
 - Paper size, margins, columns, running heads, page numbers, and line numbers (docs.inator's print profile).
-- Section and column breaks (PR #77's grammar leaves room for them).
+- Section and column breaks: since built, in 0.5.0, as `{break section | …}` and `{break column}` (see "Breaks" in the
+  data contract).
 - Placing figures at a marker of their own (a `{figures}` line, like `{cite endnote}`): a new grammar, so a contract
   change of its own.
 - Audience variants, and the references' heading wording (the citation style's).
@@ -220,7 +222,7 @@ resolved settings. Python-Markdown's footnotes extension can place footnotes at 
   fieldset names; no inline handlers.
 - **The preview** shows end placement for real: an end section with the figures and tables, "[Figure 2 about here]"
   or a thumbnail where each was, and, with previews on, the figure on hover or focus. Print-only settings show as the
-  same dashed marker `{pagebreak}` draws, labelled "New page (from the document settings)", so a writer sees them
+  same dashed marker `{break page}` draws, labelled "New page (from the document settings)", so a writer sees them
   without printing.
 - **Cross-references** need nothing new: every `{ref …}` re-reads its number and words each time the page is drawn,
   so switching to `together` turns "Table 1" into "Table 2" everywhere at once, in the preview, in Tidy view's chips,
@@ -236,9 +238,9 @@ New in the contract:
 - The front matter's `document:` key (optional), with the same shape minus `profiles` and `collections`.
 - What a host draws: the end section (`<section class="di-end-figures">`, `<section class="di-end-tables">`), a
   placeholder (`<p class="di-placeholder"><a href="#fig:x">[Figure 2 about here]</a></p>`), a thumbnail
-  (`<a class="di-thumb" href="#fig:x"><img …></a>`), and a new page before a section (`class="page-break"` on an
-  empty div, the rule `{pagebreak}` already uses). Equation numbers by section ("(2.1)") count `##` headings unless
-  question 4 decides otherwise.
+  (`<a class="di-thumb" href="#fig:x"><img …></a>`), and a new page before a section (the `di-break di-break-page`
+  marker, the HTML and print rule `{break page}` already uses). Equation numbers by section ("(2.1)") count `##`
+  headings unless question 4 decides otherwise.
 - `crossref.js` exports `resolveDocument(layers)` and `numberLabels(labelled, settings)` (the second argument
   optional, so today's callers don't change).
 
