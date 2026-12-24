@@ -39,6 +39,16 @@ export function insertSnippet(tex, start, end, snippet) {
   return { text: tex.slice(0, start) + filled + tex.slice(end), caret };
 }
 
+/**
+ * A palette key's accessible name. It starts with the key's visible face, so speech input ("click a/b") and what a
+ * screen reader says match what's on the key (WCAG 2.5.3, Label in Name), then says what it is: "a/b, Fraction";
+ * "≤, \le" for a key with no name of its own. Pure, for the tests.
+ */
+export function keyName(face, snippet, name) {
+  const what = name || snippet.replace('|', '').trim();
+  return what.includes(face) ? what : `${face}, ${what}`;
+}
+
 /** The Markdown an equation is written as. */
 export function writeEquation({ tex, display, name }) {
   tex = tex.trim();
@@ -67,7 +77,8 @@ export function openEquation(editor, math) {
   const title = el('h2', { text: existing ? 'Edit equation' : 'Insert an equation', tabindex: '-1' });
   const texArea = el('textarea', { class: 'di-eq-tex', rows: '4', spellcheck: 'false', 'aria-label': 'The equation, in LaTeX', placeholder: String.raw`n \ge \frac{\ln(1-C)}{\ln(1-p)}` });
   texArea.value = state.tex;
-  const shown = el('div', { class: 'di-eq-shown di-article', 'aria-live': 'polite', 'aria-label': 'How it reads' });
+  // A group, so it may carry a name (aria-label isn't allowed on a plain div).
+  const shown = el('div', { class: 'di-eq-shown di-article', role: 'group', 'aria-live': 'polite', 'aria-label': 'How it reads' });
   const problem = el('p', { class: 'di-error', role: 'alert' });
 
   const radio = (value, label) => {
@@ -89,7 +100,7 @@ export function openEquation(editor, math) {
   const palette = el('div', { class: 'di-eq-palette' }, PALETTE.map(g => el('div', { role: 'group', 'aria-label': g.group }, [
     el('h3', { text: g.group }),
     el('div', { class: 'di-eq-keys' }, g.items.map(([face, snippet, name]) => el('button', { type: 'button', class: 'di-quiet', 'data-snippet': snippet,
-      title: (name ? name + ': ' : '') + snippet.replace('|', ''), 'aria-label': name || snippet.trim(), text: face })))])));
+      title: (name ? name + ': ' : '') + snippet.replace('|', ''), 'aria-label': keyName(face, snippet, name), text: face })))])));
   palette.addEventListener('click', e => {
     const b = e.target.closest('button[data-snippet]'); if (!b) return;
     const r = insertSnippet(texArea.value, texArea.selectionStart, texArea.selectionEnd, b.dataset.snippet);

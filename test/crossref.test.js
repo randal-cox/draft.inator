@@ -92,6 +92,19 @@ test('the Equation dialog writes plain Markdown maths, and its palette wraps a s
   }
 });
 
+test('the Equation dialog names each palette key from its face, and its preview is a named group', async () => {
+  const { keyName, PALETTE } = await import('../src/editor/equation.js');
+  assert.equal(keyName('a/b', '\\frac{|}{}', 'Fraction'), 'a/b, Fraction');
+  assert.equal(keyName('≤', '\\le ', undefined), '≤, \\le');
+  assert.equal(keyName('text', '\\text{|}', 'Words inside maths'), 'text, Words inside maths');
+  assert.equal(keyName('aligned', 'x', 'Lines aligned at ='), 'Lines aligned at =', 'a name that already holds the face is kept');
+  // Label in Name (WCAG 2.5.3): every key's accessible name holds what the key shows.
+  for (const g of PALETTE) for (const [face, snippet, name] of g.items) assert.ok(keyName(face, snippet, name).includes(face), face);
+  // aria-label isn't allowed on a plain div (axe: aria-prohibited-attr), so the preview carries role="group".
+  const src = fs.readFileSync(new URL('../src/editor/equation.js', import.meta.url), 'utf8');
+  assert.match(src, /el\('div', \{ class: 'di-eq-shown[^}]*role: 'group'[^}]*'aria-label': 'How it reads'/);
+});
+
 test('draft-inator check finds a figure label written after a caption that holds a citation and maths', async () => {
   const { checkText } = await import('../tools/check.js');
   const text = '{figure a.png | alt:"x" | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | cue:"Bell 1992"}" | label:fig:curve}\n\nAs {ref fig:curve} shows.\n';
