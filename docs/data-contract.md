@@ -255,6 +255,11 @@ document:
   equations, figures, tables, and sections itself; for readers who see different passages, cut the text for each
   group first, then number it):
   - Code (fenced blocks and `code spans`) is text: headings, equations, figures, and tables inside it don't count.
+    Code is found by CommonMark's rules (`src/editor/code.js`): a fence is three or more backticks or tildes, indented
+    up to three spaces (a backtick fence's info string has no backtick); it closes at a line of the same character, at
+    least as long, with nothing after it but spaces and tabs; one never closed runs to the end of the text; one in a
+    block quote or a list item ends where that does. A code span closes at the next run of exactly as many backticks
+    in its paragraph. Indented code (four spaces) is not looked for.
     Neither does maths inside a figure's or a citation's tag, or on a table's `{table …}` line.
   - Figures, tables, and equations each have their own counter, in the order their tags appear. Figures and tables are
     never numbered together.
@@ -449,3 +454,7 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
+- Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
+  closed were code, so headings and equations in `~~~` fences, in fences of four or more backticks, and in a fence
+  never closed were numbered, and markers in them were drawn as blocks. The Cite block's pattern, the wrapped table's
+  opening line, and the delimiter row run in linear time; they match exactly what they did.

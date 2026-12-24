@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **The Cite block's pattern runs in linear time** (found by cms.inator). `{cite ` followed by a run of spaces and no
+  closing brace made it backtrack: 67 ms at 500 spaces, 364 ms at 1,000, 2.8 s at 2,000 (×8 for each doubling), and
+  `numberDocument` took 30 s on 5,000. Each run of spaces is now taken whole, in `src/blocks/citation.js` and
+  `citePattern` in `src/editor/numbering.js`; 20,000 spaces take under a millisecond. It matches exactly what it did,
+  groups and all: checked on 400,000 random marker-like strings per pattern (every keyword, directives, markers nested
+  in figure values, escapes, and markers over several lines), with a seeded few thousand in `test/patterns.test.js`.
+  The wrapped table's opening line and the delimiter row (`src/editor/tables.js`) had the same fault, more mildly
+  (×4), and are fixed the same way. The figure, break, maths, and `{ref …}` patterns were already linear; timing tests
+  keep them so.
+- **Code is found by CommonMark's rules** (`src/editor/code.js`, after cms.inator's note): `~~~` fences, fences of four
+  or more backticks (closed only by one at least as long, of the same character), fences with info strings, indented
+  up to three spaces, in block quotes and list items, and fences never closed (which run to the end). Before, only
+  ``` fences that closed were code, so headings and equations in the others were numbered and markers in them drawn as
+  blocks. `codeFinder` and `codeRanges` (still exported from `numbering.js`) use it, and so do breaks, tables,
+  footnotes, the proofreader, `bodyKind`, `draft-inator check`, and `draft-inator migrate`, which each had their own
+  test for code. `CODE` is still exported, unchanged, for hosts that imported it.
 - **Document settings, first steps** (Randal, 24 Dec 2026; the plan is `docs/document-settings.md`). How one text is
   numbered and worded, in layers, later winning key by key: built-in (today's behaviour), the site
   (`window.DRAFT_DOCUMENT`, new and optional, with per-collection defaults; `documentDefaults` over it), and the
