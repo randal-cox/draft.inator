@@ -22,6 +22,7 @@
   // Inside balanced {…} and inside $…$ maths nothing is an escape, and quotes and pipes don't end anything. Elsewhere
   // a backslash escapes the next character (citation.inator's notation; as in the Cite block). A brace that isn't part
   // of a whole marker is written escaped, \{ or \}, or the tag's own pattern would no longer find the figure.
+  // The same rule as src/editor/values.js (used by tables; a classic script can't import it): change both together.
   function braceEnd(s, i, deep) {   // s[i] is "{": the index after its matching "}", or -1 (unbalanced, across a line,
     for (var j = i, depth = 0; j < s.length; j++) {   // or, with `deep`, nested more than that)
       var c = s[j];
@@ -37,7 +38,7 @@
     for (var j = i + 1; j < s.length; j++) {
       var c = s[j];
       if (c === '\\') { j++; continue; }
-      if (c === '\n') return -1;
+      if (c === '\n' || c === '"') return -1;   // never across a line, or past a quote (the end of a value)
       if (c === '$' && !/\s/.test(s[j - 1]) && !/\d/.test(s[j + 1] || '')) return j + 1;
     }
     return -1;
@@ -125,9 +126,9 @@
   }
   function needsQuotes(v) { return /[;|"{}\\:]|^\s|\s$|^$/.test(v); }
   // `how` (see build): 'bare' leaves lone braces bare, as before; 'strict' also escapes markers nested more than two
-  // deep, and lone braces inside maths.
+  // deep, and lone braces inside maths; 'dollar' is 'strict' and escapes every "$" outside whole maths too.
   function quoteAlways(v, how) {
-    var out = '', strict = how === 'strict', special = how === 'bare' ? /["\\]/ : /["\\{}]/;
+    var out = '', strict = how === 'strict' || how === 'dollar', special = how === 'bare' ? /["\\]/ : how === 'dollar' ? /["\\{}$]/ : /["\\{}]/;
     walk(String(v), 'form', function (t) {
       out += t.raw ? (strict && t.raw[0] === '$' ? escapeLoneBraces(t.raw) : t.raw) :
         t.lit || t.esc || (special.test(t.ch) ? '\\' + t.ch : t.ch);
@@ -159,12 +160,15 @@
   // Write the tag: lone braces escaped, so the block's own pattern finds the figure again and reads the same values.
   // Where it wouldn't (maths and a marker interleaved, "$a{$ b}", which the pattern reads one way and a value another),
   // the braces are left as written if that is found and reads the same; failing both (maths with a lone brace, or a
-  // marker nested three deep, typed in the form), those braces are escaped too.
+  // marker nested three deep, typed in the form), those braces are escaped too. Last, if a bare "$" would still read
+  // back as maths ("$a\$"), every "$" outside whole maths is escaped as well.
   function build(d) {
     var tag = write(d, 'escape');
     if (readsAs(tag, d)) return tag;
     var bare = write(d, 'bare');
-    return readsAs(bare, d) ? bare : write(d, 'strict');
+    if (readsAs(bare, d)) return bare;
+    var strict = write(d, 'strict');
+    return readsAs(strict, d) ? strict : write(d, 'dollar');
   }
   function readsAs(tag, d) {
     var m = PATTERN.exec(tag), r = m && parse(m[1]);

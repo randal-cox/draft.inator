@@ -90,6 +90,16 @@
   read and write back byte for byte, and a second pass changes nothing; whole markers and maths stay as written. The
   previews show `\{` as `{`, and `draft-inator check` finds a figure's label after an escaped brace. Breaks write no
   braces, so are unaffected, and the `{table …}` line is found whatever braces it holds.
+- **Table titles and captions keep citations and maths as written** (fix). `{table …}` options now follow the
+  Figure block's value rule (as #94 left it), through a new `src/editor/values.js` holding the figure's walk: whole
+  `{…}` markers and `$…$` maths are kept as written, and quotes, backslashes, and braces outside them are escaped;
+  escaped braces that would pair up stay literal. Before, `title:"$\frac{a}{b}$"` lost its backslash, and a citation
+  with `cue:"Bell"` was written back with `cue:\"Bell\"`. A value the dialog didn't change is written back exactly as
+  it was (the reader remembers it, in a non-enumerable `written`), so a bare value stays bare. In both blocks, maths
+  now stops at a `"`, so it never runs into the next option (`caption:"Costs $5 {cite …}" | credit:"$y$"` lost the
+  credit), and a `$` that would otherwise read back as maths (`$a\$`, typed in the form) is escaped. Round-trip tests
+  in `test/tables.test.js`, including a check that tables and figures write values the same way. This changes what
+  blocks read and write; recorded in the data contract.
 - **Merging, prose-aware: the design and the pure core** (Randal, 24 Dec 2026: merge management when there's a
   conflict, "like regular code development", but for writing, which "isn't as line-based as computer code"). The
   proposal is `docs/merging.md`. `src/editor/merge.js`, no DOM: `merge3(base, mine, theirs)` aligns paragraphs first

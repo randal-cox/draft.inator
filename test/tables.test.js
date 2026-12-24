@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTable, writeTable, parsePastedGrid, pastedTable, parseTableOptions, writeTableOptions, writeTableBlock, findTables, tableAt, splitRow, tableSummary, numberTables, isNumbered, suggestLabel } from '../src/editor/tables.js';
+import { quoteValue, unquoteValue, splitValues } from '../src/editor/values.js';
+import { loadBlock } from './harness.js';
 
 test('a Markdown table reads into header, alignment, and rows, and writes back padded', () => {
   const t = parseTable('| Interviews | Themes |\n| ---: | :-: |\n| 10 | 6 |\n| 20 | 9 |');
@@ -48,6 +50,59 @@ test('round trip: every table reads and writes back unchanged, and a second pass
     assert.equal(once, md);
     const [t2] = findTables(once);
     assert.equal(writeTableBlock(t2.options, t2.table), once);
+  }
+});
+
+test('title and caption follow the Figure block\u2019s value rule: markers and maths kept as written, other braces escaped', () => {
+  // Each line reads, writes back byte for byte, and a second pass changes nothing.
+  const lines = [
+    '{table title:"$\\frac{a}{b}$"}',
+    '{table title:"see {cite x | cue:"Bell"}" | style:compact}',
+    '{table label:tab:a | title:"Costs $5 and $10, $p \\ge 0.10$" | caption:"From {cite guest-2006 | cue:"Guest et al. 2006" | locator:3} and {ref fig:1}."}',
+    '{table title:"A \\"quoted\\" \\\\ title" | caption:"An \\{ open and a \\} close" | float:right}',
+    '{table title:"Nested {cite a | cue:"x {y} z"}" | caption:"Deeper \\{{{deep}}\\} stays text"}',
+    '{table caption:"\\$a\\\\\\$"}'];
+  for (const line of lines) {
+    const once = writeTableOptions(parseTableOptions(line));
+    assert.equal(once, line, 'written back byte for byte');
+    assert.equal(writeTableOptions(parseTableOptions(once)), once, 'a second pass changes nothing');
+  }
+  assert.equal(parseTableOptions(lines[0]).title, '$\\frac{a}{b}$', 'the backslash in maths is kept');
+  assert.deepEqual(parseTableOptions(lines[1]), { label: '', title: 'see {cite x | cue:"Bell"}', caption: '', style: 'compact', extra: [] },
+    'the pipe and quotes inside the citation end nothing');
+  assert.equal(parseTableOptions(lines[3]).caption, 'An \\{ open and a \\} close', 'escaped braces that would pair up stay escaped: text, not a marker');
+  assert.equal(parseTableOptions('{table title:"a \\{ b"}').title, 'a { b', 'a lone escaped brace reads as a brace');
+  assert.equal(parseTableOptions(lines[5]).caption, '$a\\$');
+  // From the dialog: text in, escaped only where needed.
+  const fresh = { title: 'Costs $5 and $10 {cite bell-1992 | cue:"Bell 1992"}', caption: 'a } b { "c" \\ d $x^{2}$' };
+  const w = writeTableOptions(fresh);
+  assert.equal(w, '{table title:"Costs $5 and $10 {cite bell-1992 | cue:"Bell 1992"}" | caption:"a \\} b \\{ \\"c\\" \\\\ d $x^{2}$"}');
+  const back = parseTableOptions(w);
+  assert.equal(back.title, fresh.title);
+  assert.equal(back.caption, fresh.caption);
+  assert.equal(writeTableOptions({ ...back, written: back.written, title: 'New {cite x}' }),
+    '{table title:"New {cite x}" | caption:"a \\} b \\{ \\"c\\" \\\\ d $x^{2}$"}', 'only the changed value is rewritten');
+  // Without `written` (a copy that dropped it), the same lines are still written back byte for byte.
+  for (const line of lines) assert.equal(writeTableOptions({ ...parseTableOptions(line) }), line, 'canonical: ' + line);
+  // In a page: the wrapped table is still found, and the whole block writes back unchanged.
+  const md = lines[2] + '\n| x   | y   |\n| --- | --- |\n| 1   | 2   |\n{/table}';
+  const [t] = findTables(md);
+  assert.equal(writeTableBlock(t.options, t.table), md);
+});
+
+test('values.js and the Figure block read and write values the same way', () => {
+  const { window } = loadBlock(new URL('../src/blocks/figure.js', import.meta.url).pathname);
+  const { build, parse } = window.DRAFT_FIGURE;
+  const texts = ['$\\frac{a}{b}$', 'see {cite x | cue:"Bell"}', 'Costs $5 and $10', 'a { b } "c" \\ d', '$a\\$', '{{{deep}}}',
+    'x {cite a | cue:"y {z}"} $p \\ge 0$', 'back\\slash \\$ \\"', 'the set \\{a, b\\}', 'odd "quote', '{ref fig:1}.', 'Costs $5 "and" $10 $x^{2}$'];
+  for (const text of texts) {
+    const q = quoteValue(text);
+    // Braces three deep can't be whole (the line's pattern allows two), so they come back escaped, as in the figure.
+    if (text !== '{{{deep}}}') assert.equal(unquoteValue(q), text, 'reads back as the same text: ' + text);
+    const fig = build({ src: 'a.png', caption: text });
+    assert.equal(fig, '{figure a.png | caption:' + q + '}', 'the figure writes it the same: ' + text);
+    assert.equal(parse(fig.slice(8, -1)).caption, unquoteValue(q), 'and reads it the same: ' + text);
+    assert.deepEqual(splitValues('a | caption:' + q + ' | b'), ['a', 'caption:' + q, 'b']);
   }
 });
 

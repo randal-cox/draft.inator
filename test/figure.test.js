@@ -170,3 +170,15 @@ test('the preview shows a literal brace as a brace, not its escape', () => {
   const html = figure.toPreview({ src: '/a.png', alt: 'x', caption: 'The set \\{a, b\\} and {c' });
   assert.equal(html, '<figure><img src="/a.png" alt="x"><figcaption>The set {a, b} and {c</figcaption></figure>');
 });
+
+test('maths never runs past a quote into the next option; "$" is escaped only when it would read as maths', () => {
+  const line = '{figure a.png | caption:"Costs $5 {cite x | cue:"B"}" | credit:"$y$"}';
+  const d = figure.fromBlock(line.match(new RegExp(figure.pattern.source)));
+  assert.equal(d.caption, 'Costs $5 {cite x | cue:"B"}');
+  assert.equal(d.credit, '$y$', 'the credit is its own option, not part of the caption');
+  assert.equal(figure.toBlock(d), line, 'written back byte for byte');
+  const fresh = build({ src: 'a.png', caption: '$a\\$' });
+  assert.equal(fresh, '{figure a.png | caption:"\\$a\\\\\\$"}');
+  assert.equal(parse(fresh.slice(8, -1)).caption, '$a\\$', 'reads back as typed');
+  assert.equal(build({ src: 'a.png', caption: 'Costs $5 and $10' }), '{figure a.png | caption:"Costs $5 and $10"}', 'money stays bare');
+});

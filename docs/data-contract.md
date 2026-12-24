@@ -394,6 +394,11 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
 - `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
   `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
   maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
+- **Values** (24 Dec 2026) follow the figure's rule (above, under the Figure block): whole `{…}` markers (braces two
+  deep) and `$…$` maths are kept exactly as written, with no escapes undone and no quote or pipe ending anything
+  inside them; outside them a backslash escapes the next character, and the editor escapes quotes, backslashes, and
+  braces (`\{`, `\}`). Escaped braces that would pair up (`\{a, b\}`) are text, not a marker. Maths never runs past
+  a `"`. A value the editor didn't change is written back exactly as it was.
 - `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
   each looks like). Options the editor doesn't know are kept as written.
 - A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
@@ -452,6 +457,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+- Unreleased (a fix): a table's `title:` and `caption:` follow the figure's value rule (above). Until now the editor
+  undid every backslash in them (`$\frac{a}{b}$` became `$frac{a}{b}$`) and escaped quotes inside a citation; pages
+  written by hand to the rule read the same, and the editor now writes them back unchanged. In both blocks, maths in a
+  value now stops at a `"` (before, `caption:"Costs $5 {cite …}" | credit:"$y$"` read the credit as part of the
+  caption), and a `$` that would read back as maths is written escaped (`\$`).
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
