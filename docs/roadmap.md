@@ -89,6 +89,9 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
   the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
+- **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
+  `.docx` first. It would need Google sign-in and the Drive/Docs API (a host's or the writer's own), so it's likely a
+  host feature (cms.inator, docs.inator) feeding the same Word import path.
 - **Better PDF and print, from docs.inator** (Randal, 24 Dec): Export ▸ PDF prints today, and that and Export ▸ HTML
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
@@ -140,6 +143,9 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).
       Proposal (24 Dec): [versions, Undo, Save, and the File menu](versions-and-save.md).
+- [ ] **Merging, prose-aware** (Randal, 24 Dec): three-way merge by paragraph, then sentence and word, markers whole;
+      conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
+      Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md). The merge view next.
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
@@ -295,7 +301,8 @@ assembled as a preset, revisited after a small experiment (labelled figures, cro
 - **Editing together** (Randal, 25 Nov 2026: level 2). Saving merges the writer's changes into the latest version,
   the way git does: untouched paragraphs go straight through, a paragraph both people changed is shown side by side
   to choose, and front matter merges field by field. A notice says when someone else is editing the page, and since
-  when. No live server; live editing (shared cursors) stays out unless real users ask for it.
+  when. No live server; live editing (shared cursors) stays out unless real users ask for it. The merge itself:
+  [merging and comparing versions of prose](merging.md).
 
 - Gallery, columns, reusable snippets, a site-wide link picker for external sources.
 - Glossary auto-linking by use (Randal's note, 20 Nov 2026: link a term's uses, possibly found by embeddings).

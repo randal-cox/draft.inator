@@ -42,6 +42,33 @@
     them with its own Save) and **Save** with the Details panel; `documentDialog: { applyLabel }` words it.
   - Docs: a version holds only the text, so restoring one brings back its document settings with the Details panel
     (the `document:` key is in the text) but not in body-only mode.
+- **Merging, prose-aware: the design and the pure core** (Randal, 24 Dec 2026: merge management when there's a
+  conflict, "like regular code development", but for writing, which "isn't as line-based as computer code"). The
+  proposal is `docs/merging.md`. `src/editor/merge.js`, no DOM: `merge3(base, mine, theirs)` aligns paragraphs first
+  (rewrapped and moved paragraphs are still themselves), then merges sentences and words inside a paragraph both
+  changed, with markers, maths, code, footnote marks, tables, figure lines, and breaks as atoms never cut (using
+  `findMath`, `findTables`, and breaks.js's line). Edits in different paragraphs or sentences, identical edits, and a
+  move against an edit merge on their own; the same sentence changed differently, a delete against an edit, a
+  paragraph moved two ways, and different additions in one place are conflicts with exact ranges, never settled
+  silently (yours stays in place until a person decides; `resolve` applies their choices). `sources` says which
+  version each stretch came from, for "who wrote what" later. `compare(a, b)` compares any two versions on the same
+  engine, with ranges in both. The tokenizer and bounded alignment move to `src/editor/words.js`, shared with
+  versions.js (whose exports are unchanged). Tests in `test/merge.test.js`, including random round trips. No merge
+  view yet, and nothing calls it yet: nothing a block reads or writes changes, and the data contract is unchanged.
+  After cms.inator's review (a clean merge could make private words public): a `zones` option, supplied by the host,
+  and a new conflict kind, `audience`, so words never change who can read them without a person deciding (also for
+  `revert`, undoing one version's changes); and the design now covers a host that can't offer a merge, a second
+  round, the host's own items in the merge view, and its timings.
+  After cms.inator's second review (48,000 random merges, no clean merge leaking): the audience check runs on the
+  text as held (yours at each conflict) until nothing new is flagged, since a held choice can change who reads
+  paragraphs outside it; `checkAudience(base, mine, theirs, text, { zones })` lists what any final text changes in
+  audience, and Accept (and a host's save of a merged text) waits until it passes or each change is confirmed; and a
+  marker `problem` in any of the texts makes the merge's audience unclear, so nothing either side changed merges
+  cleanly.
+  After cms.inator's third review: conflicts side by side no longer join paragraphs onto one line (in the held text or
+  any answer); `checkAudience` checks every copy of words that stand in the text more than once; and, by Randal's
+  answer to question 4, both sides re-breaking a paragraph's lines differently keeps the writer's breaks, without
+  asking. An answer to an `audience` conflict confirms a change only if the view showed each choice's audience first.
 
 ## 0.5.0 · 2026-12-24 · Getting Professional
 
