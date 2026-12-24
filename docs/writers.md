@@ -82,7 +82,8 @@ refer to it. To change one later, put the cursor in it and choose **Edit equatio
 
 ## Numbering and words
 
-**File → Document settings…** says how this text is numbered and worded, without touching what you wrote:
+**File → Document settings…** says how this text is numbered, worded, and counted (see Count), without touching
+what you wrote:
 
 - **Which equations are numbered:** only those with a label (as usual), or every equation on its own line.
 - **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (you can
@@ -93,6 +94,20 @@ refer to it. To change one later, put the cursor in it and choose **Edit equatio
 Each setting says where its value comes from: built in, your site's house style, or set for this article. Change one
 and the preview follows at once, references included; **Use the site setting** (or the built-in one) puts one back. **Save** keeps your
 changes with the page (Cancel forgets them). Your text keeps its labels, so numbers always match.
+
+## Count
+
+**Tools → Count…** shows how many words, characters (with and without spaces), and paragraphs your text has, how
+many figures, tables, equations, citations, footnotes, and cross-references, and how many words are in each part: body text, headings, the abstract, block quotes, captions, table cells,
+footnotes, and references. Select some text first to count that too: the numbers then
+stand in two columns, Whole text and Selection. The status line at the bottom shows the same
+count all the time.
+
+What counts is a document setting (**File → Document settings…**, What counts, or **Change what counts…** in the Count
+dialog): by default body text, headings, the abstract, and block quotes count, and captions, tables, footnotes,
+references, and citations don't. Set a **word limit** and the status line shows "4,212 / 4,000 words", marked as a
+warning when you're over. Code and equations on their own line are never counted; maths in a sentence counts as one
+word; a citation, when citations count, counts as its cue ("Bell 1992, 94" is three words).
 
 ## Bring in a paper from Word or Google Docs
 

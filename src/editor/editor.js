@@ -30,6 +30,9 @@ import { createVersionsPanel } from './versions-panel.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
+import { wordCount, wordCountLine, formatCount } from './wordcount.js';
+import { openCount } from './wordcount-dialog.js';
+import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 
 const LAYOUTS = [
@@ -221,10 +224,12 @@ export function renderArticle(text, options = {}) {
     }
   }
   const h1 = text.match(/^#\s+(.+)$/m);
-  const prose = found.filter(b => b.kind !== 'ref').reduceRight((t, b) => t.slice(0, b.start) + t.slice(b.end), text).replace(/[#>*_`[\]()-]/g, ' ');
-  return { html, title: h1 ? h1[1] : '', words: (prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length,
-    citations: found.filter(b => b.kind === 'citation').length, figures: found.filter(b => b.kind === 'figure').length,
-    equations: maths.filter(m => m.kind === 'math' && m.display).length, crossref, formatted, diagnostics };
+  // Words and things by wordcount.js, as the editor's status line and Tools → Count… count them (without the works
+  // cited list, which only the drawn page has). Citations include those in a figure's or a table's caption.
+  const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
+  return { html, title: h1 ? h1[1] : '', words: wc.words,
+    citations: wc.things.citations.count, figures: wc.things.figures.count,
+    equations: wc.things.equations.count, crossref, formatted, diagnostics };
 }
 
 /**
@@ -319,7 +324,7 @@ export function mountEditor(root, options = {}) {
   if (o.fullWindow) root.classList.add('di-full');
   root.textContent = '';
   const title = el('span', { class: 'di-title', text: '' });
-  // The menu bar: File, View, Insert, and Format hold everything; the two rows of buttons under it are shortcuts to the
+  // The menu bar: File, View, Insert, Format, and Tools hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
   const keyName = k => k && (MAC ? '⌘' : 'Ctrl+') + k;
@@ -348,7 +353,12 @@ export function mountEditor(root, options = {}) {
     break: 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-page': 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-column': 'M5 4h5v16H5zM14 4h5v16h-5zM12 3v2M12 8v2M12 14v2M12 19v2',
-    'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2'
+    'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
+    // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
+    count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
+    words: 'M4 7h6M13 7h7M4 12h9M16 12h4M4 17h4M11 17h6',
+    characters: 'M6 19l6-14 6 14M8.3 14h7.4',
+    paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -389,6 +399,9 @@ export function mountEditor(root, options = {}) {
   const vstore = !VERS.on ? null : VERS.store || createBrowserVersions(VERS.browser);
   const EXPORT_LABELS = { markdown: 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
   const exportSub = FILE.export.length && submenu('Export', FILE.export.map(x => mi('export-' + x, EXPORT_LABELS[x])), 'export');
+  // Tools, decided by the host (the `tools` option; tools-menu.js): Count…, then the host's own items.
+  const TOOLS = resolveToolsMenu(o);
+  for (const p of TOOLS.problems) console.warn('draft.inator: ' + p);
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'),
@@ -405,7 +418,8 @@ export function mountEditor(root, options = {}) {
       sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]]
+      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
+    ['Tools', [TOOLS.count && mi('count', 'Count…'), sep(), ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
@@ -621,7 +635,7 @@ export function mountEditor(root, options = {}) {
     // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
     // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel,
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, wordCount: countSentence,
       where: fields ? `${applyLabel} keeps them in this page’s front matter, under document:, with the page.`
         : listening ? `${applyLabel} gives them to the site, which keeps them with this page when the page is saved.`
           : 'This site doesn’t keep document settings yet: they last until the page is closed.',
@@ -630,6 +644,24 @@ export function mountEditor(root, options = {}) {
       save: value => saveDocument(value),
       cancel: () => { docDraft = null; settingsShown(true); },
       announce, focus: () => source.focus() });
+  }
+
+  // ---------- Counting (wordcount.js): Tools → Count… and the status line count by the same rules ----------
+  // The works cited list as readers see it, from the preview: cite.inator's endnotes, or the editor's own list.
+  function referencesShown() {
+    const out = [];
+    for (const li of preview.querySelectorAll('[data-citation-part="endnotes"] li, section.endnotes > ol > li')) out.push((li.querySelector(':scope > span[dir="auto"]') || li).textContent);
+    return out;
+  }
+  function countWords(settings = docSettings(), selection = null) {
+    return wordCount(source.value, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
+  }
+  const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
+  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `Word count: ${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}.`; };
+  function openCountDialog() {
+    if (preview.classList.contains('di-updating')) render();
+    const selection = selectionNow();
+    openCount({ el, root, icon, count: () => countWords(docSettings(), selection), openSettings: FILE.settings ? () => COMMANDS.settings() : null, focus: () => source.focus() });
   }
 
   function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }
@@ -816,6 +848,7 @@ export function mountEditor(root, options = {}) {
     preview.classList.add('di-updating'); preview.setAttribute('aria-busy', 'true'); updating.hidden = false;
     renderTimer = setTimeout(render, Math.min(900, 150 + renderCost / 2));
   }
+  let overLimit = null;   // over the word limit at the last drawing (null: not drawn yet, so nothing is said)
   function render() {
     clearTimeout(renderTimer);
     const started = performance.now();
@@ -841,10 +874,17 @@ export function mountEditor(root, options = {}) {
     // Maths that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
     const fix = r.crossref || [];
     const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-    counts.textContent = `${n(r.words, 'word')} · ${n(r.citations, 'citation')} · ${n(r.figures, 'figure')}` + (r.equations ? ` · ${n(r.equations, 'equation')}` : '') +
+    // Words by the document's word count settings (wordcount.js), as Tools → Count… counts them; over a limit,
+    // "4,212 / 4,000 words", marked, and said once when it goes over.
+    const wc = countWords(), line = wordCountLine(wc);
+    if (line.over && overLimit === false) announce(`Over the word limit: ${line.said}.`);
+    overLimit = line.over;
+    // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too).
+    const th = wc.things;
+    counts.textContent = `${line.text} · ${n(th.citations.count, 'citation')} · ${n(th.figures.count, 'figure')}` + (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : '') +
       (unresolved ? ` · ${unresolved} unresolved` : '') + (fix.length ? ` · ${fix.length} to fix` : '');
-    counts.title = fix.map(d => d.message).join('\n');
-    counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0);
+    counts.title = [line.over && `${line.said}.`, ...fix.map(d => d.message)].filter(Boolean).join('\n');
+    counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0 || line.over);
     preview.classList.remove('di-updating'); preview.removeAttribute('aria-busy'); updating.hidden = true;
     renderCost = performance.now() - started;
     for (const done of rendered.splice(0)) done();
@@ -1390,6 +1430,9 @@ export function mountEditor(root, options = {}) {
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
   FILE.more.forEach((x, i) => { if (x.items) x.items.forEach((y, j) => { COMMANDS[`more-${i}-${j}`] = hostItem(y.run); }); else COMMANDS['more-' + i] = hostItem(x.run); });
   if (FILE.settings === true) COMMANDS.settings = () => openDocDialog();
+  if (TOOLS.count === true) COMMANDS.count = () => openCountDialog();
+  else if (typeof TOOLS.count === 'function') COMMANDS.count = hostItem(TOOLS.count);
+  for (const t of TOOLS.items) COMMANDS['tool-' + t.id] = hostItem(t.run);
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
@@ -2197,6 +2240,14 @@ export function mountEditor(root, options = {}) {
     get documentSettings() { return docSettings(); },
     /** Open File → Document settings… (when the editor's own dialog is on). */
     openDocumentSettings() { if (FILE.settings === true) openDocDialog(); else if (typeof FILE.settings === 'function') hostItem(FILE.settings)(); },
+    /**
+     * The word count now, by the document's settings (wordcount.js's result: words, characters, paragraphs, each part,
+     * citations, maths, the limit), for the text in the box. `{ selection: true }` counts the selection too.
+     */
+    wordCount({ selection = false } = {}) { return countWords(docSettings(), selection ? selectionNow() : null); },
+    /** Open Tools → Count… (the editor's own, or the host's). `openWordCount()`, its first name, does the same. */
+    openCount() { if (COMMANDS.count) COMMANDS.count(); },
+    openWordCount() { if (COMMANDS.count) COMMANDS.count(); },
     /**
      * Open the merge view on a newer text of your own (cms.inator: its draft branch moved on): `base` (default: the
      * text as loaded or last saved), `theirs`, and optionally `label`, `extraItems`. Resolves when the writer accepts

@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **A Tools menu, with Word count** (Randal, 24 Dec: "Word count first, and likely more"). Tools comes after Format,
+  configured like File by a new `tools` option: `{ wordCount, items: [{ id, label, run }] }`, an item turned off
+  absent, `tools: false` for no menu, and a host's own tools after the editor's. **Tools → Word count…** shows words,
+  characters with and without spaces, and paragraphs, for the whole text and the selection, and the words in each part
+  (body text, headings, the abstract, block quotes, captions, table cells, footnotes, and references), with citations,
+  maths, and code accounted for, and the limit. What counts is a new **Word count** group in File → Document settings…
+  (the `document:` key's `word_count`, additive, recorded in the data contract): which parts count (by default body
+  text, headings, the abstract, and quotes), whether citations count as their cue words (off), and a limit (none).
+  The status line counts by the same rules, so it matches the dialog, and over a limit reads "4,212 / 4,000 words",
+  marked, and said once to a screen reader. Inline maths is one word; displayed maths, code, and front matter are
+  never counted; a section is the Abstract or the References only when its heading says so exactly. The counting is
+  pure (`src/editor/wordcount.js`, `wordCount` and `wordCountLine`), for servers and builds; the menu's configuration
+  is `src/editor/tools-menu.js`; the dialog `src/editor/wordcount-dialog.js`. `editor.wordCount()` and
+  `editor.openWordCount()` for hosts; `renderArticle`'s `words` uses the same rules. The document settings dialog takes
+  checkboxes and a number now. No language model anywhere. Tests in `test/wordcount.test.js`.
+
+  Updated after Randal's look: the dialog **counts things too**, for the text and the selection: figures, tables, and
+  displayed equations (each with how many are numbered, by `numberDocument`, as the preview numbers them), citations
+  (and the distinct works cited), footnotes, and cross-references (and how many point to a missing label), in
+  `wordCount`'s new `things` (and `THINGS`, `citationWorks`). Nothing in code counts. A citation in a figure's caption or
+  a table's title or caption now counts in the status line too, as it did in the dialog (and in `renderArticle`'s
+  `citations`). The headline numbers stay in view; **What counts** (the parts and the rules) and **Notes on citations,
+  maths, and code** are disclosures (`<details>`), whose open or closed state this browser remembers.
+
+  Updated after Randal's second look: **Word count… is Count…** (it counts more than words): the menu item, with a
+  tally icon drawn like the other menu icons; the dialog's title; the option `tools.count` (`tools.wordCount`, its first
+  name, still read); and `editor.openCount()` (`openWordCount()` kept). Each row of the dialog has the editor's icon
+  for it (new ones for words, characters, and paragraphs; the Insert menu's for figures, tables, equations, citations,
+  footnotes, and cross-references), aria-hidden, the row named by its text. The stray "Document" header row is gone:
+  with no selection the tables are just names and numbers; with one, two columns headed **Whole text** and
+  **Selection**, in small capitals over a firmer rule. The Document settings group is **What counts**, as in the
+  dialog. The flash he saw is fixed here and in #109 (below). A browser check, `test/browser/count.check.cjs`.
+
 - **No flash of the text pane's focus ring** (Randal, 24 Dec 2026: File → Start again from the sample "briefly
   highlights the editor window … then went away. Clicking the Tools menu did it again"). Start again puts focus back in
   the text, and the text pane drew its ring on any focus (Tidy view's `.cm-focused`, and a text box, which matches

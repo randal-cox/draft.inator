@@ -161,6 +161,36 @@
 .di-doc-dialog .di-doc-warn { color: var(--di-warn-ink); background: var(--di-warn-bg); border: 1px solid var(--di-warn-line); padding: .5rem .7rem; border-radius: 6px; font-size: .88rem; }
 .di-doc-dialog .di-doc-example { margin: .75rem 0 0; padding: .5rem .7rem; background: var(--di-surface); border: 1px solid var(--di-line); border-radius: 6px; font-size: .88rem; }
 .di-editor .di-doc-dialog [aria-invalid="true"] { border-color: var(--di-error); }
+.di-doc-dialog .di-doc-check { display: flex; gap: .45rem; align-items: center; font-weight: 600; }
+.di-editor .di-doc-dialog .di-doc-check input { width: auto; margin: 0; }
+.di-editor .di-doc-dialog input[type=number].di-short { min-width: 8rem; }
+/* Tools → Count… */
+.di-editor .di-wc-dialog { width: min(34rem, calc(100vw - 32px)); }
+.di-wc-dialog .di-wc-table { border-collapse: collapse; width: 100%; margin: .75rem 0; font-size: .9rem; }
+.di-wc-dialog .di-wc-table caption { text-align: left; font-weight: 600; padding-bottom: .3rem; }
+.di-wc-dialog .di-wc-table th, .di-wc-dialog .di-wc-table td { border-bottom: 1px solid var(--di-line); padding: .3rem .5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.di-wc-dialog .di-wc-table th[scope=row], .di-wc-dialog .di-wc-table thead th:first-child { text-align: left; font-weight: 400; }
+.di-wc-dialog .di-wc-table thead th { font-weight: 600; }
+/* Column headers ("Whole text", "Selection"), only with a selection: small capitals over a firmer rule, so they read
+   as headings, not as another row of numbers. */
+.di-wc-dialog .di-wc-head th { font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: var(--di-muted);
+  border-bottom: 2px solid var(--di-ink); padding-bottom: .25rem; vertical-align: bottom; }
+.di-wc-dialog .di-wc-head td { border-bottom: 2px solid var(--di-ink); }
+.di-wc-dialog .di-wc-name { display: inline-flex; align-items: center; gap: .5rem; vertical-align: middle; }
+.di-wc-dialog .di-wc-table tbody th, .di-wc-dialog .di-wc-table tbody td { vertical-align: middle; }
+.di-wc-dialog .di-wc-icon { width: 1rem; height: 1rem; color: var(--di-muted); }
+.di-wc-dialog .di-wc-off { color: var(--di-muted); }
+.di-wc-dialog .di-wc-notes { margin: .5rem 0 0; padding-left: 1.2rem; font-size: .85rem; color: var(--di-muted); }
+.di-wc-dialog .di-wc-limit { margin: .5rem 0; padding: .4rem .6rem; border: 1px solid var(--di-line); border-radius: 6px; font-size: .9rem; }
+.di-wc-dialog .di-wc-over { color: var(--di-warn-ink); background: var(--di-warn-bg); border-color: var(--di-warn-line); font-weight: 600; }
+.di-wc-dialog .di-wc-more { margin: .5rem 0; border: 1px solid var(--di-line); border-radius: 6px; }
+.di-wc-dialog .di-wc-more > summary { cursor: pointer; padding: .4rem .6rem; font-size: .9rem; }
+.di-wc-dialog .di-wc-more > summary:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 1px; }
+.di-wc-dialog .di-wc-more-label { font-weight: 600; }
+.di-wc-dialog .di-wc-peek { margin-left: .5rem; color: var(--di-muted); font-size: .85rem; }
+.di-wc-dialog .di-wc-more[open] .di-wc-peek { display: none; }
+.di-wc-dialog .di-wc-more-body { padding: 0 .6rem .6rem; }
+.di-wc-dialog .di-wc-more-body .di-wc-table { margin-top: .25rem; }
 .di-dialog h2 { margin: 0 0 .5rem; font: 600 1.3rem/1.2 var(--di-serif); }
 .di-dialog h3 { font-size: .9rem; margin: 1rem 0 .3rem; }
 .di-code { display: block; white-space: pre-wrap; word-break: break-word; font: .82rem/1.5 var(--di-mono); background: var(--di-surface);
