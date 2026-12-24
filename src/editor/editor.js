@@ -489,7 +489,7 @@ export function mountEditor(root, options = {}) {
   const tidyChips = text => chipsIn(text);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      tidy: store.get('tidy') !== '0' })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0' })
     : el('textarea', { class: 'di-source', spellcheck: 'true', 'aria-label': 'The article, in Markdown' });
   const sourceBox = source.element || source;
   const sourceFocused = () => (source.tidy ? source.focused : document.activeElement === source);
