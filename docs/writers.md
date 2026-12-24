@@ -62,7 +62,7 @@ keeps your changes; **Cancel** forgets them.
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
-| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. The text itself never changes. Turn it off to see the markers as written |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |

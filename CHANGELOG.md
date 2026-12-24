@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Drag chips to move them** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut
+  and paste. That feels slightly unnatural."). In Tidy view a chip or card can be dragged: with the mouse or a pen
+  after a 5-pixel move (a click still opens its form), or after a press and hold on a touch screen. A marker shows
+  where it will land; Escape cancels. The tag's text moves byte for byte, options and all, as one Undo step, with a
+  single space added or taken away so it doesn't glue to a word; it never lands inside a word, another chip, a block's
+  line, or code. Breaks, figures, and tables move as whole lines between paragraphs; a box's start or end moves between
+  lines, but a start can't go below its end (refused, with a short note), and Alt while dropping a box's start moves
+  the whole box. **Alt+Shift+Arrow** does the same from the keyboard (Left and Right a word at a time, Up and Down for
+  blocks), and a screen reader hears where it went. Nothing a block reads or writes changes. The moving is pure,
+  `src/editor/chip-move.js` (`moveChip`, `inlineTarget`, `lineTarget`, `stepChip`, `isLineChip`, `LINE_KINDS`),
+  tested in `test/chip-move.test.js`; `tidySource` takes `announce`; a browser check,
+  `test/browser/drag-chips.check.cjs`.
+
 - **A live limit meter** (Randal, 24 Dec: "a LIVE display of word counts and the optional word limit … something like
   a progress bar … the percent shown up top as you write, with a hover telling you what this is"). Limits now come in
   five units: `word_count.limit` (words, as before; `word_count.limits.words` is another way to write it) and, new,

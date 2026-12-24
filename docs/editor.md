@@ -790,6 +790,27 @@ is shown.
 - **Editing:** click a chip or card, or press Enter with the cursor just before it (or Ctrl+E), and its form opens.
   The arrow keys step over a chip in one go (Up and Down stop just before a card, then step over it); Backspace
   removes it whole, and Undo brings it back. A screen reader hears a card as one picture, with its whole description.
+- **Moving a chip** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut and
+  paste"). Drag a chip or card with the mouse or a pen (it starts after 5 pixels, so a click still opens the form), or
+  press and hold it for a moment on a touch screen (a quick swipe still scrolls, a tap still opens). It fades, and a
+  marker shows where it will land: a caret between words for a chip in a sentence, a bar between lines for one on lines
+  of its own. Escape cancels. Letting go moves the marker's whole text byte for byte, options and all, as one Undo
+  step; the only other change is a single space added or taken away so it doesn't glue to a word or leave two spaces
+  behind (a block on lines of its own takes its blank line with it). A citation never lands inside a word (it goes to
+  the nearer end), inside another chip, on a box, break, figure, or table line, or in code.
+  - **On lines of their own:** a break, figure, or table moves between paragraphs; a box's start or end moves between
+    any two lines (so the box takes in more or less text), but a start never goes below its end, or an end above its
+    start: that is refused with a short note. Holding Alt (Option) while dropping a box's start moves the **whole
+    box**, start, text, and end. Plain dragging moves the line alone, because changing what a box encloses is the
+    commoner edit and the end line moves the same way.
+  - **Keyboard:** with the cursor just before a chip (or just after it), Alt+Shift+Left and Right move a chip in a
+    sentence to the next edge of a word (before a full stop counts), never past the end of its paragraph; Alt+Shift+Up
+    and Down move a box's line one line, and a break, figure, or table past the next paragraph. The cursor stays in
+    front of the chip, so the keys repeat, and a screen reader hears where it went ("Moved Citation (Bell 1992) after
+    “Nobody”"). CodeMirror's own Alt+Shift+Up and Down (copy the line) still work anywhere else.
+  - The moving is pure (`src/editor/chip-move.js`, tested in `test/chip-move.test.js`); the pointer handling is in
+    `tidy.js`, with pointer events (no inline handlers, nothing a strict policy refuses). The plain text box (Tidy off)
+    keeps the browser's own drag of selected text. `test/browser/drag-chips.check.cjs` checks it in Chromium.
 - **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:
