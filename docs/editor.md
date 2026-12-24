@@ -69,6 +69,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
+| `tools` | Which items the Tools menu has: `{ count, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
@@ -160,6 +161,112 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘M | Equation | With maths on |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
+
+## The Tools menu
+
+Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"; it's Count… now). It is configured like File, by
+the `tools` option; an item turned off is absent, not greyed, and with no items the menu itself is absent.
+
+```js
+mountEditor(el, {
+  text, render,
+  tools: {
+    count: true,                                               // the default; false takes it out; a function replaces it
+    items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
+  }
+});
+```
+
+| Key | Menu item | Default | Notes |
+|---|---|---|---|
+| `count` | Count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor. `wordCount`, its name until Randal's second look, is read when `count` isn't given |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`count`, `word-count`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+
+`tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
+one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
+
+### Count
+
+**Tools → Count…** (a tally mark beside it; Word count… until Randal's second look, since it counts figures,
+citations, and so on too) opens a dialog titled Count for the whole text and, when text is selected, for the
+selection. With no selection the tables have no header row, just each row's name and its number; with one, two
+columns headed **Whole text** and **Selection**, in small capitals over a firmer rule, so they read as headings. Each
+row has the editor's icon for it (words, characters, paragraphs, and the Insert menu's own icons for figures, tables,
+equations, citations, footnotes, and cross-references), hidden from a screen reader, which reads the row's name. Always
+shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
+the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
+numbered when only some are, "Figures: 3 (2 numbered)", and just the number when all or none are), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
+(notes with a mark in the text; one marked twice is one), and cross-references (with how many point to a missing
+label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
+like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
+what a part takes in, for the parts this text has; the word limit, quietly, "No word limit." when there is none; closed,
+its line lists the parts that count) and **Notes**, named for what they cover ("Notes on citations and maths"), with
+one note for each thing this text has that counts in a way worth saying: citations (how many, their cue words, and
+whether they count), cross-references, maths in a sentence, displayed equations, code, figures' alt text and credits,
+and front matter. A note shows only when it applies: no maths, no note on maths; nothing to say, no Notes. Whether each is
+open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). Inside What counts, a switch for
+each part (in the table of words in each part) and for citations changes what counts **for this count only**: the
+numbers change at once, a line says "Matches the document's settings" or "Changed for this count", and the change is
+said to a screen reader; nothing asks for confirmation. The switches start from the document's settings and are kept in
+memory for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+document's settings. While they differ, two buttons follow the line: **Save to document** writes them into the
+document's settings (the article layer: the front matter's `document:` key's `word_count`, or for a body-only host
+that listens for `'document'`, the host's), through the same write as Document settings' Save, so only the keys that
+differ from the settings in force are written (`choicesForDocument`), as one change (source `document`) and one
+`'document'` event; the status line then counts by them, "Saved to the document's settings" is said, and **Undo**
+beside the line puts the document's settings back, byte for byte. **Restore** sets the switches back
+to the document's settings. After either, the line reads "Matches the document's settings". Save to document is
+offered only where the editor keeps document settings itself (File → Document settings… is the editor's) and they
+last (front matter, or a host listening for `'document'`). File → Document settings… has the same choices in its What counts group (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with
+a simple HTML table as a second flavour: the title, the date, the counts (with the Selection column when there is
+one), and what counted ("Counted: body text, headings, abstract, and block quotes; citations not counted; changed for
+this count."); it says "Copied", and where the browser won't copy for the page, shows the report selected for ⌘C. The
+numbers are ordinary text, to select and copy. The heading and the buttons stay in view and only the middle scrolls,
+so a tall dialog (a selection adds column headers) never opens scrolled past its heading. The status line counts
+by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
+when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
+numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line
+left those out).
+
+The rules (`src/editor/wordcount.js`, pure, so a server or a build counts the same):
+
+- A word is what the Versions panel counts (`words.js`): Unicode letters and numbers, with apostrophes and hyphens
+  inside; "12.5" is one word.
+- Each line belongs to one part by its Markdown: **body text** (paragraphs and lists), **headings** (`#` and setext),
+  **block quotes** (with their lazy lines), **captions** (a figure's `caption:`, and a table's `title:` and
+  `caption:`; never alt text or credit), **table cells**, **footnotes** (the `[^1]: …` definitions and their indented
+  lines), the **abstract** (a section whose heading is exactly "Abstract", numbered or with a colon or not, to the next
+  heading of its level or above), and **references** (a section headed "References", "Bibliography", "Works cited",
+  "Literature cited", or "Reference list", the same way, and the works cited list the preview draws). Nothing is
+  guessed: a section is the Abstract or the References only when its heading says so.
+- **Citations** count as their cue words, with any prefix and page ("Bell 1992, 94" is three words), in the part
+  they're in, when the settings say so; off by default.
+- **Inline maths** (`$x$`) is one word: it stands in a sentence for a word or a name, and left out, "where $n$ is the
+  sample size" would read short. **Displayed maths** (`$$…$$`) is not counted, and the dialog says how many there are.
+- A **cross-reference** counts as it reads ("Figure 2" is two words). A web address is one word; a link counts its
+  words, not its address.
+- Never counted: front matter, code (fenced blocks and code spans), markers on a line of their own (`{cite endnote}`,
+  `{break page}`, `{/table}`), comments, images, footnote marks, and HTML tags.
+- **Things** are found by the editor's own finders (`numberDocument` in `numbering.js`, `findTables`, the code finder),
+  so "numbered" means what the preview numbers; nothing in code is a thing. A thing is in the selection when any of it
+  is selected.
+
+```js
+import { wordCount, wordCountLine } from './wordcount.js';
+const r = wordCount(body, settings, { selection: { start, end }, references: ['Bell, C. 1992. Ritual Theory.'] });
+r.words; r.characters; r.charactersNoSpaces; r.paragraphs;   // what counts
+r.parts;          // every part: { id, label, counts, words, characters, charactersNoSpaces, paragraphs }
+r.citations;      // { count, words, counted }; r.maths: { inline, displayed }; r.code: how many pieces of code
+r.limit; r.over;  // the settings' limit (0: none), and how far over it (0: not over)
+r.things;         // { figures, tables, equations: { count, numbered }, citations: { count, works },
+                  //   footnotes: { count }, crossrefs: { count, missing } }, in THINGS' order
+r.selection;      // the same for the selection, or null
+wordCountLine(r).text;   // "4,212 / 4,000 words"
+```
+
+`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openCount()` (or `openWordCount()`, its first name) opens
+the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
+(without the works cited list, which only the drawn page has); `citations` includes those in captions.
 
 ## API for hosts
 
@@ -254,8 +361,8 @@ carry exactly what's in the text box.
 
 ## Document settings
 
-How one text is numbered and worded: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
-figure, a table, and an equation are called ([the proposal](document-settings.md), with Randal's answers; the rules
+How one text is numbered, worded, and counted: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
+figure, a table, and an equation are called, and what its word count includes ([the proposal](document-settings.md), with Randal's answers; the rules
 are in the data contract). Every default is today's behaviour.
 
 **Where they come from**, later winning key by key: built-in; the site (`window.DRAFT_DOCUMENT`, with
@@ -270,7 +377,8 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with two groups, Numbering and Words. Each setting says where its value
+dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
+whether citations do, and a limit; see Count). Each setting says where its value
 comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
 site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts

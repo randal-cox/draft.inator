@@ -38,6 +38,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `save` | `(text) => Promise<string \| void>` | Adds Save. The returned string is shown; a throw is shown (`code: 'conflict'` merges; `'forbidden'`, `'not-found'` say it can't be saved here) |
 | `done` | `(text) => void` | Adds Done |
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
+| `tools` | `{ count, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), then the host's own items; `false` for no menu |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
@@ -187,6 +188,7 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | `sectionStarts(text, level, inCode)` | Where each section heading starts |
 | `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
+| `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
 
 ### numbering.js
 
@@ -196,6 +198,7 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
+| `figureOptions(body)` | A figure tag's options, read the way numbering reads them |
 | `codeFinder`, `codeRanges` | Re-exported from `code.js` |
 | `CODE` | The old code pattern, kept for hosts that imported it (use `codeFinder`) |
 
@@ -240,6 +243,19 @@ Prose-aware three-way merge and comparison. Design: [merging](merging.md).
 `WORD` (the word pattern), `wordsOf(text)`, `countWords(text)`, `spaceless(text)`, `isWord(t)`,
 `wordDelta(before, after)` (`{ added, removed }`), `similarity(x, y)`, `similar(x, y)`, `budgetOf(max)`, and
 `myers(a, b, budget)` (a bounded alignment).
+
+### wordcount.js
+
+Counting for Tools → Count… and the status line, with no DOM, for servers and builds too.
+
+| Export | |
+|---|---|
+| `wordCount(text, settings)` | Words, characters, and paragraphs, by part, plus `things` (figures, tables, equations, citations, footnotes, cross-references) |
+| `wordCountLine(text, settings)` | The status line's words text, with the limit ("4,212 / 4,000 words") |
+| `wordsIn(text)` | Words in a plain stretch of text, by Count's rules |
+| `citationWords(cue)`, `citationWorks(text)` | A citation's words when citations count; the distinct works cited |
+| `formatCount(n)` | A number as the dialog shows it |
+| `PARTS`, `THINGS` | The parts and the things counted, in order |
 
 ### tables.js
 
@@ -332,6 +348,24 @@ Saving where Sveltia's editorial workflow would:
 `resolveFileMenu(options)` (what File holds), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
 `standaloneHTML({ title, article, lang, at, articleClass })` (Export ▸ HTML's file), and `EXPORT_CSS`.
 
+### tools-menu.js
+
+`resolveToolsMenu(options)` (what Tools holds, from the `tools` option) and `RESERVED_TOOLS` (the editor's own item ids).
+
+### report.js
+
+Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
+`{ title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }`.
+
+- `reportText(report)`: plain text, the labels padded and the values lined up on the right, ending in a newline.
+- `reportHTML(report)`: a simple HTML table per section (heading as caption, column headers, a header cell for each
+  row), everything escaped; the clipboard's second flavour, for mail programs that paste tables.
+- `reportDate(date?)`: "24 Dec 2026".
+- `copyReport(report, { announce, fallback, clipboard })`: puts both on the clipboard (`text/plain` and `text/html`,
+  or plain text alone where the browser takes only that) and calls `announce('Copied')`; where there is no clipboard
+  or it refuses, calls `fallback(text)` (show it selected, for ⌘C) and says how to copy it. Call it straight from a
+  click or a key. Resolves to `'copied'` or `'manual'`.
+
 ### host.js
 
 `createEmitter()`, `HOST_EVENTS`, `DEBOUNCED`, `changeFeed(emit, options)`, `inputSource(inputType)`,
@@ -347,6 +381,7 @@ Exported for tests; open them through the editor, not directly.
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
 | `document-dialog.js` | `openDocumentSettings(bridge)` |
+| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |

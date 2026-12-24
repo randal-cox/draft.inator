@@ -14,6 +14,10 @@ In this order (Randal, 24 Dec 2026):
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
+Design rule (Randal, 24 Dec 2026): every tool dialog that summarises offers **Copy report** (plain text plus a simple
+table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
+results, and the To check lists are next.
+
 ## 0.1: Cite (released, v0.1.0)
 
 - [x] Cite block: pick works, page, prefix, form, topics; note from citation.inator; round-trip safe (163 markers).
@@ -109,7 +113,8 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
   handed the editor and the resolved document settings.
-- A **Tools** menu again (Randal, 24 Dec): Word count first, and more later; optional AI assistance would live here
+- A **Tools** menu again (Randal, 24 Dec): Word count first (built: Tools → Count…, with its rules in document
+  settings), and more later; optional AI assistance would live here
   too, one day, behind CLAUDE.md's rules. On narrow screens, Undo and Redo buttons (Android has no shake to undo).
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.

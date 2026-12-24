@@ -103,6 +103,20 @@ export function figureLabel(body) {
 }
 
 /**
+ * A figure's options, from its tag's body, as the Figure block reads them: the first value of each (`caption`, `alt`,
+ * `credit`, …), unquoted, with markers and maths inside kept as written. For the word count's captions.
+ * @returns {Record<string, string>}
+ */
+export function figureOptions(body) {
+  const out = {};
+  for (const b of splitOptions(String(body ?? '')).slice(1)) {
+    const m = /^([a-z-]+):([\s\S]*)$/.exec(b);
+    if (m && !Object.prototype.hasOwnProperty.call(out, m[1])) out[m[1]] = unquote(m[2]);
+  }
+  return out;
+}
+
+/**
  * Every number in one text, as the preview draws them. Pure: give it the body (without front matter) and the
  * document's settings (resolveDocument's result, or a partial object, resolved against the defaults).
  *

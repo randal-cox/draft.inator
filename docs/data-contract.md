@@ -94,7 +94,7 @@ window.DRAFT_DOCUMENT = {
 };
 ```
 
-Optional. How a page is **numbered and worded** when it says nothing itself ([document settings](document-settings.md)).
+Optional. How a page is **numbered, worded, and counted** when it says nothing itself ([document settings](document-settings.md)).
 The editor's preview, Tidy view, and Cross-reference dialog read it; a site's build must number the same way (below).
 The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
 `DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
@@ -254,6 +254,17 @@ document:
     tab: Table                  # default Table
     eq: Equation                # default Eq.; empty for a bare (3)
     separator: ":"              # after a caption's number; default "."
+  word_count:                   # what the editor's word count includes (Tools → Count…; the status line)
+    body: true                  # paragraphs and lists (default true)
+    headings: true              # default true
+    abstract: true              # a section headed exactly "Abstract" (default true)
+    quotes: true                # block quotes (default true)
+    captions: false             # figure captions, table titles and captions (default false)
+    tables: false               # table cells (default false)
+    footnotes: false            # default false
+    references: false           # the works cited list, and a section headed References, Bibliography, … (default false)
+    citations: false            # citations count as their cue words (default false)
+    limit: 0                    # a whole number; 0 for none (default)
 ```
 
 - **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
@@ -288,6 +299,9 @@ document:
   - A reference reads as the word and the number: `"{words.fig} 2"`, `"{words.tab} 1"`, `"{words.eq} 2.1"`, or `"(2.1)"`
     when `words.eq` is empty; a caption's number is followed by `words.separator`. A host's own `refNames` win over the
     words, as before.
+- **The word count** (`word_count:`) changes nothing a reader sees; it says what the editor counts. A host that shows
+  a count of its own and wants it to match counts with `wordCount(body, settings)` in `src/editor/wordcount.js` (pure,
+  like `numberDocument`); its rules are in docs/editor.md, "Count".
 - Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
@@ -542,6 +556,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive, next 0.x): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
   with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
   section; the words for figures, tables, and equations). With no settings, everything is as before.
+- Unreleased (additive, next 0.x): the `document:` key and `DRAFT_DOCUMENT` take a `word_count` group (which parts
+  of the text the editor's word count includes, whether citations count, and a limit). It changes nothing a reader
+  sees; with no settings the count is what the status line counted before.
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.

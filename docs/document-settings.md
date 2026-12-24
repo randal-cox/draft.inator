@@ -4,6 +4,8 @@ Status: **decided (Randal's answers below); first steps built** (pull request "D
 `src/editor/document.js` with `resolveDocument` and the layers (built-in, site and collection in `DRAFT_DOCUMENT`,
 the article's `document:` key or a body-only host's `document` option), numbering (equations labelled or all, plain
 or by section) and words, `numberLabels` taking the settings, File → Document settings…, and the `'document'` event.
+Word count built too (pull request "Tools menu and Word count"): the `word_count` group (which parts count, whether
+citations do, and a limit; headed What counts in the dialog), Tools → Count… (Word count… at first), and the status line's count by the same rules (`src/editor/wordcount.js`).
 Not yet: the Citations group, `draft-inator numbers` and KR's build, placement, captions, notes, print, profiles and
 bundles, locking, and the other groups of the second list.
 
@@ -131,7 +133,7 @@ would mostly set these.
 | **Lists** | A list of figures; a list of tables | Both |
 | **Page setup** | Paper size (Letter, A4); margins; line spacing (double for manuscripts); font and size; line numbers; page numbers; running head; headers and footers (tied to section breaks) | Print |
 | **Audience** | Public copy, or an anonymous reviewer copy (the contamination desk's `{anonymous …}` variants) | Both |
-| **Word count** | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
+| **Word count** (built) | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
 
 **cms.inator's notes (24 Dec), to build in:**
 
@@ -147,6 +149,24 @@ would mostly set these.
 statements are written in the document (or its page details). A later docs.inator may offer templates that put in
 standard parts for a kind of paper; the settings here only say how such parts are set (for example, a title page in
 print), never what they say.
+
+### Word count (built)
+
+| Setting | Values | Default | Where |
+|---|---|---|---|
+| `word_count.body` | `true` or `false`: paragraphs and lists | `true` | screen |
+| `word_count.headings` | `true` or `false` | `true` | screen |
+| `word_count.abstract` | `true` or `false`: a section headed exactly "Abstract" | `true` | screen |
+| `word_count.quotes` | `true` or `false`: block quotes | `true` | screen |
+| `word_count.captions` | `true` or `false`: figure captions; table titles and captions | `false` | screen |
+| `word_count.tables` | `true` or `false`: table cells | `false` | screen |
+| `word_count.footnotes` | `true` or `false` | `false` | screen |
+| `word_count.references` | `true` or `false`: the works cited list, and a section headed References, Bibliography, Works cited, Literature cited, or Reference list | `false` | screen |
+| `word_count.citations` | `true` or `false`: citations count as their cue words | `false` | screen |
+| `word_count.limit` | A whole number; `0` for none | `0` | screen |
+
+The defaults keep what the status line counted before (body text, headings, and quotes; no citations). Front matter,
+code, and displayed maths never count; inline maths is one word (docs/editor.md, "Count", has every rule).
 
 ### Not now
 
@@ -286,6 +306,81 @@ and a third host event, `'document'`, with the article's settings when they chan
 7. **KR's numbers: the editor's own numbering code, run in Node,** with a shared test that fails if the two ever
    disagree.
 8. **Contract version:** yes, the next 0.x contract, once the open questions are settled.
+
+## Settings cascades: app, site, collection, document, viewing
+
+A plan (Randal, 24 Dec 2026: apps such as cms.inator and docs.inator need general settings of their own for what
+counts, cascading into documents). Nothing here is built beyond the per-viewing switches in Tools → Count….
+
+**The cascade, weakest first.** Each layer overrides the one before it, key by key (`describeDocument` in
+`src/editor/document.js`):
+
+| Layer | Who sets it | Saved where | In `LAYERS` |
+|---|---|---|---|
+| Built-in | draft.inator | in the code | `builtIn` |
+| App | the host app (cms.inator, docs.inator) for everything it edits | the app's own settings | through `site` today (below) |
+| Site | a site's house style | `window.DRAFT_DOCUMENT`, or `documentDefaults` | `site` |
+| Collection | one kind of page (essays, papers) | `DRAFT_DOCUMENT.collections.<name>` | `collection` |
+| Document | this page | the front matter's `document:` key, or the host's `document` option for a body-only host | `host`, `article` |
+| Viewing | the writer, for what they are looking at now | **never saved**: in memory for the session | not a layer of the page (below) |
+
+**How a host gives app-wide defaults today, with nothing new.** An app has three ways in, all existing:
+
+- `window.DRAFT_DOCUMENT` for what holds across the app (and `collections` for each kind of page). An app that hosts
+  several sites writes the site's own values over its app defaults before it mounts the editor (with `mergeLayers`).
+- `mountEditor(el, { documentDefaults })`, merged over `DRAFT_DOCUMENT` into the same `site` layer (the option wins).
+  This is the simplest place for an app's defaults, but since it wins over `DRAFT_DOCUMENT`, an app whose sites also
+  set `DRAFT_DOCUMENT` merges the site's values over its own (`mergeLayers(app, site)`) and passes the result.
+- `mountEditor(el, { document })`, the `host` layer, for a body-only host that keeps the page's settings itself.
+
+So an app's general settings and a site's house style share the `site` layer: the host merges them (app first, site
+over it) before passing them in. That is enough while one party sets both. If they must be told apart in the dialogs
+("From: App" against "From: Site"), an `app` layer goes in `LAYERS` between `builtIn` and `site` (additive:
+`describeDocument` takes `{ app }`, `LAYER_NAMES.app = 'App'`, and a `mountEditor` option `appDocument`), recorded in
+the data contract.
+
+**The viewing layer sits on top and is never saved.** It is applied after `describeDocument`, to the settings a page
+ended up with, for one dialog (`forThisCount(settings, choices)` in `wordcount-dialog.js`): today only what counts
+(each part, and citations), not the limit, numbering, or words. It never reaches the front matter, the `'document'`
+event, or the status line; it lasts while the page is open (kept in memory, per editor), and the dialog says when it
+differs: "Matches the document's settings" or "Changed for this count", with **Save to document** (writes the
+differing keys into the article layer, with Undo) and **Restore**. A later tool that wants its own
+viewing choices (Proofread's rules, Check anonymity's strictness) uses the same pattern: start from the resolved
+settings, keep the difference in memory, show the state, and offer both buttons and a link to Document settings.
+
+**Showing where each value comes from.** `describeDocument` already returns `from[path]`, the layer that set each
+setting, and Document settings shows it ("From: Site", "Set for this article", "Use the site's setting"). For the
+cascade to read well:
+
+- Document settings keeps saying the layer for each value; with an `app` layer it would also say "From: App".
+- Count's switches compare with the document's settings as resolved, so they never need to know which layer set a
+  value; its hint could name the layer of a part that differs ("Captions: from the site, not counted").
+- A setting the app locks (question 2 above, "later") would show as fixed, with the layer that fixed it.
+
+**What's missing.**
+
+- A host UI for editing app-level (and site-level) settings: today they are code or a site file (`DRAFT_DOCUMENT`).
+  cms.inator and docs.inator would each need a settings page that writes them, ideally drawn from the same `SETTINGS`
+  list the dialog uses, so the two never disagree.
+- A separate `app` layer, if apps and sites must be told apart (above).
+- Locking a setting at a layer, so a writer can't override it below.
+- Viewing choices for anything but what counts.
+
+**Open questions for Randal, with recommendations.**
+
+1. **An `app` layer of its own, or apps share the `site` layer?** Recommend sharing `site` (through
+   `documentDefaults`) until a host needs "From: App" in the dialogs; then add `app` additively.
+2. **Who edits app settings?** Recommend each app draws its own settings page from draft.inator's `SETTINGS`
+   (exported for that), rather than draft.inator shipping one, since each app stores settings differently.
+3. **Per-viewing choices: session or nothing?** Chosen: in memory for the session (until the page is closed or
+   reloaded), never in storage, so reopening Count keeps what you switched, and the dialog says so. The alternative,
+   starting fresh every time, is one line to change if you prefer it.
+4. **Should Count offer "Use these for the document"?** Chosen (Randal, 24 Dec 2026): yes, **Save to document**,
+   shown only while the switches differ, with Undo; and **Restore** for the other way.
+5. **Should the viewing layer reach the limit (count against a different limit just now)?** Recommend no: a limit
+   belongs to the document (or the venue), and changing it for a viewing invites mistakes.
+6. **Locking (from question 2 above):** recommend it come with the app layer, so an app or journal site can fix what
+   counts for every document.
 
 ## 6. Rough build order
 
