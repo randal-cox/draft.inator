@@ -22,6 +22,7 @@ import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
+import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
@@ -31,7 +32,6 @@ import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js'
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
-import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },

@@ -246,5 +246,6 @@
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
 
-  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, imageLoadable: imageLoadable, assets: {}, imageSources: [], publicFolder: '/uploads' };
+  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads' };
+  window.DraftForms.imageLoadable = imageLoadable;
 })();
