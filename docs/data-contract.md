@@ -371,7 +371,8 @@ These are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-ex
 Python site renders them with `markdown.markdown(text, extensions=["tables", "footnotes", "pymdownx.caret",
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Copy `src/editor/markdown-extras.js` and `src/editor/code.js` (which it imports,
-to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are not Markdown: they're held before it is read.
+to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
+not Markdown: they're held before it is read.
 
 ## Tables with titles and captions (0.5.0)
 

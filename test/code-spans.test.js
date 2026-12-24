@@ -59,11 +59,12 @@ test('code spans: identical on hand-picked cases', () => {
 });
 
 const timed = f => { const a = performance.now(); f(); return performance.now() - a; };
+const rising = pre => Array.from({ length: 632 }, (_, i) => pre + '`'.repeat(i + 1) + 'a').join('').slice(0, 200000);
 const SHAPES = {
   'escaped runs (\\``a)': '\\``a'.repeat(50000),
   'runs that never close (``a`)': '``a`'.repeat(50000),
-  'rising runs (`, ``, ```, …)': Array.from({ length: 632 }, (_, i) => '`'.repeat(i + 1) + 'a').join('').slice(0, 200000),
-  'escaped rising runs': Array.from({ length: 632 }, (_, i) => '\\' + '`'.repeat(i + 1) + 'a').join('').slice(0, 200000),
+  'rising runs (`, ``, ```, …)': rising(''),
+  'escaped rising runs': rising('\\'),
   'one backtick then many doubles': '`' + '``a'.repeat(66666),
   'backslash runs before backticks': ('\\'.repeat(9) + '`').repeat(20000),
   'single backticks across lines': '`\n'.repeat(100000),
