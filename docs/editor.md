@@ -61,9 +61,11 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
+| `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
+| `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 
 `mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
-versions, openVersions() }`. `text`
+versions, openVersions(), document, documentSettings, openDocumentSettings() }`. `text`
 reads and replaces the Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
@@ -104,7 +106,7 @@ mountEditor(el, {
 | `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)`, or versions are on | Does exactly what the Save button does: your `save`, then (with versions) a saved version once yours succeeds; with versions and no `save`, a saved version only. `false` takes it out of File, takes the head's Save button away too, and leaves ⌘S to your page and the browser (for a host with its own Save that also covers its fields: call `editor.saveVersion()` after yours succeeds). `true` can't add it without one of them |
 | `saveVersion` | Save a named version… | On with versions | Asks for a name, then makes a saved version with it (it doesn't call your `save`). `false` takes it out; a function of yours replaces it |
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
-| `settings` | Document settings… | Absent | Not built yet ([document settings](document-settings.md)); a function of yours shows it now |
+| `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
 | `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
 
@@ -163,7 +165,7 @@ stop();                                                     // or editor.off('ch
 ### Events
 
 `editor.on(event, fn)` returns a function that stops listening; `editor.off(event, fn)` does the same. Asking for any
-event but these three throws, so a misspelling is caught. A listener that throws is reported to the console and stops
+event but these four throws, so a misspelling is caught. A listener that throws is reported to the console and stops
 nothing else.
 
 **`'change'`**, with `{ text, source }`: the text changed. `text` is `editor.text` as it is now (the whole file with the
@@ -184,6 +186,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `open-file` | Import a file (File → Import a file…; it was called Open a file) |
 | `import` | Import citations, or Save without importing |
 | `details` | The Details panel (debounced like typing) |
+| `document` | File → Document settings… saved a change into the front matter's `document:` key (with the Details panel only; a body-only host hears `'document'` instead) |
 | `restore`, `reset` | Restoring kept changes, or File → Start again |
 
 **`'provenance'`**, with `{ kind, range, text, detail }`: words arrived from somewhere other than typing. It comes just
@@ -203,6 +206,13 @@ never anything beyond the words put in:
 
 **`'version'`**, with the VersionInfo made (see Versions): a version was added, automatic, saved, restored, or set
 aside. Not sent when the text was already the newest version's (nothing new was made).
+
+**`'document'`**, with `{ changes, paths, document, settings }`: the writer saved File → Document settings… with
+something changed. `changes` holds **only the changed keys**, nested as they're written (`{ words: { fig: 'Fig.' } }`),
+with `null` for one put back to the inherited value (remove it); `paths` names them (`['words.fig']`); `document` is
+the article's whole settings object now (unknown keys kept, as given); `settings` is what the page ends up with. A
+body-only host writes `changes` into wherever it keeps the page's data (for a Markdown file, the same `document:`
+key). With the Details panel it comes just after the `'change'` (source `document`) that wrote the front matter.
 
 ### insert()
 
@@ -224,6 +234,52 @@ Without `collection` or `fields`, the editor is in body-only mode: the text box 
 nothing in it is split off or rewritten, even text that looks like front matter. `bodyOnly: true` says so whatever
 `collection` or `fields` say, for a host that owns front matter itself: `text`, `save`, `done`, and the events then
 carry exactly what's in the text box.
+
+## Document settings
+
+How one text is numbered and worded: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
+figure, a table, and an equation are called ([the proposal](document-settings.md), with Randal's answers; the rules
+are in the data contract). Every default is today's behaviour.
+
+**Where they come from**, later winning key by key: built-in; the site (`window.DRAFT_DOCUMENT`, with
+`documentDefaults` over it); the collection (`DRAFT_DOCUMENT.collections[collection]`); the article. With the Details
+panel the article's are the front matter's `document:` key; in body-only mode they're the `document` option, which the
+host keeps with the page. Given both, the front matter wins (the console says so once).
+
+```js
+// cms.inator, or any body-only host: pass what it keeps, write only what changes.
+const editor = mountEditor(el, { text: body, bodyOnly: true, render, document: entry.document || {} });
+editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   // null: remove that key
+```
+
+**File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
+dialog over the text, beside the preview, with two groups, Numbering and Words. Each setting says where its value
+comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
+site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
+change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
+everything back; Save (unavailable, `aria-disabled`, until something changes) writes only what changed, into the
+front matter or as a `'document'` event. Keys the editor doesn't know are listed as kept as written, and a
+`document:` key written on one line is reported and left alone (Save is then unavailable). In body-only mode with
+nobody listening for `'document'`, the dialog says the settings last only until the page is closed.
+
+**For servers and builds**: `src/editor/document.js` and `src/editor/crossref.js` are pure (no `window`, no
+`document`), so cms.inator's server, a Cloudflare Worker, or a site's build (KR's, in Node) resolves and numbers
+exactly as the preview does:
+
+```js
+import { resolveDocument, siteLayers, readDocumentSettings, sectionStarts, documentNames } from './document.js';
+import { findMath, numberLabels, refText } from './crossref.js';
+const { site, collection } = siteLayers({ global: siteDocument, collection: 'papers' });
+const settings = resolveDocument({ site, collection, article: readDocumentSettings(frontMatter).value });
+const items = [...findMath(body).filter(m => m.kind === 'math' && m.display), ...figureAndTableLabels];
+const { numbers, byStart } = numberLabels(items, settings, { sections: sectionStarts(body, settings.numbering.section_level) });
+refText('eq:depth', numbers, documentNames(settings));   // "Eq. 2.1"
+```
+
+`editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
+event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
+`renderArticle(text, { document: settings })` draws with them. The Audience group of the proposal is not built; when
+it is, it will be a preview setting, never access control, and a host can leave it out.
 
 ## Versions
 
@@ -411,7 +467,8 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
 ```
 
 - `$…$` inline, `$$…$$` displayed, `{#eq:name}` after a displayed equation to number it, `label:fig:name` on a figure,
-  and `{ref eq:name}` anywhere. The grammar is in the data contract. Move an equation or a figure and every number and
+  and `{ref eq:name}` anywhere. Document settings can number every displayed equation, or number them by section, and
+  change the words (see Document settings); `refNames` still wins over the words. The grammar is in the data contract. Move an equation or a figure and every number and
   every reference follows: the file never holds a number.
 - Maths with a mistake shows its source, marked, with KaTeX's message; a reference to a missing label is marked too.
   The status line counts both ("2 to fix"), and lists them on hover.

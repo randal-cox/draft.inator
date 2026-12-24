@@ -17,16 +17,18 @@
 
    Load src/editor/forms.js, the works list, and the blocks (src/blocks/*.js) first, as classic scripts. Plain
    browser JavaScript, no dependencies, no inline handlers, so it runs under a strict Content Security Policy. */
-import { findMath, numberLabels, refText, mathHTML, REF_NAMES } from './crossref.js';
+import { findMath, numberLabels, refText, mathHTML } from './crossref.js';
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
-import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields } from './host.js';
+import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, HOST_EVENTS } from './host.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary, numberTables } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveVersions, createBrowserVersions, autoVersions, versionSender, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
+import { DEFAULTS as DOC_DEFAULTS, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, sectionStarts } from './document.js';
+import { openDocumentSettings } from './document-dialog.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -90,6 +92,9 @@ export function bodyKind(body) {
  * @param {string[]} [options.blocks]  Only these blocks (ids, such as ['citation']); default: every block loaded.
  * @param {(path: string) => string | null} [options.imageURL]  Where to load an image from; null if it isn't
  *   available (shown as a note, not a broken image). Default: the path itself.
+ * @param {object} [options.document]  The document's settings (resolveDocument's result, document.js): how equations
+ *   are numbered and what figures, tables, and equations are called. Default: the built-in settings. `refNames`, when
+ *   given, wins over its words.
  * @returns {{ html: string, title: string, words: number, citations: number, figures: number }}
  */
 export function renderArticle(text, options = {}) {
@@ -120,10 +125,13 @@ export function renderArticle(text, options = {}) {
   const found = [...blocks, ...maths, ...tableFrames, ...breaks].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
-  const { numbers, diagnostics: refProblems } = numberLabels([
-    ...maths.filter(m => m.kind === 'math' && m.label),
+  const settings = options.document || DOC_DEFAULTS;
+  const names = { ...documentNames(settings), ...(options.refNames || {}) }, after = captionSeparator(settings);
+  const sections = settings.numbering.equation_style === 'by_section' ? sectionStarts(text, settings.numbering.section_level, blocks.inCode) : [];
+  const { numbers, byStart: eqNumbers, diagnostics: refProblems } = numberLabels([
+    ...maths.filter(m => m.kind === 'math' && m.display),
     ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label })),
-    ...tableFrames.filter(f => f.kind === 'table-open' && TABLE_LABEL.test(f.options.label)).map(f => ({ start: f.start, label: f.options.label }))]);
+    ...tableFrames.filter(f => f.kind === 'table-open' && TABLE_LABEL.test(f.options.label)).map(f => ({ start: f.start, label: f.options.label }))], settings, { sections });
   for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
   const crossref = [...refProblems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
@@ -140,12 +148,12 @@ export function renderArticle(text, options = {}) {
   };
   function draw(b) {
     if (b.kind === 'math') {
-      const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : undefined, macros: options.mathMacros });
+      const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : b.display ? eqNumbers.get(b.start) : undefined, macros: options.mathMacros });
       if (r.error) crossref.push({ code: 'math-error', at: b.start, message: `Maths that doesn't parse: ${r.error}` });
       return r.html;
     }
     if (b.kind === 'ref') {
-      const said = refText(b.label, numbers, { ...REF_NAMES, ...(options.refNames || {}) });
+      const said = refText(b.label, numbers, names);
       if (!said) crossref.push({ code: 'ref-missing', label: b.label, at: b.start, message: `{ref ${b.label}} points to a label that doesn't exist.` });
       return said ? `<a class="di-ref" href="#${esc(b.label)}">${esc(said)}</a>`
         : `<span class="di-ref-missing" title="No ${esc(b.label)} in this article">${esc(`{ref ${b.label}}`)}</span>`;
@@ -161,7 +169,7 @@ export function renderArticle(text, options = {}) {
       const d = b.data, n = d.label && numbers.get(d.label);
       const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean).join(' ');
       const credit = [d.credit, d.licence].filter(Boolean).join(', ');
-      const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, { ...REF_NAMES, ...(options.refNames || {}) }))}.</span> ` : '';
+      const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, names) + after)}</span> ` : '';
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
       const url = d.src ? imageURL(d.src) : null;
       const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
@@ -171,7 +179,7 @@ export function renderArticle(text, options = {}) {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
       // under it. Numbered on its own (Table 1, apart from figures).
       const d = b.options, n = b.number, id = n && TABLE_LABEL.test(d.label) && tableNumbers.byLabel.get(d.label) === n ? d.label : '';
-      const name = n ? `<span class="di-fig-number">${esc({ ...REF_NAMES, ...(options.refNames || {}) }.tab(n))}.</span>` : '';
+      const name = n ? `<span class="di-fig-number">${esc(names.tab(n) + after)}</span>` : '';
       const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
       const head = d.title || name ? `<figcaption class="di-table-title">${name}${name && d.title ? ' ' : ''}${d.title ? inline(d.title) : ''}</figcaption>` : '';
       out += '\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n';
@@ -509,7 +517,7 @@ export function mountEditor(root, options = {}) {
   const whole = () => frontMatter + source.value;
 
   // ---------- Events for hosts (src/editor/host.js) ----------
-  const EVENTS = ['change', 'provenance', 'version'];
+  const EVENTS = HOST_EVENTS;
   const events = createEmitter();
   const feed = changeFeed(payload => events.emit('change', payload), { read: whole });
   let cause = null;      // why the text is changing, while the editor changes it (null: the writer, typing)
@@ -525,10 +533,71 @@ export function mountEditor(root, options = {}) {
     if (!fields) return text;
     const parts = splitFrontMatter(text);
     frontMatter = parts.frontMatter;
+    drawPanel();
+    return parts.body;
+  }
+  // The Details panel keeps its own copy of the front matter: drawn again whenever something else changes it.
+  function drawPanel() {
     panel = drawDetails(detailsHost, { fields, frontMatter, entries, images: o.images || [], collection: collection?.name || o.collection || null, slug: o.slug || null,
       change: fm => { frontMatter = fm; changed('details'); peekDetails(); } });
     peekDetails();
-    return parts.body;
+  }
+
+  // ---------- Document settings (document.js): built-in, then the site and collection, then the article ----------
+  // The article's own settings are the front matter's `document:` key when the editor holds the whole file, or, for a
+  // body-only host, its `document` option; given both, the front matter wins, key by key. While the dialog is open, its
+  // draft stands in for the article's layer, so the preview follows each change.
+  const docLayers = siteLayers({ global: window.DRAFT_DOCUMENT, defaults: o.documentDefaults, collection: o.collection || null });
+  let hostDoc = o.document && typeof o.document === 'object' ? structuredClone(o.document) : undefined;
+  let docDraft = null, warnedBoth = false;
+  const docTarget = fields ? 'article' : 'host';
+  const NO_ARTICLE = { value: undefined, readable: true, kept: [] };
+  function docState() {
+    const article = fields ? readDocumentSettings(frontMatter) : NO_ARTICLE;
+    const layers = { ...docLayers, host: hostDoc, article: article.value };
+    if (docDraft) layers[docTarget] = docDraft.value;
+    if (!warnedBoth && hostDoc && article.value) { warnedBoth = true; console.info('draft.inator: the page has document settings in its front matter and from the document option; the front matter wins, key by key.'); }
+    return { ...describeDocument(layers), layers, article };
+  }
+  const docSettings = () => docState().settings;
+  // The settings changed, not the text: the preview, and Tidy view's chips ("Eq. 2.1"), are drawn again.
+  function settingsShown(now) { if (source.tidy && typeof source.refresh === 'function') source.refresh(); if (now) render(); else renderSoon(); }
+  const docNames = settings => ({ ...documentNames(settings), ...(o.math?.refNames || {}) });
+  // Save in the dialog: only what changed, in the front matter (one 'change', source 'document') or kept for the host;
+  // either way a 'document' event with the changed keys (null: back to the inherited value).
+  function saveDocument(next) {
+    docDraft = null;
+    const before = fields ? readDocumentSettings(frontMatter).value : hostDoc;
+    const { changes, paths } = documentChanges(before, next);
+    if (!paths.length) { settingsShown(true); return; }
+    if (fields) {
+      let fm;
+      try { fm = writeDocumentSettings(frontMatter, before, next); }   // throws, changing nothing, if it can't
+      catch (e) { docDraft = { value: next }; throw e; }               // the dialog stays open, its draft still shown
+      frontMatter = fm;
+      drawPanel();
+      changed('document');
+      settingsShown(true);
+    } else {
+      hostDoc = next === undefined ? undefined : structuredClone(next);
+      settingsShown(true);
+    }
+    const nulls = v => (v === undefined ? null : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, nulls(x)])) : v);
+    const kept = fields ? readDocumentSettings(frontMatter).value : hostDoc;
+    events.emit('document', { changes: nulls(changes), paths, document: kept === undefined ? {} : structuredClone(kept), settings: docSettings() });
+  }
+  function openDocDialog() {
+    if (docDraft) return;
+    const listening = events.has('document');
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames,
+      where: fields ? 'Save keeps them in this page’s front matter, under document:, with the page.'
+        : listening ? 'Save keeps them with this page, as the site keeps its details.'
+          : 'This site doesn’t keep document settings yet: they last until the page is closed.',
+      state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
+      preview: value => { docDraft = { value }; settingsShown(false); },
+      save: value => saveDocument(value),
+      cancel: () => { docDraft = null; settingsShown(true); },
+      announce, focus: () => source.focus() });
   }
 
   function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }
@@ -569,13 +638,15 @@ export function mountEditor(root, options = {}) {
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
-    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.label), ...figs.filter(f => f.label),
-      ...wrapped.filter(t => TABLE_LABEL.test(t.options.label)).map(t => ({ start: t.start, label: t.options.label }))]);
+    const settings = docSettings(), names = docNames(settings);
+    const sections = settings.numbering.equation_style === 'by_section' ? sectionStarts(text, settings.numbering.section_level, found.inCode) : [];
+    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.display), ...figs.filter(f => f.label),
+      ...wrapped.filter(t => TABLE_LABEL.test(t.options.label)).map(t => ({ start: t.start, label: t.options.label }))], settings, { sections });
     const tableNumbers = numberTables(wrapped);
     for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
     // A table is a card: its number and title, the first few rows drawn small, and the first line of its caption.
     for (const t of tables) {
-      const n = tableNumbers.byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain);
+      const n = tableNumbers.byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain, settings.words.tab);
       out.push({ from: t.start, to: t.end, kind: 'table', block: true, html: tableCard(t, d),
         title: `${d.description}${t.options?.caption ? '; caption: ' + plain(t.options.caption).replace(/[.\s]+$/, '') : ''}. Click, or press Enter just before it, to edit.` });
     }
@@ -584,14 +655,14 @@ export function mountEditor(root, options = {}) {
     for (const b of found) {
       if (b.kind !== 'figure') continue;
       let d = {}; try { d = figure.fromBlock(b.match); } catch { /* shown by its path */ }
-      const n = d.label && numbers.get(d.label), name = n ? refText(d.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) }) : '';
+      const n = d.label && numbers.get(d.label), name = n ? refText(d.label, numbers, names) : '';
       const what = plain(d.caption) || plain(d.alt) || d.src || 'image';
       out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what),
         title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
     }
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
-      const words = refText(m.label, numbers, { ...REF_NAMES, ...(o.math?.refNames || {}) });
+      const words = refText(m.label, numbers, names);
       if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
     }
     if (o.math?.katex) {
@@ -646,8 +717,9 @@ export function mountEditor(root, options = {}) {
     const found = blocks(text), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     const eqs = findMath(text, found.inCode).filter(m => m.kind === 'math' && m.label && !inBlock(m.start, m.end));
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { const d = figure.fromBlock(b.match); return { start: b.start, end: b.end, label: d.label, what: plain(d.caption) || plain(d.alt) || d.src }; } catch { return {}; } }).filter(f => f.label);
-    const { numbers } = numberLabels([...eqs, ...figs]);
-    const names = { ...REF_NAMES, ...(o.math?.refNames || {}) };
+    const settings = docSettings(), names = docNames(settings);
+    const sections = settings.numbering.equation_style === 'by_section' ? sectionStarts(text, settings.numbering.section_level, found.inCode) : [];
+    const { numbers } = numberLabels([...eqs, ...figs], settings, { sections });
     return [...eqs.map(m => ({ start: m.start, end: m.end, label: m.label, tex: m.tex, display: m.display })), ...figs]
       .sort((x, y) => x.start - y.start).map(t => ({ ...t, words: refText(t.label, numbers, names) || t.label }));
   }
@@ -723,7 +795,7 @@ export function mountEditor(root, options = {}) {
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames });
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
       for (const [k, v] of Object.entries({ 'panel-title': 'Citation details', 'panel-icon': 'none', 'access-settings': 'off', 'access-layout': 'flat', activation: 'hover', ...(o.citations.inspectorAttributes || {}) })) panel.setAttribute(k, v);
@@ -1264,6 +1336,7 @@ export function mountEditor(root, options = {}) {
   });
   if (FILE.saveVersion === true) COMMANDS['save-version'] = () => askName({ title: 'Save a named version', action: 'Save' });
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
+  if (FILE.settings === true) COMMANDS.settings = () => openDocDialog();
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
@@ -1826,7 +1899,7 @@ export function mountEditor(root, options = {}) {
      * stops listening. See docs/editor.md, "API for hosts".
      */
     on(type, fn) {
-      if (!EVENTS.includes(type)) throw new TypeError(`No '${type}' event: the editor has ${EVENTS.map(t => `'${t}'`).join(' and ')}.`);
+      if (!EVENTS.includes(type)) throw new TypeError(`No '${type}' event: the editor has ${EVENTS.slice(0, -1).map(t => `'${t}'`).join(', ')}, and '${EVENTS[EVENTS.length - 1]}'.`);
       return events.on(type, fn);
     },
     off(type, fn) { events.off(type, fn); },
@@ -1857,6 +1930,17 @@ export function mountEditor(root, options = {}) {
       const name = typeof arg === 'string' ? arg : arg?.name;
       return (await makeVersion({ text: whole(), kind: 'saved', reason: 'save', ...(name ? { name: String(name) } : {}) })).version;
     },
+    /**
+     * The article's own document settings: the front matter's `document:` key with the Details panel, else what the
+     * host passed as `document` (and the writer changed since). Setting it (a body-only host loading another entry)
+     * redraws the preview; it isn't a 'document' event.
+     */
+    get document() { const v = fields ? readDocumentSettings(frontMatter).value : hostDoc; return v === undefined ? {} : structuredClone(v); },
+    set document(v) { hostDoc = v && typeof v === 'object' ? structuredClone(v) : undefined; settingsShown(true); },
+    /** The settings the page ends up with (built-in, site, collection, and article, resolved): document.js. */
+    get documentSettings() { return docSettings(); },
+    /** Open File → Document settings… (when the editor's own dialog is on). */
+    openDocumentSettings() { if (FILE.settings === true) openDocDialog(); else if (typeof FILE.settings === 'function') hostItem(FILE.settings)(); },
     /** The versions store (the host's, or this browser's, with clear()), or null when versions are off. */
     get versions() { return vstore; },
     /** Open the Versions panel (when versions are on and the host hasn't its own Versions page). */

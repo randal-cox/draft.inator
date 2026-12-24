@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **Document settings, first steps** (Randal, 24 Dec 2026; the plan is `docs/document-settings.md`). How one text is
+  numbered and worded, in layers, later winning key by key: built-in (today's behaviour), the site
+  (`window.DRAFT_DOCUMENT`, new and optional, with per-collection defaults; `documentDefaults` over it), and the
+  article (the front matter's `document:` key, or a body-only host's `document` option). **Numbering:** only labelled
+  equations or every displayed one; plain "(2)" or by section "(2.1)" (off by default; a section starts at a `##`
+  heading unless the document says another level). Figures and tables stay separately numbered. **Words:** "Figure"
+  or "Fig.", "Table", "Eq." or "Equation" (or a bare "(3)"), and the caption's separator. Every default is today's
+  behaviour; a host's `refNames` still win.
+  - `src/editor/document.js` (pure: runs in Node and a Cloudflare Worker): `resolveDocument`, `describeDocument`
+    (where each value came from, and what was ignored), `siteLayers`, `readDocumentSettings` and
+    `writeDocumentSettings` (the minimal-edit writer: only the settings that changed; unknown keys, comments, and order
+    kept byte for byte; an emptied `document:` removed), `sectionStarts`, and `documentNames`. `numberLabels(items,
+    settings, { sections })` in `crossref.js` takes the settings (the second argument optional, so callers don't
+    change) and also returns `byStart`, for unlabelled equations.
+  - **File → Document settings…**, on by default (`file: { settings: false }` takes it out; a host function still
+    wins): Numbering and Words, each saying where its value comes from, with "Use the … setting" to go back to the
+    inherited value; the preview follows live; Cancel puts it back; Save is unavailable until something changes. Keyboard
+    and screen reader friendly, light and dark.
+  - A fourth host event, **`'document'`**, `{ changes, paths, document, settings }`, with only the changed keys (`null`:
+    removed); a `'change'` with source `document` when the front matter was written. `editor.document`,
+    `editor.documentSettings`, and `editor.openDocumentSettings()`.
+  - The YAML writer edits inside block maps when a change is given as an object (`{ document: { words: { fig: 'Fig.' }
+    } }`), keeping the map's other lines, and reads them with `readYaml(text, { maps: true })`. Without that option a
+    map is still kept as is, so the Details panel is unchanged.
+  - Data contract (additive): `DRAFT_DOCUMENT`, the `document:` key, and the numbering rules a site's build must follow.
+
 ## 0.5.0 · 2026-12-24 · Getting Professional
 
 **Upgrading (breaking):** cite.inator 0.6 renamed a citation marker's `note:` to `cue:` and reads an old `note:` as

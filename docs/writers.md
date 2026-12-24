@@ -80,6 +80,20 @@ You don't have to know LaTeX: choose **Equation** in the toolbar. Type or build 
 fraction, a square root, a sum, Greek letters), watch it beside you as it will read, and give it a label if you'll
 refer to it. To change one later, put the cursor in it and choose **Edit equation**.
 
+## Numbering and words
+
+**File → Document settings…** says how this text is numbered and worded, without touching what you wrote:
+
+- **Which equations are numbered:** only those with a label (as usual), or every equation on its own line.
+- **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (you can
+  choose another heading level). Figures and tables keep plain numbers.
+- **Words:** what a figure is called ("Figure" or "Fig."), a table, and an equation in a reference ("Eq. 3",
+  "Equation 3", or just "(3)"), and what follows the number in a caption.
+
+Each setting says where its value comes from: built in, your site's house style, or set for this article. Change one
+and the preview follows at once, references included; **Use the site setting** (or the built-in one) puts one back. **Save** keeps your
+changes with the page (Cancel forgets them). Your text keeps its labels, so numbers always match.
+
 ## Bring in a paper from Word or Google Docs
 
 In Google Docs, choose File › Download › Microsoft Word (.docx); in Word, save as .docx. Then choose **File → Import a file…**
