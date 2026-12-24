@@ -219,3 +219,10 @@ test('the demo’s stand-in for someone else’s save: elsewhere merges, a clash
   assert.ok(merge3(mt, mc, open.text, { zones: demoZones }).conflicts.some(c => c.kind === 'audience'));
   assert.match(someoneElse(t, cur, 'open-part').error, /no part for some readers only/);
 });
+
+test('zoneLabel(null) names the readers of text outside every zone; "everyone" only when it says nothing', async () => {
+  const { readersText } = await import('../src/editor/merge-view.js');
+  assert.equal(readersText([null], n => (n === null ? 'members' : `${n} only`)), 'members');
+  assert.equal(readersText([null], n => (n === null ? '' : `${n} only`)), 'everyone');
+  assert.equal(readersText([null]), 'everyone');
+});
