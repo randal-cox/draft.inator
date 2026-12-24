@@ -48,6 +48,9 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
 | `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. It doesn't turn versions on |
 | `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
+| `merge` | Merging, when your `save` is refused with `conflict` or a newer version arrives: `{ fetch, accepted, extraItems, onExtraItem }`, all optional (see Merging) |
+| `zones` | Your audience zones, `zones(text)` → `[{ start, end, zone }]` (and `marker`, `problem` entries): parts of a text for some readers only. Merges, and the merge view's check before Accept, use them so words never change who can read them without a person deciding (see Merging) |
+| `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
@@ -60,14 +63,14 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
-| `tools` | Which items the Tools menu has: `{ wordCount, items }`. `wordCount` is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
+| `tools` | Which items the Tools menu has: `{ count, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
 
 `mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
-versions, openVersions(), document, documentSettings, openDocumentSettings() }`. `text`
+versions, openVersions(), openMerge(), mergeView, document, documentSettings, openDocumentSettings() }`. `text`
 reads and replaces the Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
@@ -111,6 +114,7 @@ mountEditor(el, {
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
 | `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
+| `more` | Your own items, after Versions… | None | `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }` for a submenu. The demo's File → Simulate someone else's save is one |
 
 **Export ▸ Markdown** downloads the text exactly as it stands, front matter included when the editor holds it, as
 `<slug>.md` (the `slug` option), or the title made into a file name, or `article.md`. **Export ▸ HTML** downloads one
@@ -137,6 +141,11 @@ in its print styles.
 The editor listens only while focus is inside it, so your page's own keys are untouched. ⌘ on a Mac, Ctrl elsewhere,
 shown that way in the menus.
 
+The text pane shows its focus ring (a blue inner border) only when the keyboard brought focus there: Tab, Enter on a
+menu item, or Escape from a dialog. After a click in the text, or a menu item chosen with the mouse (File → Start again,
+a dialog's Close), focus still goes to the text, with its caret, but without the ring, which otherwise flashed on and
+off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it in headless Chromium.
+
 | Keys | Does | Notes |
 |---|---|---|
 | ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
@@ -149,14 +158,14 @@ shown that way in the menus.
 
 ## The Tools menu
 
-Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"). It is configured like File, by
+Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"; it's Count… now). It is configured like File, by
 the `tools` option; an item turned off is absent, not greyed, and with no items the menu itself is absent.
 
 ```js
 mountEditor(el, {
   text, render,
   tools: {
-    wordCount: true,                                           // the default; false takes it out; a function replaces it
+    count: true,                                               // the default; false takes it out; a function replaces it
     compare: true, authorship: true,                           // Compare versions… and Who wrote what (with versions on)
     items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
   }
@@ -165,10 +174,10 @@ mountEditor(el, {
 
 | Key | Menu item | Default | Notes |
 |---|---|---|---|
-| `wordCount` | Word count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor |
+| `count` | Count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor. `wordCount`, its name until Randal's second look, is read when `count` isn't given |
 | `compare` | Compare versions… | On, when versions are on | Any two versions, or a version and the current text, word by word (below). `false` takes it out; a function replaces it |
 | `authorship` | Who wrote what | On, when versions are on | Each stretch of the text marked by whose version brought it in (below). `false` takes it out; a function replaces it |
-| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`word-count`, `compare-versions`, `who-wrote-what`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`count`, `word-count`, `compare-versions`, `who-wrote-what`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
 
 `tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
 one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
@@ -182,7 +191,8 @@ citation, a figure, a table) changed whole, never cut. **Inline** shows one colu
 the Versions panel does (both are drawn by `diff-view.js`); **Side by side** is a table, the older text on the left and
 the newer on the right, with column headers a screen reader names. **Previous change** and **Next change** move
 between changes, and a summary line says how much changed ("+120 words, −45, 3 paragraphs moved"; `compareSummary` in
-`authorship.js`). It changes nothing and makes no version. `editor.openCompare({ older, newer })` opens it with
+`authorship.js`). It changes nothing and makes no version. (The Versions panel's **Compare two…** does the same in
+one column, inside the panel; this is the roomier view, with side by side.) `editor.openCompare({ older, newer })` opens it with
 version ids (or `'now'`).
 
 ### Who wrote what
@@ -208,9 +218,14 @@ they were edited from isn't there (pruned, or older than the 400 versions read),
 file, or a replacement of the whole text (an entry method, not the composer), or when a comparison was too long to
 make word by word. The view is drawn from the source text, in the preview's place, not over the formatted preview.
 
-### Word count
+### Count
 
-**Tools → Word count…** opens a dialog for the whole text and, when text is selected, for the selection. Always
+**Tools → Count…** (a tally mark beside it; Word count… until Randal's second look, since it counts figures,
+citations, and so on too) opens a dialog titled Count for the whole text and, when text is selected, for the
+selection. With no selection the tables have no header row, just each row's name and its number; with one, two
+columns headed **Whole text** and **Selection**, in small capitals over a firmer rule, so they read as headings. Each
+row has the editor's icon for it (words, characters, paragraphs, and the Insert menu's own icons for figures, tables,
+equations, citations, footnotes, and cross-references), hidden from a screen reader, which reads the row's name. Always
 shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
 the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
 numbered, "Figures: 2 (numbered 2)"), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
@@ -219,7 +234,7 @@ label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get la
 like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
 the rules; closed, its line lists the parts that count) and **Notes on citations, maths, and code**. Whether each is
 open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). **Change what counts…** opens File
-→ Document settings…, where the Word count group says which parts count (see Document settings). The status line counts
+→ Document settings…, where the What counts group says which parts count (see Document settings). The status line counts
 by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
 when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
 numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line
@@ -261,7 +276,7 @@ r.selection;      // the same for the selection, or null
 wordCountLine(r).text;   // "4,212 / 4,000 words"
 ```
 
-`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openWordCount()` opens
+`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openCount()` (or `openWordCount()`, its first name) opens
 the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
 (without the works cited list, which only the drawn page has); `citations` includes those in captions.
 
@@ -308,6 +323,7 @@ undone within a pause) isn't reported. Loading the text isn't a change. `source`
 | `details` | The Details panel (debounced like typing) |
 | `document` | File → Document settings… saved a change into the front matter's `document:` key (with the Details panel only; a body-only host hears `'document'` instead) |
 | `restore`, `reset` | Restoring kept changes, or File → Start again |
+| `merge` | Accepting a merge (a newer version brought in, or Undo this version's changes) |
 
 **`'provenance'`**, with `{ kind, range, text, detail }`: words arrived from somewhere other than typing. It comes just
 after that change's `'change'`. `range` (`{ start, end }`) is where the words are in `editor.text` after the change,
@@ -373,8 +389,8 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with three groups, Numbering, Words, and Word count (which parts count,
-whether citations do, and a limit; see Word count). Each setting says where its value
+dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
+whether citations do, and a limit; see Count). Each setting says where its value
 comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
 site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
@@ -457,8 +473,12 @@ defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
 **The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
 newest first, grouped by sitting (a stretch without a 30-minute gap), with saved and named ones shown even when a
 sitting is closed; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
-and underlined, with words for screen readers; paragraphs moved whole shown as moved; unchanged ones folded), or line
-by line with Show the exact source. **Restore this version** keeps the current text as a version first, replaces the
+and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
+their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
+engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare two…** compares
+any two versions (or a version with the current text). **Undo this version's changes** takes out what that version
+changed, keeping everything since, through the merge view (see Merging): "before" is the version it was made from
+(its `base`), or else the one listed before it. **Restore this version** keeps the current text as a version first, replaces the
 text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
 A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
 version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
@@ -541,6 +561,92 @@ unknown; the browser store keeps what it is given and never claims who wrote), `
 version before), `spacing` (only spacing changed), `removable`, `whyNot`, `sent`.
 
 Versions aren't page data: nothing in them reaches a published page, and the data contract is unchanged.
+
+## Merging
+
+When two people change the same text, nothing is overwritten and nothing is merged unseen ([merging](merging.md) is
+the design; Randal answered its questions on 24 Dec 2026). The merge view opens in the preview's place, like Versions,
+in three cases:
+
+| When | base | mine | theirs |
+|---|---|---|---|
+| Your `save` (or, with versions alone, the store's `add` of a saved version) throws `conflict` | `merge.fetch`'s `base`, else the text as loaded or last saved | the text | `merge.fetch`'s `theirs`; without `fetch`, the store's `read(error.newer.id)` |
+| A newer version heard through `subscribe`, while the writer has changes of their own | the same | the text | that version (or `merge.fetch`'s) |
+| Undo this version's changes (the Versions panel) | that version | the text | the version before it |
+
+The second is offered, not forced: a bar above the text says "Ana saved a newer version", with **Compare**, **Bring in
+their changes**, and **Not now**. You can also open the view yourself: `editor.openMerge({ theirs, base?, label?,
+extraItems? })` resolves to `{ accepted, text }` once the writer accepts or leaves (nothing is saved: save after).
+
+**The view.** A summary ("3 changes merged, 1 needs you"), with **Review what merged** (collapsed) so nothing merged
+is hidden. Each conflict is a region headed "Conflict 1 of 2: Both changed the same sentence differently", with
+**Yours**, **Theirs**, and **What it was** side by side (stacked when narrow), the words that differ from the original
+marked `<del>` and `<ins>` (said as "deleted" and "inserted"), markers and maths whole. Its choices: Keep yours, Take
+theirs, Keep both, Keep the original, or Edit… (a box holding yours); for a move, Your place, Their place, or Both
+places. Each choice is one Undo step in the view (**Undo** and **Redo**, or ⌘Z and ⇧⌘Z there). Keys, while the focus
+is in the view and not in a box: N and P (or J and K) for the next and previous conflict, 1 to 4 to choose, E to edit.
+Each answer is announced ("Conflict 1 settled: took theirs. 1 left."). Light and dark follow the editor's colours.
+
+**Accept stays off** until every conflict is decided, every one of your `extraItems` is resolved, and, with `zones`,
+`checkAudience` passes on the text the answers make, or the writer has confirmed each change it lists (shown in the
+words of `AUDIENCE_REASONS`, with Keep and Change). For an `audience` conflict the view shows, before the writer
+answers, who would be able to read the words with each choice ("Keep yours: everyone · Keep the original: members
+only"), from your `zones` run on the text that choice makes; only such an answer counts as confirming a change inside
+it (cms.inator's condition). A **clean merge** is shown too, collapsed, with the focus on **Accept the merge**: one
+click (Randal, question 6).
+
+**Accept** replaces the text, as one Undo step, with versions just before and after (reason `merge`), and the
+`'change'` event says `source: 'merge'`. Undo (⌘Z in the text) puts back the text as it was. Until then the writer's
+text is untouched: **Leave the merge** keeps it exactly as it was. The writer can go on typing while the view is open;
+the merge is made again, keeping each decision whose conflict is unchanged. After a refused Save, Accept saves again
+against the newer version (the editor's base becomes `theirs`, and with versions the newer version becomes the base
+of the next one). If that Save is refused too, the merge opens again with the merged text as mine: only what changed
+since comes back, and decisions whose conflict is unchanged are carried over; one that changed is asked again with a
+note ("They changed this again since you decided").
+
+**Your functions** (all optional, in `merge`):
+
+```js
+mountEditor(el, { text, render, save,
+  zones: text => myZones(text),                       // [{ start, end, zone }], { start, end, marker: true }, { start, end, problem }
+  zoneLabel: name => `${name} only`,
+  merge: {
+    // A Save was refused with `conflict` (reason 'save'), or a newer version arrived (reason 'newer', with `version`).
+    // Return the two texts, and take note of the newer version: your next save is against it.
+    fetch: async ({ reason, error, version, base, text, editor }) => {
+      const newer = await readTheDraftAgain();
+      if (!newer) return null;                          // no merge possible: the writer's text is kept, and they're told
+      return { base: textAsOpened, theirs: newer.text, label: `Ana’s save at ${newer.time}`, extraItems: [...] };
+    },
+    accepted: ({ trigger, text, base, theirs, version }) => { /* the writer merged with `theirs` */ },
+    extraItems: ({ trigger, editor }) => [],            // your own items, when you don't return them from fetch
+    onExtraItem: (id, choiceId, view) => ({ chosen: choiceId, resolved: true })   // or later: view.updateExtraItem(id, { … })
+  }
+});
+```
+
+- **`fetch`** returns `{ base?, theirs, label?, extraItems? }`, or `null` when no merge is possible (the writer lost
+  access, or the entry was deleted or moved). It may instead throw an error with code `forbidden` or `not-found`, as a
+  `save` may: the editor keeps the text, keeps a version of it (and the recovery copy, with `storageKey`), and says so
+  plainly ("This entry can't be saved here any more: you no longer have access. Your text is kept."). No view opens.
+  github.js's `SaveConflict` now carries `code: 'conflict'`; for KR, `fetch` reads the file again for `theirs` and
+  keeps its new `sha` for the next save, and `base` is the text the editor loaded.
+- **`extraItems`**: your own fields that need a person too (front matter merged by you, such as "who can read it"),
+  each `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`. The view lists them under "From the
+  site", with the same buttons and announcements. Answering calls `onExtraItem(id, choiceId, view)`; return
+  `{ chosen, resolved, summary }` (or a promise of it), or call `editor.mergeView.updateExtraItem(id, { chosen,
+  resolved, summary })` later (after your own editor for the field, say). Accept stays off until each is `resolved`.
+  draft.inator never reads or writes your fields.
+- Without `fetch`, a refused Save of the version store is merged from the store (`error.newer`, and the newest version
+  this window knows as base); without either, the refusal is shown as before.
+- **Before you save a merged text** (including one changed after the view closed), call
+  `checkAudience(base, mine, theirs, text, { zones })` from `merge.js`, and don't save while it lists anything the
+  writer hasn't confirmed (docs/merging.md, section 3a).
+- **The zones are not access control**: they only stop a merge from moving words between readers without a person
+  deciding. Who may read what is your server's job.
+
+The demo shows all of this without a host: File → Simulate someone else's save (in another paragraph, in the sentence
+you changed, or opening the members' part of `?sample=members` to everyone), then Save.
 
 ## Importing citations
 

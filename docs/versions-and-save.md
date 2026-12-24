@@ -204,7 +204,7 @@ which version is its newest and for comparing versions it hears. A store with on
   version since `base`, `add` succeeds and returns it as `newer`, and the panel says "A newer version was saved
   elsewhere at 14:10 · Compare". Two windows make two branches of the list, both kept.
 - A *saved* version may be refused with `conflict` when the host's own save can't go on (github.js's stale `sha`).
-  Nothing is overwritten; the text is kept as an automatic version; the panel offers Compare with the newer one.
+  Nothing is overwritten; the text is kept as an automatic version; the merge view opens (docs/merging.md).
 
 **Errors** are thrown with a `code`, so a host needn't import classes:
 
@@ -331,7 +331,8 @@ writers do today.
 
 - Sveltia's publish squash-merges and deletes the draft branch, so the draft's commits drop out of the branch
   history afterwards. The list then reads `main`'s commits; the pull request on GitHub still has the old ones.
-- github.js's `SaveConflict` becomes the `conflict` error: nothing written, text kept, Compare offered.
+- github.js's `SaveConflict` becomes the `conflict` error (it carries `code: 'conflict'`): nothing written, text kept,
+  and with the host's `merge.fetch` the merge view opens.
 - The composite list (browser plus commits) is one store built from two, `combineVersions(browser, gitHistory)`, the
   git side read-only and marked `removable: false`.
 

@@ -167,7 +167,7 @@ export function blame(versions, { maxWork, truncated = false } = {}) {
       if (how === 'missing' || how === 'earlier' || how === 'too-long') f = { ...base, who: null, unknown: how };
       else if (ENTRY_REASONS.includes(v.reason)) f = { ...base, who: null, unknown: 'entry', via: v.reason, ...(v.actor ? { enteredBy: v.actor } : {}) };
       else if (!v.actor) f = { ...base, who: null, unknown: 'no-actor' };
-      else f = { ...base, who: v.actor, ...(v.reason === 'merge' ? { resolved: true } : {}) };
+      else f = { ...base, who: v.actor, ...(v.reason === 'merge' && v.sources?.length ? { resolved: true } : {}) };
       if (replaced.length) f.replaced = replaced;
       cache.set(key, f);
       return f;

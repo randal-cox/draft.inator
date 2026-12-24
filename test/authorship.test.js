@@ -89,7 +89,8 @@ test('blame: concurrent edits and a merge: the merge’s sources keep each side�
   // Without the sources, Ada's words would look like the merger's: the sources are what keep them hers.
   const bare = blame([base, jun, ada, { ...merged, sources: undefined }]).get(merged.id);
   assert.equal(whoWrote(bare, 'and a place').who.id, 'mara');
-  assert.equal(whoWrote(bare, 'and a place').resolved, true, 'and it says it was a merge');
+  assert.equal(whoWrote(bare, 'and a place').resolved, undefined, 'without sources it can’t say a conflict was resolved there');
+  assert.equal(whoWrote(r, 'It marks').resolved, undefined);
 });
 
 test('blame: an accepted suggestion shows the model as composer and the person as acceptor', () => {

@@ -1,8 +1,10 @@
 # Merging and comparing versions of prose (proposal, 24 Dec 2026)
 
-Status: **a proposal for Randal, with the pure core built** (`src/editor/merge.js`, tested in `test/merge.test.js`).
-No merge view yet, and nothing in the editor calls it yet. Randal's answers to the questions (24 Dec) are in
-section 10. Nothing here changes what a block reads or writes in a page, and the data contract is untouched: the
+Status: **the core and the merge view built** (`src/editor/merge.js` and `src/editor/merge-view.js`, tested in
+`test/merge.test.js`, `test/merge-view.test.js`, and in a browser by `test/browser/merge-view.check.cjs`), and wired
+into the editor: a Save refused with `conflict`, a newer version heard through `subscribe`, and the Versions panel's
+Undo this version's changes and Compare two… (docs/editor.md, "Merging"). Randal's answers to the questions (24 Dec)
+are in section 10. Nothing here changes what a block reads or writes in a page, and the data contract is untouched: the
 merge works on the page's text as it is.
 
 **Updated after cms.inator's review.** cms.inator (a host whose texts have parts for some readers only) found that a
@@ -235,6 +237,13 @@ An "Audience" setting in draft.inator's details, or a zone in a merge, protects 
 
 A panel in the preview's place, like Versions, titled "Merge: your text and the version saved at 14:10 by Ana".
 
+**As built** (`merge-view.js`), one difference from the sketch below: the text pane keeps the writer's own text,
+untouched, until Accept, and the view shows each conflict and what merged (Review what merged) instead of marking the
+merged text in the text pane. Each choice is an Undo step in the view; Accept replaces the text as one Undo step. So a
+merge left half-way never touches the page, and the writer can go on typing while it is open (the merge is made
+again, keeping decisions). Not built yet: markers as chips with what changed ("page 94 → 95"; they show whole, as
+deleted and inserted, with their source), and stepping through merged changes one by one (they are listed, collapsed).
+
 - **The merged text** in the text pane, with each conflict marked, and a summary at the top: "14 changes merged,
   2 need you". Next conflict and Previous conflict (also from the keyboard); merged changes can be stepped through
   too, so nothing merged is hidden.
@@ -368,8 +377,8 @@ outside the zone the sides meant for it.
 
 ## 9. Not now
 
-- The merge view, and calling the merge from Save, `subscribe`, and Restore (next; Randal has answered every
-  question).
+- Markers as chips in the merge view ("page 94 → 95"), and stepping through merged changes one at a time.
+- "Who wrote what" drawn from `sources` (section 7).
 - Merging inside a marker option by option, a table cell by cell, or front matter field by field: later, by Randal's
   answer to question 3 (two people correcting nearby cells of one table shouldn't have to choose one or the other).
 - Live editing together; this is the "level 2" of the roadmap's Editing together, done the prose way.

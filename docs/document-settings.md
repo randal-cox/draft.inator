@@ -5,7 +5,7 @@ Status: **decided (Randal's answers below); first steps built** (pull request "D
 the article's `document:` key or a body-only host's `document` option), numbering (equations labelled or all, plain
 or by section) and words, `numberLabels` taking the settings, File → Document settings…, and the `'document'` event.
 Word count built too (pull request "Tools menu and Word count"): the `word_count` group (which parts count, whether
-citations do, and a limit), Tools → Word count…, and the status line's count by the same rules (`src/editor/wordcount.js`).
+citations do, and a limit; headed What counts in the dialog), Tools → Count… (Word count… at first), and the status line's count by the same rules (`src/editor/wordcount.js`).
 Not yet: the Citations group, `draft-inator numbers` and KR's build, placement, captions, notes, print, profiles and
 bundles, locking, and the other groups of the second list.
 
@@ -165,7 +165,7 @@ print), never what they say.
 | `word_count.limit` | A whole number; `0` for none | `0` | screen |
 
 The defaults keep what the status line counted before (body text, headings, and quotes; no citations). Front matter,
-code, and displayed maths never count; inline maths is one word (docs/editor.md, "Word count", has every rule).
+code, and displayed maths never count; inline maths is one word (docs/editor.md, "Count", has every rule).
 
 ### Not now
 

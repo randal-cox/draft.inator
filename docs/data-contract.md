@@ -238,7 +238,7 @@ document:
     tab: Table                  # default Table
     eq: Equation                # default Eq.; empty for a bare (3)
     separator: ":"              # after a caption's number; default "."
-  word_count:                   # what the editor's word count includes (Tools → Word count…; the status line)
+  word_count:                   # what the editor's word count includes (Tools → Count…; the status line)
     body: true                  # paragraphs and lists (default true)
     headings: true              # default true
     abstract: true              # a section headed exactly "Abstract" (default true)
@@ -285,7 +285,7 @@ document:
     words, as before.
 - **The word count** (`word_count:`) changes nothing a reader sees; it says what the editor counts. A host that shows
   a count of its own and wants it to match counts with `wordCount(body, settings)` in `src/editor/wordcount.js` (pure,
-  like `numberDocument`); its rules are in docs/editor.md, "Word count".
+  like `numberDocument`); its rules are in docs/editor.md, "Count".
 - Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)

@@ -98,7 +98,7 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
   handed the editor and the resolved document settings.
-- A **Tools** menu again (Randal, 24 Dec): Word count first (built: Tools → Word count…, with its rules in document
+- A **Tools** menu again (Randal, 24 Dec): Word count first (built: Tools → Count…, with its rules in document
   settings), and more later; optional AI assistance would live here
   too, one day, behind CLAUDE.md's rules. On narrow screens, Undo and Redo buttons (Android has no shake to undo).
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with

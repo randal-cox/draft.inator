@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { wordCount, wordCountLine, citationWords, citationWorks, wordsIn, PARTS, THINGS, formatCount } from '../src/editor/wordcount.js';
-import { thingText, OPEN_KEY } from '../src/editor/wordcount-dialog.js';
+import { thingText, OPEN_KEY, countColumns, ROW_ICONS, openCount, openWordCount } from '../src/editor/wordcount-dialog.js';
 import { numberDocument } from '../src/editor/numbering.js';
 import { resolveToolsMenu, RESERVED_TOOLS } from '../src/editor/tools-menu.js';
 import { resolveDocument, readDocumentSettings, writeDocumentSettings, withSetting, describeDocument, SETTINGS, GROUPS } from '../src/editor/document.js';
@@ -211,22 +211,26 @@ test('front matter: the word_count group written changing only what changed, and
   assert.equal(writeDocumentSettings(out, again, back), fm, 'use the inherited settings: the group goes');
 });
 
-test('the Tools menu: Word count on by default; false takes it out; a host function wins; host items checked', () => {
+test('the Tools menu: Count on by default; false takes it out; a host function wins; host items checked', () => {
   const fn = () => {};
-  assert.deepEqual(resolveToolsMenu({}), { wordCount: true, compare: true, authorship: true, items: [], problems: [] });
-  assert.deepEqual(resolveToolsMenu({ tools: false }), { wordCount: false, compare: false, authorship: false, items: [], problems: [] });
+  assert.deepEqual(resolveToolsMenu({}), { count: true, compare: true, authorship: true, items: [], problems: [] });
+  assert.deepEqual(resolveToolsMenu({ tools: false }), { count: false, compare: false, authorship: false, items: [], problems: [] });
   assert.equal(resolveToolsMenu({ tools: { compare: false } }).compare, false);
   assert.equal(resolveToolsMenu({ tools: { authorship: fn } }).authorship, fn);
-  assert.equal(resolveToolsMenu({ tools: { wordCount: false } }).wordCount, false);
-  assert.equal(resolveToolsMenu({ tools: { wordCount: fn } }).wordCount, fn);
+  assert.equal(resolveToolsMenu({ tools: { count: false } }).count, false);
+  assert.equal(resolveToolsMenu({ tools: { count: fn } }).count, fn);
+  // wordCount, its first name, still works, and count wins when both are given.
+  assert.equal(resolveToolsMenu({ tools: { wordCount: false } }).count, false);
+  assert.equal(resolveToolsMenu({ tools: { wordCount: fn } }).count, fn);
+  assert.equal(resolveToolsMenu({ tools: { count: true, wordCount: false } }).count, true);
   const run = () => {};
   const r = resolveToolsMenu({ tools: { items: [
     { id: 'readability', label: 'Readability…', run }, { id: 'readability', label: 'Again', run }, { id: 'word-count', label: 'Mine', run },
-    { id: 'Bad id', label: 'x', run }, { id: 'nolabel', label: ' ', run }, { id: 'norun', label: 'No run' }, null] } });
+    { id: 'count', label: 'Mine too', run }, { id: 'Bad id', label: 'x', run }, { id: 'nolabel', label: ' ', run }, { id: 'norun', label: 'No run' }, null] } });
   assert.deepEqual(r.items, [{ id: 'readability', label: 'Readability…', run }]);
-  assert.equal(r.problems.length, 6);
-  assert.match(r.problems.join('\n'), /used twice[\s\S]*editor’s own[\s\S]*lowercase[\s\S]*label[\s\S]*run\(editor\)/);
-  assert.deepEqual(RESERVED_TOOLS, ['word-count', 'compare-versions', 'who-wrote-what']);
+  assert.equal(r.problems.length, 7);
+  assert.match(r.problems.join('\n'), /used twice[\s\S]*editor’s own[\s\S]*editor’s own[\s\S]*lowercase[\s\S]*label[\s\S]*run\(editor\)/);
+  assert.deepEqual(RESERVED_TOOLS, ['count', 'word-count', 'compare-versions', 'who-wrote-what']);
   assert.match(resolveToolsMenu({ tools: { items: 'x' } }).problems[0], /a list/);
 });
 
@@ -236,7 +240,7 @@ test('the counting runs in plain Node, with no window or document (a server, a W
     const w = await import(${JSON.stringify(new URL('../src/editor/wordcount.js', import.meta.url).href)});
     const t = await import(${JSON.stringify(new URL('../src/editor/tools-menu.js', import.meta.url).href)});
     const r = w.wordCount('# Hi\\n\\nTwo words {cite a | cue:"Ann"}.', { word_count: { citations: true, limit: 2 } });
-    process.stdout.write(w.wordCountLine(r).text + ' ' + t.resolveToolsMenu({}).wordCount);`;
+    process.stdout.write(w.wordCountLine(r).text + ' ' + t.resolveToolsMenu({}).count);`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(r.stderr, '');
   assert.equal(r.stdout, '4 / 2 words true');
@@ -342,6 +346,15 @@ test('how each thing reads in the dialog', () => {
   assert.equal(thingText('crossrefs', { count: 4, missing: 0 }), '4');
   assert.equal(thingText('footnotes', { count: 0 }), '0');
   assert.equal(OPEN_KEY, 'draft.inator:word-count:open');
+});
+
+test('the Count dialog: column headers only with a selection, an icon for every row, and its first name kept', () => {
+  assert.equal(countColumns(false), null, 'the whole text alone: no header row, just the numbers');
+  assert.deepEqual(countColumns(true), ['Whole text', 'Selection']);
+  for (const k of ['words', 'characters', 'charactersNoSpaces', 'paragraphs', ...THINGS.map(t => t.id)]) assert.ok(ROW_ICONS[k], k);
+  // The things use the Insert menu's own icons.
+  assert.deepEqual(THINGS.map(t => ROW_ICONS[t.id]), ['figure', 'table', 'equation', 'citation', 'footnote', 'reference']);
+  assert.equal(openWordCount, openCount);
 });
 
 test('wordsIn is the Versions panel\'s tokenizer', () => {
