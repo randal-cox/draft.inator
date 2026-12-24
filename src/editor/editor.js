@@ -31,6 +31,7 @@ import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js'
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
+import { normalizeToolbarItem, findMenu, menuIndex, groupBefore, isPathData } from './toolbar.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -290,7 +291,7 @@ export function mountEditor(root, options = {}) {
   const { cite, figure } = enabledBlocks(o.blocks);
   F.publicFolder = o.publicFolder;
   // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
-  F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
+  const citeExample = F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
     try {
       const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: o.citations.citationStyle || 'chicago-author-date',
         citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite', namespace: 'di-example' });
@@ -313,6 +314,11 @@ export function mountEditor(root, options = {}) {
     get(k) { if (!o.storageKey) return null; try { return localStorage.getItem(o.storageKey + ':' + k); } catch { return null; } },
     set(k, v) { if (!o.storageKey) return false; try { localStorage.setItem(o.storageKey + ':' + k, v); return true; } catch { return false; } }
   };
+  // Everything the editor adds outside its own element (listeners on the document and window, observers, the
+  // versions channel) is added through `listen` or noted in `cleanups`, so destroy() can take it all away again.
+  let destroyed = false;
+  const cleanups = [];
+  const listen = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); cleanups.push(() => target.removeEventListener(type, fn, opts)); };
 
   // ---------- Build the editor ----------
   root.classList.add('di-editor');
@@ -408,12 +414,13 @@ export function mountEditor(root, options = {}) {
       mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
-  const menus = MENUS.map(([name, list], k) => {
-    const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
+  const makeMenu = (name, list, first) => {
+    const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: first ? '0' : '-1', text: name });
     const panel = el('div', { class: 'di-menu', role: 'menu', 'aria-label': name, hidden: true }, list);
-    menubar.append(el('div', { class: 'di-view' }, [button, panel]));
-    return { name, button, panel };
-  });
+    return { name, button, panel, wrap: el('div', { class: 'di-view' }, [button, panel]) };
+  };
+  const menus = MENUS.map(([name, list], k) => makeMenu(name, list, !k));
+  menubar.append(...menus.map(m => m.wrap));
   const head = el('div', { class: 'di-head' }, [
     el('span', { class: 'di-label', text: o.label }), title, el('span', { class: 'di-spacer' })
   ]);
@@ -431,21 +438,21 @@ export function mountEditor(root, options = {}) {
     label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, or break (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
-    el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
+    el('div', { class: 'di-group', 'data-group': 'text' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
       ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
       ib('sup', 'Superscript', { glyph: 'x²' }), ib('sub', 'Subscript', { glyph: 'x₂' })]),
-    el('div', { class: 'di-group' }, [ib('link', 'Link', { key: 'K' }), ib('code', 'Code')]),
-    el('div', { class: 'di-group' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
+    el('div', { class: 'di-group', 'data-group': 'link' }, [ib('link', 'Link', { key: 'K' }), ib('code', 'Code')]),
+    el('div', { class: 'di-group', 'data-group': 'lists' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
   ]);
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
     // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
     // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column and section breaks).
-    el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
+    el('div', { class: 'di-group', 'data-group': 'numbered' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
       ib('table', 'Table', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
+    el('div', { class: 'di-group', 'data-group': 'pointers' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)')]),
-    el('div', { class: 'di-group' }, [editButton])
+    el('div', { class: 'di-group', 'data-group': 'layout' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)')]),
+    el('div', { class: 'di-group', 'data-group': 'edit' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
@@ -454,8 +461,18 @@ export function mountEditor(root, options = {}) {
   const tidyChips = text => chipsIn(text);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      tidy: store.get('tidy') !== '0' })
-    : el('textarea', { class: 'di-source', spellcheck: 'true', 'aria-label': 'The article, in Markdown' });
+      tidy: store.get('tidy') !== '0', spellcheck: o.spellcheck !== false })
+    : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': 'The article, in Markdown' });
+  // Spelling (the spellcheck option, editor.setSpellcheck): the browser's spelling marks, and on phones autocorrect and
+  // autocapitalise, on or off together, in the text box and in Tidy view alike.
+  let spelling = o.spellcheck !== false;
+  function setSpellcheck(on) {
+    spelling = !!on;
+    if (source.tidy) { source.setSpellcheck(spelling); return; }
+    source.setAttribute('spellcheck', String(spelling));
+    for (const a of ['autocorrect', 'autocapitalize']) { if (spelling) source.removeAttribute(a); else source.setAttribute(a, 'off'); }
+  }
+  if (!spelling) setSpellcheck(false);
   const sourceBox = source.element || source;
   const sourceFocused = () => (source.tidy ? source.focused : document.activeElement === source);
   // The text pane's focus ring (di-ring) only when the keyboard brought focus there: Tab, Enter on a menu item, Escape
@@ -463,9 +480,9 @@ export function mountEditor(root, options = {}) {
   // to the text, but without the ring: a text box matches :focus-visible on every focus, so it flashed on and then off
   // again when the next menu took focus (Randal, 24 Dec 2026: "briefly highlights the editor window").
   let keyed = false;
-  document.addEventListener('keydown', () => { keyed = true; }, true);
-  document.addEventListener('pointerdown', () => { keyed = false; }, true);
-  document.addEventListener('mousedown', () => { keyed = false; }, true);
+  listen(document, 'keydown', () => { keyed = true; }, true);
+  listen(document, 'pointerdown', () => { keyed = false; }, true);
+  listen(document, 'mousedown', () => { keyed = false; }, true);
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
@@ -1080,6 +1097,7 @@ export function mountEditor(root, options = {}) {
     const hide = !!source.tidyOn;
     editButton.hidden = hide;
     if (editItem) { editItem.hidden = hide; editItem.previousElementSibling.hidden = hide; }
+    refreshHostItems();
   }
 
   // ---------- The block dialog ----------
@@ -1179,6 +1197,7 @@ export function mountEditor(root, options = {}) {
   const itemsOf = m => [...m.panel.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
   function openMenu(k, focusLast) {
     closeMenu(false);
+    refreshHostItems();
     const m = menus[k]; openIndex = k;
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
@@ -1194,13 +1213,15 @@ export function mountEditor(root, options = {}) {
   const moveTo = (k, open) => { const n = menus.length, t = (k + n) % n;
     menus.forEach((m, x) => m.button.setAttribute('tabindex', x === t ? '0' : '-1'));
     if (open) openMenu(t); else { closeMenu(false); menus[t].button.focus(); } };
-  menus.forEach((m, k) => {
-    m.button.addEventListener('click', () => (openIndex === k ? closeMenu(false) : openMenu(k)));
-    m.button.addEventListener('mouseenter', () => { if (openIndex >= 0 && openIndex !== k) openMenu(k); });
+  // A host's menu (toolbar.js) can arrive later, so a menu's place is looked up when a key is pressed.
+  function wireMenu(m) {
+    const k = () => menus.indexOf(m);
+    m.button.addEventListener('click', () => (openIndex === k() ? closeMenu(false) : openMenu(k())));
+    m.button.addEventListener('mouseenter', () => { if (openIndex >= 0 && openIndex !== k()) openMenu(k()); });
     m.button.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(k); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); openMenu(k, true); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k + (e.key === 'ArrowRight' ? 1 : -1), false); }
+      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(k()); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); openMenu(k(), true); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k() + (e.key === 'ArrowRight' ? 1 : -1), false); }
     });
     m.panel.addEventListener('keydown', e => {
       const sub = subs.find(x => x.item === e.target);
@@ -1208,7 +1229,7 @@ export function mountEditor(root, options = {}) {
       const list = itemsOf(m), i = list.indexOf(document.activeElement);
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length].focus(); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k + (e.key === 'ArrowRight' ? 1 : -1), true); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k() + (e.key === 'ArrowRight' ? 1 : -1), true); }
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); list[e.key === 'Home' ? 0 : list.length - 1].focus(); }
       else if (e.key === 'Tab') closeMenu(false);
     });
@@ -1221,7 +1242,8 @@ export function mountEditor(root, options = {}) {
       if (item.dataset.layout) setLayout(item.dataset.layout);
       else if (COMMANDS[item.dataset.cmd]) COMMANDS[item.dataset.cmd]();
     });
-  });
+  }
+  menus.forEach(wireMenu);
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
   function openSub(sub, focus) {
     for (const x of subs) if (x !== sub) closeSub(x, false);
@@ -1254,12 +1276,114 @@ export function mountEditor(root, options = {}) {
     const watch = new MutationObserver(() => { if (grammarlyHere()) { showGrammarly(); watch.disconnect(); } });
     watch.observe(document.body, { attributes: true, childList: true });
     watch.observe(document.documentElement, { childList: true });
+    cleanups.push(() => watch.disconnect());
   }
-  document.addEventListener('click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
+  listen(document, 'click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
   exitPlain.addEventListener('click', () => setPlain(false));
 
+  // ---------- A host's own buttons and menu items (the toolbar option, addToolbarItem; toolbar.js) ----------
+  // Drawn as the editor's own are: a button in a group of a row (the same icon, tooltip, and spoken name), and an item
+  // at the end of a menu, after a line. Both run COMMANDS['host:<id>'], so the menu bar's keys, the rows' clicks, View →
+  // Toolbar buttons, and a group with nothing shown in it (hidden, editor.css) treat them as the editor's own. A menu
+  // the editor doesn't have (Tools, until it has one) is made for them, in MENU_ORDER, and goes with their last item.
+  const hostItems = new Map();   // id → { item, button, menuItem, menu }
+  let hostReady = false;         // isEnabled is asked once the editor object exists
+  function hostIcon(item, inMenu) {
+    if (item.glyph) return el('span', { class: 'di-glyph' + (inMenu ? ' di-mi-icon' : ''), text: item.glyph, 'aria-hidden': 'true' });
+    const d = item.icon && (ICONS[item.icon] || (isPathData(item.icon) ? item.icon : null));
+    if (item.icon && !d) console.warn(`draft.inator: toolbar item '${item.id}': no icon called '${item.icon}'; its label is shown instead.`);
+    if (!d) return null;
+    const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'di-icon' + (inMenu ? ' di-mi-icon' : ''));
+    const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', d); svg.append(path);
+    return svg;
+  }
+  const hostEnabled = item => {
+    if (!item.isEnabled || !hostReady) return true;
+    try { return item.isEnabled(api) !== false; } catch (e) { console.error(`draft.inator: toolbar item '${item.id}': isEnabled failed`, e); return false; }
+  };
+  function refreshHostItems() {
+    for (const { item, button, menuItem } of hostItems.values()) {
+      const on = hostEnabled(item);
+      if (button) button.disabled = !on;
+      if (menuItem) menuItem.disabled = !on;
+    }
+  }
+  function hostMenu(name) {
+    const have = findMenu(menus.map(m => m.name), name);
+    if (have) return menus.find(m => m.name === have);
+    closeMenu(false);   // menus are about to move along
+    const at = menuIndex(menus.map(m => m.name), name), m = makeMenu(name, [], !menus.length);
+    m.host = true;
+    menubar.insertBefore(m.wrap, menus[at]?.wrap || null);
+    menus.splice(at, 0, m);
+    wireMenu(m);
+    return m;
+  }
+  function addHostItem(given) {
+    const item = normalizeToolbarItem(given);
+    if (hostItems.has(item.id)) removeHostItem(item.id);
+    const cmd = 'host:' + item.id, entry = { item };
+    COMMANDS[cmd] = () => {
+      if (!hostEnabled(item)) return;
+      feed.flush();
+      try { item.onClick(api); } catch (e) { console.error(`draft.inator: toolbar item '${item.id}' failed`, e); }
+    };
+    if (item.row) {
+      const row = item.row === 'format' ? formatRow : insertRow;
+      let group = row.querySelector(`:scope > .di-group[data-group="${item.group}"]`);
+      if (!group) {
+        group = el('div', { class: 'di-group', 'data-group': item.group, 'data-host': '' });
+        const before = groupBefore(item.row);
+        row.insertBefore(group, before ? row.querySelector(`:scope > .di-group[data-group="${before}"]`) : null);
+      }
+      const shown = hostIcon(item, false);
+      entry.button = tb(cmd, [shown, (item.showLabel || !shown) && el('span', { class: 'di-tb-label', text: item.label })].filter(Boolean),
+        item.title || item.label + (item.key ? ` (${item.key})` : ''), { 'aria-label': item.label, 'data-host': item.id });
+      group.append(entry.button);
+    }
+    if (item.menu) {
+      const m = hostMenu(item.menu);
+      if (!m.host && !m.panel.querySelector(':scope > [data-host-sep]')) m.panel.append(el('div', { role: 'separator', 'data-host-sep': '' }));
+      entry.menu = m;
+      entry.menuItem = el('button', { type: 'button', role: 'menuitem', 'data-cmd': cmd, 'data-host': item.id, ...(item.title && { title: item.title }) },
+        [hostIcon(item, true), el('span', { text: item.label }), item.key && el('kbd', { class: 'di-key', text: item.key, 'aria-hidden': 'true' })].filter(Boolean));
+      m.panel.append(entry.menuItem);
+    }
+    hostItems.set(item.id, entry);
+    refreshHostItems();
+    return item.id;
+  }
+  function removeHostItem(id) {
+    const entry = hostItems.get(id);
+    if (!entry) return false;
+    hostItems.delete(id);
+    delete COMMANDS['host:' + id];
+    if (entry.button) {
+      const group = entry.button.parentElement;
+      entry.button.remove();
+      if (group && group.hasAttribute('data-host') && !group.children.length) group.remove();
+    }
+    if (entry.menuItem) {
+      const m = entry.menu, open = openIndex >= 0 && menus[openIndex] === m;
+      if (open && entry.menuItem.contains(document.activeElement)) closeMenu(true);
+      entry.menuItem.remove();
+      if (!m.panel.querySelector(':scope > [data-host]')) {
+        m.panel.querySelector(':scope > [data-host-sep]')?.remove();
+        if (m.host) {
+          closeMenu(false);
+          const first = m.button.getAttribute('tabindex') === '0';
+          m.wrap.remove(); menus.splice(menus.indexOf(m), 1);
+          if (first && menus[0]) menus[0].button.setAttribute('tabindex', '0');
+        }
+      }
+    }
+    return true;
+  }
+  for (const item of o.toolbar?.items || []) addHostItem(item);
+
   // ---------- Keys ----------
-  document.addEventListener('keydown', e => {
+  listen(document, 'keydown', e => {
     if (e.key === 'Escape' && root.classList.contains('di-plain') && !dialog.open) { e.preventDefault(); setPlain(false); }
   });
   source.addEventListener('keydown', e => {
@@ -1404,11 +1528,11 @@ export function mountEditor(root, options = {}) {
     preview.classList.add('di-print-target');
   }
   markPrintPath();
-  if (FILE.print === true) window.addEventListener('beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
+  if (FILE.print === true) listen(window, 'beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
   // ⌘S (Ctrl+S) anywhere in the editor: Save, when File has Save; otherwise the key is left to the page and browser.
   // Heard on the document, so it also works from the editor's dialogs and panels, and with nothing focused (after a
   // click on blank space); a press in another editor or field on the page is left to it.
-  if (FILE.save) document.addEventListener('keydown', e => {
+  if (FILE.save) listen(document, 'keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 's') return;
     const path = e.composedPath ? e.composedPath() : [];
     const ours = path.includes(root) || path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'));
@@ -1543,7 +1667,7 @@ export function mountEditor(root, options = {}) {
   });
 
   // ---------- Uploads kept in this browser ----------
-  F.onUpload = (path, file) => {
+  const onUpload = F.onUpload = (path, file) => {
     if (!o.storageKey) return;
     if (file.size > 1_500_000) { announce('Uploaded. This image is too big to keep after you reload.'); return; }
     const reader = new FileReader();
@@ -1646,7 +1770,7 @@ export function mountEditor(root, options = {}) {
   }
 
   async function checkTyped() {
-    if (typedPolicy === 'off') return;
+    if (typedPolicy === 'off' || destroyed) return;
     const { findHandTyped } = await import('./importer.js');
     const found = findHandTyped(source.value, o.importer.process);
     if (found.count > typed.count && found.count > typed.acceptedLeft) typed.override = false;   // new ones aren't covered
@@ -1756,7 +1880,7 @@ export function mountEditor(root, options = {}) {
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
     else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
   });
-  document.addEventListener('mousedown', e => { if (!pasteAsk.hidden && !pasteAsk.contains(e.target)) closePaste(false); });
+  listen(document, 'mousedown', e => { if (!pasteAsk.hidden && !pasteAsk.contains(e.target)) closePaste(false); });
   // Text: the table just pasted becomes what was copied, as one step (Undo brings the table back). Only while
   // the table is as it was pasted; once it has been changed, the bar says so.
   function keepAsText() {
@@ -1824,7 +1948,7 @@ export function mountEditor(root, options = {}) {
       return null;
     });
   }
-  if (VERS.on) globalThis.addEventListener?.('online', () => { sender.retry(); });
+  if (VERS.on && typeof globalThis.addEventListener === 'function') listen(globalThis, 'online', () => { sender.retry(); });
   /** Versions just before (the text given) and just after a big change. */
   function aroundBig(reason, before) {
     if (!VERS.on) return;
@@ -1845,8 +1969,8 @@ export function mountEditor(root, options = {}) {
     auto?.leave();
   }
   if (VERS.on) {
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
-    window.addEventListener('pagehide', leaving);
+    listen(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
+    listen(window, 'pagehide', leaving);
   }
   // Restore: keep the current text as a version first, replace the text as one Undo step, then a restored version.
   // A host's own restore(id) (cms.inator: whole files) replaces all of that.
@@ -1924,7 +2048,8 @@ export function mountEditor(root, options = {}) {
     sender.start().catch(e => { saved.textContent = versionTrouble(e); });
     // A version added elsewhere (another tab; a body-only host's own, for its details): the newest this window knows
     // moves to it when it holds this window's text, and the panel shows it.
-    vstore.subscribe?.(info => { sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
+    const unsubscribe = vstore.subscribe?.(info => { sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
+    if (typeof unsubscribe === 'function') cleanups.push(unsubscribe);
     if (kept && kept.text !== given) autoVersion('recovered', kept.text);
   }
 
@@ -2123,6 +2248,7 @@ export function mountEditor(root, options = {}) {
 
   const ready = (async () => {
     const given = typeof o.text === 'function' ? await o.text() : o.text || '';
+    if (destroyed) return;   // taken down while its text was loading
     base = given;
     source.value = load(given);
     feed.baseline(whole());   // loading isn't a change
@@ -2141,6 +2267,37 @@ export function mountEditor(root, options = {}) {
     render(); updateEditButton(); showSaveBlocked();
     await checkTyped();
   })();
+
+  // ---------- Taking the editor down ----------
+  // As if the page were left (typing still waiting is reported, the recovery copy written, a last automatic version
+  // asked for), then everything mountEditor added is taken away: its listeners on the document and window, the Grammarly
+  // observer, its timers, CodeMirror, the store's subscription; open menus, dialogs, panels, and the merge view (a
+  // host's openMerge() resolves { accepted: false }); and the host element is emptied and given back its classes. The
+  // promise resolves once versions still being sent are in the store (then this browser's store is closed).
+  function destroy() {
+    if (destroyed) return destroying;
+    try { leaving(); } catch (e) { console.error('draft.inator: keeping the text on destroy failed', e); }
+    destroyed = true;
+    closeMenu(false); closePaste(false);
+    for (const d of root.querySelectorAll('dialog')) if (d.open) d.close();
+    if (mergeView?.isOpen) { const ctx = mergeCtx; mergeCtx = null; closeMergeView(); ctx?.done?.({ accepted: false, text: whole() }); }
+    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer]) clearTimeout(t);
+    for (const done of rendered.splice(0)) done();
+    auto?.stop(); sender?.stop();
+    for (const undo of cleanups.splice(0)) { try { undo(); } catch { /* already gone */ } }
+    if (source.tidy) source.destroy();
+    if (F.onUpload === onUpload) F.onUpload = null;
+    if (F.citeExample === citeExample) F.citeExample = null;
+    // The print path (the ancestors marked for printing the preview), unless another editor's preview is on it too.
+    for (let n = preview.parentElement; n; n = n.parentElement) if (![...n.querySelectorAll('.di-print-target')].some(t => t !== preview)) n.classList.remove('di-print-path');
+    hostItems.clear();
+    root.textContent = '';
+    root.classList.remove('di-editor', 'di-full', 'di-plain', 'di-no-toolbar', 'di-versions-open', 'di-merge-open', 'di-print-path');
+    delete root.dataset.layout;
+    destroying = (sender ? sender.settled() : Promise.resolve()).then(() => { if (vstore && !VERS.store) vstore.close?.(); }, () => {});
+    return destroying;
+  }
+  let destroying = null;
 
   const api = {
     ready,
@@ -2212,7 +2369,21 @@ export function mountEditor(root, options = {}) {
     /** The versions store (the host's, or this browser's, with clear()), or null when versions are off. */
     get versions() { return vstore; },
     /** Open the Versions panel (when versions are on and the host hasn't its own Versions page). */
-    openVersions() { if (FILE.versions === true) return openVersions(); if (typeof FILE.versions === 'function') return hostItem(FILE.versions)(); }
+    openVersions() { if (FILE.versions === true) return openVersions(); if (typeof FILE.versions === 'function') return hostItem(FILE.versions)(); },
+    /** Spelling on or off in the text box and Tidy view alike (the spellcheck option, later). */
+    setSpellcheck(on) { setSpellcheck(on); },
+    /** Whether spelling is on. */
+    get spellcheck() { return spelling; },
+    /** Add a button and/or menu item of the host's own (toolbar.js); one with the same id is replaced. Returns a function that removes it. */
+    addToolbarItem(item) { const id = addHostItem(item); return () => removeHostItem(id); },
+    /** Remove a host item by its id; false if there was none. */
+    removeToolbarItem(id) { return removeHostItem(id); },
+    /** Ask each host item's isEnabled again (the host's own state changed). */
+    refreshToolbar() { refreshHostItems(); },
+    /** Take the editor down (see destroy above). Resolves when versions still being sent are kept. */
+    destroy
   };
+  hostReady = true;
+  refreshHostItems();
   return api;
 }

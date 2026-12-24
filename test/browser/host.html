@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- A bare host page for test/browser/host-hardening.check.cjs: the editor's stylesheet and classic scripts, and no
+     editor. The check mounts and destroys editors itself, in boxes of the sizes it needs. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>Host page for browser checks</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../src/editor/editor.css">
+</head>
+<body>
+  <script src="../../src/editor/forms.js"></script>
+  <script src="../../examples/sample-site/works.js"></script>
+  <script src="../../src/blocks/citation.js"></script>
+  <script src="../../src/blocks/figure.js"></script>
+</body>
+</html>

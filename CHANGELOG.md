@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **Easier to embed** (four problems the documentation refresh found; Randal's rule: where draft's standard hurts host
+  apps in general, draft fixes itself). Host API, added only:
+  - `editor.destroy()`: every listener `mountEditor` adds on `document` and `window` now goes through one place and
+    is removed, with the Grammarly observer, the editor's timers, CodeMirror (`tidySource(…).destroy()`), the version
+    store's subscription and, for this browser's store, its `BroadcastChannel`; open menus, dialogs, panels, and the
+    merge view close (`openMerge()` resolves `{ accepted: false }`), and the host element is emptied and loses the
+    editor's classes. It keeps the text as leaving the page does, and resolves once versions still being sent are kept.
+  - The editor is its own size container (`container: di-editor / inline-size`), so the `@container (max-width: 700px)`
+    rule, which never applied, now stacks side by side in a narrow box on a wide window; the button rows scroll
+    sideways under 40rem of the editor's width too. Its width must come from its parent, not its content
+    (integration guide, §11).
+  - A `spellcheck` option (default `true`) and `editor.setSpellcheck(on)` / `editor.spellcheck`: spelling marks,
+    autocorrect, and autocapitalise together, in the text box and in Tidy view (a CodeMirror compartment, so it stays
+    as set when Tidy is turned off and on).
+  - Toolbar items for hosts: a `toolbar: { items }` option and `editor.addToolbarItem(item)` (returns a remover),
+    `removeToolbarItem(id)`, and `refreshToolbar()`. Each item (`id`, `label`, `onClick(editor)`, and optionally
+    `icon`, `glyph`, `title`, `key`, `row`, `group`, `menu`, `isEnabled(editor)`) becomes a button in the format or
+    insert row and/or an item in a menu, drawn and keyed like the editor's own; a menu the editor lacks (Tools) is made
+    in File, Edit, View, Insert, Format, Tools order and goes with its last item. The pure part is
+    `src/editor/toolbar.js`. A toolbar group with nothing shown in it now takes no room (Edit, while Tidy is on).
+  Tests: `test/toolbar.test.js`, `test/destroy.test.js`, and a browser check, `test/browser/host-hardening.check.cjs`
+  (20 mounts and destroys return listeners, observers, timers, and channels to the baseline; a 600 px box in a 1600 px
+  window stacks; spelling; toolbar items by keyboard). Nothing a block reads or writes changes.
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen

@@ -139,6 +139,8 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `document` | The article's own document settings, for a body-only host that keeps them | `{}` |
 | `documentDefaults` | Site document settings, over `window.DRAFT_DOCUMENT` | None |
 | `documentDialog` | `{ applyLabel }`: the words on Document settings' button | "Save" with Details, "Apply" body-only |
+| `spellcheck` | `false`: no spelling marks, autocorrect, or autocapitalise in the text (text box and Tidy view) | `true` |
+| `toolbar` | `{ items: [{ id, label, onClick, icon?, menu?, row?, group?, isEnabled?, … }] }`: buttons and menu items of yours (§13, "Your own buttons") | None |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
 
 ### What `mountEditor` returns
@@ -161,8 +163,10 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `document` | Get or set the article's own document settings |
 | `documentSettings` | The resolved settings (built-in, site, collection, article) |
 | `openDocumentSettings()` | Open File → Document settings… |
-
-There is no `destroy()` yet: see [Common collisions](#13-common-collisions), "Mounting more than once".
+| `spellcheck` / `setSpellcheck(on)` | Whether spelling is on; turn it on or off |
+| `addToolbarItem(item)` / `removeToolbarItem(id)` | Add a button or menu item of yours (returns a function that removes it); remove one |
+| `refreshToolbar()` | Ask your items' `isEnabled` again |
+| `destroy()` | Take the editor down and empty the element; resolves when versions still being sent are kept |
 
 ## 4. Saving
 
@@ -383,8 +387,13 @@ on the element:
   flex item won't shrink below its content and the page scrolls instead of the panes. Every ancestor up to the one
   with the height needs the same (`min-height: 0` on flex items, or `overflow: hidden`).
 - **A grid cell:** `grid-template-rows: auto 1fr` on the parent, `min-height: 0; height: auto` on the editor.
-- **A readable width:** `max-width: 90rem; margin-inline: auto`. Below 760 px wide (the window, not the box) side by
-  side becomes stacked.
+- **A readable width:** `max-width: 90rem; margin-inline: auto`. When the editor itself is under 700 px wide (its own
+  box, not the window: it is a size container, `container: di-editor / inline-size`), side by side becomes stacked
+  and the button rows scroll sideways under 40rem.
+- **Its width comes from outside.** Because it is a size container, the editor's width never comes from its
+  content: give it a block parent, `flex: 1` in a row, or a grid cell. As a shrink-to-fit item (an `inline-block`, a
+  flex item without `flex-grow` in a row, an absolutely positioned box with no width) it would collapse; give it a
+  width there.
 - **No frame:** `fullWindow: true` removes the border, radius, and shadow and sets `height: 100%`; give the parent a
   height.
 - **Hidden:** the `hidden` attribute on the editor (or an ancestor) hides it; printing then prints your page.
@@ -456,11 +465,35 @@ copy, uploads, layout, toolbar, tidy, grammarly). With browser versions, an Inde
 `draft-inator-versions` and a `BroadcastChannel` per key (other tabs hear new versions). Every page on the same origin
 can read both: on a shared origin, choose keys accordingly.
 
-**Mounting more than once.** There is no `destroy()` yet. The editor adds listeners to `document` and `window` (keys,
-clicks, `beforeprint`, `visibilitychange`, `pagehide`, `online`) and a `MutationObserver` that it never removes. In a
-single-page app, mount one editor and reuse it: hide it with `hidden` and load each document with
-`editor.text = …` (as `demo/site/` does), rather than mounting a new one per route. Two editors on one page work, but
-⌘S with nothing focused is then left alone.
+**Mounting more than once.** The editor adds listeners to `document` and `window` (keys, clicks, `beforeprint`,
+`visibilitychange`, `pagehide`, `online`), a `MutationObserver`, timers, and with browser versions a
+`BroadcastChannel`. `await editor.destroy()` takes all of them away, closes its menus, dialogs, and panels, and empties
+the element, so a single-page app can mount an editor per route and destroy it on leaving. Destroying keeps the text
+safe as leaving the page does (pending typing reported, recovery copy written, a last automatic version asked for);
+save first if you want a save. Reusing one editor (hide it with `hidden`, load each document with `editor.text = …`,
+as `demo/site/` does) still works and is cheaper. Two editors on one page work, but ⌘S with nothing focused is then
+left alone.
+
+**Your own buttons.** Don't append into `.di-toolbar` or the menus: the markup changes between releases, and your
+buttons wouldn't follow the menu bar's keys or View → Toolbar buttons. Pass them as toolbar items instead, and they
+are drawn like the editor's own (icon, tooltip, spoken name, arrow keys in menus, greyed by `isEnabled`):
+
+```js
+const editor = mountEditor(el, { text, render,
+  toolbar: { items: [
+    { id: 'contamination', label: 'Check contamination', icon: 'M12 3v10M12 17h.01', menu: 'Tools', row: 'insert',
+      group: 'checks', onClick: ed => runContaminationCheck(ed.text), isEnabled: ed => ed.text.trim() !== '' }
+  ] }
+});
+const remove = editor.addToolbarItem({ id: 'send', label: 'Send to reviewer', menu: 'File', onClick: ed => send(ed.text) });
+```
+
+`menu: 'Tools'` makes a Tools menu after Format while the editor has none; when draft.inator gains its own (pull
+requests #105 and #111), your items join it, after a line. Full fields: [the API reference](api.md#toolbar-items).
+
+**Spelling.** The text asks the browser to check spelling. A host whose texts are mostly markers, data, or another
+language passes `spellcheck: false`, or calls `editor.setSpellcheck(false)` (it stays as set when Tidy view is turned
+off and on). Don't set attributes on `.di-source` yourself: in Tidy view there is no such text box.
 
 **Grammarly and similar extensions** are asked to stay out of the text pane (they read markers and LaTeX as mistakes);
 View → Grammarly lets them in, and View → Proofread gives them the prose alone.
@@ -473,7 +506,8 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 - [ ] The element has a height (or `flex: 1; min-height: 0`).
 - [ ] `save` returns a message, throws `code: 'conflict'` on a stale save, and `merge.fetch` returns the newer text.
 - [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing.
-- [ ] One editor per page, reused across documents.
+- [ ] One editor per page, reused across documents, or `await editor.destroy()` before mounting another.
+- [ ] Your own buttons as `toolbar` items, not appended into `.di-toolbar`.
 - [ ] The security policy above, with no `'unsafe-inline'` needed.
 - [ ] Load the page with the console open: no errors, no 404s.
 
@@ -536,8 +570,9 @@ Versions panel over your history instead, pass your store (`versions: { list, re
 `file: { save: false }`, and call `editor.saveVersion()` after your own Save. Throw `code: 'conflict'` from a save
 to get the merge view (§7).
 
-**Spelling.** The text box still asks the browser to check spelling (`spellcheck="true"`), and there is no option to
-turn it off; setting `spellcheck` and `autocorrect` on `.di-source` after `ready` still works while Tidy view is off.
+**Spelling.** The text box still asks the browser to check spelling by default. Replace any code that set
+`spellcheck` or `autocorrect` on `.di-source` with the `spellcheck: false` option or `editor.setSpellcheck(false)`,
+which also cover Tidy view (where `.di-source` is not a text box).
 
 **Citations.** cite.inator 0.6 renamed `note:` to `cue:`; texts already written with `cue:` need nothing. Run
 `npx draft-inator cues --write` (or `migrate --write`) once over older texts; the Cite block also moves an old
@@ -551,8 +586,16 @@ Figure block off, those lines stay text the editor never rewrites. Registered re
 again from the sample. The full list is in [the changelog](../CHANGELOG.md).
 
 **Your own buttons.** Appending buttons into the editor's toolbar (`.di-toolbar`) is not supported: there are now two
-toolbar rows, and their markup may change. Use `file.more` for menu items, or the `header` option for controls above
-the text; ask for a toolbar hook if you need one (see "Asking for changes").
+toolbar rows, and their markup may change. Pass them as toolbar items (§13, "Your own buttons"): a host that
+appended a button with `document.querySelector('.di-toolbar').append(button)` passes
+`toolbar: { items: [{ id, label, icon, row: 'insert', menu: 'Tools', onClick }] }` instead, or calls
+`editor.addToolbarItem(…)` after mounting, and drops its own button and CSS. `file.more` still adds File items.
+
+**Mounting per route.** Where 0.4.0 left listeners behind, call `await editor.destroy()` before mounting again in the
+same page (§13, "Mounting more than once").
+
+**Sizing.** Side by side now stacks by the editor's own width (under 700 px), not the window's. If the editor sits in
+a shrink-to-fit box, give it a width (§11).
 
 ## Coming (open pull requests, not on main)
 

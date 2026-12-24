@@ -12,6 +12,10 @@
   background: var(--di-bg); color: var(--di-ink); font: 15px/1.5 var(--di-sans);
   border: 2px solid var(--di-accent); border-radius: var(--di-radius); overflow: hidden;
   box-shadow: 0 6px 24px rgb(0 0 0 / .12); text-align: left;
+  /* The editor is its own size container, so its layout follows the box it's given, not the window: side by side
+     stacks when the editor is narrow, wherever it sits. Its width comes from its parent (a block, a flex: 1 item, or a
+     grid cell), never from its content. */
+  container: di-editor / inline-size;
 }
 @media (prefers-color-scheme: dark) {
   .di-editor:not([data-di-theme="light"]) {
@@ -88,6 +92,9 @@
 .di-toolbar + .di-toolbar { padding-top: 0; }
 .di-group { display: flex; gap: .25rem; flex: none; }
 @media (max-width: 40rem) { .di-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } }
+@container di-editor (max-width: 40rem) { .di-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } }
+/* A group with nothing shown in it (Edit, while Tidy is on; a host's group emptied) takes no room. */
+.di-toolbar .di-group:not(:has(> :not([hidden]))) { display: none; }
 .di-editor .di-toolbar button { display: inline-flex; align-items: center; gap: .35rem; min-width: 2.1rem; justify-content: center; padding: .25rem .5rem; }
 .di-icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .di-glyph { font-weight: 600; line-height: 1; }
@@ -119,7 +126,10 @@
 .di-editor[data-layout="write"] .di-read, .di-editor[data-layout="preview"] .di-write { display: none; }
 .di-editor[data-layout="write"] .di-write { border-right: 0; }
 .di-editor[data-layout="preview"] .di-article { margin-inline: auto; }
-@container (max-width: 700px) { .di-editor[data-layout="split"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+@container di-editor (max-width: 700px) {
+  .di-editor[data-layout="split"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .di-editor[data-layout="split"] .di-write { border-right: 0; border-bottom: 1px solid var(--di-line); }
+}
 @media (max-width: 760px) {
   .di-editor[data-layout="split"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .di-editor[data-layout="split"] .di-write { border-right: 0; border-bottom: 1px solid var(--di-line); }
