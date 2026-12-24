@@ -31,6 +31,9 @@ import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js'
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
+import { findAudience, resolveAudience, audienceText as passagesFor, hasAudience, audienceChips, audienceOffers, REVIEWERS, PUBLIC } from './audience.js';
+import { checkAnonymity, authorsFromFrontMatter, authorNames } from './anonymity.js';
+import { readFrontMatter } from './yaml.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -100,6 +103,9 @@ export function bodyKind(body) {
  * @returns {{ html: string, title: string, words: number, citations: number, figures: number }}
  */
 export function renderArticle(text, options = {}) {
+  // Audience passages ({access …}, audience.js) are chosen first, so words for other readers never reach the renderer.
+  let audienceProblems = [];
+  if (options.audience != null && hasAudience(text)) ({ text, problems: audienceProblems } = resolveAudience(text, options.audience, options.access));
   const { cite, figure } = enabledBlocks(options.blocks);
   const WORKS = Object.fromEntries((window.DRAFT_WORKS || []).map(w => [w.id, w]));
   const imageURL = options.imageURL || (p => p);
@@ -131,7 +137,7 @@ export function renderArticle(text, options = {}) {
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
-  const crossref = [...numbered.diagnostics];
+  const crossref = [...numbered.diagnostics, ...audienceProblems.map(p => ({ code: 'audience', at: p.start, message: `Line ${p.line}, column ${p.column}: ${p.message}` }))];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   let out = '', last = 0, columns = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
@@ -217,14 +223,14 @@ export function renderArticle(text, options = {}) {
       formatted = true; diagnostics = r.diagnostics || [];
     } catch (e) {
       // The compiler stopped: show the notes instead, and say why, rather than a blank preview.
-      return { ...renderArticle(text, { ...options, citations: null }), compileError: e.message };
+      return { ...renderArticle(text, { ...options, citations: null }), compileError: e.message, crossref, audience: audienceProblems };
     }
   }
   const h1 = text.match(/^#\s+(.+)$/m);
   const prose = found.filter(b => b.kind !== 'ref').reduceRight((t, b) => t.slice(0, b.start) + t.slice(b.end), text).replace(/[#>*_`[\]()-]/g, ' ');
   return { html, title: h1 ? h1[1] : '', words: (prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length,
     citations: found.filter(b => b.kind === 'citation').length, figures: found.filter(b => b.kind === 'figure').length,
-    equations: maths.filter(m => m.kind === 'math' && m.display).length, crossref, formatted, diagnostics };
+    equations: maths.filter(m => m.kind === 'math' && m.display).length, crossref, formatted, diagnostics, audience: audienceProblems };
 }
 
 /**
@@ -379,6 +385,20 @@ export function mountEditor(root, options = {}) {
   };
   // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
   const arrangeSub = submenu('Arrangement', layoutItems);
+  // Audience: which copy the preview shows (audience.js), a preview setting, never access control. The host's list,
+  // or Public and Reviewer copy; `audiences: false` leaves it out (and the preview shows the text as written).
+  // `insert: { anonymous: false }` (or `insert: false`): no Insert → Anonymous wording… and no Tools → Check anonymity…
+  // (its fixes write anonymous wording), for a host whose grammar refuses what they write (the inline form). A passage
+  // already in the text still opens with Edit (⌘E) or its chip, and keeps its form. The reviewer copy stays while
+  // `reviewers` is in `audiences` (audienceOffers, audience.js).
+  const OFFERS = audienceOffers(o), AUD = OFFERS.copies;
+  const audienceItems = AUD.map(a => mi('audience', a.label, { kind: 'menuitemradio', extra: { 'data-audience': a.id } }));
+  const audienceSub = AUD.length > 1 && submenu('Audience', audienceItems);
+  // Anonymous wording, the reviewer copy, and the anonymity check: with a reviewers copy in the list.
+  const REVIEW = OFFERS.reviewer, ANON = OFFERS.anonymous ? REVIEW : null;
+  // The host's grammar (audience.js): the audiences the site has (`access.groups`), and whether cms.inator's earlier
+  // spelling is read (`access.acceptEarlier`). Every reading of {access …} in the editor uses it.
+  const ACCESS = o.access || null;
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
@@ -397,15 +417,17 @@ export function mountEditor(root, options = {}) {
       FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
-      exportSub, FILE.print && mi('print', 'Print…', { key: 'P' })]],
-    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
+      exportSub, REVIEW && mi('reviewer-copy', 'Download reviewer copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' })]],
+    ['View', [arrangeSub, audienceSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
+      ANON && mi('anonymous', 'Anonymous wording…'), sep(),
       mi('rule', 'Horizontal rule'), breakSub,
       sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]]
+      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
+    ['Tools', [ANON && mi('anonymity', 'Check anonymity…')]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
@@ -469,7 +491,9 @@ export function mountEditor(root, options = {}) {
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
-  const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
+  // Which copy the preview shows, when it isn't the first (the public one): a banner that can't be missed (not printed).
+  const audienceBar = el('div', { class: 'di-audience-bar', role: 'status', hidden: true });
+  const readPane = el('div', { class: 'di-pane di-read' }, [audienceBar, preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
   const panes = el('div', { class: 'di-panes' }, [el('div', { class: 'di-pane di-write' }, [sourceBox]), readPane]);
@@ -703,7 +727,12 @@ export function mountEditor(root, options = {}) {
           title: `Equation ${m.tex}. Click, or press Enter just before it, to edit.` });
       }
     }
-    return out.sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
+    // Audience passages: an inline one is one chip (a citation inside it is part of its wording); a block's marker
+    // lines are chips, and what's between them stays text with its own chips.
+    out.push(...audienceChips(text, findAudience(text, ACCESS)));
+    // In order, none overlapping: a chip that starts inside one already kept is left out.
+    let reach = -1;
+    return out.sort((a, b) => a.from - b.from || b.to - a.to).filter(c => (c.from >= reach ? (reach = c.to, true) : false));
   }
   // A table card's insides: what tidy.js draws in the card (it is hidden from screen readers, who hear the title).
   const CARD_ROWS = 3, CARD_COLS = 6;
@@ -730,6 +759,8 @@ export function mountEditor(root, options = {}) {
   }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
+    const pass = passageAt(at);
+    if (pass) { source.setSelectionRange(at, at); openAnon(pass); return; }
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
@@ -823,7 +854,9 @@ export function mountEditor(root, options = {}) {
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(),
+      audience: audience == null ? undefined : audienceOf(audience).audiences, access: ACCESS });
+    showAudience(r);
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
       for (const [k, v] of Object.entries({ 'panel-title': 'Citation details', 'panel-icon': 'none', 'access-settings': 'off', 'access-layout': 'flat', activation: 'hover', ...(o.citations.inspectorAttributes || {}) })) panel.setAttribute(k, v);
@@ -1034,10 +1067,15 @@ export function mountEditor(root, options = {}) {
       if (tableAt(source.value, at)) { COMMANDS.table(); return; }
       const brk = breakAt(at);
       if (brk) { editBreak(brk); return; }
+      const pass = REVIEW && passageAt(at);
+      if (pass) { openAnon(pass); return; }
       const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
       if (ref) openReference(ref);
     },
     reference: () => openReference(null),
+    anonymous: () => openAnon(null),
+    anonymity: () => openCheck(),
+    'reviewer-copy': () => downloadReviewerCopy(),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
     plain: () => setPlain(true),
@@ -1065,6 +1103,69 @@ export function mountEditor(root, options = {}) {
     const v = source.value, found = blocks(v), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     return findBreaks(v, found.inCode).find(p => at >= p.start && at <= p.end && !inBlock(p.start, p.end)) || null;
   }
+  // ---------- Audience passages, the reviewer copy, and the anonymity check (audience.js, anonymity.js) ----------
+  // The passage at the cursor: an inline one it's in, or a block whose marker line it's on.
+  function passageAt(at) {
+    const v = source.value;
+    if (!hasAudience(v)) return null;
+    return findAudience(v, ACCESS).items.find(it => (it.kind === 'inline' ? at >= it.start && at <= it.end
+      : [...it.cases.map(c => c.line), it.otherwise?.line, it.close].some(l => l && at >= l.start && at <= l.end))) || null;
+  }
+  const audienceBridge = () => ({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
+    replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'access' }), select: (a, b) => { source.focus(); source.setSelectionRange(a, b); },
+    announce, focus: () => source.focus() });
+  async function openAnon(passage) {
+    const { openAnonymous } = await import('./audience-dialog.js');
+    openAnonymous(audienceBridge(), passage);
+  }
+  // The authors, for the check: the front matter's author/authors (with the Details panel), and the host's
+  // anonymity.authors (a list, or a function returning one).
+  function anonAuthors() {
+    const host = typeof o.anonymity?.authors === 'function' ? o.anonymity.authors() : o.anonymity?.authors;
+    const fm = fields && frontMatter ? authorsFromFrontMatter(readFrontMatter(frontMatter).values) : [];
+    return authorNames([...fm.map(a => a.full), ...[].concat(host || [])]);
+  }
+  const anonSites = () => [].concat((typeof o.anonymity?.sites === 'function' ? o.anonymity.sites() : o.anonymity?.sites) || []);
+  async function openCheck() {
+    const { openAnonymityCheck } = await import('./audience-dialog.js');
+    // The check is about the reviewer copy, so the preview shows it while the check is open.
+    if (REVIEW && audience !== REVIEWERS) setAudience(REVIEWERS);
+    const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
+    const authors = anonAuthors(), sites = anonSites();
+    openAnonymityCheck(audienceBridge(), () => checkAnonymity(source.value, { authors, sites, works: window.DRAFT_WORKS || [], keyword: kw, audience: REVIEW.audiences, access: ACCESS }),
+      { authors: authors.length, sites: sites.length });
+  }
+  function downloadReviewerCopy() {
+    feed.flush();
+    const r = resolveAudience(source.value, REVIEW.audiences, ACCESS);
+    if (r.problems.length) {
+      saved.textContent = `Reviewer copy not made: ${r.problems.length === 1 ? 'a passage for an audience can’t' : `${r.problems.length} passages for an audience can’t`} be read (Tools → Check anonymity lists ${r.problems.length === 1 ? 'it' : 'them'}).`;
+      announce(saved.textContent); return;
+    }
+    download(exportName({ slug: o.slug, title: docTitle() }, 'md').replace(/\.md$/, '-reviewer-copy.md'), r.text, 'text/markdown;charset=utf-8');
+  }
+  // The copy the preview shows.
+  let audience = AUD.length ? AUD[0].id : null;
+  const audienceOf = id => AUD.find(a => a.id === id) || null;
+  function setAudience(id, quiet) {
+    if (!audienceOf(id)) return;
+    audience = id;
+    for (const item of audienceItems) item.setAttribute('aria-checked', String(item.dataset.audience === id));
+    root.dataset.audience = id;
+    render();
+    if (!quiet) announce(`Preview: ${audienceOf(id).label}.`);
+  }
+  function showAudience(r) {
+    const a = audienceOf(audience), first = !AUD.length || audience === AUD[0].id, problems = r.audience || [];
+    audienceBar.hidden = first && !(problems.length && hasAudience(source.value) && AUD.length);
+    audienceBar.classList.toggle('di-audience-review', audience === REVIEWERS);
+    if (audienceBar.hidden) { audienceBar.textContent = ''; return; }
+    const what = first ? '' : audience === REVIEWERS
+      ? 'The preview shows what reviewers read; wording for the public copy is left out. Print and Export → HTML follow it. Choosing a copy hides nothing from anyone: it is not access control.'
+      : `The preview shows what ${a.audiences.join(', ')} read${a.audiences.length === 1 && !/s$/.test(a.audiences[0]) ? 's' : ''}. Choosing a copy is not access control.`;
+    const trouble = problems.length ? ` ${problems.length === 1 ? 'One passage' : `${problems.length} passages`} for an audience can’t be read (first: line ${problems[0].line}, ${problems[0].message}) and ${problems.length === 1 ? 'is' : 'are'} shown as written.` : '';
+    audienceBar.replaceChildren(el('strong', { text: first ? 'Passages to fix' : a.label }), document.createTextNode(' ' + (what + trouble).trim()));
+  }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
@@ -1073,8 +1174,9 @@ export function mountEditor(root, options = {}) {
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
     const t = !b && !m && !r && tableAt(source.value, at);
     const k = !b && !m && !r && !t && breakAt(at);
-    editButton.disabled = !b && !m && !r && !t && !k;
-    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : 'Edit';
+    const w = !b && !m && !r && !t && !k && REVIEW && passageAt(at);
+    editButton.disabled = !b && !m && !r && !t && !k && !w;
+    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : w ? 'Edit wording' : 'Edit';
     // With Tidy on, every block is a chip or card you click (tables and breaks included), so Edit stays hidden there;
     // Ctrl+E still opens what the cursor is beside.
     const hide = !!source.tidyOn;
@@ -1181,7 +1283,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false);
     const m = menus[k]; openIndex = k;
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
-    const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
+    const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && (x.dataset.layout || x.dataset.audience));
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
   }
   function closeMenu(refocus) {
@@ -1219,6 +1321,7 @@ export function mountEditor(root, options = {}) {
       if (sub) { sub.menu.hidden ? openSub(sub, true) : closeSub(sub, true); return; }
       closeMenu(true);
       if (item.dataset.layout) setLayout(item.dataset.layout);
+      else if (item.dataset.audience) setAudience(item.dataset.audience);
       else if (COMMANDS[item.dataset.cmd]) COMMANDS[item.dataset.cmd]();
     });
   });
@@ -2128,6 +2231,7 @@ export function mountEditor(root, options = {}) {
     feed.baseline(whole());   // loading isn't a change
     restoreUploads(given);
     setLayout(store.get('layout') || o.layout || 'split', true);
+    if (AUD.length) for (const item of audienceItems) item.setAttribute('aria-checked', String(item.dataset.audience === audience));
     setToolbar(store.get('toolbar') !== '0', true);
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
@@ -2150,6 +2254,17 @@ export function mountEditor(root, options = {}) {
     set text(v) { feed.flush(); const before = whole(); base = v; source.value = load(v); lastWhole = whole(); render(); updateEditButton(); showSaveBlocked(); feed.changed('api'); if (VERS.on && before !== lastWhole) aroundBig('replace', before); },
     focus() { source.focus(); },
     setLayout,
+    /**
+     * The article's body for an audience: an id from the Audience list ('public', 'reviewers', or the host's), or any
+     * audience name or names. Front matter is not included. Throws an AudienceError (with `problems`, each located by
+     * line and column) when a passage can't be read, rather than give a copy that may hold the wrong words.
+     */
+    audienceText(id = PUBLIC) { feed.flush(); return passagesFor(source.value, audienceOf(id)?.audiences || id, ACCESS); },
+    /** The copy the preview shows (an Audience list id), or null without the list. Setting it changes the preview. */
+    get audience() { return audience; },
+    set audience(id) { if (!audienceOf(id)) throw new RangeError(`No audience '${id}': the list has ${AUD.map(a => `'${a.id}'`).join(', ') || 'none'}.`); setAudience(id, true); },
+    /** Open Tools → Check anonymity… (with a reviewers copy in the Audience list, and anonymous wording not turned off). */
+    checkAnonymity() { if (ANON) return openCheck(); },
     /**
      * Listen for 'change' ({ text, source }) or 'provenance' ({ kind, range, text, detail }). Returns a function that
      * stops listening. See docs/editor.md, "API for hosts".

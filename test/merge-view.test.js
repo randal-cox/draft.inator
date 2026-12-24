@@ -14,7 +14,7 @@ const base = P('The first paragraph sets the scene. It has two sentences.', 'The
 const mine = base.replace('sets the scene', 'sets the whole scene').replace('discusses limits', 'discusses its limits');
 const theirs = base.replace('sets the scene', 'sets a different scene').replace('explains the method', 'describes the method');
 
-const OPEN = '{only members}', END = '{end only}';
+const OPEN = '{access members}', END = '{access end}';   // the demo's parts, in draft.inator's grammar (audience.js)
 const A_ = 'A paragraph everyone reads.', G_ = 'G paragraph for members only.', X_ = 'X another members paragraph.', Z_ = 'Z closing paragraph for all.';
 const S_ = 'S a secret sentence.';
 

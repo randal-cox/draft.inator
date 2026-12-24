@@ -62,6 +62,7 @@ keeps your changes; **Cancel** forgets them.
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
+| **Audience ▸** | **Public** or **Reviewer copy**: which copy the preview shows. In the reviewer copy, wording for the public copy is left out and a banner says so; Print and Export → HTML follow what the preview shows. It hides nothing from anyone: it's a way to see a copy, not to protect one. See [Anonymous reviewer copies](#anonymous-reviewer-copies) |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
@@ -82,6 +83,7 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Anonymous wording…** | Two wordings for one passage: what the public copy says, and what reviewers read instead (or nothing). Select words first and they fill in the public wording. See [Anonymous reviewer copies](#anonymous-reviewer-copies) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, or break the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Format
@@ -166,6 +168,32 @@ Pasting cells into the text itself asks whether you want a table or plain text.
   (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
   `{break column}` starts the next column. On screen each is a labelled line; in print the break happens and the line
   isn't printed. In Tidy view each is a chip: click it to change or delete it.
+
+## Anonymous reviewer copies
+
+For a paper sent out for anonymous review, write the parts that would say who you are twice: once for the public
+copy, once for reviewers.
+
+- **A word or a phrase:** select it and choose Insert → Anonymous wording…. Type what reviewers read in its place
+  (“An earlier study” for “Our earlier study”), or tick **Omit for reviewers**. It is written
+  `{access reviewers:"An earlier study" | otherwise:"Our earlier study"}`; in Tidy view it's one chip,
+  “Our earlier study ⇄ An earlier study”, which you click to change.
+- **A longer passage** (acknowledgements, funding): put `{access reviewers}` and `{access otherwise}` on lines of
+  their own before it, and `{access end}` after it. What goes between the first two lines is what reviewers read
+  (nothing, here); what follows `{access otherwise}` is the public copy's. The dialog writes this form for you when a
+  wording has more than one paragraph.
+- **See the reviewer copy:** View → Audience → Reviewer copy. **Check it:** Tools → Check anonymity… lists places
+  where the reviewer copy may still say who you are: your names (from the page's authors, or as the site knows
+  them), citations of your own work, phrases like “our previous work” or “we previously showed”, acknowledgement and
+  funding sections, links to your own sites, and references or footnotes the reviewer copy would leave pointing at
+  nothing. Each is only a suggestion: **Go to it**, **Wrap in anonymous wording** (one click; reviewers then read
+  “[anonymised]” or similar, which you can change by clicking its chip), or **Dismiss**. Rules can't see everything:
+  read the reviewer copy yourself too.
+- **Send it:** File → Download reviewer copy (.md) gives the reviewer copy's text, or print the preview while it shows
+  the reviewer copy. If a passage is written wrongly (a missing quote or `}`), the editor says where and makes no
+  reviewer copy until it's fixed, rather than risk sending the wrong words.
+- Numbers follow the copy: a figure or footnote left out of the reviewer copy leaves no gap, and the ones after it are
+  numbered again for reviewers.
 
 ## Saving and versions
 

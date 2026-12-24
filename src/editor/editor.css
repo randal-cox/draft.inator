@@ -784,3 +784,22 @@
 /* The insert row's groups (numbered things, things that point elsewhere, layout) with a quiet divider between them. */
 .di-row-insert .di-group + .di-group { border-left: 1px solid var(--di-line); padding-left: .6rem; }
 .di-row-insert .di-group:not(:has(> :not([hidden]))) { display: none; }
+/* Audience: the banner over the preview when it shows a copy other than the public one (audience.js), never printed;
+   the Anonymous wording dialog; and Tools → Check anonymity. */
+.di-audience-bar { position: sticky; top: 0; z-index: 2; margin: 0 0 .75rem; padding: .55rem .8rem; border-radius: 8px;
+  background: var(--di-warn-bg); color: var(--di-warn-ink); border: 2px solid var(--di-warn-line); font: .86rem/1.4 var(--di-sans, system-ui, sans-serif); }
+.di-audience-bar[hidden] { display: none; }
+.di-audience-bar strong { margin-right: .25rem; text-transform: uppercase; letter-spacing: .04em; }
+@media print { .di-audience-bar { display: none !important; } }
+.di-anon-dialog .di-anon-field { display: grid; gap: .25rem; margin: .6rem 0; }
+.di-anon-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem .5rem; border: 1px solid var(--di-line); border-radius: 6px; background: var(--di-bg); color: var(--di-ink); resize: vertical; }
+.di-anon-dialog textarea:disabled { opacity: .55; }
+.di-anon-dialog .hint { margin: 0; }
+.di-anon-check { width: min(46rem, calc(100vw - 32px)); }
+.di-anon-check h3 { margin: 1rem 0 .4rem; font-size: .95rem; }
+.di-anon-summary { font-weight: 600; }
+.di-anon-results { display: grid; gap: .1rem; }
+.di-anon-hit { padding: .5rem .65rem; border: 1px solid var(--di-line); border-left: 3px solid var(--di-warn-line); border-radius: 6px; margin-bottom: .4rem; }
+.di-anon-hit code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; color: var(--di-ink); }
+.di-anon-hit p { margin: .3rem 0 .4rem; font-size: .86rem; }
+.di-anon-actions { display: flex; flex-wrap: wrap; gap: .4rem; }

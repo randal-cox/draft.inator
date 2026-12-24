@@ -199,8 +199,11 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Later: running headers and
       footers, probably set by (or attached to) a section break.
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
-- [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
-      Randal's call.
+- [x] **Audience variants**, chosen before rendering: `{access …}` (Randal, 24 Dec 2026: one family, tag word first),
+      inline, as a block, and in cases; the anonymised reviewer copy (View → Audience, Insert → Anonymous wording…,
+      Tools → Check anonymity…, File → Download reviewer copy). Contamination's `{anonymous …}` and cms.inator's
+      `{only …}` map onto it (data contract, "Audience passages"). Later: a reviewer copy of front matter (authors
+      left out), and the Document settings "Audience" group if hosts want it there as well as in View.
 - [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
       switch in #66 is the first step).
 - [ ] **Readable cues from DOIs** typed by hand (with cite.inator).

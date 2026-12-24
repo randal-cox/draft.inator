@@ -424,6 +424,95 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
 Guarantee (to be tested with the combined import fixture, `docs/import-fixture.md`): Cancel and a stale Apply stage
 nothing; Undo after Apply, then Save, saves none of the import's staged items; Redo, then Save, saves them.
 
+## Audience passages: `{access …}` (unreleased, next 0.x)
+
+Text for some readers only, in the article's own Markdown, chosen **before** rendering so words a reader shouldn't
+see never reach the renderer. One family for every host (Randal, 24 Dec 2026: tag word first, always `{access …}`,
+so reading it is never ambiguous). Audiences are open-ended names a host declares (`public`, `members`, `reviewers`,
+`final`, …); the editor's reviewer copy is the audience `reviewers`, its public copy `public`.
+
+**Inline**, for a word or a phrase inside a paragraph. Each option is an audience and what it reads; `otherwise:`
+is for everyone else; an empty string leaves the words out:
+
+```
+{access reviewers:"An earlier study" | otherwise:"Our earlier study"} found a small effect.
+Code is available{access reviewers:"" | otherwise:" on [GitHub](https://example.org/)"}.
+```
+
+**A block**, for longer passages (acknowledgements, funding, a paragraph naming the authors). Each marker stands
+alone on its line (up to three spaces before it); `{access otherwise}` is optional:
+
+```
+{access reviewers}
+Acknowledgements are withheld for review.
+{access otherwise}
+## Acknowledgements
+
+We thank the Example Foundation.
+{access end}
+```
+
+**Cases**, for several audiences. `{access case: …}` opens a block, or, inside an open block, starts its next case:
+
+```
+{access case: members}
+Members read this.
+{access case: reviewers, editors}
+Reviewers and editors read this.
+{access otherwise}
+Everyone else reads this.
+{access end}
+```
+
+- `{access X}` and `{access case: X}` both open a block (X a comma-separated list of audiences), so a separate opener
+  is never needed. `{access X}` inside an open block is a nested passage, an error; start the next case with
+  `{access case: …}`. Cases come before `{access otherwise}`.
+- **Who reads what.** A reader is one or more audiences. A block shows the first case naming one of them, else its
+  otherwise part, else nothing. An inline passage reads the first option naming one of them, else `otherwise:`, else
+  nothing.
+- **Names:** lowercase letters, digits, `_`, and `-`, starting with a letter. `case`, `otherwise`, and `end` are the
+  grammar's own, never audiences.
+- **Values** are quoted as in `{figure …}`: inside `"…"` a backslash escapes `"` and `\`; any other backslash is kept,
+  so Markdown's own escapes (`\*`, `\[`, `\{`, `\|`) pass through as Markdown. Whole markers inside a value
+  (`{cite …}`, `{ref …}`) are kept as written, their own quotes included; a brace that isn't part of one is written
+  `\{` or `\}`. A pipe inside quotes is text. An unquoted value may not hold `"`, `{`, `|`, or `}`. A value is one
+  paragraph: a blank line inside an inline passage is an error (use the block).
+- **Options** on a block's marker lines after a `|` (`{access case: members | colour:"green"}`) are kept as written;
+  none are read yet. In an inline passage every option is an audience (or `otherwise`), kept as written whether the
+  host knows it or not.
+- **Fails closed.** These are problems, each located by line and column, and a host must not produce a copy for any
+  audience while one remains (`audienceText()` throws): an unclosed passage or quote; a nested passage; a passage
+  inside another marker (a figure's caption, a citation), inside maths, or inside an HTML comment (put it around the
+  whole thing); `{access otherwise}` or `{access end}` with no opening line, or in the middle of a line; a second
+  otherwise, or a case after it; an audience given twice. Code (fenced or a span) is never read.
+- **Layout of what's left.** A block's marker lines go, each with its line ending; a block that shows nothing to a
+  reader goes with one of the blank lines around it, so paragraphs stay one blank line apart. An inline passage that
+  reads nothing takes the space before it when a space or punctuation follows. Text with no passages is returned as
+  it was, byte for byte, and a resolved copy has no passages left, so a second pass changes nothing.
+- **Numbering per audience.** Figures, tables, equations, and footnotes are numbered in each audience's copy as if
+  the other passages weren't there: a figure left out of the reviewer copy leaves no gap, and the figures after it
+  are renumbered. A `{ref …}` to a label the copy leaves out points at nothing; the editor's anonymity check lists
+  it, and a footnote whose marker and note are split across the boundary, before a copy is made.
+- **Not access control.** Choosing a copy in an editor hides nothing from anyone. A host that keeps words from
+  readers (cms.inator) builds each audience's copy on its server and never ships restricted text in a public page.
+- **Earlier spellings** are problems, each with its `{access …}` rewriting (the editor's check offers it in one
+  click): contamination's `{anonymous public:"P" | review:"R"}` is `{access reviewers:"R" | otherwise:"P"}`;
+  cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines are `{access X}`, `{access otherwise}`, and
+  `{access end}`. JSON escapes other than `\"` and `\\` (`\n`, `\u00e9`) are not read as JSON: write the character.
+  A host may ask for cms.inator's block spelling to be read as its `{access …}` form for now (mountEditor's
+  `access: { acceptEarlier: true }`): then it is a note, not a problem, unless one text mixes it with `{access …}`,
+  which stays a problem (fails closed). `{anonymous …}` is never read.
+- **The site's audiences.** A host may declare the audiences it has (`access: { groups: [...] }`); a passage naming
+  any other is then a located problem, and no copy is made. Without it, any name is an audience.
+- `src/editor/audience.js` is the one module that reads and writes the grammar (`findAudience`, `resolveAudience`,
+  `audienceText`, `writeInline`, `writeBlock`, and `audienceZones`, a ready `zones` option for merges), pure, for
+  Node, a Worker, or the browser. A shared tag-language specification across draft.inator, cite.inator, cms.inator,
+  and docs.inator is being written; this module will follow it.
+
+Guarantee (tested, `test/audience.test.js`): a page with inline passages, blocks, cases, options the editor doesn't
+know, and passages in code comes back byte for byte through the Cite and Figure blocks, and a second pass changes
+nothing; each malformed form is a located problem; code is untouched for every audience.
+
 ## Changes to this contract
 
 - 0.2 (additive): `draft-inator works` produces `works.js`; the skipped directives now match citation.inator exactly.
@@ -454,6 +543,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+- Unreleased (additive, next 0.x): audience passages, `{access …}` inline, as a block, and in cases (above), chosen
+  before rendering; the editor's reviewer copy reads as the audience `reviewers`. Pages without them are unchanged.
+  Earlier spellings (`{anonymous …}`, `{only …}` … `{end only}`) were never read by draft.inator; they are reported
+  with their rewriting, not read, unless a host asks for the block spelling to be read (`access.acceptEarlier`, for
+  cms.inator, for now). A host may declare its audiences (`access.groups`); others are then problems.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Audience passages and anonymous reviewer copies** (#119; contamination asked, for docs.inator): `{access …}`,
+  one family for text for some readers only (Randal, 24 Dec 2026: tag word first). Inline,
+  `{access reviewers:"An earlier study" | otherwise:"Our earlier study"}` (an empty string leaves it out); a block,
+  `{access reviewers}` … `{access otherwise}` … `{access end}`; and cases, `{access case: members}` …
+  `{access case: reviewers}` … `{access end}`. Chosen before rendering; malformed, nested, and misplaced passages are
+  located problems and no copy is made (fails closed); code is never read. `src/editor/audience.js` reads and writes
+  it (`audienceText`, `resolveAudience`, `audienceZones` for merges); `renderArticle(text, { audience })`. In the
+  editor: View → Audience (Public, Reviewer copy; the `audiences` option), with a banner; Tidy chips; Insert →
+  Anonymous wording…; Tools → Check anonymity… (`src/editor/anonymity.js`: names, self-citations, "our previous
+  work", acknowledgement and funding sections, the authors' sites, dangling references and footnotes, and earlier
+  spellings, each a suggestion with a one-click fix; the `anonymity` option); File → Download reviewer copy (.md);
+  `editor.audienceText(id)` and `editor.audience`. Contamination's `{anonymous public:"…" | review:"…"}` and
+  cms.inator's `{only …}` … `{otherwise}` … `{end only}` map onto it, and are reported with their rewriting. The
+  demo's members sample uses `{access members}`. Data contract: additive ("Audience passages").
+  For hosts with a restricted grammar (cms.inator asked): `insert: { anonymous: false }` leaves out Insert →
+  Anonymous wording… and Tools → Check anonymity… (leave `reviewers` out of `audiences` for no reviewer copy items);
+  `access: { groups: [...] }` declares the site's audiences, and any other name is a located problem; and
+  `access: { acceptEarlier: true }` reads cms.inator's `{only …}` … `{otherwise}` … `{end only}` as `{access …}`, with
+  a note rather than a problem, while a text that mixes the two spellings still fails closed. Default unchanged.
+  `audienceOffers` and `accessOptions` in `audience.js`; `findAudience`, `resolveAudience`, `audienceText`,
+  `audienceZones`, `checkAnonymity`, and `renderArticle` take the same `access`.
+
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen

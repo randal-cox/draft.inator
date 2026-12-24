@@ -10,7 +10,7 @@ is missing from this page (`tools/docs-check.js`).
 - **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
 - **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `crossref.js`, `code.js`, `merge.js`,
-  `words.js`, `tables.js`, `breaks.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
+  `words.js`, `tables.js`, `breaks.js`, `audience.js`, `anonymity.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
   but expect it to change; ask for a host API instead (see [AGENTS.md](../AGENTS.md)).
@@ -25,7 +25,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips) |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `audience` (an audience or audiences: `{access …}` passages are chosen for it first; the result's `audience` lists passages that can't be read, also in `crossref`; left out, the text is drawn as written), `access` (the host's grammar, as mountEditor's `access`) |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
 
@@ -66,6 +66,10 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `fields` | `Array<object>` | Or the collection's fields directly (Sveltia's format) |
 | `entries` | `Record<string, Array<object>>` | Entries by collection, for relation, list, and order fields. Default `window.DRAFT_ENTRIES` |
 | `slug` | `string` | The page's slug (left out of its collection's other entries; names exports) |
+| `audiences` | `false \| Array<{ id, label?, audiences? }>` | View → Audience: the copies the preview can show (`audiences`: the audience names that copy reads as; default `[id]`). Default Public (`public`) and Reviewer copy (`reviewers`); with `reviewers` in the list come View → Audience → Reviewer copy, File → Download reviewer copy, Insert → Anonymous wording…, and Tools → Check anonymity…. Leave `reviewers` out for none of the reviewer items (`audienceOffers`). `false`: none of these, and the preview draws `{access …}` as written. A preview setting, never access control |
+| `insert` | `{ anonymous?: false }`, or `false` | `anonymous: false` (or `insert: false`) leaves out Insert → Anonymous wording… and Tools → Check anonymity… (its fixes write anonymous wording, inline), for a host whose grammar refuses the inline form; the reviewer copy stays while `reviewers` is in `audiences`. A passage already in the text still opens with Edit (⌘E) or its chip, and keeps its form. Default: on. Other keys are other Insert items (PR #135) |
+| `access` | `{ groups?: string[], acceptEarlier?: boolean }` | The host's `{access …}` grammar, used everywhere the editor reads passages (the preview, chips, copies, the check). `groups`: the audiences the site has (`['members', 'reviewers']`); any other name in a passage is a located problem, and no copy is made. `acceptEarlier: true`: cms.inator's earlier block spelling (`{only X}`, `{otherwise}`, `{end only}`, each a line of its own) is read as `{access X}`, `{access otherwise}`, `{access end}`, with a note (`notes`), not a problem; a text that mixes it with `{access …}` gets no leniency (every earlier marker is a problem, fails closed); `{anonymous …}` is never accepted. Default: no `groups` (any name), earlier spellings are problems |
+| `anonymity` | `{ authors?, sites? }` | For Tools → Check anonymity…: the authors (`["Ada Lovelace"]`, `"Lovelace, Ada"`, `{ given, family }`, or a function returning a list; added to the front matter's `author`/`authors`) and their own sites (`["example.org", "github.com/ada"]`, or a function) |
 
 ## The editor object
 
@@ -88,6 +92,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `audienceText(id)` | The body (no front matter) for a copy in the Audience list (`'public'`, `'reviewers'`, …) or any audience name or names. Throws an `AudienceError` (`problems`, each with `line`, `column`, `message`) when a passage can't be read |
+| `audience` | Get or set the copy the preview shows (an Audience list id; `null` without the list). An unknown id throws a `RangeError` |
+| `checkAnonymity()` | Open Tools → Check anonymity… (with a reviewers copy in the list, and `insert.anonymous` not `false`) |
 
 ## Events
 
@@ -261,6 +268,34 @@ Prose-aware three-way merge and comparison. Design: [merging](merging.md).
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
+### audience.js
+
+The `{access …}` grammar (data contract, "Audience passages"), read and written in this one module. Pure.
+
+| Export | |
+|---|---|
+| `TAG`, `RESERVED`, `PUBLIC`, `REVIEWERS` | `'access'`; `case`, `otherwise`, `end`; the editor's two copies |
+| `findAudience(text, access)` | `{ items, problems, notes }`: every inline passage and block outside code, and every problem (located; an earlier spelling carries `rewrite`; an audience not in `access.groups` carries `audience`). `notes`: earlier spellings read under `access.acceptEarlier` |
+| `accessOptions(access)` | The `access` option made safe to read: `{ groups: Set \| null, acceptEarlier }` |
+| `audienceOffers(options)` | What the editor offers, from mountEditor's options: `{ copies, reviewer, anonymous }` (View → Audience's list; the reviewer copy or `null`; whether Anonymous wording… and Check anonymity… are offered) |
+| `resolveAudience(text, audience, access)`, `audienceText(text, audience, access)` | The text for an audience or audiences: `{ text, problems, notes }`, or the text (throws `AudienceError` on any problem) |
+| `AudienceError` | Its `problems`: `{ start, end, line, column, message }` |
+| `hasAudience(text)` | Cheap test: any passage, or an earlier spelling |
+| `inlineChoice(item, audience)`, `blockChoice(item, audience)`, `visibleRanges(text, audience)` | What a reader reads of a passage, and which stretches of the text they see |
+| `audienceZones(text, access)` | The `zones` option for merges, from this grammar |
+| `readInline(text, at)`, `writeInline(values, was)`, `writeBlock({ cases, otherwise, form })`, `quoteValue(v)` | Read and write passages; unchanged options kept as written |
+| `writeAnonymous(publicText, reviewText)`, `needsBlock(s)`, `describePassage(item, text)` | The Anonymous wording dialog's writing and reading |
+| `audienceChips(text)` | Tidy view's chips |
+
+### anonymity.js
+
+| Export | |
+|---|---|
+| `checkAnonymity(text, { authors, sites, works, keyword, audience, access })` | Places where the reviewer copy may still identify the authors: `[{ rule, start, end, text, message, fix }]`. Rules, no AI |
+| `ANONYMITY_RULES` | The rules and their headings, in order |
+| `applyFix(text, finding)` | A finding's one-click fix: `{ text, start, end }`, or `null` when the text there changed |
+| `authorNames(list)`, `authorsFromFrontMatter(values)` | Authors as `{ full, family }` |
+
 ### frontmatter.js and yaml.js
 
 `splitFrontMatter(text)` → `{ frontMatter, body }`; `joinFrontMatter({ frontMatter, body })` is its exact inverse.
@@ -326,6 +361,7 @@ Exported for tests; open them through the editor, not directly.
 | `document-dialog.js` | `openDocumentSettings(bridge)` |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `audience-dialog.js` | `openAnonymous(editor, passage)`, `openAnonymityCheck(editor, check, known)` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |

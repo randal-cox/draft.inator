@@ -130,7 +130,7 @@ would mostly set these.
 | **Footnotes** | Numbering (1, i, \*); restart each section | Both |
 | **Lists** | A list of figures; a list of tables | Both |
 | **Page setup** | Paper size (Letter, A4); margins; line spacing (double for manuscripts); font and size; line numbers; page numbers; running head; headers and footers (tied to section breaks) | Print |
-| **Audience** | Public copy, or an anonymous reviewer copy (the contamination desk's `{anonymous …}` variants) | Both |
+| **Audience** | Public copy, or an anonymous reviewer copy (built, as View → Audience and `{access …}` passages: data contract, "Audience passages") | Both |
 | **Word count** | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
 
 **cms.inator's notes (24 Dec), to build in:**
@@ -140,7 +140,7 @@ would mostly set these.
   importable in Node and in a Cloudflare Worker, with the layers passed in. Body-only hosts pass a `document` option
   and hear a **`'document'` event** when the writer changes a setting, so they write only the changed keys.
 - **Audience is not access control.** The "Audience" group (a public or reviewer copy) overlaps with cms.inator's
-  passages for certain readers (`{only members}` … `{otherwise}` … `{end only}`), which its server enforces. A preview
+  passages for certain readers (`{only members}` … `{otherwise}` … `{end only}`, now `{access members}` … `{access otherwise}` … `{access end}`), which its server enforces. A preview
   or export setting is fine, but never what keeps words from readers, and **a host can leave the group out**.
 
 **Front matter is content, not a setting** (Randal): title, authors and affiliations, abstract, keywords, and

@@ -126,9 +126,11 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     // The writer merged with that text of Ana's: the next Save goes through unless she has saved again since.
     accepted: ({ theirs }) => { site.merged = Math.max(site.merged, ...[...site.texts].filter(([, t]) => t === theirs).map(([v]) => v)); site.mergedWith = theirs; }
   },
-  // Audience zones for parts for some readers only ({only members} … {end only}, as cms.inator marks them): a merge
+  // Audience zones for parts for some readers only ({access members} … {access end}; audience.js): a merge
   // never moves words between readers without asking. ?sample=members has such a part.
   zones: demoZones,
+  // Tools → Check anonymity… knows the (synthetic) authors and their site; View → Audience shows the reviewer copy.
+  anonymity: { authors: ['Ada Lovelace', 'Grace Hopper'], sites: ['example.org/lovelace-lab'] },
   zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
   // sample has its own. ?versions=off for none (no IndexedDB database is made).

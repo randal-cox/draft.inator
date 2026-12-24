@@ -311,8 +311,49 @@ keyword isn't `cite` passes `{ cite: citePattern('ref-cite') }`; `codeFinder(tex
 
 `editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
 event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
-`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is not built; when
-it is, it will be a preview setting, never access control, and a host can leave it out.
+`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is built
+as View → Audience (below), a preview setting, never access control, and a host can leave it out.
+
+## Audience passages and the reviewer copy
+
+Text for some readers only is written `{access …}` (the data contract, "Audience passages", has the grammar; Randal,
+24 Dec 2026: one family for every host, tag word first). The editor's reviewer copy reads as the audience
+`reviewers`, its public copy as `public`; a host's own audiences (cms.inator's `members`) use the same passages.
+Passages are chosen before the Markdown is rendered, by `audience.js`, the one module that reads and writes the
+grammar, so a preview, an export, or a server's build never carries words for other readers into the HTML.
+
+- **View → Audience** (`audiences` option): Public or Reviewer copy by default; a host can give its own list
+  (`[{ id: 'members', label: 'Members' }]`, with `audiences` when a copy reads as several), or `false` to leave the
+  menu, Insert → Anonymous wording…, the check, and the reviewer download out (the preview then draws `{access …}`
+  as written, as before). Any copy but the first shows a banner over the preview (never printed). Print and Export →
+  HTML print or save what the preview shows, so with Reviewer copy chosen they give the reviewer copy: that is how
+  the reviewer copy connects to Print. Export → Markdown is the source, both wordings.
+- **Tidy view:** an inline passage is one chip (“Our earlier study ⇄ An earlier study”, its spoken name saying both);
+  a block's marker lines are chips, and its text stays text with its own chips. Click (or Enter, or ⌘E) opens the
+  Anonymous wording dialog on a reviewers/otherwise passage; other passages are changed as text.
+- **Insert → Anonymous wording…**: Public and Reviewer fields and **Omit for reviewers**; the selection fills in
+  Public. A phrase is written inline, more than a phrase (paragraphs, a heading, a list) as a block. Changing a
+  passage keeps the bytes of everything it didn't change; **Keep the public wording only** unwraps it. The dialog is
+  a `<dialog class="di-dialog">` named by its heading, so the movable-dialog hook picks it up.
+- **Tools → Check anonymity…** (`anonymity.js`): rules, no language model. It reads only what the reviewer copy shows
+  and lists: the authors' names (the front matter's `author`/`authors`, and the `anonymity.authors` option), in full
+  and by surname; citations of their own work (a cited work whose `authors` or `note` in `DRAFT_WORKS`, or the
+  marker's cue, names an author); phrases such as “our previous work”, “we previously showed”, “our lab”;
+  acknowledgement, funding, author-contribution, competing-interest, and data-availability sections, and paragraphs
+  that thank or name funders; addresses on the authors' own sites (`anonymity.sites`); `{ref …}`s and footnotes the
+  reviewer copy would leave pointing at nothing; passages that can't be read; and earlier spellings
+  (`{anonymous …}`, `{only …}`), each with its rewriting. Each is a suggestion: Go to it, a one-click fix (wrap the
+  words as `{access reviewers:"[Author]" | otherwise:"…"}`, a section as a block reviewers don't read, or rewrite
+  the spelling), or Dismiss. Opening it switches the preview to the reviewer copy. A name inside a passage's own
+  reviewer wording is listed without a wrap: change it there.
+- **File → Download reviewer copy (.md)** and `editor.audienceText('reviewers')` give the body (front matter left
+  out: it usually names the authors) for that audience, and refuse with every problem located (an `AudienceError`)
+  while a passage can't be read. `renderArticle(text, { audience })` draws a copy without an editor.
+- **Numbering** is per copy: a figure or footnote inside a passage a copy leaves out is not in that copy, so the
+  figures after it are numbered without a gap (Figure 2 in the public copy can be Figure 1 for reviewers). A
+  reference to it from text that stays points at nothing, which the check lists.
+- **Merges:** `audienceZones` (audience.js) is a ready `zones` option, so a merge never moves words between
+  audiences without asking.
 
 ## Versions
 
