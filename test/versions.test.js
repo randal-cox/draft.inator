@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   createBrowserVersions, memoryStore, prunePlan, pruneTotal, groupSittings, autoVersions, planRestore, applyReplace,
   compareVersions, lineDiff, wordDelta, resolveVersions, isVersionStore, kindLabel, changeLabel, versionError,
-  DEFAULT_LIMITS, pack, unpack, versionSender, troubleText, inWhere, FINAL_ERRORS, RETRY
+  DEFAULT_LIMITS, pack, unpack, versionSender, setAsideKept, SET_ASIDE_SLOW, troubleText, inWhere, FINAL_ERRORS, RETRY
 } from '../src/editor/versions.js';
 
 const H = 3600e3, D = 24 * H;
@@ -749,4 +749,83 @@ test('versionSender: a waiting version refused for good is dropped and said; for
   s.mode = 'full';
   await assert.rejects(b.add({ text: 'y', kind: 'auto', reason: 'pause' }), e => e.code === 'full' && !e.willRetry);
   assert.equal(b.outbox.length, 0);
+});
+
+// ---------- Set aside (the recovery banner): it always answers ----------
+// The cause of "Set aside does nothing" after an import: the import's automatic versions (just before and just after)
+// go first, one add at a time, and Set aside's version waited silently behind them. A slow or stuck earlier add left
+// the banner as it was, with no word; an earlier one waiting to be retried made Set aside say "Not set aside" while its
+// version stayed in the outbox and was kept later.
+function asideLog(extra = {}) {
+  const log = [], tm = timers();
+  let forgot = 0;
+  const run = add => setAsideKept({ add, forget: () => { forgot++; }, busy: m => log.push(['busy', m]), done: (m, r) => log.push(['done', m, r.ok]),
+    say: m => log.push(['say', m]), setTimer: tm.setTimer, clearTimer: tm.clearTimer, ...extra });
+  return { log, tm, run, forgot: () => forgot };
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+test('Set aside answers at once, then says it is still waiting when an earlier version is stuck; kept when that ends', async () => {
+  // A store whose first add (the import's automatic version) doesn't answer until released.
+  let release;
+  const s = createBrowserVersions({ key: 'doc', kv: memoryStore(), broadcast: false });
+  const slow = { ...s, add: async f => { if (f.kind === 'auto' && !release) await new Promise(r => { release = r; }); return s.add(f); } };
+  const sender = versionSender({ store: slow, sitting: () => 's1' });
+  const imported = sender.add({ text: 'the imported paper', kind: 'auto', reason: 'open-file' });
+  const A = asideLog();
+  const aside = A.run(() => sender.add({ text: 'kept words', kind: 'set-aside', reason: 'recovered' }));
+  assert.deepEqual(A.log, [['busy', 'Setting aside…']]);                      // at once, not after the queue
+  await tick();
+  assert.equal(A.log.length, 1);                                               // the store hasn't answered…
+  assert.equal(A.tm.q.length, 1); assert.equal(A.tm.q[0].ms, SET_ASIDE_SLOW);
+  await A.tm.run();                                                            // …so after a moment it says so
+  assert.equal(A.log[1][0], 'done'); assert.match(A.log[1][1], /^Still setting aside: an earlier version/); assert.equal(A.log[1][2], null);
+  assert.equal(A.forgot(), 0);                                                 // the kept copy stays until it is kept
+  release(); await imported; await aside.done;
+  assert.deepEqual(A.log[2], ['say', 'Set aside as a version.']);
+  assert.equal(A.forgot(), 1);
+  assert.deepEqual((await s.list()).items.map(i => i.kind), ['set-aside', 'auto']);
+});
+
+test('Set aside behind an earlier version waiting to be retried: says it will be kept then, and is, once', async () => {
+  const s = sharedServer(), tm = timers();
+  let aside;
+  const b = computer(s, 0, { setTimer: tm.setTimer, clearTimer: tm.clearTimer,
+    onAdded: (r, entry) => { if (entry.fields.kind === 'set-aside') aside?.sent(); },
+    onGiveUp: (e, entry) => { if (entry.fields.kind === 'set-aside') aside?.gaveUp(e); } });
+  s.mode = 'always500';                                                        // the import's version meets server errors
+  await assert.rejects(b.add({ text: 'the imported paper', kind: 'auto', reason: 'open-file' }), e => e.willRetry);
+  const A = asideLog({ trouble: e => troubleText(e, 'the site') });
+  aside = A.run(() => b.add({ text: 'kept words', kind: 'set-aside', reason: 'recovered' }));
+  await aside.done;
+  assert.equal(A.log[1][0], 'done');
+  assert.match(A.log[1][1], /^Set aside, but not kept yet: .* It will be kept when the earlier version is sent/);
+  assert.doesNotMatch(A.log[1][1], /Not set aside/);
+  assert.equal(A.forgot(), 0);
+  assert.equal(b.outbox.length, 2);                                            // both wait, in order
+  s.mode = 'ok';
+  await tm.run(); await b.settled();
+  assert.deepEqual(s.items.map(i => i.text), ['the imported paper', 'kept words']);
+  assert.deepEqual(A.log.at(-1), ['say', 'Set aside as a version.']);
+  assert.equal(A.forgot(), 1);
+  assert.equal(A.log.filter(l => l[0] !== 'busy').length, 2);                  // each outcome said once
+});
+
+test('Set aside refused for good says why, keeps the kept copy, and an error in the page doesn’t silence it', async () => {
+  const A = asideLog({ busy: () => { throw new Error('page trouble'); } });
+  const aside = A.run(async () => { throw versionError('forbidden', 'Signed out.'); });
+  await aside.done;
+  assert.equal(A.log.length, 1);
+  assert.equal(A.log[0][0], 'done'); assert.match(A.log[0][1], /^Not set aside: Versions aren’t being kept: Signed out\. Your kept changes stay/);
+  assert.equal(A.log[0][2], false);
+  assert.equal(A.forgot(), 0);
+  assert.equal(A.tm.q.length, 0);                                              // no "still waiting" after the answer
+});
+
+test('Set aside with a store that answers: kept, the copy forgotten, no waiting message', async () => {
+  const s = store(), sender = versionSender({ store: s });
+  const A = asideLog();
+  await A.run(() => sender.add({ text: 'kept words', kind: 'set-aside', reason: 'recovered' })).done;
+  assert.deepEqual(A.log, [['busy', 'Setting aside…'], ['done', 'Set aside as a version.', true]]);
+  assert.equal(A.forgot(), 1); assert.equal(A.tm.q.length, 0);
 });
