@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **More for versions** (`docs/versions-and-save.md`; the rest of what PR #87 left). In the Versions panel: **Find in
+  versions** finds every version holding a word or phrase (case-insensitive, read a page at a time, so large stores
+  don't freeze the page), marks the words in the chosen version's view, and can remove the versions found;
+  **Download all versions** writes one JSON file named after the document, and **Load versions…** merges one back,
+  asking first, skipping versions already here (by id or idempotency key), and never replacing one; **Remove all
+  versions…** asks first, and again when any has a name. **Two tabs** of one document say so once (over
+  `BroadcastChannel`), and each tab keeps its own recovery copy (`<storageKey>:draft:<tab>`), so they no longer
+  overwrite each other's; on reopening, each kept copy is offered in turn, never one an open tab is keeping. The
+  **offline outbox** for a host's store is kept in IndexedDB (`draft-inator-outbox`), so versions waiting when a tab
+  closes are sent on the next load with their original `at`, `base`, and `key` (`versions: { store, outbox: false }`
+  keeps it in memory). **Exports name their version** (or "unsaved changes"): the HTML in a `<meta>` and its last line,
+  the Markdown in a closing HTML comment. The browser store gains `export()` and `import(records)`; the sender
+  `resync()` after a removal. The **demo** says once, on GitHub Pages, that versions there are shared with the
+  account's other Pages projects. `src/editor/versions-extras.js` (pure, tested in Node) and
+  `src/editor/versions-tools.js` (the panel's part); tests in `test/versions-extras.test.js`.
+- **No false "A newer version was saved elsewhere".** Two automatic versions made in the same millisecond (just before
+  and after an import or a replaced text) made the browser store's own notice of the first look like another tab's.
+  The editor now ignores the store's notices of its own adds (`local`).
 - **The Cite block's pattern runs in linear time** (found by cms.inator). `{cite ` followed by a run of spaces and no
   closing brace made it backtrack: 67 ms at 500 spaces, 364 ms at 1,000, 2.8 s at 2,000 (×8 for each doubling), and
   `numberDocument` took 30 s on 5,000. Each run of spaces is now taken whole, in `src/blocks/citation.js` and

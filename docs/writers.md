@@ -125,9 +125,19 @@ pause, every few minutes while you keep writing, when you leave the page, and ju
   **Undo** (⌘Z) puts back what you had. **Rename…** and **Remove…** do what they say; Remove asks first.
 - If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
   aside keeps them as a version instead of throwing them away.
+- **Find in versions**, at the top of the list, finds every version holding a word or phrase (capitals don't matter).
+  Choose one to see it with the words marked; **Next match** moves between them. **Remove these versions…** removes
+  them all, for a passage you don't want kept anywhere; remember that your text now, and Undo, may still hold it.
+- **Download all versions** saves them in one file, a backup you can keep or take to another browser; **Load
+  versions…** brings them back, and asks first. Versions already here are skipped, and nothing is replaced.
+  **Remove all versions…** removes every version of this document, and asks again if any has a name.
+- If the same page is open in two tabs, both say so once. Each tab keeps its own changes, and its own versions, so
+  neither overwrites the other. When you come back, the editor offers what each closed tab kept, one at a time.
+- An export (File → Export) says which version it came from, or "unsaved changes", at its end.
 
 Versions kept in your browser stay in that browser only: clearing the site's data, or a private window closing,
-removes them. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
+removes them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub Pages
+project of that account shares and can read: don't keep confidential writing there. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
 them when you sign out.
 
 ## Check spelling and grammar

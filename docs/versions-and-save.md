@@ -1,8 +1,13 @@
 # Versions, Undo, Save, and the File menu (proposal, 24 Dec 2026)
 
 Status: **agreed with Randal; partly built.** Build steps 1 to 3 (the storage interface, the browser store, automatic
-versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". The
-rest is not built yet. The direction was agreed with Randal on 24 Dec
+versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". Since
+then (pull request `feature/versions-extras`): Find in versions (and removing the versions found), Download all
+versions and Load versions…, Remove all versions, the two-tabs warning with per-tab recovery copies, the offline
+outbox kept in IndexedDB across a reload (for a host's store), every export naming its version, and the demo's
+note about the shared GitHub Pages origin. Not built yet: "Compare two…" and undoing one version's changes (the merge
+view, on its own branch), "Forget everything in this browser", New and Open for the standalone page, the KR and
+github.js side, and the rest of section 11's later steps. The direction was agreed with Randal on 24 Dec
 2026; this writes it out, fills in the details, and names the pitfalls. Nothing in it changes what a block reads or
 writes in a page, and the data contract is untouched: the storage interface below is editor API (`docs/editor.md`),
 like the host hooks in PR #74.
@@ -123,7 +128,9 @@ Later, from the roadmap: Check the article, and Word count. An Edit menu (Undo, 
 still "perhaps, later".
 
 Every export names the version it came from (its time, and its name if it has one) in the file: in the HTML's
-`<meta>` and a line at the end, so a copy sent out can be traced back (the desk's rule).
+`<meta>` and a line at the end, so a copy sent out can be traced back (the desk's rule). **Built:** with versions on, both say
+which version, or "unsaved changes" since the newest; the Markdown says it in an HTML comment added as its last line
+(so the Markdown is no longer exactly the text when versions are on).
 
 ### Shortcuts the browser already uses
 
@@ -204,7 +211,7 @@ which version is its newest and for comparing versions it hears. A store with on
 
 | `code` | Meaning | What the editor does |
 |---|---|---|
-| `offline` | Can't reach the store now | Keeps the version in the outbox (in memory, in this tab) and sends it again, unchanged (`at`, `key`, `base`; `age` recomputed), on `online` and before the next version. A retried text older than the newest known doesn't become the newest. "Can't reach the site: versions are kept in this tab until you're back online" |
+| `offline` | Can't reach the store now | Keeps the version in the outbox (in this tab, and in IndexedDB for a host's store, so it survives a reload) and sends it again, unchanged (`at`, `key`, `base`; `age` recomputed), on `online` and before the next version. A retried text older than the newest known doesn't become the newest. "Can't reach the site: versions are kept in this tab until you're back online" |
 | `conflict` | Saved version refused: `error.newer` is what's there | As above |
 | `full` | No room | Says so plainly; the recovery copy goes on |
 | `forbidden` | Not allowed (signed out, no rights) | Says so once, and stops automatic versions for the rest of the sitting; Save still tries and reports it; a Save that gets through starts them again |
@@ -215,9 +222,11 @@ which version is its newest and for comparing versions it hears. A store with on
 version waiting in the outbox that meets one is dropped, and the writer is told once.
 
 A version going to a server as the tab closes can't count on `fetch` with `keepalive` (its body is limited to 64 KB)
-or `sendBeacon`. So leaving only writes the recovery copy; the outbox lives in the tab, so a version still waiting
-there when the tab closes is lost, and the recovery copy (where the host keeps one) brings the text back on the next
-visit.
+or `sendBeacon`. So leaving only writes the recovery copy. **Built:** the outbox is also kept in IndexedDB (its own
+database, `draft-inator-outbox`, keyed by the document), so a version still waiting when the tab closes is sent on the
+next load, unchanged (`at`, `base`, `key`; `age` from its capture), and the store's idempotency key keeps a second copy
+out. A host can keep it in memory only (`versions: { store, outbox: false }`); then a waiting version is lost with the
+tab, and the recovery copy (where the host keeps one) brings the text back. The browser store needs no outbox.
 
 **New on the editor** (beside PR #74's `on`, `flush`, and `insert`): a `'version'` event with the VersionInfo made,
 and `editor.saveVersion({ name })`, so a host can make one (before publishing, say).
@@ -244,12 +253,15 @@ Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
 - **It isn't safe storage.** Clearing site data wipes it; a private window drops it on close; Safari may delete a
   site's storage after seven days without a visit; any browser may evict it under pressure unless the site asked for
   persistent storage (`navigator.storage.persist()`, requested the first time a writer names a version). So the
-  panel offers **Download all versions** (one JSON file) and **Load versions from a file**.
+  panel offers **Download all versions** (one JSON file) and **Load versions from a file**. **Built:** Load asks
+  first, de-duplicates by id and idempotency key, and never replaces a version.
 - **Same origin, same storage.** Every page on an origin can read it. The demo lives on `randal-cox.github.io`,
   which all of Randal's GitHub Pages projects share, so the demo says not to keep confidential writing there.
+  **Built:** the demo says so once on `*.github.io`, until the writer chooses OK (`?pagesnote=1` shows it anywhere).
 - **Two tabs, one document.** They'd overwrite each other's recovery copy. Each tab keys its recovery copy by a tab id,
   and a `BroadcastChannel` message lets the second tab say "This document is open in another tab". Both tabs' versions
-  are kept.
+  are kept. **Built:** both tabs say it once; on reopening, each kept copy is offered in turn, never one a tab open now
+  is keeping.
 - **Images aren't versioned.** A version holds text; figures name images by path. Uploads kept in the browser stay
   only as today (under 1.5 MB). A restored version whose image is gone shows the figure as missing, and says so.
 
@@ -368,8 +380,10 @@ and their risk.
   browser" or "Removed from the server"). Named versions too; pruning never removes them, but the writer can.
 - **Remove a passage everywhere:** "Find in versions…" lists every version containing some words, to remove those
   versions together. The recovery copy and the Undo history are cleared too, or the writer is told to reload.
+  **Built** (Find in versions, at the top of the panel, and Remove these versions…): the writer is told that the text,
+  Undo, and the recovery copy may still hold the words.
 - **Remove everything:** "Remove all versions of this document" (and, on the standalone page, "Forget everything in
-  this browser").
+  this browser"). **Built:** Remove all versions…, with a second question when any has a name.
 - **Hosts must honour removal** of anything they mark `removable`: removed from the store, from caches and search
   indexes, and from backups within a period the host states. A host that can't remove something marks it
   `removable: false` with `whyNot`, and the panel says so before the writer relies on it.

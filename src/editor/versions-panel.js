@@ -4,6 +4,7 @@
 // does Restore and naming (it owns the text and the Undo history). Plain browser JavaScript; no inline handlers.
 // See docs/versions-and-save.md, section 5.
 import { groupSittings, compareVersions, lineDiff, kindLabel, whenLabel, changeLabel } from './versions.js';
+import { createVersionsTools } from './versions-tools.js';
 
 function el(tag, attrs = {}, kids = []) {
   const n = document.createElement(tag);
@@ -27,8 +28,10 @@ let uid = 0;
  * @param {(info: object) => void} p.rename  Opens the editor's name dialog for this version.
  * @param {(msg: string) => void} p.announce  Says something to screen readers.
  * @param {() => void} p.onClose  Called when the panel closes (the editor puts the focus back in the text).
+ * @param {object} [p.tools]  For Find in versions, Download, Load, and Remove all (versions-tools.js): { fileName,
+ *   download, docKey, title, onRemoved }.
  */
-export function createVersionsPanel({ store, getText, restore, rename, announce, onClose }) {
+export function createVersionsPanel({ store, getText, restore, rename, announce, onClose, tools: toolOptions = {} }) {
   const id = 'di-v-' + ++uid;
   const where = store.where || 'the host';
   const heading = el('h2', { id: id + '-h', text: 'Versions' });
@@ -63,13 +66,15 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     el('div', { class: 'di-v-tools' }, [el('label', { for: id + '-exact' }, [exact, document.createTextNode(' Show the exact source')]), prevChange, nextChange]),
     summary, diff
   ]);
-  const element = el('section', { class: 'di-pane di-versions', 'aria-labelledby': id + '-h', hidden: true }, [
-    el('div', { class: 'di-v-head' }, [heading, closeButton]), whereNote, note, nav, detail
-  ]);
-
   let items = [], selected = null, selectedText = null, changeAt = -1, open = false, loading = null;
 
   const say = msg => { note.textContent = msg; };
+  const tools = createVersionsTools({ store, where, say, select: v => select(v), reload: () => load(), ...toolOptions });
+  nav.append(tools.manage);
+  tools.watch(diff);
+  const element = el('section', { class: 'di-pane di-versions', 'aria-labelledby': id + '-h', hidden: true }, [
+    el('div', { class: 'di-v-head' }, [heading, closeButton]), whereNote, note, tools.find, nav, detail
+  ]);
   function itemButton(v) {
     const kind = kindLabel(v);
     const label = [time(v.at), kind, v.name && `“${v.name}”`, changeLabel(v)].filter(Boolean).join(' · ');
@@ -253,6 +258,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     confirm.hidden = true;
     try {
       await store.remove(v.id);
+      toolOptions.onRemoved?.();
       clearSelection(); await load();
       say(where === 'this browser' ? 'Removed from this browser.' : `Removed from ${where}.`);
       (list.querySelector('.di-v-item') || closeButton).focus();
@@ -272,7 +278,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
       heading.setAttribute('tabindex', '-1'); heading.focus();
       announce(`Versions: ${items.length ? `${items.length} shown, newest first` : 'none yet'}.`);
     },
-    close() { if (!open) return; open = false; element.hidden = true; confirm.hidden = true; onClose?.(); },
+    close() { if (!open) return; open = false; element.hidden = true; confirm.hidden = true; tools.stop(); onClose?.(); },
     /** New versions, or a version renamed: list again, keeping the choice. */
     refresh() { if (open) return load(); },
     /** The text changed: compare again (the editor calls this after a pause). */

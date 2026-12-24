@@ -27,6 +27,7 @@ import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLO
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveVersions, createBrowserVersions, autoVersions, versionSender, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
+import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
@@ -305,7 +306,9 @@ export function mountEditor(root, options = {}) {
 
   const store = {
     get(k) { if (!o.storageKey) return null; try { return localStorage.getItem(o.storageKey + ':' + k); } catch { return null; } },
-    set(k, v) { if (!o.storageKey) return false; try { localStorage.setItem(o.storageKey + ':' + k, v); return true; } catch { return false; } }
+    set(k, v) { if (!o.storageKey) return false; try { localStorage.setItem(o.storageKey + ':' + k, v); return true; } catch { return false; } },
+    remove(k) { if (!o.storageKey) return; try { localStorage.removeItem(o.storageKey + ':' + k); } catch { /* storage is off */ } },
+    keys() { try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)); } catch { return []; } }
   };
 
   // ---------- Build the editor ----------
@@ -381,6 +384,11 @@ export function mountEditor(root, options = {}) {
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
   const VERS = resolveVersions(o);
   const vstore = !VERS.on ? null : VERS.store || createBrowserVersions(VERS.browser);
+  const versionsKey = !VERS.on ? null : VERS.browser?.key || VERS.key || null;
+  // Two tabs of one document (the storageKey, else the versions key): each tab keeps its own recovery copy, under its
+  // own id, and the first time another tab of the document is heard, the writer is told once (versions-extras.js).
+  const docName = o.storageKey || versionsKey;
+  let thisTab = docName ? tabId() : null;
   const EXPORT_LABELS = { markdown: 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
   const exportSub = FILE.export.length && submenu('Export', FILE.export.map(x => mi('export-' + x, EXPORT_LABELS[x])), 'export');
   const MENUS = [
@@ -1298,12 +1306,12 @@ export function mountEditor(root, options = {}) {
   // A host's function is called with the editor (what mountEditor returns), after any typing still waiting is sent.
   const hostItem = fn => () => { feed.flush(); fn(api); };
   // A file to download: a Blob and a temporary link (no data: address, no new window; fine under a strict CSP).
-  function download(name, content, type) {
+  function download(name, content, type, { quiet = false } = {}) {
     const url = URL.createObjectURL(new Blob([content], { type }));
     const a = el('a', { href: url, download: name, hidden: true });
     root.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    saved.textContent = `Exported ${name}`; announce(saved.textContent);
+    if (!quiet) { saved.textContent = `Exported ${name}`; announce(saved.textContent); }
   }
   const docTitle = () => title.textContent.trim();
   // The preview's article for a file of its own: cite.inator's panel unwrapped, the editor's marks and busy states
@@ -1327,11 +1335,22 @@ export function mountEditor(root, options = {}) {
     }));
     return copy.innerHTML;
   }
+  // With versions on, an export names the version it comes from, or "unsaved changes" (versions-extras.js, versionNote).
+  async function exportVersion() {
+    if (!VERS.on) return null;
+    try { await sender.settled(); } catch { /* the newest known stays as it is */ }
+    return versionNote({ text: whole(), latest });
+  }
   const exportAs = {
-    markdown: () => { feed.flush(); download(exportName({ slug: o.slug, title: docTitle() }, 'md'), whole(), 'text/markdown;charset=utf-8'); },
+    markdown: async () => {
+      feed.flush();
+      const note = await exportVersion();
+      download(exportName({ slug: o.slug, title: docTitle() }, 'md'), markdownWithVersion(whole(), note), 'text/markdown;charset=utf-8');
+    },
     html: async () => {
       feed.flush();
-      const html = standaloneHTML({ title: docTitle(), article: await articleForExport(), lang: document.documentElement.lang || 'en', articleClass: o.previewClass });
+      const version = await exportVersion();
+      const html = standaloneHTML({ title: docTitle(), article: await articleForExport(), lang: document.documentElement.lang || 'en', articleClass: o.previewClass, version });
       download(exportName({ slug: o.slug, title: docTitle() }, 'html'), html, 'text/html;charset=utf-8');
     },
     pdf: () => printArticle()
@@ -1523,26 +1542,41 @@ export function mountEditor(root, options = {}) {
   }
 
   // ---------- Drafts kept in this browser ----------
-  // Kept as { text, base, at }: the writer's text, the page text it started from, and when. On opening, the page's
-  // own text always loads and a kept draft that differs is offered (recoveryChoice), never applied unasked, so a
-  // newer save by someone else is never hidden. Saving forgets the kept draft.
+  // Kept as { text, base, at }: the writer's text, the page text it started from, and when. Each tab keeps its own
+  // copy (`<storageKey>:draft:<tab>`), so two tabs of one page never overwrite each other's. On opening, the page's own
+  // text always loads and each kept copy that differs is offered in turn (draftsToOffer: this tab's own first, never
+  // one a tab open now is keeping), never applied unasked, so a newer save by someone else is never hidden. Saving
+  // forgets this tab's copy.
   let base = '';
-  const readDraft = () => {
-    const raw = store.get('draft');
-    if (raw) { try { return JSON.parse(raw); } catch { return null; } }
+  const parse = raw => { try { const d = JSON.parse(raw); return d && typeof d === 'object' ? d : null; } catch { return null; } };
+  function readDrafts() {
+    const out = keptDraftNames(store.keys(), o.storageKey).map(d => ({ ...d, draft: parse(store.get(d.name)) })).filter(d => d.draft);
     const old = store.get('text');   // drafts kept by 0.3.0, as plain text
-    return old == null ? null : { text: old };
-  };
-  const keepDraft = text => store.set('draft', JSON.stringify({ text, base, at: Date.now() }));
-  const forgetDraft = () => { if (o.storageKey) try { localStorage.removeItem(o.storageKey + ':draft'); localStorage.removeItem(o.storageKey + ':text'); } catch {} };
-  function offerDraft(kept, changed) {
+    if (old != null) out.push({ name: 'text', tab: null, draft: { text: old } });
+    return out;
+  }
+  const keepDraft = text => store.set(tabDraftName(thisTab), JSON.stringify({ text, base, at: Date.now() }));
+  // This tab's copy, and the single copy earlier versions of the editor kept.
+  const forgetDraft = () => { if (o.storageKey) for (const k of [tabDraftName(thisTab), 'draft', 'text']) store.remove(k); };
+  // Each kept copy in turn: Restore them, or Discard (Set aside, with versions on).
+  function offerDrafts(list) {
+    const item = list[0];
+    if (!item) return;
+    const kept = item.draft, changed = item.changed;
     const when = kept.at ? new Date(kept.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'an earlier visit';
-    recoverText.textContent = `You have changes kept in this browser from ${when}.` +
-      (changed ? ' The page has changed since you made them, so restoring them would replace the newer version.' : '');
+    const elsewhere = item.tab && item.tab !== thisTab ? ', in another tab' : '';
+    const more = list.length - 1;
+    recoverText.textContent = `You have changes kept in this browser from ${when}${elsewhere}.` +
+      (changed ? ' The page has changed since you made them, so restoring them would replace the newer version.' : '') +
+      (more ? ` Then ${more} more kept cop${more === 1 ? 'y' : 'ies'}.` : '');
     recover.hidden = false;
     recover.classList.toggle('di-recover-changed', changed);
-    const done = msg => { recover.hidden = true; announce(msg); source.focus(); };
-    recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); replaceAs('restore', 0, source.value.length, load(kept.text)); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
+    const done = msg => {
+      recover.hidden = true; announce(msg); source.focus();
+      if (more) setTimeout(() => offerDrafts(list.slice(1)), 0);
+    };
+    const forgetCopy = () => { if (item.name !== tabDraftName(thisTab)) store.remove(item.name); };
+    recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); replaceAs('restore', 0, source.value.length, load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
     // With versions on, Discard becomes Set aside: the kept copy becomes a version instead of vanishing.
     discardButton.textContent = VERS.on ? 'Set aside' : 'Discard';
     discardButton.onclick = async () => {
@@ -1550,10 +1584,32 @@ export function mountEditor(root, options = {}) {
         try { await makeVersion({ text: kept.text, kind: 'set-aside', reason: 'recovered' }); }
         catch (e) { done('Not set aside: ' + versionTrouble(e) + ' Your kept changes stay in this browser.'); return; }
       }
-      forgetDraft();
+      store.remove(item.name);
       done(VERS.on ? `Set aside as a version${FILE.versions === true ? ': File, then Versions…, has it' : ''}.` : 'Kept changes discarded.');
     };
     announce(recoverText.textContent);
+  }
+
+  // Another tab of this document: said once, in a small bar (and to screen readers).
+  const tabNoteText = el('span', { text: otherTabText({ versions: VERS.on }) });
+  const tabNoteOk = el('button', { type: 'button', class: 'di-quiet', text: 'OK' });
+  const tabNote = el('div', { class: 'di-recover di-tab-note', role: 'region', 'aria-label': 'Open in another tab', hidden: true }, [tabNoteText, el('span', { class: 'di-recover-actions' }, [tabNoteOk])]);
+  recover.after(tabNote);
+  tabNoteOk.addEventListener('click', () => { tabNote.hidden = true; source.focus(); });
+  let toldOtherTab = false;
+  const presence = docName ? tabPresence({
+    name: docName, tab: thisTab,
+    onOther() { if (toldOtherTab) return; toldOtherTab = true; tabNote.hidden = false; announce(tabNoteText.textContent); },
+    onClash() {   // a duplicated tab shares sessionStorage: this one takes a new id, keeping its copy under it
+      const mine = store.get(tabDraftName(thisTab));
+      thisTab = tabId(undefined, { renew: true });
+      if (mine != null && whole() !== base) keepDraft(whole());
+      return thisTab;
+    }
+  }) : null;
+  if (presence) {
+    window.addEventListener('pagehide', () => presence.bye());
+    window.addEventListener('pageshow', e => { if (e.persisted) presence.hello(); });
   }
 
   // ---------- Citations typed by hand ----------
@@ -1725,13 +1781,22 @@ export function mountEditor(root, options = {}) {
   // saved one; Restore keeps the current text first and is one Undo step. One add at a time, in order.
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace' };
   const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null;
+  let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null, revived = 0;
   const where = () => vstore?.where || 'the store';
-  const versionTrouble = e => troubleText(e, where());
-  // One add at a time, the newest version this window knows (sender.latest), the outbox (in memory: this tab only),
-  // and the pause after `forbidden` (versions.js, versionSender).
+  // A host's store (a server) gets its outbox kept in IndexedDB, so versions waiting offline survive a reload and are
+  // sent on the next load (versions-extras.js, persistentOutbox); `outbox: false` keeps it in this tab only.
+  let outboxStore = null;
+  if (VERS.on && VERS.store && VERS.outbox && globalThis.indexedDB) { try { outboxStore = persistentOutbox({ key: VERS.key }); } catch { outboxStore = null; } }
+  const versionTrouble = e => troubleText(e, where(), { outbox: outboxStore ? 'browser' : 'tab' });
+  // One add at a time, the newest version this window knows (sender.latest), the outbox, and the pause after
+  // `forbidden` (versions.js, versionSender).
   const sender = !VERS.on ? null : versionSender({
-    store: vstore, getText: () => whole(), sitting: () => auto?.sitting() ?? null,
+    store: vstore, getText: () => whole(), sitting: () => auto?.sitting() ?? null, persist: outboxStore,
+    onRevived(n) {
+      revived = n;
+      saved.textContent = `${n === 1 ? 'A version' : n + ' versions'} from your last visit ${n === 1 ? 'was' : 'were'} waiting to be sent to ${where()}: sending ${n === 1 ? 'it' : 'them'} now.`;
+      announce(saved.textContent);
+    },
     onAdded(r, entry) {
       if (r.moved) auto?.made(entry.fields.text);
       if (!r.unchanged) events.emit('version', r.version);
@@ -1851,6 +1916,11 @@ export function mountEditor(root, options = {}) {
     if (!versionsPanel) {
       versionsPanel = createVersionsPanel({
         store: vstore, getText: whole, restore: restoreVersion, announce,
+        tools: {
+          fileName: () => exportName({ slug: o.slug, title: docTitle() }, 'versions.json'), title: docTitle, docKey: versionsKey,
+          download: (name, content, type) => download(name, content, type, { quiet: true }),
+          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); }
+        },
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id } }),
         onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
       });
@@ -1860,15 +1930,18 @@ export function mountEditor(root, options = {}) {
     if (root.classList.contains('di-plain')) setPlain(false);
     await versionsPanel.open();
   }
-  // At opening: what the newest version is, and a kept copy from a tab that closed becomes a version if it isn't one.
+  // At opening: what the newest version is (a kept copy from a tab that closed becomes a version: see Start).
   async function startVersions(given, kept) {
     auto = autoVersions({ read: whole, make: (reason, text) => { autoVersion(reason, text); }, timing: VERS.timing });
     auto.baseline(given);
     lastWhole = whole();
-    sender.start().catch(e => { saved.textContent = versionTrouble(e); });
+    sender.start().then(() => {
+      if (revived && !sender.outbox.length) { saved.textContent = `Sent the version${revived === 1 ? '' : 's'} from your last visit to ${where()}.`; announce(saved.textContent); }
+    }, e => { saved.textContent = versionTrouble(e); });
     // A version added elsewhere (another tab; a body-only host's own, for its details): the newest this window knows
     // moves to it when it holds this window's text, and the panel shows it.
-    vstore.subscribe?.(info => { sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
+    // (The browser store also tells of this window's own adds, marked `local`: those aren't from elsewhere.)
+    vstore.subscribe?.((info, meta) => { if (!meta?.local) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
     if (kept && kept.text !== given) autoVersion('recovered', kept.text);
   }
 
@@ -1921,14 +1994,19 @@ export function mountEditor(root, options = {}) {
     setToolbar(store.get('toolbar') !== '0', true);
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
-    let kept = readDraft();
     // A body kept before the panel was turned on would replace the front matter with nothing: never offered.
-    if (fields && kept?.text != null && splitFrontMatter(given).frontMatter && !splitFrontMatter(kept.text).frontMatter) kept = null;
-    const choice = recoveryChoice(given, kept);
-    if (VERS.on) startVersions(given, choice === 'offer' || choice === 'offer-changed' ? kept : null);
-    if (choice === 'same') forgetDraft();
-    if (choice === 'offer' || choice === 'offer-changed') offerDraft(kept, choice === 'offer-changed');
+    const drafts = !o.storageKey ? [] : readDrafts().filter(d => !(fields && splitFrontMatter(given).frontMatter && !splitFrontMatter(d.draft.text).frontMatter));
+    if (VERS.on) startVersions(given, null);
     render(); updateEditButton(); showSaveBlocked();
+    if (drafts.length) {
+      // Another tab's copy is that tab's while it's open: wait a moment to hear which tabs are.
+      const live = presence && drafts.some(d => d.tab && d.tab !== thisTab) ? await presence.settle() : presence?.tabs || [];
+      const { offer, forget } = draftsToOffer({ drafts, given, tab: thisTab, liveTabs: live });
+      for (const name of forget) store.remove(name);
+      // A kept copy from a tab that closed becomes a version if it isn't one.
+      if (VERS.on) for (const d of offer) autoVersion('recovered', d.draft.text);
+      offerDrafts(offer);
+    }
     await checkTyped();
   })();
 

@@ -46,8 +46,8 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
-| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. It doesn't turn versions on |
-| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
+| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. Each tab keeps its own copy (`<storageKey>:draft:<tab>`), so two tabs of one page never overwrite each other's; on opening, each kept copy is offered in turn, except one a tab open now is keeping (see Versions, "Two tabs"). It doesn't turn versions on |
+| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing, outbox, key }`) |
 | `fullWindow` | Fill the window instead of a box |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
@@ -117,7 +117,12 @@ standalone file, `<slug>.html`: the article as the preview draws it (citations a
 has the site's records, figures, tables, and maths as MathML), with a small stylesheet of its own and no scripts. An
 image only this page can reach (an upload not yet saved, a site's sample image, any image on the same site) is put
 in the file as a `data:` address, so the file works anywhere; an image elsewhere is left at its full address (and
-needs the network). The file says when it was exported, in a `<meta>` and a line at the end. **Export ▸ PDF (by printing)…** is
+needs the network). The file says when it was exported, in a `<meta>` and a line at the end. With versions on,
+both exports also name the version they come from, or say "unsaved changes" when the text has changed since the
+newest version: the HTML in `<meta name="draft-inator-version">` (and `draft-inator-version-id`) and its last line
+("Exported from draft.inator, 2026-12-24 15:00 UTC, from the saved version of 2026-12-24 14:02 UTC, “sent out”"), the
+Markdown in an HTML comment added as its last line (`<!-- Exported from draft.inator, …: … (version <id>). -->`),
+which Markdown renderers don't show. With versions off, the Markdown is the text exactly, as before. **Export ▸ PDF (by printing)…** is
 Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
 editor doesn't make PDFs itself (the browser's are better than any made in a page, and breaks already print).
 
@@ -336,6 +341,43 @@ version brings back its document settings; in body-only mode they're kept by the
 they are (see Document settings).
 Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
 
+**Find in versions**, at the top of the panel, finds every version holding a word or phrase: case-insensitive, the
+query's spacing folded (so a phrase is found across a line break), its characters taken literally. It reads the
+store a page of 20 at a time, newest first, listing versions as they are found, so a store of thousands is searched
+without freezing the page; Stop ends it, and a new search ends the last. Choosing a result shows that version, with
+the words marked (`<mark>`) in its view and folded paragraphs holding them opened; Next match moves between them.
+Escape in the box clears the search before it closes the panel. **Remove these versions…** removes the versions
+found, after a question (and a second one when any has a name), and says that the text in the page, its Undo
+history, and its recovery copy may still hold the words.
+
+**All versions of this document**, at the foot of the list:
+
+- **Download all versions** writes one JSON file, `<slug>.versions.json` (or the title made into a file name):
+  `{ format: "draft-inator-versions", formatVersion: 1, key, title, exported, count, versions }`, each version its
+  VersionInfo plus `text` (and, from the browser store, its idempotency `key`). Any store can be downloaded (`list` and
+  `read`); the browser store's `export()` is used where there.
+- **Load versions…** (where the store has `import`, as the browser store does) reads such a file and asks first, saying
+  how many it would add, how many are already here (by id or idempotency key) and skipped, how many can't be read,
+  and whether the file came from another document. It never replaces a version; a version whose id another document
+  uses gets a new one. Loaded versions keep their times, kinds, and names, and the usual pruning then applies, so old
+  automatic versions are thinned as if they had always been here; named, saved, set-aside, and restored ones stay.
+- **Remove all versions…** asks first, and asks again when any has a name; Cancel at either keeps every version. It
+  uses the store's `clear()`, or `remove` for each version not marked `removable: false`. The text in the page stays.
+
+`versions-extras.js` has the pure parts (`findMatches`, `searchVersions`, `versionsFile`, `parseVersionsFile`,
+`planLoad`, `removeAllVersions`), tested in Node; `versions-tools.js` has the panel's part.
+
+**Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
+both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
+`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
+(`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
+copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
+tab's, and isn't offered; one identical to the page or to a newer copy is forgotten. With versions on, each offered
+copy also becomes a version. The single copy earlier versions of the editor kept (`<storageKey>:draft`) is still
+offered, and forgotten on Save.
+
 **In this browser** (`versions: true` or `{ key, limits, timing }`): `createBrowserVersions` in `versions.js`, one
 IndexedDB database (`draft-inator-versions`), opened only when first used, texts compressed with the browser's
 `CompressionStream`. `key` defaults to `storageKey`. `editor.versions` is the store; `clear()` removes this document's
@@ -376,10 +418,15 @@ site", "the server"; the editor's messages use it), and `restore(id, { text })`,
 Throw errors with a `code`:
 
 - `offline`: the version waits in the editor's outbox and is sent again, oldest first and unchanged, when the browser
-  is back online and before the next version. The outbox is in memory, in this tab: closing the tab loses it (the
-  recovery copy, when the host keeps one, still has the text). The status line says "Can’t reach the site: versions are
-  kept in this tab until you’re back online". A retried text older than the newest version the editor knows doesn't
-  become its newest.
+  is back online and before the next version. For your store, the outbox is also kept in IndexedDB (a database of
+  its own, `draft-inator-outbox`, keyed by the document: your store's `key`, the `key` option, or `storageKey`), so
+  a version still waiting when the tab closes or reloads is sent on the next load, with its original `at`, `base`, and
+  `key` (`age` counted from when it was captured), and the status line says so. The status line says "Can’t reach the
+  site: versions are kept in this browser until you’re back online". Pass `versions: { store, outbox: false }` to keep
+  the outbox in memory only (closing the tab then loses it; the recovery copy, when you keep one, still has the text;
+  the message says "in this tab"). On signing out, `persistentOutbox({ key }).clear({ prefix })` (versions-extras.js)
+  forgets waiting versions too. Two tabs of one document may both send a waiting version; your store's idempotency
+  `key` check keeps it once. A retried text older than the newest version the editor knows doesn't become its newest.
 - `forbidden`: the writer is told once, and automatic versions stop for the rest of the sitting, so someone who lost
   access doesn't send the text again every few minutes. Save still tries (and reports the error); a Save that gets
   through starts them again, and so does reopening the page.
