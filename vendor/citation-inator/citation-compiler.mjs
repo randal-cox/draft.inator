@@ -1,4 +1,4 @@
-/*! cite-inator compiler v0.6.1 | MIT | See LICENSE */
+/*! cite-inator compiler v0.6.2 | MIT | See LICENSE */
 /* Bundled dependency notices:
 parse5 7.3.0
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
@@ -829,7 +829,7 @@ function partClassNames(prefix, parts) {
 // package.json
 var package_default = {
   name: "cite-inator",
-  version: "0.6.1",
+  version: "0.6.2",
   description: "Portable citations, endnotes, and source inspection",
   type: "module",
   license: "MIT",
@@ -1092,7 +1092,9 @@ function parseItem(text) {
       editorNote = unescape(match[1]);
     } else if (option.startsWith("note:")) return null;
     else if (option.startsWith("tags:")) {
-      const tags = option.slice(5).trim().split(",").map((tag) => tag.trim());
+      const raw = option.slice(5).trim();
+      const quoted = /^"((?:\\.|[^"\\])*)"$/.exec(raw);
+      const tags = unescape(quoted ? quoted[1] : raw).split(",").map((tag) => tag.trim());
       if (markerTags !== void 0 || !tags.every((tag) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(tag))) return null;
       markerTags = [...new Set(tags)];
     } else if (/^(prefix|locator):/.test(option)) {
@@ -2080,7 +2082,8 @@ function compileBlocks(blocks, cache, {
       }
       const leading = inspectPlacement === "before" ? inspect : "";
       const trailing = inspectPlacement === "after" ? inspect : "";
-      const controls = list ? trailing + links : trailing + links + (backlinks ? `<span ${part("backlinks")}><span aria-hidden="true" ${part("backlink-separator")}>\xB7</span>${backlinks}</span>` : "");
+      const backlinkSeparator = trailing || links ? `<span aria-hidden="true" ${part("backlink-separator")}>\xB7</span>` : "";
+      const controls = list ? trailing + links : trailing + links + (backlinks ? `<span ${part("backlinks")}>${backlinkSeparator}${backlinks}</span>` : "");
       const annotation = list && record.listAnnotationParts?.length ? `<p ${part("list-annotation")}>${record.listAnnotationParts.map((value) => renderBibliographyPart(value)).join("")}</p>` : "";
       const attrs = list ? ` data-ci-list-record="${record.id}"` : ` id="${noteID(record, scope2)}" tabindex="-1"${citationStyle === "vancouver" && scoped ? ` value="${item.entry.number}"` : ""}`;
       const actions = controls ? `<div ${part("note-actions")} data-ci-note-record="${record.id}">${controls}</div>` : "";
