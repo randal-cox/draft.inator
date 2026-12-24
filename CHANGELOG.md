@@ -26,6 +26,15 @@
   `citations`). The headline numbers stay in view; **What counts** (the parts and the rules) and **Notes on citations,
   maths, and code** are disclosures (`<details>`), whose open or closed state this browser remembers.
 
+  Updated after Randal's second look: **Word count… is Count…** (it counts more than words): the menu item, with a
+  tally icon drawn like the other menu icons; the dialog's title; the option `tools.count` (`tools.wordCount`, its first
+  name, still read); and `editor.openCount()` (`openWordCount()` kept). Each row of the dialog has the editor's icon
+  for it (new ones for words, characters, and paragraphs; the Insert menu's for figures, tables, equations, citations,
+  footnotes, and cross-references), aria-hidden, the row named by its text. The stray "Document" header row is gone:
+  with no selection the tables are just names and numbers; with one, two columns headed **Whole text** and
+  **Selection**, in small capitals over a firmer rule. The Document settings group is **What counts**, as in the
+  dialog. The flash he saw is fixed here and in #109 (below). A browser check, `test/browser/count.check.cjs`.
+
 - **No flash of the text pane's focus ring** (Randal, 24 Dec 2026: File → Start again from the sample "briefly
   highlights the editor window … then went away. Clicking the Tools menu did it again"). Start again puts focus back in
   the text, and the text pane drew its ring on any focus (Tidy view's `.cm-focused`, and a text box, which matches

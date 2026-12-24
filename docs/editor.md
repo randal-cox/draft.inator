@@ -63,7 +63,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
-| `tools` | Which items the Tools menu has: `{ wordCount, items }`. `wordCount` is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
+| `tools` | Which items the Tools menu has: `{ count, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
@@ -158,14 +158,14 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 
 ## The Tools menu
 
-Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"). It is configured like File, by
+Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"; it's Count… now). It is configured like File, by
 the `tools` option; an item turned off is absent, not greyed, and with no items the menu itself is absent.
 
 ```js
 mountEditor(el, {
   text, render,
   tools: {
-    wordCount: true,                                           // the default; false takes it out; a function replaces it
+    count: true,                                               // the default; false takes it out; a function replaces it
     items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
   }
 });
@@ -173,15 +173,20 @@ mountEditor(el, {
 
 | Key | Menu item | Default | Notes |
 |---|---|---|---|
-| `wordCount` | Word count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor |
-| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`word-count`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+| `count` | Count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor. `wordCount`, its name until Randal's second look, is read when `count` isn't given |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`count`, `word-count`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
 
 `tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
 one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
 
-### Word count
+### Count
 
-**Tools → Word count…** opens a dialog for the whole text and, when text is selected, for the selection. Always
+**Tools → Count…** (a tally mark beside it; Word count… until Randal's second look, since it counts figures,
+citations, and so on too) opens a dialog titled Count for the whole text and, when text is selected, for the
+selection. With no selection the tables have no header row, just each row's name and its number; with one, two
+columns headed **Whole text** and **Selection**, in small capitals over a firmer rule, so they read as headings. Each
+row has the editor's icon for it (words, characters, paragraphs, and the Insert menu's own icons for figures, tables,
+equations, citations, footnotes, and cross-references), hidden from a screen reader, which reads the row's name. Always
 shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
 the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
 numbered, "Figures: 2 (numbered 2)"), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
@@ -190,7 +195,7 @@ label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get la
 like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
 the rules; closed, its line lists the parts that count) and **Notes on citations, maths, and code**. Whether each is
 open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). **Change what counts…** opens File
-→ Document settings…, where the Word count group says which parts count (see Document settings). The status line counts
+→ Document settings…, where the What counts group says which parts count (see Document settings). The status line counts
 by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
 when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
 numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line
@@ -232,7 +237,7 @@ r.selection;      // the same for the selection, or null
 wordCountLine(r).text;   // "4,212 / 4,000 words"
 ```
 
-`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openWordCount()` opens
+`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openCount()` (or `openWordCount()`, its first name) opens
 the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
 (without the works cited list, which only the drawn page has); `citations` includes those in captions.
 
@@ -345,8 +350,8 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with three groups, Numbering, Words, and Word count (which parts count,
-whether citations do, and a limit; see Word count). Each setting says where its value
+dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
+whether citations do, and a limit; see Count). Each setting says where its value
 comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
 site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
