@@ -165,7 +165,23 @@
 .di-editor .di-doc-dialog .di-doc-check input { width: auto; margin: 0; }
 .di-editor .di-doc-dialog input[type=number].di-short { min-width: 8rem; }
 /* Tools → Count… */
-.di-editor .di-wc-dialog { width: min(34rem, calc(100vw - 32px)); }
+/* The dialog itself never scrolls: its heading and its buttons stay in view, and only the middle scrolls (Safari left a
+   tall dialog that opened scrolled to its foot unpainted). Its numbers are text a writer can select and copy. */
+.di-editor .di-wc-dialog { width: min(34rem, calc(100vw - 32px)); overflow: hidden; }
+.di-wc-dialog .di-wc-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px - 2rem - 2px); min-height: 0; }
+.di-wc-dialog .di-wc-top, .di-wc-dialog .di-actions { flex: none; }
+.di-wc-dialog .di-wc-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 4px; margin: 0 -4px; user-select: text; -webkit-user-select: text; }
+.di-wc-dialog .di-wc-switch { text-align: center; }
+.di-editor .di-wc-dialog .di-wc-switch input, .di-editor .di-wc-dialog .di-wc-check input { width: auto; margin: 0; vertical-align: middle; }
+.di-editor .di-wc-dialog .di-wc-check label { font-weight: 400; margin: 0; }
+.di-wc-dialog .di-wc-check { display: flex; gap: .45rem; align-items: center; margin: .25rem 0 .5rem; font-size: .9rem; }
+.di-wc-dialog .di-wc-state { margin: .4rem 0; font-size: .88rem; color: var(--di-muted); }
+.di-wc-dialog .di-wc-state.di-wc-changed { color: var(--di-warn-ink); }
+.di-wc-dialog .di-wc-state { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.di-wc-dialog .di-wc-state-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.di-editor .di-wc-dialog .di-wc-state-actions button { padding: .15rem .6rem; font-size: .85rem; line-height: 1.4; min-height: 0; }
+.di-wc-dialog .di-wc-limit-note { margin: .25rem 0; font-size: .85rem; }
+.di-editor .di-wc-dialog .di-wc-manual { width: 100%; margin: .5rem 0; font: .8rem/1.4 var(--di-mono); }
 .di-wc-dialog .di-wc-table { border-collapse: collapse; width: 100%; margin: .75rem 0; font-size: .9rem; }
 .di-wc-dialog .di-wc-table caption { text-align: left; font-weight: 600; padding-bottom: .3rem; }
 .di-wc-dialog .di-wc-table th, .di-wc-dialog .di-wc-table td { border-bottom: 1px solid var(--di-line); padding: .3rem .5rem; text-align: right; font-variant-numeric: tabular-nums; }
@@ -246,6 +262,91 @@
 :where(.di-article) :where(.endnotes h2) { font: 600 1rem/1.3 var(--di-sans); }
 :where(.di-article) :where(.endnotes li:target) { background: var(--di-mark); }
 :where(.di-article) :where(.unresolved) { color: var(--di-muted); font-style: italic; }
+
+/* Boxes ({box …} … {box end}; box.js). The same rules are in editor.css and in box.js's BOX_CSS (for exports and
+   paper), and a test keeps them equal. Named fills and border colours are --di-fill-* and --di-line-* variables, with
+   light, dark, and print values; a site may set its own. A custom value (a CSS colour, pixels, a length) arrives as
+   a --di-box-* property set through the CSSOM (applyBoxStyles), never as a style attribute. In a dark scheme a custom
+   fill is mixed with the page (--di-box-mix), so text stays readable; on paper it is mixed with white. */
+:root, [data-di-theme="light"] {
+  --di-fill-parchment: #f6edd6; --di-line-parchment: #a8864f; --di-fill-sky: #e4eef8; --di-line-sky: #5b86b0;
+  --di-fill-mint: #e2f2e8; --di-line-mint: #4f8f6a; --di-fill-rose: #f8e3e4; --di-line-rose: #b5545c;
+  --di-fill-lilac: #ece6f5; --di-line-lilac: #7d68a8; --di-fill-stone: #eeece8; --di-line-stone: #8a847a;
+  --di-box-mix: 100%; --di-box-under: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-di-theme="light"]) {
+    --di-fill-parchment: #3a3120; --di-line-parchment: #c9a66b; --di-fill-sky: #1d2c3c; --di-line-sky: #7fa8d1;
+    --di-fill-mint: #1c3127; --di-line-mint: #74b48e; --di-fill-rose: #3a2226; --di-line-rose: #d98088;
+    --di-fill-lilac: #2c2540; --di-line-lilac: #a893d6; --di-fill-stone: #2a2825; --di-line-stone: #9a948a;
+    --di-box-mix: 30%; --di-box-under: #171614;
+  }
+  [data-di-theme="light"] { --di-box-mix: 100%; --di-box-under: #ffffff; }
+}
+[data-di-theme="dark"] {
+  --di-fill-parchment: #3a3120; --di-line-parchment: #c9a66b; --di-fill-sky: #1d2c3c; --di-line-sky: #7fa8d1;
+  --di-fill-mint: #1c3127; --di-line-mint: #74b48e; --di-fill-rose: #3a2226; --di-line-rose: #d98088;
+  --di-fill-lilac: #2c2540; --di-line-lilac: #a893d6; --di-fill-stone: #2a2825; --di-line-stone: #9a948a;
+  --di-box-mix: 30%; --di-box-under: #171614;
+}
+:where(.di-article) .di-box {
+  display: flow-root; box-sizing: border-box; max-width: 100%; margin: 1.25rem 0;
+  padding: var(--di-box-padding, var(--di-box-p, .85rem 1.1rem));
+  border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-colour, var(--di-box-line, var(--di-line, #c9c3b8)));
+  border-radius: var(--di-box-radius, var(--di-box-r, 6px));
+  background: var(--di-box-bg, transparent);
+  break-inside: avoid; page-break-inside: avoid;
+}
+:where(.di-article) .di-box > :first-child { margin-top: 0; }
+:where(.di-article) .di-box > :last-child { margin-bottom: 0; }
+:where(.di-article) .di-box-title { margin: 0 0 .5rem; font: 700 .78rem/1.3 var(--di-sans, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; }
+.di-box-border-thin { --di-box-bw: 1px; } .di-box-border-medium { --di-box-bw: 2px; } .di-box-border-thick { --di-box-bw: 4px; }
+.di-box-style-solid { --di-box-style: solid; } .di-box-style-dashed { --di-box-style: dashed; } .di-box-style-dotted { --di-box-style: dotted; }
+.di-box-style-double { --di-box-style: double; --di-box-bw: 3px; } .di-box-style-double.di-box-border-thick { --di-box-bw: 5px; }
+.di-box-style-none { --di-box-style: none; }
+.di-box-radius-none { --di-box-r: 0; } .di-box-radius-small { --di-box-r: 3px; } .di-box-radius-medium { --di-box-r: 6px; } .di-box-radius-large { --di-box-r: 14px; }
+.di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .45rem .65rem; } .di-box-padding-medium { --di-box-p: .85rem 1.1rem; } .di-box-padding-large { --di-box-p: 1.4rem 1.75rem; }
+.di-box-colour-parchment { --di-box-line: var(--di-line-parchment); } .di-box-colour-sky { --di-box-line: var(--di-line-sky); }
+.di-box-colour-mint { --di-box-line: var(--di-line-mint); } .di-box-colour-rose { --di-box-line: var(--di-line-rose); }
+.di-box-colour-lilac { --di-box-line: var(--di-line-lilac); } .di-box-colour-stone { --di-box-line: var(--di-line-stone); }
+.di-box-colour-ink { --di-box-line: var(--di-ink, currentColor); } .di-box-colour-muted { --di-box-line: var(--di-muted, #5d5850); }
+.di-box-colour-accent { --di-box-line: var(--di-accent, #7a2e1f); }
+.di-box-fill-none { --di-box-bg: transparent; }
+.di-box-fill-parchment { --di-box-bg: var(--di-fill-parchment); } .di-box-fill-sky { --di-box-bg: var(--di-fill-sky); }
+.di-box-fill-mint { --di-box-bg: var(--di-fill-mint); } .di-box-fill-rose { --di-box-bg: var(--di-fill-rose); }
+.di-box-fill-lilac { --di-box-bg: var(--di-fill-lilac); } .di-box-fill-stone { --di-box-bg: var(--di-fill-stone); }
+.di-box-fill-custom { --di-box-bg: color-mix(in srgb, var(--di-box-fill, transparent) var(--di-box-mix, 100%), var(--di-box-under, #ffffff)); }
+/* Floats first, so a width given beside them wins. */
+:where(.di-article) .di-box-float-left { float: left; width: 40%; max-width: 60%; margin: .3rem 1.5rem 1rem 0; }
+:where(.di-article) .di-box-float-right { float: right; width: 40%; max-width: 60%; margin: .3rem 0 1rem 1.5rem; }
+:where(.di-article) .di-box-width-fit { width: fit-content; }
+:where(.di-article) .di-box-width-full { width: auto; }
+:where(.di-article) .di-box-width-custom { width: var(--di-box-width, auto); }
+:where(.di-article) .di-box-align-left { margin-right: auto; }
+:where(.di-article) .di-box-align-centre { margin-inline: auto; }
+:where(.di-article) .di-box-align-right { margin-left: auto; margin-right: 0; }
+/* What follows a floated box starts below it at a heading, the notes, or a section break; and the article ends below it. */
+:where(.di-article) :is(.di-box-float-left, .di-box-float-right) ~ :is(h1, h2, h3, .endnotes, .citation-endnotes, .footnotes, .footnote, .di-break) { clear: both; }
+:where(.di-article):has(.di-box-float-left, .di-box-float-right)::after { content: ""; display: block; clear: both; }
+/* Narrow: a floated box is full width again. */
+@media (max-width: 36rem) {
+  :where(.di-article) :is(.di-box-float-left, .di-box-float-right) { float: none; width: auto; max-width: 100%; margin: 1.25rem 0; }
+}
+@container di-read (max-width: 30rem) {
+  :where(.di-article) :is(.di-box-float-left, .di-box-float-right) { float: none; width: auto; max-width: 100%; margin: 1.25rem 0; }
+}
+/* Paper: short boxes never split (break-inside above), floats still float, and fills print lightly. */
+@media print {
+  :root, [data-di-theme], .di-editor[data-di-theme] {
+    --di-fill-parchment: #fbf6ea; --di-line-parchment: #a8864f; --di-fill-sky: #f1f6fb; --di-line-sky: #5b86b0;
+    --di-fill-mint: #f0f8f3; --di-line-mint: #4f8f6a; --di-fill-rose: #fcf1f2; --di-line-rose: #b5545c;
+    --di-fill-lilac: #f5f2fa; --di-line-lilac: #7d68a8; --di-fill-stone: #f6f5f3; --di-line-stone: #8a847a;
+    --di-box-mix: 40%; --di-box-under: #ffffff;
+  }
+  :where(.di-article) .di-box { print-color-adjust: exact; -webkit-print-color-adjust: exact; color: #000; }
+  :where(.di-article) :is(.di-box-float-left, .di-box-float-right) { max-width: 50%; }
+}
+.di-read { container: di-read / inline-size; }
 
 /* Figures, as the {figure …} tag places them. A site can use these on its own pages by giving the article the
    di-article class, or copy them into its stylesheet. */
@@ -471,6 +572,17 @@
 /* The preview catching up with a long article. */
 .di-editor .di-article.di-updating { opacity: .72; transition: opacity .15s .1s; }
 .di-ask { max-width: 32rem; }
+/* The Box dialog: two columns of choices, a live preview with text around the box, and what it writes. */
+.di-editor .di-dialog.di-box-dialog { width: min(48rem, calc(100vw - 32px)); max-width: none; }
+.di-box-dialog .di-box-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0 1.5rem; }
+.di-box-dialog .di-box-field { display: grid; gap: .2rem; align-content: start; margin: .3rem 0; }
+.di-box-dialog .di-box-field .hint { margin: 0; min-height: 1.1em; }
+.di-box-dialog .di-box-field input[type=text] { margin-top: .25rem; }
+.di-box-dialog [aria-invalid=true] { border-color: var(--di-error); }
+.di-box-dialog .di-box-stage { border: 1px dashed var(--di-line); border-radius: 8px; padding: .75rem 1rem; background: var(--di-bg); max-height: 16rem; overflow: auto; font-size: .9rem; }
+.di-box-dialog .di-box-stage .di-box { margin: .5rem 0; }
+.di-box-dialog .di-box-stage .di-box-float-left, .di-box-dialog .di-box-stage .di-box-float-right { margin-block: .2rem .5rem; }
+.di-box-dialog .di-box-filler { color: var(--di-muted); margin: 0; }
 .di-break-dialog .di-break-columns { display: grid; gap: .25rem; margin: .5rem 0; }
 .di-break-dialog .di-break-columns select { justify-self: start; }
 .di-editor .di-danger { color: var(--di-error, #b3261e); }

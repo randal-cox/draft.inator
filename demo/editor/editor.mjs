@@ -24,7 +24,7 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md' };
 const fetchSample = async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
 
 // ?sample=history: the essay with a made-up history (history.js): versions by Mara Ellison, Jun Park, Ada Quinn, and
@@ -110,7 +110,8 @@ const SAMPLES = [
   { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
   { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
-  { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' }
+  { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
+  { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -177,7 +178,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   },
   render,
   images: SAMPLE_IMAGES,
-  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'members' ? 'draft-inator-editor-members' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

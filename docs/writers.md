@@ -10,7 +10,7 @@ prints its own way leaves those out of File, and Equation appears only where mat
 and Linux.
 
 Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · [View](#view) · [Insert](#insert) ·
-[Format](#format) · [Tools](#tools) · [Citations](#citations) · [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) ·
+[Format](#format) · [Citations](#citations) · [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) ·
 [Tables](#tables) · [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) ·
 [Saving and versions](#saving-and-versions) · [When someone else saved too](#when-someone-else-saved-too) ·
 [Bringing in a Word file](#bringing-in-a-word-file) · [Importing typed citations](#importing-typed-citations) ·
@@ -18,7 +18,7 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 
 ## The editor at a glance
 
-- **The menu bar** (File, View, Insert, Format, Tools) holds everything. Left and Right move between menus, Down opens one,
+- **The menu bar** (File, View, Insert, Format) holds everything. Left and Right move between menus, Down opens one,
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts: the first formats (heading, bold, italic, strikethrough,
   superscript, subscript, link, code, lists, quote); the second inserts (Equation, Figure, Table | Footnote, Citation,
@@ -39,14 +39,13 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 | **Save a named version…** | Keeps a version with a name you give ("sent to the editor") |
 | **Versions…** | The list of versions beside your text: compare, restore, or undo one. See [Saving and versions](#saving-and-versions) |
 | **Start again from the sample** | In the demo: puts the sample text back |
-| **Document settings…** | How this text is numbered, worded, and counted. See below |
+| **Document settings…** | How this text is numbered and worded. See below |
 | **Export ▸ Markdown (.md)** | Downloads the text exactly as written |
 | **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and maths as the preview shows them, and its pictures inside it |
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
 | **Print…** (⌘P) | Prints just the article, without the editor around it, honouring page, column, and section breaks |
 
-**Document settings…** says how this text is numbered, worded, and counted (see [Tools](#tools)), without touching
-what you wrote:
+**Document settings…** says how this text is numbered and worded, without touching what you wrote:
 
 - **Which equations are numbered:** only those with a label (the usual), or every equation on its own line.
 - **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (or
@@ -83,39 +82,14 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
-| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, or break the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines. See [Boxes](#boxes) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Format
 
 Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
 (⌘K); Code (inside a line) and Code block; Quote; Bulleted list and Numbered list. Each puts the Markdown around the
 selected words (or the lines the cursor is on), and Undo takes it off again.
-
-## Tools
-
-**Count…** shows how many words, characters (with and without spaces), and paragraphs your text has, how many
-figures, tables, equations, citations, footnotes, and cross-references, and how many words are in each part: body
-text, headings, the abstract, block quotes, captions, table cells, footnotes, and references. Select some text first
-to count that too: the numbers then stand in two columns, Whole text and Selection. The status line at the bottom
-shows the same count all the time.
-
-What counts is a document setting (**File → Document settings…**, What counts, or **Change what counts…** in the Count
-dialog): by default body text, headings, the abstract, and block quotes count, and captions, tables, footnotes,
-references, and citations don't. Set a **word limit** and the status line shows "4,212 / 4,000 words", marked as a
-warning when you're over. Code and equations on their own line are never counted; maths in a sentence counts as one
-word; a citation, when citations count, counts as its cue ("Bell 1992, 94" is three words).
-
-Where the site keeps versions, Tools also has:
-
-- **Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer one.
-  **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line at the
-  top says how much changed ("+120 words, −45, 3 paragraphs moved").
-- **Who wrote what** underlines each stretch of your text in the colour and line of the person whose version brought
-  it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use the
-  arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
-  person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
-  it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
-  editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
 
 ## Citations
 
@@ -182,6 +156,74 @@ as `{ref tab:name}`; tables are numbered apart from figures), and a **style**. I
 click it to change it later.
 
 Pasting cells into the text itself asks whether you want a table or plain text.
+
+## Count
+
+**Tools → Count…** shows how many words, characters (with and without spaces), and paragraphs your text has, how
+many figures, tables, equations, citations, footnotes, and cross-references, and how many words are in each part: body text, headings, the abstract, block quotes, captions, table cells,
+footnotes, and references. Select some text first to count that too: the numbers then
+stand in two columns, Whole text and Selection. The status line at the bottom shows the same
+count all the time.
+
+What counts is a document setting (**File → Document settings…**, What counts): by default body text, headings, the
+abstract, and block quotes count, and captions, tables, footnotes, references, and citations don't. A citation, when
+citations count, counts as its cue ("Bell 1992, 94" is three words). If your page or site sets a **word limit**, the
+status line shows "4,212 / 4,000 words", and Count's What counts says where the limit comes from.
+
+To count differently, open **What counts** in the Count dialog and switch parts on or off, or citations: the numbers
+change at once, for this count. **Save to document** saves your choices in the page's document settings (Undo puts
+them back); **Restore** goes back to the page's. **Notes** explain anything in your text that counts
+in a less obvious way, such as maths or code.
+
+Things with numbers read "3 (2 numbered)" when only some are numbered; when all are, or none, just the number.
+
+**Copy report** copies the counts as a short report (the title, today's date, the numbers, with a Selection column
+if you selected text, and what counted) to paste into an email. You can also select the numbers and copy them.
+
+## Compare versions and who wrote what
+
+Where the site keeps versions, Tools also has:
+
+- **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
+  one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
+  at the top says how much changed ("+120 words, −45, 3 paragraphs moved").
+- **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
+  brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
+  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
+  person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
+  it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
+  editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
+
+## Boxes
+
+A box puts a border around some text, to set it apart: a sidebar beside the text, a note, a warning, or the
+read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the box button). The dialog
+shows the box as it will look, with text around it, and what it will write:
+
+- **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
+  for this box only.
+- **Title:** a heading on the box's top line. Screen readers announce the box by it.
+- **Border**, **Border style**, **Border colour**, and **Fill:** thin, medium, or thick (or pixels); solid, dashed,
+  dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
+  a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
+- **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
+- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading, and on a
+  narrow screen the box is full width.
+- **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
+  numbered.
+
+In the text, a box is a line above and a line below, with ordinary Markdown between them (paragraphs, lists,
+emphasis, citations, maths, and footnotes, which are numbered as if the box weren't there):
+
+```
+{box read-aloud | float:right | width:40%}
+Black water fills the chapel to the knees of the saints.
+{box end}
+```
+
+In Tidy view the two lines are chips; click either to change the box, or to remove it (its text stays). A box can't
+go inside another box, and one that isn't closed with `{box end}` is shown as written, with a note in the status
+line.
 
 ## Footnotes, breaks, and other marks
 

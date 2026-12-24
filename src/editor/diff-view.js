@@ -142,6 +142,6 @@ export function moveToChange(container, at, step) {
   const next = ((at < 0 && step < 0 ? 0 : at) + step + all.length) % all.length;
   const t = all[next];
   t.closest('details')?.setAttribute('open', '');
-  t.focus(); t.scrollIntoView?.({ block: 'center' });
+  t.focus({ preventScroll: true }); t.scrollIntoView?.({ block: 'nearest' });   // never scrolls the page (a dialog over the list stays put)
   return { at: next, of: all.length };
 }

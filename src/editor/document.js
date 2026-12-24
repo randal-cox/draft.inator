@@ -263,7 +263,7 @@ export function sectionStarts(text, level = 2, inCode = () => false) {
  */
 export function documentNames(settings = DEFAULTS) {
   const w = { ...DEFAULTS.words, ...(isMap(settings?.words) ? settings.words : {}) };
-  return { eq: n => (w.eq ? `${w.eq} ${n}` : `(${n})`), fig: n => `${w.fig} ${n}`, tab: n => `${w.tab} ${n}` };
+  return { eq: n => (w.eq ? `${w.eq} ${n}` : `(${n})`), fig: n => `${w.fig} ${n}`, tab: n => `${w.tab} ${n}`, box: t => (t ? `“${t}”` : 'the box') };
 }
 
 /** What follows a number in a caption ("." by default). */

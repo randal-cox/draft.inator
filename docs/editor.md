@@ -234,13 +234,34 @@ row has the editor's icon for it (words, characters, paragraphs, and the Insert 
 equations, citations, footnotes, and cross-references), hidden from a screen reader, which reads the row's name. Always
 shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
 the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
-numbered, "Figures: 2 (numbered 2)"), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
+numbered when only some are, "Figures: 3 (2 numbered)", and just the number when all or none are), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
 (notes with a mark in the text; one marked twice is one), and cross-references (with how many point to a missing
 label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
 like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
-the rules; closed, its line lists the parts that count) and **Notes on citations, maths, and code**. Whether each is
-open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). **Change what counts…** opens File
-→ Document settings…, where the What counts group says which parts count (see Document settings). The status line counts
+what a part takes in, for the parts this text has; the word limit, quietly, "No word limit." when there is none; closed,
+its line lists the parts that count) and **Notes**, named for what they cover ("Notes on citations and maths"), with
+one note for each thing this text has that counts in a way worth saying: citations (how many, their cue words, and
+whether they count), cross-references, maths in a sentence, displayed equations, code, figures' alt text and credits,
+and front matter. A note shows only when it applies: no maths, no note on maths; nothing to say, no Notes. Whether each is
+open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). Inside What counts, a switch for
+each part (in the table of words in each part) and for citations changes what counts **for this count only**: the
+numbers change at once, a line says "Matches the document's settings" or "Changed for this count", and the change is
+said to a screen reader; nothing asks for confirmation. The switches start from the document's settings and are kept in
+memory for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+document's settings. While they differ, two buttons follow the line: **Save to document** writes them into the
+document's settings (the article layer: the front matter's `document:` key's `word_count`, or for a body-only host
+that listens for `'document'`, the host's), through the same write as Document settings' Save, so only the keys that
+differ from the settings in force are written (`choicesForDocument`), as one change (source `document`) and one
+`'document'` event; the status line then counts by them, "Saved to the document's settings" is said, and **Undo**
+beside the line puts the document's settings back, byte for byte. **Restore** sets the switches back
+to the document's settings. After either, the line reads "Matches the document's settings". Save to document is
+offered only where the editor keeps document settings itself (File → Document settings… is the editor's) and they
+last (front matter, or a host listening for `'document'`). File → Document settings… has the same choices in its What counts group (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with
+a simple HTML table as a second flavour: the title, the date, the counts (with the Selection column when there is
+one), and what counted ("Counted: body text, headings, abstract, and block quotes; citations not counted; changed for
+this count."); it says "Copied", and where the browser won't copy for the page, shows the report selected for ⌘C. The
+numbers are ordinary text, to select and copy. The heading and the buttons stay in view and only the middle scrolls,
+so a tall dialog (a selection adds column headers) never opens scrolled past its heading. The status line counts
 by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
 when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
 numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line
@@ -746,6 +767,38 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   cases, aligned lines), relations, and Greek letters, which wraps any selected LaTeX; on its own line or inside the
   sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
 - Try it: `demo/editor/?sample=equations`.
+
+## Boxes
+
+`{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
+[the data contract](data-contract.md#boxes-unreleased)). Why it is built the way it is:
+
+- **A block in the shared tag language** (PR #132): tag word first, options after `|`, `{box end}` to close, block
+  lines only at the top level and never in code, unknown options kept byte for byte. The head is a preset's name
+  (`{box read-aloud}`), as `{break page}`'s head is its kind, so a page full of read-aloud boxes stays short.
+- **Presets** are named bundles of the options: four built in (sidebar, note, warning, read-aloud), and a site's own
+  through `window.DRAFT_BOXES` or the `boxes` option (`{ presets: { spell: { title: 'Spell', fill: 'lilac' } } }`).
+  Their values are checked like the options.
+- **Nothing typed becomes CSS unchecked.** Words become classes; a custom value (pixels, a length, a CSS colour from a
+  short list of forms) is checked, travels as a `data-di-box-*` attribute, and becomes a `--di-box-*` property through
+  the CSSOM (`applyBoxStyles`), which a strict Content Security Policy allows and a `style` attribute isn't. A host
+  that draws pages itself calls `applyBoxStyles(element)` after putting the HTML in, or includes `BOX_CSS`. An HTML
+  export carries `BOX_CSS` and the values (as properties on the exported elements).
+- **Light, dark, and paper.** The palette is `--di-fill-*` and `--di-line-*` variables with values for each; a custom
+  fill is mixed with the page in a dark scheme (so light text stays readable) and with white on paper.
+- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the next
+  heading (h1 to h3), the notes, or a section break, and at the end of the article; full width below 36rem, and in
+  the editor's preview whenever the preview pane is narrower than 30rem.
+- **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
+  dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
+  alert, and the preview is a named group whose summary is announced politely.
+- **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
+  print light (`print-color-adjust: exact` with the print palette).
+- **Not numbered, no nesting**, for now: `{ref box:name}` reads as the title; a box inside a box is a problem.
+- **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
+  line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
+  leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+- Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
 
 ## Tidy view
 

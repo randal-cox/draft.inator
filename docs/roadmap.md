@@ -14,6 +14,10 @@ In this order (Randal, 24 Dec 2026):
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
+Design rule (Randal, 24 Dec 2026): every tool dialog that summarises offers **Copy report** (plain text plus a simple
+table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
+results, and the To check lists are next.
+
 ## 0.1: Cite (released, v0.1.0)
 
 - [x] Cite block: pick works, page, prefix, form, topics; note from citation.inator; round-trip safe (163 markers).
