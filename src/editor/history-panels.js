@@ -39,9 +39,10 @@ export function versionChoiceLabel(v, { now } = {}) {
 }
 
 // The parts both panels share: a heading, Close, a note, Escape to close, focus back to the text when closed.
-function shell({ title, onClose }) {
+function shell({ title, onClose, icon }) {
   const id = 'di-h-' + ++uid;
-  const heading = el('h2', { id: id + '-h', text: title, tabindex: '-1' });
+  // The tool's icon from the Tools menu (editor.js passes its maker; aria-hidden, so the heading reads as its words).
+  const heading = el('h2', { id: id + '-h', tabindex: '-1' }, [icon?.(), title].filter(Boolean));
   const closeButton = el('button', { type: 'button', class: 'di-quiet', text: 'Close' });
   const note = el('p', { class: 'di-v-note', role: 'status', 'aria-live': 'polite' });
   const element = el('section', { class: 'di-pane di-versions di-history', 'aria-labelledby': id + '-h', hidden: true }, [el('div', { class: 'di-v-head' }, [heading, closeButton]), note]);
@@ -72,8 +73,8 @@ async function listAll(store, limit = 400) {
  * Tools → Compare versions….
  * @param {{ store: object, getText: () => string, announce: (msg: string) => void, onClose: () => void }} p
  */
-export function createComparePanel({ store, getText, announce, onClose }) {
-  const s = shell({ title: 'Compare versions', onClose });
+export function createComparePanel({ store, getText, announce, onClose, icon }) {
+  const s = shell({ title: 'Compare versions', onClose, icon });
   const { id } = s;
   const older = el('select', { id: id + '-a' }), newer = el('select', { id: id + '-b' });
   const swap = el('button', { type: 'button', class: 'di-quiet', text: 'Swap' });
@@ -87,8 +88,9 @@ export function createComparePanel({ store, getText, announce, onClose }) {
   s.element.append(
     el('div', { class: 'di-cmp-pick' }, [
       el('label', { for: older.id }, ['Older', older]), el('label', { for: newer.id }, ['Newer', newer]), swap]),
+    // Two radios drawn as a segmented control: each input comes just before its label, so the label shows its state.
     el('fieldset', { class: 'di-cmp-view' }, [el('legend', { text: 'Show' }),
-      el('label', { for: inline.id }, [inline, ' Inline']), el('label', { for: sbs.id }, [sbs, ' Side by side'])]),
+      el('div', { class: 'di-seg' }, [inline, el('label', { for: inline.id, text: 'Inline' }), sbs, el('label', { for: sbs.id, text: 'Side by side' })])]),
     el('div', { class: 'di-v-tools' }, [legendLine, prev, next]), summary, diff);
 
   let items = [], at = -1;
@@ -171,8 +173,8 @@ export function colourMap(versions) {
  * Tools → Who wrote what.
  * @param {{ store: object, getText: () => string, actor?: () => object|null, announce: (msg: string) => void, onClose: () => void }} p
  */
-export function createAuthorshipPanel({ store, getText, actor = () => null, announce, onClose }) {
-  const s = shell({ title: 'Who wrote what', onClose });
+export function createAuthorshipPanel({ store, getText, actor = () => null, announce, onClose, icon }) {
+  const s = shell({ title: 'Who wrote what', onClose, icon });
   const { id } = s;
   const asOf = el('select', { id: id + '-of' });
   const show = el('select', { id: id + '-show' });

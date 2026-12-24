@@ -382,7 +382,11 @@ export function mountEditor(root, options = {}) {
     words: 'M4 7h6M13 7h7M4 12h9M16 12h4M4 17h4M11 17h6',
     characters: 'M6 19l6-14 6 14M8.3 14h7.4',
     paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3',
-    box: 'M4 4h16v16H4zM7.5 8h9M7.5 12h9M7.5 16h5'
+    box: 'M4 4h16v16H4zM7.5 8h9M7.5 12h9M7.5 16h5',
+    // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
+    // what (a person with a pen). Their panels' headings carry them too.
+    'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
+    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -2033,7 +2037,7 @@ export function mountEditor(root, options = {}) {
   async function openHistoryPanel(which) {
     closeSidePanels(which);
     if (!historyPanels[which]) {
-      const common = { store: vstore, getText: whole, announce, onClose: () => { if (!versionsPanel?.isOpen && !Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); } };
+      const common = { store: vstore, getText: whole, announce, icon: () => icon(which === 'compare' ? 'compare-versions' : 'who-wrote-what'), onClose: () => { if (!versionsPanel?.isOpen && !Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); } };
       historyPanels[which] = which === 'compare' ? createComparePanel(common) : createAuthorshipPanel({ ...common, actor: actorNow });
       panes.append(historyPanels[which].element);
     }

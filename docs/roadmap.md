@@ -167,6 +167,7 @@ figures, tables, and equations are numbered and worded, per site and per article
   whether each source supports the claim, marked as the model's; a person repairs the failures; and a final human
   pass confirms every citation. Algorithms first and AI last still hold: optional, behind rules, and the editor
   works the same without it.
+- **Who wrote what: pick several writers to show at once** (e.g. only Randal, Brad, and Theandra).
 
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
