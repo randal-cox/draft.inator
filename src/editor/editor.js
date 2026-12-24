@@ -661,7 +661,7 @@ export function mountEditor(root, options = {}) {
   // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
   // it matches the document's settings.
   let countViewing = null;
-  // Count's Use for the document: the switches into the article's settings, through saveDocument (only the changed
+  // Count's Save to document: the switches into the article's settings, through saveDocument (only the changed
   // word_count keys are written; one 'change', source 'document'). Returns what puts them back, for its Undo.
   function useCountChoices(choices) {
     const st = docState();

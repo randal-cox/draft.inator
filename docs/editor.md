@@ -209,13 +209,13 @@ each part (in the table of words in each part) and for citations changes what co
 numbers change at once, a line says "Matches the document's settings" or "Changed for this count", and the change is
 said to a screen reader; nothing asks for confirmation. The switches start from the document's settings and are kept in
 memory for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
-document's settings. While they differ, two buttons follow the line: **Use for the document** writes them into the
+document's settings. While they differ, two buttons follow the line: **Save to document** writes them into the
 document's settings (the article layer: the front matter's `document:` key's `word_count`, or for a body-only host
 that listens for `'document'`, the host's), through the same write as Document settings' Save, so only the keys that
 differ from the settings in force are written (`choicesForDocument`), as one change (source `document`) and one
 `'document'` event; the status line then counts by them, "Saved to the document's settings" is said, and **Undo**
-beside the line puts the document's settings back, byte for byte. **Back to document settings** sets the switches back
-to the document's settings. After either, the line reads "Matches the document's settings". Use for the document is
+beside the line puts the document's settings back, byte for byte. **Restore** sets the switches back
+to the document's settings. After either, the line reads "Matches the document's settings". Save to document is
 offered only where the editor keeps document settings itself (File → Document settings… is the editor's) and they
 last (front matter, or a host listening for `'document'`). **Change the document's settings…** there opens File → Document settings…, where the What counts group says
 which parts count (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with

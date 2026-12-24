@@ -55,10 +55,10 @@
   document, viewing) is in `docs/document-settings.md`.
 
   Updated after Randal's fourth look: **choices to the document, and back.** While Count's switches differ from the
-  document's settings, **Use for the document** writes them into the document's settings (the `document:` key's
+  document's settings, **Save to document** writes them into the document's settings (the `document:` key's
   `word_count`, through Document settings' own write, so only the keys that differ are written), as one change; the
   status line follows, "Saved to the document's settings" is said, and **Undo** puts the page back byte for byte.
-  **Back to document settings** (it was Reset) sets the switches back. **Notes only where they apply:** a note on
+  **Restore** (it was Reset) sets the switches back. **Notes only where they apply:** a note on
   citations, cross-references, maths, code, figures' alt text, or front matter shows only when the text has one, and
   Notes is named for what it covers ("Notes on citations and maths"); the rest is cut, along with the What counts
   hint. What counts shows the word limit quietly ("No word limit.", or "Word limit: 4,000 words, set by the site.").

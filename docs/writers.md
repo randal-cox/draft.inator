@@ -170,8 +170,8 @@ citations count, counts as its cue ("Bell 1992, 94" is three words). If your pag
 status line shows "4,212 / 4,000 words", and Count's What counts says where the limit comes from.
 
 To count differently, open **What counts** in the Count dialog and switch parts on or off, or citations: the numbers
-change at once, for this count. **Use for the document** saves your choices in the page's document settings (Undo puts
-them back); **Back to document settings** goes back to the page's. **Notes** explain anything in your text that counts
+change at once, for this count. **Save to document** saves your choices in the page's document settings (Undo puts
+them back); **Restore** goes back to the page's. **Notes** explain anything in your text that counts
 in a less obvious way, such as maths or code.
 
 Things with numbers read "3 (2 numbered)" when only some are numbered; when all are, or none, just the number.

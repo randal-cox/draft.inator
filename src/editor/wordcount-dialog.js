@@ -299,12 +299,12 @@ export function openCount(bridge) {
   const stateText = el('span', { class: 'di-wc-state-text' });
   // When the switches differ from the document's settings: send them to the document (a page change, said so), or
   // back to the document's. After sending, Undo puts the document's settings back.
-  const useBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-use', text: 'Use for the document' });
-  const back = el('button', { type: 'button', class: 'di-quiet di-wc-back', text: 'Back to document settings' });
+  const useBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-use', text: 'Save to document', title: 'Make these choices the document’s own settings (Undo puts them back)' });
+  const back = el('button', { type: 'button', class: 'di-quiet di-wc-back', text: 'Restore', title: 'Count by the document’s settings again' });
   const undoBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-undo', text: 'Undo' });
   const state = el('div', { class: 'di-wc-state' }, [stateText, el('span', { class: 'di-wc-state-actions' }, [useBtn, back, undoBtn].filter(Boolean))]);
   let undo = null, failed = '';
-  const settingsLink = bridge.openSettings && el('button', { type: 'button', class: 'di-quiet di-wc-settings', text: 'Change the document’s settings…' });
+  const settingsLink = bridge.openSettings && el('button', { type: 'button', class: 'di-quiet di-wc-settings', text: 'Open Document settings…' });
   const rulesList = el('ul', { class: 'di-wc-notes' });
   const limitLine = el('p', { class: 'di-hint di-wc-limit-note' });
   const notesList = el('ul', { class: 'di-wc-notes' });
@@ -340,8 +340,8 @@ export function openCount(bridge) {
     citeBox.checked = !!r.citations.counted;
     const isChanged = changed();
     stateText.textContent = failed || (isChanged ? 'Changed for this count.' : 'Matches the document’s settings.');
-    if (useBtn) useBtn.hidden = !isChanged;
-    back.hidden = !isChanged;
+    if (useBtn) useBtn.disabled = !isChanged;
+    back.disabled = !isChanged;
     if (undoBtn) undoBtn.hidden = !undo || isChanged;
     state.classList.toggle('di-wc-changed', isChanged);
     const counted = r.parts.filter(p => p.counts).map(p => p.label);
@@ -380,7 +380,7 @@ export function openCount(bridge) {
     let putBack;
     try { putBack = bridge.useForDocument(was); }
     catch (e) { failed = `Not saved: ${e?.message || e}.`; fill(); say(failed); return; }
-    undo = putBack ? () => { undo = null; putBack(); recount(was, { said: 'Document settings put back' }); (useBtn.hidden ? firstSwitch() : useBtn).focus(); } : null;
+    undo = putBack ? () => { undo = null; putBack(); recount(was, { said: 'Document settings put back' }); (useBtn.disabled ? firstSwitch() : useBtn).focus(); } : null;
     recount(docChoices(), { said: 'Saved to the document’s settings', keepUndo: true });
     (undoBtn && !undoBtn.hidden ? undoBtn : firstSwitch()).focus();
   });
