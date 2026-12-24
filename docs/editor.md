@@ -510,8 +510,31 @@ A caption that's only probable is never attached: a plain paragraph starting "Fi
 sets its figures by hand), or a Word caption between two pictures that nothing settles. It stays as text, and the
 result line names it under **To check**, with figures that have no alt text, so a person decides. The result also
 gives these as data: `docxToMarkdown` returns `review` (the To check lines), `probable` (`{ kind, number, near, why }`
-for each), and `media` (each picture's path, name, type, and bytes). Citations typed in
-the file then show in the banner, ready for Import citations. Unzipping uses the browser's own `DecompressionStream`;
+for each, with `paths`, the pictures it is near, or `table`, the table's Markdown), and `media` (each picture's path,
+name, type, and bytes).
+
+**Check the captions.** When there are probable captions, a dialog opens after the import, and **Review N captions**
+in the result bar opens it again for as long as any are left in the text. Each item shows the picture (or the top of
+the table) beside the paragraphs proposed as its caption, each with a tick box, ticked as the layout suggests: for a
+paper set by hand (a bold "Figure 2" line, an italic title, the picture, then a legend), the number line and the
+title, and the legend when it is set in italics like a caption or is all that stands before the next figure's
+number line (or the end). A paragraph merely after a picture is offered but not ticked. A picture with no alt text
+gets a box for it. **Attach** moves the ticked paragraphs out of the text and into the figure's `caption:` (joined
+with a full stop where one is missing; emphasis that covers a whole paragraph comes off, since a caption is styled as
+one), every other option in the tag kept as written, as one undoable step; **Leave as text** leaves it, and it isn't
+offered again; **Attach all as shown** attaches the rest, also as one step. **Undo**, in the dialog or the result bar,
+takes back the last attaching, and the item comes back. Nothing is attached without a click.
+
+"Figure 2" stays in the caption as written unless the editor numbers the figure itself, which it does only for a
+figure with a label: a figure that already has one loses its "Figure 2." (or "Fig. 2:"), and **Number it** gives a
+figure a label (`fig:2`, or the next free one) so it loses it too. The dialog says which, and why, for each, and warns
+when the editor's number would differ from the file's (it counts only labelled figures). A table's "Table 3" line and
+title become its `title:` (titled tables are always numbered, so "Table 3." comes off) and a legend under it its
+`caption:`, the table's other options kept. A caption between two pictures that its number doesn't settle is offered
+with a choice of whose it is. Text with a brace that doesn't close is shown but can't be attached there (it would
+break the tag). The pure part is `src/editor/caption-review.js` (`proposeCaptions`, `captionFor`, `attachCaption`).
+
+Citations typed in the file then show in the banner, ready for Import citations. Unzipping uses the browser's own `DecompressionStream`;
 nothing is sent anywhere. Take it out of File with `file: { importFile: false }` (`openFiles: false` still works).
 
 ## Formatted citations in the preview

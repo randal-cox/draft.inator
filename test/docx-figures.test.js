@@ -128,7 +128,7 @@ test('captions under each of two figures, and a simple SEQ field under a floatin
 test('a caption between two figures, with nothing to settle whose it is, is left as text and named', async () => {
   const r = await load(p(drawing('rId1', { alt: 'a' })) + p(run('Figure 1. Whose?'), 'Caption') + p(drawing('rId2', { alt: 'b' })));
   assert.equal(r.markdown, '{figure /uploads/paper-image1.png | alt:"a"}\n\nFigure 1. Whose?\n\n{figure /uploads/paper-image2.png | alt:"b"}\n');
-  assert.deepEqual(r.probable, [{ kind: 'figure', number: 1, near: [1, 2], why: 'it sits between two figures' }]);
+  assert.deepEqual(r.probable, [{ kind: 'figure', number: 1, near: [1, 2], paths: ['/uploads/paper-image1.png', '/uploads/paper-image2.png'], why: 'it sits between two figures' }]);
   assert.match(r.review[0], /^Figure 1 may be a figure's caption, left as text \(between two figures\)/);
 });
 

@@ -10,6 +10,19 @@
   `title:`. A caption that's only probable (a plain "Figure 3" paragraph nearby, or a caption between two pictures) is
   left as text and named under "To check" in the result, with figures lacking alt text. Pictures inside a line of text
   or a table, text boxes, charts, and formats browsers can't show (EMF) are named, never dropped.
+- **Check the captions** (Randal, trying it with a hand-set paper: a person confirms each probable caption). After
+  Import a file with captions it could only guess at, a dialog lists each figure (its picture) or table (its top rows)
+  beside the paragraphs proposed as its caption, ticked as the layout suggests (for a bold "Figure 2" line, an italic
+  title, the picture, and a legend: all three), with alt text to add where the picture has none. Attach moves the
+  ticked paragraphs into the figure's `caption:` (a table's `title:` and `caption:`), every other option kept, as one
+  undoable step; Leave as text, and Attach all as shown. "Figure 2" stays in the caption unless the figure is numbered
+  (it has a label, or Number it gives it one), and the dialog says why. Review N captions in the result bar reopens it
+  while any are left. Nothing is attached without a click. `src/editor/caption-review.js`, tests in
+  `test/caption-review.test.js`; `probable` now also names each one's pictures (`paths`) or table (`table`).
+- **Import citations no longer brings in twice what follows the reference list.** Replacing a typed reference list
+  with `{cite endnote}` replaced the stretch up to the end of the list with text that also carried everything after
+  it, so a paper with its figures after the references got each figure twice. What follows the list now stays once,
+  and citations in it (a legend's) are converted too.
 - **Merging, prose-aware: the design and the pure core** (Randal, 24 Dec 2026: merge management when there's a
   conflict, "like regular code development", but for writing, which "isn't as line-based as computer code"). The
   proposal is `docs/merging.md`. `src/editor/merge.js`, no DOM: `merge3(base, mine, theirs)` aligns paragraphs first

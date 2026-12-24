@@ -391,7 +391,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const cap = it.captioned.cap;
     if (!cap.rest.trim() || (cap.number != null && cap.number !== titled + 1)) {
       it.captioned.taken = null; it.captioned = null;
-      probable.push({ kind: 'table', number: cap.number, why: cap.rest.trim() ? 'its number differs from where the table sits' : 'it has no title after its number' });
+      probable.push({ kind: 'table', number: cap.number, tableItem: it, why: cap.rest.trim() ? 'its number differs from where the table sits' : 'it has no title after its number' });
       continue;
     }
     titled++;
@@ -400,11 +400,12 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   items.forEach((it, i) => {
     if (!it.cap || it.taken) return;
     const { kind, number, sure } = it.cap;
-    if (kind === 'figure') {
-      const by = sure ? near(i, 'figure') : [i - 2, i - 1, i + 1, i + 2].filter(j => items[j]?.kind === 'figure' && !items[j].captioned
-        && !items.slice(Math.min(i, j) + 1, Math.max(i, j)).some(x => x.kind === 'figure'));
-      if (by.length) probable.push({ kind, number, near: by.map(j => items[j].n), why: sure ? 'it sits between two figures' : 'it is plain text, not a Word caption' });
-    } else if (kind === 'table' && near(i, 'table').length) probable.push({ kind, number, why: sure ? 'it sits between two tables' : 'it is plain text, not a Word caption' });
+    // A plain "Figure 3" line may have a title between it and the picture (or table): two paragraphs away counts.
+    const by = sure ? near(i, kind) : [i - 2, i - 1, i + 1, i + 2].filter(j => items[j]?.kind === kind && !items[j].captioned
+      && !items.slice(Math.min(i, j) + 1, Math.max(i, j)).some(x => x.kind !== 'text'));
+    if (!by.length) return;
+    if (kind === 'figure') probable.push({ kind, number, near: by.map(j => items[j].n), paths: by.map(j => items[j].path), why: sure ? 'it sits between two figures' : 'it is plain text, not a Word caption' });
+    else probable.push({ kind, number, tableItem: items[by[0]], why: sure ? 'it sits between two tables' : 'it is plain text, not a Word caption' });
   });
 
   // Labels: only for a caption something in the document refers to (a REF field to its bookmark), and only when the
@@ -432,6 +433,8 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     }
     return inner;
   }).replace(/\u0001\d+\u0002|\u0003/g, '');
+  // The table each probable table caption sits by, as it will read, so the caption review can find it again.
+  for (const p of probable) if (p.tableItem) { p.table = resolve(p.tableItem.md); delete p.tableItem; }
   const oneLine = s => resolve(s).replace(/\s*\n\s*/g, ' ').replace(/\t/g, ' ').trim();
 
   const blocks = [];
