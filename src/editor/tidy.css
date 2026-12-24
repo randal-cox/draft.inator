@@ -90,3 +90,6 @@
 .di-card-path { margin-top: .2rem; font-family: var(--di-mono, ui-monospace, monospace); font-size: .74rem; }
 .di-card-head small::before { content: none; }
 .di-tidy-break { border-style: dashed; color: var(--di-muted); }
+/* A box's opening and end lines: a chip with a box's corner, so the pair reads as the top and bottom of one box. */
+.di-tidy-box { border-width: 2px; border-radius: 8px 8px 2px 2px; }
+.di-tidy-box-end { border-width: 2px; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }

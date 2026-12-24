@@ -607,6 +607,38 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
 - Try it: `demo/editor/?sample=equations`.
 
+## Boxes
+
+`{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
+[the data contract](data-contract.md#boxes-unreleased)). Why it is built the way it is:
+
+- **A block in the shared tag language** (PR #132): tag word first, options after `|`, `{box end}` to close, block
+  lines only at the top level and never in code, unknown options kept byte for byte. The head is a preset's name
+  (`{box read-aloud}`), as `{break page}`'s head is its kind, so a page full of read-aloud boxes stays short.
+- **Presets** are named bundles of the options: four built in (sidebar, note, warning, read-aloud), and a site's own
+  through `window.DRAFT_BOXES` or the `boxes` option (`{ presets: { spell: { title: 'Spell', fill: 'lilac' } } }`).
+  Their values are checked like the options.
+- **Nothing typed becomes CSS unchecked.** Words become classes; a custom value (pixels, a length, a CSS colour from a
+  short list of forms) is checked, travels as a `data-di-box-*` attribute, and becomes a `--di-box-*` property through
+  the CSSOM (`applyBoxStyles`), which a strict Content Security Policy allows and a `style` attribute isn't. A host
+  that draws pages itself calls `applyBoxStyles(element)` after putting the HTML in, or includes `BOX_CSS`. An HTML
+  export carries `BOX_CSS` and the values (as properties on the exported elements).
+- **Light, dark, and paper.** The palette is `--di-fill-*` and `--di-line-*` variables with values for each; a custom
+  fill is mixed with the page in a dark scheme (so light text stays readable) and with white on paper.
+- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the next
+  heading (h1 to h3), the notes, or a section break, and at the end of the article; full width below 36rem, and in
+  the editor's preview whenever the preview pane is narrower than 30rem.
+- **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
+  dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
+  alert, and the preview is a named group whose summary is announced politely.
+- **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
+  print light (`print-color-adjust: exact` with the print palette).
+- **Not numbered, no nesting**, for now: `{ref box:name}` reads as the title; a box inside a box is a problem.
+- **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
+  line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
+  leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+- Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
+
 ## Tidy view
 
 Markers are hard to read past: `{cite turner-1969-ritual | cue:"Turner 1969" | prefix:"see" | tags:ritual-theory}`

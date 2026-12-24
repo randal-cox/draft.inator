@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Boxes** (new syntax, for Randal): `{box …}` … `{box end}` puts a border around Markdown, as a highlight
+  (sidebars, callouts, notes, warnings, and read-aloud boxes). Options: `title`, `label` (`box:name`, for
+  `{ref box:name}`, which reads as the title; boxes aren't numbered), `border`, `style`, `colour` (`color` read too),
+  `fill` (a palette that works in light, dark, and print, or a checked CSS colour), `radius`, `padding`, `width`
+  (fit, full, a percentage, em, or ch), `align`, and `float` (text wraps around the box; full width when narrow); a
+  head names a preset (`sidebar`, `note`, `warning`, `read-aloud`, or a site's own in the new optional
+  `window.DRAFT_BOXES` or the `boxes` option). Follows the tag-language proposal (#132): unknown options kept byte for
+  byte, code never read, unclosed, nested, and malformed boxes reported by line and column. Drawn as `<aside>` named
+  by its title; custom values travel as `data-di-box-*` attributes set as properties through the CSSOM, never as a
+  `style` attribute. Insert → Box… (and a button) opens a dialog with a live preview that wraps the selected lines,
+  and edits only what changed; in Tidy view the two lines are chips. `src/editor/box.js`, `src/editor/box-dialog.js`,
+  `BOX_CSS` in exports, `demo/editor/?sample=boxes`, `test/box.test.js`, and `test/browser/box.check.cjs`. Additive
+  to the data contract ("Boxes", `DRAFT_BOXES`); `numberDocument` returns `boxes`, and `documentNames` and
+  `REF_NAMES` gain `box`.
+
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen
