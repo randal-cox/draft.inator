@@ -39,7 +39,14 @@
       sources.forEach(function (s) { pick.appendChild(el('option', { value: s.path, text: s.label, selected: s.path === value })); });
       if (value && !sources.some(function (s) { return s.path === value; })) pick.appendChild(el('option', { value: value, text: value, selected: true }));
       var thumb = el('img', { alt: '', class: 'thumb', hidden: !value });
-      function show(v) { thumb.hidden = !v; if (v) thumb.src = assets[v] || v; }
+      // A source that isn't an image address (a host's js:chart, drawn by its own code) is never loaded as an image:
+      // the page's security policy would refuse it. A placeholder says what it is instead.
+      var drawn = el('span', { class: 'thumb di-thumb-drawn', hidden: true });
+      function show(v) {
+        var url = v && (assets[v] || v), loadable = !!url && imageLoadable(url);
+        thumb.hidden = !loadable; drawn.hidden = !v || loadable;
+        if (loadable) thumb.src = url; else { thumb.removeAttribute('src'); drawn.textContent = v ? 'Not an image file: ' + v : ''; }
+      }
       show(value);
       pick.addEventListener('change', function () { show(pick.value); change(pick.value); });
       var fid = 'f' + (++uid), file = el('input', { type: 'file', id: fid, accept: 'image/*', class: 'visually-hidden' });
@@ -53,7 +60,7 @@
         pick.value = path; show(path); change(path);
       });
       var upload = el('label', { for: fid, class: 'button quiet', text: 'Upload an image' });
-      wrap.appendChild(el('div', { class: 'image-row' }, [thumb, el('div', {}, [pick, file, upload])]));
+      wrap.appendChild(el('div', { class: 'image-row' }, [thumb, drawn, el('div', {}, [pick, file, upload])]));
       return wrap;
     }
     if (spec.widget === 'select' && spec.multiple) {
@@ -97,6 +104,13 @@
     var input = el('input', { type: 'text', id: id, value: value || '' });
     input.addEventListener('input', function () { change(input.value); });
     return el('div', {}, [label, input]);
+  }
+
+  // Whether a figure's source can be shown as an image: a path, or an http(s):, data:, or blob: address. Anything else
+  // with a scheme of its own (js:chart, a host's computed figure) is not an image file.
+  function imageLoadable(src) {
+    src = String(src || '').trim();
+    return !!src && (!/^[a-z][a-z0-9+.-]*:/i.test(src) || /^(https?|data|blob):/i.test(src));
   }
 
   // A held option in pieces: each tag (or other array value) on its own; a block can split strings its own way.
@@ -232,5 +246,5 @@
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
 
-  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads' };
+  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, imageLoadable: imageLoadable, assets: {}, imageSources: [], publicFolder: '/uploads' };
 })();

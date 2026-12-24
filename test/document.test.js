@@ -180,7 +180,7 @@ test('documentChanges names only known settings that changed', () => {
 });
 
 test('hosts can listen for the document event', () => {
-  assert.deepEqual([...HOST_EVENTS], ['change', 'provenance', 'version', 'document']);
+  assert.deepEqual([...HOST_EVENTS], ['change', 'provenance', 'version', 'document', 'input', 'selection']);
 });
 
 test('the settings and numbering run in plain Node, with no window or document (a server, a Worker, a build)', () => {

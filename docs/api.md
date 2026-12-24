@@ -28,6 +28,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips) |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
+| `notImageFile(src)` | Whether a figure source has a scheme of its own that isn't an image address (`js:chart`): such a source is never put in an `<img>` (the preview, the Figure form, Tidy view's card, and the caption review show a note instead). Paths and `http(s):`, `data:`, and `blob:` addresses are images |
 
 ## mountEditor options
 
@@ -42,6 +43,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
+| `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them. Default: all four |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
 | `storageKey` | `string` | `localStorage` prefix for the recovery copy, uploads, and View choices. Off by default |
@@ -75,7 +79,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `text` | Get: the whole text now. Set: replace it (a `'change'` with `source: 'api'`; with versions, a version before and after) |
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
-| `setLayout(id)` | Change the arrangement |
+| `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
 | `on(type, fn)` | Listen; returns an unsubscribe function. Unknown `type` throws a `TypeError` |
 | `off(type, fn)` | Stop listening |
 | `insert(value, { at })` | Insert at the cursor (replacing the selection) or at offset `at`, one undo step; returns `{ start, end }` in `text`. With Details, `at` inside the front matter throws a `RangeError` |
@@ -91,10 +95,19 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 
 ## Events
 
-`'change'`, `'provenance'`, `'version'`, and `'document'` (`HOST_EVENTS`).
+`'change'`, `'provenance'`, `'version'`, `'document'`, `'input'`, and `'selection'` (`HOST_EVENTS`).
 
-**`'change'`** `{ text, source }`. Typing and the Details panel are reported after a 300 ms pause (`DEBOUNCED`);
-everything else at once, with typing still waiting reported first.
+**`'change'`** `{ text, source }`. Typing and the Details panel are reported after a pause (`DEBOUNCED`; 300 ms, or
+`changeDelay`); everything else at once, with typing still waiting reported first.
+
+**`'input'`** `{ text, source }`, the same payload as `'change'`, at every change, at once (every keystroke, no pause):
+for a Save button that lights up as soon as the writer types, or a host's own preview that follows each keystroke.
+Not sent when the text is the same as last sent, or on loading. It works the same in Tidy view.
+
+**`'selection'`** `{ start, end, line }`: the caret or selection moved (keys, clicks, typing, a selection made, Tidy
+view's own moves). `start` and `end` are offsets in `editor.text` (`start === end` for a caret); `line` counts from 1,
+for the caret's end (`selectionInfo`). Sent once per place, only while something listens. Moves the editor makes
+itself without a key or click (Go to it in the Cross-reference dialog) aren't reported until the next key or click.
 
 | `source` | |
 |---|---|
@@ -153,8 +166,8 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 
 | Script | Sets | |
 |---|---|---|
-| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `assets`, `imageSources`, `publicFolder`, `citeExample`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia. Load first |
-| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD` |
+| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `imageLoadable`, `assets`, `imageSources`, `publicFolder`, `citeExample`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia. Load first. A `string` field with `rows` is drawn as a `<textarea>` (the Figure block's `alt` and `caption`), not an `<input>` |
+| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD`. It writes each work's `cue:` itself, exactly one: a `cue:` among an item's other options (`extra`) is replaced by the block's, never written as a second; a marker read with two `cue:` keeps the first, and its form says so and can save the repair (the component's `repairs(data)`) |
 | `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
@@ -311,9 +324,17 @@ Saving where Sveltia's editorial workflow would:
 
 ### host.js
 
-`createEmitter()`, `HOST_EVENTS`, `DEBOUNCED`, `changeFeed(emit, options)`, `inputSource(inputType)`,
-`insertedRange(before, after, hint)`, `provenance(kind, text, range, detail)`, and
+`createEmitter()`, `HOST_EVENTS`, `DEBOUNCED`, `changeFeed(emit, { read, wait, input, wantsInput })` (`wait` 0: no
+pause; `input` hears every change at once), `selectionInfo(text, start, end)` (`{ start, end, line }`),
+`inputSource(inputType)`, `insertedRange(before, after, hint)`, `provenance(kind, text, range, detail)`, and
 `detailsFields(options, collections)`: the event plumbing behind `on()`.
+
+### offered.js
+
+What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
+`reference`, `rule`, `break`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
+`pickLayout(offered, wanted)` (the first wanted arrangement that is offered).
 
 ## Internal modules
 

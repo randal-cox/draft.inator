@@ -119,6 +119,9 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `previewClass` | Your article class on the preview, so it looks like your pages; your styles win | None |
 | `fullWindow` | Fill the window (or the element's box) with no frame, instead of a framed box | `false` |
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
+| `layouts` | The arrangements View → Arrangement offers, such as `['write']` for a host with its own preview; with one, Arrangement is left out | All four |
+| `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
+| `changeDelay` | Milliseconds typing pauses before `'change'` reports it; `0` for every keystroke | `300` |
 | `bodyOnly` | The text box holds the whole text; nothing is split off as front matter | On unless `collection` or `fields` |
 | `header` | An element of yours, shown above the toolbar and text | None |
 | `storageKey` | Keep a recovery copy of unsaved text, small uploads, and View choices in `localStorage` under this prefix | Off |
@@ -177,7 +180,8 @@ Saving is yours. draft.inator never decides where text goes.
   menu item, and ⌘S is left to your page. Call `editor.flush()`, then read `editor.text`, in your own save; then
   `editor.saveVersion()` if versions are on.
 - **Autosave** is a `'change'` listener of yours, debounced as you like; the editor already waits for typing to pause
-  (300 ms) before it reports.
+  (300 ms, or `changeDelay`) before it reports. For a Save button that lights up at the first keystroke, listen for
+  `'input'`, which comes at once.
 
 ### The File menu
 
@@ -220,6 +224,8 @@ caught. A listener that throws is reported to the console and stops nothing else
 | `'provenance'` | `{ kind, range, text, detail }` | Words arrived from somewhere other than typing (paste, drop, import, a block form, Proofread, `insert`). Just after its `'change'` |
 | `'version'` | VersionInfo | A version was made (§6) |
 | `'document'` | `{ changes, paths, document, settings }` | The writer changed File → Document settings…; `changes` holds only changed keys, `null` meaning "remove" |
+| `'input'` | `{ text, source }` | The text changed: every keystroke, at once (no pause), with the same payload as `'change'`. For a responsive dirty flag, or your own preview following the typing |
+| `'selection'` | `{ start, end, line }` | The caret or selection moved (keys, clicks, typing): offsets in `editor.text`, and the caret's line from 1. For scrolling your own preview to match. Sent only while you listen |
 
 `source` is one of `typing`, `paste`, `drop`, `undo`, `redo`, `api`, `insert`, `block`, `proofread`, `open-file`,
 `import`, `details`, `document`, `restore`, `reset`, `merge`. The full tables (and what `detail` holds for each
@@ -230,6 +236,8 @@ let dirty = false;
 editor.on('change', () => { dirty = true; });
 editor.on('provenance', ({ kind, range, detail }) => log('arrived', kind, range, detail));   // never clipboard contents beyond what was put in
 editor.on('document', ({ changes }) => saveDocSettings(42, changes));   // body-only hosts keep these with the document
+editor.on('input', () => { saveButton.disabled = false; });            // at once, every keystroke
+editor.on('selection', ({ line }) => myPreview.scrollToLine(line));    // your own preview follows the caret
 ```
 
 ## 6. Versions
@@ -337,6 +345,9 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: da
   policy without `'unsafe-inline'` allows.
 - `img-src blob: data:`: uploads not yet saved are shown from `blob:` addresses, and Word images and exported pictures
   use `data:`. Without the Figure block (`blocks: ['citation']`), `img-src 'self' data:` is enough.
+- A figure source that isn't an image address, such as your own `{figure js:chart | …}`, is never put in an `<img>`
+  (the policy would report it): with the Figure block on, its form shows a placeholder and the preview a note. Only
+  paths and `http(s):`, `data:`, and `blob:` addresses load as images.
 - `style-src 'unsafe-inline'` and `font-src` are not needed (the editor loads no fonts), but don't hurt.
 - `connect-src` (or `default-src`) `'self'`: Export ▸ HTML fetches same-site images to put them in the file. Add your
   own API hosts as usual.
@@ -400,7 +411,7 @@ on the element:
 | ⌘S | Save | The document: a press inside the editor or its dialogs, or with nothing focused when the page has one editor | `file: { save: false }` (or don't pass `save` or `versions`) |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | The text pane | Not configurable |
 | ⌘E | Edit the block at the cursor | The text pane | Not configurable |
-| ⌘M | Equation… | The text pane, with `math` | Leave out `math` |
+| ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits maths already there) |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
 | Escape | Leave Plain; close a menu, dialog, or panel | The document while Plain is on; otherwise the editor | Not configurable |
 | ⌘P | The browser's Print (the editor's print stylesheet prints the article alone) | Not taken: the browser's own | `file: { print: false }` removes the print stylesheet |
@@ -417,7 +428,9 @@ editor; inside it, ⌘B, ⌘I, ⌘K, ⌘E, ⌘M, and ⌘S are taken (`preventDef
 
 **Global CSS leaking in.** The editor styles its own controls with `.di-editor button`, `.di-editor input`, and so
 on, which beat a host's `button {…}` but lose to anything more specific (`#app button`, `.layout button`,
-`main *`). Scope app-wide rules to your own containers, or reset inside the editor. Watch especially for global
+`main *`). The editor's dialogs go further: their text fields, selects, labels, and headings set their own font,
+size, margins, padding, borders, and widths with selectors that also beat a host's `.panel textarea` or `h2`. Scope
+app-wide rules to your own containers, or reset inside the editor. Watch especially for global
 `box-sizing`, `line-height`, `textarea { … }`, `dialog { … }`, `[hidden] { display: … }` (the editor relies on
 `hidden` hiding things), and `*:focus { outline: none }`, which would remove the editor's focus rings.
 
@@ -508,13 +521,20 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Versions (IndexedDB) | Off | Leave `versions` out |
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |
 | Tidy view | Off | Leave `tidy` out to keep the plain `.di-source` text box |
+| Insert → Table, Footnote, Horizontal rule, Break (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, and `{break page}` (`{break column}`, `{break section}`) |
+| Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
+| View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
+| View → Proofread, Plain, Toolbar buttons | On | Not configurable yet |
+| The superscript, subscript, and strikethrough buttons | On | Not configurable yet (Format menu and buttons) |
 
 **Events instead of `.di-source`.** Prefer `editor.on('change', ({ text, source }) => …)`: it reports every change,
 including ones that fire no `input` event (a block form, Import, Undo in a message, `editor.text = …`), says what
 caused it, and works the same in Tidy view, where there is no `.di-source` text box. Typing is reported after a
-300 ms pause; call `editor.flush()` before reading `editor.text` to save. For things that must follow every keystroke
-or the caret (aligning your own preview), listening on `.di-source` still works while Tidy view is off, but it is
-the editor's internal DOM, not API.
+300 ms pause (`changeDelay` changes it); call `editor.flush()` before reading `editor.text` to save. For things that
+must follow every keystroke or the caret (a Save button that lights up at once, aligning your own preview), listen for
+`'input'` (every keystroke, no pause) and `'selection'` (`{ start, end, line }`). Both work in Tidy view too, so
+replace your `.di-source` listeners with them: `.di-source` is the editor's internal DOM, not API, and isn't there
+in Tidy view.
 
 ```js
 import { mountEditor } from '/vendor/draft-inator/src/editor/editor.js';
@@ -543,21 +563,43 @@ turn it off; setting `spellcheck` and `autocorrect` on `.di-source` after `ready
 `npx draft-inator cues --write` (or `migrate --write`) once over older texts; the Cite block also moves an old
 `note:` whenever it saves.
 
+**The Cite block writes `cue:` itself.** Every citation it inserts or saves gets a `cue:` from the work's
+`DRAFT_WORKS[].note`. A 0.4.0 host that added its own cue (wrapping `toBlock` to put `cue:` in an item's `extra`)
+should stop: set `note` in `DRAFT_WORKS` to the cue you want instead. The block replaces a `cue:` it finds among the
+other options rather than writing a second one (two `cue:` make a marker malformed), and a marker that already has
+two opens saying so, keeps the first, and can be saved to repair it.
+
+**Form fields with `rows` are textareas.** `DraftForms.drawForm` now draws a `string` field with `rows` as a
+`<textarea>` (the Figure block's `alt` and `caption`). If you draw block forms yourself and query them, look for
+`input, textarea`, not `input` alone.
+
 **Computed figures.** Keep `blocks: ['citation']` while your texts hold `{figure js:…}` tags of your own: with the
-Figure block off, those lines stay text the editor never rewrites. Registered renderers for computed figures are on
-[the roadmap](roadmap.md).
+Figure block off, those lines stay text the editor never rewrites. They are still numbered, and Insert →
+Cross-reference… still offers them ("Figure 1"). With the Figure block on, their form shows a placeholder rather than
+loading the source as an image. Registered renderers for computed figures are in pull request #130.
 
 **Other renames.** "Open a file…" is File → Import a file… (`openFiles: false` still works); Reset is File → Start
 again from the sample. The full list is in [the changelog](../CHANGELOG.md).
 
 **Your own buttons.** Appending buttons into the editor's toolbar (`.di-toolbar`) is not supported: there are now two
-toolbar rows, and their markup may change. Use `file.more` for menu items, or the `header` option for controls above
-the text; ask for a toolbar hook if you need one (see "Asking for changes").
+toolbar rows, and their markup may change. An insert action of your own (a "Figure…" for computed charts) belongs in
+the Insert menu and the insert row: pull request #129 adds `toolbar.items` for exactly that, and it is the way to do
+it once it merges. Until then there is no supported place for it: `file.more` puts it in File (and brings back a File
+menu you had emptied), and the `header` option puts controls above the text.
+
+**Coming in #106.** Its Find window (⌘F, ⌘G) opens where the editor's preview would be, so in a write-only layout
+inside your page it can sit over your own content; and its movable dialogs make any element with class `di-dialog`
+draggable, a host's own included, with the dragged place carried over to the next dialog. Don't borrow the
+`di-dialog` class for your own dialogs. Both are being changed before #106 merges.
 
 ## Coming (open pull requests, not on main)
 
 - #105: a **Tools** menu with Tools → Count… (words, and what counts in document settings).
-- #106: an **Edit** menu, a Find window, Versions list improvements, Recently deleted, and movable dialogs.
+- #106: an **Edit** menu, a Find window, Versions list improvements, Recently deleted, and movable dialogs (see
+  "Coming in #106" above).
+- #129: `destroy()`, the editor as its own size container, a `spellcheck` option, and `toolbar.items` for a host's
+  own buttons and menu items.
+- #130: computed figures, `{figure js:<name> | …}`, drawn by renderers a host registers.
 - #111: Tools → **Compare versions** and **Who wrote what**, and an `actor` option (who made each version).
 
 Check [the changelog](../CHANGELOG.md) before relying on any of these.
