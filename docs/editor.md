@@ -1,5 +1,8 @@
 # The editor: putting it in a site
 
+> **Start with [Embed the editor](integration.md)** for step-by-step setup, and [the API reference](api.md) for every
+> option, export, and event. This page explains how each feature behaves and why.
+
 draft.inator's article editor writes Markdown with the Cite and Figure blocks and shows a live preview. It can fill a
 window, or sit in a clearly marked, rounded box inside a site's own page, with the site's header and menus still in
 view. See both in the demos: [the live editor](https://randal-cox.github.io/draft.inator/demo/editor/) and
@@ -50,8 +53,11 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
 | `merge` | Merging, when your `save` is refused with `conflict` or a newer version arrives: `{ fetch, accepted, extraItems, onExtraItem }`, all optional (see Merging) |
 | `zones` | Your audience zones, `zones(text)` → `[{ start, end, zone }]` (and `marker`, `problem` entries): parts of a text for some readers only. Merges, and the merge view's check before Accept, use them so words never change who can read them without a person deciding (see Merging) |
-| `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Default: only “members” |
+| `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
+| `layout` | The first arrangement: `'split'` (default), `'stacked'`, `'write'`, or `'preview'`. A choice the writer made, remembered under `storageKey`, wins |
+| `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (see Equations and cross-references) |
+| `tidy` | `{ codemirror }`: Tidy view (see Tidy view) |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
 | `citations` | Formatted citations in the preview: `{ compileHTML, cache, citationStyle? }` (see Formatted citations in the preview) |
@@ -556,7 +562,7 @@ note ("They changed this again since you decided").
 ```js
 mountEditor(el, { text, render, save,
   zones: text => myZones(text),                       // [{ start, end, zone }], { start, end, marker: true }, { start, end, problem }
-  zoneLabel: name => `${name} only`,
+  zoneLabel: name => (name === null ? null : `${name} only`),   // null: text outside every zone
   merge: {
     // A Save was refused with `conflict` (reason 'save'), or a newer version arrived (reason 'newer', with `version`).
     // Return the two texts, and take note of the newer version: your next save is against it.
@@ -895,11 +901,13 @@ The box follows the reader's light or dark setting; set `data-di-theme="light"` 
 
 ## Rendering pages the same way
 
-`renderArticle(markdown, { render, imageURL })` returns `{ html, title, words, citations, figures }`: the article as
-the preview shows it, with figures placed as their tags say. A JavaScript site can render its pages with it; give the
-article the `di-article` class to use the editor's figure layout, or copy those rules into your stylesheet. Until
-citation.inator's compiler runs in the browser (#14), citations show each work's note and a list of works cited; a
-site's build should compile citations with citation.inator.
+`renderArticle(markdown, { render, imageURL, document, citations, math })` returns `{ html, title, words, citations,
+figures, equations, crossref, formatted, diagnostics }` (and `compileError` if the citation compiler stopped): the
+article as the preview shows it, with figures placed as their tags say. A JavaScript site can render its pages with
+it; give the article the `di-article` class to use the editor's figure layout, or copy those rules into your
+stylesheet. With `citations: { compileHTML, cache, citationStyle }` citations and endnotes are formatted by
+cite.inator's compiler; without it, each work's note and a list of works cited. Note that `math` here is the KaTeX
+object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
 
 ## Using it
 
