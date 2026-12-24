@@ -1,4 +1,4 @@
-/*! cite-inator import v0.6.1 | MIT | See THIRD_PARTY_LICENSES.txt */
+/*! cite-inator import v0.6.2 | MIT | See THIRD_PARTY_LICENSES.txt */
 
 // src/import-opaque.mjs
 function normalizeOpaqueRanges(source, opaque = []) {
@@ -8202,7 +8202,7 @@ function parseFragment(fragmentContext, html, options) {
 // package.json
 var package_default = {
   name: "cite-inator",
-  version: "0.6.1",
+  version: "0.6.2",
   description: "Portable citations, endnotes, and source inspection",
   type: "module",
   license: "MIT",

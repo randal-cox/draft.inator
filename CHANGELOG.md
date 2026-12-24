@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **cite.inator fixes adopted** (unreleased cite.inator commit `04ad6f6`, until its release): a quoted tag list
+- **cite.inator 0.6.2** (tag `v0.6.2`, tarball checked against its `SHA256SUMS`): a quoted tag list
   (`tags:"a, b"`) means the same as the bare one (#70); no lone "·" before an endnote's back-links when a work has no
   access links (#76); and a long run of backslashes no longer stalls the importer (#99). `test/cite-inator-fixes.test.js`
   checks all three against the vendored bundles.

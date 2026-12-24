@@ -1,4 +1,4 @@
-/*! cite-inator tools v0.6.1 | MIT | See LICENSE */
+/*! cite-inator tools v0.6.2 | MIT | See LICENSE */
 /* Bundled dependency notices:
 parse5 7.3.0
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
@@ -9975,7 +9975,7 @@ function partClassNames(prefix, parts) {
 // package.json
 var package_default = {
   name: "cite-inator",
-  version: "0.6.1",
+  version: "0.6.2",
   description: "Portable citations, endnotes, and source inspection",
   type: "module",
   license: "MIT",
