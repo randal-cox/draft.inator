@@ -31,7 +31,7 @@ import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js'
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
-import { findAudience, resolveAudience, audienceText as passagesFor, hasAudience, audienceChips, REVIEWERS, PUBLIC } from './audience.js';
+import { findAudience, resolveAudience, audienceText as passagesFor, hasAudience, audienceChips, audienceOffers, REVIEWERS, PUBLIC } from './audience.js';
 import { checkAnonymity, authorsFromFrontMatter, authorNames } from './anonymity.js';
 import { readFrontMatter } from './yaml.js';
 
@@ -105,7 +105,7 @@ export function bodyKind(body) {
 export function renderArticle(text, options = {}) {
   // Audience passages ({access …}, audience.js) are chosen first, so words for other readers never reach the renderer.
   let audienceProblems = [];
-  if (options.audience != null && hasAudience(text)) ({ text, problems: audienceProblems } = resolveAudience(text, options.audience));
+  if (options.audience != null && hasAudience(text)) ({ text, problems: audienceProblems } = resolveAudience(text, options.audience, options.access));
   const { cite, figure } = enabledBlocks(options.blocks);
   const WORKS = Object.fromEntries((window.DRAFT_WORKS || []).map(w => [w.id, w]));
   const imageURL = options.imageURL || (p => p);
@@ -387,12 +387,18 @@ export function mountEditor(root, options = {}) {
   const arrangeSub = submenu('Arrangement', layoutItems);
   // Audience: which copy the preview shows (audience.js), a preview setting, never access control. The host's list,
   // or Public and Reviewer copy; `audiences: false` leaves it out (and the preview shows the text as written).
-  const AUD = o.audiences === false ? [] : (Array.isArray(o.audiences) && o.audiences.length ? o.audiences : [{ id: PUBLIC, label: 'Public' }, { id: REVIEWERS, label: 'Reviewer copy' }])
-    .map(a => ({ id: String(a.id), label: a.label || String(a.id), audiences: [].concat(a.audiences || a.id).map(String) }));
+  // `insert: { anonymous: false }` (or `insert: false`): no Insert → Anonymous wording… and no Tools → Check anonymity…
+  // (its fixes write anonymous wording), for a host whose grammar refuses what they write (the inline form). A passage
+  // already in the text still opens with Edit (⌘E) or its chip, and keeps its form. The reviewer copy stays while
+  // `reviewers` is in `audiences` (audienceOffers, audience.js).
+  const OFFERS = audienceOffers(o), AUD = OFFERS.copies;
   const audienceItems = AUD.map(a => mi('audience', a.label, { kind: 'menuitemradio', extra: { 'data-audience': a.id } }));
   const audienceSub = AUD.length > 1 && submenu('Audience', audienceItems);
   // Anonymous wording, the reviewer copy, and the anonymity check: with a reviewers copy in the list.
-  const REVIEW = AUD.find(a => a.id === REVIEWERS) || null;
+  const REVIEW = OFFERS.reviewer, ANON = OFFERS.anonymous ? REVIEW : null;
+  // The host's grammar (audience.js): the audiences the site has (`access.groups`), and whether cms.inator's earlier
+  // spelling is read (`access.acceptEarlier`). Every reading of {access …} in the editor uses it.
+  const ACCESS = o.access || null;
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
@@ -415,13 +421,13 @@ export function mountEditor(root, options = {}) {
     ['View', [arrangeSub, audienceSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
-      REVIEW && mi('anonymous', 'Anonymous wording…'), sep(),
+      ANON && mi('anonymous', 'Anonymous wording…'), sep(),
       mi('rule', 'Horizontal rule'), breakSub,
       sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
       mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
-    ['Tools', [REVIEW && mi('anonymity', 'Check anonymity…')]]
+    ['Tools', [ANON && mi('anonymity', 'Check anonymity…')]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
@@ -723,7 +729,7 @@ export function mountEditor(root, options = {}) {
     }
     // Audience passages: an inline one is one chip (a citation inside it is part of its wording); a block's marker
     // lines are chips, and what's between them stays text with its own chips.
-    out.push(...audienceChips(text));
+    out.push(...audienceChips(text, findAudience(text, ACCESS)));
     // In order, none overlapping: a chip that starts inside one already kept is left out.
     let reach = -1;
     return out.sort((a, b) => a.from - b.from || b.to - a.to).filter(c => (c.from >= reach ? (reach = c.to, true) : false));
@@ -849,7 +855,7 @@ export function mountEditor(root, options = {}) {
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
       math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(),
-      audience: audience == null ? undefined : audienceOf(audience).audiences });
+      audience: audience == null ? undefined : audienceOf(audience).audiences, access: ACCESS });
     showAudience(r);
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
@@ -1102,7 +1108,7 @@ export function mountEditor(root, options = {}) {
   function passageAt(at) {
     const v = source.value;
     if (!hasAudience(v)) return null;
-    return findAudience(v).items.find(it => (it.kind === 'inline' ? at >= it.start && at <= it.end
+    return findAudience(v, ACCESS).items.find(it => (it.kind === 'inline' ? at >= it.start && at <= it.end
       : [...it.cases.map(c => c.line), it.otherwise?.line, it.close].some(l => l && at >= l.start && at <= l.end))) || null;
   }
   const audienceBridge = () => ({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
@@ -1126,12 +1132,12 @@ export function mountEditor(root, options = {}) {
     if (REVIEW && audience !== REVIEWERS) setAudience(REVIEWERS);
     const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
     const authors = anonAuthors(), sites = anonSites();
-    openAnonymityCheck(audienceBridge(), () => checkAnonymity(source.value, { authors, sites, works: window.DRAFT_WORKS || [], keyword: kw, audience: REVIEW.audiences }),
+    openAnonymityCheck(audienceBridge(), () => checkAnonymity(source.value, { authors, sites, works: window.DRAFT_WORKS || [], keyword: kw, audience: REVIEW.audiences, access: ACCESS }),
       { authors: authors.length, sites: sites.length });
   }
   function downloadReviewerCopy() {
     feed.flush();
-    const r = resolveAudience(source.value, REVIEW.audiences);
+    const r = resolveAudience(source.value, REVIEW.audiences, ACCESS);
     if (r.problems.length) {
       saved.textContent = `Reviewer copy not made: ${r.problems.length === 1 ? 'a passage for an audience can’t' : `${r.problems.length} passages for an audience can’t`} be read (Tools → Check anonymity lists ${r.problems.length === 1 ? 'it' : 'them'}).`;
       announce(saved.textContent); return;
@@ -2253,12 +2259,12 @@ export function mountEditor(root, options = {}) {
      * audience name or names. Front matter is not included. Throws an AudienceError (with `problems`, each located by
      * line and column) when a passage can't be read, rather than give a copy that may hold the wrong words.
      */
-    audienceText(id = PUBLIC) { feed.flush(); return passagesFor(source.value, audienceOf(id)?.audiences || id); },
+    audienceText(id = PUBLIC) { feed.flush(); return passagesFor(source.value, audienceOf(id)?.audiences || id, ACCESS); },
     /** The copy the preview shows (an Audience list id), or null without the list. Setting it changes the preview. */
     get audience() { return audience; },
     set audience(id) { if (!audienceOf(id)) throw new RangeError(`No audience '${id}': the list has ${AUD.map(a => `'${a.id}'`).join(', ') || 'none'}.`); setAudience(id, true); },
-    /** Open Tools → Check anonymity… (with a reviewers copy in the Audience list). */
-    checkAnonymity() { if (REVIEW) return openCheck(); },
+    /** Open Tools → Check anonymity… (with a reviewers copy in the Audience list, and anonymous wording not turned off). */
+    checkAnonymity() { if (ANON) return openCheck(); },
     /**
      * Listen for 'change' ({ text, source }) or 'provenance' ({ kind, range, text, detail }). Returns a function that
      * stops listening. See docs/editor.md, "API for hosts".

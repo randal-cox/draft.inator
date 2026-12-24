@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findAudience, resolveAudience, audienceText, AudienceError, writeInline, writeBlock, writeAnonymous, quoteValue,
-  audienceZones, audienceChips, describePassage, visibleRanges, hasAudience } from '../src/editor/audience.js';
+  audienceZones, audienceChips, describePassage, visibleRanges, hasAudience, accessOptions, audienceOffers } from '../src/editor/audience.js';
 import { checkAnonymity, applyFix, authorNames, authorsFromFrontMatter } from '../src/editor/anonymity.js';
 import { merge3 } from '../src/editor/merge.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
@@ -133,7 +133,7 @@ test('malformed, nested, and misplaced passages are problems, located by line an
 
 test('code is never read: spans and fences stay as written, for every audience', () => {
   const text = 'A `{access reviewers:"x" | otherwise:"y"}` span.\n\n```\n{access reviewers}\n{access end}\n```\n\n~~~~\n{access a:"b"}\n~~~~\n';
-  assert.deepEqual(findAudience(text), { items: [], problems: [] });
+  assert.deepEqual(findAudience(text), { items: [], problems: [], notes: [] });
   for (const a of ['public', 'reviewers', 'members']) assert.equal(audienceText(text, a), text);
   // Text with no passages comes back as the same string.
   assert.equal(resolveAudience('Plain text.\n', 'reviewers').text, 'Plain text.\n');
@@ -208,6 +208,96 @@ test('earlier spellings are problems with their {access …} rewriting', () => {
   // The anonymity check offers the same rewriting.
   const hit = checkAnonymity(t, {}).find(h => h.rule === 'spelling');
   assert.equal(applyFix(t, hit).text.startsWith('{access reviewers:"A study"'), true);
+});
+
+// A host whose own button still writes cms.inator's earlier block spelling (access: { acceptEarlier: true }).
+const EARLIER = 'Intro.\n\n{only members, editors}\nFor members.\n{otherwise}\nFor everyone.\n{end only}\n\nAfter.\n';
+const SAME_NEW = 'Intro.\n\n{access members, editors}\nFor members.\n{access otherwise}\nFor everyone.\n{access end}\n\nAfter.\n';
+
+test('acceptEarlier: the earlier block spelling reads as {access …}, with notes, not problems; the default still blocks', () => {
+  // Default: problems, and no copy.
+  assert.equal(findAudience(EARLIER).problems.length, 3);
+  assert.throws(() => audienceText(EARLIER, 'members'), AudienceError);
+  assert.deepEqual(accessOptions(undefined), { groups: null, acceptEarlier: false });
+  assert.equal(accessOptions({ acceptEarlier: 'yes' }).acceptEarlier, false, 'only true turns it on');
+  // Accepted: the same passage, the same copies, a note for each marker.
+  const access = { acceptEarlier: true };
+  const found = findAudience(EARLIER, access);
+  assert.deepEqual(found.problems, []);
+  assert.deepEqual(found.notes.map(n => [n.line, n.rewrite.replace]), [[3, '{access members, editors}'], [5, '{access otherwise}'], [7, '{access end}']]);
+  assert.ok(found.notes.every(n => n.spelling));
+  assert.deepEqual(found.items.map(it => [it.kind, it.cases.map(c => c.audiences), it.raw]),
+    [['block', [['members', 'editors']], '{only members, editors}\nFor members.\n{otherwise}\nFor everyone.\n{end only}']]);
+  for (const who of ['members', 'editors', 'public', 'reviewers', ['public', 'editors']]) {
+    assert.equal(audienceText(EARLIER, who, access), audienceText(SAME_NEW, who), String(who));
+  }
+  assert.deepEqual(resolveAudience(EARLIER, 'members', access).notes.length, 3);
+  // Nothing in the text changes by reading it: writing nothing back leaves it byte for byte, twice over.
+  assert.equal(resolveAudience(EARLIER, 'members', access).problems.length, 0);
+  // The anonymity check and renderArticle read it the same way; merges' zones too.
+  assert.ok(!checkAnonymity(EARLIER, { access }).some(h => h.rule === 'spelling' || h.rule === 'problem'));
+  assert.ok(checkAnonymity(EARLIER, {}).some(h => h.rule === 'spelling'));
+  const r = renderArticle(EARLIER, { render: md, audience: 'members', access });
+  assert.deepEqual(r.audience, []);
+  assert.match(r.html, /For members/); assert.doesNotMatch(r.html, /For everyone|\{only|\{end only/);
+  assert.ok(audienceZones(EARLIER, access).some(z => z.zone === 'access:members,editors'));
+  assert.ok(audienceZones(EARLIER).some(z => z.problem));
+  // Tidy view's chips.
+  assert.equal(audienceChips(EARLIER, found).length, 3);
+});
+
+test('acceptEarlier: mixing the two spellings in one text fails closed', () => {
+  const access = { acceptEarlier: true };
+  // Two passages, one in each spelling.
+  const two = EARLIER + '\n{access reviewers}\nR\n{access end}\n';
+  const f = findAudience(two, access);
+  assert.deepEqual(f.problems.filter(p => p.spelling).map(p => p.line), [3, 5, 7]);
+  assert.ok(f.problems.every(p => /mixes/.test(p.message)));
+  assert.deepEqual(f.notes, []);
+  assert.throws(() => audienceText(two, 'members', access), AudienceError);
+  // One passage, the spellings mixed inside it.
+  const one = 'A\n\n{only members}\nM\n{access otherwise}\nO\n{end only}\n';
+  assert.ok(findAudience(one, access).problems.length >= 2);
+  assert.throws(() => audienceText(one, 'members', access), AudienceError);
+  // An inline {access …} with an earlier block, too.
+  assert.throws(() => audienceText('A {access members:"m" | otherwise:"o"}.\n\n' + EARLIER, 'members', access), AudienceError);
+  // contamination's {anonymous …} is never accepted.
+  assert.equal(findAudience('{anonymous public:"P" | review:"R"} x', access).problems.length, 1);
+  // {only end} isn't read as a close.
+  assert.ok(findAudience('{only end}\n', access).problems.length);
+});
+
+test('groups: audiences the site doesn\'t have are problems, located; the copies are refused', () => {
+  const access = { groups: ['members', 'reviewers'] };
+  const t = 'A {access reviewers:"r" | memebrs:"m" | otherwise:"o"}.\n\n{access case: members, editors}\nM\n{access otherwise}\nO\n{access end}\n';
+  const { problems } = findAudience(t, access);
+  assert.deepEqual(problems.map(p => [p.line, p.column, p.audience]), [[1, 27, ['memebrs']], [3, 1, ['editors']]]);
+  assert.match(problems[0].message, /“memebrs” isn’t an audience this site has \(it has members, reviewers\)/);
+  assert.throws(() => audienceText(t, 'members', access), AudienceError);
+  assert.doesNotThrow(() => audienceText(t, 'members'), 'without groups, any name is an audience');
+  assert.deepEqual(findAudience('{access members}\nM\n{access end}\n', access).problems, []);
+  // `otherwise` is never an audience to check; an earlier spelling accepted is checked as well.
+  assert.deepEqual(findAudience(EARLIER, { ...access, acceptEarlier: true }).problems.map(p => p.audience), [['editors']]);
+  // renderArticle and the anonymity check report them.
+  assert.equal(renderArticle(t, { render: md, audience: 'public', access }).audience.length, 2);
+  assert.equal(checkAnonymity(t, { access }).filter(h => h.rule === 'problem').length, 2);
+});
+
+test('audienceOffers: the copies, the reviewer copy, and whether anonymous wording is offered', () => {
+  const d = audienceOffers({});
+  assert.deepEqual(d.copies.map(c => c.id), ['public', 'reviewers']);
+  assert.equal(d.reviewer.id, 'reviewers'); assert.equal(d.anonymous, true);
+  // insert: { anonymous: false } (or insert: false) keeps the reviewer copy but offers no anonymous wording or check.
+  for (const insert of [{ anonymous: false }, false]) {
+    const o = audienceOffers({ insert });
+    assert.equal(o.reviewer.id, 'reviewers'); assert.equal(o.anonymous, false, JSON.stringify(insert));
+  }
+  // Other Insert items turned off (PR #135's `insert`) leave it on.
+  assert.equal(audienceOffers({ insert: { table: false } }).anonymous, true);
+  // No reviewers copy in the list: no reviewer items, no anonymous wording.
+  const site = audienceOffers({ audiences: [{ id: 'public', label: 'Public' }, { id: 'members', label: 'Members' }] });
+  assert.deepEqual([site.copies.map(c => c.id), site.reviewer, site.anonymous], [['public', 'members'], null, false]);
+  assert.deepEqual(audienceOffers({ audiences: false }), { copies: [], reviewer: null, anonymous: false });
 });
 
 test('writing: a phrase inline, more than a phrase as a block; reviewers first, otherwise the public wording', () => {

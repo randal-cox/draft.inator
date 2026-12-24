@@ -16,6 +16,13 @@
   `editor.audienceText(id)` and `editor.audience`. Contamination's `{anonymous public:"…" | review:"…"}` and
   cms.inator's `{only …}` … `{otherwise}` … `{end only}` map onto it, and are reported with their rewriting. The
   demo's members sample uses `{access members}`. Data contract: additive ("Audience passages").
+  For hosts with a restricted grammar (cms.inator asked): `insert: { anonymous: false }` leaves out Insert →
+  Anonymous wording… and Tools → Check anonymity… (leave `reviewers` out of `audiences` for no reviewer copy items);
+  `access: { groups: [...] }` declares the site's audiences, and any other name is a located problem; and
+  `access: { acceptEarlier: true }` reads cms.inator's `{only …}` … `{otherwise}` … `{end only}` as `{access …}`, with
+  a note rather than a problem, while a text that mixes the two spellings still fails closed. Default unchanged.
+  `audienceOffers` and `accessOptions` in `audience.js`; `findAudience`, `resolveAudience`, `audienceText`,
+  `audienceZones`, `checkAnonymity`, and `renderArticle` take the same `access`.
 
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each

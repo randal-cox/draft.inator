@@ -140,6 +140,9 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `documentDefaults` | Site document settings, over `window.DRAFT_DOCUMENT` | None |
 | `documentDialog` | `{ applyLabel }`: the words on Document settings' button | "Save" with Details, "Apply" body-only |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
+| `audiences` | View → Audience: the copies the preview shows; with `reviewers` in the list come the reviewer copy, Anonymous wording…, and Check anonymity… | Public and Reviewer copy |
+| `insert` | `{ anonymous: false }`: no Insert → Anonymous wording… or Tools → Check anonymity… | On |
+| `access` | `{ groups, acceptEarlier }`: your `{access …}` grammar (below) | Any audience; earlier spellings are problems |
 
 ### What `mountEditor` returns
 
@@ -321,6 +324,32 @@ mountEditor(el, { text, render, save,
 - **Word import** (File → Import a file…) needs nothing: it runs in the browser (`DecompressionStream`).
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
+
+### Hosts with a restricted `{access …}` grammar
+
+draft.inator reads the whole grammar (inline passages, blocks, cases, options after `|`). If your app reads less, say
+so, so the editor never makes text you can't save. cms.inator, for example, reads only the plain block form
+(`{access a, b}`, `{access otherwise}`, `{access end}`, each on its own line), with the site's own groups, and its own
+button still writes the earlier `{only …}` … `{otherwise}` … `{end only}`:
+
+```js
+mountEditor(el, { text, render, save,
+  audiences: [{ id: 'public', label: 'Public' }, { id: 'members', label: 'Members' }],  // no reviewer copy items
+  insert: { anonymous: false },                       // no Anonymous wording… or Check anonymity… (they write inline)
+  access: { groups: ['members'], acceptEarlier: true } // unknown audiences are problems; {only …} reads as {access …}
+});
+```
+
+- `audiences` without `reviewers` leaves out View → Audience → Reviewer copy, File → Download reviewer copy, and the
+  two items below. `insert: { anonymous: false }` leaves out Insert → Anonymous wording… and Tools → Check anonymity…
+  even with a reviewer copy.
+- `access.groups` lists the audiences your site has; a passage naming any other is a located problem, and no copy is
+  made. Include `reviewers` if you keep the reviewer copy.
+- `access.acceptEarlier` reads the earlier block spelling as `{access …}`, with only a note. Mixing the two spellings
+  in one text still fails closed. It's for the time being: once your app writes `{access …}`, turn it off.
+- draft.inator still reads (and never removes) what your app refuses, such as `{access case: …}`, the inline form,
+  options after `|`, and names with `_`: those are your app's checks to make on save. The same `access` option goes to
+  `renderArticle`, `audienceText`, `findAudience`, and `checkAnonymity` when you call them yourself.
 
 ## 9. Content Security Policy
 

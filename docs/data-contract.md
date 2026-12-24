@@ -499,6 +499,11 @@ Everyone else reads this.
   click): contamination's `{anonymous public:"P" | review:"R"}` is `{access reviewers:"R" | otherwise:"P"}`;
   cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines are `{access X}`, `{access otherwise}`, and
   `{access end}`. JSON escapes other than `\"` and `\\` (`\n`, `\u00e9`) are not read as JSON: write the character.
+  A host may ask for cms.inator's block spelling to be read as its `{access …}` form for now (mountEditor's
+  `access: { acceptEarlier: true }`): then it is a note, not a problem, unless one text mixes it with `{access …}`,
+  which stays a problem (fails closed). `{anonymous …}` is never read.
+- **The site's audiences.** A host may declare the audiences it has (`access: { groups: [...] }`); a passage naming
+  any other is then a located problem, and no copy is made. Without it, any name is an audience.
 - `src/editor/audience.js` is the one module that reads and writes the grammar (`findAudience`, `resolveAudience`,
   `audienceText`, `writeInline`, `writeBlock`, and `audienceZones`, a ready `zones` option for merges), pure, for
   Node, a Worker, or the browser. A shared tag-language specification across draft.inator, cite.inator, cms.inator,
@@ -541,7 +546,8 @@ nothing; each malformed form is a located problem; code is untouched for every a
 - Unreleased (additive, next 0.x): audience passages, `{access …}` inline, as a block, and in cases (above), chosen
   before rendering; the editor's reviewer copy reads as the audience `reviewers`. Pages without them are unchanged.
   Earlier spellings (`{anonymous …}`, `{only …}` … `{end only}`) were never read by draft.inator; they are reported
-  with their rewriting, not read.
+  with their rewriting, not read, unless a host asks for the block spelling to be read (`access.acceptEarlier`, for
+  cms.inator, for now). A host may declare its audiences (`access.groups`); others are then problems.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

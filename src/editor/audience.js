@@ -30,6 +30,14 @@
 // are problems, located by line and column, and audienceText() refuses (fails closed) rather than guess. Earlier
 // spellings ({anonymous …}, {only …} … {otherwise} … {end only}) are problems too, with their {access …} rewriting.
 // Code (fenced or in a span) is never read. Pure: no window, no document; Node, a Worker, and the browser alike.
+//
+// A host's `access` options (mountEditor's `access`, renderArticle's `access`, the last argument here):
+//   groups: ['members', 'reviewers']  the audiences the site has; any other name in a passage is a problem.
+//   acceptEarlier: true               cms.inator's earlier block spelling ({only …}, {otherwise}, {end only}, each a
+//                                     line of its own) is read as {access …}, {access otherwise}, and {access end}:
+//                                     no problem, only a note. A text that mixes it with {access …} gets no such
+//                                     leniency: every earlier marker is a problem again (fails closed).
+//                                     contamination's {anonymous …} is never accepted.
 // The one module that reads and writes the grammar, so it can follow the shared tag-language spec as that settles.
 
 import { codeFinder, fenceMarks } from './code.js';
@@ -157,6 +165,13 @@ function mathAndComments(text, inCode) {
 }
 
 const names = list => list.split(',').map(x => x.trim());
+
+/** A host's `access` options, made safe to read: { groups: Set | null, acceptEarlier: boolean }. */
+export function accessOptions(access) {
+  const a = access && typeof access === 'object' ? access : {};
+  const groups = Array.isArray(a.groups) ? new Set(a.groups.map(String)) : null;
+  return { groups, acceptEarlier: a.acceptEarlier === true };
+}
 const LOOKS = new RegExp(`\\{\\s*(?:${TAG}|anonymous|only)\\b|\\{(?:otherwise|end only)\\}`);
 
 /** Does the text have any audience passage (or an earlier spelling of one)? Cheap. */
@@ -187,17 +202,21 @@ function earlierSpelling(text, at, word, line, lineStart) {
 /**
  * Every audience passage in a text, outside code, and every problem.
  * @param {string} text
- * @returns {{ items: Array<object>, problems: Array<{ start, end, line, column, message, rewrite? }> }}
+ * @param {{ groups?: string[], acceptEarlier?: boolean }} [access]  The host's grammar (accessOptions, above).
+ * @returns {{ items: Array<object>, problems: Array<{ start, end, line, column, message, rewrite? }>, notes: Array }}
+ *   `notes`: earlier spellings read as {access …} under `acceptEarlier` (located, with `rewrite`), never blocking.
  *   An inline item: { kind: 'inline', start, end, raw, options }. A block: { kind: 'block', start, end, raw,
  *   cases: [{ audiences, options (after `|`, as written), line: {start, end}, part: {start, end}, form: 'case'|'plain' }],
  *   otherwise: { line: {start, end}, part: {start, end} } | null, close: {start, end} }. A part is the lines between
  *   two markers, with the last one's line ending. A problem for an earlier spelling carries `rewrite`
  *   ({ start, end, replace }), its {access …} form.
  */
-export function findAudience(text) {
+export function findAudience(text, access) {
   text = String(text ?? '');
-  const items = [], problems = [];
-  if (!hasAudience(text)) return { items, problems };
+  const items = [], problems = [], notes = [];
+  if (!hasAudience(text)) return { items, problems, notes };
+  const { groups, acceptEarlier } = accessOptions(access);
+  let sawEarlier = false, sawAccess = false;
   const inCode = codeFinder(text);
   const lines = text.split('\n'), fenced = fenceMarks(lines), starts = [];
   let at = 0; for (const l of lines) { starts.push(at); at += l.length + 1; }
@@ -225,7 +244,14 @@ export function findAudience(text) {
     if (!head) { depth++; continue; }
     const li = lineOf(i), line = lines[li], lineStart = starts[li], lineEnd = lineStart + line.length;
     const word = head[1].replace(/\}$/, '');
+    let earlier = null;   // an earlier spelling read as {access …} (acceptEarlier): its rewriting
     if (word !== TAG) {
+      const rewrite = earlierSpelling(text, i, word, line, lineStart);
+      const readable = acceptEarlier && rewrite && word !== 'anonymous' && !fenced[li]
+        && !(word === 'only' && names(/^\{only[ \t]+([^}]*)\}/.exec(line.trim())[1]).some(x => RESERVED.includes(x)));
+      if (readable) earlier = rewrite;
+    }
+    if (word !== TAG && !earlier) {
       const rewrite = earlierSpelling(text, i, word, line, lineStart);
       const said = { anonymous: '{anonymous public:"…" | review:"…"}', only: '{only …}', otherwise: '{otherwise}', 'end only': '{end only}' }[word];
       problems.push(located(text, i, rewrite ? rewrite.end : i + word.length + 1,
@@ -238,7 +264,11 @@ export function findAudience(text) {
       depth++; continue;
     }
     const alone = !fenced[li] && text.slice(lineStart, i).trim() === '';
-    const m = alone ? BLOCK_LINE.exec(line) : null;
+    const m = alone ? BLOCK_LINE.exec(earlier ? earlier.replace : line) : null;
+    if (earlier) {
+      sawEarlier = true;
+      notes.push(located(text, earlier.start, earlier.end, `${line.trim()} is the earlier spelling, read as ${earlier.replace}.`, { spelling: true, rewrite: earlier }));
+    } else sawAccess = true;
     if (m) {
       const isCase = !!m[1], list = names(m[2] || m[3]), options = splitOptions((m[4] || '').slice(1));
       const one = list.length === 1 && list[0];
@@ -278,8 +308,37 @@ export function findAudience(text) {
     i = r.end - 1;
   }
   if (block) { const l = block.cases[0].line; problems.push(located(text, l.start, l.end, `${text.slice(l.start, l.end).trim()} is never closed: add {access end} on a line of its own after the passage.`)); }
+  // Mixed spellings in one text: no leniency, so every earlier marker is a problem again, with its rewriting.
+  if (sawEarlier && sawAccess) {
+    const strict = findAudience(text, { ...access, acceptEarlier: false });
+    for (const p of strict.problems) if (p.spelling) p.message += ' This text mixes the earlier spelling with {access …}, so the earlier one isn’t accepted here: write every passage one way.';
+    return strict;
+  }
+  // Audiences the site doesn't have (`groups`).
+  if (groups) {
+    const unknown = list => list.filter(a => !groups.has(a));
+    const say = list => `${list.map(a => `“${a}”`).join(', ')} ${list.length === 1 ? 'isn’t an audience' : 'aren’t audiences'} this site has (it has ${[...groups].join(', ') || 'none'}).`;
+    for (const it of items) {
+      if (it.kind === 'block') for (const c of it.cases) { const u = unknown(c.audiences); if (u.length) problems.push(located(text, c.line.start, c.line.end, say(u), { audience: u })); }
+      else for (const o of it.options) if (o.key !== 'otherwise' && !groups.has(o.key)) problems.push(located(text, text.lastIndexOf(o.key, o.valueStart), o.valueEnd, say([o.key]), { audience: [o.key] }));
+    }
+  }
   const seenAt = new Set();
-  return { items, problems: problems.sort((a, b) => a.start - b.start).filter(p => !seenAt.has(p.start) && seenAt.add(p.start)) };
+  return { items, problems: problems.sort((a, b) => a.start - b.start).filter(p => !seenAt.has(p.start) && seenAt.add(p.start)), notes };
+}
+
+/**
+ * What the editor offers for audiences, from mountEditor's options: `copies`, View → Audience's list (the host's
+ * `audiences`, or Public and Reviewer copy; none with `audiences: false`), each { id, label, audiences }; `reviewer`,
+ * the copy with id 'reviewers' or null (with it come View → Audience: Reviewer copy and File → Download reviewer copy);
+ * and `anonymous`, whether Insert → Anonymous wording… and Tools → Check anonymity… are offered (a reviewer copy, and
+ * `insert` not `false` or `{ anonymous: false }`: a host whose grammar refuses what they write turns them off).
+ */
+export function audienceOffers(o = {}) {
+  const copies = o.audiences === false ? [] : (Array.isArray(o.audiences) && o.audiences.length ? o.audiences : [{ id: PUBLIC, label: 'Public' }, { id: REVIEWERS, label: 'Reviewer copy' }])
+    .map(a => ({ id: String(a.id), label: a.label || String(a.id), audiences: [].concat(a.audiences || a.id).map(String) }));
+  const reviewer = copies.find(a => a.id === REVIEWERS) || null;
+  return { copies, reviewer, anonymous: !!reviewer && o.insert !== false && o.insert?.anonymous !== false };
 }
 
 const groupsOf = audience => (audience instanceof Set ? audience : new Set([].concat(audience ?? PUBLIC).map(String)));
@@ -320,12 +379,13 @@ export function visibleRanges(text, audience, found = findAudience(text)) {
  * with it when a space or punctuation follows.
  * @param {string} text
  * @param {string|string[]} [audience='public']  The reader's audience or audiences.
- * @returns {{ text: string, problems: Array }}
+ * @param {object} [access]  The host's grammar: { groups, acceptEarlier } (findAudience).
+ * @returns {{ text: string, problems: Array, notes: Array }}
  */
-export function resolveAudience(text, audience = PUBLIC) {
+export function resolveAudience(text, audience = PUBLIC, access) {
   text = String(text ?? '');
-  const found = findAudience(text);
-  if (!found.items.length) return { text, problems: found.problems };
+  const found = findAudience(text, access);
+  if (!found.items.length) return { text, problems: found.problems, notes: found.notes };
   const groups = groupsOf(audience);
   let out = '', at = 0;
   for (const it of found.items) {
@@ -347,15 +407,15 @@ export function resolveAudience(text, audience = PUBLIC) {
     out += before + piece;
     at = next;
   }
-  return { text: out + text.slice(at), problems: found.problems };
+  return { text: out + text.slice(at), problems: found.problems, notes: found.notes };
 }
 
 /**
  * The text for an audience ('public', 'reviewers', or a host's audience or audiences). Throws AudienceError, listing
  * each problem with its line and column, rather than give a copy that might hold the wrong words.
  */
-export function audienceText(text, audience = PUBLIC) {
-  const r = resolveAudience(text, audience);
+export function audienceText(text, audience = PUBLIC, access) {
+  const r = resolveAudience(text, audience, access);
   if (r.problems.length) throw new AudienceError(r.problems);
   return r.text;
 }
@@ -365,8 +425,8 @@ export function audienceText(text, audience = PUBLIC) {
  * passage's syntax are markers; a block case's part is zone "access:a,b" and its otherwise part "otherwise:<every
  * case's audiences>"; an inline value is zone "access:<audience>" (or "otherwise:…"); problems are problems.
  */
-export function audienceZones(text) {
-  const found = findAudience(text), out = [];
+export function audienceZones(text, access) {
+  const found = findAudience(text, access), out = [];
   for (const it of found.items) {
     if (it.kind === 'block') {
       const all = [...new Set(it.cases.flatMap(c => c.audiences))].join(',');

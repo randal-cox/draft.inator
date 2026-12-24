@@ -74,6 +74,7 @@ const hostOf = u => { try { return new URL(/^[a-z]+:\/\//i.test(u) ? u : 'https:
  *   names an author makes a citation of it a self-citation.
  * @param {string} [o.keyword]  The citation keyword (default 'cite').
  * @param {string|string[]} [o.audience]  The copy to check (default 'reviewers').
+ * @param {object} [o.access]  The host's grammar, { groups, acceptEarlier } (audience.js, findAudience).
  * @returns {Array<{ rule, start, end, text, message, fix: null | { kind: 'wrap'|'wrap-block'|'spelling', start, end, replace } }>}
  *   In the order of the rules, then of the text. `fix.replace` is what the one-click fix writes over [start, end).
  */
@@ -82,7 +83,7 @@ export function checkAnonymity(text, o = {}) {
   const audience = o.audience || REVIEWERS, kw = o.keyword || 'cite';
   const authors = authorNames(o.authors), works = new Map((o.works || []).map(w => [w.id, w]));
   const sites = (o.sites || []).map(s => ({ raw: s, host: hostOf(s), path: (String(s).replace(/^[a-z]+:\/\//i, '').split('/').slice(1).join('/') || '').replace(/\/$/, '').toLowerCase() })).filter(s => s.host);
-  const found = findAudience(text), shown = visibleRanges(text, audience, found);
+  const found = findAudience(text, o.access), shown = visibleRanges(text, audience, found);
   const inCode = codeFinder(text);
   const out = [];
   // Where a stretch is in the reviewer copy: in the text outside every passage (a fix can wrap it), or in a passage's
@@ -162,7 +163,7 @@ export function checkAnonymity(text, o = {}) {
   }
 
   // Numbering: what the reviewer copy refers to that it no longer has.
-  const review = resolveAudience(text, audience).text;
+  const review = resolveAudience(text, audience, o.access).text;
   if (review !== text) {
     const labelsIn = t => new Set([...t.matchAll(/\blabel:((?:fig|tab):[a-z0-9][a-z0-9_-]*)/g), ...t.matchAll(/\{#(eq:[a-z0-9][a-z0-9_-]*)\}/g)].map(m => m[1]));
     const have = labelsIn(review), had = labelsIn(text);
