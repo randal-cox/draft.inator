@@ -5,6 +5,22 @@ window, or sit in a clearly marked, rounded box inside a site's own page, with t
 view. See both in the demos: [the live editor](https://randal-cox.github.io/draft.inator/demo/editor/) and
 [editing inside a site](https://randal-cox.github.io/draft.inator/demo/site/).
 
+## Design rules
+
+Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari):
+
+- **Dialogs, not panels.** New UI never opens as a panel at the end of the page, or below a list, and the page is
+  never scrolled to show it: it opens in a dialog over what you were doing, so you keep your place. (The Versions
+  panel's chosen version, Compare two, Find in versions' results, and its questions are dialogs.)
+- **Every dialog can be moved.** Drag its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for
+  steps of 50 pixels); it stays inside the browser window, and the same kind of dialog opens where it was left, for
+  the session. This is one hook (`watchDialogs` in `floating.js`): every `<dialog>` that opens inside the editor gets
+  it, so a new dialog needs nothing of its own. Its heading (what `aria-labelledby` names, else its first `h2` or
+  `h3`) is the title bar; one without a heading gets a bar named from its `aria-label`.
+  `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
+- **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
+  list); details go in the dialog for the thing chosen.
+
 ## What to load
 
 ```html
@@ -159,7 +175,7 @@ mountEditor(el, { text, render, edit: { paste: false, find: false } });   // a h
 | `find` | Find… (⌘F) | On | The Find window (below). `false` leaves ⌘F to the browser; a function of yours gets ⌘F too |
 | `findInVersions` | Find in versions… | On with the editor's own Versions panel | Opens the Find window with **All versions** chosen. A function of yours shows it either way |
 
-**The Find window** (Edit → Find…, or ⌘F in the text; the selection, up to 1,000 characters, becomes the search) is a
+**The Find window** (Edit → Find…, or ⌘F anywhere in the editor; the selection, up to 1,000 characters, becomes the search) is a
 small window over the editor that stays open while you write (Randal, 24 Dec 2026; laid out after BBEdit's Find window,
 in the editor's own look). It opens at the top right of the browser window, over the preview, and can be moved: drag
 its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for steps of 50 pixels). It is always kept
@@ -204,7 +220,7 @@ marker draws). The colours are `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`
   time. A pattern is matched a line at a time, as grep does (so a match never spans lines), and a search that takes
   over 200 ms (on a version, or the text) stops there and says so; Replace all then refuses, as it would miss some.
 - **All versions** searches every version with the same query and options, newest first, a page at a time; the
-  Versions panel opens beside the text and lists what it found (see Versions). Replace isn't offered there: versions
+  Versions panel opens beside the text and what it found is listed in a dialog over it (see Versions). Replace isn't offered there: versions
   are the history, and stay as they were.
 
 `edit-menu.js` has the pure parts (`resolveEditMenu`, `compileFind`, `searchText`, `nextMatch` with Wrap around,
@@ -236,8 +252,8 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
 | ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
-| ⌘F | Find… | In the text (and in the Find window); in the Versions panel, Find with All versions chosen. Left to the browser with `edit: { find: false }` or `edit: false` |
-| ⌘G, ⇧⌘G | Next and previous match | Anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
+| ⌘F | Find… | Anywhere in the editor, and with nothing focused when it is the page's only editor; in the Versions panel, Find with All versions chosen. Heard on the window before the page and the browser (Safari otherwise opens its own find); left alone in another field on the page and while one of the editor's modal dialogs is open. Left to the browser with `edit: { find: false }` or `edit: false` |
+| ⌘G, ⇧⌘G | Next and previous match | As ⌘F: anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
 
 ## API for hosts
 
@@ -419,47 +435,67 @@ asks for a name; `editor.saveVersion(name)` makes one from your code (before pub
 `timing` changes the rules: `{ pause, minWords, minWork, every, sittingGap, bigPaste }` (milliseconds and words;
 defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
 
-**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
-newest first, each sitting (a stretch without a 30-minute gap) starting with a line saying when it was; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
+**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It shows only the
+button bar, the filter, and the list (Design rules, above): versions newest first, a page at a time, each sitting (a
+stretch without a 30-minute gap) starting with a line saying when it was. Choosing one opens it in a dialog over the
+list (the list doesn't move or scroll; another row can be chosen while it is open, and Escape or × closes it), with
+where versions are kept, its details, and a comparison with the current text, word by word (`<del>` and `<ins>`, struck through
 and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
 their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
-engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare two…** compares
-any two versions (or a version with the current text). **Undo this version's changes** takes out what that version
+engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare** in the bar,
+with two selected, compares them in a dialog, where either can be changed (or set to the current text). **Undo this version's changes** takes out what that version
 changed, keeping everything since, through the merge view (see Merging): "before" is the version it was made from
 (its `base`), or else the one listed before it. **Restore this version** keeps the current text as a version first, replaces the
 text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
 A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
 version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
 they are (see Document settings).
-Rename and Remove (which asks as Delete does, below) appear where the store has them. Escape closes the panel.
+Rename and Delete (which does as Delete in the bar does, below) appear where the store has them. Escape closes the
+panel (or the dialog, when the focus is in one).
 
 **The list, in the inator style** (Randal, 24 Dec 2026, after his look at PR #106). Every row has a checkbox; there is
 no separate Select mode.
 
-- **The button bar** on top, icon over label: **Undo** and **Redo** (removals, renames, and imports made in the panel,
-  for as long as it is open), **Delete** (red; the selected versions), **Export** ("Export 3" with three selected,
-  "Export all" with none), **Import**, **Compare** (one selected: with the current text; two: with each other, the
-  older first, in Compare two…), and **Restore** (one selected). A button that needs a selection says so and is greyed
+- **The button bar** on top, icon over label: **Undo** and **Redo** (deletes, renames, imports, and put-backs made in
+  the panel, for as long as the page is open: closing the panel keeps them), **Delete** (red; the selected versions),
+  **Export** ("Export 3" with three selected, "Export all" with none), **Import**, **Compare** (one selected: with the
+  current text; two: with each other, the older first), **Restore** (one selected), and **Recently deleted** (where the
+  store keeps deleted versions; below). A button that needs a selection says so and is greyed
   (`aria-disabled`, so it stays in the bar's Tab stop and a screen reader hears why); the arrow keys move along the
   bar.
 - **The filter** below it keeps the rows whose name or kind holds the words, or whose text does (read a page at a time,
-  as Find in versions is); Escape clears it. Beside it, **Automatic, older than** a day, a week, a month, or three
-  months, and **Select**, adds automatic versions without a name (never the newest; the whole store) to the selection.
-- **The header checkbox**, "Select all shown", cycles: the first click selects every row shown (rows hidden by the
-  filter keep their selection), the second selects none of them, and the third goes back to the selection you had
-  before the first. It shows a dash (indeterminate) when some are selected. When you had none or all, it is just all
-  and none; ticking a row in between starts the cycle again.
+  as Find in versions is); Escape clears it. Beside it, **Select automatic, older than** a day, a week, a month, or
+  three months, and **Select**, adds automatic versions without a name (never the newest; the whole store) to the
+  selection.
+- **Pages**, as in wav.inator: the footer says "1–25 of M · K selected" on the left ("(filtered from N)" while the
+  filter is on) and, on the right, **Rows** (10, 25, 50, or 100; 25 to start, the choice kept for the session) and
+  ‹ page / pages ›. The selection is kept across pages.
+- **The header checkbox**, "Select all shown", acts on **the page shown** and cycles: the first click selects every
+  row on the page (rows on other pages, or hidden by the filter, keep their selection), the second selects none of
+  them, and the third goes back to the selection you had before the first. It shows a dash (indeterminate) when some
+  on the page are selected. When you had none or all, it is just all and none; ticking a row in between starts the
+  cycle again.
 - **Keys and clicks:** Space on a row ticks it (Enter opens it); Shift+Up and Shift+Down extend the selection from the
   last row ticked; Shift-click (on a row or its checkbox) ticks the range; ⌘-click or Ctrl-click ticks one row; ⌘A or
-  Ctrl+A in the list selects every row shown. Up and Down move between rows.
-- **The footer** says "1–N of M · K selected" ("(filtered)" while the filter is on).
+  Ctrl+A in the list selects every row on the page. Up and Down move between rows.
 
-**Delete** asks first, saying what goes: how many of each kind, the named ones by name, and any that can't be removed
-here; with every version selected it asks "Remove all 40 versions of this document from this browser?". It asks a
-second time only when named or saved versions are among them (they were kept on purpose). Remove all is select all,
-then Delete. Where the store can put versions back (`import`, as the browser store has), **Undo** puts them back, with
-their ids, times, names, and keys, and Redo removes them again; where it can't, the question says "This can't be
-undone" before anything goes. Undo and Redo start afresh each time the panel opens.
+**Delete** moves the selected versions to **Recently deleted**, where the store keeps one (`trash`, `untrash`, and
+`deleted`, as the browser store has; see [versions and save](versions-and-save.md), section 4), without asking: a
+notice at the foot of the window says "Deleted 1 version. Undo", and stays until you dismiss it (×) or do something
+else in the panel, even if the panel closes. Its **Undo**, or the bar's, puts them back; Redo deletes them again.
+**Recently deleted** in the bar lists them (the most recently deleted first, for 30 days after deletion, then they go
+for good), with **Put back** and **Delete permanently**, which asks first, naming the count ("Delete 3 versions
+permanently?"). Only there can a version be deleted permanently. Choosing one opens it in the dialog, with the same
+two buttons. A store without Recently deleted removes at once, as before: Delete asks first, saying what goes (how
+many of each kind, the named ones by name, any that can't be removed here; "Remove all 40 versions of this document
+from this browser?" with every version selected, and a second time when named or saved versions are among them), and
+the notice still offers Undo where the store can put versions back (`import`), with their ids, times, names, and keys.
+
+Why the history outlives the panel: on 24 Dec 2026 Randal deleted a version after Find in versions and found no way to
+get it back. The delete itself was undoable (the bar's Undo, at the top of the panel, and a line in the status
+line saying so), but the panel's Undo history was cleared whenever the panel closed: Escape with the focus anywhere in
+the panel, Close, or opening the merge view (Undo this version's changes). Escape is the likely one: after the
+delete the focus is in the panel, and Escape there closes it.
 
 **Export** writes one JSON file, `<slug>.versions.json` (or the title made into a file name):
 `{ format: "draft-inator-versions", formatVersion: 1, key, title, exported, count, versions }`, each version its
@@ -474,8 +510,8 @@ version. With the browser store it uses `import()`, so imported versions keep th
 fields the store doesn't know; with a host's store that has only `add`, each version is added (oldest first, with its
 `at`, `kind`, `name`, and `key`). The usual pruning then applies. Undo takes an import back.
 
-**Find in versions** is the Find window's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the panel
-lists the versions found, under "Found in versions", with Close. Without the Edit menu's Find (`edit: { find: false }`
+**Find in versions** is the Find window's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the
+versions found are listed in a "Found in versions" dialog over the list, with × to close it. Without the Edit menu's Find (`edit: { find: false }`
 or `edit: false`), Edit → Find in versions… puts the cursor in the panel's filter. A plain search is case-insensitive,
 with the query's spacing folded (so a phrase is found across a line break), its characters taken literally; Case
 sensitive, Entire word, and Grep work as in the Find window, and a pattern gives up on a version after 200 ms (the
@@ -488,8 +524,8 @@ still hold the words.
 
 `versions-extras.js` has the pure parts (`findMatches`, `searchVersions`, `versionsFile`, `parseVersionsFile`,
 `planLoad`, `exportChoice`, `importInto`, `olderAutomatic`, `removalSummary`, and `keepForUndo`) and `list-select.js` the
-selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`), tested in Node; `versions-tools.js` has the
-panel's part.
+selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `pageOf`, `pageWith`), tested in Node;
+`versions-tools.js` has the panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
 both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without

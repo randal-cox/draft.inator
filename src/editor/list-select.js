@@ -1,6 +1,6 @@
 // draft.inator: choosing rows in a list with checkboxes, the "inator" way (Randal, 24 Dec 2026; the Versions panel):
-// a header checkbox that cycles all → none → the selection you had, ranges with Shift, and the footer's
-// "1–N of M · K selected". Pure (Sets of ids in, Sets out); tested in Node (test/versions-extras.test.js). Plain
+// a header checkbox that cycles all → none → the selection you had (for the rows on the page shown), ranges with
+// Shift, pages of 10, 25, 50, or 100 rows (as in wav.inator), and the footer's "1–25 of M · K selected". Pure (Sets of ids in, Sets out); tested in Node (test/versions-extras.test.js). Plain
 // browser JavaScript; also runs in Node.
 
 const same = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
@@ -57,9 +57,37 @@ export function rangeSelect(order, anchor, to, selected, { on = true } = {}) {
   return next;
 }
 
-/** The list's footer: "1–12 of 40 · 3 selected" ("No versions" when there are none; "0 of 40" when a filter hides all). */
-export function listFooter({ shown, total, selected = 0, noun = 'versions' }) {
+/**
+ * The list's footer: "1–25 of 40 · 3 selected" ("No versions" when there are none; "0 of 40" when a filter hides
+ * all). `from` is where the page shown starts (0-based); `shown` how many rows it has; `total` how many there are
+ * (after the filter: `of` says how many before it, when different).
+ */
+export function listFooter({ shown, total, selected = 0, noun = 'versions', from = 0 }) {
   if (!total) return `No ${noun}`;
-  const range = shown ? `1–${shown} of ${total}` : `0 of ${total}`;
+  const range = shown ? `${from + 1}–${from + shown} of ${total}` : `0 of ${total}`;
   return `${range} · ${selected} selected`;
+}
+
+/** The rows-per-page choices, and the one a list starts with. */
+export const PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
+export const DEFAULT_PAGE_SIZE = 25;
+
+/**
+ * One page of a list: the rows on page `page` (0-based, kept inside the pages there are), how many pages, and where
+ * the page starts. An empty list has one (empty) page.
+ * @param {Array} rows
+ * @param {{ page?: number, size?: number }} [o]
+ * @returns {{ rows: Array, page: number, pages: number, from: number, size: number }}
+ */
+export function pageOf(rows, { page = 0, size = DEFAULT_PAGE_SIZE } = {}) {
+  const n = PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(rows.length / n));
+  const p = Math.min(Math.max(0, Math.floor(Number(page) || 0)), pages - 1);
+  return { rows: rows.slice(p * n, p * n + n), page: p, pages, from: p * n, size: n };
+}
+
+/** The page a row is on (to keep the row in view when the page size changes): 0 when it isn't listed. */
+export function pageWith(ids, id, size = DEFAULT_PAGE_SIZE) {
+  const i = ids.indexOf(id);
+  return i < 0 ? 0 : Math.floor(i / (PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE));
 }

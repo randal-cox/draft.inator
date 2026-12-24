@@ -112,7 +112,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   keepWeekly: true,                  // then the last of each week (false: none older than that)
   perDocumentBytes: 20 * 1024 * 1024,   // compressed, per document
   totalBytes: 200 * 1024 * 1024,        // compressed, every document in this browser (and at most half the free room)
-  maxVersions: Infinity              // per document; automatic versions over it go first
+  maxVersions: Infinity,             // per document; automatic versions over it go first
+  keepDeletedDays: 30                // a deleted version stays in Recently deleted this long, then goes for good
 });
 
 const weekOf = t => { const d = new Date(t); const day = (d.getUTCDay() + 6) % 7; return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - day * 864e5) / 864e5); };
@@ -248,7 +249,7 @@ export function indexedDBStore({ name = 'draft-inator-versions', idb = globalThi
 
 // ---------- The browser store ----------
 
-const PUBLIC = ['id', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sitting', 'words', 'size', 'added', 'removed', 'spacing', 'removable', 'whyNot', 'sent'];
+const PUBLIC = ['id', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sitting', 'words', 'size', 'added', 'removed', 'spacing', 'removable', 'whyNot', 'sent', 'deletedAt'];
 // What a version record may carry that the browser store reads (import keeps any other field in `extra`).
 const KNOWN_FIELDS = new Set(['id', 'doc', 'n', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sitting', 'words', 'size', 'added',
   'removed', 'spacing', 'removable', 'whyNot', 'sent', 'hash', 'stored', 'key', 'text', 'extra']);
@@ -257,7 +258,9 @@ const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.
 
 /**
  * Versions kept in this browser, for one document. The storage interface (list, read, add, rename, remove,
- * subscribe), plus clear() for the host (on signing out, say) and `limits`.
+ * subscribe; and Recently deleted: trash, untrash, deleted), plus clear() for the host (on signing out, say) and
+ * `limits`. A version deleted with `trash` leaves the list and stays in Recently deleted for `keepDeletedDays` (30),
+ * from where `untrash` puts it back; then it goes for good. `remove` deletes at once, from either.
  *
  * @param {object} options
  * @param {string} options.key  The document, as the host names it. It may include the person (cms.inator's is
@@ -280,6 +283,8 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
   let tail = Promise.resolve();
   const enqueue = task => { const r = tail.then(task); tail = r.catch(() => {}); return r; };
   const mine = async () => (await db.all('meta')).filter(m => m.doc === key);
+  // The versions listed: not in Recently deleted.
+  const live = async () => (await mine()).filter(m => !m.deletedAt);
   // Newest first by the time each text was captured (`at`), then by the order added: a retried older text keeps its place.
   const sorted = list => list.sort((a, b) => timeOf(b.at) - timeOf(a.at) || (b.n || 0) - (a.n || 0));
   async function getMine(id) {
@@ -296,9 +301,13 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
     return total;
   }
   async function prune() {
-    const plan = prunePlan(await mine(), { now: now(), limits: L });
+    const plan = prunePlan(await live(), { now: now(), limits: L });
     for (const id of plan.remove) { await db.delete('meta', id); await db.delete('text', id); }
-    const all = await db.all('meta');
+    // Recently deleted: kept `keepDeletedDays`, then gone for good.
+    for (const m of await mine()) {
+      if (m.deletedAt && now() - Date.parse(m.deletedAt) > L.keepDeletedDays * 864e5) { await db.delete('meta', m.id); await db.delete('text', m.id); }
+    }
+    const all = (await db.all('meta')).filter(m => !m.deletedAt);
     const total = pruneTotal(all, await room());
     for (const id of total.remove) { await db.delete('meta', id); await db.delete('text', id); }
     return plan.over || total.over;
@@ -309,7 +318,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
     key,
     /** Newest first. `before`: an id; only versions older than it. */
     async list({ before, limit = 50 } = {}) {
-      let all = sorted(await mine());
+      let all = sorted(await live());
       if (before) { const i = all.findIndex(m => m.id === before); all = i < 0 ? [] : all.slice(i + 1); }
       return { items: all.slice(0, limit).map(info), more: all.length > limit };
     },
@@ -332,7 +341,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
       return enqueue(async () => {
         if (typeof text !== 'string') throw new TypeError('add({ text }): text must be a string.');
         if (!VERSION_KINDS.includes(kind)) throw new TypeError(`add({ kind }): one of ${VERSION_KINDS.join(', ')}.`);
-        const list = sorted(await mine());
+        const list = sorted(await live());
         if (idem != null) {
           const seen = list.find(m => m.key === String(idem));
           if (seen) return { version: info(seen), newer: null, unchanged: true, duplicate: true };
@@ -361,7 +370,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
         const stored = await pack(text, { compress });
         const delta = wordDelta(previous ?? '', text);
         const m = {
-          id: newId(), doc: key, n: list.reduce((n, v) => Math.max(n, v.n || 0), 0) + 1, at: when, kind, reason: reason || (kind === 'saved' ? 'save' : kind === 'restored' ? 'restore' : kind === 'set-aside' ? 'recovered' : 'pause'),
+          id: newId(), doc: key, n: (await mine()).reduce((n, v) => Math.max(n, v.n || 0), 0) + 1, at: when, kind, reason: reason || (kind === 'saved' ? 'save' : kind === 'restored' ? 'restore' : kind === 'set-aside' ? 'recovered' : 'pause'),
           ...(name ? { name: String(name) } : {}), base: base ?? prior?.id ?? null, ...(restoredFrom ? { restoredFrom } : {}),
           actor, sitting: sitting ?? null, words: countWords(text), size: text.length, added: delta.added, removed: delta.removed,
           ...(delta.spacing ? { spacing: true } : {}), removable: true, hash, stored: stored.data.byteLength,
@@ -395,6 +404,33 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
     remove(id) {
       return enqueue(async () => { await getMine(id); await db.delete('meta', id); await db.delete('text', id); });
     },
+    /** Delete to Recently deleted: off the list, kept `keepDeletedDays`, and `untrash` puts it back. → VersionInfo */
+    trash(id) {
+      return enqueue(async () => {
+        const m = await getMine(id);
+        if (m.deletedAt) return info(m);
+        const next = { ...m, deletedAt: new Date(now()).toISOString() };
+        await db.put('meta', id, next);
+        return info(next);
+      });
+    },
+    /** Put a version back from Recently deleted, where it was in the list (its time is its own). → VersionInfo */
+    untrash(id) {
+      return enqueue(async () => {
+        const m = await getMine(id);
+        const next = { ...m };
+        delete next.deletedAt;
+        await db.put('meta', id, next);
+        return info(next);
+      });
+    },
+    /** Recently deleted: the versions deleted with `trash`, the most recently deleted first, each with `deletedAt`. */
+    async deleted() {
+      const cutoff = now() - L.keepDeletedDays * 864e5;
+      const items = (await mine()).filter(m => m.deletedAt && Date.parse(m.deletedAt) >= cutoff)
+        .sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt) || timeOf(b.at) - timeOf(a.at));
+      return { items: items.map(info), more: false, keepDays: L.keepDeletedDays };
+    },
     /**
      * Every version of this document with its text and idempotency key, newest first: what Download all versions
      * writes (versions-extras.js, versionsFile).
@@ -402,7 +438,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
     export() {
       return enqueue(async () => {
         const out = [];
-        for (const m of sorted(await mine())) {
+        for (const m of sorted(await live())) {
           let text;
           try { text = await unpack(await db.get('text', m.id)); } catch { continue; }   // its text is missing: nothing to keep
           out.push({ ...(m.extra || {}), ...info(m), ...(m.key != null ? { key: m.key } : {}), text });

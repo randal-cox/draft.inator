@@ -166,7 +166,10 @@ const store = {
   async add({ text, kind, reason, name, base, restoredFrom, sitting, at, age, key }),
                                           // → { version: VersionInfo, newer: VersionInfo | null }
   async rename(id, name),                 // optional → VersionInfo
-  async remove(id),                       // optional → nothing
+  async remove(id),                       // optional → nothing (deletes at once; from Recently deleted too)
+  async trash(id),                        // optional, with untrash and deleted → VersionInfo with deletedAt
+  async untrash(id),                      // optional → VersionInfo (back in the list, in its place by time)
+  async deleted(),                        // optional → { items: [VersionInfo with deletedAt] }, most recently deleted first
   subscribe(fn)                           // optional: fn(VersionInfo) when another tab, person, or the host adds one; returns unsubscribe
 };
 ```
@@ -176,6 +179,13 @@ place in time (order the list by it); `key` is an idempotency key, made once per
 so a store ignores a second copy whose first answer was lost; `base` is captured once and kept on retries. A version
 heard through `subscribe` whose text is the editor's own (a body-only host's version for its title or audience)
 becomes the newest the editor knows.
+
+Added 24 Dec 2026 (Randal, after PR #106; additive): **Recently deleted.** A store with `trash`, `untrash`, and
+`deleted` keeps a deleted version for a while (the browser store: `limits.keepDeletedDays`, 30) instead of removing it:
+`list` leaves it out, `read` still reads it, `deleted()` lists it with `deletedAt` (ISO), `untrash` puts it back, and
+`remove` deletes it for good. The panel's Delete then uses `trash`, and only Recently deleted's Delete permanently
+uses `remove`. A store without them works as before: Delete removes at once, asked first, and Undo puts versions back
+where the store has `import`.
 
 Added after cms.inator's second review: `age` is the milliseconds from capture to this send, recomputed on every
 retry, so a store shared between computers times a version by its own clock (its now minus `age`) rather than trusting
@@ -199,6 +209,7 @@ which version is its newest and for comparing versions it hears. A store with on
 | `words`, `size` | For the list; optional |
 | `removable` | Whether `remove` will truly remove it; `whyNot` says why not ("On the site's public history") |
 | `sent` | Optional: the host's save that carried it (a pull request, a commit) |
+| `deletedAt` | Only in Recently deleted (`deleted()`, `trash`): the ISO time it was deleted |
 
 **Rules for `add`:**
 

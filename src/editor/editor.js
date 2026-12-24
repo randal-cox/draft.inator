@@ -25,8 +25,9 @@ import { createEmitter, changeFeed, inputSource, insertedRange, provenance, deta
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
-import { resolveEditMenu } from './edit-menu.js';
+import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
+import { watchDialogs } from './floating.js';
 import { resolveVersions, createBrowserVersions, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -577,6 +578,8 @@ export function mountEditor(root, options = {}) {
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
   root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, panes, status, exitPlain, dialog, nameDialog, findBar?.element].filter(Boolean));
+  // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
+  watchDialogs(root, { announce: msg => announce(msg) });
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 
@@ -1302,19 +1305,30 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && root.classList.contains('di-plain') && !dialog.open) { e.preventDefault(); setPlain(false); }
   });
-  // ⌘G and ⇧⌘G anywhere in the editor (the preview, the Versions panel) while the Find window has something to find.
-  if (findBar) root.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key || '').toLowerCase() !== 'g' || e.defaultPrevented) return;
-    if (findBar.element.contains(e.target) || sourceBox.contains(e.target) || e.target.closest?.('dialog')) return;
-    e.preventDefault(); findBar.next(e.shiftKey);
-  });
+  // ⌘F opens Find, and ⌘G and ⇧⌘G go to the next and previous match, from anywhere in the editor, or with nothing
+  // focused (after a click on blank space) when it is the page's only editor. Heard on the window in the capture
+  // phase, before the page and the browser: Safari otherwise opens its own find (Randal, 24 Dec 2026). A press in
+  // another field on the page, or while one of the editor's modal dialogs is open, is left alone; the Find window and
+  // the Versions panel answer these keys themselves. Unless the host turned Find off: then they stay the browser's.
+  if (findBar || typeof EDIT.find === 'function') addEventListener('keydown', e => {
+    if (e.defaultPrevented || !root.isConnected) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    const own = (findBar && path.includes(findBar.element)) || (versionsPanel && path.includes(versionsPanel.element));
+    const inside = path.includes(root);
+    const nobody = !inside && (e.target === document.body || e.target === document.documentElement || e.target === document || e.target === window) &&
+      document.querySelectorAll('.di-editor').length === 1;
+    let modal = false;
+    try { modal = !!root.querySelector('dialog:modal'); } catch { modal = !!root.querySelector('dialog[open]:not(.di-v-dialog)'); }
+    const where = modal ? 'modal' : own ? 'own' : inside ? 'ours' : nobody ? 'nobody' : 'elsewhere';
+    const act = findShortcut(e, where);
+    if (!act) return;
+    e.preventDefault();
+    if (!findBar) { if (act === 'find') COMMANDS.find(); return; }
+    if (act === 'find') findBar.show(); else findBar.next(act === 'previous');
+  }, true);
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    // ⌘F opens Find (unless the host turned Find off: then it stays the browser's); ⌘G and ⇧⌘G go to the next match.
-    if (findBar && k === 'f' && !e.shiftKey) { e.preventDefault(); findBar.show(); return; }
-    if (findBar && k === 'g') { e.preventDefault(); findBar.next(e.shiftKey); return; }
-    if (typeof EDIT.find === 'function' && k === 'f' && !e.shiftKey) { e.preventDefault(); COMMANDS.find(); return; }
     const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && { m: 'equation' }) }[k];
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
@@ -2061,6 +2075,8 @@ export function mountEditor(root, options = {}) {
         onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);
+      // "Deleted 1 version. Undo": held by the editor, so it stays when the panel closes (versions-tools.js).
+      root.append(versionsPanel.notice);
       if (EDIT.findInVersions === true) versionsPanel.element.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || '').toLowerCase() === 'f') { e.preventDefault(); COMMANDS['find-versions'](); }
       });

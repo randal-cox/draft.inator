@@ -237,3 +237,22 @@ export function replaceSummary({ replaced, refused = [], broke = false }, query)
   if (!replaced) return `Nothing replaced: ${left}.`;
   return `Replaced ${n(replaced, 'match')}${left ? `; ${left}` : ''}. Undo takes ${replaced === 1 ? 'it' : 'them all'} back in one step.`;
 }
+
+/**
+ * ⌘F, ⌘G, and ⇧⌘G (Ctrl on Windows and Linux), heard on the window before anything else (Safari opens its own find
+ * on ⌘F unless the page takes the key first): what the editor does with a press, or null to leave it to the page and
+ * the browser. `where` is where the focus is: 'ours' (in the editor, outside the Find window and the Versions panel,
+ * which answer these keys themselves: 'own'), 'nobody' (the page's body, with one editor on the page), 'modal' (one of
+ * the editor's modal dialogs is open), or 'elsewhere' (another field or editor on the page).
+ * @param {{ key: string, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean, shiftKey?: boolean }} e
+ * @param {'ours' | 'own' | 'nobody' | 'modal' | 'elsewhere'} where
+ * @returns {'find' | 'next' | 'previous' | null}
+ */
+export function findShortcut(e, where) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
+  if (where !== 'ours' && where !== 'nobody') return null;
+  const k = (e.key || '').toLowerCase();
+  if (k === 'f' && !e.shiftKey) return 'find';
+  if (k === 'g') return e.shiftKey ? 'previous' : 'next';
+  return null;
+}
