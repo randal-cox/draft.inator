@@ -164,9 +164,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     assert.ok(await again.getByRole('button', { name: 'Restore' }).isDisabled());
     assert.equal(await again.locator('.di-wc-state-text').innerText(), 'Matches the document’s settings.');
     assert.equal(await again.locator('.di-wc-summary tbody tr:first-child td').first().innerText(), before);
-    assert.equal(await again.locator('.di-wc-settings').innerText(), 'Open Document settings…');
-    await again.locator('.di-wc-settings').click();
-    await page.locator('dialog.di-doc-dialog').waitFor({ state: 'visible' });
+    assert.equal(await again.locator('.di-wc-settings').count(), 0, 'no separate settings opener');
     assert.deepEqual(page.errors, []);
     await context.close();
   });

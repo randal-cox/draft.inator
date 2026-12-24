@@ -236,7 +236,6 @@ export function countReport(result, { title = '', date = reportDate(), changed =
  * @param {() => string} [bridge.limitFrom]  The layer that set the word limit ('site', 'collection', 'host', 'article').
  * @param {() => string} [bridge.title]  The document's title, for Copy report.
  * @param {(msg: string) => void} [bridge.announce]  The editor's live region (the dialog also has its own).
- * @param {(() => void)|null} [bridge.openSettings]  Open File → Document settings… (null when the host took it out).
  * @param {() => void} [bridge.focus]  Where focus goes after, when the opener is gone.
  */
 export function openCount(bridge) {
@@ -304,7 +303,6 @@ export function openCount(bridge) {
   const undoBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-undo', text: 'Undo' });
   const state = el('div', { class: 'di-wc-state' }, [stateText, el('span', { class: 'di-wc-state-actions' }, [useBtn, back, undoBtn].filter(Boolean))]);
   let undo = null, failed = '';
-  const settingsLink = bridge.openSettings && el('button', { type: 'button', class: 'di-quiet di-wc-settings', text: 'Open Document settings…' });
   const rulesList = el('ul', { class: 'di-wc-notes' });
   const limitLine = el('p', { class: 'di-hint di-wc-limit-note' });
   const notesList = el('ul', { class: 'di-wc-notes' });
@@ -322,7 +320,7 @@ export function openCount(bridge) {
     d.addEventListener('toggle', () => remember(key, d.open));
     return d;
   };
-  const whatCounts = disclosure('parts', 'What counts', [state, byPart, rulesList, citeSwitch, limitLine, settingsLink].filter(Boolean));
+  const whatCounts = disclosure('parts', 'What counts', [state, byPart, rulesList, citeSwitch, limitLine].filter(Boolean));
   const aside = disclosure('notes', 'Notes', [notesList]);
   const asideLabel = aside.querySelector('.di-wc-more-label');
 
@@ -416,7 +414,6 @@ export function openCount(bridge) {
   }
   form.addEventListener('submit', e => { e.preventDefault(); done(); });
   dialog.addEventListener('cancel', e => { e.preventDefault(); done(); });
-  if (settingsLink) settingsLink.addEventListener('click', () => done(bridge.openSettings));
   bridge.root.append(dialog);
   dialog.showModal();
   // Close without scrolling: the dialog opens at its top, heading in view (see the note at the top of this file).

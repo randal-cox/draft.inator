@@ -56,6 +56,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
+| `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }` | Import citations. `process` is cite.inator's `processImportRequest`; `handTyped`: `'require'`, `'block'` (default), `'warn'`, `'off'`; `siteWorks`: `'offer'` (default), `'prefer'`, `'require'` |
@@ -159,7 +160,7 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 | `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
-`DRAFT_DOCUMENT`) are in [the data contract](data-contract.md).
+`DRAFT_DOCUMENT`, `DRAFT_BOXES`) are in [the data contract](data-contract.md).
 
 ## Pure helpers
 
@@ -185,7 +186,7 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | `readDocumentSettings(frontMatter)` | `{ value, readable, kept }`: the `document:` key |
 | `writeDocumentSettings(frontMatter, before, after)` | Front matter with only the changed settings written |
 | `sectionStarts(text, level, inCode)` | Where each section heading starts |
-| `documentNames(settings)` | `{ eq, fig, tab }`: number → words |
+| `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
 | `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
 
@@ -193,7 +194,7 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 
 | Export | |
 |---|---|
-| `numberDocument(body, settings, { figure, cite, names })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, unlabelled, refs }` |
+| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
@@ -206,7 +207,8 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | Export | |
 |---|---|
 | `LABEL` | The label pattern source (`kind:name`) |
-| `REF_NAMES` | Default words: `Eq. n`, `Figure n`, `Table n` |
+| `REF_NAMES` | Default words: `Eq. n`, `Figure n`, `Table n`, and a box's title in quotes |
+| `boxName(title)` | How `{ref box:…}` reads: `“Title”`, or `the box` |
 | `findMath(text, inCode)` | Maths, labels, and `{ref …}` in order, outside code |
 | `numberLabels(items, settings, { sections })` | `{ numbers, byStart }` |
 | `refText(label, numbers, names)` | How a reference reads, or null |
@@ -276,6 +278,27 @@ Counting for Tools → Count… and the status line, with no DOM, for servers an
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
 | `openBreak(editor, found)` | The Break dialog (internal) |
+
+### box.js
+
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+the browser alike.
+
+| Export | |
+|---|---|
+| `TAG`, `BOX_LABEL`, `BOX_OPTIONS`, `BOX_END`, `BOX_CLOSE` | The tag word, the label pattern (`box:name`), the options a box reads, the end line, and the HTML that closes a box |
+| `FILLS`, `COLOURS`, `BORDERS`, `STYLES`, `SIZES`, `FLOATS`, `ALIGNS` | The words each option accepts (`FILLS` and `COLOURS` are `{ id, label }`) |
+| `PRESETS`, `boxPresets(...extras)` | The built-in presets (sidebar, note, warning, read-aloud), and those in force with a site's added (`window.DRAFT_BOXES`, the `boxes` option), each value checked: `{ presets, problems }` |
+| `safeColour(v)`, `checkBoxOption(key, value)` | The checks: a CSS colour this lets through (hex, `rgb()`, `hsl()`, named), or null; one option's `{ ok, value, css?, message? }` |
+| `splitSegments(body)`, `decodeValue(raw)`, `encodeValue(v)` | The tag language's pieces, quoting, and escaping, as a box reads and writes them |
+| `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
+| `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
+| `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
+| `boxInsert(value, start, end, opener)`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines) and Remove the box (its text stays) make |
+| `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
+| `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
+| `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
+| `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
 
 ### frontmatter.js and yaml.js
 
@@ -361,6 +384,7 @@ Exported for tests; open them through the editor, not directly.
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `box-dialog.js` | `openBox(editor, found, { presets })` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
@@ -391,5 +415,7 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |
 | `--di-tidy-measure`, `--di-tidy-top`, `--di-tidy-font`, `--di-tidy-leading` | Set by Plain | Tidy view's column in Plain |
 | `--di-tab-w`, `--di-tab-h` | Set by the table dialog | Internal |
+| `--di-fill-<name>`, `--di-line-<name>` | The box palette (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`) | A named fill and its border colour, with light, dark, and print values (on `:root`, or any element with `data-di-theme`) |
+| `--di-box-border`, `--di-box-colour`, `--di-box-fill`, `--di-box-radius`, `--di-box-padding`, `--di-box-width` | Set by `applyBoxStyles` | One box's custom values |
 
-Attribute: `data-di-theme="light" | "dark"` on the editor's element fixes the theme.
+Attribute: `data-di-theme="light" | "dark"` on the editor's element fixes the theme (and, on any element, the box palette inside it).

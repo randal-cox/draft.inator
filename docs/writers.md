@@ -82,7 +82,8 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
-| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, or break the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines. See [Boxes](#boxes) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Format
 
@@ -178,6 +179,37 @@ Things with numbers read "3 (2 numbered)" when only some are numbered; when all 
 
 **Copy report** copies the counts as a short report (the title, today's date, the numbers, with a Selection column
 if you selected text, and what counted) to paste into an email. You can also select the numbers and copy them.
+
+## Boxes
+
+A box puts a border around some text, to set it apart: a sidebar beside the text, a note, a warning, or the
+read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the box button). The dialog
+shows the box as it will look, with text around it, and what it will write:
+
+- **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
+  for this box only.
+- **Title:** a heading on the box's top line. Screen readers announce the box by it.
+- **Border**, **Border style**, **Border colour**, and **Fill:** thin, medium, or thick (or pixels); solid, dashed,
+  dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
+  a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
+- **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
+- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading, and on a
+  narrow screen the box is full width.
+- **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
+  numbered.
+
+In the text, a box is a line above and a line below, with ordinary Markdown between them (paragraphs, lists,
+emphasis, citations, maths, and footnotes, which are numbered as if the box weren't there):
+
+```
+{box read-aloud | float:right | width:40%}
+Black water fills the chapel to the knees of the saints.
+{box end}
+```
+
+In Tidy view the two lines are chips; click either to change the box, or to remove it (its text stays). A box can't
+go inside another box, and one that isn't closed with `{box end}` is shown as written, with a note in the status
+line.
 
 ## Footnotes, breaks, and other marks
 

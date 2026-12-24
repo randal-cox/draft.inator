@@ -43,8 +43,8 @@
   columns. Numbered things read **"3 (2 numbered)"**, and just "2" when all or none are numbered ("7 (6 works)" is
   unchanged). **What counts, for this count:** inside the What counts disclosure, a switch for each part and for
   citations changes the numbers shown now, never the page: it says "Matches the document's settings" or "Changed
-  for this count", and **Change the document's settings…** opens File → Document settings… (it
-  replaces the footer's Change what counts…). The switches start from the document's settings and are kept in memory
+  for this count", with **Save to document** and **Restore** (greyed out when nothing differs; they replace the
+  footer's Change what counts…). The switches start from the document's settings and are kept in memory
   for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
   document's settings. **Copy report** puts a plain-text report on the clipboard (and a simple HTML table as a second
   flavour), with the title, the date, both columns, and what counted, says "Copied" to a screen reader, and where the
@@ -64,6 +64,21 @@
   hint. What counts shows the word limit quietly ("No word limit.", or "Word limit: 4,000 words, set by the site.").
   The dialog adds `choicesForDocument`, `partNotes`, `countNotes`, and `limitNote`; tests in `test/wordcount.test.js`
   and the browser check.
+
+- **Boxes** (new syntax, for Randal): `{box …}` … `{box end}` puts a border around Markdown, as a highlight
+  (sidebars, callouts, notes, warnings, and read-aloud boxes). Options: `title`, `label` (`box:name`, for
+  `{ref box:name}`, which reads as the title; boxes aren't numbered), `border`, `style`, `colour` (`color` read too),
+  `fill` (a palette that works in light, dark, and print, or a checked CSS colour), `radius`, `padding`, `width`
+  (fit, full, a percentage, em, or ch), `align`, and `float` (text wraps around the box; full width when narrow); a
+  head names a preset (`sidebar`, `note`, `warning`, `read-aloud`, or a site's own in the new optional
+  `window.DRAFT_BOXES` or the `boxes` option). Follows the tag-language proposal (#132): unknown options kept byte for
+  byte, code never read, unclosed, nested, and malformed boxes reported by line and column. Drawn as `<aside>` named
+  by its title; custom values travel as `data-di-box-*` attributes set as properties through the CSSOM, never as a
+  `style` attribute. Insert → Box… (and a button) opens a dialog with a live preview that wraps the selected lines,
+  and edits only what changed; in Tidy view the two lines are chips. `src/editor/box.js`, `src/editor/box-dialog.js`,
+  `BOX_CSS` in exports, `demo/editor/?sample=boxes`, `test/box.test.js`, and `test/browser/box.check.cjs`. Additive
+  to the data contract ("Boxes", `DRAFT_BOXES`); `numberDocument` returns `boxes`, and `documentNames` and
+  `REF_NAMES` gain `box`.
 
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
