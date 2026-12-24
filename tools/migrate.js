@@ -2,11 +2,30 @@
 // issue #33). Only the keyword changes, byte for byte; everything else in the file is left alone. Plain Node and
 // browser-safe (no file system here; tools/cli.js reads and writes the files).
 
+import { codeRanges } from '../src/editor/code.js';
+
 const DIRECTIVES = ['endnote', 'list', 'nocite', 'evidence', 'credit', 'tags'];
 // Directive words the old grammar didn't have: under the old keyword these were works, so they become local:.
 const NEW_IN_051 = ['tags'];
-// Code is text, not markers: fenced and inline code in Markdown, and code, pre, script, and style in HTML.
-const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`|<(code|pre|script|style)\b[^>]*>[\s\S]*?<\/\2\s*>)/gi;
+// Code is text, not markers: fenced and inline code in Markdown (by CommonMark's rules, src/editor/code.js), and code,
+// pre, script, and style in HTML.
+const HTML_CODE = /<(code|pre|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+
+/** The text split at code: [text, code, text, code, …, text]. */
+function splitAtCode(text) {
+  const ranges = [...codeRanges(text), ...[...text.matchAll(HTML_CODE)].map(m => [m.index, m.index + m[0].length])]
+    .sort((x, y) => x[0] - y[0]);
+  const parts = [];
+  let at = 0;
+  for (const [a, z] of ranges) {
+    if (z <= at) continue;                    // inside code already taken
+    if (a >= at) { parts.push(text.slice(at, a), text.slice(a, z)); }
+    else parts[parts.length - 1] += text.slice(at, z);   // overlaps the code before it: one piece of code
+    at = z;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
 
 /**
  * Rewrite the citation keyword in one file's text.
@@ -23,11 +42,10 @@ export function migrateText(text, { from = 'citation', to = 'cite' } = {}) {
   let out = '', last = 0;
   // A marker starts at "{keyword" followed by a space, a pipe, or the closing brace, and not after a backslash.
   const START = new RegExp(`(?<!\\\\)\\{(${from}|cite|endnotes)(?=[\\s|}])(\\s*)([^\\s|;}]*)`, 'g');
-  const parts = text.split(CODE);
+  const parts = splitAtCode(text);
   // Only a file that still has old markers is being migrated; in one already moved, {cite …} is the new grammar.
-  const unmigrated = parts.some((p, i) => i % 3 === 0 && new RegExp(`(?<!\\\\)\\{(${from}(?=[\\s|}])|endnotes\\})`).test(p || ''));
-  // split with two capture groups yields [text, code, tagname, text, code, tagname, …]
-  for (let i = 0; i < parts.length; i += 3) {
+  const unmigrated = parts.some((p, i) => i % 2 === 0 && new RegExp(`(?<!\\\\)\\{(${from}(?=[\\s|}])|endnotes\\})`).test(p || ''));
+  for (let i = 0; i < parts.length; i += 2) {
     const segment = parts[i] ?? '';
     out += segment.replace(START, (m, kw, space, first, offset) => {
       const at = last + offset;
