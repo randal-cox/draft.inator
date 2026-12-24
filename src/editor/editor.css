@@ -777,3 +777,7 @@
 .di-v-two h3:focus { outline: none; }
 .di-v-two select { width: auto; max-width: 100%; }
 .di-v-two .di-v-actions label { margin: 0; font-size: .85rem; }
+
+/* The insert row's groups (numbered things, things that point elsewhere, layout) with a quiet divider between them. */
+.di-row-insert .di-group + .di-group { border-left: 1px solid var(--di-line); padding-left: .6rem; }
+.di-row-insert .di-group:not(:has(> :not([hidden]))) { display: none; }
