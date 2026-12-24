@@ -83,6 +83,23 @@ hand-typed check look for it, and every call into citation.inator passes it as `
 keyword, with no alias (cite.inator 0.5.1; issue #33). `draft-inator migrate` moves a site's pages from an old
 keyword. The block reports the keyword it uses as `window.DRAFT_CITATION.keyword`.
 
+### `window.DRAFT_DOCUMENT`: the site's document settings (unreleased, next 0.x)
+
+```js
+window.DRAFT_DOCUMENT = {
+  words: { fig: 'Fig.' },                                  // the site's house style
+  collections: {                                           // per collection, over the site's
+    papers: { numbering: { equation_style: 'by_section' } }
+  }
+};
+```
+
+Optional. How a page is **numbered and worded** when it says nothing itself ([document settings](document-settings.md)).
+The editor's preview, Tidy view, and Cross-reference dialog read it; a site's build must number the same way (below).
+The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
+`DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
+values this version doesn't know (`profiles`, a later setting, a site's own) are ignored, not errors.
+
 ## What the blocks write
 
 ### Cite
@@ -205,6 +222,52 @@ didn't have is left out; new keys go at the end. A value that would read as some
 
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
+
+### Document settings: the `document:` key (unreleased, next 0.x)
+
+A page may say how it's numbered and worded in its front matter. Only what differs from the site is written:
+
+```yaml
+document:
+  numbering:
+    equations: all              # labelled (default) | all
+    equation_style: by_section  # plain (default) | by_section
+    section_level: 2            # 1–6: which ATX heading starts a section (default 2, ##)
+  words:
+    fig: Fig.                   # default Figure
+    tab: Table                  # default Table
+    eq: Equation                # default Eq.; empty for a bare (3)
+    separator: ":"              # after a caption's number; default "."
+```
+
+- **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
+  (`DRAFT_DOCUMENT`), the collection (`DRAFT_DOCUMENT.collections.<name>`), and the article. The article's settings
+  are its `document:` key, or, for a host that gives the editor only the body, what the host keeps for it (the
+  `document` option); given both, the front matter wins. `resolveDocument({ site, collection, host, article })` in
+  `src/editor/document.js` gives the one plain object a page ends up with.
+- **Unknown keys and values are kept, never removed or rewritten.** A key no setting has, or a value a setting doesn't
+  take (`equations: sometimes`), is ignored when resolving (the layer below applies) and stays in the file byte for
+  byte. The editor writes the key with the same minimal-edit writer as the Details panel: only the settings a writer
+  changed, each in its own style; "use the inherited setting" removes the key, and an emptied group or `document:` is
+  removed. A `document:` written on one line (`document: {…}`) is read as nothing and never written over.
+- **Numbering rules a host must follow** to match the preview (one implementation: `numberDocument(body, settings)`
+  in `src/editor/numbering.js`, which the preview itself uses; it is pure, runs in Node or a Worker, and finds code,
+  equations, figures, tables, and sections itself; for readers who see different passages, cut the text for each
+  group first, then number it):
+  - Code (fenced blocks and `code spans`) is text: headings, equations, figures, and tables inside it don't count.
+    Neither does maths inside a figure's or a citation's tag, or on a table's `{table …}` line.
+  - Figures, tables, and equations each have their own counter, in the order their tags appear. Figures and tables are
+    never numbered together.
+  - `equations: labelled` numbers only labelled displayed equations; `all` numbers every displayed equation, and an
+    unlabelled one's number can't be referred to. Inline maths is never numbered.
+  - `equation_style: by_section` numbers equations "2.1", "2.2", …: the section is the count of ATX headings of exactly
+    `section_level` (`##` by default) before the equation, outside code; the number restarts at each. Equations before
+    the first such heading are in section 0 ("0.1"). Off by default (Randal: never automatic). Figures and tables stay
+    plain.
+  - A reference reads as the word and the number: `"{words.fig} 2"`, `"{words.tab} 1"`, `"{words.eq} 2.1"`, or `"(2.1)"`
+    when `words.eq` is empty; a caption's number is followed by `words.separator`. A host's own `refNames` win over the
+    words, as before.
+- Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
 
@@ -378,6 +441,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.5.0 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
   `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
   proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
+- Unreleased (additive, next 0.x): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
+  with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
+  section; the words for figures, tables, and equations). With no settings, everything is as before.
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.

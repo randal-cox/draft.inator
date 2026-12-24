@@ -110,3 +110,8 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     onRecords: records => console.info(`New works: ${records.map(r => r.id).join(', ') || 'none'}. A site would keep them with the page.`)
   }
 });
+
+// Document settings (File → Document settings…): with the Details panel they're the front matter's document: key; in
+// the body-only samples the editor hands them to the host, as cms.inator would keep them with the page. The demo keeps
+// them only while the page is open, and says what a host would write.
+window.draftEditor.on('document', ({ changes, paths }) => console.info(`Document settings changed (${paths.join(', ')}). A host would write only these:`, changes));

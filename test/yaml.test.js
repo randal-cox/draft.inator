@@ -89,9 +89,32 @@ test('values that would read as something else are quoted', () => {
 });
 
 test('what the editor keeps as is can not be changed by mistake, and survives other changes', () => {
-  assert.throws(() => writeYaml(doc, { seo: { title: 'x' } }), /keeps as is/);
+  assert.throws(() => writeYaml(doc, { seo: 'x' }), /keeps as is/, 'a map is not replaced by a scalar');
+  assert.throws(() => writeYaml(doc, { gallery: { src: 'b.png' } }), /keeps as is/, 'a list of maps is not a map');
+  assert.throws(() => writeYaml(doc, { title: { x: 1 } }), /keeps as is/, 'a scalar is not made a map');
   const out = writeYaml(doc, { title: 'X' });
   assert.ok(out.includes('seo:\n  title: Masks\n  description: A nested map the editor keeps as is.\ngallery:\n  - src: a.png\n    alt: A\n'));
+});
+
+test('a change given as an object edits inside a block map, touching only its lines (document: settings)', () => {
+  const seo = writeYaml(doc, { seo: { title: 'Masks, again' } });
+  assert.equal(seo, doc.replace('  title: Masks\n', '  title: Masks, again\n'));
+  assert.equal(writeYaml(doc, { seo: { title: 'Masks' } }), doc, 'the same value: no change');
+  assert.deepEqual(readYaml(doc, { maps: true }).values.seo, { title: 'Masks', description: 'A nested map the editor keeps as is.' });
+  assert.equal(readYaml(doc).editable.seo, false, 'without maps, a map is still kept as is');
+  assert.deepEqual(readYaml(doc, { maps: true }).complex, ['gallery']);
+  // A new map goes at the end, indented two spaces; a map emptied goes, with its key.
+  const added = writeYaml('title: A\n', { document: { numbering: { equation_style: 'by_section' } } });
+  assert.equal(added, 'title: A\ndocument:\n  numbering:\n    equation_style: by_section\n');
+  assert.equal(writeYaml(added, { document: { numbering: { equation_style: undefined } } }), 'title: A\n');
+  // The map's own indent, comments, blank lines, and keys nobody asked about are kept.
+  const own = 'document:    # ours\n    numbering:\n        equations: all  # every one\n\n        later: [x]\nlayout: essay\n';
+  assert.equal(writeYaml(own, { document: { words: { fig: 'Fig.' } } }),
+    'document:    # ours\n    numbering:\n        equations: all  # every one\n\n        later: [x]\n    words:\n        fig: Fig.\nlayout: essay\n');
+  assert.equal(writeYaml(own, { document: { numbering: { equations: 'labelled' } } }),
+    own.replace('equations: all  #', 'equations: labelled #'), 'only that line changes (its comment kept, one space before it, as for any key)');
+  // A bare key becomes a map; CRLF is kept.
+  assert.equal(writeYaml('document:\r\ntitle: A\r\n', { document: { words: { tab: 'Tab.' } } }), 'document:\r\n  words:\r\n    tab: Tab.\r\ntitle: A\r\n');
 });
 
 test('line endings and a missing final newline are kept', () => {
