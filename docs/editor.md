@@ -172,12 +172,20 @@ one day, behind the rules in CLAUDE.md (optional, and the editor works the same 
 
 ### Word count
 
-**Tools → Word count…** opens a small dialog: words, characters with and without spaces, and paragraphs for what
-counts, for the whole text and, when text is selected, for the selection; then the words in each part, saying which
-count; then citations, maths, and code; and the limit, when there is one. **Change what counts…** opens File →
-Document settings…, where the Word count group says which parts count (see Document settings). The status line counts
+**Tools → Word count…** opens a dialog for the whole text and, when text is selected, for the selection. Always
+shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
+the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
+numbered, "Figures: 2 (numbered 2)"), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
+(notes with a mark in the text; one marked twice is one), and cross-references (with how many point to a missing
+label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
+like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
+the rules; closed, its line lists the parts that count) and **Notes on citations, maths, and code**. Whether each is
+open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). **Change what counts…** opens File
+→ Document settings…, where the Word count group says which parts count (see Document settings). The status line counts
 by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
-when over (and said once to a screen reader when it goes over).
+when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
+numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line
+left those out).
 
 The rules (`src/editor/wordcount.js`, pure, so a server or a build counts the same):
 
@@ -198,6 +206,9 @@ The rules (`src/editor/wordcount.js`, pure, so a server or a build counts the sa
   words, not its address.
 - Never counted: front matter, code (fenced blocks and code spans), markers on a line of their own (`{cite endnote}`,
   `{break page}`, `{/table}`), comments, images, footnote marks, and HTML tags.
+- **Things** are found by the editor's own finders (`numberDocument` in `numbering.js`, `findTables`, the code finder),
+  so "numbered" means what the preview numbers; nothing in code is a thing. A thing is in the selection when any of it
+  is selected.
 
 ```js
 import { wordCount, wordCountLine } from './wordcount.js';
@@ -206,13 +217,15 @@ r.words; r.characters; r.charactersNoSpaces; r.paragraphs;   // what counts
 r.parts;          // every part: { id, label, counts, words, characters, charactersNoSpaces, paragraphs }
 r.citations;      // { count, words, counted }; r.maths: { inline, displayed }; r.code: how many pieces of code
 r.limit; r.over;  // the settings' limit (0: none), and how far over it (0: not over)
+r.things;         // { figures, tables, equations: { count, numbered }, citations: { count, works },
+                  //   footnotes: { count }, crossrefs: { count, missing } }, in THINGS' order
 r.selection;      // the same for the selection, or null
 wordCountLine(r).text;   // "4,212 / 4,000 words"
 ```
 
 `editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openWordCount()` opens
-the dialog. `renderArticle(text, { document })` returns `words` by the same rules (without the works cited list,
-which only the drawn page has).
+the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
+(without the works cited list, which only the drawn page has); `citations` includes those in captions.
 
 ## API for hosts
 

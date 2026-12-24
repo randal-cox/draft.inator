@@ -18,6 +18,14 @@
   `editor.openWordCount()` for hosts; `renderArticle`'s `words` uses the same rules. The document settings dialog takes
   checkboxes and a number now. No language model anywhere. Tests in `test/wordcount.test.js`.
 
+  Updated after Randal's look: the dialog **counts things too**, for the text and the selection: figures, tables, and
+  displayed equations (each with how many are numbered, by `numberDocument`, as the preview numbers them), citations
+  (and the distinct works cited), footnotes, and cross-references (and how many point to a missing label), in
+  `wordCount`'s new `things` (and `THINGS`, `citationWorks`). Nothing in code counts. A citation in a figure's caption or
+  a table's title or caption now counts in the status line too, as it did in the dialog (and in `renderArticle`'s
+  `citations`). The headline numbers stay in view; **What counts** (the parts and the rules) and **Notes on citations,
+  maths, and code** are disclosures (`<details>`), whose open or closed state this browser remembers.
+
 - **The Cite block's pattern runs in linear time** (found by cms.inator). `{cite ` followed by a run of spaces and no
   closing brace made it backtrack: 67 ms at 500 spaces, 364 ms at 1,000, 2.8 s at 2,000 (×8 for each doubling), and
   `numberDocument` took 30 s on 5,000. Each run of spaces is now taken whole, in `src/blocks/citation.js` and

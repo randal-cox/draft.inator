@@ -223,11 +223,12 @@ export function renderArticle(text, options = {}) {
     }
   }
   const h1 = text.match(/^#\s+(.+)$/m);
-  // Words by the document's word count settings (wordcount.js), as the editor's status line and Tools → Word count…
-  // count them (without the works cited list, which only the drawn page has).
-  return { html, title: h1 ? h1[1] : '', words: wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names }).words,
-    citations: found.filter(b => b.kind === 'citation').length, figures: found.filter(b => b.kind === 'figure').length,
-    equations: maths.filter(m => m.kind === 'math' && m.display).length, crossref, formatted, diagnostics };
+  // Words and things by wordcount.js, as the editor's status line and Tools → Word count… count them (without the works
+  // cited list, which only the drawn page has). Citations include those in a figure's or a table's caption.
+  const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
+  return { html, title: h1 ? h1[1] : '', words: wc.words,
+    citations: wc.things.citations.count, figures: wc.things.figures.count,
+    equations: wc.things.equations.count, crossref, formatted, diagnostics };
 }
 
 /**
@@ -845,7 +846,9 @@ export function mountEditor(root, options = {}) {
     const wc = countWords(), line = wordCountLine(wc);
     if (line.over && overLimit === false) announce(`Over the word limit: ${line.said}.`);
     overLimit = line.over;
-    counts.textContent = `${line.text} · ${n(r.citations, 'citation')} · ${n(r.figures, 'figure')}` + (r.equations ? ` · ${n(r.equations, 'equation')}` : '') +
+    // Citations, figures, and equations as Tools → Word count… counts them (a citation in a caption counts too).
+    const th = wc.things;
+    counts.textContent = `${line.text} · ${n(th.citations.count, 'citation')} · ${n(th.figures.count, 'figure')}` + (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : '') +
       (unresolved ? ` · ${unresolved} unresolved` : '') + (fix.length ? ` · ${fix.length} to fix` : '');
     counts.title = [line.over && `${line.said}.`, ...fix.map(d => d.message)].filter(Boolean).join('\n');
     counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0 || line.over);

@@ -21,6 +21,12 @@
 //   left out, "where $n$ is the sample size" would read short); a cross-reference counts as it reads ("Figure 2" is
 //   two words); a citation counts as its cue words ("Bell 1992, 94"), with any prefix and page, when the settings say
 //   citations count, in the part it's in; a web address is one word.
+//
+// Things are counted too (`things`), for the whole text and the selection, with the editor's own finders so the counts
+// match the preview's numbering: figures, tables, and displayed equations (each with how many are numbered),
+// citations (and the distinct works they cite), footnotes (notes with a mark in the text), and cross-references. A
+// citation in a figure's caption or a table's title or caption is a citation like any other: the status line and the
+// dialog both count it. Nothing in code counts.
 import { WORD } from './words.js';
 import { splitFrontMatter } from './frontmatter.js';
 import { codeRanges, codeFinder, fenceMarks } from './code.js';
@@ -50,6 +56,12 @@ function splitTop(s, sep) {
   out.push(cur);
   return out;
 }
+/** The things counted, in the order the dialog shows them: { id, label }. */
+export const THINGS = [
+  { id: 'figures', label: 'Figures' }, { id: 'tables', label: 'Tables' }, { id: 'equations', label: 'Equations' },
+  { id: 'citations', label: 'Citations' }, { id: 'footnotes', label: 'Footnotes' }, { id: 'crossrefs', label: 'Cross-references' }
+];
+
 const unquote = v => { v = v.trim(); if (v.length > 1 && v[0] === '"' && v[v.length - 1] === '"') v = v.slice(1, -1); return v.replace(/\\(.)/g, '$1'); };
 
 /**
@@ -71,10 +83,20 @@ export function citationWords(body) {
   }).filter(Boolean).join('; ');
 }
 
+/**
+ * The works a citation cites, by id, as the Cite block reads them (a `local:` id is the same work as the bare one).
+ * `body` is what follows the keyword in the tag ({cite …}).
+ * @returns {string[]}
+ */
+export function citationWorks(body) {
+  return splitTop(String(body ?? ''), ';').map(work => splitTop(work, '|')[0].trim().replace(/^local:/, '')).filter(Boolean);
+}
+
 const HEADING = /^ {0,3}(#{1,6})(?=[ \t]|$)/;
 const SETEXT = /^ {0,3}(?:=+|-+)[ \t]*$/;
 const QUOTES = /^(?: {0,3}>[ \t]?)+/;
-const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:[ \t]?/;
+const FOOTNOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]?/;
+const NOTE_MARK = /\[\^([^\]\s]+)\](?!:)/g;
 const ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]+(?:\[[ xX]\][ \t]+)?|$)/;
 const LINK_DEF = /^ {0,3}\[[^\]^\n][^\]\n]*\]:[ \t]*\S/;
 const MARKER_LINE = /^[ \t]*\{\/?[a-z][a-z-]*(?:[\s|][^\n]*)?\}[ \t]*$/;
@@ -103,9 +125,9 @@ function inlineSpans(text, inCode, ctx) {
   add(/<(https?:\/\/[^>\s]+)>|\bhttps?:\/\/[^\s<>"'\])]*[^\s<>"'\]).,;:!?]/g, m => ({ kind: 'url', text: m[1] || m[0], words: 1 }));
   add(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>\n]*)?\/?>/g, () => ({ kind: 'skip' }));
   add(/&(?:#\d+|#x[\da-fA-F]+|[A-Za-z][A-Za-z\d]*);/g, () => ({ kind: 'skip' }));
-  if (ctx.cite) add(new RegExp(ctx.cite.source, 'g'), m => ({ kind: 'cite', text: citationWords(m[1]) }));
+  if (ctx.cite) add(new RegExp(ctx.cite.source, 'g'), m => ({ kind: 'cite', text: citationWords(m[1]), works: citationWorks(m[1]) }));
   for (const m of findMath(text, inCode)) {
-    if (m.kind === 'ref') out.push({ start: m.start, end: m.end, kind: 'ref', text: ctx.refWords(m.label) });
+    if (m.kind === 'ref') out.push({ start: m.start, end: m.end, kind: 'ref', text: ctx.refWords(m.label), missing: !ctx.known(m.label) });
     else if (m.display) out.push({ start: m.start, end: m.end, kind: 'display' });
     else out.push({ start: m.start, end: m.end, kind: 'math', text: m.tex.trim(), words: 1 });
   }
@@ -127,7 +149,7 @@ function captionPieces(str, ctx) {
   let at = 0;
   for (const s of spans) {
     if (s.start > at) out.push({ kind: 'text', text: str.slice(at, s.start) });
-    if (s.kind !== 'skip' && s.kind !== 'display') out.push({ kind: s.kind, text: s.text, words: s.words });
+    if (s.kind !== 'skip' && s.kind !== 'display') out.push({ kind: s.kind, text: s.text, words: s.words, works: s.works, missing: s.missing });
     if (s.kind === 'display') ctx.displayed++;
     at = s.end;
   }
@@ -153,10 +175,14 @@ const emptyTally = () => ({ words: 0, characters: 0, charactersNoSpaces: 0, para
  * @returns {{ words: number, characters: number, charactersNoSpaces: number, paragraphs: number,
  *   parts: Array<{ id: string, label: string, counts: boolean, words: number, characters: number, charactersNoSpaces: number, paragraphs: number }>,
  *   citations: { count: number, words: number, counted: boolean }, maths: { inline: number, displayed: number },
+ *   things: { figures, tables, equations: { count, numbered }, citations: { count, works }, footnotes: { count },
+ *     crossrefs: { count, missing } },
  *   code: number, limit: number, over: number, selection: object|null }}
  *   `words` and the rest are what counts (the parts the settings count); `parts` has every part, counted or not;
  *   `limit` is the settings' (0: none) and `over` how far over it the count is (0 when it isn't). `selection` has the
- *   same shape as the whole (without limit), or is null.
+ *   same shape as the whole (without limit), or is null. `things` (THINGS' order) counts every figure, table,
+ *   displayed equation, citation, footnote, and cross-reference, whichever parts count, as the preview numbers them; a
+ *   thing is in the selection when any of it is.
  */
 export function wordCount(text, settings, { selection = null, references = [], figure = FIGURE_PATTERN, cite = citePattern(), names } = {}) {
   const s = asSettings(settings);
@@ -165,7 +191,7 @@ export function wordCount(text, settings, { selection = null, references = [], f
   const { frontMatter } = splitFrontMatter(whole);
   const off = frontMatter.length, body = whole.slice(off);
   const numbered = numberDocument(body, s, { figure, cite, names: { ...documentNames(s), ...(names || {}) } });
-  const ctx = { cite, displayed: 0, refWords: label => numbered.labels[label]?.words || label };
+  const ctx = { cite, displayed: 0, refWords: label => numbered.labels[label]?.words || label, known: label => !!numbered.labels[label] };
   const inCode = codeFinder(body);
   const code = codeRanges(body);
 
@@ -176,7 +202,8 @@ export function wordCount(text, settings, { selection = null, references = [], f
   const fenced = fenceMarks(lines);
   const part = new Array(lines.length).fill('body'), role = new Array(lines.length).fill('');
   const spans = code.map(([a, z]) => ({ start: a, end: z, kind: 'code' }));
-  for (const t of findTables(body)) {
+  const tables = findTables(body).filter(t => !inCode(t.start)), figs = [], notes = new Set();
+  for (const t of tables) {
     const first = lineAt(t.start), last = lineAt(t.end);
     for (let i = first; i <= last; i++) { part[i] = 'tables'; role[i] = 'table'; }
     if (t.options) {
@@ -190,6 +217,7 @@ export function wordCount(text, settings, { selection = null, references = [], f
     if (inCode(m.index)) continue;
     const i = lineAt(m.index);
     part[i] = 'captions'; role[i] = 'caption';
+    figs.push({ start: m.index, end: m.index + m[0].length });
     spans.push({ start: m.index, end: m.index + m[0].length, kind: 'caption', pieces: captionPieces(figureOptions(m[1]).caption || '', ctx) });
   }
   for (const b of findBreaks(body, inCode)) { role[lineAt(b.start)] = 'marker'; spans.push({ start: b.start, end: b.end, kind: 'skip' }); }
@@ -234,7 +262,7 @@ export function wordCount(text, settings, { selection = null, references = [], f
     const q = QUOTES.exec(rest);
     if (q) { spans.push({ start: at, end: at + q[0].length, kind: 'skip' }); used = q[0].length; rest = rest.slice(used); }
     const f = FOOTNOTE.exec(rest);
-    if (f) { foot = true; quote = false; spans.push({ start: at + used, end: at + used + f[0].length, kind: 'skip' }); role[i] = 'item'; p = 'footnotes'; used += f[0].length; rest = rest.slice(f[0].length); }
+    if (f) { notes.add(f[1]); foot = true; quote = false; spans.push({ start: at + used, end: at + used + f[0].length, kind: 'skip' }); role[i] = 'item'; p = 'footnotes'; used += f[0].length; rest = rest.slice(f[0].length); }
     else if (foot && (!wasGap || /^(?: {4}|\t)/.test(line))) p = 'footnotes';
     else {
       foot = false;
@@ -274,7 +302,7 @@ export function wordCount(text, settings, { selection = null, references = [], f
       if (sp.start > pos) piece({ kind: 'text', start: pos, end: sp.start, text: body.slice(pos, sp.start), clip: true });
       if (sp.start >= ls) {
         if (sp.kind === 'caption') for (const c of sp.pieces) piece({ ...c, part: 'captions', start: sp.start, end: sp.end });
-        else if (sp.kind !== 'skip' && sp.kind !== 'code' && sp.kind !== 'display') piece({ kind: sp.kind, start: sp.start, end: sp.end, text: sp.text, words: sp.words });
+        else if (sp.kind !== 'skip' && sp.kind !== 'code' && sp.kind !== 'display') piece({ kind: sp.kind, start: sp.start, end: sp.end, text: sp.text, words: sp.words, works: sp.works, missing: sp.missing });
       }
       pos = Math.max(pos, sp.end);
     }
@@ -283,14 +311,36 @@ export function wordCount(text, settings, { selection = null, references = [], f
   let n = Math.max(-1, ...para);
   for (const r of Array.isArray(references) ? references : []) if (String(r ?? '').trim()) pieces.push({ part: 'references', kind: 'text', para: ++n, line: -1, start: -1, end: -1, text: String(r), reference: true });
 
+  // Things found by where they are: figures, tables, displayed equations, and footnote marks (a mark whose note is
+  // defined; the same note marked twice is one footnote). Numbered ones are numberDocument's, as the preview draws them.
+  const displays = kept.filter(sp => sp.kind === 'display');
+  const figNumbered = new Set(numbered.figures.map(x => x.start)), tabNumbered = new Set(numbered.tables.map(x => x.start));
+  const eqNumbered = new Set(numbered.equations.map(x => x.start));
+  const marks = [...body.matchAll(NOTE_MARK)].filter(m => notes.has(m[1]) && !inCode(m.index))
+    .map(m => ({ start: m.index, end: m.index + m[0].length, label: m[1] }));
+  const thingsIn = (a, z, citations, refs) => {
+    const inside = x => x.start < z && x.end > a;
+    const f = figs.filter(inside), t = tables.filter(inside), e = displays.filter(inside);
+    return {
+      figures: { count: f.length, numbered: f.filter(x => figNumbered.has(x.start)).length },
+      tables: { count: t.length, numbered: t.filter(x => tabNumbered.has(x.start)).length },
+      equations: { count: e.length, numbered: e.filter(x => eqNumbered.has(x.start)).length },
+      citations: { count: citations.count, works: citations.works.size },
+      footnotes: { count: new Set(marks.filter(inside).map(m => m.label)).size },
+      crossrefs: { count: refs.count, missing: refs.missing }
+    };
+  };
+
   const tally = list => {
     const byPart = Object.fromEntries(PARTS.map(p => [p.id, emptyTally()]));
     const paras = new Map();
     const citations = { count: 0, words: 0, counted: wc.citations };
+    const works = new Set(), refs = { count: 0, missing: 0 };
     let inline = 0;
     for (const pc of list) {
       if (!byPart[pc.part]) continue;
-      if (pc.kind === 'cite') { citations.count++; citations.words += wordsIn(pc.text); if (!wc.citations) continue; }
+      if (pc.kind === 'ref') { refs.count++; if (pc.missing) refs.missing++; }
+      if (pc.kind === 'cite') { citations.count++; citations.words += wordsIn(pc.text); for (const w of pc.works || []) works.add(w); if (!wc.citations) continue; }
       if (pc.kind === 'math') inline++;
       const w = pc.words ?? wordsIn(pc.text);
       byPart[pc.part].words += w;
@@ -307,10 +357,11 @@ export function wordCount(text, settings, { selection = null, references = [], f
     const parts = PARTS.map(p => ({ id: p.id, label: p.label, counts: !!wc[p.id], ...byPart[p.id] }));
     const total = emptyTally();
     for (const p of parts) if (p.counts) for (const k of Object.keys(total)) total[k] += p[k];
-    return { ...total, parts, citations, maths: { inline, displayed: 0 } };
+    return { ...total, parts, citations, maths: { inline, displayed: 0 }, works, refs };
   };
 
-  const all = tally(pieces);
+  const finish = (t, a, z) => { const { works, refs, ...rest } = t; return { ...rest, things: thingsIn(a, z, { count: t.citations.count, works }, refs) }; };
+  const all = finish(tally(pieces), 0, body.length + 1);
   all.maths.displayed = displayed + ctx.displayed;
   let sel = null;
   if (selection && Number.isInteger(selection.start) && Number.isInteger(selection.end) && selection.end > selection.start) {
@@ -321,7 +372,7 @@ export function wordCount(text, settings, { selection = null, references = [], f
       if (pc.clip) { const from = Math.max(a, pc.start), to = Math.min(z, pc.end); inside.push({ ...pc, start: from, end: to, text: body.slice(from, to) }); }
       else inside.push(pc);
     }
-    sel = tally(inside);
+    sel = finish(tally(inside), a, z);
     sel.maths.displayed = kept.filter(sp => sp.kind === 'display' && sp.start < z && sp.end > a).length;
     sel.code = kept.filter(sp => sp.kind === 'code' && sp.start < z && sp.end > a).length;
   }

@@ -4,7 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { wordCount, wordCountLine, citationWords, wordsIn, PARTS, formatCount } from '../src/editor/wordcount.js';
+import { wordCount, wordCountLine, citationWords, citationWorks, wordsIn, PARTS, THINGS, formatCount } from '../src/editor/wordcount.js';
+import { thingText, OPEN_KEY } from '../src/editor/wordcount-dialog.js';
+import { numberDocument } from '../src/editor/numbering.js';
 import { resolveToolsMenu, RESERVED_TOOLS } from '../src/editor/tools-menu.js';
 import { resolveDocument, readDocumentSettings, writeDocumentSettings, withSetting, describeDocument, SETTINGS, GROUPS } from '../src/editor/document.js';
 
@@ -236,6 +238,108 @@ test('the counting runs in plain Node, with no window or document (a server, a W
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(r.stderr, '');
   assert.equal(r.stdout, '4 / 2 words true');
+});
+
+const THINGS_TEXT = `Intro {cite bell-1992 | cue:"Bell 1992"} and {cite local:bell-1992; cox-1995}[^n] see {ref fig:a}, {ref tab:t}, and {ref fig:gone}.
+
+{figure /a.png | caption:"Masks {cite ann-2001} and {ref eq:e}" | label:fig:a}
+
+{figure /b.png | caption:"Not numbered"}
+
+{table label:tab:t | title:"Counts {cite dee-2010}" | caption:"Note."}
+| A | B |
+| - | - |
+| 1 | 2 |
+{/table}
+
+| Bare | table |
+| ---- | ----- |
+| 3    | 4     |
+
+$$a = b$$ {#eq:e}
+
+$$c = d$$
+
+Code: \`{cite in-code}\` and \`[^n]\` and \`{ref fig:a}\`.
+
+\`\`\`
+{figure /c.png | caption:"In code" | label:fig:c}
+$$e = f$$ {#eq:f}
+{table title:"In code"}
+| x | y |
+| - | - |
+{/table}
+\`\`\`
+
+Twice[^n], and a mark with no note[^none].
+
+[^n]: The note, {cite eve-2020}.
+[^unused]: Defined, never marked.
+`;
+
+test('things: figures, tables, equations (numbered and not), citations and works, footnotes, and cross-references', () => {
+  assert.deepEqual(THINGS.map(t => t.label), ['Figures', 'Tables', 'Equations', 'Citations', 'Footnotes', 'Cross-references']);
+  const r = wordCount(THINGS_TEXT);
+  assert.deepEqual(Object.keys(r.things), THINGS.map(t => t.id), 'in the dialog\'s order');
+  assert.deepEqual(r.things, {
+    figures: { count: 2, numbered: 1 },
+    tables: { count: 2, numbered: 1 },
+    equations: { count: 2, numbered: 1 },
+    citations: { count: 5, works: 5 },
+    footnotes: { count: 1 },
+    crossrefs: { count: 4, missing: 1 }
+  });
+  // Numbered as the preview numbers them (numberDocument): figures, tables, and equations.
+  const n = numberDocument(THINGS_TEXT);
+  assert.equal(r.things.figures.numbered, n.figures.length);
+  assert.equal(r.things.tables.numbered, n.tables.length);
+  assert.equal(r.things.equations.numbered, n.equations.length);
+  // Every equation numbered: both displayed equations are.
+  assert.deepEqual(wordCount(THINGS_TEXT, { numbering: { equations: 'all' } }).things.equations, { count: 2, numbered: 2 });
+  assert.deepEqual(citationWorks('local:a | cue:"A"; b; "q|x"'), ['a', 'b', '"q|x"']);
+});
+
+test('things: a citation in a caption counts, in the status line\'s count and the dialog\'s alike', () => {
+  const text = '{figure /x.png | caption:"Masks {cite a | cue:\\"Ann\\"}"}\n\n{table title:"T {cite b}"}\n| a |\n| - |\n| 1 |\n{/table}\n\nBody {cite c}.';
+  const r = wordCount(text);
+  assert.equal(r.things.citations.count, 3);
+  assert.equal(r.citations.count, 3, 'the same number the notes give');
+});
+
+test('things in code are never counted', () => {
+  const code = 'A `{cite x}` and `{ref fig:a}`.\n\n```\n{figure /c.png | caption:"c" | label:fig:c}\n$$x$$ {#eq:x}\n| a | b |\n| - | - |\n| 1 | 2 |\n[^1]\n```\n\n~~~\n{cite y}\n~~~\n\n[^1]: Note.';
+  const r = wordCount(code);
+  for (const t of THINGS) assert.equal(r.things[t.id].count, 0, t.id);
+});
+
+test('things in the selection: any thing any of which is selected', () => {
+  const at = THINGS_TEXT.indexOf('{figure /b.png'), to = THINGS_TEXT.indexOf('$$c = d$$');
+  const r = wordCount(THINGS_TEXT, {}, { selection: { start: at, end: to } });
+  assert.deepEqual(r.selection.things, {
+    figures: { count: 1, numbered: 0 },
+    tables: { count: 2, numbered: 1 },
+    equations: { count: 1, numbered: 1 },
+    citations: { count: 1, works: 1 },
+    footnotes: { count: 0 },
+    crossrefs: { count: 0, missing: 0 }
+  });
+  const intro = wordCount(THINGS_TEXT, {}, { selection: { start: 0, end: THINGS_TEXT.indexOf('\n') } }).selection.things;
+  assert.deepEqual(intro.citations, { count: 2, works: 2 }, 'bell-1992 and local:bell-1992 are one work');
+  assert.deepEqual(intro.footnotes, { count: 1 });
+  assert.deepEqual(intro.crossrefs, { count: 3, missing: 1 });
+  const whole = wordCount(THINGS_TEXT, {}, { selection: { start: 0, end: THINGS_TEXT.length } });
+  assert.deepEqual(whole.selection.things, whole.things, 'everything selected: the same things');
+});
+
+test('how each thing reads in the dialog', () => {
+  assert.equal(thingText('figures', { count: 2, numbered: 2 }), '2 (numbered 2)');
+  assert.equal(thingText('equations', { count: 3, numbered: 1 }), '3 (numbered 1)');
+  assert.equal(thingText('citations', { count: 5, works: 1 }), '5 (1 work)');
+  assert.equal(thingText('citations', { count: 1200, works: 3 }), '1,200 (3 works)');
+  assert.equal(thingText('crossrefs', { count: 4, missing: 1 }), '4 (1 to a missing label)');
+  assert.equal(thingText('crossrefs', { count: 4, missing: 0 }), '4');
+  assert.equal(thingText('footnotes', { count: 0 }), '0');
+  assert.equal(OPEN_KEY, 'draft.inator:word-count:open');
 });
 
 test('wordsIn is the Versions panel\'s tokenizer', () => {
