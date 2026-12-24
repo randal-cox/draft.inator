@@ -14,6 +14,8 @@ Text between figures.
 
 {figure /uploads/d.png | caption:"Caption before alt" | alt:"Order kept"}
 
+{figure /uploads/f.png | alt:"Braces" | caption:"The set \{a, b, a lone \}, a literal \{pair\}, and $x^{2}$"}
+
 An inline mention {figure /uploads/e.png | alt:"x"} inside a sentence is not a block and is left alone.
 
 ```
