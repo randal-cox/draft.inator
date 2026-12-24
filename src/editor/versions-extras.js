@@ -160,6 +160,87 @@ export async function removeAllVersions(store) {
   return { removed, kept };
 }
 
+// ---------- Choosing versions to remove ----------
+
+/** The ages "Select automatic versions older than…" offers. */
+export const AGE_CHOICES = Object.freeze([
+  { id: 'day', label: 'a day', ms: 864e5 }, { id: 'week', label: 'a week', ms: 7 * 864e5 },
+  { id: 'month', label: 'a month', ms: 30 * 864e5 }, { id: 'quarter', label: 'three months', ms: 91 * 864e5 }
+]);
+
+/** Whether a version may be chosen for removal at all (the store hasn't marked it `removable: false`). */
+export const choosable = info => !!info && info.removable !== false;
+
+/**
+ * The automatic versions (no name; not saved, restored, or set aside) made before `now - ms`, that may be removed:
+ * what "Select automatic versions older than…" chooses. Never the newest version, which the editor compares with.
+ * @param {Array<{ id, at, kind, name?, removable? }>} infos  Newest first, as listed.
+ */
+export function olderAutomatic(infos, ms, { now = Date.now() } = {}) {
+  const cut = now - ms;
+  const newest = infos.reduce((a, v) => (!a || timeOf(v.at) > timeOf(a.at) ? v : a), null);
+  return infos.filter(v => v !== newest && v.kind === 'auto' && !v.name && choosable(v) && timeOf(v.at) < cut);
+}
+
+/** A sitting's checkbox: 'all', 'some', or 'none' of its choosable versions chosen. */
+export function sittingState(infos, chosen) {
+  const ids = infos.filter(choosable).map(v => v.id);
+  const n = ids.filter(id => chosen.has(id)).length;
+  return !ids.length || !n ? 'none' : n === ids.length ? 'all' : 'some';
+}
+
+/** Tick a sitting's checkbox: all of its choosable versions chosen, or, when they all were, none. Returns a new Set. */
+export function toggleSitting(infos, chosen) {
+  const next = new Set(chosen);
+  const all = sittingState(infos, chosen) === 'all';
+  for (const v of infos.filter(choosable)) all ? next.delete(v.id) : next.add(v.id);
+  return next;
+}
+
+const listWords = words => (words.length < 3 ? words.join(' and ') : words.slice(0, -1).join(', ') + ', and ' + words[words.length - 1]);
+
+/**
+ * What Remove selected… says before it removes: how many of each kind, the named ones by name, and whether to ask a
+ * second time (only when named or saved versions are among them: those were kept on purpose).
+ * @param {Array<{ id, at, kind, name?, removable? }>} infos  The versions chosen.
+ * @param {{ where?: string, undoable?: boolean, when?: (iso: string) => string, most?: number }} [o]
+ * @returns {{ remove: object[], kept: number, counts: object, named: string[], second: boolean, text: string,
+ *   secondText: string, yes: string }}
+ */
+export function removalSummary(infos, { where = 'this browser', undoable = false, when = iso => iso, most = 8 } = {}) {
+  const remove = infos.filter(choosable), kept = infos.length - remove.length;
+  const counts = {};
+  for (const v of remove) { const k = kindLabel(v); counts[k] = (counts[k] || 0) + 1; }
+  const order = ['automatic', 'saved', 'restored', 'set aside', 'named'];
+  const parts = order.filter(k => counts[k]).map(k => `${counts[k]} ${k}`);
+  const namedList = remove.filter(v => v.name).map(v => v.name);
+  const quoted = namedList.slice(0, most).map(n => `“${n}”`).concat(namedList.length > most ? [`${namedList.length - most} more`] : []);
+  const saved = remove.filter(v => !v.name && v.kind === 'saved');
+  const n = remove.length;
+  const what = n === 1 ? 'this version' : `these ${n} versions`;
+  const text = !n ? 'None of these versions can be removed here.'
+    : `Remove ${what} from ${where}? ${n === 1 ? 'It is' : 'They are'} ${listWords(parts)}${quoted.length ? ` (named: ${quoted.join(', ')})` : ''}.` +
+      (kept ? ` ${kept} can’t be removed here and will stay.` : '') +
+      (undoable ? ' You can undo this for 30 seconds afterwards.' : ' This can’t be undone.') + ' The text in the page stays as it is.';
+  const second = !!(namedList.length || saved.length);
+  const onPurpose = [namedList.length && `${namedList.length} named (${quoted.join(', ')})`, saved.length && `${saved.length} saved${saved.length <= 3 ? ` (${saved.map(v => when(v.at)).join(', ')})` : ''}`].filter(Boolean);
+  const secondText = second ? `${listWords(onPurpose)} ${namedList.length + saved.length === 1 ? 'was' : 'were'} kept on purpose, and pruning would never remove ${namedList.length + saved.length === 1 ? 'it' : 'them'}. Remove ${namedList.length + saved.length === 1 ? 'it' : 'them'} too? Cancel removes nothing.` : '';
+  return { remove, kept, counts, named: namedList, second, text, secondText, yes: n === 1 ? 'Remove it' : `Remove ${n} versions` };
+}
+
+/**
+ * The versions about to be removed, with their texts (and the browser store's idempotency keys), so an Undo can put
+ * them back with `import`. Null where the store can't import (removal then can't be undone, and says so first).
+ */
+export async function keepForUndo(store, infos) {
+  if (typeof store.import !== 'function') return null;
+  const ids = new Set(infos.map(v => v.id));
+  if (typeof store.export === 'function') return (await store.export()).filter(v => ids.has(v.id));
+  const out = [];
+  for (const info of infos) { try { out.push({ ...info, text: (await store.read(info.id)).text }); } catch { /* gone */ } }
+  return out;
+}
+
 // ---------- Two tabs of one document ----------
 
 /** This tab's id, kept in sessionStorage so a reload of the tab keeps it (and finds its own recovery copy). */

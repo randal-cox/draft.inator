@@ -25,6 +25,8 @@ import { createEmitter, changeFeed, inputSource, insertedRange, provenance, deta
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
+import { resolveEditMenu } from './edit-menu.js';
+import { createFindBar } from './find-bar.js';
 import { resolveVersions, createBrowserVersions, autoVersions, versionSender, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -319,7 +321,7 @@ export function mountEditor(root, options = {}) {
   // The menu bar: File, View, Insert, and Format hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
-  const keyName = k => k && (MAC ? '⌘' : 'Ctrl+') + k;
+  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : '⌘' + k) : 'Ctrl+' + k);
   // Small line icons (no fonts, no images; drawn with currentColor so they follow the theme).
   const SVG = 'http://www.w3.org/2000/svg';
   const ICONS = {
@@ -391,6 +393,10 @@ export function mountEditor(root, options = {}) {
   let thisTab = docName ? tabId() : null;
   const EXPORT_LABELS = { markdown: 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
   const exportSub = FILE.export.length && submenu('Export', FILE.export.map(x => mi('export-' + x, EXPORT_LABELS[x])), 'export');
+  // Edit, decided by the host like File (the `edit` option; edit-menu.js). Paste only where the browser lets a menu
+  // read the clipboard (⌘V works everywhere). The keys shown are the text pane's own, except ⌘F, which opens Find.
+  const EDIT = resolveEditMenu(o, FILE);
+  const canPaste = typeof EDIT.paste === 'function' || (EDIT.paste && typeof globalThis.navigator?.clipboard?.readText === 'function');
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'),
@@ -399,6 +405,10 @@ export function mountEditor(root, options = {}) {
       FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
       exportSub, FILE.print && mi('print', 'Print…', { key: 'P' })]],
+    ['Edit', [EDIT.undo && mi('undo', 'Undo', { key: 'Z' }), EDIT.redo && mi('redo', 'Redo', { key: 'Shift+Z' }), sep(),
+      EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
+      EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
+      EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
     ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [cite && mi('citation', 'Citation…'), figure && mi('figure', 'Figure…'), o.math?.katex && mi('equation', 'Equation…', { key: 'M' }),
       o.math?.katex && mi('reference', 'Cross-reference…'), sep(), mi('table', 'Table'), mi('footnote', 'Footnote'), mi('rule', 'Horizontal rule'), breakSub,
@@ -458,7 +468,25 @@ export function mountEditor(root, options = {}) {
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
-  const panes = el('div', { class: 'di-panes' }, [el('div', { class: 'di-pane di-write' }, [sourceBox]), readPane]);
+  // Edit → Find… (⌘F): find and replace in the text, in a bar at the top of the text pane (find-bar.js). Markers and
+  // maths are found but never broken by a replace; in Tidy view a match inside a chip says so.
+  const findRanges = text => {
+    const found = blocks(text), out = [];
+    for (const b of found) out.push({ from: b.start, to: b.end, kind: b.kind, protect: true });
+    for (const m of findMath(text, found.inCode)) out.push({ from: m.start, to: m.end, kind: m.kind === 'ref' ? 'ref' : 'math', protect: true });
+    for (const p of findBreaks(text, found.inCode)) out.push({ from: p.start, to: p.end, kind: 'break', protect: true });
+    for (const t of findTables(text)) {
+      if (found.inCode(t.start)) continue;
+      if (t.options) {   // a wrapped table's {table …} and {/table} lines are markers too
+        const openEnd = text.indexOf('\n', t.start), closeStart = text.lastIndexOf('\n', t.end - 1) + 1;
+        out.push({ from: t.start, to: openEnd < 0 ? t.end : openEnd, kind: 'table-marker', protect: true }, { from: closeStart, to: t.end, kind: 'table-marker', protect: true });
+      }
+      if (source.tidyOn) out.push({ from: t.start, to: t.end, kind: 'table' });
+    }
+    return out;
+  };
+  const findBar = EDIT.find === true ? createFindBar({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg) }) : null;
+  const panes = el('div', { class: 'di-panes' }, [el('div', { class: 'di-pane di-write' }, [findBar?.element, sourceBox].filter(Boolean)), readPane]);
   // Save a named version…, and Rename in the Versions panel: a small dialog for a name.
   const nTitle = el('h2', { text: 'Save a named version' }), nInput = el('input', { type: 'text', id: 'di-version-name-' + Math.random().toString(36).slice(2, 8), maxlength: '200', autocomplete: 'off' });
   const nHint = el('p', { class: 'di-hint', text: 'Such as “sent to Christopher” or “before the reviewers’ changes”. Pruning never removes a named version.' });
@@ -1244,7 +1272,12 @@ export function mountEditor(root, options = {}) {
   });
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && { m: 'equation' }) }[e.key.toLowerCase()];
+    const k = e.key.toLowerCase();
+    // ⌘F opens Find (unless the host turned Find off: then it stays the browser's); ⌘G and ⇧⌘G go to the next match.
+    if (findBar && k === 'f' && !e.shiftKey) { e.preventDefault(); findBar.show(); return; }
+    if (findBar && k === 'g') { e.preventDefault(); findBar.next(e.shiftKey); return; }
+    if (typeof EDIT.find === 'function' && k === 'f' && !e.shiftKey) { e.preventDefault(); COMMANDS.find(); return; }
+    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && { m: 'equation' }) }[k];
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -1368,6 +1401,39 @@ export function mountEditor(root, options = {}) {
     ...Object.fromEntries([['file-new', FILE.new], ['file-open', FILE.open], ['save-version', FILE.saveVersion], ['versions', FILE.versions],
       ['settings', FILE.settings]].filter(([, fn]) => typeof fn === 'function').map(([k, fn]) => [k, hostItem(fn)]))
   });
+  // Edit (edit-menu.js). Undo, Redo, Cut, and Copy act on the text pane as its own keys do (one Undo history); Paste
+  // reads the clipboard where the browser allows it, and says to use ⌘V where it doesn't.
+  const selection = () => ({ a: source.selectionStart, b: source.selectionEnd });
+  async function clip(cut) {
+    source.focus();
+    const { a, b } = selection();
+    if (a === b) { announce('Select some text first.'); return; }
+    if (document.execCommand?.(cut ? 'cut' : 'copy')) return;
+    try {
+      await navigator.clipboard.writeText(source.value.slice(a, b));
+      if (cut) replace(a, b, '');
+    } catch { announce(`This browser didn’t let the menu ${cut ? 'cut' : 'copy'}: press ${keyName(cut ? 'X' : 'C')} instead.`); }
+  }
+  const editItems = {
+    undo: () => undoStep(),
+    redo: () => { source.focus(); if (source.tidy) source.redo(); else document.execCommand?.('redo'); },
+    cut: () => clip(true),
+    copy: () => clip(false),
+    paste: async () => {
+      const { a, b } = selection();
+      let text;
+      try { text = await navigator.clipboard.readText(); }
+      catch { source.focus(); announce(`This browser didn’t let the menu paste: press ${keyName('V')} in the text instead.`); return; }
+      if (text) replaceAs('paste', a, b, text, null, { types: ['text/plain'] }); else source.focus();
+    },
+    'select-all': () => { source.focus(); source.setSelectionRange(0, source.value.length); },
+    find: () => findBar?.show(),
+    'find-versions': async () => { await openVersions(); versionsPanel?.showFind(); }
+  };
+  for (const [cmd, key] of [['undo', 'undo'], ['redo', 'redo'], ['cut', 'cut'], ['copy', 'copy'], ['paste', 'paste'], ['select-all', 'selectAll'], ['find', 'find'], ['find-versions', 'findInVersions']]) {
+    if (EDIT[key] === true) COMMANDS[cmd] = editItems[cmd];
+    else if (typeof EDIT[key] === 'function') COMMANDS[cmd] = hostItem(EDIT[key]);
+  }
   if (FILE.saveVersion === true) COMMANDS['save-version'] = () => askName({ title: 'Save a named version', action: 'Save' });
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
   if (FILE.settings === true) COMMANDS.settings = () => openDocDialog();
@@ -1919,12 +1985,17 @@ export function mountEditor(root, options = {}) {
         tools: {
           fileName: () => exportName({ slug: o.slug, title: docTitle() }, 'versions.json'), title: docTitle, docKey: versionsKey,
           download: (name, content, type) => download(name, content, type, { quiet: true }),
-          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); }
+          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); },
+          // Find in versions is reached from Edit (and ⌘F in the panel) when the Edit menu has it.
+          findOnDemand: EDIT.findInVersions === true
         },
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id } }),
         onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);
+      if (EDIT.findInVersions === true) versionsPanel.element.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || '').toLowerCase() === 'f') { e.preventDefault(); versionsPanel.showFind(); }
+      });
     }
     root.classList.add('di-versions-open');
     if (root.classList.contains('di-plain')) setPlain(false);

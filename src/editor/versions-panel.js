@@ -28,8 +28,8 @@ let uid = 0;
  * @param {(info: object) => void} p.rename  Opens the editor's name dialog for this version.
  * @param {(msg: string) => void} p.announce  Says something to screen readers.
  * @param {() => void} p.onClose  Called when the panel closes (the editor puts the focus back in the text).
- * @param {object} [p.tools]  For Find in versions, Download, Load, and Remove all (versions-tools.js): { fileName,
- *   download, docKey, title, onRemoved }.
+ * @param {object} [p.tools]  For Find in versions, Select, Download, Load, and Remove all (versions-tools.js):
+ *   { fileName, download, docKey, title, onRemoved, findOnDemand, undoFor }.
  */
 export function createVersionsPanel({ store, getText, restore, rename, announce, onClose, tools: toolOptions = {} }) {
   const id = 'di-v-' + ++uid;
@@ -69,8 +69,9 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   let items = [], selected = null, selectedText = null, changeAt = -1, open = false, loading = null;
 
   const say = msg => { note.textContent = msg; };
-  const tools = createVersionsTools({ store, where, say, select: v => select(v), reload: () => load(), ...toolOptions });
+  const tools = createVersionsTools({ store, where, say, select: v => select(v), reload: () => load(), redraw: () => draw(), shown: () => items, ...toolOptions });
   nav.append(tools.manage);
+  nav.prepend(tools.selectBar);
   tools.watch(diff);
   const element = el('section', { class: 'di-pane di-versions', 'aria-labelledby': id + '-h', hidden: true }, [
     el('div', { class: 'di-v-head' }, [heading, closeButton]), whereNote, note, tools.find, nav, detail
@@ -83,7 +84,8 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
       v.name && el('span', { class: 'di-v-name', text: v.name }), el('span', { class: 'di-v-size', text: changeLabel(v) })
     ]);
     b.setAttribute('aria-label', label);
-    return el('li', {}, [b]);
+    const box = tools.checkbox(v, label);
+    return el('li', box ? { class: 'di-v-checkable' } : {}, [box, b]);
   }
   const countCurrent = () => { current.textContent = `Current text · ${(getText().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length} words`; };
   function draw() {
@@ -99,7 +101,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
       det.addEventListener('toggle', () => { notable.hidden = det.open || !g.notable.length; });
       det.open = k === 0 || g.items.some(v => v.id === selected?.id);
       notable.hidden = det.open || !g.notable.length;
-      list.append(el('li', {}, [det, notable]));
+      list.append(el('li', {}, [tools.sittingCheckbox(g.items, span), det, notable]));
     });
   }
   async function load({ keep = true } = {}) {
@@ -283,7 +285,9 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     refresh() { if (open) return load(); },
     /** The text changed: compare again (the editor calls this after a pause). */
     textChanged() { if (open) { countCurrent(); if (selected) compare(); } },
-    say
+    say,
+    /** Edit → Find in versions…: open the panel (the editor does) and put the cursor in the search. */
+    showFind() { tools.showFind(); }
   };
   return api;
 }
