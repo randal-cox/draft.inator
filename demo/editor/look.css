@@ -1,0 +1,80 @@
+/* The demo's look switch (look.js): a reviewing hack, not a feature of the editor. Each look sets only the custom
+   properties the editor documents (docs/api.md, "CSS custom properties") on .di-editor; anything in src/ that keeps
+   its own colour whatever the look is a colour that ignores the host. Plain sets none, so the editor shows its own
+   defaults, as a host that sets nothing would see it. The selectors start at html, so they win over editor.css's
+   .di-editor and .di-editor[data-di-theme] rules. */
+
+/* ---- KR: Korazon Research's palette (korazonresearch styles/shared.css): plaster, umber ink, oxblood. ---- */
+html[data-look="kr"] { --look-page: #F1E9DC; }
+html[data-look="kr"] .di-editor {
+  --di-bg: #F1E9DC; --di-surface: #FBF7F0; --di-ink: #2E2418; --di-muted: #6B5A45; --di-line: #CDBDA5;
+  --di-accent: #8C2F2B; --di-accent-ink: #ffffff; --di-focus: #1C6E76; --di-mark: #EBD9A0; --di-error: #A3241F;
+  --di-warn-bg: #F6E7C4; --di-warn-ink: #5E3A08; --di-warn-line: #9A5530;
+  --di-del-bg: #F3D9D3; --di-del-ink: #7E1F17; --di-ins-bg: #DCEADB; --di-ins-ink: #2D5A3A;
+  --di-radius: 14px;
+}
+
+/* ---- Inator: white and blue, like Randal's other inator apps (Wavinator). ---- */
+html[data-look="inator"] { --look-page: #ffffff; }
+html[data-look="inator"] .di-editor {
+  --di-bg: #ffffff; --di-surface: #f8f9fa; --di-ink: #202124; --di-muted: #5f6368; --di-line: #dadce0;
+  --di-accent: #1a73e8; --di-accent-ink: #ffffff; --di-focus: #1a73e8; --di-mark: #d2e3fc; --di-error: #d93025;
+  --di-warn-bg: #fef7e0; --di-warn-ink: #7a4f01; --di-warn-line: #f9ab00;
+  --di-del-bg: #fce8e6; --di-del-ink: #a50e0e; --di-ins-bg: #e6f4ea; --di-ins-ink: #137333;
+  --di-sans: "Google Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --di-radius: 8px;
+}
+
+/* Dark: the choice says dark, or it says system and the system is dark. Written twice (no build step to share it). */
+html[data-look="kr"][data-mode="dark"] { --look-page: #1E1A15; }
+html[data-look="kr"][data-mode="dark"] .di-editor {
+  --di-bg: #1E1A15; --di-surface: #2A241C; --di-ink: #EDE3D3; --di-muted: #B9A88F; --di-line: #4A3F31;
+  --di-accent: #D47A6E; --di-accent-ink: #1E1A15; --di-focus: #5FB3B8; --di-mark: #5A4A1E; --di-error: #FFB4AB;
+  --di-warn-bg: #3A2A10; --di-warn-ink: #F0D49A; --di-warn-line: #D08A5C;
+  --di-del-bg: #4A1F1A; --di-del-ink: #FFB4A8; --di-ins-bg: #1F3A27; --di-ins-ink: #A8D8B4;
+}
+html[data-look="inator"][data-mode="dark"] { --look-page: #202124; }
+html[data-look="inator"][data-mode="dark"] .di-editor {
+  --di-bg: #202124; --di-surface: #292a2d; --di-ink: #e8eaed; --di-muted: #9aa0a6; --di-line: #3c4043;
+  --di-accent: #8ab4f8; --di-accent-ink: #202124; --di-focus: #8ab4f8; --di-mark: #394457; --di-error: #f28b82;
+  --di-warn-bg: #3c3418; --di-warn-ink: #fdd663; --di-warn-line: #fbbc04;
+  --di-del-bg: #5c2b29; --di-del-ink: #f6aea9; --di-ins-bg: #1e3a2b; --di-ins-ink: #81c995;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-look="kr"][data-mode="system"] { --look-page: #1E1A15; }
+  html[data-look="kr"][data-mode="system"] .di-editor {
+    --di-bg: #1E1A15; --di-surface: #2A241C; --di-ink: #EDE3D3; --di-muted: #B9A88F; --di-line: #4A3F31;
+    --di-accent: #D47A6E; --di-accent-ink: #1E1A15; --di-focus: #5FB3B8; --di-mark: #5A4A1E; --di-error: #FFB4AB;
+    --di-warn-bg: #3A2A10; --di-warn-ink: #F0D49A; --di-warn-line: #D08A5C;
+    --di-del-bg: #4A1F1A; --di-del-ink: #FFB4A8; --di-ins-bg: #1F3A27; --di-ins-ink: #A8D8B4;
+  }
+  html[data-look="inator"][data-mode="system"] { --look-page: #202124; }
+  html[data-look="inator"][data-mode="system"] .di-editor {
+    --di-bg: #202124; --di-surface: #292a2d; --di-ink: #e8eaed; --di-muted: #9aa0a6; --di-line: #3c4043;
+    --di-accent: #8ab4f8; --di-accent-ink: #202124; --di-focus: #8ab4f8; --di-mark: #394457; --di-error: #f28b82;
+    --di-warn-bg: #3c3418; --di-warn-ink: #fdd663; --di-warn-line: #fbbc04;
+    --di-del-bg: #5c2b29; --di-del-ink: #f6aea9; --di-ins-bg: #1e3a2b; --di-ins-ink: #81c995;
+  }
+}
+
+/* The page follows the mode too (Plain: the browser's own canvas). */
+html[data-mode="light"] { color-scheme: light; }
+html[data-mode="dark"] { color-scheme: dark; }
+html[data-mode="system"] { color-scheme: light dark; }
+html[data-look] body { background: var(--look-page, Canvas); color: CanvasText; }
+
+/* The switch itself: one thin strip above the editor, in neutral system colours so it never takes a look's side. */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; }
+body > #editor.di-editor { flex: 1 1 auto; height: auto; min-height: 0; }
+.demo-look { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: .25rem .75rem;
+  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: Canvas; color: CanvasText;
+  border-bottom: 1px dashed GrayText; }
+.demo-look fieldset { display: flex; align-items: center; gap: .15rem; margin: 0; padding: 0; border: 0; }
+.demo-look legend { float: left; padding: 0 .35rem 0 0; font-weight: 600; }
+.demo-look label { position: relative; padding: .1rem .5rem; border: 1px solid GrayText; border-radius: 999px; cursor: pointer; }
+.demo-look input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.demo-look label:has(input:checked) { background: CanvasText; color: Canvas; border-color: CanvasText; }
+.demo-look label:has(input:focus-visible) { outline: 2px solid Highlight; outline-offset: 2px; }
+.demo-look .demo-look-note { color: GrayText; }
+@media print { .demo-look { display: none; } }
