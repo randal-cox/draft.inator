@@ -319,6 +319,10 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
 - `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
   `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
   maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
+- **Values** (24 Dec 2026) follow the figure's rule: whole `{…}` markers (braces two deep) and `$…$` maths are kept
+  exactly as written, with no escapes undone and no quote or pipe ending anything inside them; outside them a
+  backslash escapes the next character, and the editor escapes quotes, backslashes, and braces (`\{`, `\}`). Maths
+  never runs past a `"`. A value the editor didn't change is written back exactly as it was.
 - `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
   each looks like). Options the editor doesn't know are kept as written.
 - A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
@@ -368,6 +372,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.5.0 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
   cite.inator 0.6). The Cite block reads an old `note:` and writes it back as `cue:`; run `draft-inator cues --write`
   (or `migrate --write`) once when upgrading. `comment:` is kept as written. `DRAFT_WORKS[].note` keeps its name.
+- 0.5.0 (24 Dec 2026, a fix): a table's `title:` and `caption:` follow the figure's value rule (above). Until now
+  the editor undid every backslash in them (`$\frac{a}{b}$` became `$frac{a}{b}$`) and escaped quotes inside a
+  citation; pages written by hand to the rule read the same, and the editor now writes them back unchanged. Both
+  blocks now escape a stray `{` or `}` (before, a figure with one no longer read as a figure), and maths in a value
+  stops at a `"`.
 - 0.5.0 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
   `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
   proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)

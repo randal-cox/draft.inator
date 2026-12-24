@@ -18,12 +18,13 @@
   //   caption:"Sample size against $p$ {cite guest-2006 | cue:"Guest et al. 2006"}"
   // Inside balanced {…} and inside $…$ maths nothing is an escape, and quotes and pipes don't end anything. Elsewhere
   // a backslash escapes the next character (citation.inator's notation; as in the Cite block).
-  function braceEnd(s, i) {   // s[i] is "{": the index after its matching "}", or -1 (unbalanced, or across a line)
+  // The same rule as src/editor/values.js (shared with tables; a classic script can't import it): change both together.
+  function braceEnd(s, i) {   // s[i] is "{": the index after its matching "}", or -1 (unbalanced, nested deeper than two, or across a line)
     for (var j = i, depth = 0; j < s.length; j++) {
       var c = s[j];
       if (c === '\\') { j++; continue; }
       if (c === '\n') return -1;
-      if (c === '{') depth++;
+      if (c === '{') { if (++depth > 2) return -1; }
       else if (c === '}' && --depth === 0) return j + 1;
     }
     return -1;
@@ -33,7 +34,7 @@
     for (var j = i + 1; j < s.length; j++) {
       var c = s[j];
       if (c === '\\') { j++; continue; }
-      if (c === '\n') return -1;
+      if (c === '\n' || c === '"') return -1;   // never across a line, or past a quote (the end of a value)
       if (c === '$' && !/\s/.test(s[j - 1]) && !/\d/.test(s[j + 1] || '')) return j + 1;
     }
     return -1;
@@ -66,10 +67,16 @@
     return out;
   }
   function needsQuotes(v) { return /[;|"{}\\:]|^\s|\s$|^$/.test(v); }
+  // Quotes, backslashes, and braces outside markers and maths are escaped. A "$" stays bare ("$5 and $10") unless
+  // that would read back as maths; then every bare "$" is escaped.
   function quoteAlways(v) {
-    var out = '';
-    walk(String(v), false, function (t) { out += t.raw || (/["\\]/.test(t.ch) ? '\\' + t.ch : t.ch); });
-    return '"' + out + '"';
+    function write(dollar) {
+      var out = '';
+      walk(String(v), false, function (t) { out += t.raw || ((dollar ? /["\\{}$]/ : /["\\{}]/).test(t.ch) ? '\\' + t.ch : t.ch); });
+      return '"' + out + '"';
+    }
+    var q = write(false);
+    return unquote(q) === String(v) ? q : write(true);
   }
 
   // Read the tag's body into form values. `order` remembers the tag's own option order and how each was written, so

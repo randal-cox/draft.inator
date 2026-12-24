@@ -51,7 +51,8 @@ export function openTable(editor) {
 
   const start = existing ? structuredClone(existing.table) : { header: ['', ''], align: ['', ''], rows: [['', ''], ['', '']] };
   const t = { header: start.header.slice(), align: start.align.slice(), rows: start.rows.map(r => r.slice()) };
-  const o = existing?.options ? { ...existing.options, extra: existing.options.extra.slice() } : { label: '', title: '', caption: '', style: '', extra: [] };
+  // `written` (not enumerable, so copied by name) keeps unchanged values as they were written.
+  const o = existing?.options ? { ...existing.options, extra: existing.options.extra.slice(), written: existing.options.written } : { label: '', title: '', caption: '', style: '', extra: [] };
   const opened = existing ? text.slice(existing.start, existing.end) : null;
   let focusAt = [0, 0];   // [row, col]; row 0 is the header
   const cols = () => t.header.length;

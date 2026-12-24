@@ -12,6 +12,8 @@
 // read and write a table, read and write the wrapper, find the table the cursor is in, and turn a paste from a
 // spreadsheet into rows. Options the editor doesn't know are kept as written. Plain JavaScript, no dependencies.
 
+import { splitValues, unquoteValue, quoteValue } from './values.js';
+
 export const TABLE_LABEL = /^tab:[a-z0-9][a-z0-9_-]*$/;
 export const TABLE_STYLES = ['', 'compact', 'striped', 'plain'];
 
@@ -102,38 +104,38 @@ export function pastedTable(text) {
 }
 
 // ---------- The wrapper ----------
-function splitOptions(s) {
-  const out = []; let cur = '', q = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === '\\' && i + 1 < s.length) { cur += c + s[++i]; continue; }
-    if (c === '"') q = !q;
-    if (c === '|' && !q) { out.push(cur.trim()); cur = ''; continue; }
-    cur += c;
-  }
-  out.push(cur.trim());
-  return out.filter(Boolean);
-}
-const unquote = v => (/^"(.*)"$/s.test(v) ? v.slice(1, -1).replace(/\\(.)/g, '$1') : v);
-const quote = v => '"' + String(v).replace(/["\\]/g, '\\$&') + '"';
+// Values follow the figure's rule (values.js): {…} markers and $…$ maths are kept exactly as written, and quotes,
+// backslashes, and braces outside them are escaped.
 const KNOWN = ['label', 'title', 'caption', 'style'];
 
-/** `{table …}` options: { label, title, caption, style, extra: ['other:option', …] } (extra kept as written). */
+/**
+ * `{table …}` options: { label, title, caption, style, extra: ['other:option', …] } (extra kept as written). The
+ * result also carries, not enumerable, `written`: each known option's value exactly as it was written, so writing it
+ * back unchanged gives the same bytes (an escaped brace stays escaped, a bare value stays bare).
+ */
 export function parseTableOptions(line) {
   const m = /^\{table(?:\s+(.*))?\}\s*$/.exec(line.trim());
   if (!m) return null;
-  const o = { label: '', title: '', caption: '', style: '', extra: [] };
-  for (const part of splitOptions(m[1] || '')) {
+  const o = { label: '', title: '', caption: '', style: '', extra: [] }, written = {};
+  for (const part of splitValues(m[1] || '').filter(Boolean)) {
     const kv = /^([a-z][a-z-]*):([\s\S]*)$/.exec(part);
-    if (kv && KNOWN.includes(kv[1])) o[kv[1]] = unquote(kv[2].trim());
+    if (kv && KNOWN.includes(kv[1]) && !(kv[1] in written)) { written[kv[1]] = kv[2].trim(); o[kv[1]] = unquoteValue(kv[2]); }
     else o.extra.push(part);
   }
-  return o;
+  return Object.defineProperty(o, 'written', { value: written, enumerable: false });
 }
 
-/** Write the opening line; empty options are left out, other options go back where they were (at the end). */
-export function writeTableOptions({ label = '', title = '', caption = '', style = '', extra = [] }) {
-  const parts = [label && 'label:' + label, title && 'title:' + quote(title), caption && 'caption:' + quote(caption), style && 'style:' + style, ...extra].filter(Boolean);
+/**
+ * Write the opening line; empty options are left out, other options go back where they were (at the end). A value
+ * that hasn't changed is written as it was; a new or changed title or caption is quoted (values.js: markers and maths
+ * as they are, other braces escaped).
+ */
+export function writeTableOptions(o) {
+  const { label = '', title = '', caption = '', style = '', extra = [] } = o, was = o.written || {};
+  const value = (k, v, write) => (k in was && unquoteValue(was[k]) === v ? was[k] : write(v));
+  const bare = v => v;
+  const parts = [label && 'label:' + value('label', label, bare), title && 'title:' + value('title', title, quoteValue),
+    caption && 'caption:' + value('caption', caption, quoteValue), style && 'style:' + value('style', style, bare), ...extra].filter(Boolean);
   return '{table' + (parts.length ? ' ' + parts.join(' | ') : '') + '}';
 }
 
