@@ -584,3 +584,20 @@ test('Import into a store without import(): through add(), oldest first, duplica
   assert.deepEqual(added.map(v => v.text), ['Earlier.', 'Later.'], 'oldest first');
   assert.equal(added[1].kind, 'saved'); assert.equal(added[1].name, 'sent'); assert.equal(added[1].at, '2026-12-24T11:00:00Z');
 });
+
+test('Download then Load keeps who made a version and where its stretches came from (actor and sources)', async () => {
+  const c = clock(), a = store({ now: c.now });
+  const ada = { id: 'ada', name: 'Ada Quinn', kind: 'human' }, model = { id: 'm1', name: 'A model', kind: 'model' };
+  const v = await a.add({ text: 'Ada wrote this. A model suggested this.', actor: ada, sources: [{ start: 16, end: 39, actor: model }] });
+  const records = await collectVersions(a);
+  const file = parseVersionsFile(JSON.stringify(versionsFile({ key: 'doc', versions: records })));
+  const b = store({ now: c.now });
+  assert.equal((await b.import(file.versions)).added, 1);
+  const [got] = (await b.list()).items;
+  assert.equal(got.id, v.version.id);
+  assert.equal(got.actor.name, 'Ada Quinn');
+  assert.deepEqual(got.sources, (await a.list()).items[0].sources, 'sources come back as sources, not as an unknown field');
+  const again = await collectVersions(b);
+  assert.equal(again[0].extra, undefined);
+  assert.deepEqual(again[0].sources, records[0].sources, 'and are exported again unchanged');
+});
