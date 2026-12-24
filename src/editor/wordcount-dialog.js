@@ -300,11 +300,11 @@ export function openCount(bridge) {
   // When the switches differ from the document's settings: send them to the document (a page change, said so), or
   // back to the document's. After sending, Undo puts the document's settings back.
   const useBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-use', text: 'Use for the document' });
-  const back = el('button', { type: 'button', class: 'di-link-button di-wc-back', text: 'Back to document settings' });
-  const undoBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-link-button di-wc-undo', text: 'Undo' });
+  const back = el('button', { type: 'button', class: 'di-quiet di-wc-back', text: 'Back to document settings' });
+  const undoBtn = bridge.useForDocument && el('button', { type: 'button', class: 'di-quiet di-wc-undo', text: 'Undo' });
   const state = el('div', { class: 'di-wc-state' }, [stateText, el('span', { class: 'di-wc-state-actions' }, [useBtn, back, undoBtn].filter(Boolean))]);
   let undo = null, failed = '';
-  const settingsLink = bridge.openSettings && el('button', { type: 'button', class: 'di-link-button di-wc-settings', text: 'Change the document’s settings…' });
+  const settingsLink = bridge.openSettings && el('button', { type: 'button', class: 'di-quiet di-wc-settings', text: 'Change the document’s settings…' });
   const rulesList = el('ul', { class: 'di-wc-notes' });
   const limitLine = el('p', { class: 'di-hint di-wc-limit-note' });
   const notesList = el('ul', { class: 'di-wc-notes' });
