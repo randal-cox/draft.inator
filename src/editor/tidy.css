@@ -47,6 +47,7 @@
 .di-tidy-math, .di-tidy-display { border-style: dashed; padding: 0 .35em; font-family: inherit; }
 .di-tidy-display { display: inline-block; padding: .2em .6em; }
 .di-tidy-ref { border-style: dotted; color: var(--di-accent); }
+.di-tidy-access { border-style: dashed; border-color: var(--di-warn-line, #c27a00); color: var(--di-warn-ink, #6b3d00); background: var(--di-warn-bg, #fff4d6); }
 /* A table: its grid icon, "Table 1", its title (or headings), and its size, on one line cut short with "…". */
 .di-tidy-table { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;
   border-radius: 8px; padding: .1em .6em .1em .45em; background: var(--di-surface, var(--di-bg)); }

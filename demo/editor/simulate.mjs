@@ -45,8 +45,8 @@ export function someoneElse(from, current, mode) {
   const target = changed ? unitAt(changed.a[0]) : -1;
   const touched = new Set(r.blocks.filter(b => b.a && b.type !== 'same').map(b => unitAt(b.a[0])));
   if (mode === 'open-part') {
-    const open = units.findIndex(u => /^\{only [^}]+\}$/.test(u.content.trim()));
-    const end = units.findIndex((u, n) => n > open && /^\{end only\}$/.test(u.content.trim()));
+    const open = units.findIndex(u => /^\{access (?!otherwise\}|end\}|case:)[^}]+\}$/.test(u.content.trim()));
+    const end = units.findIndex((u, n) => n > open && /^\{access end\}$/.test(u.content.trim()));
     if (open < 0 || end < 0) return { error: 'This sample has no part for some readers only. Open the sample “with a part for members” (File, then Open…).' };
     const inside = [...touched].some(n => n > open && n < end);
     out.splice(end, 1); units.splice(end, 1);
@@ -75,8 +75,10 @@ export function someoneElse(from, current, mode) {
 }
 
 /**
- * The host's audience zones for the demo's member-only parts, as cms.inator marks them: {only members} opens a part
- * for that group, {otherwise} turns it to everyone else, {end only} closes it. Marker lines are structure; broken
+ * The host's audience zones for the demo's member-only parts, in draft.inator's {access …} grammar (cms.inator is
+ * moving to it from {only …}): {access members} opens a part for that group, {access otherwise} turns it to everyone
+ * else, {access end} closes it. (audience.js's audienceZones() gives zones for the whole grammar; the demo keeps its
+ * own, simpler, to show a host's.) Marker lines are structure; broken
  * structure is reported as a `problem`, never guessed at (docs/merging.md, section 3a).
  */
 export function demoZones(text) {
@@ -89,15 +91,15 @@ export function demoZones(text) {
   for (const line of text.split('\n')) {
     const s = at, e = at + line.length, t = line.trim();
     let m;
-    if ((m = /^\{only ([^}]+)\}$/.exec(t))) {
+    if ((m = /^\{access (?!otherwise\}|end\}|case:)([^}|]+)\}$/.exec(t))) {
       if (open) out.push({ start: s, end: e, problem: 'nested' });
       else open = { zone: m[1].trim(), from: e, words: false, marker: [s, e] };
       out.push({ start: s, end: e, marker: true });
-    } else if (t === '{otherwise}') {
+    } else if (t === '{access otherwise}') {
       out.push({ start: s, end: e, marker: true });
       if (!open) out.push({ start: s, end: e, problem: 'unmatched' });
       else { open.end = s; close(s); open = { zone: 'not ' + open.zone, from: e, words: true, marker: [s, e] }; }
-    } else if (t === '{end only}') {
+    } else if (t === '{access end}') {
       out.push({ start: s, end: e, marker: true });
       if (!open) out.push({ start: s, end: e, problem: 'unmatched' });
       else { open.end = s; close(s); open = null; }
