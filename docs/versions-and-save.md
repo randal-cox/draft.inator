@@ -2,8 +2,9 @@
 
 Status: **agreed with Randal; partly built.** Build steps 1 to 3 (the storage interface, the browser store, automatic
 versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". Since
-then (pull request `feature/versions-extras`): Find in versions (the Find bar's All versions), Select with Remove
-selected… and its Undo, Download all versions and Load versions…, Remove all versions (under More), the Edit menu, the two-tabs warning with per-tab recovery copies, the offline
+then (pull request `feature/versions-extras`): Find in versions (the Find window's All versions), the list in the
+inator style (a checkbox on every row, select all that cycles all, none, and as before; Undo, Redo, Delete, Export,
+Import, Compare, and Restore in a bar; a filter), the Edit menu with its movable Find window, the two-tabs warning with per-tab recovery copies, the offline
 outbox kept in IndexedDB across a reload (for a host's store), every export naming its version, and the demo's
 note about the shared GitHub Pages origin. Not built yet: "Compare two…" and undoing one version's changes (the merge
 view, on its own branch), "Forget everything in this browser", New and Open for the standalone page, the KR and
@@ -256,8 +257,10 @@ Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
 - **It isn't safe storage.** Clearing site data wipes it; a private window drops it on close; Safari may delete a
   site's storage after seven days without a visit; any browser may evict it under pressure unless the site asked for
   persistent storage (`navigator.storage.persist()`, requested the first time a writer names a version). So the
-  panel offers **Download all versions** (one JSON file) and **Load versions from a file**. **Built:** Load asks
-  first, de-duplicates by id and idempotency key, and never replaces a version.
+  panel offers **Download all versions** (one JSON file) and **Load versions from a file**. **Built** as the list's
+  **Export** (the selected versions, or all) and **Import** (a file chosen or dropped on the button): Import skips
+  versions already here (by id, idempotency key, or the same time and text), keeps fields it doesn't know, asks first
+  only for a file from another document, never replaces a version, and Undo takes it back.
 - **Same origin, same storage.** Every page on an origin can read it. The demo lives on `randal-cox.github.io`,
   which all of Randal's GitHub Pages projects share, so the demo says not to keep confidential writing there.
   **Built:** the demo says so once on `*.github.io`, until the writer chooses OK (`?pagesnote=1` shows it anywhere).
@@ -384,10 +387,12 @@ and their risk.
   browser" or "Removed from the server"). Named versions too; pruning never removes them, but the writer can.
 - **Remove a passage everywhere:** "Find in versions…" lists every version containing some words, to remove those
   versions together. The recovery copy and the Undo history are cleared too, or the writer is told to reload.
-  **Built** (Find in versions, at the top of the panel, and Remove these versions…): the writer is told that the text,
-  Undo, and the recovery copy may still hold the words.
+  **Built** (Find in versions, at the top of the panel, then Select the N versions found and Delete): the writer is
+  told that the text, Undo, and the recovery copy may still hold the words.
 - **Remove everything:** "Remove all versions of this document" (and, on the standalone page, "Forget everything in
-  this browser"). **Built:** Remove all versions…, with a second question when any has a name.
+  this browser"). **Built:** select all, then Delete, whose question names the count ("Remove all 40 versions…"),
+  with a second question when any is named or saved; Undo in the panel puts them back (Randal, 24 Dec 2026: Remove all
+  "can simply become select-all + Delete").
 - **Hosts must honour removal** of anything they mark `removable`: removed from the store, from caches and search
   indexes, and from backups within a period the host states. A host that can't remove something marks it
   `removable: false` with `whyNot`, and the panel says so before the writer relies on it.

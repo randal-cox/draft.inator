@@ -110,13 +110,18 @@ as PDF". A site may leave some of these out of File when it saves, exports, or p
 
 ## Find and replace
 
-**Edit → Find…** (⌘F, Ctrl+F) opens a small bar above your text. Type what to find; Enter goes to the next match,
-Shift+Enter back. **Match case**, **Whole word**, and **.\* Regular expression** (a pattern, for those who know them;
-`$1` in Replace with puts back what its first brackets matched) change what counts as a match. **Replace** changes the
-match shown, **Replace all** changes every one, and one Undo (⌘Z) takes them all back. Citations, figures, and maths
-are never broken: a match inside one is found, but left as it is, and the bar says so (change those with their own
-form). **All versions** searches every version kept instead of your text. The Edit menu also has Undo, Redo, Cut,
-Copy, Paste, and Select all; Undo reaches back through this sitting only, and older text is in File → Versions….
+**Edit → Find…** (⌘F, Ctrl+F) opens a small Find window that stays open while you write. Move it out of the way by
+dragging its title bar (or Tab to the title bar and use the arrow keys). Type what to find; Enter or **Next** goes to
+the next match, Shift+Enter or **Previous** back, and ⌘G (Ctrl+G) works from anywhere. Every match is marked in your
+text in yellow, and the one you're on in orange, with the preview marked too; untick **Show matches** to mark only the
+one you're on. **Case sensitive**, **Entire word**, and **Grep** (a pattern, for those who know them; `$1` in Replace
+puts back what its first brackets matched) change what counts as a match, and **Wrap around** decides whether Next
+goes on from the top after the last one. **Find all** lists every match by line. **Replace** changes the match shown,
+**Replace & find** changes it and goes to the next, **Replace all** changes every one, and one Undo (⌘Z) takes them all
+back. Citations, figures, and maths are never broken: a match inside one is found, but left as it is, and the window
+says so (change those with their own form). **All versions** searches every version kept instead of your text. Escape
+closes the window. The Edit menu also has Undo, Redo, Cut, Copy, Paste, and Select all; Undo reaches back through this
+sitting only, and older text is in File → Versions….
 
 ## Going back to an earlier version
 
@@ -138,17 +143,20 @@ pause, every few minutes while you keep writing, when you leave the page, and ju
 - **Compare two…** (at the top of the list) compares any two versions, or a version with your text now.
 - If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
   aside keeps them as a version instead of throwing them away.
-- **Edit → Find in versions…** finds every version holding a word or phrase: it opens the Find bar with **All
+- **Edit → Find in versions…** finds every version holding a word or phrase: it opens the Find window with **All
   versions** chosen, and the list shows the versions found. Choose one to see it with the words marked; **Next match**
   moves between them. **Select the N versions found** ticks them, for a passage you don't want kept anywhere; then
-  **Remove selected…**. Remember that your text now, and Undo, may still hold it.
-- **Select**, at the top of the list, puts a checkbox by each version and each sitting. **Select automatic versions
-  older than…** ticks the old automatic ones (never named or saved ones). **Remove selected…** says exactly what goes
-  before it does anything, and asks again if any are named or saved. Afterwards, **Undo** in the bar puts them back,
-  for half a minute.
-- **Download all versions** saves them in one file, a backup you can keep or take to another browser; **Load
-  versions…** brings them back, and asks first. Versions already here are skipped, and nothing is replaced.
-  **Remove all versions…**, under **More** at the bottom, removes every version of this document, and asks twice.
+  **Delete**. Remember that your text now, and Undo, may still hold it.
+- Every version has a checkbox. The checkbox at the top selects all the versions shown, then none, then what you had
+  ticked before. Shift-click ticks a range, Space ticks the row you're on, and ⌘A (Ctrl+A) ticks them all. The line
+  under the list says how many are shown and how many are selected. Type in **Filter** to show only versions whose
+  name or text holds some words; **Automatic, older than…** ticks the old automatic ones (never named or saved ones).
+- The bar above the list acts on what you've ticked: **Delete** says exactly what goes before it does anything, and
+  asks again if any are named or saved; **Export** saves them (or every version, with none ticked) in one file, a
+  backup you can keep or take to another browser; **Import** brings such a file back (choose it, or drop it on the
+  button), skipping versions already here; **Compare** compares one with your text now, or two with each other;
+  **Restore** brings one back. **Undo** and **Redo** take back a delete, a rename, or an import, while the panel is
+  open. To remove every version, tick the top checkbox, then Delete.
 - If the same page is open in two tabs, both say so once. Each tab keeps its own changes, and its own versions, so
   neither overwrites the other. When you come back, the editor offers what each closed tab kept, one at a time.
 - An export (File → Export) says which version it came from, or "unsaved changes", at its end.

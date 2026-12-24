@@ -8,8 +8,10 @@ import { createBrowserVersions, memoryStore, versionSender, versionError, troubl
 import {
   findPattern, findMatches, snippet, searchVersions, versionsFile, parseVersionsFile, planLoad, collectVersions, removeAllVersions,
   allVersionInfo, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText, persistentOutbox, versionNote,
-  markdownWithVersion, VERSIONS_FILE, AGE_CHOICES, olderAutomatic, sittingState, toggleSitting, removalSummary, keepForUndo, choosable
+  markdownWithVersion, VERSIONS_FILE, AGE_CHOICES, olderAutomatic, sittingState, toggleSitting, removalSummary, keepForUndo, choosable,
+  exportChoice, importInto
 } from '../src/editor/versions-extras.js';
+import { headerState, cycleSelectAll, rangeSelect, listFooter } from '../src/editor/list-select.js';
 import { compileFind } from '../src/editor/edit-menu.js';
 import { standaloneHTML } from '../src/editor/file-menu.js';
 
@@ -211,7 +213,7 @@ test('a sitting’s checkbox: all, some, or none; ticking it chooses all, or non
 test('Remove selected… says what goes: counts by kind, named ones by name, a second question only for kept-on-purpose ones', () => {
   const autos = [V('1', '2026-12-24T10:00:00Z'), V('2', '2026-12-24T10:01:00Z')];
   const plain = removalSummary(autos, { where: 'this browser', undoable: true });
-  assert.equal(plain.text, 'Remove these 2 versions from this browser? They are 2 automatic. You can undo this for 30 seconds afterwards. The text in the page stays as it is.');
+  assert.equal(plain.text, 'Remove these 2 versions from this browser? They are 2 automatic. Undo, in this panel, puts them back. The text in the page stays as it is.');
   assert.equal(plain.second, false);
   assert.equal(plain.yes, 'Remove 2 versions');
   const mixed = removalSummary([...autos, V('3', '2026-12-24T10:02:00Z', { kind: 'saved' }), V('4', '2026-12-24T10:03:00Z', { name: 'sent out' }),
@@ -470,4 +472,115 @@ test('an export names its version, or says the changes are unsaved', () => {
   assert.doesNotMatch(plain, /draft-inator-version/);
   assert.match(plain, /Exported from draft\.inator, 2026-12-24 15:00 UTC\.<\/p>/);
   assert.match(standaloneHTML({ article: 'x', at, version: { label: 'a "quoted" <name>' } }), /content="a &quot;quoted&quot; &lt;name&gt;"/);
+});
+
+// ---------- The list, in the inator style (Randal, 24 Dec 2026): select all, ranges, Export, and Import ----------
+
+test('select all: all, then none, then the selection from before; indeterminate when some are selected', () => {
+  const visible = ['a', 'b', 'c', 'd'];
+  const S = (...x) => new Set(x);
+  assert.equal(headerState(S(), visible), 'none');
+  assert.equal(headerState(S('b'), visible), 'some');
+  assert.equal(headerState(S('a', 'b', 'c', 'd'), visible), 'all');
+  assert.equal(headerState(S('a'), []), 'none', 'no rows shown');
+  let r = cycleSelectAll({ selected: S('b', 'd'), visible });
+  assert.deepEqual([...r.selected].sort(), visible, 'first click: all');
+  assert.equal(r.state, 'all');
+  r = cycleSelectAll({ selected: r.selected, visible, memo: r.memo });
+  assert.deepEqual([...r.selected], [], 'second click: none');
+  assert.equal(r.state, 'none');
+  r = cycleSelectAll({ selected: r.selected, visible, memo: r.memo });
+  assert.deepEqual([...r.selected].sort(), ['b', 'd'], 'third click: back to what you had');
+  assert.equal(r.state, 'some');
+  assert.equal(r.memo, null, 'and the cycle starts again');
+  r = cycleSelectAll({ selected: r.selected, visible, memo: r.memo });
+  assert.equal(r.state, 'all', 'a fourth click is a first click again');
+});
+
+test('select all: from none or all it is just all and none; a change in between starts the cycle again', () => {
+  const visible = ['a', 'b', 'c'];
+  let r = cycleSelectAll({ selected: new Set(), visible });
+  assert.equal(r.state, 'all');
+  r = cycleSelectAll({ selected: r.selected, visible, memo: r.memo });
+  assert.equal(r.state, 'none');
+  r = cycleSelectAll({ selected: r.selected, visible, memo: r.memo });
+  assert.equal(r.state, 'all', 'nothing to go back to: all again');
+  r = cycleSelectAll({ selected: new Set(['a', 'b', 'c']), visible });
+  assert.equal(r.state, 'none', 'all selected: the first click clears');
+  // Some selected → all; then a row is unticked by hand: the next click is a first click (all), not "none".
+  r = cycleSelectAll({ selected: new Set(['a']), visible });
+  const handEdited = new Set(r.selected); handEdited.delete('c');
+  r = cycleSelectAll({ selected: handEdited, visible, memo: r.memo });
+  assert.equal(r.state, 'all');
+});
+
+test('select all: rows hidden by the filter keep their selection', () => {
+  const r = cycleSelectAll({ selected: new Set(['hidden', 'a']), visible: ['a', 'b'] });
+  assert.deepEqual([...r.selected].sort(), ['a', 'b', 'hidden']);
+  const r2 = cycleSelectAll({ selected: r.selected, visible: ['a', 'b'], memo: r.memo });
+  assert.deepEqual([...r2.selected], ['hidden'], 'none of the rows shown; the hidden one stays');
+  const r3 = cycleSelectAll({ selected: r2.selected, visible: ['a', 'b'], memo: r2.memo });
+  assert.deepEqual([...r3.selected].sort(), ['a', 'hidden']);
+});
+
+test('range select (Shift-click, Shift+arrow) and the footer', () => {
+  const order = ['a', 'b', 'c', 'd', 'e'];
+  assert.deepEqual([...rangeSelect(order, 'b', 'd', new Set(['a']))].sort(), ['a', 'b', 'c', 'd']);
+  assert.deepEqual([...rangeSelect(order, 'd', 'b', new Set())].sort(), ['b', 'c', 'd'], 'either way');
+  assert.deepEqual([...rangeSelect(order, 'b', 'c', new Set(order), { on: false })].sort(), ['a', 'd', 'e'], 'unticking a range');
+  assert.deepEqual([...rangeSelect(order, 'gone', 'c', new Set())], ['c'], 'no anchor: just that row');
+  assert.equal(listFooter({ shown: 12, total: 40, selected: 3 }), '1–12 of 40 · 3 selected');
+  assert.equal(listFooter({ shown: 0, total: 40 }), '0 of 40 · 0 selected');
+  assert.equal(listFooter({ shown: 0, total: 0 }), 'No versions');
+});
+
+test('Export then Import: the versions JSON round-trips, unknown fields kept; exact duplicates skipped', async () => {
+  const c = clock(), a = store({ now: c.now });
+  await a.add({ text: 'One.', key: 'k1' });
+  c.t += 60e3;
+  await a.add({ text: 'Two.', kind: 'saved', name: 'sent' });
+  // A version from another tool, with fields this editor doesn't know, at the top level and nested.
+  await a.import([{ id: 'ext-1', at: '2026-12-24T09:00:00.000Z', kind: 'auto', text: 'From elsewhere.', reviewer: 'Ana', meta: { colour: 'teal', n: [1, 2] } }]);
+  const all = await collectVersions(a);
+  assert.equal(all.length, 3);
+  const ext = all.find(v => v.id === 'ext-1');
+  assert.equal(ext.reviewer, 'Ana', 'export keeps a field the store doesn’t know');
+  assert.deepEqual(ext.meta, { colour: 'teal', n: [1, 2] });
+  // Export the selection (two of three), or everything when nothing is selected.
+  assert.deepEqual(exportChoice(all, ['ext-1']).map(v => v.id), ['ext-1']);
+  assert.equal(exportChoice(all).length, 3);
+  const json = JSON.stringify(versionsFile({ key: 'doc', title: 'Masks', versions: all, now: c.t }));
+  const parsed = parseVersionsFile(json);
+  assert.deepEqual(parsed.versions, JSON.parse(json).versions, 'reading the file changes nothing in it');
+  // Into a fresh store and out again: the same records, unknown fields and all.
+  const b = store({ now: c.now });
+  assert.deepEqual(await importInto(b, planLoad(await collectVersions(b), parsed.versions).add), { added: 3, skipped: 0, kept: 3 });
+  const again = await collectVersions(b);
+  const strip = v => { const { n, ...rest } = v; return rest; };
+  assert.deepEqual(again.map(strip), all.map(strip), 'a second export is the first, field for field');
+  assert.equal(JSON.stringify(versionsFile({ key: 'doc', title: 'Masks', versions: again, now: c.t })), json, 'and the file is byte for byte the same');
+  // The same file again: nothing added. The same versions under other ids (another browser's export): skipped as exact duplicates.
+  assert.equal(planLoad(again, parsed.versions).add.length, 0);
+  const renamed = parsed.versions.map((v, i) => ({ ...v, id: 'other-' + i, key: undefined }));
+  const plan = planLoad(again, renamed);
+  assert.equal(plan.add.length, 0, 'same time and same text: an exact duplicate');
+  assert.equal(plan.skip.length, 3);
+  const changed = { ...renamed[0], text: renamed[0].text + ' Edited.' };
+  assert.equal(planLoad(again, [changed]).add.length, 1, 'a different text at the same time is a different version');
+});
+
+test('Import into a store without import(): through add(), oldest first, duplicates by key skipped', async () => {
+  const added = [];
+  const host = {
+    list: async () => ({ items: [], more: false }), read: async () => ({}),
+    add: async v => { if (added.some(x => x.key != null && x.key === v.key)) return { version: {}, duplicate: true }; added.push(v); return { version: { id: 'v' + added.length } }; }
+  };
+  const r = await importInto(host, [
+    { at: '2026-12-24T11:00:00Z', text: 'Later.', kind: 'saved', name: 'sent', key: 'k2' },
+    { at: '2026-12-24T10:00:00Z', text: 'Earlier.', key: 'k1' },
+    { at: '2026-12-24T12:00:00Z', text: 'Again.', key: 'k1' }
+  ]);
+  assert.deepEqual(r, { added: 2, skipped: 1, kept: 2 });
+  assert.deepEqual(added.map(v => v.text), ['Earlier.', 'Later.'], 'oldest first');
+  assert.equal(added[1].kind, 'saved'); assert.equal(added[1].name, 'sent'); assert.equal(added[1].at, '2026-12-24T11:00:00Z');
 });

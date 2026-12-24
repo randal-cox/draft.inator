@@ -1,7 +1,7 @@
 // draft.inator: the Edit menu, decided by configuration (the `edit` option of mountEditor), and the parts of Find
 // and replace that don't need a page: the pattern (match case, whole word), where the matches are, which of them are
 // inside a marker or maths (found, but never broken by a replace), and the text after Replace or Replace all. Kept
-// apart from editor.js and find-bar.js so Node can test them (test/edit-menu.test.js). Plain browser JavaScript; also
+// apart from editor.js and find-dialog.js so Node can test them (test/edit-menu.test.js). Plain browser JavaScript; also
 // runs in Node.
 //
 // Randal (24 Dec 2026): an Edit menu between File and View, configured like File: Undo, Redo, Cut, Copy, Paste,
@@ -49,7 +49,7 @@ export function riskyPattern(source) {
 
 /**
  * Compile a Find: the query taken literally, or, with `regex`, as a JavaScript regular expression (checked first: an
- * error comes back in `error`, in words, for the bar to show). Case-insensitive unless `matchCase`; with `wholeWord`,
+ * error comes back in `error`, in words, for the Find window to show). Case-insensitive unless `matchCase`; with `wholeWord`,
  * only where it isn't part of a longer word (letters, digits, and underscores in any script).
  * @returns {{ re: RegExp | null, regex: boolean, error?: string }}  `re` null (with no error) for an empty query.
  */
@@ -126,7 +126,7 @@ export function expandReplacement(rep, match, text) {
   });
 }
 
-/** What a protected stretch is called, for the bar's messages. */
+/** What a protected stretch is called, for the Find window’s messages. */
 export const RANGE_NAMES = { citation: 'a citation marker', figure: 'a figure marker', math: 'maths', ref: 'a cross-reference', break: 'a break marker', 'table-marker': 'a table’s opening or closing line', table: 'a table' };
 
 /**
@@ -142,15 +142,52 @@ export function placeMatches(matches, ranges = []) {
   });
 }
 
-/** The match to go to from `at` (the cursor): the first starting at or after it, or before it going back; wrapping. */
-export function nextMatch(matches, at, { back = false } = {}) {
+/**
+ * The match to go to from `at` (the cursor): the first starting at or after it, or before it going back. Past the
+ * last (or before the first, going back) it wraps around to the other end, unless `wrap` is false: then -1.
+ */
+export function nextMatch(matches, at, { back = false, wrap = true } = {}) {
   if (!matches.length) return -1;
   if (back) {
     for (let i = matches.length - 1; i >= 0; i--) if (matches[i].start < at) return i;
-    return matches.length - 1;
+    return wrap ? matches.length - 1 : -1;
   }
   const i = matches.findIndex(m => m.start >= at);
-  return i < 0 ? 0 : i;
+  return i < 0 ? (wrap ? 0 : -1) : i;
+}
+
+/**
+ * The Find window's status line: "8 matches found.", "Match 3 of 8.", "No matches.", or the pattern's error.
+ * @param {{ query?: string, error?: string, count?: number, at?: number, stopped?: boolean, ended?: 'next' | 'previous' | null }} s
+ */
+export function findStatus({ query = '', error = '', count = 0, at = -1, stopped = false, ended = null } = {}) {
+  if (error) return error;
+  if (!query) return '';
+  const slow = stopped ? ' The pattern took too long and was stopped part way (over 200 ms): later matches aren’t counted. Try a simpler pattern.' : '';
+  if (!count) return 'No matches.' + slow;
+  const found = `${count} match${count === 1 ? '' : 'es'} found.`;
+  if (ended) return `No more matches ${ended === 'previous' ? 'before' : 'after'} this point (Wrap around is off). ${found}` + slow;
+  return (at < 0 ? found : `Match ${at + 1} of ${count}.`) + slow;
+}
+
+/**
+ * Every match with its line, for Find all in this text: [{ i, line, before, match, after }] (line counted from 1;
+ * `before` and `after` cut to `around` characters of the same line).
+ */
+export function matchLines(text, matches, { around = 40, most = 500 } = {}) {
+  const out = [];
+  let line = 1, at = 0;
+  for (let i = 0; i < matches.length && out.length < most; i++) {
+    const m = matches[i];
+    for (let nl = text.indexOf('\n', at); nl >= 0 && nl < m.start; nl = text.indexOf('\n', nl + 1)) { line++; at = nl + 1; }
+    const lineStart = text.lastIndexOf('\n', m.start - 1) + 1;
+    let lineEnd = text.indexOf('\n', m.start);
+    if (lineEnd < 0) lineEnd = text.length;
+    const end = Math.min(m.end, lineEnd);
+    const before = text.slice(Math.max(lineStart, m.start - around), m.start);
+    out.push({ i, line, before: (m.start - around > lineStart ? '…' : '') + before.trimStart(), match: text.slice(m.start, end), after: text.slice(end, Math.min(lineEnd, end + around)) + (end + around < lineEnd ? '…' : '') });
+  }
+  return out;
 }
 
 /** The protected stretches' texts, as a count of each (to check that a replace left every one as it was). */

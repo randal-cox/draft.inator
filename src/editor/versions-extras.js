@@ -144,14 +144,46 @@ export function parseVersionsFile(input) {
 export function planLoad(existing, incoming) {
   const ids = new Set(existing.map(v => v.id).filter(Boolean));
   const keys = new Set(existing.map(v => v.key).filter(k => k != null).map(String));
+  // An exact duplicate: the same time and the same text (a file exported from another browser, whose ids differ).
+  const twin = v => (typeof v.text === 'string' ? `${timeOf(v.at)}\u0000${v.text}` : null);
+  const twins = new Set(existing.map(twin).filter(Boolean));
   const add = [], skip = [];
   for (const v of incoming) {
-    if ((v.id && ids.has(v.id)) || (v.key != null && keys.has(String(v.key)))) { skip.push(v); continue; }
+    const t = twin(v);
+    if ((v.id && ids.has(v.id)) || (v.key != null && keys.has(String(v.key))) || (t && twins.has(t))) { skip.push(v); continue; }
     add.push(v);
     if (v.id) ids.add(v.id);
     if (v.key != null) keys.add(String(v.key));
+    if (t) twins.add(t);
   }
   return { add, skip };
+}
+
+/**
+ * The versions Export writes: the chosen ones (by id), or all of them when none is chosen, newest first, each record
+ * whole (any field this editor doesn't know is kept).
+ * @param {object[]} versions  collectVersions' result.
+ * @param {Iterable<string>} [ids]
+ */
+export function exportChoice(versions, ids = []) {
+  const want = new Set(ids);
+  return want.size ? versions.filter(v => want.has(v.id)) : versions.slice();
+}
+
+/**
+ * Import versions through a store: its `import` where it has one (the browser store's, which keeps ids and times),
+ * else `add` for each, oldest first (any host store can take them so; `at`, `kind`, `name`, `key`, and the rest of
+ * what add() takes are passed on). Returns { added, skipped }.
+ */
+export async function importInto(store, records) {
+  if (typeof store.import === 'function') { const r = await store.import(records); return { added: r.added, skipped: r.skipped || 0, kept: r.kept ?? r.added }; }
+  let added = 0, skipped = 0;
+  for (const v of [...records].sort((a, b) => timeOf(a.at) - timeOf(b.at))) {
+    const r = await store.add({ text: v.text, kind: v.kind || 'auto', reason: v.reason, name: v.name, base: v.base, restoredFrom: v.restoredFrom,
+      sitting: v.sitting, actor: v.actor ?? null, at: v.at, ...(v.key != null ? { key: v.key } : {}) });
+    if (r?.duplicate || r?.unchanged) skipped++; else added++;
+  }
+  return { added, skipped, kept: added };
 }
 
 /**
@@ -230,7 +262,7 @@ export function removalSummary(infos, { where = 'this browser', undoable = false
   const text = !n ? 'None of these versions can be removed here.'
     : `Remove ${what} from ${where}? ${n === 1 ? 'It is' : 'They are'} ${listWords(parts)}${quoted.length ? ` (named: ${quoted.join(', ')})` : ''}.` +
       (kept ? ` ${kept} can’t be removed here and will stay.` : '') +
-      (undoable ? ' You can undo this for 30 seconds afterwards.' : ' This can’t be undone.') + ' The text in the page stays as it is.';
+      (undoable ? ' Undo, in this panel, puts them back.' : ' This can’t be undone.') + ' The text in the page stays as it is.';
   const second = !!(namedList.length || saved.length);
   const onPurpose = [namedList.length && `${namedList.length} named (${quoted.join(', ')})`, saved.length && `${saved.length} saved${saved.length <= 3 ? ` (${saved.map(v => when(v.at)).join(', ')})` : ''}`].filter(Boolean);
   const secondText = second ? `${listWords(onPurpose)} ${namedList.length + saved.length === 1 ? 'was' : 'were'} kept on purpose, and pruning would never remove ${namedList.length + saved.length === 1 ? 'it' : 'them'}. Remove ${namedList.length + saved.length === 1 ? 'it' : 'them'} too? Cancel removes nothing.` : '';

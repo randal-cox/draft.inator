@@ -156,25 +156,50 @@ mountEditor(el, { text, render, edit: { paste: false, find: false } });   // a h
 | `cut`, `copy` | Cut (⌘X), Copy (⌘C) | On | The selection in the text, through the browser's own cut and copy (or the Clipboard API where that is refused). With nothing selected, it says so |
 | `paste` | Paste (⌘V) | On where the browser lets a page read the clipboard (`navigator.clipboard.readText`) | Pastes plain text at the cursor, reported as a `paste`. Where the browser has no such API the item is left out, and where it refuses (the writer said no to its prompt) it says to press ⌘V, which always works |
 | `selectAll` | Select all (⌘A) | On | All of the text |
-| `find` | Find… (⌘F) | On | The Find bar (below). `false` leaves ⌘F to the browser; a function of yours gets ⌘F too |
-| `findInVersions` | Find in versions… | On with the editor's own Versions panel | Opens the Find bar with **All versions** chosen. A function of yours shows it either way |
+| `find` | Find… (⌘F) | On | The Find window (below). `false` leaves ⌘F to the browser; a function of yours gets ⌘F too |
+| `findInVersions` | Find in versions… | On with the editor's own Versions panel | Opens the Find window with **All versions** chosen. A function of yours shows it either way |
 
-**The Find bar** opens at the top of the text pane (Edit → Find…, or ⌘F in the text; the selection, if short and on one
-line, becomes the search). It has a scope switch, **This text** or **All versions** (where versions are on), and three
-options: **Match case**, **Whole word** (not inside a longer word, in any script), and **.\* Regular expression** (a
-JavaScript pattern). In This text: Enter and **Next** go to the next match, Shift+Enter and **Previous** back (⌘G
-and ⇧⌘G work from the text too), and the match is selected in the text; **Replace** replaces the selected match (the
-first press shows it), **Replace all** replaces every match as **one Undo step**. With a regular expression, `$1`…`$99`,
-`$<name>`, `$&`, and `$$` in Replace with work as in JavaScript. Escape closes the bar and returns to the text, with
-the last match selected.
+**The Find window** (Edit → Find…, or ⌘F in the text; the selection, up to 1,000 characters, becomes the search) is a
+small window over the editor that stays open while you write (Randal, 24 Dec 2026; laid out after BBEdit's Find window,
+in the editor's own look). It opens at the top right of the browser window, over the preview, and can be moved: drag
+its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for steps of 50 pixels). It is always kept
+inside the browser window, also when the window is made smaller, and it opens where you left it for the rest of the
+session (`sessionStorage`), as do its options. Escape (or ×) closes it and puts the cursor back in the text, with the
+current match selected.
+
+- **Find:** and **Replace:** are boxes on the left, in a monospace font and several lines high: Enter in Find is
+  Next, Shift+Enter Previous, and Option+Enter (Alt+Enter) puts in a new line (a literal search can span lines).
+  Enter in Replace is Replace & find.
+- **The buttons** on the right: **Next** (the default), **Previous**, **Find all** (every match listed under the
+  status line, by line, each one a button that goes to it); then **Replace** (the selected match; the first press goes
+  to the next match, so you see what would be replaced), **Replace all** (every match as **one Undo step**), and
+  **Replace & find** (replace, then go to the next). ⌘G and ⇧⌘G work from the text, the window, the preview, and the
+  Versions panel; with the window closed they go to the next or previous match in the text and say where.
+- **Matching:** **Case sensitive**, **Entire word** (not inside a longer word, in any script), **Grep (regex)** (a
+  JavaScript pattern; `$1`…`$99`, `$<name>`, `$&`, and `$$` in Replace work as in JavaScript), and **Show matches**
+  (on by default).
+- **Search in:** **This text** or **All versions** (where versions are on), and **Wrap around** (on by default: after
+  the last match, Next goes on from the top; off, it stops and says "No more matches after this point").
+- **The status line** says "8 matches found.", "Match 3 of 8.", "No matches.", or what is wrong with a pattern, and,
+  for a match inside a marker, which marker.
+
+**Every match is shown** (Randal: "it said it found hits, and I couldn't tell what was highlighted"). With Show
+matches on, every match in the text has a strong yellow background with a thin outline, and the current one a
+stronger orange background with a thick outline, scrolled to the middle of the pane; with it off, only the current one
+is marked. In the plain text box the marks are drawn on a layer behind the text (the box goes see-through, so the words
+stay crisp), in Tidy view by CodeMirror; a match inside a chip marks the whole chip, and one inside a table or figure
+card outlines the card. The preview marks the same matches in its words where the browser has the CSS Custom Highlight
+API (Chrome, Edge, Safari 17.2+, Firefox 140+), a text node at a time (so not across a link or emphasis, nor in what a
+marker draws). The colours are `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`, `--di-hit-cur-line`, and
+`--di-hit-ink`, with light and dark values; the text on each keeps at least 4.5:1 contrast.
 
 - **Markers are never broken.** A match inside (or across the edge of) a citation or figure marker, maths, a
-  cross-reference, a break, or a wrapped table's `{table …}` or `{/table}` line is found, and the bar says where it is;
+  cross-reference, a break, or a wrapped table's `{table …}` or `{/table}` line is found, and the status line says where it is;
   Replace refuses it (edit the block with its form, ⌘E), and Replace all leaves it and says how many it left. A
   replacement that would change a marker beside a match (a `$` that would pair with the maths after it) is refused as
-  a whole. In **Tidy view**, matches inside chips are found in the marker's text, and the bar says "inside a citation
+  a whole. In **Tidy view**, matches inside chips are found in the marker's text, and the status line says "inside a citation
   marker, shown as a chip"; a table shown as a card can be searched and replaced in.
-- **Regular expressions are checked and time-limited.** A pattern that isn't valid is said under the box (and not
+- **Regular expressions are checked and time-limited.** A pattern that isn't valid is said in the window (and not
   searched). A repeat inside a repeat, such as `(a+)+`, is refused before it runs, since it can take exponential
   time. A pattern is matched a line at a time, as grep does (so a match never spans lines), and a search that takes
   over 200 ms (on a version, or the text) stops there and says so; Replace all then refuses, as it would miss some.
@@ -182,8 +207,10 @@ the last match selected.
   Versions panel opens beside the text and lists what it found (see Versions). Replace isn't offered there: versions
   are the history, and stay as they were.
 
-`edit-menu.js` has the pure parts (`resolveEditMenu`, `compileFind`, `searchText`, `replaceMatches`,
-`expandReplacement`), tested in Node; `find-bar.js` has the bar.
+`edit-menu.js` has the pure parts (`resolveEditMenu`, `compileFind`, `searchText`, `nextMatch` with Wrap around,
+`findStatus`, `matchLines`, `replaceMatches`, `expandReplacement`), and `floating.js` the window's place
+(`clampPosition`, `nudgePosition`), tested in Node; `find-dialog.js` has the window and `find-highlight.js` the marks.
+`test/browser/find-and-versions.check.cjs` checks the window in headless Chromium.
 
 **Undo and versions.** The editor's Undo is the text pane's own: it lasts for this sitting, and is gone when the page
 is reloaded. Older states are in Versions (File → Versions…), kept as you work, so going further back than Undo
@@ -209,8 +236,8 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
 | ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
-| ⌘F | Find… | In the text (and in the Find bar); in the Versions panel, Find with All versions chosen. Left to the browser with `edit: { find: false }` or `edit: false` |
-| ⌘G, ⇧⌘G | Next and previous match | In the text and the Find bar, once there is a search |
+| ⌘F | Find… | In the text (and in the Find window); in the Versions panel, Find with All versions chosen. Left to the browser with `edit: { find: false }` or `edit: false` |
+| ⌘G, ⇧⌘G | Next and previous match | Anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
 
 ## API for hosts
 
@@ -393,8 +420,7 @@ asks for a name; `editor.saveVersion(name)` makes one from your code (before pub
 defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
 
 **The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
-newest first, grouped by sitting (a stretch without a 30-minute gap), with saved and named ones shown even when a
-sitting is closed; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
+newest first, each sitting (a stretch without a 30-minute gap) starting with a line saying when it was; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
 and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
 their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
 engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare two…** compares
@@ -405,48 +431,65 @@ text as one Undo step, and adds a *restored* version; Undo puts back what was th
 A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
 version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
 they are (see Document settings).
-Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
+Rename and Remove (which asks as Delete does, below) appear where the store has them. Escape closes the panel.
 
-**Find in versions** is the Find bar's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the panel
+**The list, in the inator style** (Randal, 24 Dec 2026, after his look at PR #106). Every row has a checkbox; there is
+no separate Select mode.
+
+- **The button bar** on top, icon over label: **Undo** and **Redo** (removals, renames, and imports made in the panel,
+  for as long as it is open), **Delete** (red; the selected versions), **Export** ("Export 3" with three selected,
+  "Export all" with none), **Import**, **Compare** (one selected: with the current text; two: with each other, the
+  older first, in Compare two…), and **Restore** (one selected). A button that needs a selection says so and is greyed
+  (`aria-disabled`, so it stays in the bar's Tab stop and a screen reader hears why); the arrow keys move along the
+  bar.
+- **The filter** below it keeps the rows whose name or kind holds the words, or whose text does (read a page at a time,
+  as Find in versions is); Escape clears it. Beside it, **Automatic, older than** a day, a week, a month, or three
+  months, and **Select**, adds automatic versions without a name (never the newest; the whole store) to the selection.
+- **The header checkbox**, "Select all shown", cycles: the first click selects every row shown (rows hidden by the
+  filter keep their selection), the second selects none of them, and the third goes back to the selection you had
+  before the first. It shows a dash (indeterminate) when some are selected. When you had none or all, it is just all
+  and none; ticking a row in between starts the cycle again.
+- **Keys and clicks:** Space on a row ticks it (Enter opens it); Shift+Up and Shift+Down extend the selection from the
+  last row ticked; Shift-click (on a row or its checkbox) ticks the range; ⌘-click or Ctrl-click ticks one row; ⌘A or
+  Ctrl+A in the list selects every row shown. Up and Down move between rows.
+- **The footer** says "1–N of M · K selected" ("(filtered)" while the filter is on).
+
+**Delete** asks first, saying what goes: how many of each kind, the named ones by name, and any that can't be removed
+here; with every version selected it asks "Remove all 40 versions of this document from this browser?". It asks a
+second time only when named or saved versions are among them (they were kept on purpose). Remove all is select all,
+then Delete. Where the store can put versions back (`import`, as the browser store has), **Undo** puts them back, with
+their ids, times, names, and keys, and Redo removes them again; where it can't, the question says "This can't be
+undone" before anything goes. Undo and Redo start afresh each time the panel opens.
+
+**Export** writes one JSON file, `<slug>.versions.json` (or the title made into a file name):
+`{ format: "draft-inator-versions", formatVersion: 1, key, title, exported, count, versions }`, each version its
+VersionInfo plus `text` (and, from the browser store, its idempotency `key`), whole: a field this editor doesn't know
+is written out as it came in. Any store can be exported (`list` and `read`); the browser store's `export()` is used
+where there.
+
+**Import** reads such a file (choose it, or drop it on the Import button). It skips versions already here (the same
+id, the same idempotency key, or an exact duplicate: the same time and the same text), and says how many it added,
+skipped, and couldn't read; it asks first only when the file came from another document. It never replaces a
+version. With the browser store it uses `import()`, so imported versions keep their ids, times, kinds, names, and any
+fields the store doesn't know; with a host's store that has only `add`, each version is added (oldest first, with its
+`at`, `kind`, `name`, and `key`). The usual pruning then applies. Undo takes an import back.
+
+**Find in versions** is the Find window's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the panel
 lists the versions found, under "Found in versions", with Close. Without the Edit menu's Find (`edit: { find: false }`
-or `edit: false`), the panel keeps its own search box at the top, with Match case and Regular expression. A plain
-search is case-insensitive, with the query's spacing folded (so a phrase is found across a line break), its characters
-taken literally; Match case, Whole word, and regular expressions work as in the Find bar, and a regular expression
-gives up on a version after 200 ms (the status says how many were searched only in part). It reads the store a page of
-20 at a time, newest first, listing versions as they are found, so a store of thousands is searched without freezing
-the page; Stop ends it, and a new search ends the last. Choosing a result shows that version, with the words marked
-(`<mark>`) in its view and folded paragraphs holding them opened; Next match moves between them. **Select the N
-versions found** ticks them in the list (Select, below), to remove with Remove selected…; the text in the page, its
-Undo history, and its recovery copy may still hold the words.
-
-**Select** (at the top of the list, where the store can remove versions) puts a checkbox by each version and each
-sitting (ticking a sitting chooses all its versions, or none when all were; it shows "some" when part are), with
-**Select automatic versions older than** a day, a week, a month, or three months (automatic versions without a name
-only, never the newest; the whole store, not only those shown), **Select none**, and **Remove selected…**. That asks
-first, saying what goes: how many of each kind, the named ones by name, and any that can't be removed here; it asks a
-second time only when named or saved versions are among them (they were kept on purpose). Where the store can put
-versions back (`import`, as the browser store has), a bar then says "Removed 12 versions from this browser" with
-**Undo**, for 30 seconds: Undo puts them back from memory, with their ids, times, names, and keys. Where it can't, the
-first question says "This can't be undone" before anything goes.
-
-**All versions of this document**, at the foot of the list:
-
-- **Download all versions** writes one JSON file, `<slug>.versions.json` (or the title made into a file name):
-  `{ format: "draft-inator-versions", formatVersion: 1, key, title, exported, count, versions }`, each version its
-  VersionInfo plus `text` (and, from the browser store, its idempotency `key`). Any store can be downloaded (`list` and
-  `read`); the browser store's `export()` is used where there.
-- **Load versions…** (where the store has `import`, as the browser store does) reads such a file and asks first, saying
-  how many it would add, how many are already here (by id or idempotency key) and skipped, how many can't be read,
-  and whether the file came from another document. It never replaces a version; a version whose id another document
-  uses gets a new one. Loaded versions keep their times, kinds, and names, and the usual pruning then applies, so old
-  automatic versions are thinned as if they had always been here; named, saved, set-aside, and restored ones stay.
-- **Remove all versions…**, under **More** at the bottom, asks twice (the second time naming the named and saved
-  versions, when there are any); Cancel at either keeps every version. It uses the store's `clear()`, or `remove` for
-  each version not marked `removable: false`, and has the same Undo as Remove selected…. The text in the page stays.
+or `edit: false`), Edit → Find in versions… puts the cursor in the panel's filter. A plain search is case-insensitive,
+with the query's spacing folded (so a phrase is found across a line break), its characters taken literally; Case
+sensitive, Entire word, and Grep work as in the Find window, and a pattern gives up on a version after 200 ms (the
+status says how many were searched only in part). It reads the store a page of 20 at a time, newest first, listing
+versions as they are found, so a store of thousands is searched without freezing the page; Stop ends it, and a new
+search ends the last. Choosing a result shows that version, with the words marked (`<mark>`) in its view and folded
+paragraphs holding them opened; Next match moves between them. **Select the N versions found** adds them to the
+list's selection, for Delete, Export, or Compare; the text in the page, its Undo history, and its recovery copy may
+still hold the words.
 
 `versions-extras.js` has the pure parts (`findMatches`, `searchVersions`, `versionsFile`, `parseVersionsFile`,
-`planLoad`, `removeAllVersions`, and for Select `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, and
-`keepForUndo`), tested in Node; `versions-tools.js` has the panel's part.
+`planLoad`, `exportChoice`, `importInto`, `olderAutomatic`, `removalSummary`, and `keepForUndo`) and `list-select.js` the
+selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`), tested in Node; `versions-tools.js` has the
+panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
 both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without

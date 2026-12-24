@@ -15,26 +15,50 @@
   keeps it in memory). **Exports name their version** (or "unsaved changes"): the HTML in a `<meta>` and its last line,
   the Markdown in a closing HTML comment. The browser store gains `export()` and `import(records)`; the sender
   `resync()` after a removal. The **demo** says once, on GitHub Pages, that versions there are shared with the
-  account's other Pages projects. `src/editor/versions-extras.js` (pure, tested in Node) and
+  account's other Pages projects. (Find, Select, Download, Load, and Remove all were reworked after review: see the
+  Find window and the Versions list below.) `src/editor/versions-extras.js` (pure, tested in Node) and
   `src/editor/versions-tools.js` (the panel's part); tests in `test/versions-extras.test.js`.
 - **The Edit menu** (Randal, 24 Dec 2026; after his look at PR #106), between File and View, configured like File
   (the `edit` option; an item turned off is absent): Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste (where the browser lets
-  a menu read the clipboard; ⌘V always works), Select all, **Find…** (⌘F), and **Find in versions…**. Find is one bar
-  at the top of the text pane with a scope switch, **This text** or **All versions**: Next and Previous (Enter,
-  Shift+Enter, ⌘G), Match case, Whole word, and **regular expressions** (".\*"; checked, with the error said under the
-  box; a repeat inside a repeat refused; matched a line at a time and stopped after 200 ms on a text or version),
-  Replace, and Replace all as one Undo step (with `$1` groups for a regular expression). A match inside a citation or
-  figure marker, maths, a cross-reference, a break, or a wrapped table's marker lines is found (in Tidy view, in the
-  marker's text behind its chip, and the bar says so) but never replaced, and a replacement that would change a marker
-  beside it is refused. `edit: { find: false }` (or `edit: false`) leaves ⌘F to the browser.
-  `src/editor/edit-menu.js` (pure, tested in Node: `test/edit-menu.test.js`) and `src/editor/find-bar.js`.
-- **Gentler, clearer removes in Versions** (after Randal's look): **Select** puts checkboxes by each version and each
-  sitting, with "Select automatic versions older than…" (a day, a week, a month, three months); **Remove selected…**
-  says what goes (counts by kind, named ones by name) and asks again only when named or saved versions are among them.
-  Find in versions' "Remove these versions…" is now **Select the N versions found**. **Remove all versions…** moved
-  under **More**, and always asks twice. With the browser store, a removal can be **undone for 30 seconds** ("Removed
-  12 versions · Undo", put back from memory with their ids, times, names, and keys); with a store that can't, the
-  question says so first. Exports still name their version.
+  a menu read the clipboard; ⌘V always works), Select all, **Find…** (⌘F), and **Find in versions…**.
+  `edit: { find: false }` (or `edit: false`) leaves ⌘F to the browser. `src/editor/edit-menu.js` (pure, tested in
+  Node: `test/edit-menu.test.js`).
+- **The Find window** (after Randal's second look at PR #106: "Find must be a dialog you can move around"; laid out
+  after BBEdit's Find window, in the editor's own look). A small window over the editor that stays open while you
+  write: dragged by its title bar, or moved with the arrow keys on it (Shift for bigger steps); always kept inside the
+  browser window; where you left it (and its options) remembered for the session; Escape closes it and puts the cursor
+  back in the text. ⌘F opens it with the selection as the search; ⌘G and ⇧⌘G go to the next and previous match from
+  anywhere in the editor. **Find:** and **Replace:** (monospace, several lines; Option+Enter for a new line) on the
+  left; **Next** (the default), **Previous**, **Find all** (every match listed by line), **Replace**, **Replace all**
+  (one Undo step), and **Replace & find** on the right; **Matching:** Case sensitive, Entire word, Grep (regex), Show
+  matches; **Search in:** This text or All versions, and Wrap around; a status line ("8 matches found.", "Match 3 of
+  8.", "No matches.", or a pattern's error). Grep patterns are checked (a repeat inside a repeat is refused), matched a
+  line at a time, and stopped after 200 ms. A match inside a citation or figure marker, maths, a cross-reference, a
+  break, or a wrapped table's marker lines is found but never replaced, and a replacement that would change a marker
+  beside it is refused. `src/editor/find-dialog.js`, with `src/editor/floating.js` (its place: `clampPosition` and
+  `nudgePosition`, tested in Node). It replaces the Find bar (`find-bar.js`, removed).
+- **Every match can be seen** (Randal: he searched with grep, "it said it found hits, and I couldn't tell what was
+  highlighted"). With Show matches, every match has a strong yellow background and outline, and the current one a
+  stronger orange one with a thick outline, scrolled to the middle of the pane: behind the plain text box (a layer the
+  same size, font, and wrapping, with the box see-through), as CodeMirror marks in Tidy view (a match in a chip marks
+  the chip; one in a table or figure card outlines the card), and in the preview through the CSS Custom Highlight API
+  where the browser has it. New colour variables `--di-hit-*`, light and dark, each at least 4.5:1 with its text.
+  `src/editor/find-highlight.js`; `tidy.js` gains `findMarks()`.
+- **The Versions list, in the inator style** (after Randal's second look): always choosable, with no Select mode. A
+  **button bar** (icon over label): Undo and Redo (removals, renames, and imports, while the panel is open), Delete
+  (red; the selection), Export (the selection, or all), Import (a JSON file, chosen or dropped on the button), Compare
+  (one with the current text, or two with each other), and Restore; a button that needs a selection says so and is
+  greyed. A **filter** by name or text, and "Automatic, older than…". A checkbox on every row and a **header checkbox**
+  that cycles all, none, and back to the selection you had (indeterminate when some are selected); Space, Shift-click,
+  Shift+arrows, and ⌘A in the list; a footer "1–N of M · K selected". **Delete** says what goes (counts by kind, named
+  ones by name; "Remove all 40 versions…" when all are selected) and asks again only when named or saved versions are
+  among them; Remove all is select all, then Delete. **Import** skips what is already here (by id, idempotency key, or
+  the same time and text), keeps fields it doesn't know (the browser store now keeps them, and exports them again),
+  and uses the store's `add` where it has no `import`. Find in versions' "Select the N versions found" adds them to
+  the selection. `src/editor/versions-tools.js`, `src/editor/list-select.js` (pure: `cycleSelectAll`, `rangeSelect`,
+  `headerState`, `listFooter`), and `exportChoice` and `importInto` in `versions-extras.js`; tests in
+  `test/versions-extras.test.js`; a browser check, `test/browser/find-and-versions.check.cjs` (Playwright; not part of
+  `npm test`).
 - **No false "A newer version was saved elsewhere".** Two automatic versions made in the same millisecond (just before
   and after an import or a replaced text) made the browser store's own notice of the first look like another tab's.
   The editor now ignores the store's notices of its own adds (`local`, with the add's idempotency `key`, which its

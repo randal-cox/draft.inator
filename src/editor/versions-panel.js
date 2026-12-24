@@ -8,6 +8,7 @@
 import { groupSittings, lineDiff, kindLabel, whenLabel, changeLabel } from './versions.js';
 import { compare as compareTexts } from './merge.js';
 import { createVersionsTools } from './versions-tools.js';
+import { allVersionInfo } from './versions-extras.js';
 
 function el(tag, attrs = {}, kids = []) {
   const n = document.createElement(tag);
@@ -31,8 +32,8 @@ let uid = 0;
  * @param {(info: object) => void} p.rename  Opens the editor's name dialog for this version.
  * @param {(msg: string) => void} p.announce  Says something to screen readers.
  * @param {() => void} p.onClose  Called when the panel closes (the editor puts the focus back in the text).
- * @param {object} [p.tools]  For Find in versions, Select, Download, Load, and Remove all (versions-tools.js):
- *   { fileName, download, docKey, title, onRemoved, findOnDemand, onFindClosed, undoFor }.
+ * @param {object} [p.tools]  For the list's bar (Undo, Redo, Delete, Export, Import), its filter, and Find in versions
+ *   (versions-tools.js): { fileName, download, docKey, title, onRemoved, onFindClosed }.
  * @param {(job: { info, before, after }) => void} [p.undoChanges]  Undo this version's changes: the editor's merge view.
  */
 export function createVersionsPanel({ store, getText, restore, rename, announce, onClose, undoChanges = null, tools: toolOptions = {} }) {
@@ -44,6 +45,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   const note = el('p', { class: 'di-v-note', role: 'status', 'aria-live': 'polite' });
   const current = el('p', { class: 'di-v-current' });
   const list = el('ul', { class: 'di-v-groups', 'aria-label': 'Versions, newest first, grouped by sitting' });
+  list.id = id + '-list';
   const more = el('button', { type: 'button', class: 'di-quiet', text: 'Show older versions', hidden: true });
   const twoButton = el('button', { type: 'button', class: 'di-quiet', text: 'Compare two…', 'aria-expanded': 'false', 'aria-controls': id + '-two' });
   const nav = el('nav', { class: 'di-v-list', 'aria-labelledby': id + '-h' }, [current, list, more]);
@@ -66,10 +68,6 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   const copyButton = el('button', { type: 'button', class: 'di-quiet', text: 'Copy its text' });
   const renameButton = el('button', { type: 'button', class: 'di-quiet', text: 'Rename…', hidden: typeof store.rename !== 'function' });
   const removeButton = el('button', { type: 'button', class: 'di-quiet', text: 'Remove…', hidden: typeof store.remove !== 'function' });
-  const confirmText = el('span');
-  const confirmYes = el('button', { type: 'button', class: 'di-danger', text: 'Remove' });
-  const confirmNo = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
-  const confirm = el('div', { class: 'di-v-confirm', role: 'group', 'aria-label': 'Remove this version?', hidden: true }, [confirmText, el('span', { class: 'di-v-actions' }, [confirmYes, confirmNo])]);
   const exact = el('input', { type: 'checkbox', id: id + '-exact' });
   const prevChange = el('button', { type: 'button', class: 'di-quiet', text: 'Previous change' });
   const nextChange = el('button', { type: 'button', class: 'di-quiet', text: 'Next change' });
@@ -77,7 +75,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   const diff = el('div', { class: 'di-v-diff', 'aria-label': 'What changed between this version and the current text', role: 'region' });
   const detail = el('div', { class: 'di-v-detail', hidden: true }, [
     dHeading, dMeta,
-    el('div', { class: 'di-v-actions' }, [restoreButton, undoButton, copyButton, renameButton, removeButton]), confirm,
+    el('div', { class: 'di-v-actions' }, [restoreButton, undoButton, copyButton, renameButton, removeButton]),
     el('h4', { text: 'Compared with the current text' }),
     el('p', { class: 'di-v-legend' }, [el('del', { text: 'only in this version' }), document.createTextNode(' · '), el('ins', { text: 'only in the current text' })]),
     el('div', { class: 'di-v-tools' }, [el('label', { for: id + '-exact' }, [exact, document.createTextNode(' Show the exact source')]), prevChange, nextChange]),
@@ -86,9 +84,10 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   let items = [], selected = null, selectedText = null, changeAt = -1, open = false, loading = null;
 
   const say = msg => { note.textContent = msg; };
-  const tools = createVersionsTools({ store, where, say, select: v => select(v), reload: () => load(), redraw: () => draw(), shown: () => items, ...toolOptions });
-  nav.append(tools.manage);
-  nav.prepend(tools.selectBar);
+  const tools = createVersionsTools({ store, where, say, select: v => select(v), reload: () => load(), redraw: () => draw(), all: () => items,
+    compareTwo: (a, b) => compareTwoOf(a, b), restore: v => restoreOne(v), ...toolOptions });
+  current.after(tools.top);
+  nav.append(tools.footer);
   tools.watch(diff);
   const element = el('section', { class: 'di-pane di-versions', 'aria-labelledby': id + '-h', hidden: true }, [
     el('div', { class: 'di-v-head' }, [heading, el('span', { class: 'di-v-actions' }, [twoButton, closeButton])]), whereNote, note, two, tools.find, nav, detail
@@ -101,32 +100,29 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
       v.name && el('span', { class: 'di-v-name', text: v.name }), el('span', { class: 'di-v-size', text: changeLabel(v) })
     ]);
     b.setAttribute('aria-label', label);
-    const box = tools.checkbox(v, label);
-    return el('li', box ? { class: 'di-v-checkable' } : {}, [box, b]);
+    return el('li', { class: 'di-v-row', 'data-id': v.id }, [tools.checkbox(v, label), b]);
   }
   const countCurrent = () => { current.textContent = `Current text · ${(getText().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length} words`; };
   function draw() {
     list.replaceChildren();
     countCurrent();
+    tools.listed();
     if (!items.length) { list.append(el('li', { class: 'di-v-empty', text: 'No versions yet. One is kept when you pause, every few minutes while you write, and when you save.' })); return; }
-    groupSittings(items).forEach((g, k) => {
+    const shown = tools.visible(items);
+    if (!shown.length) { list.append(el('li', { class: 'di-v-empty', text: 'No versions match the filter.' })); return; }
+    // One list, every row choosable; each sitting (a stretch of writing) starts with a line saying when it was.
+    for (const g of groupSittings(shown)) {
       const n = g.items.length;
       const span = whenLabel(g.from) + (time(g.from) === time(g.to) ? '' : ' to ' + time(g.to));
-      const sum = el('summary', { text: `${span} · ${n} version${n === 1 ? '' : 's'} · ${changeLabel(g)}` });
-      const det = el('details', { class: 'di-v-sitting' }, [sum, el('ul', {}, g.items.map(itemButton))]);
-      const notable = el('ul', { class: 'di-v-notable', 'aria-label': 'Saved and named versions in this sitting' }, g.notable.map(itemButton));
-      det.addEventListener('toggle', () => { notable.hidden = det.open || !g.notable.length; });
-      det.open = k === 0 || g.items.some(v => v.id === selected?.id);
-      notable.hidden = det.open || !g.notable.length;
-      list.append(el('li', {}, [tools.sittingCheckbox(g.items, span), det, notable]));
-    });
+      list.append(el('li', { class: 'di-v-sitting-head', role: 'presentation', text: `${span} · ${n} version${n === 1 ? '' : 's'} · ${changeLabel(g)}` }));
+      for (const v of g.items) list.append(itemButton(v));
+    }
   }
   async function load({ keep = true } = {}) {
     if (loading) return loading;
     loading = (async () => {
       try {
-        const r = await store.list({ limit: 50 });
-        items = r.items; more.hidden = !r.more;
+        items = await allVersionInfo(store); more.hidden = true;
         if (keep && selected && !items.some(v => v.id === selected.id)) clearSelection();
         else if (selected) selected = items.find(v => v.id === selected.id) || selected;
         draw();
@@ -147,7 +143,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   function clearSelection() { selected = null; selectedText = null; detail.hidden = true; }
 
   async function select(v) {
-    selected = v; confirm.hidden = true;
+    selected = v;
     for (const b of list.querySelectorAll('.di-v-item')) b.setAttribute('aria-pressed', String(b.dataset.id === v.id));
     try { selectedText = (await store.read(v.id)).text; }
     catch (e) {
@@ -257,12 +253,15 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     const b = e.target.closest('.di-v-item');
     if (!b) return;
     const v = items.find(x => x.id === b.dataset.id);
-    if (v) select(v);
+    if (v && !tools.rowClick(e, v)) select(v);
   });
-  // Arrows move between sittings and versions; Enter or Space opens (the buttons' and summaries' own keys).
+  // Arrows move between versions (a row's checkbox to the next row's checkbox); Enter opens; Space ticks the row; Shift
+  // with the arrows, or with a click, selects a range; Cmd or Ctrl+A selects every row shown (versions-tools.js).
   nav.addEventListener('keydown', e => {
+    if (tools.listKeydown(e)) return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const all = [...nav.querySelectorAll('summary, .di-v-item, .di-v-list > button')].filter(n => n.offsetParent !== null || n === document.activeElement);
+    const kind = e.target.classList?.contains('di-v-check') && e.target.closest('.di-v-row') ? '.di-v-row .di-v-check' : '.di-v-item';
+    const all = [...nav.querySelectorAll(kind)].filter(n => n.offsetParent !== null || n === document.activeElement);
     const i = all.indexOf(document.activeElement);
     if (i < 0 && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
@@ -270,16 +269,16 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     all[t]?.focus();
   });
   element.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); if (!confirm.hidden) { confirm.hidden = true; removeButton.focus(); } else api.close(); }
+    if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); api.close(); }
   });
 
-  restoreButton.addEventListener('click', async () => {
-    if (!selected) return;
+  async function restoreOne(v) {
     restoreButton.disabled = true;
-    try { await restore(selected); await load(); }
+    try { await restore(v); await load(); }
     catch (e) { say('Not restored: ' + (e?.message || e)); }
     finally { restoreButton.disabled = false; }
-  });
+  }
+  restoreButton.addEventListener('click', () => { if (selected) restoreOne(selected); });
   copyButton.addEventListener('click', async () => {
     if (selectedText == null) return;
     try { await navigator.clipboard.writeText(selectedText); say('Its text is copied.'); }
@@ -316,6 +315,14 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     two.hidden = !show; twoButton.setAttribute('aria-expanded', String(show));
     if (show) { fillTwo(); if (!items.length) twoSummary.textContent = 'No versions yet to compare.'; two.querySelector('h3').focus(); }
   });
+  // The bar's Compare with two versions selected: Compare two, with those (the older first).
+  function compareTwoOf(a, b) {
+    if (two.hidden) { two.hidden = false; twoButton.setAttribute('aria-expanded', 'true'); }
+    fillTwo();
+    fromSel.value = a.id; toSel.value = b.id;
+    twoGo.click();
+    two.querySelector('h3').focus();
+  }
   twoGo.addEventListener('click', async () => {
     try {
       const a = fromSel.value ? (await store.read(fromSel.value)).text : getText();
@@ -327,41 +334,25 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
       drawBlocks(twoDiff, r.blocks, LABELS.two);
     } catch (e) { twoSummary.textContent = 'Those versions couldn’t be read: ' + (e?.message || e); }
   });
+  // Remove… here asks as Delete in the bar does (with this version as the selection), and Undo can take it back.
   removeButton.addEventListener('click', () => {
     if (!selected) return;
     if (selected.removable === false) { say('This version can’t be removed' + (selected.whyNot ? ': ' + selected.whyNot : '.')); return; }
-    confirmText.textContent = where === 'this browser' ? 'Remove this version from this browser? It can’t be brought back.' + (selected.name ? ' It has a name: pruning would never have removed it.' : '')
-      : `Remove this version from ${where}? It can’t be brought back.`;
-    confirm.hidden = false; confirmNo.focus();
-  });
-  confirmNo.addEventListener('click', () => { confirm.hidden = true; removeButton.focus(); });
-  confirmYes.addEventListener('click', async () => {
-    const v = selected;
-    confirm.hidden = true;
-    try {
-      await store.remove(v.id);
-      toolOptions.onRemoved?.();
-      clearSelection(); await load();
-      say(where === 'this browser' ? 'Removed from this browser.' : `Removed from ${where}.`);
-      (list.querySelector('.di-v-item') || closeButton).focus();
-    } catch (e) {
-      if (e?.code === 'not-found') { clearSelection(); await load(); say('It was already gone.'); }
-      else say('Not removed: ' + (e?.message || e));
-    }
+    tools.removeOne(selected);
   });
   closeButton.addEventListener('click', () => api.close());
 
   const api = {
     element,
     get isOpen() { return open; },
-    /** Open the panel; `focus: false` leaves the cursor where it is (the Find bar searching all versions). */
+    /** Open the panel; `focus: false` leaves the cursor where it is (the Find window searching all versions). */
     async open({ focus = true } = {}) {
       open = true; element.hidden = false;
       await load();
       heading.setAttribute('tabindex', '-1'); if (focus) heading.focus();
       announce(`Versions: ${items.length ? `${items.length} shown, newest first` : 'none yet'}.`);
     },
-    close() { if (!open) return; open = false; element.hidden = true; confirm.hidden = true; tools.stop(); onClose?.(); },
+    close() { if (!open) return; open = false; element.hidden = true; tools.stop(); onClose?.(); },
     /** New versions, or a version renamed: list again, keeping the choice. */
     refresh() { if (open) return load(); },
     /** Choose a version by id (the editor's Compare, for a newer version saved elsewhere). */
@@ -369,9 +360,11 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     /** The text changed: compare again (the editor calls this after a pause). */
     textChanged() { if (open) { countCurrent(); if (selected) compare(); } },
     say,
+    /** A version was renamed from this panel (the editor's name dialog): Undo in the bar can take it back. */
+    renamed(vid, from, to) { tools.renamed(vid, from, to); },
     /** Edit → Find in versions…: open the panel (the editor does) and put the cursor in the search. */
     showFind() { tools.showFind(); },
-    /** The Find bar's All versions: search every version with its query and options. */
+    /** The Find window’s All versions: search every version with its query and options. */
     findIn(query, compiled) { tools.findIn(query, compiled); }
   };
   return api;

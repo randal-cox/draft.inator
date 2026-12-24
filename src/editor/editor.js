@@ -26,7 +26,7 @@ import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './t
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu } from './edit-menu.js';
-import { createFindBar } from './find-bar.js';
+import { createFindDialog } from './find-dialog.js';
 import { resolveVersions, createBrowserVersions, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -490,7 +490,7 @@ export function mountEditor(root, options = {}) {
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
-  // Edit → Find… (⌘F): find and replace in the text, in a bar at the top of the text pane (find-bar.js). Markers and
+  // Edit → Find… (⌘F): find and replace in the text, in a window you can move (find-dialog.js). Markers and
   // maths are found but never broken by a replace; in Tidy view a match inside a chip says so.
   const findRanges = text => {
     const found = blocks(text), out = [];
@@ -507,10 +507,12 @@ export function mountEditor(root, options = {}) {
     }
     return out;
   };
-  // With the editor's own Versions panel, the bar also searches all versions ("All versions"; Edit → Find in versions…).
-  const findBar = EDIT.find === true ? createFindBar({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg),
+  // With the editor's own Versions panel, the window also searches all versions ("All versions"; Edit → Find in versions…).
+  const writePane = el('div', { class: 'di-pane di-write' }, [sourceBox]);
+  const findBar = EDIT.find === true ? createFindDialog({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg),
+    preview, anchor: () => writePane.getBoundingClientRect(),
     versions: EDIT.findInVersions === true ? async (query, compiled) => { await openVersions({ focus: false }); versionsPanel?.findIn(query, compiled); } : null }) : null;
-  const panes = el('div', { class: 'di-panes' }, [el('div', { class: 'di-pane di-write' }, [findBar?.element, sourceBox].filter(Boolean)), readPane]);
+  const panes = el('div', { class: 'di-panes' }, [writePane, readPane]);
   // Save a named version…, and Rename in the Versions panel: a small dialog for a name.
   const nTitle = el('h2', { text: 'Save a named version' }), nInput = el('input', { type: 'text', id: 'di-version-name-' + Math.random().toString(36).slice(2, 8), maxlength: '200', autocomplete: 'off' });
   const nHint = el('p', { class: 'di-hint', text: 'Such as “sent to Christopher” or “before the reviewers’ changes”. Pruning never removes a named version.' });
@@ -574,7 +576,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, panes, status, exitPlain, dialog, nameDialog].filter(Boolean));
+  root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, panes, status, exitPlain, dialog, nameDialog, findBar?.element].filter(Boolean));
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 
@@ -1300,6 +1302,12 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && root.classList.contains('di-plain') && !dialog.open) { e.preventDefault(); setPlain(false); }
   });
+  // ⌘G and ⇧⌘G anywhere in the editor (the preview, the Versions panel) while the Find window has something to find.
+  if (findBar) root.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key || '').toLowerCase() !== 'g' || e.defaultPrevented) return;
+    if (findBar.element.contains(e.target) || sourceBox.contains(e.target) || e.target.closest?.('dialog')) return;
+    e.preventDefault(); findBar.next(e.shiftKey);
+  });
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
@@ -2024,6 +2032,7 @@ export function mountEditor(root, options = {}) {
       try {
         if (nameJob) {
           const v = await vstore.rename(nameJob.id, name);
+          if (nameJob.fromPanel) versionsPanel?.renamed(nameJob.id, nameJob.old || '', name);
           versionsPanel?.refresh();
           saved.textContent = name ? `Named “${v.name}”.` : 'Name removed.'; nameIt.hidden = true;
         } else {
@@ -2046,11 +2055,9 @@ export function mountEditor(root, options = {}) {
         tools: {
           fileName: () => exportName({ slug: o.slug, title: docTitle() }, 'versions.json'), title: docTitle, docKey: versionsKey,
           download: (name, content, type) => download(name, content, type, { quiet: true }),
-          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); },
-          // Find in versions is reached from Edit (and ⌘F in the panel) when the Edit menu has it.
-          findOnDemand: EDIT.findInVersions === true && !!findBar
+          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); }
         },
-        rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id } }),
+        rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id, old: v.name || '', fromPanel: true } }),
         onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);

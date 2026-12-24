@@ -249,6 +249,9 @@ export function indexedDBStore({ name = 'draft-inator-versions', idb = globalThi
 // ---------- The browser store ----------
 
 const PUBLIC = ['id', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sitting', 'words', 'size', 'added', 'removed', 'spacing', 'removable', 'whyNot', 'sent'];
+// What a version record may carry that the browser store reads (import keeps any other field in `extra`).
+const KNOWN_FIELDS = new Set(['id', 'doc', 'n', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sitting', 'words', 'size', 'added',
+  'removed', 'spacing', 'removable', 'whyNot', 'sent', 'hash', 'stored', 'key', 'text', 'extra']);
 const info = m => Object.fromEntries(PUBLIC.filter(k => m[k] !== undefined).map(k => [k, m[k]]));
 const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
 
@@ -402,7 +405,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
         for (const m of sorted(await mine())) {
           let text;
           try { text = await unpack(await db.get('text', m.id)); } catch { continue; }   // its text is missing: nothing to keep
-          out.push({ ...info(m), ...(m.key != null ? { key: m.key } : {}), text });
+          out.push({ ...(m.extra || {}), ...info(m), ...(m.key != null ? { key: m.key } : {}), text });
         }
         return out;
       });
@@ -436,6 +439,9 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
             ...(r.spacing ? { spacing: true } : {}), removable: true, hash: textHash(r.text), stored: stored.data.byteLength,
             ...(r.key != null ? { key: String(r.key) } : {})
           };
+          // Fields this store doesn't know (from another editor, or a newer one) are kept, and exported again as they were.
+          const extra = Object.fromEntries(Object.entries(r).filter(([k]) => !KNOWN_FIELDS.has(k)));
+          if (Object.keys(extra).length) m.extra = structuredClone(extra);
           await db.put('text', id, stored);
           await db.put('meta', id, m);
           ids.add(id); if (m.key != null) keys.add(m.key);

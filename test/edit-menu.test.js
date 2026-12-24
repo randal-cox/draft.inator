@@ -1,12 +1,15 @@
 // The Edit menu decided by configuration, and Find and replace (src/editor/edit-menu.js): match case, whole word,
 // regular expressions (checked, time-limited, with $1 groups), and a replace that never breaks a marker or maths.
-// The bar itself (find-bar.js) needs a browser; the pull request says what was checked there.
+// The Find window's option logic (Case sensitive, Entire word, Grep, Wrap around), its status line, and where it may
+// be moved (floating.js) are here; the window itself (find-dialog.js) needs a browser: the pull request says what was
+// checked there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   resolveEditMenu, EDIT_ITEMS, compileFind, findRegExp, findAll, searchText, riskyPattern, expandReplacement,
-  placeMatches, nextMatch, replaceMatches, replaceSummary
+  placeMatches, nextMatch, replaceMatches, replaceSummary, findStatus, matchLines
 } from '../src/editor/edit-menu.js';
+import { clampPosition, nudgePosition, NUDGE } from '../src/editor/floating.js';
 
 // ---------- Which items ----------
 
@@ -160,4 +163,68 @@ test('replace: a second pass finds nothing more to change (round trip)', () => {
   assert.equal(twice.replaced, 0);
   assert.equal(twice.text, once);
   assert.equal(once, 'color and {cite colour2020} and color');
+});
+
+// ---------- The Find window (Randal, 24 Dec 2026): its options, status line, and place ----------
+
+test('Find window: Case sensitive, Entire word, and Grep combine', () => {
+  const text = 'Mask masks MASK mask-maker unmask\nmask';
+  const at = (q, o) => findAll(text, q, o).map(m => m.start);
+  assert.deepEqual(at('mask'), [0, 5, 11, 16, 29, 34], 'plain: case-insensitive, inside words too');
+  assert.deepEqual(at('mask', { matchCase: true }), [5, 16, 29, 34]);
+  assert.deepEqual(at('mask', { wholeWord: true }), [0, 11, 16, 34], 'a hyphen ends a word; “masks” and “unmask” are other words');
+  assert.deepEqual(at('mask', { wholeWord: true, matchCase: true }), [16, 34]);
+  assert.deepEqual(at('m\\w+k', { regex: true }), [0, 5, 11, 16, 21, 29, 34], 'grep: a pattern, inside words too (“masks”, “mak” of “maker”)');
+  assert.deepEqual(at('m\\w+k', { regex: true, wholeWord: true, matchCase: true }), [16, 34], 'grep with Entire word and Case sensitive');
+  assert.deepEqual(at('^mask', { regex: true }), [0, 34], 'grep: ^ is each line’s start');
+  assert.deepEqual(at('mask$', { regex: true }), [29, 34], 'and $ each line’s end');
+});
+
+test('Find window: Wrap around on goes round; off stops at either end', () => {
+  const m = [{ start: 2 }, { start: 10 }, { start: 20 }];
+  assert.equal(nextMatch(m, 21), 0, 'wraps to the first by default');
+  assert.equal(nextMatch(m, 21, { wrap: false }), -1);
+  assert.equal(nextMatch(m, 2, { back: true }), 2, 'back from the first wraps to the last');
+  assert.equal(nextMatch(m, 2, { back: true, wrap: false }), -1);
+  assert.equal(nextMatch(m, 11, { wrap: false }), 2, 'within the text, Wrap around makes no difference');
+  assert.equal(nextMatch(m, 11, { back: true, wrap: false }), 1);
+  assert.equal(nextMatch([], 0), -1);
+});
+
+test('Find window: the status line', () => {
+  assert.equal(findStatus({ query: 'x', count: 8 }), '8 matches found.');
+  assert.equal(findStatus({ query: 'x', count: 1 }), '1 match found.');
+  assert.equal(findStatus({ query: 'x', count: 8, at: 2 }), 'Match 3 of 8.');
+  assert.equal(findStatus({ query: 'x', count: 0 }), 'No matches.');
+  assert.equal(findStatus({ query: '' }), '', 'nothing typed: nothing said');
+  assert.equal(findStatus({ query: 'a[', error: 'Not a valid pattern: x.' }), 'Not a valid pattern: x.', 'a grep error is said as it is');
+  assert.match(findStatus({ query: 'x', count: 3, ended: 'next' }), /^No more matches after this point \(Wrap around is off\)\. 3 matches found\.$/);
+  assert.match(findStatus({ query: 'x', count: 3, ended: 'previous' }), /before this point/);
+  assert.match(findStatus({ query: 'x', count: 2, stopped: { at: 9 } }), /^2 matches found\. The pattern took too long/);
+});
+
+test('Find window: Find all lists each match with its line', () => {
+  const text = 'one mask\ntwo\nthree masks and a mask';
+  const rows = matchLines(text, findAll(text, 'mask'));
+  assert.deepEqual(rows.map(r => [r.line, r.match]), [[1, 'mask'], [3, 'mask'], [3, 'mask']]);
+  assert.equal(rows[0].before, 'one ');
+  assert.equal(rows[1].after, 's and a mask');
+  const long = 'x'.repeat(100) + 'mask' + 'y'.repeat(100);
+  const [r] = matchLines(long, findAll(long, 'mask'), { around: 10 });
+  assert.equal(r.before, '…' + 'x'.repeat(10));
+  assert.equal(r.after, 'y'.repeat(10) + '…');
+});
+
+test('Find window: kept inside the browser window, and moved by the arrow keys', () => {
+  const view = { width: 1000, height: 700 };
+  const box = { width: 400, height: 300 };
+  assert.deepEqual(clampPosition({ ...box, left: 100, top: 50 }, view), { left: 100, top: 50 }, 'inside: left where it is');
+  assert.deepEqual(clampPosition({ ...box, left: -50, top: -20 }, view), { left: 8, top: 8 }, 'off the top left: brought back, with a margin');
+  assert.deepEqual(clampPosition({ ...box, left: 900, top: 650 }, view), { left: 592, top: 392 }, 'off the bottom right: all of it back in');
+  assert.deepEqual(clampPosition({ width: 1200, height: 900, left: 300, top: 300 }, view), { left: 8, top: 8 }, 'bigger than the window: its title bar stays reachable');
+  assert.deepEqual(clampPosition({ ...box, left: NaN, top: undefined }, view), { left: 8, top: 8 }, 'no place yet: the top left');
+  assert.deepEqual(clampPosition({ ...box, left: 10.6, top: 20.2 }, view, { margin: 0 }), { left: 11, top: 20 }, 'whole pixels');
+  assert.deepEqual(nudgePosition({ left: 100, top: 100 }, 'ArrowRight'), { left: 100 + NUDGE.step, top: 100 });
+  assert.deepEqual(nudgePosition({ left: 100, top: 100 }, 'ArrowUp', { shift: true }), { left: 100, top: 100 - NUDGE.big });
+  assert.equal(nudgePosition({ left: 0, top: 0 }, 'Enter'), null);
 });
