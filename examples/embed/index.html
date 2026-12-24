@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- The smallest host app that embeds draft.inator's editor: docs/integration.md walks through it line by line.
+     The editor fills what's left of the window under the app's own bar (a flex column), saves to this browser, and
+     keeps versions. Serve the repository (npm run demo) and open /examples/embed/. Nothing inline: the policy below is
+     the strictest the editor needs. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>Embedding draft.inator</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../src/editor/editor.css">
+  <link rel="stylesheet" href="embed.css">
+</head>
+<body>
+  <header class="app-bar">
+    <strong>Example app</strong>
+    <span id="app-status" role="status"></span>
+  </header>
+  <main class="app-main">
+    <div id="editor"></div>
+  </main>
+  <!-- Classic scripts, in this order: forms.js first (the blocks register with it), then the site's works (optional),
+       then the blocks. The editor itself is a module. -->
+  <script src="../../src/editor/forms.js"></script>
+  <script src="../sample-site/works.js"></script>
+  <script src="../../src/blocks/citation.js"></script>
+  <script src="../../src/blocks/figure.js"></script>
+  <script type="module" src="embed.mjs"></script>
+</body>
+</html>
