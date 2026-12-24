@@ -109,4 +109,4 @@ export function demoZones(text) {
 }
 
 /** A zone's readers in words, for the merge view. */
-export const demoZoneLabel = name => (name.startsWith('not ') ? `everyone but ${name.slice(4)}` : `${name} only`);
+export const demoZoneLabel = name => (name === null ? null : name.startsWith('not ') ? `everyone but ${name.slice(4)}` : `${name} only`);   // null: text outside every zone (everyone)
