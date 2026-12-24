@@ -157,6 +157,7 @@ mountEditor(el, {
   text, render,
   tools: {
     wordCount: true,                                           // the default; false takes it out; a function replaces it
+    compare: true, authorship: true,                           // Compare versions… and Who wrote what (with versions on)
     items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
   }
 });
@@ -165,10 +166,47 @@ mountEditor(el, {
 | Key | Menu item | Default | Notes |
 |---|---|---|---|
 | `wordCount` | Word count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor |
-| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`word-count`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+| `compare` | Compare versions… | On, when versions are on | Any two versions, or a version and the current text, word by word (below). `false` takes it out; a function replaces it |
+| `authorship` | Who wrote what | On, when versions are on | Each stretch of the text marked by whose version brought it in (below). `false` takes it out; a function replaces it |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`word-count`, `compare-versions`, `who-wrote-what`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
 
 `tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
 one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
+
+### Compare versions
+
+**Tools → Compare versions…** takes the preview's place, as the Versions panel does. Choose an older and a newer side
+(any version, or the current text; **Swap** exchanges them) and it shows what changed, by the merge engine's `compare`
+(`merge.js`): paragraphs aligned first, so a paragraph moved whole shows as moved; then words, with markers (a
+citation, a figure, a table) changed whole, never cut. **Inline** shows one column, struck through and underlined, as
+the Versions panel does (both are drawn by `diff-view.js`); **Side by side** is a table, the older text on the left and
+the newer on the right, with column headers a screen reader names. **Previous change** and **Next change** move
+between changes, and a summary line says how much changed ("+120 words, −45, 3 paragraphs moved"; `compareSummary` in
+`authorship.js`). It changes nothing and makes no version. `editor.openCompare({ older, newer })` opens it with
+version ids (or `'now'`).
+
+### Who wrote what
+
+**Tools → Who wrote what** shows the current text (or any version, chosen in **Text**), each stretch underlined in the
+colour and line style of its composer, with a legend: each person, whether a person or a model, their words, and
+their share. Hover a stretch, or Tab to the text and use the arrow keys, and it says what is known: "Ada Quinn,
+20 Dec, replaced Jun Park’s wording"; "Review bot (model), 23 Dec, suggested; accepted by Mara Ellison"; "Unknown: the
+version that brought these words in doesn’t say who made it". **Show** filters to one person, to people, or to models.
+Colours are a colour-blind-safe set, lighter in dark mode, and never the only sign: each person has a line style too
+(solid, dashed, double, wavy, dotted), models are hatched, and the legend and the tooltip say it in words.
+
+It is a "blame", worked out from the versions alone (`blame` in `authorship.js`): oldest to newest, each version is
+compared with the one it was edited from (`base`; for a restored version, `restoredFrom`), and each stretch keeps the
+attribution it had. Words a version brings in are its actor's; deleted words drop; a paragraph moved whole, or joined
+to another, keeps its author; inside a changed marker or table, what stayed keeps its author (a row added is the
+adder's). A merge's `sources` say which stretch came from which version, so those words keep the authors they had
+there; a source with an `actor` (a model's suggestion) shows that actor as the composer and the version's actor as
+the acceptor. Words not yet in a version are the `actor` option's, marked "not yet in a version".
+
+Nothing is guessed: words show as **unknown** when the version that brought them in names no actor, when the version
+they were edited from isn't there (pruned, or older than the 400 versions read), when they came in by a paste, Import a
+file, or a replacement of the whole text (an entry method, not the composer), or when a comparison was too long to
+make word by word. The view is drawn from the source text, in the preview's place, not over the formatted preview.
 
 ### Word count
 
@@ -403,6 +441,15 @@ setting `editor.text`, a paste or drop of 200 words or more, and Restore. A kept
 version when the page opens again. Identical text never makes a second version; a change of spacing alone does. By
 hand: File → Save (⌘S) makes a *saved* version (after your `save` succeeds, when you pass one); Save a named version…
 asks for a name; `editor.saveVersion(name)` makes one from your code (before publishing, say) and resolves to it.
+`editor.saveVersion({ name, actor, sources, reason })` also takes an actor for this version only, its `sources`, and
+`reason` `'merge'` or `'suggestion'` (a host recording a merge, or a suggestion someone accepted).
+
+**Who made each version** (`actor` option): `{ id, name, kind, basis }`, or a function returning one, when the host
+knows who is writing. `kind` is `human`, `model`, or `system`; `basis` is how you know (`signed-in`, `declared`,
+`this-browser`). Every version this window makes carries it; without it versions carry `actor: null`, and Who wrote
+what says their words are unknown. A model's words are recorded as the model's, never as the person's: a host that
+lets a person accept a model's suggestion saves the version with the person as `actor` and the suggestion's stretch in
+`sources` with the model as its actor.
 
 `timing` changes the rules: `{ pause, minWords, minWork, every, sittingGap, bigPaste }` (milliseconds and words;
 defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
@@ -437,7 +484,7 @@ Raise them for a writer who wants more (Randal: the defaults are a starting poin
 storage: clearing site data removes it, and every page on the same origin can read it.
 
 **Your own store.** Pass an object with `list({ before, limit })` → `{ items, more }` (newest first), `read(id)` →
-`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, at, age, key })` → `{ version, newer }`;
+`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, actor, sources, at, age, key })` → `{ version, newer }`;
 optionally `rename(id, name)`, `remove(id)`, `subscribe(fn)` (returns a function that stops it), `where` (in words: "the
 site", "the server"; the editor's messages use it), and `restore(id, { text })`, which replaces the editor's own Restore
 (for a host whose versions are whole files). Ids are opaque strings. One `add` runs at a time. In each `add`:
@@ -454,6 +501,10 @@ site", "the server"; the editor's messages use it), and `restore(id, { text })`,
   have arrives (the first got through and its answer was lost), return that version and add nothing. The browser store
   does.
 - `base` is the newest version the editor knew when it first asked, kept unchanged on retries.
+- `actor` (added 24 Dec 2026) is who made the version, as the host told the editor, or null. Keep it as given; never
+  fill one in. `sources` (optional) is `[{ start, end, version?, actor? }]`, offsets in this version's text: the words
+  there came from that version (a merge's other side), or were composed by that actor (a suggestion the version's
+  actor accepted). Keep both, and return them from `list` and `read`, so Who wrote what can show them.
 
 Throw errors with a `code`:
 
@@ -483,10 +534,11 @@ audience that makes no editor version. A version with other text (another tab, a
 status line says a newer version was saved elsewhere.
 
 **VersionInfo:** `id`, `at` (ISO time), `kind` (`auto`, `saved`, `restored`, `set-aside`), `reason` (`pause`,
-`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`), `name`, `base`,
-`restoredFrom`, `actor` (null when unknown; the browser store never claims who wrote), `sitting`, `words`, `size`,
-`added` and `removed` (words, against the version before), `spacing` (only spacing changed), `removable`, `whyNot`,
-`sent`.
+`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`, `merge`,
+`suggestion`), `name`, `base`, `restoredFrom`, `actor` (`{ id, name, kind?, basis? }` as the host gave it, or null when
+unknown; the browser store keeps what it is given and never claims who wrote), `sources` (above; optional), `sitting`,
+`words`, `size`, `added` and `removed` (words, against the version it was edited from when the store has it, else the
+version before), `spacing` (only spacing changed), `removable`, `whyNot`, `sent`.
 
 Versions aren't page data: nothing in them reaches a published page, and the data contract is unchanged.
 

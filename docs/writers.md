@@ -139,6 +139,15 @@ pause, every few minutes while you keep writing, when you leave the page, and ju
   **Undo** (⌘Z) puts back what you had. **Rename…** and **Remove…** do what they say; Remove asks first.
 - If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
   aside keeps them as a version instead of throwing them away.
+- **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
+  one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
+  at the top says how much changed ("+120 words, −45, 3 paragraphs moved").
+- **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
+  brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
+  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
+  person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
+  it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
+  editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
 
 Versions kept in your browser stay in that browser only: clearing the site's data, or a private window closing,
 removes them. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears

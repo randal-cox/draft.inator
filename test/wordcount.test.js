@@ -213,8 +213,10 @@ test('front matter: the word_count group written changing only what changed, and
 
 test('the Tools menu: Word count on by default; false takes it out; a host function wins; host items checked', () => {
   const fn = () => {};
-  assert.deepEqual(resolveToolsMenu({}), { wordCount: true, items: [], problems: [] });
-  assert.deepEqual(resolveToolsMenu({ tools: false }), { wordCount: false, items: [], problems: [] });
+  assert.deepEqual(resolveToolsMenu({}), { wordCount: true, compare: true, authorship: true, items: [], problems: [] });
+  assert.deepEqual(resolveToolsMenu({ tools: false }), { wordCount: false, compare: false, authorship: false, items: [], problems: [] });
+  assert.equal(resolveToolsMenu({ tools: { compare: false } }).compare, false);
+  assert.equal(resolveToolsMenu({ tools: { authorship: fn } }).authorship, fn);
   assert.equal(resolveToolsMenu({ tools: { wordCount: false } }).wordCount, false);
   assert.equal(resolveToolsMenu({ tools: { wordCount: fn } }).wordCount, fn);
   const run = () => {};
@@ -224,7 +226,7 @@ test('the Tools menu: Word count on by default; false takes it out; a host funct
   assert.deepEqual(r.items, [{ id: 'readability', label: 'Readability…', run }]);
   assert.equal(r.problems.length, 6);
   assert.match(r.problems.join('\n'), /used twice[\s\S]*editor’s own[\s\S]*lowercase[\s\S]*label[\s\S]*run\(editor\)/);
-  assert.deepEqual(RESERVED_TOOLS, ['word-count']);
+  assert.deepEqual(RESERVED_TOOLS, ['word-count', 'compare-versions', 'who-wrote-what']);
   assert.match(resolveToolsMenu({ tools: { items: 'x' } }).problems[0], /a list/);
 });
 

@@ -25,8 +25,9 @@ import { createEmitter, changeFeed, inputSource, insertedRange, provenance, deta
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
-import { resolveVersions, createBrowserVersions, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
+import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
@@ -278,6 +279,9 @@ export function recoveryChoice(given, kept) {
  *   and endnotes in the preview: citation.inator's browser compiler (citation-compiler.mjs) and the site's citation
  *   cache. Without it the preview shows each work's note.
  * @param {boolean} [options.showImport]  Show the Import citations button even without an importer (disabled).
+ * @param {object | (() => object)} [options.actor]  Who is writing, when the host knows: { id, name, kind: 'human' |
+ *   'model' | 'system', basis }. Kept on every version made in this window (docs/editor.md, "Versions"); unknown
+ *   without it, never guessed.
  * @param {object} [options.importer]  Turns on Import citations: { process, describe?, siteCache?, recordId?,
  *   onRecords? } (see src/editor/importer.js). `process` is citation.inator's processImportRequest.
  */
@@ -406,7 +410,10 @@ export function mountEditor(root, options = {}) {
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
       mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
-    ['Tools', [TOOLS.wordCount && mi('word-count', 'Word count…'), sep(), ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
+    ['Tools', [TOOLS.wordCount && mi('word-count', 'Word count…'), sep(),
+      (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
+      (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
+      ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
@@ -1390,6 +1397,10 @@ export function mountEditor(root, options = {}) {
   if (TOOLS.wordCount === true) COMMANDS['word-count'] = () => openWordCountDialog();
   else if (typeof TOOLS.wordCount === 'function') COMMANDS['word-count'] = hostItem(TOOLS.wordCount);
   for (const t of TOOLS.items) COMMANDS['tool-' + t.id] = hostItem(t.run);
+  if (typeof TOOLS.compare === 'function') COMMANDS['compare-versions'] = hostItem(TOOLS.compare);
+  else if (TOOLS.compare && VERS.on) COMMANDS['compare-versions'] = () => openHistoryPanel('compare');
+  if (typeof TOOLS.authorship === 'function') COMMANDS['who-wrote-what'] = hostItem(TOOLS.authorship);
+  else if (TOOLS.authorship && VERS.on) COMMANDS['who-wrote-what'] = () => openHistoryPanel('authorship');
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
@@ -1778,12 +1789,15 @@ export function mountEditor(root, options = {}) {
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace' };
   const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null;
+  const historyPanels = { compare: null, authorship: null };   // Tools → Compare versions… and Who wrote what
   const where = () => vstore?.where || 'the store';
   const versionTrouble = e => troubleText(e, where());
   // One add at a time, the newest version this window knows (sender.latest), the outbox (in memory: this tab only),
   // and the pause after `forbidden` (versions.js, versionSender).
+  // Who is writing, when the host knows (the `actor` option: an object or a function); null otherwise, never guessed.
+  const actorNow = () => normalizeActor(o.actor);
   const sender = !VERS.on ? null : versionSender({
-    store: vstore, getText: () => whole(), sitting: () => auto?.sitting() ?? null,
+    store: vstore, actor: actorNow, getText: () => whole(), sitting: () => auto?.sitting() ?? null,
     onAdded(r, entry) {
       if (entry.fields.kind === 'set-aside') settingAside?.sent();
       if (r.moved) auto?.made(entry.fields.text);
@@ -1791,6 +1805,7 @@ export function mountEditor(root, options = {}) {
       if (r.newer && r.moved) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
       if (r.full) saved.textContent = `Versions are near the room allowed ${inWhere(where())}: older automatic ones are being removed.`;
       if (versionsPanel?.isOpen) versionsPanel.refresh();
+      for (const p of Object.values(historyPanels)) if (p?.isOpen) p.refresh();
     },
     onPause(e) {
       saved.textContent = versionTrouble(e) + ' Automatic versions have stopped for now, so the text isn’t sent again every few minutes. Save still tries; they start again once a Save gets through, or when you come back to the page.';
@@ -1834,7 +1849,10 @@ export function mountEditor(root, options = {}) {
     // Coming back: the first change of a sitting keeps the text as it was, if that isn't the newest version.
     if (firstChange) { firstChange = false; if (before !== latest.text) autoVersion('sitting', before); }
     auto.changed(before);
-    if (versionsPanel?.isOpen) { clearTimeout(panelTimer); panelTimer = setTimeout(() => versionsPanel.textChanged(), 600); }
+    if (versionsPanel?.isOpen || Object.values(historyPanels).some(p => p?.isOpen)) {
+      clearTimeout(panelTimer);
+      panelTimer = setTimeout(() => { versionsPanel?.textChanged(); for (const p of Object.values(historyPanels)) p?.textChanged(); }, 600);
+    }
     if (!nameIt.hidden && !saving) nameIt.hidden = true;
   }
   // Leaving: the recovery copy is written at once (localStorage finishes while a tab closes); a version is tried too.
@@ -1901,12 +1919,30 @@ export function mountEditor(root, options = {}) {
     });
     nameIt.addEventListener('click', () => askName({ title: 'Name this version', action: 'Name it', job: { id: nameIt.dataset.id } }));
   }
+  // Tools → Compare versions… and Who wrote what (history-panels.js): in the preview's place, one panel at a time.
+  function closeSidePanels(except) {
+    if (except !== 'versions' && versionsPanel?.isOpen) versionsPanel.close();
+    for (const [k, p] of Object.entries(historyPanels)) if (k !== except && p?.isOpen) p.close();
+  }
+  async function openHistoryPanel(which) {
+    closeSidePanels(which);
+    if (!historyPanels[which]) {
+      const common = { store: vstore, getText: whole, announce, onClose: () => { if (!versionsPanel?.isOpen && !Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); } };
+      historyPanels[which] = which === 'compare' ? createComparePanel(common) : createAuthorshipPanel({ ...common, actor: actorNow });
+      panes.append(historyPanels[which].element);
+    }
+    root.classList.add('di-versions-open');
+    if (root.classList.contains('di-plain')) setPlain(false);
+    await sender.settled();
+    await historyPanels[which].open();
+  }
   async function openVersions() {
+    closeSidePanels('versions');
     if (!versionsPanel) {
       versionsPanel = createVersionsPanel({
         store: vstore, getText: whole, restore: restoreVersion, announce,
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id } }),
-        onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
+        onClose: () => { if (!Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);
     }
@@ -2021,14 +2057,18 @@ export function mountEditor(root, options = {}) {
     flush() { feed.flush(); },
     /**
      * Make a saved version now (before publishing, say), with a name if given: saveVersion('sent out') or
-     * saveVersion({ name }). Resolves to its VersionInfo. Doesn't call the host's save. Throws when versions are off.
+     * saveVersion({ name, actor, sources, reason }): `actor` for this version only (else the `actor` option); `sources`
+     * where stretches came from (a merge's sides, a suggestion's composer; docs/editor.md); `reason` 'merge' or
+     * 'suggestion' (else 'save'). Resolves to its VersionInfo. Doesn't call the host's save. Throws when versions are off.
      */
     async saveVersion(arg) {
       if (!VERS.on) throw new Error('Versions are off: pass the versions option to mountEditor.');
       await ready;
       feed.flush();
       const name = typeof arg === 'string' ? arg : arg?.name;
-      return (await makeVersion({ text: whole(), kind: 'saved', reason: 'save', ...(name ? { name: String(name) } : {}) })).version;
+      const extra = arg && typeof arg === 'object' ? arg : {};
+      return (await makeVersion({ text: whole(), kind: 'saved', reason: extra.reason === 'merge' || extra.reason === 'suggestion' ? extra.reason : 'save', ...(name ? { name: String(name) } : {}),
+        ...(extra.actor !== undefined ? { actor: extra.actor } : {}), ...(extra.sources ? { sources: extra.sources } : {}) })).version;
     },
     /**
      * The article's own document settings: the front matter's `document:` key with the Details panel, else what the
@@ -2050,6 +2090,10 @@ export function mountEditor(root, options = {}) {
     openWordCount() { if (COMMANDS['word-count']) COMMANDS['word-count'](); },
     /** The versions store (the host's, or this browser's, with clear()), or null when versions are off. */
     get versions() { return vstore; },
+    /** Open Tools → Compare versions… (`pick`: { older, newer }, version ids or 'now'), when versions are on. */
+    openCompare(pick) { if (COMMANDS['compare-versions'] && typeof TOOLS.compare !== 'function') return openHistoryPanel('compare').then(() => pick && historyPanels.compare.choose(pick.older, pick.newer)); COMMANDS['compare-versions']?.(); },
+    /** Open Tools → Who wrote what, when versions are on. */
+    openWhoWroteWhat() { return COMMANDS['who-wrote-what']?.(); },
     /** Open the Versions panel (when versions are on and the host hasn't its own Versions page). */
     openVersions() { if (FILE.versions === true) return openVersions(); if (typeof FILE.versions === 'function') return hostItem(FILE.versions)(); }
   };
