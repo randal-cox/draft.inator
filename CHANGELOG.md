@@ -2,16 +2,88 @@
 
 ## Unreleased
 
+- **Word import: figures and their captions** (Randal: attach a paper's figure captions to their images). Import a
+  file now brings in a Word file's pictures as figures (kept in this browser like uploads, alt text from Word's
+  description), and attaches a caption when Word marks it as one (Caption style, or a SEQ field) just above or below
+  the picture, as `{figure … | caption:"…"}`. A label (`label:fig:N`) only when a Word cross-reference points to the
+  caption, which then becomes `{ref fig:N}`; otherwise none. Table captions marked the same way become the table's
+  `title:`. A caption that's only probable (a plain "Figure 3" paragraph nearby, or a caption between two pictures) is
+  left as text and named under "To check" in the result, with figures lacking alt text. Pictures inside a line of text
+  or a table, text boxes, charts, and formats browsers can't show (EMF) are named, never dropped.
+- **Check the captions** (Randal, trying it with a hand-set paper: a person confirms each probable caption). After
+  Import a file with captions it could only guess at, a dialog lists each figure (its picture) or table (its top rows)
+  beside the paragraphs proposed as its caption, ticked as the layout suggests (for a bold "Figure 2" line, an italic
+  title, the picture, and a legend: all three), with alt text to add where the picture has none. Attach moves the
+  ticked paragraphs into the figure's `caption:` (a table's `title:` and `caption:`), every other option kept, as one
+  undoable step; Leave as text, and Attach all as shown. "Figure 2" stays in the caption unless the figure is numbered
+  (it has a label, or Number it gives it one), and the dialog says why. Review N captions in the result bar reopens it
+  while any are left. Nothing is attached without a click. `src/editor/caption-review.js`, tests in
+  `test/caption-review.test.js`; `probable` now also names each one's pictures (`paths`) or table (`table`).
+- **Import citations no longer brings in twice what follows the reference list.** Replacing a typed reference list
+  with `{cite endnote}` replaced the stretch up to the end of the list with text that also carried everything after
+  it, so a paper with its figures after the references got each figure twice. What follows the list now stays once,
+  and citations in it (a legend's) are converted too.
+- **Fix: Edit stays hidden in Tidy view** (Randal, 24 Dec 2026). With the cursor beside a citation it showed "Edit
+  citation"; with Tidy on every block is a chip or card you click, so Edit only shows with Tidy off (Ctrl+E still works).
+- **Document settings, first steps** (Randal, 24 Dec 2026; the plan is `docs/document-settings.md`). How one text is
+  numbered and worded, in layers, later winning key by key: built-in (today's behaviour), the site
+  (`window.DRAFT_DOCUMENT`, new and optional, with per-collection defaults; `documentDefaults` over it), and the
+  article (the front matter's `document:` key, or a body-only host's `document` option). **Numbering:** only labelled
+  equations or every displayed one; plain "(2)" or by section "(2.1)" (off by default; a section starts at a `##`
+  heading unless the document says another level). Figures and tables stay separately numbered. **Words:** "Figure"
+  or "Fig.", "Table", "Eq." or "Equation" (or a bare "(3)"), and the caption's separator. Every default is today's
+  behaviour; a host's `refNames` still win.
+  - `src/editor/document.js` (pure: runs in Node and a Cloudflare Worker): `resolveDocument`, `describeDocument`
+    (where each value came from, and what was ignored), `siteLayers`, `readDocumentSettings` and
+    `writeDocumentSettings` (the minimal-edit writer: only the settings that changed; unknown keys, comments, and order
+    kept byte for byte; an emptied `document:` removed), `sectionStarts`, and `documentNames`. `numberLabels(items,
+    settings, { sections })` in `crossref.js` takes the settings (the second argument optional, so callers don't
+    change) and also returns `byStart`, for unlabelled equations.
+  - **File → Document settings…**, on by default (`file: { settings: false }` takes it out; a host function still
+    wins): Numbering and Words, each saying where its value comes from, with "Use the … setting" to go back to the
+    inherited value; the preview follows live; Cancel puts it back; Save is unavailable until something changes. Keyboard
+    and screen reader friendly, light and dark.
+  - A fourth host event, **`'document'`**, `{ changes, paths, document, settings }`, with only the changed keys (`null`:
+    removed); a `'change'` with source `document` when the front matter was written. `editor.document`,
+    `editor.documentSettings`, and `editor.openDocumentSettings()`.
+  - The YAML writer edits inside block maps when a change is given as an object (`{ document: { words: { fig: 'Fig.' }
+    } }`), keeping the map's other lines, and reads them with `readYaml(text, { maps: true })`. Without that option a
+    map is still kept as is, so the Details panel is unchanged.
+  - Data contract (additive): `DRAFT_DOCUMENT`, the `document:` key, and the numbering rules a site's build must follow.
+  - **`numberDocument(body, settings)`** in the new pure `src/editor/numbering.js` (after cms.inator's review): finds
+    code, displayed equations, labelled figures, wrapped tables, and section headings itself, and returns every number
+    (`labels`, label → number and words; `equations`, `figures`, and `tables` in order; `unlabelled` equations by
+    position; `refs`, and how each reads). The preview, Tidy view's chips, and the Cross-reference dialog use it, so a
+    server or a build numbers exactly as they do; the documented server example, which called the finders without a
+    test for code (a heading or an equation in a code block was counted), now calls it. `codeFinder`, the editor's
+    test for code, moved there from `editor.js`; `figureLabel`, `FIGURE_PATTERN`, and `citePattern(keyword)` are the
+    blocks' own rules in pure form. The Cross-reference dialog also now numbers equations as the preview does when
+    every equation is numbered.
+  - `renderArticle(text, { document })` and `numberDocument` take a partial settings object (`{ words: { fig: 'Fig.' } }`),
+    filled in from the defaults (`asSettings` in `document.js`), instead of throwing.
+  - The Document settings button says **Apply** in body-only mode (it hands the settings to the host, which stores
+    them with its own Save) and **Save** with the Details panel; `documentDialog: { applyLabel }` words it.
+  - Docs: a version holds only the text, so restoring one brings back its document settings with the Details panel
+    (the `document:` key is in the text) but not in body-only mode.
+- **Fix: a lone brace in a figure's caption (or any value) no longer loses the figure** (found building Word import
+  captions, #93). The Figure block wrote a lone `{` or `}` back bare, after which its own pattern no longer found the
+  tag. It now writes a brace that isn't part of a whole marker or maths escaped, `\{` or `\}`, as the data contract
+  says, and shows it unescaped in the form; escaped braces that would pair up (`\{a, b\}`) stay literal instead of
+  becoming a marker; maths with a lone brace and markers nested three deep, typed in the form, are escaped only when
+  the figure would otherwise not be found. Lone braces typed in "Other settings" are escaped too. Escaped figure tags
+  read and write back byte for byte, and a second pass changes nothing; whole markers and maths stay as written. The
+  previews show `\{` as `{`, and `draft-inator check` finds a figure's label after an escaped brace. Breaks write no
+  braces, so are unaffected, and the `{table …}` line is found whatever braces it holds.
 - **Table titles and captions keep citations and maths as written** (fix). `{table …}` options now follow the
-  Figure block's value rule, sharing its walk through a new `src/editor/values.js`: whole `{…}` markers and `$…$`
-  maths are kept as written, and quotes, backslashes, and braces outside them are escaped. Before,
-  `title:"$\frac{a}{b}$"` lost its backslash, and a citation with `cue:"Bell"` was written back with `cue:\"Bell\"`.
-  A value the dialog didn't change is written back exactly as it was (the reader remembers it, in a non-enumerable
-  `written`). The Figure block now also escapes a stray `{` or `}` (before, such a figure no longer read as one) and
-  a `$` that would otherwise read back as maths; in both, maths stops at a `"` so it never runs into the next option.
-  Round-trip tests in `test/tables.test.js`, including a check that tables and figures write values the same way.
-  This changes what blocks read and write; recorded in the data contract.
-
+  Figure block's value rule (as #94 left it), through a new `src/editor/values.js` holding the figure's walk: whole
+  `{…}` markers and `$…$` maths are kept as written, and quotes, backslashes, and braces outside them are escaped;
+  escaped braces that would pair up stay literal. Before, `title:"$\frac{a}{b}$"` lost its backslash, and a citation
+  with `cue:"Bell"` was written back with `cue:\"Bell\"`. A value the dialog didn't change is written back exactly as
+  it was (the reader remembers it, in a non-enumerable `written`), so a bare value stays bare. In both blocks, maths
+  now stops at a `"`, so it never runs into the next option (`caption:"Costs $5 {cite …}" | credit:"$y$"` lost the
+  credit), and a `$` that would otherwise read back as maths (`$a\$`, typed in the form) is escaped. Round-trip tests
+  in `test/tables.test.js`, including a check that tables and figures write values the same way. This changes what
+  blocks read and write; recorded in the data contract.
 - **Merging, prose-aware: the design and the pure core** (Randal, 24 Dec 2026: merge management when there's a
   conflict, "like regular code development", but for writing, which "isn't as line-based as computer code"). The
   proposal is `docs/merging.md`. `src/editor/merge.js`, no DOM: `merge3(base, mine, theirs)` aligns paragraphs first

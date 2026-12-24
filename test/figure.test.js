@@ -28,7 +28,7 @@ test('a second pass changes nothing', () => {
 test('every figure line is found; inline mentions and code are not', () => {
   const prose = src.split(/(```[\s\S]*?```|`[^`\n]*`)/).filter((_, i) => i % 2 === 0).join('');   // as Sveltia: code is text
   const found = [...prose.matchAll(all)].map(m => m[0]);
-  assert.equal(found.length, 6);
+  assert.equal(found.length, 7);
   assert.ok(!found.some(f => f.includes('/uploads/e.png') || f.includes('in-code')));
 });
 
@@ -97,4 +97,88 @@ test('a caption may hold citations and maths, kept exactly as written (Randal, 2
   assert.equal(parse(fresh.slice(8, -1)).caption, 'Costs $5 and $10, see {cite bell-1992-ritual | cue:"Bell 1992"} and $x^{2}$.');
   assert.equal(build({ src: 'a.png', alt: 'x', caption: 'a \\ b "c"' }), '{figure a.png | alt:"x" | caption:"a \\\\ b \\"c\\""}', 'plain text is escaped as before');
   assert.ok(!re.test('{figure a.png | caption:"{{{deep}}}"}'), 'braces nest two deep at most; deeper stays text, unchanged');
+});
+
+test('a lone brace in a value is written escaped, so the figure is still found (found building Word captions, #93)', () => {
+  const re = new RegExp(figure.pattern.source, 'm');
+  const again = t => figure.toBlock(figure.fromBlock(t.match(re)));
+  // From the form: a lone { and a lone } are escaped; the figure is found again and reads the same.
+  const tag = build({ src: 'a.png', alt: 'x', caption: 'The set {a, b', credit: 'Ann } Cox' });
+  assert.equal(tag, '{figure a.png | alt:"x" | caption:"The set \\{a, b" | credit:"Ann \\} Cox"}');
+  const d = figure.fromBlock(tag.match(re));
+  assert.ok(d, 'the figure is still found');
+  assert.equal(d.caption, 'The set {a, b', 'the reader undoes the escape');
+  assert.equal(d.credit, 'Ann } Cox');
+  assert.equal(again(tag), tag, 'written back byte for byte');
+  assert.equal(again(again(tag)), tag, 'a second pass changes nothing');
+  // Edited in the form to hold a lone brace: written escaped and found again.
+  const e = parse('/a.png | alt:"A" | caption:"Before"');
+  e.caption = 'Before } after {';
+  const edited = build(e);
+  assert.equal(edited, '{figure /a.png | alt:"A" | caption:"Before \\} after \\{"}');
+  assert.equal(figure.fromBlock(edited.match(re)).caption, 'Before } after {');
+  // The image path, and options the form doesn't show, too.
+  assert.equal(build({ src: 'odd{name.png', alt: 'x' }), '{figure "odd\\{name.png" | alt:"x"}');
+  const o = parse('/a.png | alt:"A" | data-id:7');
+  o.extra = 'data-id:"7 {"';
+  assert.ok(re.test(build(o)), 'a lone brace typed in "Other settings" is escaped too');
+  assert.equal(build(o), '{figure /a.png | alt:"A" | data-id:"7 \\{"}');
+});
+
+test('escaped braces read and write back byte for byte, a literal pair staying literal', () => {
+  const re = new RegExp(figure.pattern.source, 'm');
+  const again = t => figure.toBlock(figure.fromBlock(t.match(re)));
+  for (const t of [
+    '{figure a.png | alt:"x" | caption:"The set \\{a, b"}',
+    '{figure a.png | alt:"x" | caption:"Closing \\} only" | data-id:"\\{"}',
+    // Escaped braces that would pair up once unescaped are literal text, not a marker: they stay escaped.
+    '{figure a.png | alt:"x" | caption:"The set \\{a, b\\} and {cite bell-1992-ritual | cue:\\"Bell 1992\\"}"}',
+    '{figure a.png | alt:"x" | caption:"$x^{2}$, \\{ and \\} {ref fig:a}"}',
+    // A backslash that is text, just before a literal brace or a marker.
+    '{figure a.png | alt:"x" | caption:"A \\\\\\{ b \\\\{ref fig:a} c \\\\\\{d\\\\\\}"}'
+  ]) {
+    assert.ok(re.test(t), t);
+    assert.equal(again(t), t, 'byte for byte: ' + t);
+    assert.equal(again(again(t)), t, 'a second pass changes nothing: ' + t);
+  }
+  const d = figure.fromBlock('{figure a.png | alt:"x" | caption:"The set \\{a, b\\} and \\{c"}'.match(re));
+  assert.equal(d.caption, 'The set \\{a, b\\} and {c', 'a literal pair shows escaped in the form; a lone brace does not');
+  d.caption += ' more';
+  assert.equal(build(d), '{figure a.png | alt:"x" | caption:"The set \\{a, b\\} and \\{c more"}', 'and editing keeps it literal');
+});
+
+test('markers and maths in a value stay as written; only what would lose the figure is escaped', () => {
+  const re = new RegExp(figure.pattern.source, 'm');
+  assert.equal(build({ src: 'a.png', alt: 'x', caption: 'See {cite guest-2006 | cue:"Guest"} and $\\frac{a}{b}$, then {' }),
+    '{figure a.png | alt:"x" | caption:"See {cite guest-2006 | cue:"Guest"} and $\\frac{a}{b}$, then \\{"}');
+  // Typed in the form: maths with a lone brace, and braces three deep, would hide the figure, so they're escaped.
+  const maths = build({ src: 'a.png', alt: 'x', caption: 'Broken $a{b$ maths' });
+  assert.equal(maths, '{figure a.png | alt:"x" | caption:"Broken $a\\{b$ maths"}');
+  assert.ok(re.test(maths));
+  const deep = build({ src: 'a.png', alt: 'x', caption: '{{{deep}}}' });
+  assert.ok(re.test(deep), deep);
+  const again = t => figure.toBlock(figure.fromBlock(t.match(re)));
+  assert.equal(again(maths), maths, 'and they are stable from then on');
+  assert.equal(again(deep), deep);
+  // Lone braces in maths and text that the pattern reads as a pair are found already, and left as written.
+  for (const t of ['{figure a.png | alt:"x" | caption:"$a{$ and $b}$"}', '{figure a.png | alt:"x" | caption:"$a{$ b} c"}']) {
+    assert.equal(again(t), t);
+  }
+});
+
+test('the preview shows a literal brace as a brace, not its escape', () => {
+  const html = figure.toPreview({ src: '/a.png', alt: 'x', caption: 'The set \\{a, b\\} and {c' });
+  assert.equal(html, '<figure><img src="/a.png" alt="x"><figcaption>The set {a, b} and {c</figcaption></figure>');
+});
+
+test('maths never runs past a quote into the next option; "$" is escaped only when it would read as maths', () => {
+  const line = '{figure a.png | caption:"Costs $5 {cite x | cue:"B"}" | credit:"$y$"}';
+  const d = figure.fromBlock(line.match(new RegExp(figure.pattern.source)));
+  assert.equal(d.caption, 'Costs $5 {cite x | cue:"B"}');
+  assert.equal(d.credit, '$y$', 'the credit is its own option, not part of the caption');
+  assert.equal(figure.toBlock(d), line, 'written back byte for byte');
+  const fresh = build({ src: 'a.png', caption: '$a\\$' });
+  assert.equal(fresh, '{figure a.png | caption:"\\$a\\\\\\$"}');
+  assert.equal(parse(fresh.slice(8, -1)).caption, '$a\\$', 'reads back as typed');
+  assert.equal(build({ src: 'a.png', caption: 'Costs $5 and $10' }), '{figure a.png | caption:"Costs $5 and $10"}', 'money stays bare');
 });

@@ -83,6 +83,23 @@ hand-typed check look for it, and every call into citation.inator passes it as `
 keyword, with no alias (cite.inator 0.5.1; issue #33). `draft-inator migrate` moves a site's pages from an old
 keyword. The block reports the keyword it uses as `window.DRAFT_CITATION.keyword`.
 
+### `window.DRAFT_DOCUMENT`: the site's document settings (unreleased, next 0.x)
+
+```js
+window.DRAFT_DOCUMENT = {
+  words: { fig: 'Fig.' },                                  // the site's house style
+  collections: {                                           // per collection, over the site's
+    papers: { numbering: { equation_style: 'by_section' } }
+  }
+};
+```
+
+Optional. How a page is **numbered and worded** when it says nothing itself ([document settings](document-settings.md)).
+The editor's preview, Tidy view, and Cross-reference dialog read it; a site's build must number the same way (below).
+The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
+`DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
+values this version doesn't know (`profiles`, a later setting, a site's own) are ignored, not errors.
+
 ## What the blocks write
 
 ### Cite
@@ -155,6 +172,13 @@ One line of its own (a block, not inline):
   and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold maths:
   `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006"}"`. A host renders a caption's
   citations, maths, and `{ref …}`s as it does the article's, and counts its citations as cited.
+- Any other brace in a value is text, and is written escaped, `\{` or `\}` (a lone brace written bare would unbalance
+  the tag, and the figure would no longer be found). The block writes a lone brace typed in the form escaped, and
+  shows it in the form unescaped. Escaped braces that would pair up if unescaped (`"the set \{a, b\}"`) are text,
+  not a marker: the form keeps them as `\{` and `\}`, and they are written back so. A host renders `\{` and `\}`
+  outside markers and maths as `{` and `}`. Inside `$…$` maths, braces are the maths' own, as written; only when the
+  form holds maths with a lone brace that would hide the figure (`$a{b$`), or markers more than two deep, are those
+  braces written escaped.
 - Options the form doesn't show, and values the menus don't offer (`align:middle`), are kept as written, in place.
   Renderers should ignore options they don't know.
 - The image's provenance is in the tag, so every change to it shows in a diff. A host that keeps provenance records
@@ -198,6 +222,52 @@ didn't have is left out; new keys go at the end. A value that would read as some
 
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
+
+### Document settings: the `document:` key (unreleased, next 0.x)
+
+A page may say how it's numbered and worded in its front matter. Only what differs from the site is written:
+
+```yaml
+document:
+  numbering:
+    equations: all              # labelled (default) | all
+    equation_style: by_section  # plain (default) | by_section
+    section_level: 2            # 1–6: which ATX heading starts a section (default 2, ##)
+  words:
+    fig: Fig.                   # default Figure
+    tab: Table                  # default Table
+    eq: Equation                # default Eq.; empty for a bare (3)
+    separator: ":"              # after a caption's number; default "."
+```
+
+- **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
+  (`DRAFT_DOCUMENT`), the collection (`DRAFT_DOCUMENT.collections.<name>`), and the article. The article's settings
+  are its `document:` key, or, for a host that gives the editor only the body, what the host keeps for it (the
+  `document` option); given both, the front matter wins. `resolveDocument({ site, collection, host, article })` in
+  `src/editor/document.js` gives the one plain object a page ends up with.
+- **Unknown keys and values are kept, never removed or rewritten.** A key no setting has, or a value a setting doesn't
+  take (`equations: sometimes`), is ignored when resolving (the layer below applies) and stays in the file byte for
+  byte. The editor writes the key with the same minimal-edit writer as the Details panel: only the settings a writer
+  changed, each in its own style; "use the inherited setting" removes the key, and an emptied group or `document:` is
+  removed. A `document:` written on one line (`document: {…}`) is read as nothing and never written over.
+- **Numbering rules a host must follow** to match the preview (one implementation: `numberDocument(body, settings)`
+  in `src/editor/numbering.js`, which the preview itself uses; it is pure, runs in Node or a Worker, and finds code,
+  equations, figures, tables, and sections itself; for readers who see different passages, cut the text for each
+  group first, then number it):
+  - Code (fenced blocks and `code spans`) is text: headings, equations, figures, and tables inside it don't count.
+    Neither does maths inside a figure's or a citation's tag, or on a table's `{table …}` line.
+  - Figures, tables, and equations each have their own counter, in the order their tags appear. Figures and tables are
+    never numbered together.
+  - `equations: labelled` numbers only labelled displayed equations; `all` numbers every displayed equation, and an
+    unlabelled one's number can't be referred to. Inline maths is never numbered.
+  - `equation_style: by_section` numbers equations "2.1", "2.2", …: the section is the count of ATX headings of exactly
+    `section_level` (`##` by default) before the equation, outside code; the number restarts at each. Equations before
+    the first such heading are in section 0 ("0.1"). Off by default (Randal: never automatic). Figures and tables stay
+    plain.
+  - A reference reads as the word and the number: `"{words.fig} 2"`, `"{words.tab} 1"`, `"{words.eq} 2.1"`, or `"(2.1)"`
+    when `words.eq` is empty; a caption's number is followed by `words.separator`. A host's own `refNames` win over the
+    words, as before.
+- Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
 
@@ -319,10 +389,11 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
 - `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
   `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
   maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
-- **Values** (24 Dec 2026) follow the figure's rule: whole `{…}` markers (braces two deep) and `$…$` maths are kept
-  exactly as written, with no escapes undone and no quote or pipe ending anything inside them; outside them a
-  backslash escapes the next character, and the editor escapes quotes, backslashes, and braces (`\{`, `\}`). Maths
-  never runs past a `"`. A value the editor didn't change is written back exactly as it was.
+- **Values** (24 Dec 2026) follow the figure's rule (above, under the Figure block): whole `{…}` markers (braces two
+  deep) and `$…$` maths are kept exactly as written, with no escapes undone and no quote or pipe ending anything
+  inside them; outside them a backslash escapes the next character, and the editor escapes quotes, backslashes, and
+  braces (`\{`, `\}`). Escaped braces that would pair up (`\{a, b\}`) are text, not a marker. Maths never runs past
+  a `"`. A value the editor didn't change is written back exactly as it was.
 - `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
   each looks like). Options the editor doesn't know are kept as written.
 - A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
@@ -372,13 +443,19 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.5.0 (**breaking**, with cite.inator 0.6): markers carry `cue:` instead of `note:` (a `note:` marker is malformed in
   cite.inator 0.6). The Cite block reads an old `note:` and writes it back as `cue:`; run `draft-inator cues --write`
   (or `migrate --write`) once when upgrading. `comment:` is kept as written. `DRAFT_WORKS[].note` keeps its name.
-- 0.5.0 (24 Dec 2026, a fix): a table's `title:` and `caption:` follow the figure's value rule (above). Until now
-  the editor undid every backslash in them (`$\frac{a}{b}$` became `$frac{a}{b}$`) and escaped quotes inside a
-  citation; pages written by hand to the rule read the same, and the editor now writes them back unchanged. Both
-  blocks now escape a stray `{` or `}` (before, a figure with one no longer read as a figure), and maths in a value
-  stops at a `"`.
 - 0.5.0 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
   `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
   proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
+- Unreleased (additive, next 0.x): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
+  with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
+  section; the words for figures, tables, and equations). With no settings, everything is as before.
+- Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
+  is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
+  then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+- Unreleased (a fix): a table's `title:` and `caption:` follow the figure's value rule (above). Until now the editor
+  undid every backslash in them (`$\frac{a}{b}$` became `$frac{a}{b}$`) and escaped quotes inside a citation; pages
+  written by hand to the rule read the same, and the editor now writes them back unchanged. In both blocks, maths in a
+  value now stops at a `"` (before, `caption:"Costs $5 {cite …}" | credit:"$y$"` read the credit as part of the
+  caption), and a `$` that would read back as maths is written escaped (`\$`).
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

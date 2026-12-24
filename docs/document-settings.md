@@ -1,7 +1,11 @@
 # Document settings (proposal, 24 Dec 2026)
 
-Status: **a proposal for Randal to decide**. Nothing here is built, and nothing changes what a block reads or writes
-until the questions at the end are answered.
+Status: **decided (Randal's answers below); first steps built** (pull request "Document settings: first steps"):
+`src/editor/document.js` with `resolveDocument` and the layers (built-in, site and collection in `DRAFT_DOCUMENT`,
+the article's `document:` key or a body-only host's `document` option), numbering (equations labelled or all, plain
+or by section) and words, `numberLabels` taking the settings, File → Document settings…, and the `'document'` event.
+Not yet: the Citations group, `draft-inator numbers` and KR's build, placement, captions, notes, print, profiles and
+bundles, locking, and the other groups of the second list.
 
 Randal (24 Dec 2026): "In certain contexts, figures and tables go at the end. We need some settings to control this
 sort of thing. Where endnotes and tables and figures go, probably some other [things]. Oh, yeah, how to number
