@@ -69,6 +69,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
+| `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | Which items the Tools menu has: `{ count, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
@@ -267,6 +268,35 @@ wordCountLine(r).text;   // "4,212 / 4,000 words"
 `editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openCount()` (or `openWordCount()`, its first name) opens
 the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
 (without the works cited list, which only the drawn page has); `citations` includes those in captions.
+
+### The limit meter
+
+When the document has a limit (`word_count.limit`, or `word_count.limits` in characters, characters without spaces,
+paragraphs, or pages, from any layer: see [Document settings](document-settings.md#limits)), a thin bar sits between
+the menus and the text. It shows the limit closest to full, with a small percent at its end ("81%"): in
+`--di-meter` under 90%, `--di-meter-near` from 90%, and `--di-meter-over` past the limit, when the bar is full and the
+percent goes on ("112%"). By default those are the host's own `--di-focus`, `--di-warn-line`, and `--di-error`, so a
+host's look carries over. Hovering it, or focusing it (Tab reaches it after the toolbars), shows a tooltip with every
+limit, the closest first: "3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."; pages
+read "about 6.5 of 10 pages", with a line saying how they're estimated. Escape hides the tooltip. Clicking it, or
+Enter or Space, opens Tools → Count…, whose top lists each limit with a bar (fullest first) and whose What counts
+lists them ("Limits: 4,000 words, set by the site; 10 pages (estimated)."); a word limit alone shows as before.
+
+For a screen reader it is `role="meter"`, named "Limit", with `aria-valuenow` (the percent, at most 100),
+`aria-valuemin` 0, `aria-valuemax` 100, and `aria-valuetext` (the words, "Over the limit: …" when it is). The editor's
+live region says the words once when the fullest limit reaches 90% and once when it passes 100%, and again only after
+the text drops two points back below; while the meter shows, the status line's own "Over the word limit" isn't said
+too. It is drawn with the status line's count, when the preview is drawn, so typing costs nothing more. Hidden in Plain
+view and in print; `meter: false` hides it altogether. The counting is `limitStatus(wordCount(…), settings, from)` in
+`src/editor/limits.js`, pure, for a server or a build.
+
+```js
+import { limitStatus, meterText } from './limits.js';
+const { settings, from } = describeDocument(layers);
+const status = limitStatus(wordCount(body, settings), settings, from);
+status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, level: 'ok', from: 'site', … }
+meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
+```
 
 ## API for hosts
 
