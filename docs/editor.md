@@ -63,6 +63,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
+| `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
 
 `mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
 versions, openVersions(), document, documentSettings, openDocumentSettings() }`. `text`
@@ -257,28 +258,44 @@ dialog over the text, beside the preview, with two groups, Numbering and Words. 
 comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
 site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
-everything back; Save (unavailable, `aria-disabled`, until something changes) writes only what changed, into the
-front matter or as a `'document'` event. Keys the editor doesn't know are listed as kept as written, and a
-`document:` key written on one line is reported and left alone (Save is then unavailable). In body-only mode with
-nobody listening for `'document'`, the dialog says the settings last only until the page is closed.
+everything back. The button (unavailable, `aria-disabled`, until something changes) writes only what changed: with
+the Details panel it says **Save** and writes the front matter; in body-only mode it says **Apply** and sends a
+`'document'` event, and nothing is stored until the host's own Save. A host words it with
+`documentDialog: { applyLabel: 'Use these' }`. Keys the editor doesn't know are listed as kept as written, and a
+`document:` key written on one line is reported and left alone (the button is then unavailable). In body-only mode
+with nobody listening for `'document'`, the dialog says the settings last only until the page is closed.
 
-**For servers and builds**: `src/editor/document.js` and `src/editor/crossref.js` are pure (no `window`, no
-`document`), so cms.inator's server, a Cloudflare Worker, or a site's build (KR's, in Node) resolves and numbers
-exactly as the preview does:
+**Versions and document settings.** A version holds only the text. With the Details panel the `document:` key is in
+that text, so restoring a version brings back the settings it was written with. In body-only mode the settings live
+with the host, not in the text, so restoring a version keeps today's settings; a host that wants them back keeps them
+with its own history (cms.inator's History page restores whole entries).
+
+**For servers and builds**: `src/editor/document.js`, `src/editor/numbering.js`, and the modules they import are
+pure (no `window`, no `document`), so cms.inator's server, a Cloudflare Worker, or a site's build (KR's, in Node)
+resolves and numbers exactly as the preview does. `numberDocument(body, settings)` finds everything itself (code,
+which is text; displayed equations; labelled figures; wrapped tables; section headings) and is what the preview,
+Tidy view's chips, and the Cross-reference dialog use too, so they can't drift apart:
 
 ```js
-import { resolveDocument, siteLayers, readDocumentSettings, sectionStarts, documentNames } from './document.js';
-import { findMath, numberLabels, refText } from './crossref.js';
+import { resolveDocument, siteLayers, readDocumentSettings } from './document.js';
+import { numberDocument } from './numbering.js';
 const { site, collection } = siteLayers({ global: siteDocument, collection: 'papers' });
 const settings = resolveDocument({ site, collection, article: readDocumentSettings(frontMatter).value });
-const items = [...findMath(body).filter(m => m.kind === 'math' && m.display), ...figureAndTableLabels];
-const { numbers, byStart } = numberLabels(items, settings, { sections: sectionStarts(body, settings.numbering.section_level) });
-refText('eq:depth', numbers, documentNames(settings));   // "Eq. 2.1"
+// For each group of readers: take out what they can't read first, then number what's left.
+const n = numberDocument(bodyFor(group), settings);
+n.labels['eq:depth'];   // { kind: 'eq', number: '2.1', words: 'Eq. 2.1' }
+n.refs;                 // every {ref …}: { start, end, label, words } (words null: no such label)
+n.equations;            // every numbered equation, in order: { start, end, label, number }; also figures, tables
+n.unlabelled;           // equations numbered only because every one is: { start, number }
 ```
+
+`numbers` (a Map, label → number, for `refText`) and `byStart` (where each numbered thing starts → its number) are
+there too. A partial settings object (`{ words: { fig: 'Fig.' } }`) is filled in from the defaults. A site whose Cite
+keyword isn't `cite` passes `{ cite: citePattern('ref-cite') }`; `codeFinder(text)` is the editor's own test for code.
 
 `editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
 event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
-`renderArticle(text, { document: settings })` draws with them. The Audience group of the proposal is not built; when
+`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is not built; when
 it is, it will be a preview setting, never access control, and a host can leave it out.
 
 ## Versions
@@ -314,6 +331,9 @@ sitting is closed; choosing one compares it with the current text, word by word 
 and underlined, with words for screen readers; paragraphs moved whole shown as moved; unchanged ones folded), or line
 by line with Show the exact source. **Restore this version** keeps the current text as a version first, replaces the
 text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
+A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
+version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
+they are (see Document settings).
 Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
 
 **In this browser** (`versions: true` or `{ key, limits, timing }`): `createBrowserVersions` in `versions.js`, one

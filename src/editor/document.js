@@ -122,6 +122,16 @@ export function resolveDocument(layers = {}) {
 }
 
 /**
+ * Settings to draw or number with, from whatever was given: resolveDocument's result as it is, a partial object
+ * (`{ words: { fig: 'Fig.' } }`) filled in from the defaults (values a setting doesn't take are ignored), and anything
+ * else (undefined, null) the built-in settings.
+ */
+export function asSettings(given) {
+  if (!isMap(given)) return DEFAULTS;
+  return resolveDocument({ article: given });
+}
+
+/**
  * A deep merge of plain objects, `b` winning key by key; neither is changed. For two layers of the same rank (the
  * site's global and mountEditor's documentDefaults).
  */

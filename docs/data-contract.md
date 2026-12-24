@@ -243,8 +243,12 @@ document:
   byte. The editor writes the key with the same minimal-edit writer as the Details panel: only the settings a writer
   changed, each in its own style; "use the inherited setting" removes the key, and an emptied group or `document:` is
   removed. A `document:` written on one line (`document: {…}`) is read as nothing and never written over.
-- **Numbering rules a host must follow** to match the preview (one implementation: run `numberLabels` from
-  `src/editor/crossref.js` with the resolved settings; it is pure and runs in Node or a Worker):
+- **Numbering rules a host must follow** to match the preview (one implementation: `numberDocument(body, settings)`
+  in `src/editor/numbering.js`, which the preview itself uses; it is pure, runs in Node or a Worker, and finds code,
+  equations, figures, tables, and sections itself; for readers who see different passages, cut the text for each
+  group first, then number it):
+  - Code (fenced blocks and `code spans`) is text: headings, equations, figures, and tables inside it don't count.
+    Neither does maths inside a figure's or a citation's tag, or on a table's `{table …}` line.
   - Figures, tables, and equations each have their own counter, in the order their tags appear. Figures and tables are
     never numbered together.
   - `equations: labelled` numbers only labelled displayed equations; `all` numbers every displayed equation, and an

@@ -17,18 +17,19 @@
 
    Load src/editor/forms.js, the works list, and the blocks (src/blocks/*.js) first, as classic scripts. Plain
    browser JavaScript, no dependencies, no inline handlers, so it runs under a strict Content Security Policy. */
-import { findMath, numberLabels, refText, mathHTML } from './crossref.js';
+import { findMath, refText, mathHTML } from './crossref.js';
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, HOST_EVENTS } from './host.js';
-import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary, numberTables } from './tables.js';
+import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveVersions, createBrowserVersions, autoVersions, versionSender, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
-import { DEFAULTS as DOC_DEFAULTS, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, sectionStarts } from './document.js';
+import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
+import { CODE, codeFinder, numberDocument } from './numbering.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -36,7 +37,6 @@ const LAYOUTS = [
   { id: 'write', label: 'Write only' },
   { id: 'preview', label: 'Preview only' }
 ];
-const CODE = /```[\s\S]*?```|`[^`\n]*`/g;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function el(tag, attrs = {}, kids = []) {
@@ -54,8 +54,7 @@ function el(tag, attrs = {}, kids = []) {
 // Blocks found in Markdown: figures (lines of their own) and citations, outside code. A block that isn't loaded (or
 // isn't enabled) is skipped, and its tags stay as text.
 function findBlocks(text, cite, figure) {
-  const code = [...text.matchAll(CODE)].map(m => [m.index, m.index + m[0].length]);
-  const inCode = at => code.some(([x, y]) => at >= x && at < y);
+  const inCode = codeFinder(text);
   const found = [];
   if (figure) for (const m of text.matchAll(new RegExp(figure.pattern.source, 'gm'))) if (!inCode(m.index)) found.push({ kind: 'figure', start: m.index, end: m.index + m[0].length, match: m });
   if (cite) for (const m of text.matchAll(new RegExp(cite.pattern.source, 'g'))) if (!inCode(m.index)) found.push({ kind: 'citation', start: m.index, end: m.index + m[0].length, match: m });
@@ -108,11 +107,14 @@ export function renderArticle(text, options = {}) {
   // Wrapped tables ({table …} … {/table}): their opening and closing lines frame the table; anything found inside
   // those two lines (a citation in a caption) belongs to them.
   const wrappedTables = findTables(text).filter(t => t.options && !all.inCode(t.start));
-  // Every table with a title or a label is numbered, in order (Table 1, Table 2); a label only lets {ref tab:…} find it.
-  const tableNumbers = numberTables(wrappedTables);
+  // Every number (equations, figures, and tables) comes from numberDocument (numbering.js), as a server's or a
+  // build's does, so the preview and they can't drift apart.
+  const settings = asSettings(options.document);
+  const names = { ...documentNames(settings), ...(options.refNames || {}) }, after = captionSeparator(settings);
+  const numbered = numberDocument(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
   const tableFrames = wrappedTables.flatMap(t => {
     const openEnd = text.indexOf('\n', t.start), closeStart = text.lastIndexOf('\n', t.end - 1) + 1;
-    return [{ kind: 'table-open', start: t.start, end: openEnd, options: t.options, number: tableNumbers.byStart.get(t.start) }, { kind: 'table-close', start: closeStart, end: t.end, options: t.options }];
+    return [{ kind: 'table-open', start: t.start, end: openEnd, options: t.options, number: numbered.byStart.get(t.start) }, { kind: 'table-close', start: closeStart, end: t.end, options: t.options }];
   });
   const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
   const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
@@ -125,15 +127,8 @@ export function renderArticle(text, options = {}) {
   const found = [...blocks, ...maths, ...tableFrames, ...breaks].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
-  const settings = options.document || DOC_DEFAULTS;
-  const names = { ...documentNames(settings), ...(options.refNames || {}) }, after = captionSeparator(settings);
-  const sections = settings.numbering.equation_style === 'by_section' ? sectionStarts(text, settings.numbering.section_level, blocks.inCode) : [];
-  const { numbers, byStart: eqNumbers, diagnostics: refProblems } = numberLabels([
-    ...maths.filter(m => m.kind === 'math' && m.display),
-    ...blocks.filter(b => b.kind === 'figure' && b.data.label).map(b => ({ start: b.start, label: b.data.label })),
-    ...tableFrames.filter(f => f.kind === 'table-open' && TABLE_LABEL.test(f.options.label)).map(f => ({ start: f.start, label: f.options.label }))], settings, { sections });
-  for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
-  const crossref = [...refProblems];
+  const { numbers, byStart: eqNumbers } = numbered;
+  const crossref = [...numbered.diagnostics];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   let out = '', last = 0, columns = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
@@ -178,7 +173,7 @@ export function renderArticle(text, options = {}) {
     } else if (b.kind === 'table-open') {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
       // under it. Numbered on its own (Table 1, apart from figures).
-      const d = b.options, n = b.number, id = n && TABLE_LABEL.test(d.label) && tableNumbers.byLabel.get(d.label) === n ? d.label : '';
+      const d = b.options, n = b.number, id = n && TABLE_LABEL.test(d.label) && numbers.get(d.label) === n ? d.label : '';
       const name = n ? `<span class="di-fig-number">${esc(names.tab(n) + after)}</span>` : '';
       const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
       const head = d.title || name ? `<figcaption class="di-table-title">${name}${name && d.title ? ' ' : ''}${d.title ? inline(d.title) : ''}</figcaption>` : '';
@@ -589,9 +584,12 @@ export function mountEditor(root, options = {}) {
   function openDocDialog() {
     if (docDraft) return;
     const listening = events.has('document');
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames,
-      where: fields ? 'Save keeps them in this page’s front matter, under document:, with the page.'
-        : listening ? 'Save keeps them with this page, as the site keeps its details.'
+    // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
+    // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
+    const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel,
+      where: fields ? `${applyLabel} keeps them in this page’s front matter, under document:, with the page.`
+        : listening ? `${applyLabel} gives them to the site, which keeps them with this page when the page is saved.`
           : 'This site doesn’t keep document settings yet: they last until the page is closed.',
       state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
       preview: value => { docDraft = { value }; settingsShown(false); },
@@ -604,6 +602,8 @@ export function mountEditor(root, options = {}) {
 
   // ---------- Blocks in the text, and the preview ----------
   const blocks = text => findBlocks(text, cite, figure);
+  // Every number in the text, as the preview (and a server, or a site's build) numbers it.
+  const numberText = (text, settings, names) => numberDocument(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
 
   // ---------- Tidy view: what each chip shows ----------
   // A citation in cite.inator's own words when the editor has the site's records ((Bell 1992, 94)), else as the Cite
@@ -632,21 +632,16 @@ export function mountEditor(root, options = {}) {
     // Every table is one chip (wrapped or bare): its icon, "Table 1", its title, and its headings or size. The table
     // editor opens it.
     const tables = findTables(text).filter(t => !found.inCode(t.start));
-    const wrapped = tables.filter(t => t.options);
     const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || tables.some(t => a >= t.start && z <= t.end);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
-    const figs = found.filter(b => b.kind === 'figure').map(b => { try { return { start: b.start, label: figure.fromBlock(b.match).label }; } catch { return {}; } });
+    // Numbered exactly as the preview numbers them (numberDocument, numbering.js).
     const settings = docSettings(), names = docNames(settings);
-    const sections = settings.numbering.equation_style === 'by_section' ? sectionStarts(text, settings.numbering.section_level, found.inCode) : [];
-    const { numbers } = numberLabels([...maths.filter(m => m.kind === 'math' && m.display), ...figs.filter(f => f.label),
-      ...wrapped.filter(t => TABLE_LABEL.test(t.options.label)).map(t => ({ start: t.start, label: t.options.label }))], settings, { sections });
-    const tableNumbers = numberTables(wrapped);
-    for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
+    const { numbers, byStart } = numberText(text, settings, names);
     // A table is a card: its number and title, the first few rows drawn small, and the first line of its caption.
     for (const t of tables) {
-      const n = tableNumbers.byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain, settings.words.tab);
+      const n = byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain, settings.words.tab);
       out.push({ from: t.start, to: t.end, kind: 'table', block: true, html: tableCard(t, d),
         title: `${d.description}${t.options?.caption ? '; caption: ' + plain(t.options.caption).replace(/[.\s]+$/, '') : ''}. Click, or press Enter just before it, to edit.` });
     }
@@ -718,8 +713,7 @@ export function mountEditor(root, options = {}) {
     const eqs = findMath(text, found.inCode).filter(m => m.kind === 'math' && m.label && !inBlock(m.start, m.end));
     const figs = found.filter(b => b.kind === 'figure').map(b => { try { const d = figure.fromBlock(b.match); return { start: b.start, end: b.end, label: d.label, what: plain(d.caption) || plain(d.alt) || d.src }; } catch { return {}; } }).filter(f => f.label);
     const settings = docSettings(), names = docNames(settings);
-    const sections = settings.numbering.equation_style === 'by_section' ? sectionStarts(text, settings.numbering.section_level, found.inCode) : [];
-    const { numbers } = numberLabels([...eqs, ...figs], settings, { sections });
+    const { numbers } = numberText(text, settings, names);
     return [...eqs.map(m => ({ start: m.start, end: m.end, label: m.label, tex: m.tex, display: m.display })), ...figs]
       .sort((x, y) => x.start - y.start).map(t => ({ ...t, words: refText(t.label, numbers, names) || t.label }));
   }

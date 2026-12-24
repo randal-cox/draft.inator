@@ -67,7 +67,7 @@ export function findMath(text, inCode = () => false) {
  * @returns {{ numbers: Map<string, number|string>, byStart: Map<number, number|string>, diagnostics: object[] }}
  */
 export function numberLabels(items, settings = DEFAULTS, { sections = [] } = {}) {
-  const n = settings?.numbering || DEFAULTS.numbering;
+  const n = { ...DEFAULTS.numbering, ...(settings?.numbering || {}) };
   const all = n.equations === 'all', bySection = n.equation_style === 'by_section';
   const starts = [...sections].sort((a, b) => a - b);
   const numbers = new Map(), byStart = new Map(), count = {}, diagnostics = [];

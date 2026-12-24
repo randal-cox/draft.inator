@@ -27,6 +27,21 @@
     } }`), keeping the map's other lines, and reads them with `readYaml(text, { maps: true })`. Without that option a
     map is still kept as is, so the Details panel is unchanged.
   - Data contract (additive): `DRAFT_DOCUMENT`, the `document:` key, and the numbering rules a site's build must follow.
+  - **`numberDocument(body, settings)`** in the new pure `src/editor/numbering.js` (after cms.inator's review): finds
+    code, displayed equations, labelled figures, wrapped tables, and section headings itself, and returns every number
+    (`labels`, label → number and words; `equations`, `figures`, and `tables` in order; `unlabelled` equations by
+    position; `refs`, and how each reads). The preview, Tidy view's chips, and the Cross-reference dialog use it, so a
+    server or a build numbers exactly as they do; the documented server example, which called the finders without a
+    test for code (a heading or an equation in a code block was counted), now calls it. `codeFinder`, the editor's
+    test for code, moved there from `editor.js`; `figureLabel`, `FIGURE_PATTERN`, and `citePattern(keyword)` are the
+    blocks' own rules in pure form. The Cross-reference dialog also now numbers equations as the preview does when
+    every equation is numbered.
+  - `renderArticle(text, { document })` and `numberDocument` take a partial settings object (`{ words: { fig: 'Fig.' } }`),
+    filled in from the defaults (`asSettings` in `document.js`), instead of throwing.
+  - The Document settings button says **Apply** in body-only mode (it hands the settings to the host, which stores
+    them with its own Save) and **Save** with the Details panel; `documentDialog: { applyLabel }` words it.
+  - Docs: a version holds only the text, so restoring one brings back its document settings with the Details panel
+    (the `document:` key is in the text) but not in body-only mode.
 
 ## 0.5.0 · 2026-12-24 · Getting Professional
 

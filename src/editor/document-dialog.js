@@ -20,7 +20,9 @@ const show = (v, s) => {
  * @param {HTMLElement} bridge.root  Where the dialog goes.
  * @param {() => { layers: object, article: { readable: boolean, kept: string[] } }} bridge.state  The layers now.
  * @param {'article'|'host'} bridge.target  The layer the writer's settings go in (the front matter, or the host's).
- * @param {string} bridge.where  One sentence on where Save keeps them.
+ * @param {string} bridge.where  One sentence on where the dialog's button keeps them.
+ * @param {string} [bridge.applyLabel='Save']  The button's words ("Save" when the editor stores them itself; "Apply",
+ *   or the host's own, when they go to the host, which stores them with its own Save).
  * @param {(value: object|undefined) => void} bridge.preview  Draw the preview with this as the target layer.
  * @param {(value: object|undefined) => void} bridge.save  Keep it (throws with a message the writer can act on).
  * @param {() => void} bridge.cancel  Put the preview back.
@@ -45,13 +47,15 @@ export function openDocumentSettings(bridge) {
   const example = el('p', { class: 'di-doc-example', role: 'status', 'aria-live': 'polite', id: id + '-ex' });
   const error = el('p', { class: 'di-error', role: 'alert' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
-  const save = el('button', { type: 'submit', class: 'di-primary', text: 'Save' });
+  const applyLabel = String(bridge.applyLabel || 'Save').trim() || 'Save';
+  const saves = applyLabel === 'Save';
+  const save = el('button', { type: 'submit', class: 'di-primary', text: applyLabel });
   const form = el('form', { method: 'dialog', class: 'di-doc-form', 'aria-describedby': id + '-intro' });
   intro.id = id + '-intro';
   const dialog = el('dialog', { class: 'di-dialog di-doc-dialog', 'aria-labelledby': title.id }, [form]);
 
   const parts = [title, intro];
-  if (!readable) parts.push(el('p', { class: 'di-doc-warn', role: 'note', text: 'This page’s document: key is written in a form the editor keeps as is (on one line, or as a single value), so these settings come from the site, and Save can’t change them here. Change them in the file itself.' }));
+  if (!readable) parts.push(el('p', { class: 'di-doc-warn', role: 'note', text: 'This page’s document: key is written in a form the editor keeps as is (on one line, or as a single value), so these settings come from the site, and they can’t be changed here. Change them in the file itself.' }));
 
   const rows = new Map();
   for (const g of GROUPS) {
@@ -164,8 +168,8 @@ export function openDocumentSettings(bridge) {
       const { paths } = documentChanges(original, draft);
       bridge.save(draft);
       close(true);
-      bridge.announce(`Document settings saved: ${paths.length} change${paths.length === 1 ? '' : 's'}.`);
-    } catch (err) { error.textContent = 'Not saved: ' + (err?.message || err); }
+      bridge.announce(`Document settings ${saves ? 'saved' : 'applied'}: ${paths.length} change${paths.length === 1 ? '' : 's'}.`);
+    } catch (err) { error.textContent = (saves ? 'Not saved: ' : 'Not applied: ') + (err?.message || err); }
   });
 
   bridge.root.append(dialog);
