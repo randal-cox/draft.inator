@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **cite.inator fixes adopted** (unreleased cite.inator commit `04ad6f6`, until its release): a quoted tag list
+  (`tags:"a, b"`) means the same as the bare one (#70); no lone "·" before an endnote's back-links when a work has no
+  access links (#76); and a long run of backslashes no longer stalls the importer (#99). `test/cite-inator-fixes.test.js`
+  checks all three against the vendored bundles.
 - **The Cite block's pattern runs in linear time** (found by cms.inator). `{cite ` followed by a run of spaces and no
   closing brace made it backtrack: 67 ms at 500 spaces, 364 ms at 1,000, 2.8 s at 2,000 (×8 for each doubling), and
   `numberDocument` took 30 s on 5,000. Each run of spaces is now taken whole, in `src/blocks/citation.js` and

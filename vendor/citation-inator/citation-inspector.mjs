@@ -793,7 +793,9 @@ function parseItem(text) {
       editorNote = unescape(match[1]);
     } else if (option.startsWith("note:")) return null;
     else if (option.startsWith("tags:")) {
-      const tags = option.slice(5).trim().split(",").map((tag) => tag.trim());
+      const raw = option.slice(5).trim();
+      const quoted = /^"((?:\\.|[^"\\])*)"$/.exec(raw);
+      const tags = unescape(quoted ? quoted[1] : raw).split(",").map((tag) => tag.trim());
       if (markerTags !== void 0 || !tags.every((tag) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(tag))) return null;
       markerTags = [...new Set(tags)];
     } else if (/^(prefix|locator):/.test(option)) {
