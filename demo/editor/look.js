@@ -4,7 +4,8 @@
 // the page is drawn, so there is no flash of the wrong look; the strip is wired up once the page has loaded.
 (function () {
   'use strict';
-  var LOOKS = ['kr', 'inator', 'plain'], MODES = ['system', 'light', 'dark'];
+  // The first look is the default (Randal, 24 Dec 2026: Inator).
+  var LOOKS = ['inator', 'kr', 'plain'], MODES = ['system', 'light', 'dark'];
   var KEY = 'draft-inator-demo:look', MODE_KEY = 'draft-inator-demo:mode';
   var params = new URLSearchParams(location.search);
   function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
