@@ -191,6 +191,36 @@ second pass changes nothing.
 - `label:fig:depth` (0.5.0) names the figure for cross-references. It's read only when it's a valid label
   (`kind:name`, lowercase letters, digits, and hyphens); anything else is kept as another option, as before.
 
+#### Live figures: `js:` sources (unreleased, next 0.x)
+
+A figure's first part may name a renderer instead of an image: `js:` and a name (lowercase letters, digits, `-`, and
+`_`, starting with a letter), written bare. Its settings are ordinary options in the same tag, after or among the
+Figure's own:
+
+```
+{figure js:contamination | label:fig:contrast | alt:"Group difference across infiltration levels." |
+ caption:"With and without screening." | align:centre | width:full | wrap:no | chart:difference | b0:.60 | … | seed:1992}
+```
+
+- Everything above holds unchanged: `alt`, `caption`, `credit`, `licence`, `source`, `align`, `width`, `wrap`, and
+  `label` mean what they mean for an image, js figures and images share one numbering, and `{ref fig:…}` reads the
+  same for both. A renderer can't declare a setting by one of those nine names.
+- A setting is `name:value`, the name letters, digits, `-`, and `_` (case kept: `N:202`). Values follow the notation
+  above. Every option is kept in its place with its exact text; a number keeps its spelling (`.60` stays `.60`,
+  `1e-3` and `-0` too), and an option changes only when an author changes it.
+- The text never carries code: only a renderer the host registered draws (docs/editor.md, "Live figures"). Where the
+  renderer isn't registered (another site, a server, a build without it), a host shows the figure's saved static SVG
+  if it has one, else its alt text and caption, and keeps the tag as written.
+- For a registered renderer, a setting it doesn't know, one written twice, or a value its type doesn't allow is an
+  error, shown, never dropped or corrected; a setting not written uses the renderer's default (or is an error if the
+  renderer marks it required). A new figure is written with every setting, so a later default can't change it.
+- Static output: a drawing is an SVG stamped with what made it: `data-draft-figure` (the renderer),
+  `data-draft-label`, `data-draft-fingerprint`, `role="img"`, `aria-label` (the alt text), a `<title>`, and a
+  `<metadata>` holding JSON `{ "draft-figure": 1, renderer, label, fingerprint, tag, params }`, `tag` being the whole
+  `{figure …}` line. Where a host keeps these files is the host's choice; the label names each one.
+- Reading, writing, checking, and drawing are one pure module hosts import: `src/editor/js-figures.js`
+  (`parseFigure`, `serializeFigure`, `setOption`, `readParams`, `renderStatic`, `stampSVG`, `readStamp`).
+
 ### Equations and cross-references (0.5.0)
 
 The article's own Markdown, not a block, so Sveltia leaves it as text and nothing round-trips through a form:
@@ -454,6 +484,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+
+- Unreleased (additive, next 0.x): live figures. A figure's first part may be `js:<name>`, a renderer the host
+  registered, with its typed settings as options in the same tag; static drawings are stamped SVGs (above). The Figure
+  block writes a `js:` source bare (before, a typed `js:name` would have been quoted, which no page relied on). Hosts
+  register renderers with mountEditor's `figures.renderers` or `window.DraftFigures.register(name, renderer)`.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

@@ -140,7 +140,8 @@ figures, tables, and equations are numbered and worded, per site and per article
   has towards it: the provenance events (#74), versions (#87), and the merge core's `sources` (#90), which record
   who wrote what. Hosts (docs.inator, cms.inator) store the materials and records. Its owner decisions (section 14)
   come first.
-- **Trusted JavaScript for figures.** Computed figures (BEST and the contamination desk are good examples): a figure
+- **Trusted JavaScript for figures** (in progress: registered renderers only; see "From the contamination writing
+  desk" below). Computed figures (BEST and the contamination desk are good examples): a figure
   whose picture is drawn by registered code from parameters kept in the figure's tag, with its rendered result kept
   per version so an old version still shows the picture it had. Starts from the desk's `js-figure.mjs` and its
   "one `{figure …}` grammar" proposal (branch `handoff/contamination`). Running authors' own code needs its own
@@ -173,6 +174,9 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
       the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
       helpers so hosts don't re-implement it. Prove it with a second small renderer.
+      **In progress ("trusted JS figures"):** the registry, the pure module (`src/editor/js-figures.js`), the Figure
+      dialog's generated form, static stamped SVGs, and the demo's `js:wave` are in review; contamination's own
+      renderer moving onto it is next.
 - [ ] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).

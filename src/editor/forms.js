@@ -232,5 +232,20 @@
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
 
+  // Live figures ({figure js:<name> | …}): renderers registered here by name, as blocks are, for every editor on the
+  // page (mountEditor's figures.renderers wins over these). Only registered code ever draws a figure; the text names a
+  // renderer and gives it values, never code. The editor checks each one (src/editor/js-figures.js, checkRenderer).
+  var figures = window.DraftFigures && window.DraftFigures.renderers ? window.DraftFigures.renderers : {};
+  window.DraftFigures = {
+    renderers: figures,
+    register: function (name, renderer) {
+      if (!/^[a-z][a-z0-9_-]*$/.test(String(name))) throw new TypeError('DraftFigures.register: "' + name + '" isn\'t a renderer name (lowercase letters, digits, - and _).');
+      if (!renderer || (typeof renderer.render !== 'function' && typeof renderer.toSVG !== 'function')) throw new TypeError('DraftFigures.register: a renderer needs render(params, ctx) or toSVG(params).');
+      figures[name] = renderer;
+      return renderer;
+    },
+    names: function () { return Object.keys(figures); }
+  };
+
   window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads' };
 })();

@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **Live figures ("trusted JS figures")**, Randal's top priority, for contamination and then docs.inator. A figure's
+  source may be `js:<name>`, a renderer the host registered, with its typed settings as ordinary options in the same
+  tag: `{figure js:wave | label:fig:wave | alt:"…" | caption:"…" | amplitude:.60 | frequency:2 | colour:blue}`.
+  Alt text, caption, credit, licence, source, alignment, width, wrap, and `fig:` labels mean what they mean for an
+  image, and images and live figures share one numbering and `{ref fig:…}`. Only registered code runs; the text never
+  carries code (docs/editor.md, "Live figures", says where the boundary is).
+  - Hosts register renderers with mountEditor's `figures: { renderers }` or `window.DraftFigures.register(name, r)`
+    (forms.js). A renderer has a `label`, a typed `params` schema (number, integer, string, enum, boolean, with min,
+    max, step, choices, default, required, label, and help), `render(params, { el, theme, signal, width })`, and
+    optionally `toSVG`, `fingerprint`, and `validate`.
+  - Round trips: every option is kept in order with its exact text; numbers keep their spelling (`.60`, `1e-3`, `-0`);
+    editing one setting changes only that option, spacing included. Contamination's figure line round-trips byte for
+    byte. Unknown settings are reported as errors and never dropped. The Figure block now writes a `js:` source bare.
+  - The preview draws live figures asynchronously, keeps drawings by their settings, cancels drawings no longer
+    needed, and shows an accessible error for a renderer that fails or takes too long (`figures.timeout`, 10 seconds),
+    or for settings with problems (counted in the status line's "to fix"). Without the renderer: the host's saved SVG
+    (`figures.staticSVG`), else the alt text, caption, and "Needs js:name".
+  - Insert → Live figure… and Edit open the Figure dialog with a renderer picker, a form drawn from the schema (typed
+    inputs with ranges and help, selects for choices), the figure drawn beside it as settings change, and the shared
+    Figure fields; built like the other dialogs, so the movable-dialogs hook (#106) picks it up.
+  - Static output for print, PDF, export, and servers: drawings print as vector SVG with their numbers and captions,
+    and Print and Export wait for figures being drawn. Each drawing is stamped with its renderer, label, fingerprint,
+    and the whole tag (`<metadata>` and data attributes), so the SVG alone says how to make it again.
+    `editor.figureSVG(label)`, `editor.figureSVGs()`, and, with no editor, `renderStatic(text, renderers)`.
+  - One pure module for hosts: `src/editor/js-figures.js` (parse, serialize, set one option, read typed settings,
+    render, renderStatic, stamp). The data contract gains the `js:` source (additive).
+  - The demo: a synthetic `js:wave` renderer (`demo/editor/wave.mjs`) and `?sample=figures`. Tests:
+    `test/js-figures.test.js`, and a browser check, `test/browser/js-figures.check.cjs` (Playwright; not part of
+    `npm test`).
+
 - **No flash of the text pane's focus ring** (Randal, 24 Dec 2026: File → Start again from the sample "briefly
   highlights the editor window … then went away. Clicking the Tools menu did it again"). Start again puts focus back in
   the text, and the text pane drew its ring on any focus (Tidy view's `.cm-focused`, and a text box, which matches

@@ -38,7 +38,7 @@
 .di-editor button:disabled { opacity: .45; cursor: default; }
 .di-editor .di-primary { background: var(--di-accent); border-color: var(--di-accent); color: var(--di-accent-ink); }
 .di-editor .di-quiet { background: transparent; color: var(--di-accent); border-color: var(--di-accent); }
-.di-editor input[type=text], .di-editor select, .di-editor textarea {
+.di-editor input[type=text], .di-editor input[type=number], .di-editor select, .di-editor textarea {
   width: 100%; font: inherit; color: var(--di-ink); background: var(--di-bg); border: 1px solid var(--di-line); border-radius: 6px; padding: .4rem .55rem;
 }
 .di-editor label { display: block; font-weight: 600; margin: .6rem 0 .2rem; }
@@ -232,6 +232,43 @@
 .di-article .fig.align-full { width: 100%; clear: both; }
 .di-article .di-missing { display: grid; place-items: center; aspect-ratio: 3 / 2; border: 1px dashed var(--di-line); border-radius: 3px;
   color: var(--di-muted); font: .85rem/1.4 var(--di-sans); padding: 1rem; text-align: center; }
+
+/* Live figures ({figure js:<name> | …}): drawn by the host's renderer as SVG, which scales with the figure's width
+   and prints as vectors. A placeholder, an error, or a figure whose renderer isn't on the page shows its alt text. */
+.di-article .fig .di-jsfig > svg { display: block; width: 100%; height: auto; max-width: 100%; overflow: visible; }
+.di-article .fig .di-jsfig-pending, .di-article .fig .di-jsfig-missing, .di-article .fig .di-jsfig-error {
+  border: 1px dashed var(--di-line); border-radius: 3px; padding: .75rem 1rem; font: .85rem/1.4 var(--di-sans); color: var(--di-muted); }
+.di-article .fig .di-jsfig-pending { min-height: 8rem; display: grid; place-items: center; }
+.di-article .fig .di-jsfig-error { border-color: var(--di-error); }
+.di-article .fig .di-jsfig-error strong { color: var(--di-error); }
+.di-article .fig .di-jsfig p { margin: 0 0 .35rem; }
+.di-article .fig .di-jsfig-errors { margin: .25rem 0 0; padding-left: 1.2rem; }
+@media print {
+  .di-article .fig { break-inside: avoid; page-break-inside: avoid; }
+  .di-article .fig .di-jsfig-pending .di-jsfig-note, .di-article .fig .di-jsfig-missing .di-jsfig-note { display: none; }
+  .di-article .fig .di-jsfig-pending, .di-article .fig .di-jsfig-missing { border: 0; padding: 0; min-height: 0; }
+}
+
+/* The live figure dialog: settings beside the drawing, the Figure fields under them. */
+.di-jsfig-dialog { width: min(60rem, calc(100vw - 2rem)); }
+.di-jsfig-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; align-items: start; }
+@media (max-width: 44rem) { .di-jsfig-sides { grid-template-columns: 1fr; } }
+.di-jsfig-pick { margin-bottom: .5rem; }
+.di-jsfig-pick label, .di-jsfig-param > label { display: block; font-weight: 600; margin: .5rem 0 .2rem; }
+.di-jsfig-param.check { display: grid; grid-template-columns: auto 1fr; gap: 0 .5rem; align-items: center; margin-top: .5rem; }
+.di-jsfig-param.check > label { margin: 0; }
+.di-jsfig-param.check > .hint, .di-jsfig-param.check > .di-error { grid-column: 1 / -1; }
+.di-jsfig-param .hint { margin: .2rem 0 0; }
+.di-jsfig-param input[type=number] { max-width: 12rem; }
+.di-jsfig-key { font: .78rem/1 var(--di-mono); color: var(--di-muted); margin-left: .45rem; font-weight: 400; }
+.di-jsfig-field-error:empty { display: none; }
+.di-jsfig-param [aria-invalid=true] { border-color: var(--di-error); }
+.di-jsfig-look { position: sticky; top: 0; }
+.di-jsfig-shown { min-height: 10rem; border: 1px solid var(--di-line); border-radius: 8px; padding: .5rem; background: var(--di-bg); }
+.di-jsfig-shown > svg { display: block; width: 100%; height: auto; }
+.di-jsfig-shown[aria-busy=true] { opacity: .6; }
+.di-jsfig-status { min-height: 1.3em; margin: .3rem 0 0; }
+.di-card-live { font: 600 .75rem/1 var(--di-sans); letter-spacing: .04em; text-transform: uppercase; }
 
 /* Import citations: the review dialog. */
 .di-editor .di-import { width: min(48rem, calc(100vw - 32px)); }

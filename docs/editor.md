@@ -170,6 +170,7 @@ editor.on('provenance', ({ kind, range, text, detail }) => recordWhereWordsCameF
 editor.insert('{cite bell-1992-ritual}');                   // at the cursor, as one undoable step
 // before your own save: editor.flush(); then save editor.text
 stop();                                                     // or editor.off('change', fn)
+await editor.figureSVG('fig:wave');                         // a live figure's static SVG (see "Live figures")
 ```
 
 ### Events
@@ -600,6 +601,147 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   cases, aligned lines), relations, and Greek letters, which wraps any selected LaTeX; on its own line or inside the
   sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
 - Try it: `demo/editor/?sample=equations`.
+
+## Live figures
+
+A live figure is a figure drawn by the site's own JavaScript from settings written in the figure's tag. Its source is
+`js:` and the name of a renderer the host registered, in place of an image's path; everything else is the Figure you
+know (alt text, caption, credit, licence, source, alignment, width, wrap, and a `fig:` label, numbered with images):
+
+```text
+{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:centre | amplitude:.60 | frequency:2 | colour:blue}
+
+See {ref fig:wave}.
+```
+
+The syntax is in the [data contract](data-contract.md) ("Live figures"). Try it: `demo/editor/?sample=figures`, and
+Insert → Live figure… in any sample.
+
+### The security boundary: trusted JS figures
+
+- **Only code the host registered runs.** The text names a renderer and gives it typed values; it never carries code.
+  Nothing evaluates text: no `eval`, no `Function`, no script or module loaded from a URL in the text.
+- So a renderer is as trusted as the rest of the site's JavaScript, and is reviewed and deployed with it. A writer can
+  choose which registered renderer draws a figure and with what settings, nothing more.
+- Running an author's own code would need its own design (a sandboxed frame, what it may load, how results are
+  exported); this isn't that, and the roadmap keeps it apart.
+- Under a strict Content Security Policy, draw with SVG presentation attributes (`fill="…"`, `stroke="…"`), not `style`
+  attributes or `<style>` elements, which `style-src 'self'` blocks. Draw ink with `currentColor`, so dark mode and print
+  follow the page by themselves.
+
+### Registering a renderer
+
+Pass renderers when mounting, or register them on the page for every editor (as blocks register themselves); the
+mount option wins where both name one.
+
+```js
+mountEditor(el, { …, figures: { renderers: { wave } } });
+// or, in a classic script after forms.js:
+window.DraftFigures.register('wave', wave);
+```
+
+A renderer is an object:
+
+| Member | What it is |
+|---|---|
+| `label` | Its name in the Figure dialog ("Wave") |
+| `params` | name → `{ type, min, max, step, choices, default, required, label, help }`. `type` is `number`, `integer`, `string`, `enum`, or `boolean`; `choices` (for `enum`) are strings or `{ value, label }` |
+| `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
+| `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
+| `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
+| `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
+
+`theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colours, for a renderer that
+wants them. Renderers should be deterministic: a seed is a setting like any other, so the same settings draw the same
+figure. The editor checks each renderer when it uses it (a bad name, no drawing function, a setting named like a
+Figure option, a default its own type rejects) and leaves out one with problems, saying why in the console.
+
+A complete minimal renderer (the demo's, `demo/editor/wave.mjs`, adds bars, labels, and a check):
+
+```js
+const wave = {
+  label: 'Wave',
+  fingerprint: 'wave 1.0.0',
+  params: {
+    amplitude: { type: 'number', min: 0, max: 1, step: 0.05, default: 0.8, label: 'Amplitude', help: 'How high it rises.' },
+    frequency: { type: 'number', min: 0.5, max: 8, step: 0.5, default: 2, label: 'Frequency' },
+    colour: { type: 'enum', choices: ['blue', 'orange'], default: 'blue', label: 'Colour' }
+  },
+  toSVG({ amplitude, frequency, colour }) {
+    const d = Array.from({ length: 201 }, (_, i) => `${i ? 'L' : 'M'}${i * 3} ${100 - 90 * amplitude * Math.sin(2 * Math.PI * frequency * i / 200)}`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" width="600" height="200">`
+      + `<line x1="0" y1="100" x2="600" y2="100" stroke="currentColor" stroke-opacity=".4"/>`
+      + `<path d="${d}" fill="none" stroke="${colour === 'orange' ? '#d9822b' : '#3b7dd8'}" stroke-width="3"/></svg>`;
+  },
+  async render(params) { return this.toSVG(params); }
+};
+mountEditor(el, { text, render, figures: { renderers: { wave } } });
+```
+
+### In the editor
+
+- **Insert → Live figure…** (shown once a renderer is registered) opens the Figure dialog with a list of the page's
+  renderers. Editing a live figure (Edit, Ctrl+E, or its card in Tidy view) opens the same dialog for it.
+- The dialog shows the renderer's settings as a form drawn from `params`: number inputs with their `min`, `max`, and
+  `step`, choices as selects, yes or no as a checkbox, each with its `help` and its range; the figure drawn beside them
+  as they change; and the Figure's own fields under them. A value out of range is marked at its input, and nothing is
+  drawn from it. It's movable like the editor's other dialogs.
+- It writes the one `{figure …}` line and changes only what was changed: a setting not touched keeps its spelling
+  (`.60` stays `.60`); a number typed is written as typed. A new figure is written with every setting, so a later
+  change of default can't change it. Settings the renderer doesn't know are listed and kept as written.
+- **The preview** draws each live figure as an SVG that scales with its width. Drawing is asynchronous and cancellable:
+  a placeholder ("Drawing js:wave…", its alt text for screen readers) until the renderer is done; a drawing is kept by
+  its settings, so typing elsewhere redraws nothing; a renderer still at work when its figure leaves the text is
+  cancelled (the `signal` aborts). A renderer that fails or takes longer than `figures.timeout` (default 10 seconds)
+  shows an error in the figure's place; the editor goes on.
+- Settings with problems (unknown, repeated, the wrong type, out of range, required and missing, or the renderer's own
+  `validate`) show in the figure's place, listed, and count among the status line's "to fix"; the text is untouched.
+- **A renderer that isn't on the page** (another site, a build without it): the host's saved static SVG, if
+  `figures.staticSVG({ name, label, tag })` returns one; otherwise the alt text and caption, with "Needs js:name". The
+  tag is kept exactly as written.
+
+### Static output: print, PDF, export, and keeping a drawing with the text
+
+For papers (docs.inator), the static drawing matters as much as the live one: a figure has to print as crisp vector
+SVG with its number and caption, and the drawing with its settings and fingerprint has to be enough to make it again.
+
+- **Print and PDF** print the preview: live figures are inline SVG, so they print as vectors, with their numbers and
+  captions, and a figure isn't split across pages. Placeholders and notes don't print, and the dialog's controls
+  aren't in the preview at all. File → Print (and Export as PDF) waits for figures still being drawn. Ink drawn with
+  `currentColor` prints black.
+- **Export as HTML** carries the drawings inline.
+- **Every drawing is stamped** with what made it (`stampSVG`): `data-draft-figure`, `data-draft-label`,
+  `data-draft-fingerprint`, `role="img"` and `aria-label` (the alt text), a `<title>`, and a `<metadata>` holding
+  `{ "draft-figure": 1, renderer, label, fingerprint, tag, params }`. `tag` is the whole `{figure …}` line, exactly as
+  written, so the SVG alone says which renderer, which version, and which settings (seed included) made it.
+  `readStamp(svg)` reads it back.
+- **From the editor:** `await editor.figureSVG('fig:wave')` is one figure's stamped SVG (from `toSVG`, else `render`),
+  and `await editor.figureSVGs()` every live figure's, each `{ label, name, tag, status, svg, fingerprint, params,
+  errors }`. `editor.figureRenderers` lists the renderers it can use.
+- **On a server or in a build:** `renderStatic(text, renderers)` from `src/editor/js-figures.js` does the same with no
+  editor (renderers need `toSVG` where there is no `document`). Status `missing`, `invalid`, or `failed` says why a
+  figure has no drawing.
+- **Keeping it next to the text** is the host's choice; draft.inator doesn't decide where. One way: at save, write each
+  `ok` result's `svg` beside the page (`figures/<page>/<label>.svg`, or in the same commit), and give the editor a
+  `staticSVG` that returns it, so the figure shows where the renderer isn't loaded, and a version keeps the picture
+  it had. The stamp lets a host check a kept drawing still matches the text (compare `tag` and `fingerprint`) and
+  redraw it when not.
+
+```js
+import { renderStatic } from '/admin/draft-inator/editor/js-figures.js';
+const drawings = await renderStatic(body, { wave });
+for (const d of drawings) if (d.status === 'ok') await store.put(`${slug}/${d.label || 'figure-' + d.start}.svg`, d.svg);
+```
+
+### For hosts: the pure module
+
+`src/editor/js-figures.js` has no window and no document, so a host's server reads and writes figures exactly as the
+editor does: `parseFigure(tag)` and `serializeFigure(fig)` (byte for byte), `setOption(fig, key, raw)` and
+`removeOption` (one option changes, nothing else), `patchFigure`, `findJsFigures(text)`, `readParams(fig, renderer)`
+(typed values, the values as written, errors, warnings, unknown and missing settings), `coerceParam`, `formatParam`,
+`checkRenderer`, `resolveRenderers`, `createFigureRegistry`, `renderFigure` (async, cancellable, timed), `renderStatic`,
+`stampSVG`, `readStamp`, and `newFigureTag`. Numbering (`numberDocument`, `numbering.js`) counts live figures and
+images in one sequence.
 
 ## Tidy view
 
