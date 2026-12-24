@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fix: Edit stays hidden in Tidy view** (Randal, 24 Dec 2026). With the cursor beside a citation it showed "Edit
+  citation"; with Tidy on every block is a chip or card you click, so Edit only shows with Tidy off (Ctrl+E still works).
 - **Document settings, first steps** (Randal, 24 Dec 2026; the plan is `docs/document-settings.md`). How one text is
   numbered and worded, in layers, later winning key by key: built-in (today's behaviour), the site
   (`window.DRAFT_DOCUMENT`, new and optional, with per-collection defaults; `documentDefaults` over it), and the
