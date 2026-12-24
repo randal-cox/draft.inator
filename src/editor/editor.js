@@ -485,7 +485,9 @@ export function mountEditor(root, options = {}) {
     }
     return out;
   };
-  const findBar = EDIT.find === true ? createFindBar({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg) }) : null;
+  // With the editor's own Versions panel, the bar also searches all versions ("All versions"; Edit → Find in versions…).
+  const findBar = EDIT.find === true ? createFindBar({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg),
+    versions: EDIT.findInVersions === true ? async (query, compiled) => { await openVersions({ focus: false }); versionsPanel?.findIn(query, compiled); } : null }) : null;
   const panes = el('div', { class: 'di-panes' }, [el('div', { class: 'di-pane di-write' }, [findBar?.element, sourceBox].filter(Boolean)), readPane]);
   // Save a named version…, and Rename in the Versions panel: a small dialog for a name.
   const nTitle = el('h2', { text: 'Save a named version' }), nInput = el('input', { type: 'text', id: 'di-version-name-' + Math.random().toString(36).slice(2, 8), maxlength: '200', autocomplete: 'off' });
@@ -1428,7 +1430,7 @@ export function mountEditor(root, options = {}) {
     },
     'select-all': () => { source.focus(); source.setSelectionRange(0, source.value.length); },
     find: () => findBar?.show(),
-    'find-versions': async () => { await openVersions(); versionsPanel?.showFind(); }
+    'find-versions': async () => { if (findBar) findBar.show({ scope: 'versions' }); else { await openVersions(); versionsPanel?.showFind(); } }
   };
   for (const [cmd, key] of [['undo', 'undo'], ['redo', 'redo'], ['cut', 'cut'], ['copy', 'copy'], ['paste', 'paste'], ['select-all', 'selectAll'], ['find', 'find'], ['find-versions', 'findInVersions']]) {
     if (EDIT[key] === true) COMMANDS[cmd] = editItems[cmd];
@@ -1998,7 +2000,7 @@ export function mountEditor(root, options = {}) {
     });
     nameIt.addEventListener('click', () => askName({ title: 'Name this version', action: 'Name it', job: { id: nameIt.dataset.id } }));
   }
-  async function openVersions() {
+  async function openVersions({ focus = true } = {}) {
     if (!versionsPanel) {
       versionsPanel = createVersionsPanel({
         store: vstore, getText: whole, restore: restoreVersion, announce,
@@ -2007,19 +2009,20 @@ export function mountEditor(root, options = {}) {
           download: (name, content, type) => download(name, content, type, { quiet: true }),
           onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); },
           // Find in versions is reached from Edit (and ⌘F in the panel) when the Edit menu has it.
-          findOnDemand: EDIT.findInVersions === true
+          findOnDemand: EDIT.findInVersions === true && !!findBar
         },
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id } }),
         onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);
       if (EDIT.findInVersions === true) versionsPanel.element.addEventListener('keydown', e => {
-        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || '').toLowerCase() === 'f') { e.preventDefault(); versionsPanel.showFind(); }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || '').toLowerCase() === 'f') { e.preventDefault(); COMMANDS['find-versions'](); }
       });
     }
     root.classList.add('di-versions-open');
     if (root.classList.contains('di-plain')) setPlain(false);
-    await versionsPanel.open();
+    if (versionsPanel.isOpen && !focus) return;
+    await versionsPanel.open({ focus });
   }
   // At opening: what the newest version is (a kept copy from a tab that closed becomes a version: see Start).
   async function startVersions(given, kept) {

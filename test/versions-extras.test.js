@@ -8,8 +8,9 @@ import { createBrowserVersions, memoryStore, versionSender, versionError, troubl
 import {
   findPattern, findMatches, snippet, searchVersions, versionsFile, parseVersionsFile, planLoad, collectVersions, removeAllVersions,
   allVersionInfo, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText, persistentOutbox, versionNote,
-  markdownWithVersion, VERSIONS_FILE
+  markdownWithVersion, VERSIONS_FILE, AGE_CHOICES, olderAutomatic, sittingState, toggleSitting, removalSummary, keepForUndo, choosable
 } from '../src/editor/versions-extras.js';
+import { compileFind } from '../src/editor/edit-menu.js';
 import { standaloneHTML } from '../src/editor/file-menu.js';
 
 const store = (opts = {}) => createBrowserVersions({ key: 'doc', kv: memoryStore(), broadcast: false, ...opts });
@@ -164,6 +165,91 @@ test('Remove all: the store’s clear, or each version it may remove', async () 
   assert.deepEqual(await removeAllVersions(host), { removed: 2, kept: 1 });
   assert.deepEqual(items.map(v => v.id), ['2']);
   await assert.rejects(removeAllVersions({ list: host.list, read: host.read, add() {} }), /can’t remove/);
+});
+
+test('searchVersions with the Find bar’s options: match case, a regular expression, and a slow pattern counted', async () => {
+  const s = store();
+  await s.add({ text: 'The Needle.' }); await s.add({ text: 'a needle, b2' }); await s.add({ text: 'nothing here' });
+  const all = async (q, how, o = {}) => { const out = []; for await (const r of searchVersions(s, q, { compiled: how, ...o })) out.push(r); return out; };
+  const cased = await all('Needle', compileFind('Needle', { matchCase: true }));
+  assert.deepEqual(cased.filter(r => r.type === 'match').map(r => r.snippet.match), ['Needle']);
+  const re = await all('[ab]\\d', compileFind('[ab]\\d', { regex: true }));
+  assert.deepEqual(re.filter(r => r.type === 'match').map(r => r.snippet.match), ['b2']);
+  const slow = await all('e', compileFind('e', { regex: true }), { budget: -1 });
+  assert.equal(slow.at(-1).slow, 0, 'one-line texts finish before the clock is looked at');
+});
+
+// ---------- Choosing versions to remove ----------
+
+const V = (id, at, extra = {}) => ({ id, at, kind: 'auto', ...extra });
+
+test('Select automatic versions older than…: only unnamed automatic ones that may be removed, never the newest', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  const day = 864e5;
+  const list = [
+    V('new', '2026-12-24T11:00:00Z'), V('old-auto', '2026-12-10T10:00:00Z'), V('old-named', '2026-12-10T10:00:00Z', { name: 'sent out' }),
+    V('old-saved', '2026-12-01T10:00:00Z', { kind: 'saved' }), V('old-fixed', '2026-12-01T10:00:00Z', { removable: false }), V('recent', '2026-12-23T10:00:00Z')
+  ];
+  assert.deepEqual(olderAutomatic(list, 7 * day, { now }).map(v => v.id), ['old-auto']);
+  assert.deepEqual(olderAutomatic(list, day, { now }).map(v => v.id), ['old-auto', 'recent']);
+  assert.deepEqual(olderAutomatic([V('only', '2020-01-01T00:00:00Z')], day, { now }), [], 'the newest stays even when old');
+  assert.deepEqual(AGE_CHOICES.map(a => a.label), ['a day', 'a week', 'a month', 'three months']);
+});
+
+test('a sitting’s checkbox: all, some, or none; ticking it chooses all, or none when all were', () => {
+  const sit = [V('a', '2026-12-24T10:00:00Z'), V('b', '2026-12-24T10:05:00Z'), V('c', '2026-12-24T10:10:00Z', { removable: false })];
+  assert.equal(sittingState(sit, new Set()), 'none');
+  assert.equal(sittingState(sit, new Set(['a'])), 'some');
+  assert.equal(sittingState(sit, new Set(['a', 'b'])), 'all', 'one that can’t be removed doesn’t count');
+  const on = toggleSitting(sit, new Set(['a', 'x']));
+  assert.deepEqual([...on].sort(), ['a', 'b', 'x'], 'other sittings’ choices kept; the fixed one never chosen');
+  assert.deepEqual([...toggleSitting(sit, on)], ['x']);
+  assert.equal(choosable({ removable: false }), false);
+  assert.equal(sittingState([V('z', '2026-12-24T10:00:00Z', { removable: false })], new Set()), 'none');
+});
+
+test('Remove selected… says what goes: counts by kind, named ones by name, a second question only for kept-on-purpose ones', () => {
+  const autos = [V('1', '2026-12-24T10:00:00Z'), V('2', '2026-12-24T10:01:00Z')];
+  const plain = removalSummary(autos, { where: 'this browser', undoable: true });
+  assert.equal(plain.text, 'Remove these 2 versions from this browser? They are 2 automatic. You can undo this for 30 seconds afterwards. The text in the page stays as it is.');
+  assert.equal(plain.second, false);
+  assert.equal(plain.yes, 'Remove 2 versions');
+  const mixed = removalSummary([...autos, V('3', '2026-12-24T10:02:00Z', { kind: 'saved' }), V('4', '2026-12-24T10:03:00Z', { name: 'sent out' }),
+    V('5', '2026-12-24T10:04:00Z', { kind: 'saved', name: 'draft 2' }), V('6', '2026-12-24T10:05:00Z', { removable: false })], { where: 'the site', when: () => 'Today, 10:02' });
+  assert.equal(mixed.remove.length, 5);
+  assert.equal(mixed.kept, 1);
+  assert.deepEqual(mixed.counts, { automatic: 2, saved: 1, named: 2 });
+  assert.equal(mixed.text, 'Remove these 5 versions from the site? They are 2 automatic, 1 saved, and 2 named (named: “sent out”, “draft 2”). 1 can’t be removed here and will stay. This can’t be undone. The text in the page stays as it is.');
+  assert.equal(mixed.second, true);
+  assert.equal(mixed.secondText, '2 named (“sent out”, “draft 2”) and 1 saved (Today, 10:02) were kept on purpose, and pruning would never remove them. Remove them too? Cancel removes nothing.');
+  const one = removalSummary([V('n', '2026-12-24T10:00:00Z', { name: 'x' })]);
+  assert.equal(one.yes, 'Remove it');
+  assert.match(one.text, /^Remove this version from this browser\? It is 1 named \(named: “x”\)\./);
+  assert.match(one.secondText, /^1 named \(“x”\) was kept on purpose, and pruning would never remove it\. Remove it too\?/);
+  assert.equal(removalSummary([V('f', '2026-12-24T10:00:00Z', { removable: false })]).text, 'None of these versions can be removed here.');
+  const many = removalSummary(Array.from({ length: 10 }, (_, i) => V('m' + i, '2026-12-24T10:00:00Z', { name: 'n' + i })), { most: 3 });
+  assert.match(many.text, /\(named: “n0”, “n1”, “n2”, 7 more\)/);
+});
+
+test('Undo a removal: the records kept first put every version back exactly, with its key', async () => {
+  const s = store();
+  await s.add({ text: 'one', key: 'k1' });
+  const named = (await s.add({ text: 'two', kind: 'saved', name: 'keep me' })).version;
+  await s.add({ text: 'three' });
+  const before = await collectVersions(s);
+  const chosen = before.filter(v => v.text !== 'three');
+  const records = await keepForUndo(s, chosen);
+  assert.deepEqual(records.map(r => r.text).sort(), ['one', 'two']);
+  assert.equal(records.find(r => r.text === 'one').key, 'k1');
+  for (const v of chosen) await s.remove(v.id);
+  assert.equal((await s.list()).items.length, 1);
+  const r = await s.import(records);
+  assert.equal(r.added, 2);
+  const after = await collectVersions(s);
+  const strip = l => l.map(({ id, at, kind, name, key, text }) => ({ id, at, kind, name, key, text })).sort((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(strip(after), strip(before));
+  assert.equal(after.find(v => v.id === named.id).name, 'keep me');
+  assert.equal(await keepForUndo({ list() {}, read() {}, add() {}, remove() {} }, chosen), null, 'a store without import: no undo, said first');
 });
 
 // ---------- Two tabs ----------

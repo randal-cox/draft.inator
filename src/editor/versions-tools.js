@@ -4,6 +4,7 @@
 // Load versions…, and, under More, Remove all versions…. Kept apart from versions-panel.js, which places two elements and watches its comparison.
 // The pure parts are in versions-extras.js. Plain browser JavaScript; no inline handlers.
 import { kindLabel, whenLabel } from './versions.js';
+import { compileFind } from './edit-menu.js';
 import { searchVersions, findPattern, collectVersions, versionsFile, parseVersionsFile, planLoad, allVersionInfo, removeAllVersions, AGE_CHOICES, olderAutomatic, sittingState, toggleSitting, removalSummary, keepForUndo, choosable } from './versions-extras.js';
 
 function el(tag, attrs = {}, kids = []) {
@@ -35,10 +36,12 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
  * @param {() => void} [p.onRemoved]  Versions were removed (the editor checks which is now the newest).
  * @param {() => void} [p.redraw]  Draws the list again (Select shows or hides its checkboxes).
  * @param {() => object[]} [p.shown]  The versions the list shows now.
- * @param {boolean} [p.findOnDemand]  Find in versions is hidden until showFind() (Edit → Find in versions…).
+ * @param {boolean} [p.findOnDemand]  The editor's Find bar drives Find in versions (its All versions scope): the
+ *   panel shows only what it found, and hides it with Close.
+ * @param {() => void} [p.onFindClosed]  The versions found were closed.
  * @param {number} [p.undoFor]  How long a removal can be undone, in ms (where the store can import).
  */
-export function createVersionsTools({ store, where, select, reload, say, fileName = () => 'versions.json', download = null, docKey = null, title = () => '', onRemoved = () => {}, redraw = () => {}, shown = () => [], findOnDemand = false, undoFor = 30000 }) {
+export function createVersionsTools({ store, where, select, reload, say, fileName = () => 'versions.json', download = null, docKey = null, title = () => '', onRemoved = () => {}, redraw = () => {}, shown = () => [], findOnDemand = false, undoFor = 30000, onFindClosed = () => {} }) {
   const id = 'di-vt-' + ++uid;
   const here = where === 'this browser' ? 'this browser' : where;
   const fromHere = 'from ' + here;
@@ -74,13 +77,22 @@ export function createVersionsTools({ store, where, select, reload, say, fileNam
   const results = el('ul', { class: 'di-v-results', hidden: true });
   const removeFound = el('button', { type: 'button', class: 'di-quiet', hidden: true });
   const nextHit = el('button', { type: 'button', class: 'di-quiet', text: 'Next match', hidden: true });
-  const closeFind = el('button', { type: 'button', class: 'di-quiet', text: 'Close', hidden: !findOnDemand, 'aria-label': 'Close Find in versions' });
-  const find = el('form', { class: 'di-v-find', role: 'search', 'aria-label': 'Find in versions', hidden: findOnDemand }, [
+  const closeFind = el('button', { type: 'button', class: 'di-quiet', text: 'Close', hidden: !findOnDemand, 'aria-label': 'Close the versions found' });
+  // Its own Match case and Regular expression, for a page without the Edit menu's Find bar (which drives it otherwise).
+  const caseBox = el('input', { type: 'checkbox', id: id + '-case' });
+  const regexBox = el('input', { type: 'checkbox', id: id + '-re' });
+  const ownRow = el('div', { class: 'di-v-find-own', hidden: findOnDemand }, [
     el('label', { for: input.id, text: 'Find in versions' }),
-    el('span', { class: 'di-v-find-row' }, [input, findButton, stopButton, clearButton, closeFind]),
+    el('span', { class: 'di-v-find-row' }, [input, findButton]),
+    el('span', { class: 'di-v-find-row' }, [el('label', { for: caseBox.id }, [caseBox, document.createTextNode(' Match case')]),
+      el('label', { for: regexBox.id, title: 'Regular expression' }, [regexBox, document.createTextNode(' .* Regular expression')])])
+  ]);
+  const heading = el('p', { class: 'di-v-find-head', hidden: !findOnDemand, text: 'Found in versions' });
+  const find = el('form', { class: 'di-v-find', role: 'search', 'aria-label': 'Find in versions', hidden: findOnDemand }, [
+    ownRow, heading, el('span', { class: 'di-v-find-row' }, [stopButton, clearButton, closeFind]),
     findStatus, results, el('div', { class: 'di-v-actions' }, [nextHit, canRemove ? removeFound : null])
   ]);
-  let query = '', found = [], searching = null, hitAt = -1, watched = null;
+  let query = '', found = [], searching = null, hitAt = -1, watched = null, compiled = null, described = '';
 
   function resultItem({ info, count, snippet }) {
     const kind = kindLabel(info);
@@ -93,24 +105,29 @@ export function createVersionsTools({ store, where, select, reload, say, fileNam
     b.addEventListener('click', () => select(info));
     return el('li', {}, [b]);
   }
-  async function runFind(q) {
+  // `how`: compileFind's result (match case, whole word, regular expression); a plain search without it.
+  async function runFind(q, how = null) {
     searching?.abort();
     const ctrl = new AbortController();
     searching = ctrl;
+    compiled = how?.re ? how : null;
+    described = compiled?.regex ? `match /${q}/` : `hold “${q}”`;
     query = q; found = []; results.replaceChildren(); results.hidden = true; removeFound.hidden = true;
-    results.setAttribute('aria-label', `Versions holding “${q}”`);
-    stopButton.hidden = false; clearButton.hidden = false;
+    find.hidden = false;
+    results.setAttribute('aria-label', `Versions that ${described}`);
+    stopButton.hidden = false; clearButton.hidden = findOnDemand;
     findStatus.textContent = 'Searching…';
     rehighlight();
-    let read = 0;
+    let read = 0, slow = 0;
     try {
-      for await (const r of searchVersions(store, q, { signal: ctrl.signal })) {
+      for await (const r of searchVersions(store, q, { signal: ctrl.signal, compiled })) {
         if (ctrl.signal.aborted) return;
         if (r.type === 'match') { found.push(r); results.hidden = false; results.append(resultItem(r)); }
-        else { read = r.read; if (r.more) findStatus.textContent = `Searching… ${plural(read, 'version')} read, ${found.length} found.`; }
+        else { read = r.read; slow = r.slow || 0; if (r.more) findStatus.textContent = `Searching… ${plural(read, 'version')} read, ${found.length} found.`; }
       }
       if (ctrl.signal.aborted) return;
-      findStatus.textContent = found.length ? `${plural(found.length, 'version')} of ${read} hold “${q}”. Choose one to see it, with the words marked.` : `No version holds “${q}” (${plural(read, 'version')} read).`;
+      const tooSlow = slow ? ` The pattern took too long on ${plural(slow, 'version')} (over 200 ms each), so ${slow === 1 ? 'it was' : 'they were'} searched only in part: try a simpler pattern.` : '';
+      findStatus.textContent = (found.length ? `${plural(found.length, 'version')} of ${read} ${described.replace(/^hold /, found.length === 1 ? 'holds ' : 'hold ').replace(/^match /, found.length === 1 ? 'matches ' : 'match ')}. Choose one to see it, with the words marked.` : `No version ${described.replace(/^hold /, 'holds ').replace(/^match /, 'matches ')} (${plural(read, 'version')} read).`) + tooSlow;
       foundLabel();
     } catch (e) {
       if (!ctrl.signal.aborted) findStatus.textContent = 'The versions couldn’t be searched: ' + (e?.message || e);
@@ -120,26 +137,30 @@ export function createVersionsTools({ store, where, select, reload, say, fileNam
   }
   find.addEventListener('submit', e => {
     e.preventDefault();
-    const q = input.value.trim();
+    const q = regexBox.checked ? input.value : input.value.trim();
     if (!q) { clearFind(); findStatus.textContent = 'Type a word or phrase to find.'; input.focus(); return; }
-    runFind(q);
+    const how = compileFind(q, { matchCase: caseBox.checked, regex: regexBox.checked });
+    if (how.error) { findStatus.textContent = how.error; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+    input.removeAttribute('aria-invalid');
+    runFind(q, caseBox.checked || regexBox.checked ? how : null);
   });
   stopButton.addEventListener('click', () => {
     searching?.abort(); searching = null; stopButton.hidden = true;
     findStatus.textContent = `Stopped: ${plural(found.length, 'version')} found so far.`;
     foundLabel();
-    input.focus();
+    (ownRow.hidden ? closeFind : input).focus();
   });
   function clearFind() {
     searching?.abort(); searching = null;
-    query = ''; found = []; input.value = '';
+    query = ''; found = []; input.value = ''; compiled = null;
+    if (findOnDemand) find.hidden = true;
     results.replaceChildren(); results.hidden = true; removeFound.hidden = true; stopButton.hidden = true; clearButton.hidden = true; nextHit.hidden = true;
     findStatus.textContent = '';
     rehighlight();
   }
   clearButton.addEventListener('click', () => { clearFind(); input.focus(); });
   // Opened from Edit → Find in versions…, the search hides again with Close (or Escape in an empty box).
-  function hideFind() { clearFind(); find.hidden = true; say('Find in versions closed.'); }
+  function hideFind() { clearFind(); find.hidden = true; input.removeAttribute('aria-invalid'); say('Find in versions closed.'); onFindClosed(); }
   closeFind.addEventListener('click', () => { hideFind(); selectToggle.focus(); });
   // Escape in a search box with words in it clears them, rather than closing the panel.
   input.addEventListener('keydown', e => {
@@ -157,7 +178,7 @@ export function createVersionsTools({ store, where, select, reload, say, fileNam
   function mark(root) {
     unmark(root);
     hitAt = -1;
-    const re = findPattern(query);
+    const re = compiled ? new RegExp(compiled.re.source, compiled.re.flags) : findPattern(query);
     if (!re) { nextHit.hidden = true; return 0; }
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('summary, .di-v-flag') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     const nodes = [];
@@ -408,7 +429,9 @@ export function createVersionsTools({ store, where, select, reload, say, fileNam
     get selecting() { return selecting; },
     checkbox, sittingCheckbox,
     /** Edit → Find in versions…: show the search and put the cursor in it. */
-    showFind() { find.hidden = false; input.focus(); input.select(); },
+    showFind() { find.hidden = false; if (!ownRow.hidden) { input.focus(); input.select(); } },
+    /** The Find bar's All versions: search with its query and options (compileFind's result). */
+    findIn(q, how) { runFind(q, how); },
     /** Mark the words found in this element (the comparison) now and whenever it is drawn again. */
     watch(root) {
       watched = root;

@@ -29,7 +29,7 @@ let uid = 0;
  * @param {(msg: string) => void} p.announce  Says something to screen readers.
  * @param {() => void} p.onClose  Called when the panel closes (the editor puts the focus back in the text).
  * @param {object} [p.tools]  For Find in versions, Select, Download, Load, and Remove all (versions-tools.js):
- *   { fileName, download, docKey, title, onRemoved, findOnDemand, undoFor }.
+ *   { fileName, download, docKey, title, onRemoved, findOnDemand, onFindClosed, undoFor }.
  */
 export function createVersionsPanel({ store, getText, restore, rename, announce, onClose, tools: toolOptions = {} }) {
   const id = 'di-v-' + ++uid;
@@ -274,10 +274,11 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   const api = {
     element,
     get isOpen() { return open; },
-    async open() {
+    /** Open the panel; `focus: false` leaves the cursor where it is (the Find bar searching all versions). */
+    async open({ focus = true } = {}) {
       open = true; element.hidden = false;
       await load();
-      heading.setAttribute('tabindex', '-1'); heading.focus();
+      heading.setAttribute('tabindex', '-1'); if (focus) heading.focus();
       announce(`Versions: ${items.length ? `${items.length} shown, newest first` : 'none yet'}.`);
     },
     close() { if (!open) return; open = false; element.hidden = true; confirm.hidden = true; tools.stop(); onClose?.(); },
@@ -287,7 +288,9 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     textChanged() { if (open) { countCurrent(); if (selected) compare(); } },
     say,
     /** Edit → Find in versions…: open the panel (the editor does) and put the cursor in the search. */
-    showFind() { tools.showFind(); }
+    showFind() { tools.showFind(); },
+    /** The Find bar's All versions: search every version with its query and options. */
+    findIn(query, compiled) { tools.findIn(query, compiled); }
   };
   return api;
 }

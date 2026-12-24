@@ -136,6 +136,55 @@ hidden (the `hidden` attribute, on it or on a part of your page holding it), you
 own layout clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that
 in its print styles.
 
+## The Edit menu
+
+Edit sits between File and View, and is configured the same way (Randal, 24 Dec 2026): the `edit` option says which
+items exist; an item turned off is **absent, not greyed**; each key is `true` (the editor's own), `false`, or a function
+of yours, called with the editor. `edit: false` takes the whole menu away, and leaves ⌘F to the browser.
+
+```js
+mountEditor(el, { text, render, edit: { paste: false, find: false } });   // a host with its own Find
+```
+
+| Key | Menu item | Default | What it does |
+|---|---|---|---|
+| `undo`, `redo` | Undo (⌘Z), Redo (⇧⌘Z; Ctrl+Shift+Z) | On | The text pane's own Undo history, as the keys do: one history, whichever you use |
+| `cut`, `copy` | Cut (⌘X), Copy (⌘C) | On | The selection in the text, through the browser's own cut and copy (or the Clipboard API where that is refused). With nothing selected, it says so |
+| `paste` | Paste (⌘V) | On where the browser lets a page read the clipboard (`navigator.clipboard.readText`) | Pastes plain text at the cursor, reported as a `paste`. Where the browser has no such API the item is left out, and where it refuses (the writer said no to its prompt) it says to press ⌘V, which always works |
+| `selectAll` | Select all (⌘A) | On | All of the text |
+| `find` | Find… (⌘F) | On | The Find bar (below). `false` leaves ⌘F to the browser; a function of yours gets ⌘F too |
+| `findInVersions` | Find in versions… | On with the editor's own Versions panel | Opens the Find bar with **All versions** chosen. A function of yours shows it either way |
+
+**The Find bar** opens at the top of the text pane (Edit → Find…, or ⌘F in the text; the selection, if short and on one
+line, becomes the search). It has a scope switch, **This text** or **All versions** (where versions are on), and three
+options: **Match case**, **Whole word** (not inside a longer word, in any script), and **.\* Regular expression** (a
+JavaScript pattern). In This text: Enter and **Next** go to the next match, Shift+Enter and **Previous** back (⌘G
+and ⇧⌘G work from the text too), and the match is selected in the text; **Replace** replaces the selected match (the
+first press shows it), **Replace all** replaces every match as **one Undo step**. With a regular expression, `$1`…`$99`,
+`$<name>`, `$&`, and `$$` in Replace with work as in JavaScript. Escape closes the bar and returns to the text, with
+the last match selected.
+
+- **Markers are never broken.** A match inside (or across the edge of) a citation or figure marker, maths, a
+  cross-reference, a break, or a wrapped table's `{table …}` or `{/table}` line is found, and the bar says where it is;
+  Replace refuses it (edit the block with its form, ⌘E), and Replace all leaves it and says how many it left. A
+  replacement that would change a marker beside a match (a `$` that would pair with the maths after it) is refused as
+  a whole. In **Tidy view**, matches inside chips are found in the marker's text, and the bar says "inside a citation
+  marker, shown as a chip"; a table shown as a card can be searched and replaced in.
+- **Regular expressions are checked and time-limited.** A pattern that isn't valid is said under the box (and not
+  searched). A repeat inside a repeat, such as `(a+)+`, is refused before it runs, since it can take exponential
+  time. A pattern is matched a line at a time, as grep does (so a match never spans lines), and a search that takes
+  over 200 ms (on a version, or the text) stops there and says so; Replace all then refuses, as it would miss some.
+- **All versions** searches every version with the same query and options, newest first, a page at a time; the
+  Versions panel opens beside the text and lists what it found (see Versions). Replace isn't offered there: versions
+  are the history, and stay as they were.
+
+`edit-menu.js` has the pure parts (`resolveEditMenu`, `compileFind`, `searchText`, `replaceMatches`,
+`expandReplacement`), tested in Node; `find-bar.js` has the bar.
+
+**Undo and versions.** The editor's Undo is the text pane's own: it lasts for this sitting, and is gone when the page
+is reloaded. Older states are in Versions (File → Versions…), kept as you work, so going further back than Undo
+reaches is Restore, not Undo.
+
 ### Keys
 
 The editor listens only while focus is inside it, so your page's own keys are untouched. ⌘ on a Mac, Ctrl elsewhere,
@@ -149,7 +198,10 @@ shown that way in the menus.
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
-| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
+| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
+| ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
+| ⌘F | Find… | In the text (and in the Find bar); in the Versions panel, Find with All versions chosen. Left to the browser with `edit: { find: false }` or `edit: false` |
+| ⌘G, ⇧⌘G | Next and previous match | In the text and the Find bar, once there is a search |
 
 ## API for hosts
 
@@ -341,14 +393,27 @@ version brings back its document settings; in body-only mode they're kept by the
 they are (see Document settings).
 Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
 
-**Find in versions**, at the top of the panel, finds every version holding a word or phrase: case-insensitive, the
-query's spacing folded (so a phrase is found across a line break), its characters taken literally. It reads the
-store a page of 20 at a time, newest first, listing versions as they are found, so a store of thousands is searched
-without freezing the page; Stop ends it, and a new search ends the last. Choosing a result shows that version, with
-the words marked (`<mark>`) in its view and folded paragraphs holding them opened; Next match moves between them.
-Escape in the box clears the search before it closes the panel. **Remove these versions…** removes the versions
-found, after a question (and a second one when any has a name), and says that the text in the page, its Undo
-history, and its recovery copy may still hold the words.
+**Find in versions** is the Find bar's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the panel
+lists the versions found, under "Found in versions", with Close. Without the Edit menu's Find (`edit: { find: false }`
+or `edit: false`), the panel keeps its own search box at the top, with Match case and Regular expression. A plain
+search is case-insensitive, with the query's spacing folded (so a phrase is found across a line break), its characters
+taken literally; Match case, Whole word, and regular expressions work as in the Find bar, and a regular expression
+gives up on a version after 200 ms (the status says how many were searched only in part). It reads the store a page of
+20 at a time, newest first, listing versions as they are found, so a store of thousands is searched without freezing
+the page; Stop ends it, and a new search ends the last. Choosing a result shows that version, with the words marked
+(`<mark>`) in its view and folded paragraphs holding them opened; Next match moves between them. **Select the N
+versions found** ticks them in the list (Select, below), to remove with Remove selected…; the text in the page, its
+Undo history, and its recovery copy may still hold the words.
+
+**Select** (at the top of the list, where the store can remove versions) puts a checkbox by each version and each
+sitting (ticking a sitting chooses all its versions, or none when all were; it shows "some" when part are), with
+**Select automatic versions older than** a day, a week, a month, or three months (automatic versions without a name
+only, never the newest; the whole store, not only those shown), **Select none**, and **Remove selected…**. That asks
+first, saying what goes: how many of each kind, the named ones by name, and any that can't be removed here; it asks a
+second time only when named or saved versions are among them (they were kept on purpose). Where the store can put
+versions back (`import`, as the browser store has), a bar then says "Removed 12 versions from this browser" with
+**Undo**, for 30 seconds: Undo puts them back from memory, with their ids, times, names, and keys. Where it can't, the
+first question says "This can't be undone" before anything goes.
 
 **All versions of this document**, at the foot of the list:
 
@@ -361,11 +426,13 @@ history, and its recovery copy may still hold the words.
   and whether the file came from another document. It never replaces a version; a version whose id another document
   uses gets a new one. Loaded versions keep their times, kinds, and names, and the usual pruning then applies, so old
   automatic versions are thinned as if they had always been here; named, saved, set-aside, and restored ones stay.
-- **Remove all versions…** asks first, and asks again when any has a name; Cancel at either keeps every version. It
-  uses the store's `clear()`, or `remove` for each version not marked `removable: false`. The text in the page stays.
+- **Remove all versions…**, under **More** at the bottom, asks twice (the second time naming the named and saved
+  versions, when there are any); Cancel at either keeps every version. It uses the store's `clear()`, or `remove` for
+  each version not marked `removable: false`, and has the same Undo as Remove selected…. The text in the page stays.
 
 `versions-extras.js` has the pure parts (`findMatches`, `searchVersions`, `versionsFile`, `parseVersionsFile`,
-`planLoad`, `removeAllVersions`), tested in Node; `versions-tools.js` has the panel's part.
+`planLoad`, `removeAllVersions`, and for Select `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, and
+`keepForUndo`), tested in Node; `versions-tools.js` has the panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
 both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without

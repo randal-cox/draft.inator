@@ -4,10 +4,10 @@
 
 - **More for versions** (`docs/versions-and-save.md`; the rest of what PR #87 left). In the Versions panel: **Find in
   versions** finds every version holding a word or phrase (case-insensitive, read a page at a time, so large stores
-  don't freeze the page), marks the words in the chosen version's view, and can remove the versions found;
+  don't freeze the page), marks the words in the chosen version's view, and can select the versions found for removal;
   **Download all versions** writes one JSON file named after the document, and **Load versions…** merges one back,
   asking first, skipping versions already here (by id or idempotency key), and never replacing one; **Remove all
-  versions…** asks first, and again when any has a name. **Two tabs** of one document say so once (over
+  versions…** (under More) asks twice. **Two tabs** of one document say so once (over
   `BroadcastChannel`), and each tab keeps its own recovery copy (`<storageKey>:draft:<tab>`), so they no longer
   overwrite each other's; on reopening, each kept copy is offered in turn, never one an open tab is keeping. The
   **offline outbox** for a host's store is kept in IndexedDB (`draft-inator-outbox`), so versions waiting when a tab
@@ -17,6 +17,24 @@
   `resync()` after a removal. The **demo** says once, on GitHub Pages, that versions there are shared with the
   account's other Pages projects. `src/editor/versions-extras.js` (pure, tested in Node) and
   `src/editor/versions-tools.js` (the panel's part); tests in `test/versions-extras.test.js`.
+- **The Edit menu** (Randal, 24 Dec 2026; after his look at PR #106), between File and View, configured like File
+  (the `edit` option; an item turned off is absent): Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste (where the browser lets
+  a menu read the clipboard; ⌘V always works), Select all, **Find…** (⌘F), and **Find in versions…**. Find is one bar
+  at the top of the text pane with a scope switch, **This text** or **All versions**: Next and Previous (Enter,
+  Shift+Enter, ⌘G), Match case, Whole word, and **regular expressions** (".\*"; checked, with the error said under the
+  box; a repeat inside a repeat refused; matched a line at a time and stopped after 200 ms on a text or version),
+  Replace, and Replace all as one Undo step (with `$1` groups for a regular expression). A match inside a citation or
+  figure marker, maths, a cross-reference, a break, or a wrapped table's marker lines is found (in Tidy view, in the
+  marker's text behind its chip, and the bar says so) but never replaced, and a replacement that would change a marker
+  beside it is refused. `edit: { find: false }` (or `edit: false`) leaves ⌘F to the browser.
+  `src/editor/edit-menu.js` (pure, tested in Node: `test/edit-menu.test.js`) and `src/editor/find-bar.js`.
+- **Gentler, clearer removes in Versions** (after Randal's look): **Select** puts checkboxes by each version and each
+  sitting, with "Select automatic versions older than…" (a day, a week, a month, three months); **Remove selected…**
+  says what goes (counts by kind, named ones by name) and asks again only when named or saved versions are among them.
+  Find in versions' "Remove these versions…" is now **Select the N versions found**. **Remove all versions…** moved
+  under **More**, and always asks twice. With the browser store, a removal can be **undone for 30 seconds** ("Removed
+  12 versions · Undo", put back from memory with their ids, times, names, and keys); with a store that can't, the
+  question says so first. Exports still name their version.
 - **No false "A newer version was saved elsewhere".** Two automatic versions made in the same millisecond (just before
   and after an import or a replaced text) made the browser store's own notice of the first look like another tab's.
   The editor now ignores the store's notices of its own adds (`local`).

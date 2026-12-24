@@ -4,6 +4,7 @@
 // naming its version. Plain browser JavaScript; no build step. See docs/versions-and-save.md, sections 4 and 8, and
 // docs/editor.md, "Versions".
 import { VERSION_KINDS, indexedDBStore, kindLabel } from './versions.js';
+import { searchText } from './edit-menu.js';
 
 const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
 const timeOf = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t : NaN; };
@@ -43,14 +44,19 @@ export function snippet(text, { start, end }, { around = 40 } = {}) {
 /**
  * Every version holding a word or phrase, newest first, read a page at a time (so a store of thousands of versions is
  * searched lazily, and a new search can stop the last). Yields { type: 'match', info, count, snippet } for each
- * version that holds it, and { type: 'progress', read, more } after each page.
+ * version that holds it, and { type: 'progress', read, more, slow } after each page.
+ *
+ * With `compiled` (edit-menu.js, compileFind: match case, whole word, or a regular expression), that is the pattern;
+ * a regular expression is run a line at a time and gives up on a version after `budget` ms (`slow` counts those, and
+ * a match found before it stopped says `stopped`).
  * @param {object} store  The storage interface (list, read).
  * @param {string} query
- * @param {{ pageSize?: number, signal?: AbortSignal }} [options]
+ * @param {{ pageSize?: number, signal?: AbortSignal, compiled?: { re: RegExp, regex: boolean }, budget?: number }} [options]
  */
-export async function* searchVersions(store, query, { pageSize = 20, signal } = {}) {
-  const re = findPattern(query);
+export async function* searchVersions(store, query, { pageSize = 20, signal, compiled = null, budget = 200 } = {}) {
+  const re = compiled ? compiled.re : findPattern(query);
   if (!re) return;
+  let slow = 0;
   let before, read = 0;
   for (;;) {
     if (signal?.aborted) return;
@@ -60,10 +66,13 @@ export async function* searchVersions(store, query, { pageSize = 20, signal } = 
       let text;
       try { text = (await store.read(info.id)).text; } catch { continue; }   // gone since it was listed
       read++;
-      const found = findMatches(text, re);
-      if (found.length) yield { type: 'match', info, count: found.length, snippet: snippet(text, found[0]) };
+      let found, stopped = false;
+      if (compiled) ({ matches: found, stopped } = searchText(text, compiled, { limit: 1000, budget }));
+      else found = findMatches(text, re);
+      if (stopped) slow++;
+      if (found.length) yield { type: 'match', info, count: found.length, snippet: snippet(text, found[0]), ...(stopped ? { stopped: true } : {}) };
     }
-    yield { type: 'progress', read, more: !!page.more };
+    yield { type: 'progress', read, more: !!page.more, slow };
     if (!page.more || !page.items.length) return;
     before = page.items[page.items.length - 1].id;
   }

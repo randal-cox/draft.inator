@@ -703,6 +703,40 @@
 .di-v-diff mark.di-v-hit:focus { outline: 3px solid var(--di-focus); outline-offset: 1px; }
 .di-v-manage { border-top: 1px solid var(--di-line); margin-top: .6rem; padding-top: .4rem; }
 .di-v-manage h3 { margin: .2rem 0; font: 600 .85rem/1.3 var(--di-sans); }
+.di-v-find-own label { display: inline; font-weight: normal; }
+.di-v-find-own > label:first-child { display: block; font-weight: 600; }
+.di-v-find-head { margin: 0 0 .2rem; font: 600 .82rem/1.3 var(--di-sans); }
+.di-v-find-row:not(:has(> :not([hidden]))) { display: none; }
+.di-v-more { margin-top: .4rem; }
+.di-v-more > summary { cursor: pointer; font-size: .82rem; color: var(--di-muted); }
+.di-v-more > .di-v-actions { margin-top: .3rem; }
+/* Select, Remove selected, and the Undo after a removal */
+.di-v-select { margin: 0 0 .4rem; }
+.di-v-select-tools { margin-top: .3rem; padding: .4rem .5rem; border: 1px solid var(--di-line); border-radius: 6px; background: var(--di-bg); }
+.di-v-select-tools[hidden], .di-v-undo[hidden] { display: none; }
+.di-v-age { margin: 0 0 .35rem; font-size: .82rem; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.di-v-chosen { font-size: .82rem; color: var(--di-muted); margin-right: auto; }
+.di-v-checkable { display: flex; align-items: flex-start; gap: .35rem; }
+.di-v-checkable > .di-v-item { flex: 1; min-width: 0; }
+.di-v-check { margin-top: .45rem; }
+.di-v-sitting-check { display: block; font-size: .78rem; color: var(--di-muted); margin: .2rem 0 0; }
+.di-v-undo { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .4rem .6rem; margin-bottom: .4rem;
+  border-left: 4px solid var(--di-accent); background: var(--di-bg); font-size: .85rem; }
+/* Find (Edit → Find…, ⌘F), at the top of the text pane (find-bar.js) */
+.di-write:has(> .di-find:not([hidden])) { display: flex; flex-direction: column; }
+.di-write:has(> .di-find:not([hidden])) > :not(.di-find) { flex: 1; min-height: 0; height: auto; }
+.di-find { flex: none; padding: .4rem .6rem; border-bottom: 1px solid var(--di-line); background: var(--di-bg); font: .82rem/1.3 var(--di-sans); }
+.di-find[hidden] { display: none; }
+.di-find-row { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; margin-bottom: .3rem; }
+.di-find-row[hidden] { display: none; }
+.di-find-row > label:first-child { min-width: 5.5rem; font-weight: 600; }
+.di-find-row input[type="search"], .di-find-row input[type="text"] { flex: 1 1 10rem; min-width: 0; }
+.di-find-opt { white-space: nowrap; }
+.di-find-scope { display: inline-flex; gap: .6rem; padding-right: .6rem; margin-right: .2rem; border-right: 1px solid var(--di-line); }
+.di-find-error { margin: 0 0 .2rem; color: var(--di-error, #b3261e); }
+.di-find-error[hidden] { display: none; }
+.di-find input[aria-invalid="true"] { outline: 2px solid var(--di-error, #b3261e); }
+.di-find-status { margin: 0; min-height: 1.2em; color: var(--di-muted); }
 .di-editor .di-link-button { padding: 0 .2rem; border: 0; background: none; color: var(--di-accent); text-decoration: underline; font-size: inherit; }
 .di-name-dialog input[type="text"] { width: 100%; margin: .25rem 0 .4rem; }
 

@@ -40,27 +40,90 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WORDCHAR = '[\\p{L}\\p{N}\\p{M}_]';
 
 /**
- * The pattern for a Find: the query taken literally (no wildcards), case-insensitive unless `matchCase`, and with
- * `wholeWord` only where it isn't part of a longer word (letters, digits, and underscores in any script). Null for an
- * empty query.
+ * A repeat inside a repeat, such as `(a+)+` or `(\w*)*`: the shape that makes a regular expression take exponential
+ * time on text it almost matches. Refused before searching (with the time limit in searchText as the second guard).
  */
-export function findRegExp(query, { matchCase = false, wholeWord = false } = {}) {
-  const q = String(query ?? '');
-  if (!q) return null;
-  const body = escapeRe(q.normalize('NFC'));
-  return new RegExp(wholeWord ? `(?<!${WORDCHAR})${body}(?!${WORDCHAR})` : body, matchCase ? 'gu' : 'giu');
+export function riskyPattern(source) {
+  return /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})\)(?:[+*]|\{\d+,\d*\})/.test(String(source));
 }
 
-/** Every match in `text`, in order: [{ start, end }], at most `limit`. */
-export function findAll(text, query, options = {}, { limit = 10000 } = {}) {
-  const re = findRegExp(query, options);
-  if (!re) return [];
-  const out = [];
-  for (let m; out.length < limit && (m = re.exec(text));) {
-    if (!m[0]) { re.lastIndex++; continue; }
-    out.push({ start: m.index, end: m.index + m[0].length });
+/**
+ * Compile a Find: the query taken literally, or, with `regex`, as a JavaScript regular expression (checked first: an
+ * error comes back in `error`, in words, for the bar to show). Case-insensitive unless `matchCase`; with `wholeWord`,
+ * only where it isn't part of a longer word (letters, digits, and underscores in any script).
+ * @returns {{ re: RegExp | null, regex: boolean, error?: string }}  `re` null (with no error) for an empty query.
+ */
+export function compileFind(query, { matchCase = false, wholeWord = false, regex = false } = {}) {
+  const q = String(query ?? '');
+  if (!q) return { re: null, regex };
+  let body = regex ? q : escapeRe(q.normalize('NFC'));
+  if (regex && riskyPattern(q)) return { re: null, regex, error: 'This pattern has a repeat inside a repeat, such as (a+)+, which can take very long: write it without the outer repeat.' };
+  if (wholeWord) body = `(?<!${WORDCHAR})(?:${body})(?!${WORDCHAR})`;
+  try {
+    return { re: new RegExp(body, (matchCase ? 'g' : 'gi') + 'mu'), regex };
+  } catch (e) {
+    return { re: null, regex, error: 'Not a valid pattern: ' + String(e?.message || e).replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, '') + '.' };
   }
-  return out;
+}
+
+/** The pattern for a literal Find (as before regular expressions): null for an empty query. */
+export function findRegExp(query, options = {}) {
+  return compileFind(query, { ...options, regex: false }).re;
+}
+
+const clock = () => (globalThis.performance?.now ? performance.now() : Date.now());
+
+/**
+ * Every match of a compiled Find in `text`, in order: [{ start, end, groups, named }] (`groups`: the captured texts,
+ * for $1 in a replacement), at most `limit`. A literal Find reads the whole text (it can't be slow). A regular
+ * expression is run a line at a time, as grep does (so a match never spans lines), and stops once it has taken
+ * `budget` ms: `stopped` then says at which offset, and the matches found so far are kept.
+ * @returns {{ matches: object[], stopped: false | { at: number } }}
+ */
+export function searchText(text, compiled, { limit = 10000, budget = 200, now = clock } = {}) {
+  const re = compiled?.re;
+  const out = [];
+  if (!re) return { matches: out, stopped: false };
+  const run = (chunk, offset) => {
+    re.lastIndex = 0;
+    for (let m; out.length < limit && (m = re.exec(chunk));) {
+      if (!m[0]) { re.lastIndex++; continue; }
+      out.push({ start: offset + m.index, end: offset + m.index + m[0].length, groups: m.slice(1), named: m.groups || null });
+    }
+  };
+  if (!compiled.regex) { run(text, 0); return { matches: out, stopped: false }; }
+  const started = now();
+  let at = 0;
+  while (at <= text.length && out.length < limit) {
+    let nl = text.indexOf('\n', at);
+    if (nl < 0) nl = text.length;
+    run(text.slice(at, nl), at);
+    at = nl + 1;
+    if (at <= text.length && now() - started > budget) return { matches: out, stopped: { at } };
+  }
+  return { matches: out, stopped: false };
+}
+
+/** Every match in `text`, in order: [{ start, end, groups, named }], at most `limit`. */
+export function findAll(text, query, options = {}, { limit = 10000 } = {}) {
+  return searchText(text, compileFind(query, options), { limit, budget: Infinity }).matches;
+}
+
+/**
+ * A regular-expression replacement for one match: `$1`…`$99` (the groups), `$<name>`, `$&` (the whole match), and
+ * `$$` (a dollar sign), as String.prototype.replace reads them; a group that isn't there stays as written.
+ */
+export function expandReplacement(rep, match, text) {
+  const whole = text.slice(match.start, match.end), groups = match.groups || [];
+  return String(rep).replace(/\$(\$|&|<([^>]*)>|(\d{1,2}))/g, (all, what, name, num) => {
+    if (what === '$') return '$';
+    if (what === '&') return whole;
+    if (name !== undefined) return match.named && name in match.named ? (match.named[name] ?? '') : all;
+    let n = Number(num);
+    if (n >= 1 && n <= groups.length) return groups[n - 1] ?? '';
+    if (num.length === 2 && Number(num[0]) >= 1 && Number(num[0]) <= groups.length) return (groups[Number(num[0]) - 1] ?? '') + num[1];
+    return all;
+  });
 }
 
 /** What a protected stretch is called, for the bar's messages. */
@@ -99,7 +162,8 @@ function markerCounts(text, ranges) {
 const keepsMarkers = (before, after) => [...before].every(([s, n]) => (after.get(s) || 0) >= n);
 
 /**
- * Replace some of the matches with `replacement` (taken literally: `$1` is just text), never one inside or across a
+ * Replace some of the matches with `replacement` (taken literally, or with `regex`, its `$1` groups filled in from
+ * each match: expandReplacement), never one inside or across a
  * marker or maths, and never so that a marker or maths stops being what it was (a `$` or brace put in beside one).
  * The result is one change, the stretch from the first replaced match to the last (`start`, `end`, `insert`), so the
  * editor puts it in as a single Undo step.
@@ -110,7 +174,7 @@ const keepsMarkers = (before, after) => [...before].every(([s, n]) => (after.get
  * @returns {{ text: string, replaced: number, refused: Array<{ start, end, inside }>, broke: boolean,
  *   start?: number, end?: number, insert?: string }}  `broke`: refused as a whole, as it would have changed a marker.
  */
-export function replaceMatches(text, matches, replacement, rangesOf = () => []) {
+export function replaceMatches(text, matches, replacement, rangesOf = () => [], { regex = false } = {}) {
   const rep = String(replacement ?? '');
   const ranges = rangesOf(text);
   const placed = placeMatches(matches, ranges);
@@ -119,7 +183,7 @@ export function replaceMatches(text, matches, replacement, rangesOf = () => []) 
   if (!ok.length) return { text, replaced: 0, refused, broke: false };
   const start = ok[0].start, end = ok[ok.length - 1].end;
   let insert = '', at = start;
-  for (const m of ok) { insert += text.slice(at, m.start) + rep; at = m.end; }
+  for (const m of ok) { insert += text.slice(at, m.start) + (regex ? expandReplacement(rep, m, text) : rep); at = m.end; }
   insert += text.slice(at, end);
   const after = text.slice(0, start) + insert + text.slice(end);
   if (!keepsMarkers(markerCounts(text, ranges), markerCounts(after, rangesOf(after)))) return { text, replaced: 0, refused: placed, broke: true };

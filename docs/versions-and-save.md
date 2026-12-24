@@ -2,8 +2,8 @@
 
 Status: **agreed with Randal; partly built.** Build steps 1 to 3 (the storage interface, the browser store, automatic
 versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". Since
-then (pull request `feature/versions-extras`): Find in versions (and removing the versions found), Download all
-versions and Load versions…, Remove all versions, the two-tabs warning with per-tab recovery copies, the offline
+then (pull request `feature/versions-extras`): Find in versions (the Find bar's All versions), Select with Remove
+selected… and its Undo, Download all versions and Load versions…, Remove all versions (under More), the Edit menu, the two-tabs warning with per-tab recovery copies, the offline
 outbox kept in IndexedDB across a reload (for a host's store), every export naming its version, and the demo's
 note about the shared GitHub Pages origin. Not built yet: "Compare two…" and undoing one version's changes (the merge
 view, on its own branch), "Forget everything in this browser", New and Open for the standalone page, the KR and
@@ -25,7 +25,7 @@ cms.inator's PRD, sections 6 and 6a; PR #74's host hooks (`src/editor/host.js` o
 
 | Thing | Today |
 |---|---|
-| **Undo and Redo** | The text pane's own: the browser's for the plain text box, CodeMirror's in Tidy view. Every insert (a block, Open a file, an import, Restore of a kept draft) is one undoable step. Lost on reload. No Edit menu |
+| **Undo and Redo** | The text pane's own: the browser's for the plain text box, CodeMirror's in Tidy view. Every insert (a block, Open a file, an import, Restore of a kept draft) is one undoable step. Lost on reload. Also in the Edit menu (since PR #106) |
 | **Recovery copy** | Only when the host passes `storageKey`. 400 ms after typing stops, the whole text goes to `localStorage` as `{ text, base, at }`, and the status line says "Draft kept in this browser". On opening, the page's own text always loads; a kept copy that differs is offered (Restore them or Discard), with a warning if the page changed since. A successful Save forgets it. Uploads under 1.5 MB are kept beside it |
 | **Versions** | None in the editor. KR has `admin/history.html` (a file's commits on `main`, a comparison of any two, and Restore that opens a pull request) |
 | **Save** | A button, only when the host passes `save(text)`. Refuses when nothing changed or when citations typed by hand wait to be imported. No keyboard shortcut, and not in the File menu |
@@ -39,7 +39,7 @@ button looked like autosaving every keystroke). Keep them apart, in the code and
 
 | Layer | What it's for | How long it lasts | Where it lives | What the writer sees |
 |---|---|---|---|---|
-| **1. Undo and Redo** | Taking back the last few changes | This sitting; gone on reload | The text pane, in memory | ⌘Z and ⇧⌘Z; later an Edit menu |
+| **1. Undo and Redo** | Taking back the last few changes | This sitting; gone on reload | The text pane, in memory | ⌘Z and ⇧⌘Z, and Edit → Undo and Redo |
 | **2. Recovery copy** | A crash, a closed tab, a dead battery | Until the next version, Save, or Discard | This browser (`localStorage`), one copy, overwritten | "Kept in this browser"; Recover or set aside on return |
 | **3. Versions** | Going back days later; seeing what changed; "what I sent Christopher" | Until pruned (automatic ones) or removed by the writer | The host (the site, a server, or this browser) | File → Versions…: a list, a comparison word by word, Restore, a name |
 
@@ -127,8 +127,8 @@ such as the endnotes heading, as a Citations group). It is placed here, not desi
 | Export ▸ PDF | none | New | Print, with "Save as PDF" chosen by the writer; the print rules breaks already use |
 | Print… | ⌘P | New | The article as the preview draws it, without the editor around it |
 
-Later, from the roadmap: Check the article, and Word count. An Edit menu (Undo, Redo, Cut, Copy, Paste, Find) is
-still "perhaps, later".
+Later, from the roadmap: Check the article, and Word count. The Edit menu (Undo, Redo, Cut, Copy, Paste, Select all,
+Find…, and Find in versions…) came with PR #106: `docs/editor.md`, "The Edit menu".
 
 Every export names the version it came from (its time, and its name if it has one) in the file: in the HTML's
 `<meta>` and a line at the end, so a copy sent out can be traced back (the desk's rule). **Built:** with versions on, both say
@@ -408,7 +408,6 @@ and their risk.
 - Versioned images and media (cms.inator's media library).
 - Several documents versioned together (the desk's letter plus model).
 - Signed or tamper-evident history.
-- The Edit menu.
 
 ## 10. Questions for Randal
 
