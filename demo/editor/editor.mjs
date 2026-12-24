@@ -5,6 +5,7 @@
 import { mountEditor } from '../../src/editor/editor.js';
 import { splitFrontMatter } from '../../src/editor/frontmatter.js';
 import { render, SAMPLE_IMAGES, sampleArticle } from './setup.mjs';
+import { someoneElse, demoZones, demoZoneLabel } from './simulate.mjs';
 import { processImportRequest } from '../../vendor/citation-inator/citation-import.mjs';
 import { describeCitation } from '../../vendor/citation-inator/citation-tools.mjs';
 import { compileHTML } from '../../vendor/citation-inator/citation-compiler.mjs';
@@ -21,11 +22,11 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md' };
 const load = withDetails ? sampleArticle : async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
 
-// Save here makes a saved version in this browser (File → Versions… lists them). With ?save=host it also acts as a
-// host's save would, sending nothing: it says how much of the file a real save would change, against the sample.
+// Save here acts as a host's save would, sending nothing, and makes a saved version in this browser (File → Versions…
+// lists them). With ?save=host it says how much of the file a real save would change, against the sample.
 const original = await load();
 const changedLines = (a, b) => {   // lines added or removed, counted as a multiset
   const count = new Map();
@@ -34,6 +35,41 @@ const changedLines = (a, b) => {   // lines added or removed, counted as a multi
   for (const l of b.split('\n')) { const c = count.get(l) || 0; if (c) count.set(l, c - 1); else n++; }
   return Math.max(n, [...count.values()].reduce((x, y) => x + y, 0));   // an edited line is one change, not two
 };
+// Someone else saving the same page, in the demo only (docs/editor.md, "Merging"): File → Simulate someone else's
+// save makes "Ana"'s version of the text last saved, keeps it as the site's newest, and refuses the next Save with
+// `conflict`, as a real host's save would; merge.fetch gives the editor the two texts, and merge.accepted says the
+// writer has merged with it (the next Save is against it). With versions on, Ana's version is also added to this
+// browser's versions, as another tab's would be, so the editor offers to bring in her changes before any Save.
+// site.text: Ana's newest (null once the writer has saved over it); mergedWith: the text of hers the writer last merged.
+const site = { text: null, version: 0, merged: 0, mergedWith: null, texts: new Map() };
+let lastSaved = original;
+function conflict() { return Object.assign(new Error('Someone else saved this page since you opened it.'), { code: 'conflict' }); }
+async function hostSave(text) {
+  if (site.version !== site.merged) throw conflict();
+  lastSaved = text; site.text = null; site.mergedWith = null;
+  return new URLSearchParams(location.search).get('save') === 'host' ? demoSave(text) : 'Saved (the demo sends nothing)';
+}
+function simulate(editor, mode) {
+  const r = someoneElse(site.text ?? lastSaved, editor.text, mode);
+  if (r.error) { notice('Nothing simulated', r.error); return; }
+  site.text = r.text; site.version++; site.texts.set(site.version, r.text);
+  editor.versions?.add({ text: r.text, kind: 'saved', reason: 'save', actor: { name: 'Ana (simulated)' } }).catch(() => {});
+  notice('Ana saved this page (simulated)', r.said + ' Now Save (⌘S): your Save is refused, and the merge view opens. Or bring in her changes from the bar above the text.');
+}
+function notice(title, text) {
+  const ok = document.createElement('button');
+  ok.type = 'button'; ok.className = 'di-primary'; ok.textContent = 'OK';
+  const heading = document.createElement('h2'); heading.textContent = title;
+  const p = document.createElement('p'); p.textContent = text;
+  const actions = document.createElement('div'); actions.className = 'di-actions'; actions.append(ok);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'di-dialog demo-notice'; dialog.setAttribute('aria-label', title);
+  dialog.append(heading, p, actions);
+  ok.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { dialog.remove(); window.draftEditor.focus(); });
+  document.getElementById('editor').append(dialog);
+  dialog.showModal(); ok.focus();
+}
 function demoSave(text) {
   const was = splitFrontMatter(original), now = splitFrontMatter(text);
   const fm = changedLines(was.frontMatter, now.frontMatter), body = changedLines(was.body, now.body);
@@ -48,7 +84,8 @@ const SAMPLES = [
   { href: './', label: 'Masks in ritual (the sample essay)' },
   { href: '?sample=equations', label: 'Numbered equations and cross-references' },
   { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
-  { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' }
+  { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
+  { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -80,7 +117,19 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)
   text: load,
   reset: load,
-  ...(new URLSearchParams(location.search).get('save') === 'host' && { save: async text => demoSave(text) }),
+  // Save: the demo's stand-in for a host's save (nothing is sent; ?save=host says how much a real save would change),
+  // refused with `conflict` after File → Simulate someone else's save, until the writer merges.
+  save: hostSave,
+  merge: {
+    // Where the writer's text came from (the last save, or Ana's text last merged), and Ana's newest.
+    fetch: async () => (site.text == null ? null : { base: site.mergedWith ?? lastSaved, theirs: site.text, label: 'Ana’s save (simulated)' }),
+    // The writer merged with that text of Ana's: the next Save goes through unless she has saved again since.
+    accepted: ({ theirs }) => { site.merged = Math.max(site.merged, ...[...site.texts].filter(([, t]) => t === theirs).map(([v]) => v)); site.mergedWith = theirs; }
+  },
+  // Audience zones for parts for some readers only ({only members} … {end only}, as cms.inator marks them): a merge
+  // never moves words between readers without asking. ?sample=members has such a part.
+  zones: demoZones,
+  zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
   // sample has its own. ?versions=off for none (no IndexedDB database is made).
   versions: new URLSearchParams(location.search).get('versions') === 'off' ? false
@@ -91,11 +140,17 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     new: editor => { if (editor.text === blank || confirm('Start a new, empty article? This one is replaced (the demo keeps nothing).')) { editor.text = blank; editor.focus(); } },
     open: () => openList(),
     export: ['markdown', 'html', 'pdf'],
-    print: true
+    print: true,
+    // The demo only: someone else saving the same page meanwhile, to try the merge view without a host.
+    more: [{ label: 'Simulate someone else’s save', items: [
+      { label: 'In another paragraph (merges on its own)', run: editor => simulate(editor, 'elsewhere') },
+      { label: 'In the sentence you changed (a conflict)', run: editor => simulate(editor, 'clash') },
+      { label: 'Opening the members’ part to everyone', run: editor => simulate(editor, 'open-part') }
+    ] }]
   },
   render,
   images: SAMPLE_IMAGES,
-  storageKey: importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'members' ? 'draft-inator-editor-members' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

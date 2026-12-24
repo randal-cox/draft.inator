@@ -8,7 +8,7 @@ const save = async () => 'Saved';
 test('defaults keep what hosts had: Import a file always, Import citations with an importer, Save with save()', () => {
   assert.deepEqual(resolveFileMenu({}), {
     new: false, open: false, importFile: true, importCitations: false, save: false,
-    saveVersion: false, versions: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true
+    saveVersion: false, versions: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true, more: []
   });
   const r = resolveFileMenu({ save, importer: { process() {} } });
   assert.equal(r.save, true);
@@ -101,4 +101,11 @@ test('the standalone HTML: the article, its title escaped, its own styles, when 
   assert.match(html, /<style>[\s\S]*\.di-break-page[\s\S]*<\/style>/);
   assert.doesNotMatch(html, /<script|<link /);
   assert.equal(standaloneHTML({ article: 'x', at }), standaloneHTML({ article: 'x', at }), 'the same input, the same file');
+});
+
+test('file.more: the host\'s own items, and submenus of them; entries without a label and a function are left out', () => {
+  const run = () => {};
+  const r = resolveFileMenu({ file: { more: [{ label: 'One', run }, { label: 'No function' }, null, { label: 'Sub', items: [{ label: 'A', run }, { label: 'B' }] }, { label: 'Empty', items: [] }] } });
+  assert.deepEqual(r.more, [{ label: 'One', run }, { label: 'Sub', items: [{ label: 'A', run }] }]);
+  assert.deepEqual(resolveFileMenu({ file: { more: 'x' } }).more, []);
 });
