@@ -49,7 +49,10 @@ costs nothing: restore again.
 The recovery copy stays in `localStorage` because it is written synchronously, which is the only kind of write a
 browser reliably finishes while a tab is closing. Versions go somewhere bigger and slower (below). On return, a
 recovery copy newer than the latest version is still offered, but **Discard becomes "Set aside"**: the copy becomes a
-version ("Set aside on 24 Dec, 14:02") instead of vanishing, so nothing is lost by a wrong click.
+version ("Set aside on 24 Dec, 14:02") instead of vanishing, so nothing is lost by a wrong click. Set aside always answers: "Setting aside…" at once; if an
+earlier version is still being kept (versions are added one at a time), it says so after a few seconds, or that this
+one will be kept when the earlier one is sent, and says the outcome when it comes. The recovery copy is forgotten only
+once its version is kept (`setAsideKept`, `src/editor/versions.js`).
 
 ## 2. Towards no Save
 

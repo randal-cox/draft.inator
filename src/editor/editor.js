@@ -27,7 +27,7 @@ import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLO
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu } from './edit-menu.js';
 import { createFindBar } from './find-bar.js';
-import { resolveVersions, createBrowserVersions, autoVersions, versionSender, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
@@ -1624,6 +1624,7 @@ export function mountEditor(root, options = {}) {
   const keepDraft = text => store.set(tabDraftName(thisTab), JSON.stringify({ text, base, at: Date.now() }));
   // This tab's copy, and the single copy earlier versions of the editor kept.
   const forgetDraft = () => { if (o.storageKey) for (const k of [tabDraftName(thisTab), 'draft', 'text']) store.remove(k); };
+  const settingAside = new Set();   // Set aside, once asked (setAsideKept), per kept copy: told when its version is sent or given up
   // Each kept copy in turn: Restore them, or Discard (Set aside, with versions on).
   function offerDrafts(list) {
     const item = list[0];
@@ -1645,13 +1646,30 @@ export function mountEditor(root, options = {}) {
     recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); replaceAs('restore', 0, source.value.length, load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
     // With versions on, Discard becomes Set aside: the kept copy becomes a version instead of vanishing.
     discardButton.textContent = VERS.on ? 'Set aside' : 'Discard';
-    discardButton.onclick = async () => {
-      if (VERS.on) {
-        try { await makeVersion({ text: kept.text, kind: 'set-aside', reason: 'recovered' }); }
-        catch (e) { done('Not set aside: ' + versionTrouble(e) + ' Your kept changes stay in this browser.'); return; }
-      }
-      store.remove(item.name);
-      done(VERS.on ? `Set aside as a version${FILE.versions === true ? ': File, then Versions…, has it' : ''}.` : 'Kept changes discarded.');
+    let asked = false;
+    discardButton.onclick = () => {
+      if (!VERS.on) { store.remove(item.name); done('Kept changes discarded.'); return; }
+      if (asked) return;   // already asked: the banner says so
+      asked = true;
+      // It answers at once and never waits silently behind an earlier version (setAsideKept, versions.js).
+      const label = recoverText.textContent;
+      const one = setAsideKept({
+        add: () => makeVersion({ text: kept.text, kind: 'set-aside', reason: 'recovered' }),
+        // Only the kept copy itself: a newer recovery copy (written as the writer goes on) stays.
+        forget: () => { const now = item.name === 'text' ? { text: store.get('text') } : parse(store.get(item.name)); if (now?.text === kept.text) store.remove(item.name); },
+        busy: msg => { recoverText.textContent = msg; for (const b of [recoverButton, discardButton]) b.disabled = true; announce(msg); },
+        done: (msg, r) => {
+          for (const b of [recoverButton, discardButton]) b.disabled = false;
+          recoverText.textContent = label;
+          if (r.ok !== true) saved.textContent = msg;
+          done(msg);
+        },
+        say: msg => { saved.textContent = msg; announce(msg); },
+        trouble: versionTrouble,
+        kept: `Set aside as a version${FILE.versions === true ? ': File, then Versions…, has it' : ''}.`
+      });
+      settingAside.add(one);
+      one.done.then(() => {}, () => {});
     };
     announce(recoverText.textContent);
   }
@@ -1864,6 +1882,7 @@ export function mountEditor(root, options = {}) {
       announce(saved.textContent);
     },
     onAdded(r, entry) {
+      if (entry.fields.kind === 'set-aside') settingAside.forEach(a => a.sent());
       if (r.moved) auto?.made(entry.fields.text);
       if (!r.unchanged) events.emit('version', r.version);
       if (r.newer && r.moved) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
@@ -1880,6 +1899,7 @@ export function mountEditor(root, options = {}) {
     },
     // A version waiting in this tab was given up (refused for good, or still failing after several tries): said once.
     onGiveUp(e, entry) {
+      if (entry.fields.kind === 'set-aside') { settingAside.forEach(a => a.gaveUp(e)); return; }
       const why = e?.code === 'full' ? `there’s no room left ${inWhere(where())}.` : String(e?.message || e).replace(/[.!?]$/, '') + '.';
       saved.textContent = `The version from ${hhmm(entry.at)} couldn’t be kept ${inWhere(where())}, and won’t be tried again: ${why}`;
       if (o.storageKey) saved.textContent += ' The text is still in the page, and in this browser’s recovery copy.';
