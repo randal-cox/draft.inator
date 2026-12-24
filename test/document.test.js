@@ -17,7 +17,9 @@ const freeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach
 test('the built-in settings are today\'s behaviour', () => {
   assert.deepEqual(resolveDocument(), DEFAULTS);
   assert.deepEqual(DEFAULTS, { numbering: { equations: 'labelled', equation_style: 'plain', section_level: 2 },
-    words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' } });
+    words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' },
+    word_count: { body: true, headings: true, abstract: true, quotes: true, captions: false, tables: false, footnotes: false,
+      references: false, citations: false, limit: 0 } });
   const names = documentNames(DEFAULTS);
   for (const k of ['eq', 'fig', 'tab']) assert.equal(names[k](3), REF_NAMES[k](3), `words.${k} reads as REF_NAMES did`);
   assert.equal(captionSeparator(DEFAULTS), '.');
@@ -41,7 +43,9 @@ test('layers cascade: built-in, then site, then collection, then the host\'s, th
   assert.equal(d.settings.words.eq, '', 'the article wins, key by key');
   assert.equal(d.settings.numbering.equations, 'all');
   assert.equal(d.settings.numbering.equation_style, 'plain');
-  assert.deepEqual(d.from, { 'numbering.equations': 'site', 'numbering.equation_style': 'builtIn', 'numbering.section_level': 'builtIn',
+  const fromWords = Object.fromEntries(Object.entries(d.from).filter(([k]) => !k.startsWith('word_count.')));
+  assert.ok(Object.entries(d.from).filter(([k]) => k.startsWith('word_count.')).every(([, v]) => v === 'builtIn'));
+  assert.deepEqual(fromWords, { 'numbering.equations': 'site', 'numbering.equation_style': 'builtIn', 'numbering.section_level': 'builtIn',
     'words.fig': 'site', 'words.tab': 'collection', 'words.eq': 'article', 'words.separator': 'builtIn' });
   assert.deepEqual(resolveDocument({ builtIn: { words: { fig: 'Fig' } } }).words.fig, 'Fig', 'a caller\'s own built-in layer');
 });
@@ -56,7 +60,7 @@ test('keys and values it doesn\'t know are ignored, noted, and never removed fro
   assert.equal(d.settings.words.tab, 'Table', 'too long');
   assert.deepEqual(d.notes.filter(n => n.layer === 'article').map(n => `${n.problem}:${n.path}`).sort(),
     ['invalid:numbering.equations', 'invalid:words.fig', 'invalid:words.tab', 'unknown:house.colour', 'unknown:numbering.figures_and_tables', 'unknown:profile']);
-  assert.equal(Object.keys(d.settings).join(), 'numbering,words', 'the result holds only settings');
+  assert.equal(Object.keys(d.settings).join(), 'numbering,words,word_count', 'the result holds only settings');
   // Setting one value keeps every other key, known or not; removing the last value of a group removes the group.
   const next = withSetting(article, 'words.eq', 'Equation');
   assert.deepEqual(next, { ...article, words: { ...article.words, eq: 'Equation' } });
@@ -135,6 +139,12 @@ test('the preview numbers and words things from the settings (renderArticle), an
   assert.match(html, />Eq\. 2\.1</); assert.match(html, />Fig\. 1</); assert.match(html, /Fig\. 1:<\/span>/); assert.match(html, /Table 1:<\/span>/);
   const host = renderArticle(text, { render: md, document: doc, refNames: { fig: n => `Plate ${n}` } }).html;
   assert.match(host, />Plate 1</, 'a host\'s refNames win over the words');
+  // Its word count is the word count's (wordcount.js), by the same settings, as the status line's and the dialog's.
+  const { wordCount } = await import('../src/editor/wordcount.js');
+  const counted = resolveDocument({ article: { word_count: { captions: true, tables: true } } });
+  assert.equal(renderArticle(text, { render: md, document: counted }).words, wordCount(text, counted).words);
+  assert.equal(renderArticle(text, { render: md }).words, wordCount(text).words);
+  assert.notEqual(wordCount(text, counted).words, wordCount(text).words);
 });
 
 test('front matter: the document: key, read and written changing only what changed (and a second pass, nothing)', () => {

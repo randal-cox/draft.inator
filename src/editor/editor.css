@@ -158,6 +158,20 @@
 .di-doc-dialog .di-doc-warn { color: var(--di-warn-ink); background: var(--di-warn-bg); border: 1px solid var(--di-warn-line); padding: .5rem .7rem; border-radius: 6px; font-size: .88rem; }
 .di-doc-dialog .di-doc-example { margin: .75rem 0 0; padding: .5rem .7rem; background: var(--di-surface); border: 1px solid var(--di-line); border-radius: 6px; font-size: .88rem; }
 .di-editor .di-doc-dialog [aria-invalid="true"] { border-color: var(--di-error); }
+.di-doc-dialog .di-doc-check { display: flex; gap: .45rem; align-items: center; font-weight: 600; }
+.di-editor .di-doc-dialog .di-doc-check input { width: auto; margin: 0; }
+.di-editor .di-doc-dialog input[type=number].di-short { min-width: 8rem; }
+/* Tools → Word count… */
+.di-editor .di-wc-dialog { width: min(32rem, calc(100vw - 32px)); }
+.di-wc-dialog .di-wc-table { border-collapse: collapse; width: 100%; margin: .75rem 0; font-size: .9rem; }
+.di-wc-dialog .di-wc-table caption { text-align: left; font-weight: 600; padding-bottom: .3rem; }
+.di-wc-dialog .di-wc-table th, .di-wc-dialog .di-wc-table td { border-bottom: 1px solid var(--di-line); padding: .3rem .5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.di-wc-dialog .di-wc-table th[scope=row], .di-wc-dialog .di-wc-table thead th:first-child { text-align: left; font-weight: 400; }
+.di-wc-dialog .di-wc-table thead th { font-weight: 600; }
+.di-wc-dialog .di-wc-off { color: var(--di-muted); }
+.di-wc-dialog .di-wc-notes { margin: .5rem 0 0; padding-left: 1.2rem; font-size: .85rem; color: var(--di-muted); }
+.di-wc-dialog .di-wc-limit { margin: .5rem 0; padding: .4rem .6rem; border: 1px solid var(--di-line); border-radius: 6px; font-size: .9rem; }
+.di-wc-dialog .di-wc-over { color: var(--di-warn-ink); background: var(--di-warn-bg); border-color: var(--di-warn-line); font-weight: 600; }
 .di-dialog h2 { margin: 0 0 .5rem; font: 600 1.3rem/1.2 var(--di-serif); }
 .di-dialog h3 { font-size: .9rem; margin: 1rem 0 .3rem; }
 .di-code { display: block; white-space: pre-wrap; word-break: break-word; font: .82rem/1.5 var(--di-mono); background: var(--di-surface);

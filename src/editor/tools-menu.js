@@ -1,0 +1,45 @@
+// draft.inator: the Tools menu, decided by configuration (the `tools` option of mountEditor), as File is by `file`
+// (file-menu.js). Kept apart from editor.js so Node can test it (test/wordcount.test.js). Plain browser JavaScript;
+// also runs in Node.
+//
+// Randal (24 Dec 2026): a Tools menu again, "Word count first, and likely more". Optional AI assistance may live here
+// one day, behind CLAUDE.md's rules (optional, and the editor works the same without it); nothing of the kind is here.
+//
+//   tools: false                                    no Tools menu at all
+//   tools: { wordCount: false }                     no Word count… (and no menu, unless the host adds items)
+//   tools: { wordCount: editor => … }               the host's own Word count…
+//   tools: { items: [{ id: 'readability', label: 'Readability…', run: editor => … }] }   the host's own tools, after
+//                                                   the editor's, in the order given
+
+const isFn = v => typeof v === 'function';
+const ID = /^[a-z][a-z0-9-]{0,39}$/;
+/** Ids the editor's own tools use (and may use later), which a host's items can't take. */
+export const RESERVED_TOOLS = ['word-count'];
+
+/**
+ * Which Tools items exist, from the editor's options. An item turned off is absent, never greyed; with no items, the
+ * menu itself is absent.
+ * @param {object} o  mountEditor's options.
+ * @returns {{ wordCount: boolean|Function, items: Array<{ id: string, label: string, run: Function }>, problems: string[] }}
+ *   `items` are the host's, checked: each needs an `id` (lowercase letters, numbers, and hyphens, starting with a
+ *   letter; unique; not one of the editor's), a `label`, and a `run(editor)` function. Others are left out, and
+ *   `problems` says why (the editor writes them to the console).
+ */
+export function resolveToolsMenu(o = {}) {
+  if (o.tools === false) return { wordCount: false, items: [], problems: [] };
+  const t = o.tools && typeof o.tools === 'object' ? o.tools : {};
+  const wordCount = t.wordCount === undefined ? true : isFn(t.wordCount) ? t.wordCount : !!t.wordCount;
+  const items = [], problems = [], seen = new Set(RESERVED_TOOLS);
+  if (t.items !== undefined && !Array.isArray(t.items)) problems.push('tools.items should be a list of { id, label, run }.');
+  for (const [k, it] of (Array.isArray(t.items) ? t.items : []).entries()) {
+    const id = it && typeof it.id === 'string' ? it.id : '';
+    const label = it && typeof it.label === 'string' ? it.label.trim() : '';
+    if (!ID.test(id)) { problems.push(`tools.items[${k}]: the id must be lowercase letters, numbers, and hyphens, starting with a letter.`); continue; }
+    if (seen.has(id)) { problems.push(`tools.items[${k}]: the id "${id}" is ${RESERVED_TOOLS.includes(id) ? 'the editor’s own' : 'used twice'}.`); continue; }
+    if (!label) { problems.push(`tools.items[${k}] ("${id}"): needs a label.`); continue; }
+    if (!isFn(it.run)) { problems.push(`tools.items[${k}] ("${id}"): needs a run(editor) function.`); continue; }
+    seen.add(id);
+    items.push({ id, label, run: it.run });
+  }
+  return { wordCount, items, problems };
+}

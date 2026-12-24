@@ -60,6 +60,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
+| `tools` | Which items the Tools menu has: `{ wordCount, items }`. `wordCount` is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
@@ -145,6 +146,73 @@ shown that way in the menus.
 | ⌘M | Equation | With maths on |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
+
+## The Tools menu
+
+Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"). It is configured like File, by
+the `tools` option; an item turned off is absent, not greyed, and with no items the menu itself is absent.
+
+```js
+mountEditor(el, {
+  text, render,
+  tools: {
+    wordCount: true,                                           // the default; false takes it out; a function replaces it
+    items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
+  }
+});
+```
+
+| Key | Menu item | Default | Notes |
+|---|---|---|---|
+| `wordCount` | Word count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`word-count`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+
+`tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
+one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
+
+### Word count
+
+**Tools → Word count…** opens a small dialog: words, characters with and without spaces, and paragraphs for what
+counts, for the whole text and, when text is selected, for the selection; then the words in each part, saying which
+count; then citations, maths, and code; and the limit, when there is one. **Change what counts…** opens File →
+Document settings…, where the Word count group says which parts count (see Document settings). The status line counts
+by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
+when over (and said once to a screen reader when it goes over).
+
+The rules (`src/editor/wordcount.js`, pure, so a server or a build counts the same):
+
+- A word is what the Versions panel counts (`words.js`): Unicode letters and numbers, with apostrophes and hyphens
+  inside; "12.5" is one word.
+- Each line belongs to one part by its Markdown: **body text** (paragraphs and lists), **headings** (`#` and setext),
+  **block quotes** (with their lazy lines), **captions** (a figure's `caption:`, and a table's `title:` and
+  `caption:`; never alt text or credit), **table cells**, **footnotes** (the `[^1]: …` definitions and their indented
+  lines), the **abstract** (a section whose heading is exactly "Abstract", numbered or with a colon or not, to the next
+  heading of its level or above), and **references** (a section headed "References", "Bibliography", "Works cited",
+  "Literature cited", or "Reference list", the same way, and the works cited list the preview draws). Nothing is
+  guessed: a section is the Abstract or the References only when its heading says so.
+- **Citations** count as their cue words, with any prefix and page ("Bell 1992, 94" is three words), in the part
+  they're in, when the settings say so; off by default.
+- **Inline maths** (`$x$`) is one word: it stands in a sentence for a word or a name, and left out, "where $n$ is the
+  sample size" would read short. **Displayed maths** (`$$…$$`) is not counted, and the dialog says how many there are.
+- A **cross-reference** counts as it reads ("Figure 2" is two words). A web address is one word; a link counts its
+  words, not its address.
+- Never counted: front matter, code (fenced blocks and code spans), markers on a line of their own (`{cite endnote}`,
+  `{break page}`, `{/table}`), comments, images, footnote marks, and HTML tags.
+
+```js
+import { wordCount, wordCountLine } from './wordcount.js';
+const r = wordCount(body, settings, { selection: { start, end }, references: ['Bell, C. 1992. Ritual Theory.'] });
+r.words; r.characters; r.charactersNoSpaces; r.paragraphs;   // what counts
+r.parts;          // every part: { id, label, counts, words, characters, charactersNoSpaces, paragraphs }
+r.citations;      // { count, words, counted }; r.maths: { inline, displayed }; r.code: how many pieces of code
+r.limit; r.over;  // the settings' limit (0: none), and how far over it (0: not over)
+r.selection;      // the same for the selection, or null
+wordCountLine(r).text;   // "4,212 / 4,000 words"
+```
+
+`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openWordCount()` opens
+the dialog. `renderArticle(text, { document })` returns `words` by the same rules (without the works cited list,
+which only the drawn page has).
 
 ## API for hosts
 
@@ -238,8 +306,8 @@ carry exactly what's in the text box.
 
 ## Document settings
 
-How one text is numbered and worded: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
-figure, a table, and an equation are called ([the proposal](document-settings.md), with Randal's answers; the rules
+How one text is numbered, worded, and counted: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
+figure, a table, and an equation are called, and what its word count includes ([the proposal](document-settings.md), with Randal's answers; the rules
 are in the data contract). Every default is today's behaviour.
 
 **Where they come from**, later winning key by key: built-in; the site (`window.DRAFT_DOCUMENT`, with
@@ -254,7 +322,8 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with two groups, Numbering and Words. Each setting says where its value
+dialog over the text, beside the preview, with three groups, Numbering, Words, and Word count (which parts count,
+whether citations do, and a limit; see Word count). Each setting says where its value
 comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
 site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts

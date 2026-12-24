@@ -1,4 +1,4 @@
-// draft.inator: document settings, how one text is numbered and worded (docs/document-settings.md). Pure: no window,
+// draft.inator: document settings, how one text is numbered, worded, and counted (docs/document-settings.md). Pure: no window,
 // no document, no browser or Node APIs, so the editor's preview, cms.inator's server (Node or a Cloudflare Worker), and
 // a site's build all resolve and number the same way, with the layers passed in.
 //
@@ -19,6 +19,22 @@ import { readFrontMatter, writeFrontMatter } from './yaml.js';
 const WORD = { type: 'word', max: 30 };
 
 /**
+ * The parts of a text a word count can include (wordcount.js finds them), in the order the dialogs show them, and
+ * whether each counts by default. Front matter, code, and displayed maths are never parts: they never count.
+ */
+export const WORD_COUNT_PARTS = [
+  { id: 'body', label: 'Body text', counts: true, hint: 'Paragraphs and lists.' },
+  { id: 'headings', label: 'Headings', counts: true },
+  { id: 'abstract', label: 'Abstract', counts: true, hint: 'A section headed “Abstract”, to the next heading of its level or above.' },
+  { id: 'quotes', label: 'Block quotes', counts: true },
+  { id: 'captions', label: 'Captions', counts: false, hint: 'Figure captions, and table titles and captions.' },
+  { id: 'tables', label: 'Table cells', counts: false },
+  { id: 'footnotes', label: 'Footnotes', counts: false },
+  { id: 'references', label: 'References', counts: false,
+    hint: 'The list of works cited, and a section headed “References”, “Bibliography”, “Works cited”, “Literature cited”, or “Reference list”.' }
+];
+
+/**
  * Every setting this version knows, in the order the dialog shows them. `path` is where it lives in a layer
  * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behaviour.
  */
@@ -36,11 +52,19 @@ export const SETTINGS = [
   { path: 'words.eq', group: 'words', ...WORD, empty: true, default: 'Eq.', label: 'A reference to an equation says', suggestions: ['Eq.', 'Equation', ''],
     hint: 'Empty for a bare “(3)”.' },
   { path: 'words.separator', group: 'words', ...WORD, empty: true, default: '.', label: 'After the number in a caption', suggestions: ['.', ':', ''],
-    hint: 'As in “Figure 2. A mask”.' }
+    hint: 'As in “Figure 2. A mask”.' },
+  // Word count (wordcount.js): which parts of the text count, whether citations do, and a limit. Today's status line
+  // counted body text, headings, and quotes, and left citations out; these defaults keep that.
+  ...WORD_COUNT_PARTS.map(p => ({ path: `word_count.${p.id}`, group: 'word_count', type: 'flag', default: p.counts, label: p.label,
+    states: ['Counted', 'Not counted'], ...(p.hint && { hint: p.hint }) })),
+  { path: 'word_count.citations', group: 'word_count', type: 'flag', default: false, label: 'Citations count as their cue words',
+    states: ['Yes', 'No'], hint: 'As the cue reads, with any prefix and page: {cite bell-1992 | cue:"Bell 1992" | locator:94} is three words.' },
+  { path: 'word_count.limit', group: 'word_count', type: 'count', default: 0, max: 10000000, label: 'Word limit',
+    hint: 'Empty or 0 for none. Over it, the status line warns (“4,212 / 4,000 words”).' }
 ];
 
 /** The groups, in order, with their headings. */
-export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }];
+export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }, { id: 'word_count', label: 'Word count' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
@@ -74,6 +98,8 @@ export function validValue(setting, v) {
   if (!s) return false;
   if (s.type === 'choice') return s.choices.some(c => c.value === v);
   if (s.type === 'word') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v) && (s.empty || v.trim() !== '');
+  if (s.type === 'flag') return typeof v === 'boolean';
+  if (s.type === 'count') return Number.isInteger(v) && v >= 0 && v <= s.max;
   return false;
 }
 

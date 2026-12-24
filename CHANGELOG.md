@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **A Tools menu, with Word count** (Randal, 24 Dec: "Word count first, and likely more"). Tools comes after Format,
+  configured like File by a new `tools` option: `{ wordCount, items: [{ id, label, run }] }`, an item turned off
+  absent, `tools: false` for no menu, and a host's own tools after the editor's. **Tools → Word count…** shows words,
+  characters with and without spaces, and paragraphs, for the whole text and the selection, and the words in each part
+  (body text, headings, the abstract, block quotes, captions, table cells, footnotes, and references), with citations,
+  maths, and code accounted for, and the limit. What counts is a new **Word count** group in File → Document settings…
+  (the `document:` key's `word_count`, additive, recorded in the data contract): which parts count (by default body
+  text, headings, the abstract, and quotes), whether citations count as their cue words (off), and a limit (none).
+  The status line counts by the same rules, so it matches the dialog, and over a limit reads "4,212 / 4,000 words",
+  marked, and said once to a screen reader. Inline maths is one word; displayed maths, code, and front matter are
+  never counted; a section is the Abstract or the References only when its heading says so exactly. The counting is
+  pure (`src/editor/wordcount.js`, `wordCount` and `wordCountLine`), for servers and builds; the menu's configuration
+  is `src/editor/tools-menu.js`; the dialog `src/editor/wordcount-dialog.js`. `editor.wordCount()` and
+  `editor.openWordCount()` for hosts; `renderArticle`'s `words` uses the same rules. The document settings dialog takes
+  checkboxes and a number now. No language model anywhere. Tests in `test/wordcount.test.js`.
+
 - **The Cite block's pattern runs in linear time** (found by cms.inator). `{cite ` followed by a run of spaces and no
   closing brace made it backtrack: 67 ms at 500 spaces, 364 ms at 1,000, 2.8 s at 2,000 (×8 for each doubling), and
   `numberDocument` took 30 s on 5,000. Each run of spaces is now taken whole, in `src/blocks/citation.js` and

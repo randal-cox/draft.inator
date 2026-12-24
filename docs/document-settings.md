@@ -4,6 +4,8 @@ Status: **decided (Randal's answers below); first steps built** (pull request "D
 `src/editor/document.js` with `resolveDocument` and the layers (built-in, site and collection in `DRAFT_DOCUMENT`,
 the article's `document:` key or a body-only host's `document` option), numbering (equations labelled or all, plain
 or by section) and words, `numberLabels` taking the settings, File → Document settings…, and the `'document'` event.
+Word count built too (pull request "Tools menu and Word count"): the `word_count` group (which parts count, whether
+citations do, and a limit), Tools → Word count…, and the status line's count by the same rules (`src/editor/wordcount.js`).
 Not yet: the Citations group, `draft-inator numbers` and KR's build, placement, captions, notes, print, profiles and
 bundles, locking, and the other groups of the second list.
 
@@ -130,7 +132,7 @@ would mostly set these.
 | **Lists** | A list of figures; a list of tables | Both |
 | **Page setup** | Paper size (Letter, A4); margins; line spacing (double for manuscripts); font and size; line numbers; page numbers; running head; headers and footers (tied to section breaks) | Print |
 | **Audience** | Public copy, or an anonymous reviewer copy (the contamination desk's `{anonymous …}` variants) | Both |
-| **Word count** | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
+| **Word count** (built) | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
 
 **cms.inator's notes (24 Dec), to build in:**
 
@@ -146,6 +148,24 @@ would mostly set these.
 statements are written in the document (or its page details). A later docs.inator may offer templates that put in
 standard parts for a kind of paper; the settings here only say how such parts are set (for example, a title page in
 print), never what they say.
+
+### Word count (built)
+
+| Setting | Values | Default | Where |
+|---|---|---|---|
+| `word_count.body` | `true` or `false`: paragraphs and lists | `true` | screen |
+| `word_count.headings` | `true` or `false` | `true` | screen |
+| `word_count.abstract` | `true` or `false`: a section headed exactly "Abstract" | `true` | screen |
+| `word_count.quotes` | `true` or `false`: block quotes | `true` | screen |
+| `word_count.captions` | `true` or `false`: figure captions; table titles and captions | `false` | screen |
+| `word_count.tables` | `true` or `false`: table cells | `false` | screen |
+| `word_count.footnotes` | `true` or `false` | `false` | screen |
+| `word_count.references` | `true` or `false`: the works cited list, and a section headed References, Bibliography, Works cited, Literature cited, or Reference list | `false` | screen |
+| `word_count.citations` | `true` or `false`: citations count as their cue words | `false` | screen |
+| `word_count.limit` | A whole number; `0` for none | `0` | screen |
+
+The defaults keep what the status line counted before (body text, headings, and quotes; no citations). Front matter,
+code, and displayed maths never count; inline maths is one word (docs/editor.md, "Word count", has every rule).
 
 ### Not now
 
