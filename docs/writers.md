@@ -188,6 +188,20 @@ Things with numbers read "3 (2 numbered)" when only some are numbered; when all 
 **Copy report** copies the counts as a short report (the title, today's date, the numbers, with a Selection column
 if you selected text, and what counted) to paste into an email. You can also select the numbers and copy them.
 
+## Compare versions and who wrote what
+
+Where the site keeps versions, Tools also has:
+
+- **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
+  one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
+  at the top says how much changed ("+120 words, −45, 3 paragraphs moved").
+- **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
+  brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
+  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
+  person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
+  it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
+  editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
+
 ## Boxes
 
 A box puts a border around some text, to set it apart: a sidebar beside the text, a note, a warning, or the

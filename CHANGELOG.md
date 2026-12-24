@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Who wrote what, and Compare versions** (Randal, 24 Dec: "highlighting who wrote what … either mark by person or
+  compare two versions … All of this feels like Tools"). Versions can say who made them: a new `actor` option
+  (`{ id, name, kind: 'human' | 'model' | 'system', basis }`, or a function), kept on every version this window makes,
+  and per version through `editor.saveVersion({ actor, sources, reason })`; VersionInfo gains `sources` (where
+  stretches came from: a merge's other side, or a composer such as a model whose suggestion the version's actor
+  accepted) and the reasons `merge` and `suggestion`. Additive to the storage interface; the browser store keeps both
+  and still never claims who wrote (`actor: null` unless told). Its words added and removed are now counted against
+  the version a text was edited from, when it has it. **Tools → Compare versions…**: any two versions, or one and the
+  current text, by the merge engine's `compare` (paragraphs, then words; moves; markers whole), inline or side by side,
+  with Previous and Next change and a summary ("+120 words, −45, 3 paragraphs moved"). The Versions panel and Compare
+  share one drawing (`src/editor/diff-view.js`). **Tools → Who wrote what**: each stretch of the text underlined by its
+  composer (colour and line style, models hatched; a colour-blind-safe set, lighter in dark mode), a legend of people,
+  words, and shares, filters (one person, people, models), and on hover or arrow keys what's known ("Ada Quinn, 20 Dec,
+  replaced Jun Park’s wording"; "Review bot (model), 23 Dec, suggested; accepted by Mara Ellison"). It is a blame over
+  the versions (`src/editor/authorship.js`: `blame`, `blameText`, `legend`, `describe`, `compareSummary`,
+  `readHistory`): moved and joined paragraphs keep their authors, a merge's `sources` keep each side's words theirs,
+  and words show as unknown, never guessed, when no actor was recorded, their base is missing, or they came in by a
+  paste or an import. Panels in `src/editor/history-panels.js`; `tools: { compare, authorship }` to turn them off or
+  replace them; `editor.openCompare()` and `editor.openWhoWroteWhat()`. The demo's **`?sample=history`** opens the
+  masks essay with a made-up history by fictional people (Mara Ellison, Jun Park, Ada Quinn, and Review bot, a model):
+  14 versions over six days, two concurrent edits settled by merges, a passage deleted and rewritten, an accepted
+  suggestion, a moved paragraph, and a version nobody is named on. It is built by scripted edits
+  (`demo/editor/history.js`), put in this browser's versions under its own key only when there are none, and put back
+  by File → Start again. No language model anywhere. Tests in `test/authorship.test.js`.
+
 - **Drag chips to move them** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut
   and paste. That feels slightly unnatural."). In Tidy view a chip or card can be dragged: with the mouse or a pen
   after a 5-pixel move (a click still opens its form), or after a press and hold on a touch screen. A marker shows

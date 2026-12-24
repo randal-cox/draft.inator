@@ -354,6 +354,7 @@ takes footnote definitions out of the text (used by it). Imports `code.js`: copy
 | `textHash(str)`, `pack(text)`, `unpack(stored)` | Storage |
 | `whenLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
 | `countWords`, `wordDelta` | Re-exported from `words.js` |
+| `ACTOR_KINDS`, `normalizeActor(a)`, `normalizeSources(list, length)` | Who made a version (a person, a model, or the system), and the stretches others composed |
 
 ### github.js
 
@@ -410,6 +411,9 @@ Exported for tests; open them through the editor, not directly.
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
+| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
+| `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |
+| `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
 
 ## CSS custom properties
 

@@ -26,9 +26,48 @@ export function versionError(code, message, extra = {}) {
 // ---------- Records ----------
 
 /** Why a version was made, as `reason`. 'sitting': the text as it was at the first change of a new sitting. */
-export const VERSION_REASONS = Object.freeze(['pause', 'timer', 'leave', 'import', 'open-file', 'paste', 'replace', 'restore', 'save', 'recovered', 'sitting']);
+export const VERSION_REASONS = Object.freeze(['pause', 'timer', 'leave', 'import', 'open-file', 'paste', 'replace', 'restore', 'save', 'recovered', 'sitting', 'merge', 'suggestion']);
 /** What kind of version: made by the editor, by Save, by Restore, or a recovery copy set aside. */
 export const VERSION_KINDS = Object.freeze(['auto', 'saved', 'restored', 'set-aside']);
+
+/** Who an actor is: a person, a model (its words are the model's, never the person's), or the system (a merge, an import). */
+export const ACTOR_KINDS = Object.freeze(['human', 'model', 'system']);
+
+/**
+ * An actor as a version keeps it: { id, name, kind?, basis? }, or null when unknown (never guessed). `kind` is one of
+ * ACTOR_KINDS and is left out when the host didn't say; `basis` is how the host knows (`signed-in`, `declared`, or
+ * `this-browser`). Needs an id or a name; anything else becomes null. A function is called first (a host's
+ * `actor: () => currentUser`).
+ */
+export function normalizeActor(a) {
+  if (typeof a === 'function') { try { a = a(); } catch { return null; } }
+  if (!a || typeof a !== 'object') return null;
+  const id = a.id != null && String(a.id).trim() ? String(a.id).trim() : null;
+  const name = a.name != null && String(a.name).trim() ? String(a.name).trim() : null;
+  if (!id && !name) return null;
+  return { id: id || name, name: name || id, ...(ACTOR_KINDS.includes(a.kind) ? { kind: a.kind } : {}), ...(typeof a.basis === 'string' && a.basis ? { basis: a.basis } : {}) };
+}
+
+/**
+ * A version's `sources`, checked: where stretches of its text came from, as [{ start, end, version?, actor? }] with
+ * offsets in the version's text. `version`: the words came from that version (a merge's other side); `actor`: they
+ * were composed by that actor (a model's suggestion), and the version's own actor accepted them. Entries that are
+ * malformed, out of range, or name neither are left out. Returns null when none are left.
+ */
+export function normalizeSources(list, length = Infinity) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const s of list) {
+    if (!s || typeof s !== 'object') continue;
+    const start = Number(s.start), end = Number(s.end);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > length) continue;
+    const version = s.version != null && String(s.version) ? String(s.version) : null;
+    const actor = normalizeActor(s.actor);
+    if (!version && !actor) continue;
+    out.push({ start, end, ...(version ? { version } : {}), ...(actor ? { actor } : {}) });
+  }
+  return out.length ? out : null;
+}
 
 /** Whether a host passed a store (an object with list, read, and add), rather than options or a flag. */
 export const isVersionStore = v => !!v && typeof v === 'object' && ['list', 'read', 'add'].every(k => typeof v[k] === 'function');
@@ -244,7 +283,7 @@ export function indexedDBStore({ name = 'draft-inator-versions', idb = globalThi
 
 // ---------- The browser store ----------
 
-const PUBLIC = ['id', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sitting', 'words', 'size', 'added', 'removed', 'spacing', 'removable', 'whyNot', 'sent'];
+const PUBLIC = ['id', 'at', 'kind', 'reason', 'name', 'base', 'restoredFrom', 'actor', 'sources', 'sitting', 'words', 'size', 'added', 'removed', 'spacing', 'removable', 'whyNot', 'sent'];
 const info = m => Object.fromEntries(PUBLIC.filter(k => m[k] !== undefined).map(k => [k, m[k]]));
 const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
 
@@ -321,7 +360,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
      * `at` is missing.
      * @returns {Promise<{ version: object, newer: object | null, unchanged?: boolean, duplicate?: boolean, full?: boolean }>}
      */
-    add({ text, kind = 'auto', reason, name, base, restoredFrom, sitting, actor = null, at, age, key: idem } = {}) {
+    add({ text, kind = 'auto', reason, name, base, restoredFrom, sitting, actor = null, sources, at, age, key: idem } = {}) {
       return enqueue(async () => {
         if (typeof text !== 'string') throw new TypeError('add({ text }): text must be a string.');
         if (!VERSION_KINDS.includes(kind)) throw new TypeError(`add({ kind }): one of ${VERSION_KINDS.join(', ')}.`);
@@ -352,11 +391,18 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
           }
         }
         const stored = await pack(text, { compress });
-        const delta = wordDelta(previous ?? '', text);
+        // Words added and removed since the version it was edited from (`base`), when that is here; else the one before.
+        let from = previous;
+        if (base != null && prior && base !== prior.id) {
+          const b = list.find(v => v.id === base);
+          if (b) from = await unpack(await db.get('text', b.id)).catch(() => previous);
+        }
+        const delta = wordDelta(from ?? '', text);
+        const who = normalizeActor(actor), where = normalizeSources(sources, text.length);
         const m = {
           id: newId(), doc: key, n: list.reduce((n, v) => Math.max(n, v.n || 0), 0) + 1, at: when, kind, reason: reason || (kind === 'saved' ? 'save' : kind === 'restored' ? 'restore' : kind === 'set-aside' ? 'recovered' : 'pause'),
           ...(name ? { name: String(name) } : {}), base: base ?? prior?.id ?? null, ...(restoredFrom ? { restoredFrom } : {}),
-          actor, sitting: sitting ?? null, words: countWords(text), size: text.length, added: delta.added, removed: delta.removed,
+          actor: who, ...(where ? { sources: where } : {}), sitting: sitting ?? null, words: countWords(text), size: text.length, added: delta.added, removed: delta.removed,
           ...(delta.spacing ? { spacing: true } : {}), removable: true, hash, stored: stored.data.byteLength,
           ...(idem != null ? { key: String(idem) } : {})
         };
@@ -465,6 +511,7 @@ export const RETRY = Object.freeze({ tries: 6, waits: Object.freeze([5_000, 15_0
  *
  * @param {object} p
  * @param {object} p.store  The storage interface.
+ * @param {object | (() => object) | null} [p.actor]  Who is writing, as the host knows it (normalizeActor); null: unknown.
  * @param {() => string} [p.getText]  The text in the pane now.
  * @param {() => string | null} [p.sitting]
  * @param {() => number} [p.now]
@@ -477,7 +524,7 @@ export const RETRY = Object.freeze({ tries: 6, waits: Object.freeze([5_000, 15_0
  * @param {Function} [p.setTimer]
  * @param {Function} [p.clearTimer]
  */
-export function versionSender({ store, getText = () => null, sitting = () => null, now = () => Date.now(), newKey = newId, onAdded = () => {}, onPause = () => {}, onElsewhere = () => {}, onGiveUp = () => {}, retry = RETRY, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function versionSender({ store, actor = null, getText = () => null, sitting = () => null, now = () => Date.now(), newKey = newId, onAdded = () => {}, onPause = () => {}, onElsewhere = () => {}, onGiveUp = () => {}, retry = RETRY, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const latest = { id: null, text: null, info: null, at: -Infinity };
   const outbox = [];
   let pausedIn = undefined;   // the sitting automatic versions stopped in, or undefined
@@ -492,9 +539,10 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
   const mark = e => { try { if (e && typeof e === 'object') e.willRetry = true; } catch { /* a frozen error: said as it is */ } return e; };
 
   async function send(entry) {
-    const { text, kind, reason, name, restoredFrom } = entry.fields;
+    const { text, kind, reason, name, restoredFrom, actor, sources } = entry.fields;
     const r = await store.add({
       text, kind, reason, ...(name ? { name } : {}), ...(restoredFrom ? { restoredFrom } : {}),
+      ...(actor ? { actor } : {}), ...(sources ? { sources } : {}),
       base: entry.base, at: entry.at, age: Math.max(0, now() - entry.captured), key: entry.key, sitting: entry.sitting
     });
     // The store's time, not this computer's: a store shared between computers may time it by its own clock.
@@ -577,12 +625,14 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
       });
     },
     /**
-     * Add a version: fields { text, kind, reason, name?, restoredFrom? }. Resolves to the store's answer plus `moved`;
+     * Add a version: fields { text, kind, reason, name?, restoredFrom?, actor?, sources? }. `actor` is captured
+     * here, with the text (the `actor` option given to versionSender, unless the fields name one), and kept on retries. Resolves to the store's answer plus `moved`;
      * an automatic version while paused resolves to { skipped: 'forbidden' } without calling the store.
      */
     add(fields) {
       const captured = now();
-      const entry = { fields: { ...fields }, captured, at: new Date(captured).toISOString(), key: newKey(), sitting: sitting() ?? null, tries: 0 };
+      const who = normalizeActor(fields.actor !== undefined ? fields.actor : actor);
+      const entry = { fields: { ...fields, actor: who }, captured, at: new Date(captured).toISOString(), key: newKey(), sitting: sitting() ?? null, tries: 0 };
       return enqueue(async () => {
         if (fields.kind === 'auto' && paused()) return { skipped: 'forbidden' };
         entry.base = latest.id;   // the newest this window knows as it asks: kept on every retry

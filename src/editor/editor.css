@@ -902,6 +902,83 @@
 .di-editor .di-doc-radio:has(input:focus-visible) { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 6px; }
 .di-doc-radio { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .3rem; }
 
+/* Tools → Compare versions… and Who wrote what (history-panels.js): in the preview's place, like the Versions panel. */
+.di-history { position: relative; }
+/* Their controls look like the editor's own fields (Document settings, Count): the same border, radius, padding, font,
+   and focus ring. --di-h-edge is their edge, mixed from the look's own ink and paper so every look and dark mode keep
+   at least 3:1 against the panel (WCAG 1.4.11; the design review found --di-line at about 1.4:1). */
+.di-history { --di-h-edge: color-mix(in srgb, var(--di-ink) 55%, var(--di-bg)); }
+.di-history .di-v-head h2 { display: flex; align-items: center; gap: .45rem; }
+.di-history .di-v-head h2 .di-icon { width: 1.15em; height: 1.15em; color: var(--di-muted); }
+.di-cmp-pick { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .75rem; margin: .5rem 0; }
+.di-editor .di-cmp-pick label { display: flex; flex-direction: column; gap: .25rem; margin: 0; font-size: .82rem; font-weight: 600; color: var(--di-ink); flex: 1 1 14rem; min-width: 0; }
+.di-editor .di-history select {
+  appearance: none; -webkit-appearance: none; width: 100%; max-width: 100%; min-height: 2.25rem; margin: 0;
+  font: 400 .9rem/1.3 var(--di-sans); color: var(--di-ink); border: 1px solid var(--di-h-edge); border-radius: 6px;
+  padding: .4rem 2rem .4rem .6rem; text-overflow: ellipsis; cursor: pointer;
+  /* A chevron drawn in the look's muted ink, so it follows every look and mode. */
+  background: linear-gradient(45deg, transparent 50%, var(--di-muted) 50%) right 1rem center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--di-muted) 50%) right calc(1rem - 5px) center / 5px 5px no-repeat, var(--di-bg);
+}
+.di-editor .di-history select:hover { border-color: var(--di-accent); }
+.di-editor .di-history select:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 1px; border-color: var(--di-focus); }
+.di-editor .di-history select option { color: var(--di-ink); background: var(--di-bg); }
+.di-editor .di-history .di-cmp-pick > button { min-height: 2.25rem; }
+/* Inline or side by side: a segmented control over two real radios (arrow keys move between them, as radios do). */
+.di-editor .di-cmp-view { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border: 0; padding: 0; margin: .5rem 0; }
+.di-editor .di-cmp-view legend { float: left; padding: 0; margin: 0 .25rem 0 0; font-size: .82rem; font-weight: 600; }
+.di-seg { display: inline-flex; border: 1px solid var(--di-h-edge); border-radius: 6px; overflow: hidden; background: var(--di-bg); }
+.di-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.di-editor .di-seg label { display: block; margin: 0; padding: .35rem .85rem; font: 600 .85rem/1.3 var(--di-sans); color: var(--di-ink); cursor: pointer; }
+.di-editor .di-seg label + input + label { border-left: 1px solid var(--di-h-edge); }
+.di-editor .di-seg label:hover { background: var(--di-surface); }
+.di-editor .di-seg input:checked + label { background: var(--di-accent); color: var(--di-accent-ink); }
+.di-seg:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+.di-editor .di-seg input:focus-visible + label { text-decoration: underline; text-underline-offset: .2em; }
+.di-diff-sbs { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.di-diff-sbs > thead th { position: sticky; top: 0; background: var(--di-bg); text-align: left; font: 600 .8rem/1.3 var(--di-sans); padding: .3rem .4rem; border-bottom: 1px solid var(--di-line); }
+.di-diff-sbs td { vertical-align: top; padding: .3rem .5rem; border-bottom: 1px solid var(--di-line); width: 50%; }
+.di-diff-sbs td p { margin: 0; white-space: pre-wrap; }
+.di-diff-sbs td + td { border-left: 1px solid var(--di-line); }
+.di-diff-sbs .di-diff-block { display: block; white-space: pre-wrap; }
+.di-diff-sbs [data-change]:focus { outline: 3px solid var(--di-focus); outline-offset: -3px; }
+.di-diff-sbs .di-diff-inner { margin: .3rem 0; }
+.di-diff-sbs .di-diff-foldrow > td { padding: .2rem 0; }
+.di-diff-moved td + td { border-left: 3px dashed var(--di-accent); }
+
+/* Who wrote what: a colour and a line style for each person (never colour alone), with a label in the legend and
+   words in the tooltip. Okabe and Ito's colour-blind-safe set, lighter in dark mode. Models are hatched too. */
+.di-editor { --di-ww-0: #0b5c99; --di-ww-1: #b34700; --di-ww-2: #00775a; --di-ww-3: #a1407e; --di-ww-4: #8a6100; --di-ww-5: #5a4ca8; --di-ww-unknown: #6b665e; }
+@media (prefers-color-scheme: dark) { .di-editor:not([data-di-theme="light"]) { --di-ww-0: #7cc0ff; --di-ww-1: #ff9a5c; --di-ww-2: #4fd6a8; --di-ww-3: #f0a0d0; --di-ww-4: #f2c14e; --di-ww-5: #b8adff; --di-ww-unknown: #a8a196; } }
+.di-editor[data-di-theme="dark"] { --di-ww-0: #7cc0ff; --di-ww-1: #ff9a5c; --di-ww-2: #4fd6a8; --di-ww-3: #f0a0d0; --di-ww-4: #f2c14e; --di-ww-5: #b8adff; --di-ww-unknown: #a8a196; }
+.di-ww-c0 { --c: var(--di-ww-0); --line: solid; }
+.di-ww-c1 { --c: var(--di-ww-1); --line: dashed; }
+.di-ww-c2 { --c: var(--di-ww-2); --line: double; }
+.di-ww-c3 { --c: var(--di-ww-3); --line: wavy; }
+.di-ww-c4 { --c: var(--di-ww-4); --line: dotted; }
+.di-ww-c5 { --c: var(--di-ww-5); --line: solid; }
+.di-ww-unknown { --c: var(--di-ww-unknown); --line: dotted; }
+.di-ww-text { font: 1rem/1.9 var(--di-serif); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; padding: .5rem .2rem; border-top: 1px solid var(--di-line); }
+.di-ww-text:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+.di-ww-run[class*="di-ww-c"], .di-ww-run.di-ww-unknown, .di-ww-swatch {
+  text-decoration-line: underline; text-decoration-color: var(--c); text-decoration-style: var(--line);
+  text-decoration-thickness: 2px; text-underline-offset: .22em; text-decoration-skip-ink: none;
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+.di-ww-model { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 22%, transparent) 0 2px, transparent 2px 6px); }
+.di-ww-run.di-ww-unknown { font-style: italic; }
+.di-ww-dim { color: var(--di-muted); opacity: .55; }
+.di-ww-current { outline: 2px solid var(--di-focus); outline-offset: 1px; border-radius: 2px; }
+.di-ww-swatch { display: inline-block; min-width: 2.2rem; padding: 0 .25rem; font: 600 .8rem/1.6 var(--di-serif); border-radius: 3px; text-align: center; }
+.di-ww-legend { width: 100%; border-collapse: collapse; font-size: .85rem; margin: .5rem 0; }
+.di-ww-legend caption { text-align: left; font-weight: 600; padding-bottom: .25rem; }
+.di-ww-legend th, .di-ww-legend td { padding: .25rem .4rem; border-bottom: 1px solid var(--di-line); text-align: left; font-weight: 400; }
+.di-ww-legend thead th { font-weight: 600; }
+.di-ww-legend td:nth-child(3), .di-ww-legend td:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
+.di-ww-tip { position: absolute; left: var(--di-tip-x, 1rem); top: var(--di-tip-y, 1rem); z-index: 5; max-width: min(26rem, 90%);
+  padding: .4rem .6rem; font: .82rem/1.4 var(--di-sans); color: var(--di-bg); background: var(--di-ink); border-radius: 6px; pointer-events: none; }
+.di-ww-tip[hidden] { display: none; }
+.di-v-actor { color: var(--di-ink); }
 /* The merge view (merge-view.js; docs/merging.md, section 4): in the preview's place, like Versions. Each conflict
    shows yours, theirs, and the original side by side (stacked when narrow), the words that differ marked as in the
    Versions panel, and its choices. Colours are the editor's tokens, so light and dark both follow. */
