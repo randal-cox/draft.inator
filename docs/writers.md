@@ -133,6 +133,9 @@ pause, every few minutes while you keep writing, when you leave the page, and ju
   line. **Previous change** and **Next change** move between changes.
 - **Restore this version** puts its text back. What you had is kept as a version first, so nothing is lost, and
   **Undo** (⌘Z) puts back what you had. **Rename…** and **Remove…** do what they say; Remove asks first.
+- **Undo this version’s changes** takes out only what that version changed, and keeps everything written since. If
+  something written since touches the same words, you're asked (see below); otherwise one click does it.
+- **Compare two…** (at the top of the list) compares any two versions, or a version with your text now.
 - If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
   aside keeps them as a version instead of throwing them away.
 - **Edit → Find in versions…** finds every version holding a word or phrase: it opens the Find bar with **All
@@ -154,6 +157,32 @@ Versions kept in your browser stay in that browser only: clearing the site's dat
 removes them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub Pages
 project of that account shares and can read: don't keep confidential writing there. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
 them when you sign out.
+
+## When someone else saved too
+
+Two people can change the same page at once: you in this editor, someone else in another tab or on another computer.
+Nothing is ever overwritten, and nothing of theirs is mixed into your text without you seeing it first.
+
+- **If your Save is refused** because someone saved a newer version, the **merge** opens beside your text. Changes in
+  different paragraphs, or different sentences of one paragraph, are brought together on their own; where you both
+  changed the same sentence, it asks you.
+- **If a newer version arrives while you write**, a bar above your text says so: **Bring in their changes** opens the
+  merge, **Compare** shows what differs between their version and your text, and **Not now** leaves your text alone.
+- **When nothing clashes**, the merge says how many changes came in ("3 changes merged, none need you"); **Review what
+  merged** shows them, and **Accept the merge** brings them in with one click.
+- **Where you both changed the same words**, each place shows your words, theirs, and what it was, with the words that
+  differ struck through or underlined. Choose **Keep yours**, **Take theirs**, **Keep both**, **Keep the original**,
+  or **Edit…** to write it anew. Each choice can be undone (**Undo** in the merge, or ⌘Z there). From the keyboard: N
+  and P move to the next and previous place, 1 to 4 choose, and E edits.
+- **On a site with parts for some readers only** (members, say), the merge also says **who will be able to read** the
+  words with each choice, before you choose, and lists anything that would reach other readers than the ones it was
+  written for. Accept waits until you've answered or confirmed each.
+- **Accept the merge** puts the result into your text as one step: **Undo** (⌘Z) puts back your text as it was, and a
+  version of each is kept. After a refused Save, Save runs again by itself. If someone saved yet again meanwhile, only
+  what's new comes back to you.
+- **Leave the merge** keeps your text exactly as it was.
+- If the page can't be saved any more (you no longer have access, or it was deleted or moved), the editor says so
+  and keeps your text, with a version of it where versions are kept. Nothing is lost.
 
 ## Check spelling and grammar
 

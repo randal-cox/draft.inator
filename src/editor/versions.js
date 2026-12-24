@@ -375,7 +375,7 @@ export function createBrowserVersions({ key, limits = {}, kv, now = () => Date.n
         await db.put('meta', m.id, m);
         const full = await prune().catch(() => false);
         const version = info(m);
-        for (const fn of listeners) { try { fn(version, { local: true }); } catch { /* a listener's failure isn't the store's */ } }
+        for (const fn of listeners) { try { fn(version, { local: true, key: idem != null ? String(idem) : null }); } catch { /* a listener's failure isn't the store's */ } }
         try { channel?.postMessage({ type: 'added', version }); } catch { /* another tab will see it on its next list */ }
         return { version, newer, ...(full ? { full: true } : {}) };
       });
@@ -517,6 +517,7 @@ export const RETRY = Object.freeze({ tries: 6, waits: Object.freeze([5_000, 15_0
  *   said by `onPause` instead). A final refusal on a first send is thrown to the caller, which says it.
  * - `forbidden`: automatic versions stop for the rest of the sitting (`paused`); Save's versions are still tried, and
  *   one that succeeds ends the pause. `onPause(error)` is called once.
+ * - `adopt(info, text)`: a merge with a version was accepted: it becomes `latest`.
  * - `heard(info)`: a version added elsewhere (the store's `subscribe`). If its text is the text this window has (the
  *   newest version's, or what's in the pane now), as when a body-only host adds a version for its own details, it
  *   becomes `latest`. Otherwise it is another branch: `onElsewhere(info)` is called and `latest` stays.
@@ -557,8 +558,12 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
   const keep = entry => { if (persist) Promise.resolve().then(() => persist.put(record(entry))).catch(() => {}); };
   const forget = entry => { if (persist) Promise.resolve().then(() => persist.delete(entry.key)).catch(() => {}); };
 
+  // The idempotency keys of this sender's own adds, so the store's notice of one isn't taken for another's (own()).
+  const ownKeys = new Set();
   async function send(entry) {
     const { text, kind, reason, name, restoredFrom } = entry.fields;
+    ownKeys.add(String(entry.key));
+    if (ownKeys.size > 500) ownKeys.delete(ownKeys.values().next().value);
     const r = await store.add({
       text, kind, reason, ...(name ? { name } : {}), ...(restoredFrom ? { restoredFrom } : {}),
       base: entry.base, at: entry.at, age: Math.max(0, now() - entry.captured), key: entry.key, sitting: entry.sitting
@@ -700,6 +705,8 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
      * A version added elsewhere (the store's subscribe). Resolves to whether it became `latest`. Its time is compared
      * with `latest.at`, which is always the store's time too.
      */
+    /** Whether a store's notice (`subscribe`'s `meta.key`) is of a version this sender added. */
+    own(key) { return key != null && ownKeys.has(String(key)); },
     heard(info) {
       return enqueue(async () => {
         if (!info?.id || info.id === latest.id) return false;
@@ -710,6 +717,13 @@ export function versionSender({ store, getText = () => null, sitting = () => nul
         try { onElsewhere(info); } catch { /* as above */ }
         return false;
       });
+    },
+    /**
+     * The text now descends from this version (a merge with it was accepted): it becomes the newest this window
+     * knows, so the next version names it as `base`.
+     */
+    adopt(info, text) {
+      return enqueue(async () => { if (info?.id) setLatest(info, text); });
     },
     /** Wait for every add asked for so far. */
     settled: () => tail,

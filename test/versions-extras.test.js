@@ -347,6 +347,21 @@ function server() {
   return s;
 }
 
+test('the store’s notice of an add says its key; the sender knows its own, and a host’s own add isn’t taken for one', async () => {
+  const s = store();
+  const notices = [];
+  s.subscribe((info, meta) => notices.push(meta));
+  const sender = versionSender({ store: s });
+  await sender.start();
+  await sender.add({ text: 'the editor’s own', kind: 'auto', reason: 'pause' });
+  await s.add({ text: 'a host’s add, through editor.versions', kind: 'saved', actor: { name: 'Ana' } });
+  assert.equal(notices.length, 2);
+  assert.ok(notices.every(m => m.local));
+  assert.equal(sender.own(notices[0].key), true);
+  assert.equal(sender.own(notices[1].key), false);
+  assert.equal(sender.own(null), false);
+});
+
 test('the outbox survives a reload: sent on the next load with its original at, base, and key', async () => {
   const kv = memoryStore(), c = clock('2026-12-24T12:00:00Z'), s = server();
   const page1 = versionSender({ store: s, now: c.now, persist: persistentOutbox({ key: 'doc', kv }) });
