@@ -50,7 +50,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing, outbox, key }`) |
 | `merge` | Merging, when your `save` is refused with `conflict` or a newer version arrives: `{ fetch, accepted, extraItems, onExtraItem }`, all optional (see Merging) |
 | `zones` | Your audience zones, `zones(text)` → `[{ start, end, zone }]` (and `marker`, `problem` entries): parts of a text for some readers only. Merges, and the merge view's check before Accept, use them so words never change who can read them without a person deciding (see Merging) |
-| `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Default: only “members” |
+| `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
@@ -193,6 +193,11 @@ reaches is Restore, not Undo.
 
 The editor listens only while focus is inside it, so your page's own keys are untouched. ⌘ on a Mac, Ctrl elsewhere,
 shown that way in the menus.
+
+The text pane shows its focus ring (a blue inner border) only when the keyboard brought focus there: Tab, Enter on a
+menu item, or Escape from a dialog. After a click in the text, or a menu item chosen with the mouse (File → Start again,
+a dialog's Close), focus still goes to the text, with its caret, but without the ring, which otherwise flashed on and
+off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it in headless Chromium.
 
 | Keys | Does | Notes |
 |---|---|---|
@@ -578,7 +583,7 @@ note ("They changed this again since you decided").
 ```js
 mountEditor(el, { text, render, save,
   zones: text => myZones(text),                       // [{ start, end, zone }], { start, end, marker: true }, { start, end, problem }
-  zoneLabel: name => `${name} only`,
+  zoneLabel: name => (name === null ? null : `${name} only`),   // null: text outside every zone
   merge: {
     // A Save was refused with `conflict` (reason 'save'), or a newer version arrived (reason 'newer', with `version`).
     // Return the two texts, and take note of the newer version: your next save is against it.
