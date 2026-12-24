@@ -18,6 +18,15 @@
   blocks. `codeFinder` and `codeRanges` (still exported from `numbering.js`) use it, and so do breaks, tables,
   footnotes, the proofreader, `bodyKind`, `draft-inator check`, and `draft-inator migrate`, which each had their own
   test for code. `CODE` is still exported, unchanged, for hosts that imported it.
+  - Code spans are matched in linear time (found by cms.inator). Many escaped backtick runs (`` \``a `` repeated) made
+    each look ahead to the end of its paragraph for a closing run that never came: 56 ms at 50,000 characters, 197 ms
+    at 100,000, 831 ms at 200,000, and `numberDocument` (so the preview) the same. One pass from the right now notes,
+    for each run length, where the next run of that length starts; 200,000 characters take under 10 ms. The results
+    are identical: checked against the old matcher on 400,000 seeded random texts of backticks, backslashes, newlines,
+    and fences, with 20,000 of them in `test/code-spans.test.js`, which also times adversarial shapes.
+  - `src/editor/markdown-extras.js` now imports `./code.js`, so a site that copied only `markdown-extras.js` must copy
+    `code.js` beside it too (`docs/data-contract.md` and the header of `markdown-extras.js`, whose import line
+    suggested otherwise, now say so).
 - **Word import: figures and their captions** (Randal: attach a paper's figure captions to their images). Import a
   file now brings in a Word file's pictures as figures (kept in this browser like uploads, alt text from Word's
   description), and attaches a caption when Word marks it as one (Caption style, or a SEQ field) just above or below
