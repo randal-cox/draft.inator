@@ -9,6 +9,7 @@
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
 
 const isFn = v => typeof v === 'function';
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Which File items exist, from the editor's options. Each item comes back as `false` (absent), `true` (the editor's
@@ -26,14 +27,18 @@ const isFn = v => typeof v === 'function';
  * - `settings` (Document settings…): on by default, the editor's own dialog (document-dialog.js); `false` takes it
  *   out; a host function wins.
  * - `export`: the formats, from EXPORT_FORMATS (default: all of them; `false` or `[]` for none). PDF needs Print.
- * - `print`: on by default; `false` leaves printing to the page (and the print stylesheet stays off).
+ * - `print`: on by default: File → Print… and ⌘P in the editor print the article on paper (print.js), in a frame of
+ *   its own; `false` leaves printing to the page (and the print stylesheet stays off); a function is called instead;
+ *   an object is the editor's own Print with options (`printOptions`): `render` (a Markdown renderer for print, for a
+ *   host whose preview renderer draws nothing), `page` ({ size, margin }), `urls`, `justify`, `runningHead`,
+ *   `pageNumbers`, `notesHeading`, `referencesNumbered`.
  * - `more`: the host's own items, after Versions…: `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }`
  *   for a submenu. Entries without a label and a function are left out.
  *
  * @param {object} o  mountEditor's options.
  * @returns {{ new: false|Function, open: false|Function, importFile: boolean|Function,
  *   importCitations: boolean|'disabled'|Function, save: boolean, saveVersion: boolean|Function,
- *   versions: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function,
+ *   versions: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function, printOptions: object,
  *   more: Array<{ label, run } | { label, items }> }}
  */
 export function resolveFileMenu(o = {}) {
@@ -52,7 +57,9 @@ export function resolveFileMenu(o = {}) {
   const versionsOn = o.versions !== undefined && o.versions !== null && o.versions !== false;
   const save = (!!o.save || versionsOn) && (has('save') ? f.save !== false : true);
   const withVersions = k => (isFn(f[k]) ? f[k] : versionsOn && (!has(k) || f[k] !== false));
-  const print = onOff('print', true);
+  // An object is the editor's own Print, set up: { render, page, urls, justify, runningHead, pageNumbers, notesHeading, … }.
+  const printOptions = isObj(f.print) ? f.print : {};
+  const print = isObj(f.print) ? true : onOff('print', true);
   let formats = has('export') ? f.export : EXPORT_FORMATS;
   if (formats === true) formats = EXPORT_FORMATS;
   if (!Array.isArray(formats)) formats = [];
@@ -66,7 +73,7 @@ export function resolveFileMenu(o = {}) {
   return {
     new: hostOnly('new'), open: hostOnly('open'), importFile, importCitations, save,
     saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), settings: onOff('settings', true),
-    export: formats, print, more
+    export: formats, print, printOptions, more
   };
 }
 

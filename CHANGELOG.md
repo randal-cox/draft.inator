@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
+  the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
+  there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):
+  a serif face from the system, `@page` size and margins (from `file: { print: { page } }`, else Letter or A4 by
+  locale), page numbers and a running head in `@page` margin boxes, justified and hyphenated text with widows and
+  orphans kept, headings kept with what follows, figures and tables never split and their captions with them, tables
+  set with rules as papers set them, equation numbers flush right, cross-references and links as plain text (web
+  addresses optional), footnotes as notes before the references, references with hanging indents (numbered for a
+  numeric style), page and column breaks enforced and their markers gone, and nothing live-only (buttons, chips,
+  citation panels, back-links; `[data-print-live]` hidden and `[data-print-static]` shown, the hook for JS figures).
+  New: `src/editor/print.js` (`printHTML`, `printCSS`, `PRINT_CSS`, `paperArticle`, `pageSetup`, `PAPER`, `SERIF`),
+  `printDocument(text, settings, options)` in `editor.js` (pure: Node, a Worker, or headless Chrome make the same
+  document with no editor), `editor.print()` and `editor.printHTML()`, `file: { print: { render, page, urls, justify,
+  runningHead, pageNumbers, notesHeading, referencesNumbered } }` (a host whose preview `render` draws nothing passes
+  one for print), and `renderArticle`'s `components` and `works` (no window needed). The browser's own Print still
+  prints the preview alone, as before. What CSS can't do (notes at the page foot, odd and even page starts, running
+  heads by section, page numbers in Firefox and Safari) is listed in `docs/editor.md`, "Printing and PDF", with a
+  headless-Chrome recipe. Tests: `test/print.test.js`, and `test/browser/print.check.cjs` (Playwright; not part of
+  `npm test`), which makes the demo's sample article into a PDF and checks its pages, captions, and equation numbers.
+  Nothing a block reads or writes changes, and no document setting is added.
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen
