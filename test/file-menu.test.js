@@ -8,7 +8,7 @@ const save = async () => 'Saved';
 test('defaults keep what hosts had: Import a file always, Import citations with an importer, Save with save()', () => {
   assert.deepEqual(resolveFileMenu({}), {
     new: false, open: false, importFile: true, importCitations: false, save: false,
-    saveVersion: false, versions: false, settings: false, export: ['markdown', 'html', 'pdf'], print: true
+    saveVersion: false, versions: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true
   });
   const r = resolveFileMenu({ save, importer: { process() {} } });
   assert.equal(r.save, true);
@@ -33,15 +33,16 @@ test('New and Open… need a host function; true alone shows nothing', () => {
   assert.equal(r.open, fn);
 });
 
-test('Save a named version and Versions: on with versions; a host function wins; settings only with a function', () => {
+test('Save a named version and Versions: on with versions; a host function wins; Document settings on unless false', () => {
   const fn = () => {};
   const off = resolveFileMenu({ file: { saveVersion: true, versions: true, settings: true } });
-  assert.deepEqual([off.saveVersion, off.versions, off.settings], [false, false, false]);
+  assert.deepEqual([off.saveVersion, off.versions, off.settings], [false, false, true]);
+  assert.equal(resolveFileMenu({ file: { settings: false } }).settings, false, 'false takes Document settings… out');
   const on = resolveFileMenu({ file: { saveVersion: fn, versions: fn, settings: fn } });
   assert.deepEqual([on.saveVersion, on.versions, on.settings], [fn, fn, fn]);
   const store = { list() {}, read() {}, add() {} };
   const v = resolveFileMenu({ versions: true });
-  assert.deepEqual([v.save, v.saveVersion, v.versions, v.settings], [true, true, true, false]);   // Save makes a version
+  assert.deepEqual([v.save, v.saveVersion, v.versions, v.settings], [true, true, true, true]);   // Save makes a version
   assert.deepEqual(Object.values(resolveFileMenu({ versions: store })).slice(5, 7), [true, true]);
   const own = resolveFileMenu({ versions: true, file: { versions: fn, saveVersion: false } });
   assert.equal(own.versions, fn);   // cms.inator's History page

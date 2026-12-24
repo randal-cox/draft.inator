@@ -96,6 +96,8 @@ test('draft-inator check finds a figure label written after a caption that holds
   const { checkText } = await import('../tools/check.js');
   const text = '{figure a.png | alt:"x" | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | cue:"Bell 1992"}" | label:fig:curve}\n\nAs {ref fig:curve} shows.\n';
   assert.deepEqual(checkText(text, { katex }).map(d => d.code), [], 'the label is found, so the reference is fine');
+  const braces = '{figure a.png | alt:"x" | caption:"The set \\{a, b" | label:fig:set}\n\nAs {ref fig:set} shows.\n';
+  assert.deepEqual(checkText(braces, { katex }).map(d => d.code), [], 'and after an escaped brace');
 });
 
 test('a caption draws its own citations, maths, and references once, inside the figure', () => {
