@@ -387,7 +387,8 @@ test('the versions option: off unless given; a host store; browser options', () 
 // A store in front of the in-memory browser store that can be offline, lose its answers, or refuse, and records
 // every add it was asked for (as a server store would see them).
 function serverish(opts = {}) {
-  const inner = store(opts);
+  // A fixed clock near the sender's: with the real clock, pruning saw these versions as days old.
+  const inner = store({ now: () => Date.parse('2026-12-23T12:00:00Z'), ...opts });
   const calls = [];
   const s = {
     where: 'the site', mode: 'ok',
