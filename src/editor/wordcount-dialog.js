@@ -1,10 +1,12 @@
-// draft.inator: Tools → Word count…, the dialog. Always shown: the limit, then words, characters (with and without
-// spaces), and paragraphs, and the things counted (figures, tables, equations, citations, footnotes, and
-// cross-references, as the preview numbers them), for the whole text and for the selection if there is one. Folded
+// draft.inator: Tools → Count…, the dialog (Word count… until Randal's second look). Always shown: the limit, then
+// words, characters (with and without spaces), and paragraphs, and the things counted (figures, tables, equations,
+// citations, footnotes, and cross-references, as the preview numbers them), each with the editor's icon for it, for
+// the whole text and, under column headers "Whole text" and "Selection", for the selection if there is one. Folded
 // away in two disclosures (<details>, which a keyboard and a screen reader open like a button): What counts (words in
 // each part, which parts count, and the rules) and Notes (citations, maths, and code). Whether each is open is
 // remembered in this browser. The counting is wordcount.js's, the same the status line uses, so the two always agree.
-// Real tables with headers, a heading, keyboard order, Escape to close; no inline handlers, no inline styles.
+// Real tables with headers, a heading, keyboard order, Escape to close; no inline handlers, no inline styles. Icons are
+// aria-hidden: each row's name is its text.
 import { formatCount as f, THINGS, PARTS } from './wordcount.js';
 
 let uid = 0;
@@ -35,44 +37,66 @@ export function thingText(id, t) {
   return f(n);
 }
 
+/** The editor's icon for each row of the dialog (its ICONS in editor.js): the same as in the Insert menu where there is one. */
+export const ROW_ICONS = {
+  words: 'words', characters: 'characters', charactersNoSpaces: 'characters', paragraphs: 'paragraphs',
+  figures: 'figure', tables: 'table', equations: 'equation', citations: 'citation', footnotes: 'footnote', crossrefs: 'reference'
+};
+
+/**
+ * The column headers of the dialog's two tables: none for the whole text alone (just the numbers, each row named),
+ * "Whole text" and "Selection" when text is selected.
+ * @param {boolean} selected
+ * @returns {string[]|null}
+ */
+export const countColumns = selected => (selected ? ['Whole text', 'Selection'] : null);
+
 /**
  * Open the dialog.
  * @param {object} bridge
  * @param {Function} bridge.el  The editor's element maker.
  * @param {HTMLElement} bridge.root  Where the dialog goes.
+ * @param {(name: string) => Element} [bridge.icon]  The editor's icon maker (aria-hidden SVG); no icons without it.
  * @param {() => object} bridge.count  wordCount's result now (with `selection` when there is one).
  * @param {(() => void)|null} [bridge.openSettings]  Open File → Document settings… (null when the host took it out).
  * @param {() => void} [bridge.focus]  Where focus goes after, when the opener is gone.
  */
-export function openWordCount(bridge) {
+export function openCount(bridge) {
   const { el } = bridge;
   const opener = document.activeElement;
   const r = bridge.count();
   const sel = r.selection;
   const id = 'di-wc-' + (++uid);
-  const title = el('h2', { id: id + '-t', text: 'Word count' });
+  const title = el('h2', { id: id + '-t', text: 'Count' });
   const th = (text, scope = 'col') => el('th', { scope, text });
   const td = text => el('td', { text });
-  const head = first => el('thead', {}, [el('tr', {}, [first ? th(first) : el('td', {}), th('Document'), sel && th('Selection')].filter(Boolean))]);
+  // Column headers only when there are two columns to tell apart: the whole text alone is just the numbers.
+  const columns = countColumns(!!sel);
+  const head = () => columns && el('thead', { class: 'di-wc-head' }, [el('tr', {}, [el('td', {}), ...columns.map(c => th(c))])]);
+  // A row's name, with the editor's icon for it (hidden from a screen reader, which reads the name).
+  const named = (label, k) => el('th', { scope: 'row' }, [el('span', { class: 'di-wc-name' }, [
+    bridge.icon && ROW_ICONS[k] && (i => (i.setAttribute('class', 'di-icon di-wc-icon'), i))(bridge.icon(ROW_ICONS[k])),
+    el('span', { text: label })
+  ].filter(Boolean))]);
 
   // Always shown: the headline numbers.
-  const row = (label, k) => el('tr', {}, [th(label, 'row'), td(f(r[k])), sel && td(f(sel[k]))].filter(Boolean));
-  const summary = el('table', { class: 'di-wc-table di-wc-summary' }, [
-    el('caption', { text: sel ? 'Words, in the document and in the selection' : 'Words' }),
+  const row = (label, k) => el('tr', {}, [named(label, k), td(f(r[k])), sel && td(f(sel[k]))].filter(Boolean));
+  const summary = el('table', { class: 'di-wc-table di-wc-summary' + (sel ? ' di-wc-two' : '') }, [
+    el('caption', { text: 'Text' }),
     head(),
     el('tbody', {}, [row('Words', 'words'), row('Characters (with spaces)', 'characters'), row('Characters (no spaces)', 'charactersNoSpaces'), row('Paragraphs', 'paragraphs')])
-  ]);
-  const things = el('table', { class: 'di-wc-table di-wc-things' }, [
-    el('caption', { text: 'Things counted' }),
+  ].filter(Boolean));
+  const things = el('table', { class: 'di-wc-table di-wc-things' + (sel ? ' di-wc-two' : '') }, [
+    el('caption', { text: 'Things in it' }),
     head(),
-    el('tbody', {}, THINGS.map(t => el('tr', {}, [th(t.label, 'row'), td(thingText(t.id, r.things[t.id])), sel && td(thingText(t.id, sel.things[t.id]))].filter(Boolean))))
-  ]);
+    el('tbody', {}, THINGS.map(t => el('tr', {}, [named(t.label, t.id), td(thingText(t.id, r.things[t.id])), sel && td(thingText(t.id, sel.things[t.id]))].filter(Boolean))))
+  ].filter(Boolean));
 
   // What counts: the words in each part, and the rules.
   const shown = r.parts.filter(p => p.words || p.counts || (sel && sel.parts.find(x => x.id === p.id).words));
   const byPart = el('table', { class: 'di-wc-table di-wc-parts' }, [
     el('caption', { text: 'Words in each part' }),
-    el('thead', {}, [el('tr', {}, [th('Part'), th('Counts?'), th('Document'), sel && th('Selection')].filter(Boolean))]),
+    el('thead', { class: 'di-wc-head' }, [el('tr', {}, [th('Part'), th('Counts?'), th(sel ? 'Whole text' : 'Words'), sel && th('Selection')].filter(Boolean))]),
     el('tbody', {}, shown.map(p => el('tr', { class: p.counts ? '' : 'di-wc-off' }, [th(p.label, 'row'), td(p.counts ? 'Yes' : 'No'), td(f(p.words)),
       sel && td(f(sel.parts.find(x => x.id === p.id).words))].filter(Boolean))))
   ]);
@@ -142,3 +166,5 @@ export function openWordCount(bridge) {
   close.focus();
   return dialog;
 }
+/** Its first name, for hosts that imported it before Randal's second look. */
+export const openWordCount = openCount;

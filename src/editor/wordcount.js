@@ -1,4 +1,4 @@
-// draft.inator: Tools → Word count, the counting. Pure (no window, no document, no browser or Node APIs), so the
+// draft.inator: Tools → Count…, the counting. Pure (no window, no document, no browser or Node APIs), so the
 // editor's dialog, its status line, a host's server, and a site's build count one text the same way, by the rules in
 // the document's settings (document.js, the `word_count` group):
 //

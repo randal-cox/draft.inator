@@ -64,7 +64,7 @@ export const SETTINGS = [
 ];
 
 /** The groups, in order, with their headings. */
-export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }, { id: 'word_count', label: 'Word count' }];
+export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }, { id: 'word_count', label: 'What counts' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
