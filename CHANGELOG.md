@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Documentation refreshed** (modelled on cite.inator's): a short README that routes writers, host developers, and
+  contributors; `docs/integration.md`, embedding the editor in a web app step by step (files, load order, options,
+  saving, events, versions, merging, the security policy, theming, sizing, shortcuts, common collisions, upgrading
+  from 0.4.0, and who adapts to whom); `docs/api.md`, every export, option, event, global, and CSS property;
+  `docs/writers.md` rewritten around every menu item; `docs/README.md` as an index that marks designs and historical
+  documents as such; `AGENTS.md` for AI agents (requests from host apps are issues labelled `host:<app>`); and
+  `examples/embed/`, the smallest host page. `tools/docs-check.js`, run by `test/docs.test.js`, fails when an export,
+  a `mountEditor` option, or a host event is missing from `docs/api.md`, or a relative link doesn't resolve. The
+  roadmap gains "Now" (host-registered figure renderers, then a shared look with host apps). Nothing a block reads
+  or writes changes.
+
 - **No flash of the text pane's focus ring** (Randal, 24 Dec 2026: File → Start again from the sample "briefly
   highlights the editor window … then went away. Clicking the Tools menu did it again"). Start again puts focus back in
   the text, and the text pane drew its ring on any focus (Tidy view's `.cm-focused`, and a text box, which matches

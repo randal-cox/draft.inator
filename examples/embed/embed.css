@@ -1,0 +1,12 @@
+/* The host app's own layout. The editor needs a height: here it takes what's left of the window in a flex column. */
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font: 16px/1.5 system-ui, sans-serif; background: #f4f4f2; color: #1d1d1b; }
+.app-bar { display: flex; gap: 1rem; align-items: center; padding: .6rem 1rem; background: #23395b; color: #fff; }
+.app-main { flex: 1; min-height: 0; display: flex; padding: 1rem; }
+/* min-height: 0 lets the editor shrink inside the flex item; its own default height is replaced by flex: 1. */
+#editor.di-editor { flex: 1; min-height: 0; height: auto; max-width: 90rem; margin-inline: auto;
+  --di-accent: #23395b; --di-accent-ink: #fff; --di-radius: 8px; }
+@media (prefers-color-scheme: dark) {
+  body { background: #121417; color: #e8e8e6; }
+  #editor.di-editor:not([data-di-theme="light"]) { --di-accent: #9cb8e6; --di-accent-ink: #10161f; }
+}
