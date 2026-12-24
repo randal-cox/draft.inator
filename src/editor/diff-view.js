@@ -134,7 +134,9 @@ export function renderSideBySide(container, blocks, labels = VERSION_LABELS) {
 
 /**
  * Move to the next (step 1) or previous (−1) change in `container`, opening a fold if it is in one. Returns
- * { at, of } (at is −1 when there are none), for the caller to say.
+ * { at, of } (at is −1 when there are none), for the caller to say. The change is brought into view within its own
+ * scrolling box (focus without scrolling, then the nearest edge), so a dialog over the Versions list never scrolls the
+ * page behind it.
  */
 export function moveToChange(container, at, step) {
   const all = [...container.querySelectorAll('[data-change]')];
@@ -142,6 +144,6 @@ export function moveToChange(container, at, step) {
   const next = ((at < 0 && step < 0 ? 0 : at) + step + all.length) % all.length;
   const t = all[next];
   t.closest('details')?.setAttribute('open', '');
-  t.focus(); t.scrollIntoView?.({ block: 'center' });
+  t.focus({ preventScroll: true }); t.scrollIntoView?.({ block: 'nearest' });
   return { at: next, of: all.length };
 }

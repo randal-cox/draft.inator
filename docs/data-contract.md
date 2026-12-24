@@ -472,6 +472,10 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
 
+- Unreleased (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
+  without them works as before.
+
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
   closed were code, so headings and equations in `~~~` fences, in fences of four or more backticks, and in a fence

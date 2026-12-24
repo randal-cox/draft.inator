@@ -123,6 +123,21 @@ can open or send anywhere, with citations, figures, and maths as the preview sho
 prints just the article, without the editor around it, with your page breaks; to make a PDF, print and choose "Save
 as PDF". A site may leave some of these out of File when it saves, exports, or prints its own way.
 
+## Find and replace
+
+**Edit → Find…** (⌘F, Ctrl+F) opens a small Find window that stays open while you write. Move it out of the way by
+dragging its title bar (or Tab to the title bar and use the arrow keys). Type what to find; Enter or **Next** goes to
+the next match, Shift+Enter or **Previous** back, and ⌘G (Ctrl+G) works from anywhere. Every match is marked in your
+text in yellow, and the one you're on in orange, with the preview marked too; untick **Show matches** to mark only the
+one you're on. **Case sensitive**, **Entire word**, and **Grep** (a pattern, for those who know them; `$1` in Replace
+puts back what its first brackets matched) change what counts as a match, and **Wrap around** decides whether Next
+goes on from the top after the last one. **Find all** lists every match by line. **Replace** changes the match shown,
+**Replace & find** changes it and goes to the next, **Replace all** changes every one, and one Undo (⌘Z) takes them all
+back. Citations, figures, and maths are never broken: a match inside one is found, but left as it is, and the window
+says so (change those with their own form). **All versions** searches every version kept instead of your text. Escape
+closes the window. The Edit menu also has Undo, Redo, Cut, Copy, Paste, and Select all; Undo reaches back through this
+sitting only, and older text is in File → Versions….
+
 ## Going back to an earlier version
 
 Where a site keeps versions (the demo does, in your browser), the editor keeps one for you as you work: when you
@@ -133,14 +148,17 @@ pause, every few minutes while you keep writing, when you leave the page, and ju
 - **File → Save a named version…** asks for a name first ("sent to Christopher", "before the reviewers' changes").
   Named versions are never removed to make room; only you can remove them.
 - **File → Versions…** opens the list beside your text, grouped by sitting (a stretch of work without a half-hour
-  break). Choose a version to see what changed between it and your text now, word by word: words only in that version
+  break), 25 to a page (**Rows** at the foot changes it; ‹ and › turn the pages). Choose a version and it opens in a
+window over the list (drag its title to move it; the list stays where it was) showing what changed between it and
+your text now, word by word: words only in that version
   are struck through, words only in your text now are underlined. **Show the exact source** shows the Markdown line by
   line. **Previous change** and **Next change** move between changes.
 - **Restore this version** puts its text back. What you had is kept as a version first, so nothing is lost, and
-  **Undo** (⌘Z) puts back what you had. **Rename…** and **Remove…** do what they say; Remove asks first.
+  **Undo** (⌘Z) puts back what you had. **Rename…** and **Delete** do what they say.
 - **Undo this version’s changes** takes out only what that version changed, and keeps everything written since. If
   something written since touches the same words, you're asked (see below); otherwise one click does it.
-- **Compare two…** (at the top of the list) compares any two versions, or a version with your text now.
+- **Compare**, with two versions ticked, compares them in a window of its own, where you can pick others (or your
+  text now).
 - If you come back to changes kept in this browser, the banner offers **Restore them** or **Set aside**: setting them
   aside keeps them as a version instead of throwing them away.
 - **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
@@ -152,9 +170,33 @@ pause, every few minutes while you keep writing, when you leave the page, and ju
   person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
   it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
   editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
+- **Edit → Find in versions…** finds every version holding a word or phrase: it opens the Find window with **All
+  versions** chosen, and a window over the list shows the versions found. Choose one to see it with the words marked; **Next match**
+  moves between them. **Select the N versions found** ticks them, for a passage you don't want kept anywhere; then
+  **Delete**. Remember that your text now, and Undo, may still hold it.
+- Every version has a checkbox. The checkbox at the top selects all the versions on the page shown, then none, then
+  what you had ticked before; what you ticked on other pages stays ticked. Shift-click ticks a range, Space ticks the
+  row you're on, and ⌘A (Ctrl+A) ticks the whole page. The line
+  under the list says how many are shown and how many are selected. Type in **Filter** to show only versions whose
+  name or text holds some words; **Automatic, older than…** ticks the old automatic ones (never named or saved ones).
+- The bar above the list acts on what you've ticked: **Delete** moves them to **Recently deleted** (in the bar),
+  where they stay for 30 days: a note at the bottom says "Deleted 1 version. Undo" until you close it, and
+  **Recently deleted** lists them, with **Put back** and **Delete permanently** (which asks first; only there is
+  anything gone for good); **Export** saves them (or every version, with none ticked) in one file, a
+  backup you can keep or take to another browser; **Import** brings such a file back (choose it, or drop it on the
+  button), skipping versions already here; **Compare** compares one with your text now, or two with each other;
+  **Restore** brings one back. **Undo** and **Redo** take back a delete, a rename, an import, or a put-back, until you
+  leave the page (closing the list keeps them). To delete every version, tick the top checkbox on each page, then
+  Delete.
+- Every window the editor opens (Find, a version, Document settings, a table, a citation, and the rest) can be moved:
+  drag its title, or Tab to the title and use the arrow keys.
+- If the same page is open in two tabs, both say so once. Each tab keeps its own changes, and its own versions, so
+  neither overwrites the other. When you come back, the editor offers what each closed tab kept, one at a time.
+- An export (File → Export) says which version it came from, or "unsaved changes", at its end.
 
 Versions kept in your browser stay in that browser only: clearing the site's data, or a private window closing,
-removes them. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
+removes them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub Pages
+project of that account shares and can read: don't keep confidential writing there. Anyone using the same computer and browser can see them, so on a shared computer use a site that clears
 them when you sign out.
 
 ## When someone else saved too

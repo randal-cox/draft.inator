@@ -134,11 +134,40 @@ function openList() {
 }
 const blank = bodyOnly ? '' : '---\ntitle: Untitled\n---\n\n';
 
+// Versions and recovery copies are kept in this browser for this site. On GitHub Pages the site is the account's whole
+// origin (randal-cox.github.io), which every Pages project of the account shares and can read: said once, until the
+// writer chooses OK. ?pagesnote=1 shows it anywhere (to try it locally).
+const versionsOn = new URLSearchParams(location.search).get('versions') !== 'off';
+function pagesNote() {
+  const seenKey = 'draft-inator-demo:pages-note-seen';
+  const forced = new URLSearchParams(location.search).get('pagesnote') === '1';
+  let seen = false;
+  try { seen = localStorage.getItem(seenKey) === '1'; } catch { /* storage off: show it */ }
+  if (!versionsOn || (!forced && (seen || !location.hostname.endsWith('.github.io')))) return undefined;
+  const box = document.createElement('div');
+  box.className = 'demo-pages-note';
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'Where this demo keeps your writing');
+  const text = document.createElement('p');
+  text.textContent = `This demo keeps versions of your writing in this browser, for ${location.host}. Every GitHub Pages project of this account shares that storage and can read it, so don’t keep confidential writing here.`;
+  const ok = document.createElement('button');
+  ok.type = 'button'; ok.className = 'di-quiet'; ok.textContent = 'OK';
+  ok.addEventListener('click', () => {
+    try { localStorage.setItem(seenKey, '1'); } catch { /* shown again next time */ }
+    box.hidden = true;
+    window.draftEditor?.focus();
+  });
+  box.append(text, ok);
+  return box;
+}
+const note = pagesNote();
+
 // window.draftEditor: the editor's API for hosts, to try in the console, for example
 //   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
 window.draftEditor = mountEditor(document.getElementById('editor'), {
   fullWindow: true,
   label: 'draft.inator',
+  ...(note && { header: note }),   // the GitHub Pages note, above the text
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)
   text: load,
   reset: historySample ? () => { try { sessionStorage.setItem(HISTORY_RESET, '1'); } catch { /* reloads all the same */ } location.reload(); return new Promise(() => {}); } : load,
@@ -159,7 +188,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
   // sample has its own. ?versions=off for none (no IndexedDB database is made).
-  versions: new URLSearchParams(location.search).get('versions') === 'off' ? false
+  versions: !versionsOn ? false
     : historyStore || { key: 'draft-inator-demo:' + (sample || 'essay'), limits: { keepAllHours: 72 } },
   // Every File item the editor has today: New and Open… (the demo's own), Import a file, Import citations, Save (⌘S),
   // Save a named version…, Versions…, Export (Markdown, HTML, and PDF by Print), and Print. A CMS might pass { export: [], print: false }.

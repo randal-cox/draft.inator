@@ -4,3 +4,7 @@ body { background: #fbfaf7; }
 #editor { height: 100%; }
 /* File → Open…'s list of samples (the demo's own). */
 .demo-open-list { padding-left: 1.2rem; line-height: 1.8; }
+/* The note that versions kept here are shared with the account's other GitHub Pages projects (editor.mjs). */
+.demo-pages-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem .9rem; font: .9rem/1.45 system-ui, sans-serif; }
+.demo-pages-note p { margin: 0; flex: 1 1 20rem; }
+.di-host-header:has(> .demo-pages-note[hidden]) { display: none; }

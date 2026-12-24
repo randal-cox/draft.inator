@@ -159,12 +159,15 @@ const live = page => merge(page).locator('[role=status]').first();
     await page.getByRole('menuitem', { name: 'Versions…' }).click();
     const panel = page.locator('section.di-versions');
     await panel.waitFor({ state: 'visible' });
-    await panel.getByRole('button', { name: 'Compare two…' }).click();
-    const two = panel.locator('.di-v-two');
+    // Two selected, then the bar's Compare: a dialog over the list.
+    await panel.locator('.di-v-row .di-v-check').nth(0).click();
+    await panel.locator('.di-v-row .di-v-check').nth(1).click();
+    await panel.locator('[data-tool=compare]').click();
+    const two = panel.locator('.di-v-two[open]');
     const n = await two.locator('select').first().locator('option').count();
     assert.ok(n >= 2, 'at least two versions to compare');
     await two.locator('select').first().selectOption({ index: n - 1 });   // the oldest
-    await two.getByRole('button', { name: 'Compare' }).click();
+    await two.getByRole('button', { name: 'Compare', exact: true }).click();
     await page.waitForFunction(() => /From the first to the second/.test(document.querySelector('.di-v-two .di-v-summary').textContent));
     assert.ok(await two.locator('.di-v-diff ins, .di-v-diff del').count() > 0, 'the words that differ are marked');
     assert.deepEqual(page.errors, []);
