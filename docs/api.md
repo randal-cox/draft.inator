@@ -7,7 +7,7 @@ is missing from this page (`tools/docs-check.js`).
 
 **Stability.** Three tiers:
 
-- **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
+- **Host API**: `mountEditor`, its options (including toolbar items), the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
 - **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `crossref.js`, `code.js`, `merge.js`,
   `words.js`, `tables.js`, `breaks.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
@@ -66,6 +66,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `fields` | `Array<object>` | Or the collection's fields directly (Sveltia's format) |
 | `entries` | `Record<string, Array<object>>` | Entries by collection, for relation, list, and order fields. Default `window.DRAFT_ENTRIES` |
 | `slug` | `string` | The page's slug (left out of its collection's other entries; names exports) |
+| `spellcheck` | `boolean` | The browser's spelling marks, and on phones autocorrect and autocapitalise, in the text box and Tidy view. Default `true`; `editor.setSpellcheck()` changes it later |
+| `toolbar` | `{ items: ToolbarItem[] }` | Buttons and menu items of the host's own, drawn like the editor's ([toolbar items](#toolbar-items)) |
 
 ## The editor object
 
@@ -88,6 +90,33 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `spellcheck`, `setSpellcheck(on)` | Whether spelling is on; turn it on or off (text box and Tidy view alike; kept when Tidy is turned off and on) |
+| `addToolbarItem(item)` | Add a [toolbar item](#toolbar-items) (one with the same `id` is replaced); returns a function that removes it. A bad item throws a `TypeError` |
+| `removeToolbarItem(id)` | Remove one; `false` if there was none |
+| `refreshToolbar()` | Ask each item's `isEnabled` again (your own state changed) |
+| `destroy()` | Take the editor down: typing still waiting is reported, the recovery copy written, and a last automatic version asked for, as when the page is left; then every listener it added on `document` and `window`, its observer, timers, CodeMirror, the store subscription, and open menus, dialogs, panels, and merge view (`openMerge()` resolves `{ accepted: false }`) go, and `root` is emptied and loses the editor's classes. Returns a promise that resolves once versions still being sent are kept (then this browser's store and its `BroadcastChannel` are closed). Calling it again returns the same promise; don't use the editor after it |
+
+### Toolbar items
+
+The `toolbar.items` option and `addToolbarItem` take the same objects (`toolbar.js`, `normalizeToolbarItem`):
+
+| Field | |
+|---|---|
+| `id` | Required. Letters, digits, `-`, `_`; unique among your items |
+| `label` | Required. The menu item's words, the button's spoken name and tooltip |
+| `onClick(editor)` | Required. Called with the editor object, typing still waiting reported first |
+| `isEnabled(editor)` | Optional. `false` greys the button and menu item (skipped by the menu's arrow keys). Asked when the cursor or text moves, a menu opens, and on `refreshToolbar()` |
+| `icon` | One of the editor's icon names (`'table'`, `'link'`, `'citation'`, `'figure'`, `'equation'`, `'footnote'`, `'import'`, `'export'`, …) or SVG path data for a 24 × 24 box, stroked in `currentColor` |
+| `glyph` | Or one to three characters as the icon (`'¶'`) |
+| `showLabel` | The label beside the icon on the button (as Equation and Table do). Default: only without an icon or glyph |
+| `title` | A longer tooltip. Default: the label, and `key` in brackets |
+| `key` | A key to show beside the item (`'Shift+L'`). Shown only: bind it yourself |
+| `row` | `'format'` or `'insert'`: the row for its button; `false` for none. Default `'insert'`, or none when `menu` is given |
+| `group` | The group in that row: one of the editor's (`TOOLBAR_GROUPS`: `text`, `link`, `lists`; `numbered`, `pointers`, `layout`, `edit`) to join its end, or a name of your own for a group after the editor's (before Edit). Default `'host'` |
+| `menu` | The menu for its item, matched without regard to case: `'File'`, `'View'`, `'Insert'`, `'Format'`, `'Tools'`, or a name of your own. Added at the end of an editor menu, after a line. A menu the editor doesn't have is made (in `MENU_ORDER`: File, Edit, View, Insert, Format, Tools, then others) and goes with its last item |
+
+Buttons and items are the editor's own markup (`button[data-cmd="host:<id>"]`, with `data-host="<id>"`): the menu
+bar's keys, View → Toolbar buttons, and a group with nothing shown in it (which takes no room) treat them alike.
 
 ## Events
 
@@ -304,6 +333,12 @@ Saving where Sveltia's editorial workflow would:
 `createWorkflowSaver({ token, owner, repo, base, labelPrefix, api, fetch })` → `{ load(entry), save({ …entry, text, sha, message }) }`; `SaveConflict` (an `Error` with
 `code: 'conflict'`); `workflowBranch(collection, slug)`. See [the editor in depth](editor.md#saving-as-a-pull-request-the-way-sveltia-does).
 
+### toolbar.js
+
+The toolbar hook's pure part (no DOM): `normalizeToolbarItem(item)` (checks an item and fills its defaults; throws a
+`TypeError`), `TOOLBAR_ROWS`, `TOOLBAR_GROUPS`, `MENU_ORDER`, `menuIndex(names, name)` (where a new menu goes),
+`findMenu(names, name)` (case-blind), `isPathData(s)`, and `groupBefore(row)` (where a host group goes).
+
 ### file-menu.js
 
 `resolveFileMenu(options)` (what File holds), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
@@ -329,7 +364,7 @@ Exported for tests; open them through the editor, not directly.
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy })` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, spellcheck })`; the source it returns adds `setSpellcheck(on)` and `destroy()` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
 
