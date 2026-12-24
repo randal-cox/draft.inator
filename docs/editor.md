@@ -140,6 +140,11 @@ in its print styles.
 The editor listens only while focus is inside it, so your page's own keys are untouched. ⌘ on a Mac, Ctrl elsewhere,
 shown that way in the menus.
 
+The text pane shows its focus ring (a blue inner border) only when the keyboard brought focus there: Tab, Enter on a
+menu item, or Escape from a dialog. After a click in the text, or a menu item chosen with the mouse (File → Start again,
+a dialog's Close), focus still goes to the text, with its caret, but without the ring, which otherwise flashed on and
+off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it in headless Chromium.
+
 | Keys | Does | Notes |
 |---|---|---|
 | ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
