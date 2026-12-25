@@ -1,0 +1,7 @@
+/* Host rules that leaked into draft's dialogs in a real host (contamination's writing desk, Dec 2026). */
+body { margin: 0; font: 16px/1.6 Georgia, serif; }
+h2 { font-size: 1rem; margin: 2rem 0; text-transform: uppercase; letter-spacing: .2em; }
+.writing-panel { height: 620px; }
+.writing-panel textarea { padding: 20px 22px; font: 15px/1.65 monospace; border: 0; min-height: 100%; }
+.writing-panel input, .writing-panel select { padding: 18px; border: 0; font-size: 22px; margin: 12px; }
+.writing-panel label { font-size: 9px; margin: 30px 0; text-transform: uppercase; }

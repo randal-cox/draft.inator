@@ -282,3 +282,39 @@ test('cite.inator 0.6: a whole page with old note: markers, on one line and seve
   assert.equal(once, 'A {cite bell-1992-ritual | cue:"Bell 1991" | locator:3}, and {\n  cite\n  turner-1969-ritual\n  cue:"Turner 1969"\n  prefix:"see"\n}.\n');
   assert.equal(roundtrip(cite, once), once);
 });
+
+// A host's trial (contamination's writing desk): its 0.4.0-era wrapper put its own cue: in the item's other options,
+// and the block wrote a second cue:, which cite.inator reads as malformed. The block owns cue: and writes one.
+test('a cue: among the other options is replaced by the block\'s, never written as a second one', () => {
+  const { build } = window.DRAFT_CITATION;
+  const one = build([{ work: 'bell-1992-ritual', extra: 'cue:"Bell, 1992"' }]);
+  assert.equal(one, '{cite bell-1992-ritual | cue:"Bell 1992"}');
+  assert.equal(markerKind(one), 'citation');
+  assert.equal(build([{ work: 'bell-1992-ritual', locator: '4', extra: 'label:"a" | cue:"Bell, 1992" | x:1' }]),
+    '{cite bell-1992-ritual | cue:"Bell 1992" | locator:4 | label:"a" | x:1}', 'the other options stay, in order');
+  assert.equal(build([{ work: 'someone-2001-unknown', extra: 'cue:"Someone, 2001"' }]), '{cite someone-2001-unknown | cue:"Someone, 2001"}',
+    'a work the site doesn\'t describe keeps the words given with it');
+  const pattern = new RegExp(cite.pattern.source);
+  const again = m => cite.toBlock(cite.fromBlock(m.match(pattern)));
+  assert.equal(again(one), one, 'a second pass changes nothing');
+});
+
+test('a marker read with two cue: keeps the first, says so, and saving repairs it', () => {
+  const pattern = new RegExp(cite.pattern.source);
+  const raw = '{cite missing-cox | cue:"Cox (1995)" | locator:4 | cue:"Cox, 1995"}';
+  assert.equal(markerKind(raw), 'malformed');
+  const data = cite.fromBlock(raw.match(pattern));
+  assert.equal(data.items[0].cue, 'Cox (1995)', 'the first is kept');
+  const out = cite.toBlock(data);
+  assert.equal(out, '{cite missing-cox | cue:"Cox (1995)" | locator:4}');
+  assert.equal(markerKind(out), 'citation');
+  assert.equal(cite.repairs(data).length, 1, 'the form is told, so Save is available');
+  assert.match(cite.repairs(data)[0], /second cue/);
+  assert.equal(cite.repairs(cite.fromBlock(out.match(pattern))).length, 0, 'once repaired, nothing to say');
+  assert.equal(cite.toBlock(cite.fromBlock(out.match(pattern))), out, 'a second pass changes nothing');
+  const three = '{cite bell-1992-ritual cue:"Bell 1992" cue:"x" cue:"y" locator:2}';
+  const d3 = cite.fromBlock(three.match(pattern));
+  assert.equal(cite.toBlock(d3), '{cite bell-1992-ritual cue:"Bell 1992" locator:2}', 'spaces stay spaces');
+  assert.match(cite.repairs(d3)[0], /2 extra cues/);
+  assert.equal(cite.repairs(cite.fromBlock('{cite bell-1992-ritual | cue:"Bell 1992" | note:"x"}'.match(pattern))).length, 0, 'an old note: beside a cue: is not a second cue');
+});

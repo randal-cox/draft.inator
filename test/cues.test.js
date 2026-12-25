@@ -240,6 +240,13 @@ test('an emptied Cue field writes the generated cue; Use generated restores it; 
   assert.equal(out, '{cite smith-2024-tides | cue:"Smith & Lee 2024"}');
   assert.equal(f.value(open(out).items[0]), f.generated(open(out).items[0]), 'reopened: the generated cue');
   assert.equal(cite.toBlock(open(out)), out);
+  // A cue: among the other options (#135) never makes a second: the Cue field wins, and one cue: is written.
+  const extra = { work: 'smith-2024-tides', extra: 'cue:"Host 2024" | label:"a"' };
+  type(cite, extra, 'Mine 2024');
+  assert.equal(cite.toBlock({ items: [extra] }), '{cite smith-2024-tides | cue:"Mine 2024" | label:"a"}');
+  const extra2 = { work: 'someone-2001-unknown', extra: 'cue:"Someone, 2001"' };
+  type(cite, extra2, 'Someone');
+  assert.equal(cite.toBlock({ items: [extra2] }), '{cite someone-2001-unknown | cue:"Someone"}');
   // Untouched, nothing changes, whichever cue it holds.
   for (const raw of ['{cite smith-2024-tides | cue:"Smith 2024"}', '{cite smith-2024-tides | cue:"Smith & Lee 2024"}', '{cite smith-2024-tides cue:"A" cue:"B"}']) {
     const d = open(raw); d.items[0].cueText = f.value(d.items[0]);
