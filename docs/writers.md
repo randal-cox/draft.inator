@@ -91,7 +91,7 @@ The editor remembers your arrangement and these switches in your browser, where 
 | Item | What it does |
 |---|---|
 | **Equation…** (⌘M) | The Equation dialog. See [Equations and cross-references](#equations-and-cross-references) |
-| **Figure…** | The Figure form: an image with alt text, caption, credit, and placement. See [Figures](#figures) |
+| **Figure…** | The Figure form: an image with alt text, caption, credit, and placement, or, where the site has its own drawings, a live figure. See [Figures](#figures) |
 | **Table** | The table editor. See [Tables](#tables) |
 | **Footnote** | Puts a numbered mark after the cursor and a line for the note at the end of the article, and takes you there to type it |
 | **Citation…** | The Cite form. See [Citations](#citations) |
@@ -162,6 +162,23 @@ different work marks the page, words before it, and topics, which were written f
 The preview shows the image at once, before it's published. A caption can hold a citation, a cross-reference, and
 maths, written as in the article; citations in captions count as cited.
 
+### Live figures
+
+Where the site has its own drawings (a chart, a diagram drawn from numbers), the Figure dialog starts with a choice:
+**Image** or **Live figure**. A live figure is drawn by the site's code from a few settings you choose; only the
+settings are written in your text.
+
+1. Choose **Figure**, then **Live figure**, and under **What it draws** pick one of the site's drawings.
+2. Open **Settings** and change what you like (amplitude, frequency, colour, …). The figure is drawn as you type, and a
+   value that won't do is marked where you typed it.
+3. Fill in the alt text, caption, and label as for an image. **Layout** (alignment, width, wrap) is folded away, since
+   the site's usual layout is usually right; open it to change them. Insert.
+
+Switching between Image and Live figure keeps the alt text, caption, credit, licence, source, label, and layout. To
+change a live figure later, put the cursor on it and choose Edit (⌘E), or click its card in Tidy view. Its settings
+are folded away, summed up in a line ("amplitude .60, frequency 2, colour blue"); open them to change one. Only what
+you change is rewritten. The dialog remembers, until you close the page, whether you like Settings and Layout open.
+
 ## Equations and cross-references
 
 Choose **Equation** (⌘M). Type LaTeX, or build it with the palette (fractions, roots, sums, integrals, matrices, cases,
@@ -224,10 +241,14 @@ Where the site keeps versions, Tools also has:
 
 - **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
   one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
-  at the top says how much changed ("+120 words, −45, 3 paragraphs moved").
+  at the top says how much changed ("+120 words, −45, 3 paragraphs moved"). A changed setting in a figure, box, or
+  citation is said in words above the change ("Figure 2 (wave): frequency 2 → 3"), not left as one long tag swapped
+  for another.
 - **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
   brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
-  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
+  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). A setting someone
+  changed in a figure, box, or citation says which ("Brad Lee changed frequency 2 → 3 on 24 Dec"), and the rest of the
+  tag keeps its writer. **Show** picks one
   person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
   it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
   editor never guesses. Try it in the demo with the essay that has a history (File → Open…).

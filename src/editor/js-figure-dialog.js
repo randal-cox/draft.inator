@@ -1,13 +1,21 @@
-/* draft.inator: the Figure dialog for a live figure ({figure js:<name> | …}). The same Figure fields as an image (alt
-   text, caption, credit, licence, source, alignment, width, wrap, and a fig: label), from the Figure block itself, plus
-   a form drawn from the renderer's parameters (typed inputs with their ranges and help, choices as selects), and the
-   figure drawn beside them as the settings change. When inserting, a list of the page's renderers to choose from.
+/* draft.inator: the Figure dialog, for an image or a live figure ({figure js:<name> | …}), once the host has registered
+   a renderer (without one, a figure opens the plain block dialog, as before). One dialog for both: a segmented choice
+   at the top, Image or Live figure, and switching keeps what the two share (alt text, caption, credit, licence,
+   source, label, and layout). An image has the Figure block's image field. A live figure has a renderer to choose
+   (when inserting), its settings as a form drawn from the renderer's parameters (typed inputs with their ranges and
+   help, choices as selects), and the figure drawn as the settings change.
+
+   Built to stay usable however many settings a renderer has: the drawing is on top, or beside the form only when the
+   dialog is wide enough for both (a container query); the form is one column that scrolls; the buttons stay in view.
+   The settings and the layout (align, width, wrap) are disclosures, each with a one-line summary when closed: layout
+   closed by default (the defaults are usually right), settings open when inserting and closed when editing (Randal:
+   "don't mess with it"). Their open or closed state is remembered for the session.
 
    It writes the one {figure …} line and changes only what was changed: a setting not touched keeps its spelling
    (.60 stays .60), and settings the renderer doesn't know are reported and kept as written, never dropped.
    Only the host's registered renderers run (js-figures.js); nothing in the text is ever run. Loaded when opened.
    No inline event handlers. */
-import { parseFigure, setOption, patchFigure, readParams, readValue, coerceParam, formatParam, renderFigure, DEFAULT_TIMEOUT } from './js-figures.js';
+import { parseFigure, setOption, patchFigure, readParams, readValue, coerceParam, formatParam, renderFigure, SHARED_OPTIONS, DEFAULT_TIMEOUT } from './js-figures.js';
 
 // The Figure block's options as one list of pieces after the source ("a:1 | b:2"), with one set.
 function setExtra(extra, key, raw) {
@@ -15,57 +23,163 @@ function setExtra(extra, key, raw) {
   return fig.pieces.slice(1).map(p => p.trim()).filter(Boolean).join(' | ');
 }
 const LABEL = /^fig:[a-z0-9][a-z0-9_-]*$/;
+/** The Figure fields a figure's layout is made of: in the Layout disclosure. */
+export const LAYOUT_FIELDS = Object.freeze(['align', 'width', 'wrap']);
+/** Where the disclosures' open or closed state is kept for the session (sessionStorage). */
+export const DISCLOSURE_KEY = 'draft-inator:figure-dialog';
 
 /**
- * Open the dialog: to insert a live figure at the caret, or to edit the one `range` covers.
+ * Whether each disclosure starts open: the session's remembered choice, else layout closed, and settings open when
+ * inserting and closed when editing (each remembered apart). Settings with problems open anyway, so they are seen.
+ * @param {{ editing: boolean, remembered?: { layout?: boolean, settingsInsert?: boolean, settingsEdit?: boolean }, problems?: boolean }} o
+ * @returns {{ settings: boolean, layout: boolean }}
+ */
+export function disclosureStates({ editing, remembered = {}, problems = false }) {
+  const kept = remembered[editing ? 'settingsEdit' : 'settingsInsert'];
+  return { settings: problems || (typeof kept === 'boolean' ? kept : !editing), layout: typeof remembered.layout === 'boolean' ? remembered.layout : false };
+}
+
+/** The remembered states (`store`: sessionStorage, or anything with getItem and setItem). Never throws. */
+export function readDisclosures(store) {
+  try { const v = JSON.parse(store?.getItem(DISCLOSURE_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+/** Remember one disclosure's state for the session: `which` is 'layout', 'settingsInsert', or 'settingsEdit' (or
+ * 'kind', with 'image' or 'live': what a new figure starts as). */
+export function rememberDisclosure(store, which, open) {
+  try { store?.setItem(DISCLOSURE_KEY, JSON.stringify({ ...readDisclosures(store), [which]: which === 'kind' ? String(open) : !!open })); } catch { /* storage off: not remembered */ }
+}
+
+/**
+ * A renderer's settings in a line, for the closed disclosure: "amplitude .60, frequency 2, colour blue". Each as written
+ * in the figure, or its default (marked) when it isn't written; settings the renderer doesn't know follow, as written.
+ * @param {object|null} renderer
+ * @param {string} extra  The figure's other options, as the Figure block holds them ("amplitude:.60 | frequency:2").
+ */
+export function settingsSummary(renderer, extra) {
+  const fig = parseFigure('x' + (extra ? ' | ' + extra : ''));
+  const said = [], seen = new Set();
+  for (const [k, spec] of Object.entries(renderer?.params || {})) {
+    const o = fig.options.find(x => x.key === k);
+    if (o) { said.push(`${k} ${o.value}`); seen.add(k); }
+    else if (spec.default !== undefined) said.push(`${k} ${spec.type === 'boolean' ? (spec.default ? 'yes' : 'no') : spec.default} (default)`);
+  }
+  for (const o of fig.options) if (!seen.has(o.key) && !SHARED_OPTIONS.includes(o.key)) said.push(o.key ? `${o.key} ${o.value}` : o.raw);
+  return said.join(', ') || 'No settings';
+}
+
+/** The layout in a line, for its closed disclosure: "Centre, full width, text wraps", or "The site's defaults". */
+export function layoutSummary(data) {
+  const width = { third: 'a third of the width', half: 'half width', 'two-thirds': 'two-thirds width', full: 'full width' };
+  const bits = [data.align && data.align[0].toUpperCase() + data.align.slice(1), data.width && (width[data.width] || data.width),
+    data.wrap === true || data.wrap === 'yes' ? 'text wraps' : null].filter(Boolean);
+  return bits.length ? bits.join(', ') : 'The site\'s defaults';
+}
+
+/** The fields an image and a live figure share: kept when switching between them. */
+export const SHARED_FIELDS = Object.freeze(['alt', 'caption', 'credit', 'licence', 'source', 'label', ...LAYOUT_FIELDS]);
+
+/**
+ * The figure's data switched to the other kind, keeping the shared fields (SHARED_FIELDS). `target` is what that kind
+ * had before (when switching back), or a fresh figure of that kind; its own fields (an image's path, a live figure's
+ * renderer and settings) come from it. A label is kept, or the target's used when there is none.
+ * @param {object} data  The Figure block's data now.
+ * @param {object} target  The other kind's data.
+ */
+export function switchKind(data, target) {
+  const out = { ...target };
+  for (const k of SHARED_FIELDS) if (data[k] !== undefined && data[k] !== '') out[k] = data[k]; else if (k !== 'label') delete out[k];
+  if (!out.label && target.label) out.label = target.label;
+  delete out.order;   // the option order of the tag the dialog opened with belongs to that kind
+  return out;
+}
+
+/**
+ * Open the dialog: to insert a figure at the caret, or to edit the one `range` covers.
  * @param {object} editor  The editor's bridge: { el, root, getText, getSelection, replace(a, b, text, sel), announce,
  *   focus, figure (the Figure block), forms (window.DraftForms), renderers() → Map, theme() → object, timeout?,
- *   labelsTaken(exceptStart) → Set }.
+ *   labelsTaken(exceptStart) → Set, store? (sessionStorage) }.
  * @param {{ start: number, end: number, match: string[] } | null} range  The figure to edit, or null to insert.
+ * @param {{ kind?: 'image'|'live' }} [o]  Which kind a new figure starts as (live, when the page has a renderer).
  */
-export function openJsFigure(editor, range = null) {
+export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   const { el, figure, forms } = editor;
   const renderers = editor.renderers();
+  const store = editor.store === undefined ? globalThis.sessionStorage : editor.store;
   const opener = document.activeElement;
   const raw = range ? range.match[0] : null;
   const taken = editor.labelsTaken(range ? range.start : -1);
   const first = [...renderers.keys()][0];
-  let data = range ? figure.fromBlock(range.match) : fresh(first);
-  let name = parseFigure(range ? raw : figure.toBlock(data)).name;
-  const written = range ? readParams(parseFigure(raw), renderers.get(name) || {}).written : {};
+  const opened = range ? parseFigure(raw) : null;
+  const remembered = readDisclosures(store);
+  // A new figure starts as asked, else as the last one inserted this session, else as an image.
+  let kind = range ? (opened.name ? 'live' : 'image') : !renderers.size ? 'image' : (startKind || (remembered.kind === 'live' ? 'live' : 'image'));
+  const editingLive = !!(range && opened.name);   // an existing live figure keeps its renderer
+  let data = range ? figure.fromBlock(range.match) : kind === 'live' ? fresh(first) : { src: '', alt: '' };
+  let name = kind === 'live' ? parseFigure(figure.toBlock(data)).name : first;
+  const written = editingLive ? readParams(opened, renderers.get(name) || {}).written : {};
+  const stash = { image: null, live: null };   // what the other kind had, for switching back
   const fieldErrors = {};
 
-  function fresh(n) {   // a new figure: every parameter written with its default, and a label of its own
+  function fresh(n) {   // a new live figure: every parameter written with its default, and a label of its own
     const r = renderers.get(n), extra = Object.entries(r?.params || {}).filter(([, s]) => s.default !== undefined).map(([k, s]) => k + ':' + formatParam(s, s.default)).join(' | ');
     let label = 'fig:' + n, i = 2;
     while (taken.has(label)) label = `fig:${n}-${i++}`;
     return { src: 'js:' + n, alt: '', label, extra };
   }
 
-  const title = el('h2', { id: 'di-jsfig-title', text: range ? `Edit live figure (js:${name})` : 'Insert a live figure' });
-  const picker = el('select', { id: 'di-jsfig-renderer', 'aria-describedby': 'di-jsfig-renderer-hint' },
+  const title = el('h2', { id: 'di-jsfig-title', text: range ? 'Edit figure' : 'Insert a figure' });
+  // Image or live figure: two radios drawn as a segmented control (arrow keys move between them, as radios do).
+  const kindImage = el('input', { type: 'radio', name: 'di-jsfig-kind', id: 'di-jsfig-kind-image', value: 'image', checked: kind === 'image' });
+  const kindLive = el('input', { type: 'radio', name: 'di-jsfig-kind', id: 'di-jsfig-kind-live', value: 'live', checked: kind === 'live' });
+  const kindRow = el('fieldset', { class: 'di-jsfig-kind' }, [el('legend', { class: 'di-sr', text: 'What kind of figure' }),
+    el('div', { class: 'di-seg' }, [kindImage, el('label', { for: kindImage.id, text: 'Image' }), kindLive, el('label', { for: kindLive.id, text: 'Live figure' })])]);
+  if (!renderers.size) kindRow.hidden = true;
+  const picker = el('select', { id: 'di-jsfig-renderer' },
     [...renderers].map(([n, r]) => el('option', { value: n, text: `${r.label || n} (js:${n})`, selected: n === name })));
-  const pickRow = !range && el('div', { class: 'di-jsfig-pick' }, [el('label', { for: picker.id, text: 'What it draws' }), picker,
-    el('p', { class: 'hint', id: 'di-jsfig-renderer-hint', text: 'Drawn by the site\'s own code, from the settings below. Only the settings are written in the text.' })]);
-  const params = el('fieldset', { class: 'di-jsfig-params' });
+  const pickRow = el('div', { class: 'di-jsfig-pick' }, [el('label', { for: picker.id, text: 'What it draws' }), picker]);
+  const imageBox = el('div', { class: 'di-jsfig-image' });
+  const params = el('div', { class: 'di-jsfig-params' });
+  const settingsSum = el('span', { class: 'di-jsfig-sum' });
+  const settings = el('details', { class: 'di-jsfig-disclosure di-jsfig-settings' }, [
+    el('summary', {}, [el('span', { class: 'di-jsfig-sum-title', text: 'Settings' }), settingsSum]), params]);
+  const layoutSum = el('span', { class: 'di-jsfig-sum' });
+  const layoutBox = el('div', { class: 'di-jsfig-layout-fields' });
+  const layout = el('details', { class: 'di-jsfig-disclosure di-jsfig-layout' }, [
+    el('summary', {}, [el('span', { class: 'di-jsfig-sum-title', text: 'Layout' }), layoutSum]), layoutBox]);
   const shown = el('div', { class: 'di-jsfig-shown di-article', role: 'img' });
   const status = el('p', { class: 'di-jsfig-status hint', 'aria-live': 'polite' });
-  const shared = el('fieldset', { class: 'di-jsfig-shared' });
+  const look = el('div', { class: 'di-jsfig-look' }, [el('span', { class: 'di-eq-caption', id: 'di-jsfig-look', text: 'How it looks' }), shown, status]);
+  const shared = el('div', { class: 'di-jsfig-shared' });
   const problem = el('p', { class: 'di-error', role: 'alert' });
   const out = el('output', { class: 'di-code' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const save = el('button', { type: 'submit', class: 'di-primary', text: range ? 'Save' : 'Insert' });
-  const form = el('form', { method: 'dialog', class: 'di-jsfig-form' }, [title, pickRow,
-    el('div', { class: 'di-jsfig-sides' }, [params, el('div', { class: 'di-jsfig-look' }, [el('span', { class: 'di-eq-caption', id: 'di-jsfig-look', text: 'How it looks' }), shown, status])]),
-    shared, problem, el('h3', { text: 'What it writes' }), out, el('div', { class: 'di-actions' }, [cancel, save])]);
+  const fields = el('div', { class: 'di-jsfig-fields' }, [pickRow, imageBox, settings, shared, layout, problem, el('h3', { text: 'What it writes' }), out]);
+  const body = el('div', { class: 'di-jsfig-body' }, [kindRow, el('div', { class: 'di-jsfig-grid' }, [look, fields])]);
+  const form = el('form', { method: 'dialog', class: 'di-jsfig-form' }, [title, body, el('div', { class: 'di-actions' }, [cancel, save])]);
   const dialog = el('dialog', { class: 'di-dialog di-jsfig-dialog', 'aria-labelledby': 'di-jsfig-title' }, [form]);
   editor.root.append(dialog);
 
-  // The Figure block's own fields (an image's alt text, caption, and so on), drawn by its form, minus the image.
+  // The disclosures: as remembered for the session, else layout closed and settings open only when inserting.
+  const problemsAtOpen = editingLive && renderers.get(name) ? readParams(opened, renderers.get(name)).errors.length > 0 : false;
+  const start = disclosureStates({ editing: !!range, remembered, problems: problemsAtOpen });
+  // Only a writer's own opening or closing is remembered (a toggle event also follows the dialog's own setting of it).
+  const state = { settings: start.settings, layout: start.layout };
+  const setOpen = (which, open) => { state[which] = open; (which === 'settings' ? settings : layout).open = open; };
+  setOpen('settings', start.settings); setOpen('layout', start.layout);
+  settings.addEventListener('toggle', () => { if (settings.open !== state.settings) { state.settings = settings.open; rememberDisclosure(store, range ? 'settingsEdit' : 'settingsInsert', settings.open); } });
+  layout.addEventListener('toggle', () => { if (layout.open !== state.layout) { state.layout = layout.open; rememberDisclosure(store, 'layout', layout.open); } });
+
+  // The Figure block's own fields, drawn by its form: the shared ones, the layout, and (for an image) its path and any
+  // other options it holds.
+  const spec = n => figure.fields.find(f => f.name === n);
   function drawShared() {
-    const fields = figure.fields.filter(f => !['src', 'extra'].includes(f.name)).map(f => (f.name === 'alt' ? { ...f, label: 'Alt text: what the figure shows, for people who can\'t see it' } : f));
-    forms.drawForm({ fields }, shared, data, () => update());
-    shared.prepend(el('legend', { text: 'The figure' }));
+    const alt = kind === 'live' ? { ...spec('alt'), label: 'Alt text: what the figure shows, for people who can\'t see it' } : spec('alt');
+    const names = ['caption', 'credit', 'licence', 'source', 'label', ...(kind === 'image' ? ['extra'] : [])];
+    forms.drawForm({ fields: [alt, ...names.map(spec).filter(Boolean)] }, shared, data, () => update());
+    forms.drawForm({ fields: LAYOUT_FIELDS.map(spec).filter(Boolean) }, layoutBox, data, () => update());
+    imageBox.textContent = '';
+    if (kind === 'image') forms.drawForm({ fields: [spec('src')].filter(Boolean) }, imageBox, data, () => update());
   }
 
   // One parameter's input: typed, with its range, its help, and what's wrong with it.
@@ -117,27 +231,39 @@ export function openJsFigure(editor, range = null) {
   function drawParams() {
     params.textContent = '';
     for (const k of Object.keys(fieldErrors)) delete fieldErrors[k];
+    if (kind !== 'live') return;
     const r = renderers.get(name);
-    params.append(el('legend', { text: r ? `Settings for ${r.label || name}` : `Settings (js:${name})` }));
     if (!r) {
       params.append(el('p', { class: 'hint', text: `js:${name} isn't on this page, so this figure can't be drawn or its settings checked here. They are kept exactly as written:` }),
         el('code', { class: 'di-code', text: data.extra || '(none)' }));
       return;
     }
     const now = readParams(parseFigure(figure.toBlock(data)), r);
-    for (const [k, spec] of Object.entries(r.params || {})) params.append(paramField(k, spec, range ? written[k] ?? now.written[k] : now.written[k]));
+    for (const [k, spec] of Object.entries(r.params || {})) params.append(paramField(k, spec, editingLive ? written[k] ?? now.written[k] : now.written[k]));
     params.append(el('div', { class: 'di-jsfig-unknown' }));
+  }
+
+  // Which parts show, for the kind chosen.
+  function showKind() {
+    const live = kind === 'live';
+    look.hidden = !live; settings.hidden = !live; imageBox.hidden = live;
+    pickRow.hidden = !live || editingLive;
+    dialog.classList.toggle('di-jsfig-is-image', !live);
+    if (editingLive && live) title.textContent = `Edit live figure (js:${name})`;
+    else title.textContent = range ? 'Edit figure' : 'Insert a figure';
   }
 
   // The tag as it would be written: only what changed differs from the line in the text.
   const tagNow = () => (range ? patchFigure(raw, figure.toBlock(data)) : figure.toBlock(data));
-  const opened = range ? tagNow() : null;
+  const openedTag = range ? tagNow() : null;
   let timer = null, controller = null;
   function update() {
-    const tag = tagNow(), r = renderers.get(name);
+    const tag = tagNow(), r = kind === 'live' ? renderers.get(name) : null;
     out.textContent = tag;
+    layoutSum.textContent = layoutSummary(data);
+    if (kind === 'live') { const s = settingsSummary(r, data.extra); settingsSum.textContent = s; settingsSum.title = s; }
     shown.setAttribute('aria-label', readValue(data.alt || '') || 'The figure, as it will look');
-    if (range && tag === opened) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
+    if (range && tag === openedTag) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
     else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     const box = params.querySelector('.di-jsfig-unknown');
     const p = r ? readParams(parseFigure(tag), r) : null;
@@ -147,14 +273,14 @@ export function openJsFigure(editor, range = null) {
       if (odd.length) box.append(el('p', { class: 'di-error', text: `Kept as written, but js:${name} can't draw with ${odd.length === 1 ? 'it' : 'them'}: ` + odd.map(e => e.message.replace(/ \(kept as written\)$/, '')).join('; ') + '. Take them out in the text to draw the figure.' }));
     }
     clearTimeout(timer);
-    timer = setTimeout(() => look(p), 150);
+    if (kind === 'live') timer = setTimeout(() => drawLook(p), 150);
   }
   // Draw it, cancelling a drawing still under way. A slow or failing renderer says so here; the editor goes on.
-  function look(p) {
+  function drawLook(p) {
     controller?.abort();
     const r = renderers.get(name);
     if (!r) { shown.textContent = ''; shown.append(el('p', { class: 'di-jsfig-note', text: `Needs js:${name}, which isn't on this page.` })); status.textContent = ''; return; }
-    if (Object.keys(fieldErrors).length) { status.textContent = 'Not drawn: fix the setting marked above.'; return; }
+    if (Object.keys(fieldErrors).length) { status.textContent = 'Not drawn: fix the setting marked in Settings.'; return; }
     if (p.errors.length) { shown.textContent = ''; shown.append(el('ul', { class: 'di-jsfig-errors' }, p.errors.map(e => el('li', { text: e.message + '.' })))); status.textContent = 'Not drawn: the settings have problems.'; return; }
     const c = controller = new AbortController();
     shown.setAttribute('aria-busy', 'true'); status.textContent = 'Drawing…';
@@ -166,19 +292,35 @@ export function openJsFigure(editor, range = null) {
   }
 
   picker.addEventListener('change', () => {
-    const was = data;
+    const auto = data.label === fresh(name).label;   // the label the last renderer gave it, not one the writer chose
     name = picker.value;
-    data = { ...fresh(name), alt: was.alt, caption: was.caption, credit: was.credit, licence: was.licence, source: was.source, align: was.align, width: was.width, wrap: was.wrap };
+    data = switchKind(data, fresh(name));
+    if (auto) data.label = fresh(name).label;
     drawShared(); drawParams(); update();
     editor.announce(`${renderers.get(name).label || name}: its settings are shown.`);
   });
+  function setKind(next) {
+    if (next === kind) return;
+    stash[kind] = data;
+    kind = next;
+    if (!range) rememberDisclosure(store, 'kind', kind);
+    if (kind === 'live') name = stash.live ? parseFigure(figure.toBlock(stash.live)).name || first : picker.value || first;
+    data = switchKind(data, stash[kind] || (kind === 'live' ? fresh(name) : { src: '', alt: '' }));
+    controller?.abort(); clearTimeout(timer);
+    if (kind === 'live' && !stash.live) setOpen('settings', disclosureStates({ editing: false, remembered: readDisclosures(store) }).settings);
+    showKind(); drawShared(); drawParams(); update();
+    editor.announce(kind === 'live' ? 'Live figure: drawn by the site\'s code from its settings. Alt text, caption, and layout are kept.' : 'Image: alt text, caption, and layout are kept.');
+  }
+  kindImage.addEventListener('change', () => { if (kindImage.checked) setKind('image'); });
+  kindLive.addEventListener('change', () => { if (kindLive.checked) setKind('live'); });
 
   function check() {
-    if (Object.keys(fieldErrors).length) return 'Fix the settings marked: ' + Object.values(fieldErrors).join('; ') + '.';
-    if (!String(data.alt || '').trim()) return 'Add alt text: what the figure shows, for people who can\'t see it.';
-    if (data.label && !LABEL.test(data.label)) return 'A label starts with fig: and uses lowercase letters, digits, and hyphens, such as fig:wave.';
+    if (kind === 'image' && !data.src) return 'Choose or upload an image.';
+    if (kind === 'live' && Object.keys(fieldErrors).length) return 'Fix the settings marked: ' + Object.values(fieldErrors).join('; ') + '.';
+    if (!String(data.alt || '').trim()) return `Add alt text: what the ${kind === 'image' ? 'image' : 'figure'} shows, for people who can't see it.`;
+    if (data.label && !LABEL.test(data.label) && kind === 'live') return 'A label starts with fig: and uses lowercase letters, digits, and hyphens, such as fig:wave.';
     if (data.label && taken.has(data.label)) return `${data.label} is already used in this article. Choose another label.`;
-    const r = renderers.get(name);
+    const r = kind === 'live' ? renderers.get(name) : null;
     const bad = r ? readParams(parseFigure(tagNow()), r).errors.filter(e => !['unknown', 'not-an-option', 'repeated'].includes(e.code)) : [];
     if (bad.length) return 'Fix these settings: ' + bad.map(e => e.message).join('; ') + '.';
     return '';
@@ -189,7 +331,12 @@ export function openJsFigure(editor, range = null) {
   form.addEventListener('submit', e => {
     e.preventDefault();
     if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = 'Nothing changed yet.'; return; }
-    const p = check(); if (p) { problem.textContent = p; return; }
+    const p = check();
+    if (p) {
+      problem.textContent = p;
+      if (kind === 'live' && /setting/i.test(p)) setOpen('settings', true);   // the problem is in there: show it
+      return;
+    }
     let text = tagNow();
     const now = editor.getText();
     if (range) {
@@ -202,11 +349,13 @@ export function openJsFigure(editor, range = null) {
       close();
       editor.replace(a, b, text, null);
     }
-    editor.announce(`Live figure ${range ? 'saved' : 'inserted'}${data.label ? `, labelled ${data.label}` : ''}.`);
+    editor.announce(`${kind === 'live' ? 'Live figure' : 'Figure'} ${range ? 'saved' : 'inserted'}${data.label ? `, labelled ${data.label}` : ''}.`);
   });
 
-  drawShared(); drawParams(); update();
+  showKind(); drawShared(); drawParams(); update();
   dialog.showModal();
-  (range ? params.querySelector('input, select') || shared.querySelector('textarea, input') : picker).focus();
+  const focusFirst = !renderers.size || range ? (kind === 'live' ? (settings.open && params.querySelector('input, select')) || shared.querySelector('textarea, input') : imageBox.querySelector('select') || shared.querySelector('textarea, input'))
+    : (kind === 'live' ? kindLive : kindImage);
+  (focusFirst || cancel).focus();
   return dialog;
 }

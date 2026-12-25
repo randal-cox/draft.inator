@@ -166,6 +166,14 @@ figures, tables, and equations are numbered and worded, per site and per article
   "one `{figure …}` grammar" proposal (branch `handoff/contamination`). Running authors' own code needs its own
   design: a sandbox (an isolated frame under the strict security policy), what it may load, and how results are
   exported.
+- **Figures synced with another docs.inator tab** (Randal, 24 Dec 2026; future, not started): a live figure fed by
+  something in another tab of the same docs.inator document, such as a data tab, so the figure follows the data
+  when it changes. Needs a host contract for naming and reading another tab's content, and a rule for what a version
+  keeps (the data as it was, or a reference to it).
+- **Settings changes said in words, everywhere** (follow-up to the live-figure review): Compare and Who wrote what say
+  a changed `{figure …}`, `{box …}`, or `{cite …}` option in words (`tag-options.js`). Next: the Versions panel's own
+  diff (versions.js, compareVersions), merge conflicts inside a tag, a site's own citation keyword, and other tags
+  (`{table …}`, `{break …}`).
 - **Checking that citations support their claims** (from the shared PRD and Theandra's use cases): a model (Claude,
   through Codex or an API) reads a paragraph with its citations and the cached sources (PDFs included) and says
   whether each source supports the claim, marked as the model's; a person repairs the failures; and a final human
@@ -195,8 +203,9 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
       helpers so hosts don't re-implement it. Prove it with a second small renderer.
       **In progress ("trusted JS figures"):** the registry, the pure module (`src/editor/js-figures.js`), the Figure
-      dialog's generated form, static stamped SVGs, and the demo's `js:wave` are in review; contamination's own
-      renderer moving onto it is next.
+      dialog's generated form (one Figure dialog for images and live figures, settings and layout folded with a
+      summary), static stamped SVGs, settings changes said in words in Compare and Who wrote what, and the demo's
+      `js:wave` are in review; contamination's own renderer moving onto it is next.
 - [x] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).

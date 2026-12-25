@@ -1066,7 +1066,7 @@ See {ref fig:wave}.
 ```
 
 The syntax is in the [data contract](data-contract.md) ("Live figures"). Try it: `demo/editor/?sample=figures`, and
-Insert → Live figure… in any sample.
+Insert → Figure… → Live figure in any sample.
 
 ### The security boundary: trusted JS figures
 
@@ -1131,15 +1131,40 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
 
 ### In the editor
 
-- **Insert → Live figure…** (shown once a renderer is registered) opens the Figure dialog with a list of the page's
-  renderers. Editing a live figure (Edit, Ctrl+E, or its card in Tidy view) opens the same dialog for it.
-- The dialog shows the renderer's settings as a form drawn from `params`: number inputs with their `min`, `max`, and
-  `step`, choices as selects, yes or no as a checkbox, each with its `help` and its range; the figure drawn beside them
-  as they change; and the Figure's own fields under them. A value out of range is marked at its input, and nothing is
-  drawn from it. It's movable like the editor's other dialogs.
+- **One Figure dialog for images and live figures.** Once a renderer is registered, Insert → Figure… (and Edit on any
+  figure: Ctrl+E, or its card in Tidy view) opens one dialog with a segmented choice at the top, **Image** or **Live
+  figure** (two radios, so arrow keys move between them). Switching keeps what the two share (alt text, caption,
+  credit, licence, source, label, align, width, wrap: `SHARED_FIELDS`), and switching back brings back what the other
+  kind had (an image's path, a live figure's settings). A new figure starts as an image, or as the kind last chosen
+  this session. Without a renderer the choice isn't shown and Figure… is the image form it always was. There is no
+  separate Insert → Live figure…: one entry is easier to find, and the choice is the first thing in the dialog. The
+  command `live-figure` stays, for a host's own button, and opens the same dialog starting as a live figure.
+- **A layout that holds up** however many settings a renderer has: the dialog never scrolls as a whole, so its heading
+  and its buttons stay in view; the body scrolls, the form in one column. The drawing is on top, or beside the form
+  only when the dialog is wide enough for both (a container query on the body, 52rem). Checked in a 900-pixel-tall
+  window, and 900 by 640 (`test/browser/js-figures.check.cjs`).
+- **Settings** are a form drawn from `params`: number inputs with their `min`, `max`, and `step`, choices as selects
+  (drawn like the editor's other selects: every dialog select has the same edge and chevron), yes or no as a checkbox,
+  each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
+- **Two disclosures**, each summed up in one line when closed: **Settings** ("amplitude .60, frequency 2, colour blue";
+  a setting not written shows its default, marked) and **Layout** ("Centre, full width", or "The site's defaults").
+  Layout starts closed, since the defaults are usually right. Settings start open when inserting and closed when
+  editing (Randal: "don't mess with it"), and open anyway when the figure's settings have a problem, or Save finds
+  one. Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`), for
+  inserting and editing apart. It's movable like the editor's other dialogs.
+- **Missing and unknown settings** (Randal's answers, 24 Dec 2026): a setting not written uses its default, and the
+  field says so ("Not written in the figure: it uses the default, 2"); a setting the renderer doesn't know is kept as
+  written and shown as an error, never dropped.
 - It writes the one `{figure …}` line and changes only what was changed: a setting not touched keeps its spelling
   (`.60` stays `.60`); a number typed is written as typed. A new figure is written with every setting, so a later
   change of default can't change it. Settings the renderer doesn't know are listed and kept as written.
+- **How a settings change shows in the history.** Compare versions and Who wrote what work on text, and compare a
+  marker whole, so on its own a changed frequency is one long `{figure …}` tag removed and another added.
+  `tag-options.js` compares the two tags' options by key, and both say the change in words: Compare puts
+  "Figure 2 (wave): frequency 2 → 3" above the change (numbered as in the newer text; inline and side by side), and
+  its summary line says "settings changed in 1 tag" rather than "only spacing differs"; Who wrote what attributes
+  only the changed value to its writer (the rest of the tag keeps its own) and says "Brad Lee changed frequency 2 → 3
+  on 24 Dec". The same works for `{box …}` and `{cite …}` options.
 - **The preview** draws each live figure as an SVG that scales with its width. Drawing is asynchronous and cancellable:
   a placeholder ("Drawing js:wave…", its alt text for screen readers) until the renderer is done; a drawing is kept by
   its settings, so typing elsewhere redraws nothing; a renderer still at work when its figure leaves the text is
@@ -1172,8 +1197,9 @@ SVG with its number and caption, and the drawing with its settings and fingerpri
 - **On a server or in a build:** `renderStatic(text, renderers)` from `src/editor/js-figures.js` does the same with no
   editor (renderers need `toSVG` where there is no `document`). Status `missing`, `invalid`, or `failed` says why a
   figure has no drawing.
-- **Keeping it next to the text** is the host's choice; draft.inator doesn't decide where. One way: at save, write each
-  `ok` result's `svg` beside the page (`figures/<page>/<label>.svg`, or in the same commit), and give the editor a
+- **Keeping it next to the text** is the host's job (Randal, 24 Dec 2026: the host saves `<label>.svg`, "this is the
+  app"); draft.inator doesn't decide where. One way: at save, write each `ok` result's `svg` beside the page
+  (`figures/<page>/<label>.svg`, or in the same commit), and give the editor a
   `staticSVG` that returns it, so the figure shows where the renderer isn't loaded, and a version keeps the picture
   it had. The stamp lets a host check a kept drawing still matches the text (compare `tag` and `fingerprint`) and
   redraw it when not.

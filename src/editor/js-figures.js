@@ -59,7 +59,13 @@ function mathEnd(s, i) {
   }
   return -1;
 }
-function splitPieces(s) {
+/**
+ * A tag's body split at its top-level separators (`|` by default; a citation's works are split at `;`), every byte
+ * kept: a separator inside balanced {…}, $…$ maths, or "…" doesn't count, and a backslash escapes the next character.
+ * @param {string} s
+ * @param {string} [sep]
+ */
+export function splitTop(s, sep = '|') {
   const out = [];
   let cur = '', q = false;
   for (let i = 0; i < s.length;) {
@@ -67,13 +73,14 @@ function splitPieces(s) {
     if (e > 0) { cur += s.slice(i, e); i = e; continue; }
     if (c === '\\' && i + 1 < s.length) { cur += s.slice(i, i + 2); i += 2; continue; }
     if (c === '"') q = !q;
-    if (c === '|' && !q) out.push(cur), cur = '';
+    if (c === sep && !q) out.push(cur), cur = '';
     else cur += c;
     i++;
   }
   out.push(cur);
   return out;
 }
+const splitPieces = s => splitTop(s, '|');
 
 /**
  * A value as written, read as text: surrounding quotes taken off and backslash escapes undone, except \{ and \},

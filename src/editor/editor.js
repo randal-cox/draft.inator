@@ -373,8 +373,6 @@ export function mountEditor(root, options = {}) {
   const o = { label: 'Editing', publicFolder: '/uploads', storageKey: null, ...options };
   // Only the blocks the page loaded (and, if `blocks` is given, allowed) appear: no button, no form, tags left as text.
   const { cite, figure } = enabledBlocks(o.blocks);
-  // Insert → Live figure… when the Figure block is loaded and the host has registered a renderer (docs/editor.md).
-  const liveFigures = !!figure && (Object.keys(o.figures?.renderers || {}).length > 0 || Object.keys(window.DraftFigures?.renderers || {}).length > 0);
   F.publicFolder = o.publicFolder;
   // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
   F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
@@ -424,7 +422,6 @@ export function mountEditor(root, options = {}) {
     code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
     citation: 'M6 6h5v5c0 3-2 5-5 6M14 6h5v5c0 3-2 5-5 6',
     figure: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01',
-    'live-figure': 'M4 5h16v14H4zM6 14c2-6 4-6 6 0s4 6 6 0',
     equation: 'M17 5H7l6 7-6 7h10',
     reference: 'M7 4v16M17 4v16M4 9h16M4 15h16',
     table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
@@ -531,7 +528,7 @@ export function mountEditor(root, options = {}) {
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
     ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
-    ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), liveFigures && mi('live-figure', 'Live figure…'), mi('table', 'Table'), sep(),
+    ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
       mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
       sep(), editItem]],
@@ -1283,7 +1280,7 @@ export function mountEditor(root, options = {}) {
     quote: () => prefixLines('> '),
     citation: () => openBlock('citation'),
     figure: () => openBlock('figure'),
-    'live-figure': () => openLive(null),
+    'live-figure': () => openLive(null, { kind: 'live' }),   // the Figure dialog, starting as a live figure
     equation: async () => {
       const { openEquation } = await import('./equation.js');
       openEquation({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
@@ -1424,8 +1421,9 @@ export function mountEditor(root, options = {}) {
   // ---------- The block dialog ----------
   let editing = null;
   function openBlock(kind, range = null) {
-    // A live figure ({figure js:wave | …}) opens the Figure dialog with its renderer's settings (js-figure-dialog.js).
-    if (kind === 'figure' && range && parseFigure(range.match[0]).name) { openLive(range); return; }
+    // Once the host has registered a renderer, every figure opens the one Figure dialog for images and live figures
+    // (js-figure-dialog.js); a live figure opens it anyway, to show its renderer's settings.
+    if (kind === 'figure' && (figureRenderers().size || (range && parseFigure(range.match[0]).name))) { openLive(range); return; }
     const component = kind === 'citation' ? cite : figure;
     const data = range ? component.fromBlock(range.match) : kind === 'citation' ? { items: [{}] } : {};
     editing = { kind, range: range && { start: range.start, end: range.end, raw: range.match[0] }, data };
@@ -1452,13 +1450,13 @@ export function mountEditor(root, options = {}) {
     const first = dFields.querySelector('select, input:not([type=hidden]):not(.visually-hidden)');
     if (first) first.focus();
   }
-  async function openLive(range) {
+  async function openLive(range, opts = {}) {
     if (!range && !figureRenderers().size) { announce('There are no live figures on this page: the site hasn\'t registered a renderer.'); return; }
     const { openJsFigure } = await import('./js-figure-dialog.js');
     openJsFigure({ el, root, figure, forms: F, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
       replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'figure' }), announce, focus: () => source.focus(),
       renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout,
-      labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range);
+      labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {
     if (kind === 'citation' && d.items?.some(it => F.pendingChecks(it, cite.bound).length)) return 'Some things are marked to check: choose Keep or Clear for each.';

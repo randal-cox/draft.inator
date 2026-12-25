@@ -1,0 +1,68 @@
+// The Figure dialog's pure parts (src/editor/js-figure-dialog.js): which disclosures start open and how that is
+// remembered for the session, their one-line summaries, and switching between Image and Live figure keeping the shared
+// fields. The dialog itself is checked in Chromium: test/browser/js-figures.check.cjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY } from '../src/editor/js-figure-dialog.js';
+
+const wave = { params: {
+  amplitude: { type: 'number', default: 0.8 }, frequency: { type: 'number', default: 2 },
+  colour: { type: 'enum', choices: ['blue', 'teal'], default: 'blue' }, smooth: { type: 'boolean', default: true } } };
+const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
+
+test('disclosures: layout closed; settings open when inserting, closed when editing; problems open them', () => {
+  assert.deepEqual(disclosureStates({ editing: false }), { settings: true, layout: false });
+  assert.deepEqual(disclosureStates({ editing: true }), { settings: false, layout: false });
+  assert.deepEqual(disclosureStates({ editing: true, problems: true }), { settings: true, layout: false });
+});
+
+test('disclosures are remembered for the session, settings apart for inserting and editing', () => {
+  const store = memory();
+  rememberDisclosure(store, 'settingsEdit', true);
+  rememberDisclosure(store, 'layout', true);
+  const r = readDisclosures(store);
+  assert.deepEqual(r, { settingsEdit: true, layout: true });
+  assert.deepEqual(disclosureStates({ editing: true, remembered: r }), { settings: true, layout: true });
+  assert.deepEqual(disclosureStates({ editing: false, remembered: r }), { settings: true, layout: true }, 'inserting keeps its own default');
+  rememberDisclosure(store, 'settingsInsert', false);
+  assert.equal(disclosureStates({ editing: false, remembered: readDisclosures(store) }).settings, false);
+  rememberDisclosure(store, 'kind', 'live');
+  assert.equal(readDisclosures(store).kind, 'live');
+  // Broken or missing storage: the defaults, and no throw.
+  store.m.set(DISCLOSURE_KEY, '{not json');
+  assert.deepEqual(readDisclosures(store), {});
+  assert.deepEqual(readDisclosures(null), {});
+  assert.doesNotThrow(() => rememberDisclosure({ getItem: () => null, setItem: () => { throw new Error('quota'); } }, 'layout', true));
+});
+
+test('the settings summary: each as written, defaults marked, settings the renderer doesn\'t know kept as written', () => {
+  assert.equal(settingsSummary(wave, 'amplitude:1.5 | frequency:3 | colour:teal | smooth:no'), 'amplitude 1.5, frequency 3, colour teal, smooth no');
+  assert.equal(settingsSummary(wave, 'frequency:.50'), 'amplitude 0.8 (default), frequency .50, colour blue (default), smooth yes (default)');
+  assert.equal(settingsSummary(wave, 'frequency:3 | seed:1992'), 'amplitude 0.8 (default), frequency 3, colour blue (default), smooth yes (default), seed 1992');
+  assert.equal(settingsSummary(null, 'b0:.60'), 'b0 .60', 'a renderer not on the page: as written');
+  assert.equal(settingsSummary({ params: {} }, ''), 'No settings');
+});
+
+test('the layout summary', () => {
+  assert.equal(layoutSummary({}), 'The site\'s defaults');
+  assert.equal(layoutSummary({ align: 'centre', width: 'full', wrap: false }), 'Centre, full width');
+  assert.equal(layoutSummary({ align: 'right', width: 'third', wrap: true }), 'Right, a third of the width, text wraps');
+});
+
+test('switching between Image and Live figure keeps the shared fields, and brings back what the other kind had', () => {
+  assert.deepEqual(LAYOUT_FIELDS, ['align', 'width', 'wrap']);
+  for (const k of ['alt', 'caption', 'credit', 'licence', 'source', 'label', 'align', 'width', 'wrap']) assert.ok(SHARED_FIELDS.includes(k), k);
+  const image = { src: '/uploads/a.png', alt: 'A mask', caption: 'Mask', credit: 'Ann', licence: 'CC BY', source: 'x.org', label: 'fig:mask', align: 'right', width: 'half', wrap: true, extra: 'odd:1', order: ['alt'] };
+  const fresh = { src: 'js:wave', alt: '', label: 'fig:wave', extra: 'amplitude:0.8 | frequency:2' };
+  const live = switchKind(image, fresh);
+  assert.deepEqual(live, { src: 'js:wave', alt: 'A mask', caption: 'Mask', credit: 'Ann', licence: 'CC BY', source: 'x.org', label: 'fig:mask', align: 'right', width: 'half', wrap: true, extra: 'amplitude:0.8 | frequency:2' });
+  // Edited as a live figure, then back: the image's path and its own options come back, with the shared fields as now.
+  const back = switchKind({ ...live, alt: 'A carved mask', width: '' }, image);
+  assert.equal(back.src, '/uploads/a.png');
+  assert.equal(back.extra, 'odd:1');
+  assert.equal(back.alt, 'A carved mask');
+  assert.equal(back.width, undefined, 'a shared field cleared stays cleared');
+  assert.equal(back.order, undefined, 'the old option order is dropped');
+  // No label yet: the live figure's own.
+  assert.equal(switchKind({ src: '', alt: 'x' }, fresh).label, 'fig:wave');
+});

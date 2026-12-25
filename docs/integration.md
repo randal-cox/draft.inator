@@ -327,7 +327,7 @@ mountEditor(el, { text, render, save,
   waits for typed citations; `siteWorks` (`'offer'`, `'prefer'`, `'require'`) how strongly to reuse the site's works.
   See [the editor in depth](editor.md#importing-citations).
 - **Live figures** (`figures`): `{figure js:<name> | …}` drawn by renderers you register, from typed settings in the
-  tag; Insert → Live figure…, the Figure dialog with a form drawn from the renderer's settings, and stamped static SVGs
+  tag; Insert → Figure… with Image or Live figure, a form drawn from the renderer's settings, and stamped static SVGs
   for print, export, and your server (`editor.figureSVG(label)`, `renderStatic`). Only your registered code runs; the
   text never carries code.
 

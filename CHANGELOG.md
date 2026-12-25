@@ -19,9 +19,26 @@
     needed, and shows an accessible error for a renderer that fails or takes too long (`figures.timeout`, 10 seconds),
     or for settings with problems (counted in the status line's "to fix"). Without the renderer: the host's saved SVG
     (`figures.staticSVG`), else the alt text, caption, and "Needs js:name".
-  - Insert → Live figure… and Edit open the Figure dialog with a renderer picker, a form drawn from the schema (typed
-    inputs with ranges and help, selects for choices), the figure drawn beside it as settings change, and the shared
-    Figure fields; built like the other dialogs, so the movable-dialogs hook (#106) picks it up.
+  - **One Figure dialog for images and live figures** (Randal's review): once a renderer is registered, Insert →
+    Figure… and Edit open it with **Image** or **Live figure** at the top, a segmented control; switching keeps alt
+    text, caption, credit, licence, source, label, and layout, and switching back brings back the other kind's path or
+    settings. A live figure has a renderer picker, a form drawn from the schema (typed inputs with ranges and help,
+    selects for choices), and the figure drawn as settings change. There is no separate Insert → Live figure… (the
+    `live-figure` command stays, for a host's button). Built like the other dialogs, so the movable-dialogs hook (#106)
+    picks it up.
+  - **A dialog layout that holds up**: the drawing on top, or beside the form only when there is room (a container
+    query); the form in one column that scrolls; the buttons always in view (checked at 900 pixels tall). **Settings**
+    and **Layout** (align, width, wrap) are disclosures with a one-line summary when closed ("amplitude .60,
+    frequency 2, colour blue"): Layout closed by default, Settings open when inserting and closed when editing, their
+    state remembered for the session.
+  - **Every select in a dialog is drawn alike**: the edge and the drawn chevron of Compare's selects (#111), in one
+    rule in editor.css. The "What it draws" help line is gone.
+  - **Settings changes said in words in the history**: Compare versions puts "Figure 2 (wave): frequency 2 → 3" above
+    a changed tag (inline and side by side), and its summary says "settings changed in 1 tag", not "only spacing
+    differs"; Who wrote what says "Brad Lee changed frequency 2 → 3 on 24 Dec" for the changed value, the rest of the
+    tag keeping its writer. For `{figure …}`, `{box …}`, and `{cite …}` options, from a new pure module,
+    `src/editor/tag-options.js` (`diffTagOptions`, `describeTagChange`, `tagChanges`). Nothing a block reads or
+    writes changes.
   - Static output for print, PDF, export, and servers: drawings print as vector SVG with their numbers and captions,
     and Print and Export wait for figures being drawn. Each drawing is stamped with its renderer, label, fingerprint,
     and the whole tag (`<metadata>` and data attributes), so the SVG alone says how to make it again.
@@ -29,8 +46,9 @@
   - One pure module for hosts: `src/editor/js-figures.js` (parse, serialize, set one option, read typed settings,
     render, renderStatic, stamp). The data contract gains the `js:` source (additive).
   - The demo: a synthetic `js:wave` renderer (`demo/editor/wave.mjs`) and `?sample=figures`. Tests:
-    `test/js-figures.test.js`, and a browser check, `test/browser/js-figures.check.cjs` (Playwright; not part of
-    `npm test`).
+    `test/js-figures.test.js`, `test/tag-options.test.js`, `test/figure-dialog.test.js`, and a browser check,
+    `test/browser/js-figures.check.cjs` (Playwright; not part of `npm test`), which also checks the dialog in short
+    windows and Compare's wording.
 - **A writer's own cue is kept, and a better one is suggested** (#122, `host:contamination`; Randal, 24 Dec 2026:
   "The user needs to be alerted if draft/cite thinks it has a better cue … The user could say keep their existing one
   or accept the new one"). **This changes what the Cite block writes:** a cue a marker already has is no longer

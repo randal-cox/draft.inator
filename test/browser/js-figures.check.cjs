@@ -1,11 +1,15 @@
 // A browser check of live figures, in headless Chromium (not part of `npm test`, which runs on Node alone). Serve the
 // repository first, then run this:
 //   NO_OPEN=1 node scripts/serve.js 8822 &
-//   node test/browser/js-figures.check.cjs       (DRAFT_URL=… for another address; SHOT=path.png for a screenshot)
-// It needs Playwright (require('playwright')) with its Chromium. Insert → Live figure… opens the Figure dialog with the
-// renderer's settings; changing one redraws the dialog's drawing; Insert writes one {figure js:wave | …} line; editing
-// an existing figure changes only the setting changed (.60 stays .60 elsewhere); the preview draws live figures in light
-// and dark, numbered with images; a figure whose renderer isn't on the page shows its alt text; no errors.
+//   node test/browser/js-figures.check.cjs       (DRAFT_URL=… for another address; SHOT=path.png for a screenshot;
+//                                                 SHOT_DIALOG, SHOT_CLOSED, and SHOT_COMPARE for the dialog and Compare)
+// It needs Playwright (require('playwright')) with its Chromium. Insert → Figure… opens the one Figure dialog, with
+// Image or Live figure at the top; a live figure's settings are a form drawn from its renderer; changing one redraws
+// the dialog's drawing; Insert writes one {figure js:wave | …} line; switching between Image and Live figure keeps the
+// shared fields; editing an existing figure opens with its settings closed and summed up in a line, and changes only
+// the setting changed (.60 stays .60 elsewhere); in a short window the buttons stay in view; Compare says a changed
+// setting in words; the preview draws live figures in light and dark, numbered with images; a figure whose renderer
+// isn't on the page shows its alt text; no errors.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -15,8 +19,8 @@ async function check(name, fn) {
   try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
   catch (e) { results.push(['FAIL', name]); console.log('FAIL ' + name + '\n     ' + (e.stack || e).toString().split('\n').slice(0, 6).join('\n     ')); }
 }
-async function open(browser, query, { scheme = 'light', scale = 1 } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: scheme, deviceScaleFactor: scale });
+async function open(browser, query, { scheme = 'light', scale = 1, width = 1400, height = 900 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: scale });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -29,20 +33,50 @@ async function open(browser, query, { scheme = 'light', scale = 1 } = {}) {
 }
 const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-button', { hasText: name });
 const shownPath = page => page.evaluate(() => document.querySelector('.di-jsfig-shown svg path:not([d^="M0"])')?.getAttribute('d') || document.querySelector('.di-jsfig-shown svg')?.outerHTML.length);
+// Put the caret on the first live figure's line and press Ctrl+E (Edit), as a writer would.
+async function editFirstWave(page) {
+  const text = await page.evaluate(() => window.draftEditor.text);
+  const line = text.split('\n').find(l => l.startsWith('{figure js:wave | label:fig:wave'));
+  const at = text.indexOf(line) + 20;
+  await page.evaluate(a => { const s = document.querySelector('.di-source'); s.focus(); s.setSelectionRange(a, a); s.dispatchEvent(new Event('select')); }, at);
+  await page.keyboard.press('Control+e');
+  await page.locator('dialog.di-jsfig-dialog[open]').waitFor();
+  return { text, line };
+}
+async function insertFigure(page) {
+  await page.locator('.di-source').click();
+  await page.keyboard.press('Control+End');
+  await menu(page, 'Insert').click();
+  await page.locator('[data-cmd=figure]').first().click();
+  const dialog = page.locator('dialog.di-jsfig-dialog[open]');
+  await dialog.waitFor();
+  return dialog;
+}
+// The dialog's buttons are inside the window, and so is its heading.
+const footerInView = page => page.evaluate(() => {
+  const d = document.querySelector('dialog.di-jsfig-dialog[open]'), a = d.querySelector('.di-actions').getBoundingClientRect(), h = d.querySelector('h2').getBoundingClientRect();
+  return a.bottom <= innerHeight && a.top >= 0 && h.top >= 0 && a.height > 0;
+});
 
 (async () => {
   const browser = await chromium.launch();
 
-  await check('Insert → Live figure…: pick a renderer, change a setting, the drawing follows, Insert writes the line', async () => {
+  await check('Insert → Figure…: Image or Live figure; a live figure\'s settings drawn as a form, the drawing follows, Insert writes the line', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
     await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
-    await page.locator('.di-source').click();
-    await page.keyboard.press('Control+End');
-    await menu(page, 'Insert').click();
-    await page.locator('[data-cmd=live-figure]').click();
-    const dialog = page.locator('dialog.di-jsfig-dialog[open]');
-    await dialog.waitFor();
+    assert.equal(await page.locator('[data-cmd=live-figure]').count(), 0, 'one Insert → Figure… entry, no separate Live figure…');
+    const dialog = await insertFigure(page);
+    assert.equal(await dialog.locator('.di-jsfig-kind').isVisible(), true, 'Image or Live figure, since the page has a renderer');
+    assert.equal(await page.locator('#di-jsfig-kind-image').isChecked(), true, 'a new figure starts as an image');
+    await dialog.locator('label[for=di-jsfig-kind-live]').click();
     assert.equal(await page.locator('#di-jsfig-renderer option').count(), 1, 'one renderer listed: js:wave');
+    // The select is drawn like the editor's others: no browser arrow, a firmer edge, a drawn chevron.
+    const look = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById('di-jsfig-renderer')); return { appearance: cs.appearance, image: cs.backgroundImage }; });
+    assert.equal(look.appearance, 'none');
+    assert.match(look.image, /linear-gradient/);
+    assert.equal(await dialog.locator('.di-jsfig-pick .hint').count(), 0, 'no help line under What it draws');
+    assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), '', 'settings open when inserting');
+    assert.equal(await dialog.locator('details.di-jsfig-layout').getAttribute('open'), null, 'layout closed by default');
     await page.waitForSelector('.di-jsfig-shown svg');
     const before = await shownPath(page);
     await page.locator('#di-jsfig-p-amplitude').fill('.3');
@@ -55,7 +89,7 @@ const shownPath = page => page.evaluate(() => document.querySelector('.di-jsfig-
     assert.match(await page.locator('#di-jsfig-p-frequency-err').textContent(), /largest it can be is 8/);
     await page.locator('#di-jsfig-p-frequency').fill('3');
     await page.locator('#di-jsfig-p-colour').selectOption('green');
-    const alt = dialog.locator('textarea').first();
+    const alt = dialog.locator('.di-jsfig-shared textarea').first();
     await alt.fill('A green wave');
     const out = await dialog.locator('output.di-code').textContent();
     assert.equal(out, '{figure js:wave | alt:"A green wave" | label:fig:wave | amplitude:.3 | frequency:3 | colour:green | style:line | bars:24}');
@@ -71,15 +105,42 @@ const shownPath = page => page.evaluate(() => document.querySelector('.di-jsfig-
     await context.close();
   });
 
-  await check('Editing a figure in the dialog changes only the setting changed', async () => {
+  await check('Switching between Image and Live figure keeps alt text, caption, label, and layout', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
+    const dialog = await insertFigure(page);
+    await dialog.locator('.di-jsfig-image select').selectOption({ index: 1 });
+    const src = await dialog.locator('.di-jsfig-image select').inputValue();
+    await dialog.locator('.di-jsfig-shared textarea').nth(0).fill('Kept alt');
+    await dialog.locator('.di-jsfig-shared textarea').nth(1).fill('Kept caption');
+    await dialog.locator('details.di-jsfig-layout > summary').click();
+    await dialog.locator('.di-jsfig-layout select').first().selectOption('right');
+    assert.match(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), /Right/);
+    await dialog.locator('label[for=di-jsfig-kind-live]').click();
+    let out = await dialog.locator('output.di-code').textContent();
+    assert.match(out, /^\{figure js:wave \| alt:"Kept alt" \| caption:"Kept caption" \| align:right \| label:fig:wave \| amplitude:0\.8/, out);
+    assert.equal(await dialog.locator('.di-jsfig-shared textarea').nth(0).inputValue(), 'Kept alt');
+    await page.locator('#di-jsfig-p-frequency').fill('4');
+    await dialog.locator('label[for=di-jsfig-kind-image]').click();
+    out = await dialog.locator('output.di-code').textContent();
+    assert.ok(out.startsWith(`{figure ${src} | alt:"Kept alt" | caption:"Kept caption" | align:right`), 'the image comes back with its path: ' + out);
+    assert.doesNotMatch(out, /frequency/);
+    await dialog.locator('label[for=di-jsfig-kind-live]').click();
+    assert.match(await dialog.locator('output.di-code').textContent(), /frequency:4/, 'the live figure\'s settings come back too');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Editing a figure: settings closed with a summary line, remembered when opened; only the setting changed', async () => {
     const { page, context } = await open(browser, '?sample=figures&versions=off&tidy=off');
-    const original = await page.evaluate(() => window.draftEditor.text);
-    const line = original.split('\n').find(l => l.startsWith('{figure js:wave | label:fig:wave'));
-    const at = original.indexOf(line) + 20;
-    await page.evaluate(a => { const s = document.querySelector('.di-source'); s.focus(); s.setSelectionRange(a, a); s.dispatchEvent(new Event('select')); }, at);
-    await page.keyboard.press('Control+e');
+    const { text: original, line } = await editFirstWave(page);
     const dialog = page.locator('dialog.di-jsfig-dialog[open]');
-    await dialog.waitFor();
+    assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), null, 'settings closed when editing');
+    assert.equal(await dialog.locator('details.di-jsfig-settings .di-jsfig-sum').textContent(), 'amplitude .60, frequency 2, colour blue, style line, bars 24');
+    assert.equal(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), 'Centre, full width');
+    await page.waitForSelector('.di-jsfig-shown svg');
+    if (process.env.SHOT_CLOSED) await page.screenshot({ path: process.env.SHOT_CLOSED });
+    await dialog.locator('details.di-jsfig-settings > summary').click();
     assert.equal(await page.locator('#di-jsfig-p-amplitude').inputValue(), '.60', 'the written spelling is shown');
     await page.locator('#di-jsfig-p-frequency').fill('2.5');
     await page.waitForTimeout(250);
@@ -87,6 +148,48 @@ const shownPath = page => page.evaluate(() => document.querySelector('.di-jsfig-
     await page.waitForTimeout(300);
     const text = await page.evaluate(() => window.draftEditor.text);
     assert.equal(text, original.replace(line, line.replace('frequency:2 ', 'frequency:2.5 ')), 'only frequency changed');
+    // Opened once, the settings open again for the next edit this session.
+    await editFirstWave(page);
+    assert.equal(await page.locator('dialog.di-jsfig-dialog[open] details.di-jsfig-settings').getAttribute('open'), '', 'remembered for the session');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  for (const [width, height] of [[1400, 900], [900, 900], [900, 640]]) {
+    await check(`In a ${width}×${height} window the dialog's buttons stay in view, with everything open`, async () => {
+      const { page, context } = await open(browser, '?sample=figures&versions=off&tidy=off', { width, height });
+      await editFirstWave(page);
+      const dialog = page.locator('dialog.di-jsfig-dialog[open]');
+      assert.ok(await footerInView(page), 'buttons in view at once');
+      await dialog.locator('details.di-jsfig-settings > summary').click();
+      await dialog.locator('details.di-jsfig-layout > summary').click();
+      assert.ok(await footerInView(page), 'buttons in view with settings and layout open');
+      const r = await page.evaluate(() => { const b = document.querySelector('.di-jsfig-body'), l = document.querySelector('.di-jsfig-look').getBoundingClientRect(), f = document.querySelector('.di-jsfig-fields').getBoundingClientRect(); return { scrolls: b.scrollHeight > b.clientHeight, beside: l.left >= f.right - 1, above: l.bottom <= f.top + 1 }; });
+      assert.ok(r.scrolls, 'the body scrolls, not the dialog');
+      if (width >= 1400) assert.ok(r.beside, 'the drawing beside the form when there is room'); else assert.ok(r.above, 'the drawing on top when there isn\'t');
+      await page.locator('.di-jsfig-body').evaluate(b => { b.scrollTop = b.scrollHeight; });
+      assert.ok(await footerInView(page), 'buttons in view scrolled to the end');
+      if (process.env.SHOT_SHORT && width === 900 && height === 900) await page.screenshot({ path: process.env.SHOT_SHORT });
+      assert.deepEqual(page.errors, []);
+      await context.close();
+    });
+  }
+
+  await check('Compare versions says a changed setting in words: "Figure 1 (wave): frequency 2 → 3"', async () => {
+    const { page, context } = await open(browser, '?sample=figures&tidy=off');
+    // A saved version, then Brad's change (setting the text whole also makes an automatic version: compare the saved one).
+    await page.evaluate(() => window.draftEditor.saveVersion('before'));
+    await page.evaluate(() => { const e = window.draftEditor; e.text = e.text.replace('| frequency:2 |', '| frequency:3 |'); });
+    await page.evaluate(async () => { const e = window.draftEditor, saved = (await e.versions.list({ limit: 10 })).items.find(v => v.reason === 'save'); await e.openCompare({ older: saved.id, newer: 'now' }); });
+    await page.waitForSelector('.di-v-opts');
+    const notes = await page.locator('.di-v-opts').allTextContents();
+    assert.deepEqual(notes, ['Figure 1 (wave): frequency 2 → 3']);
+    await page.locator('.di-v-opts').first().scrollIntoViewIfNeeded();
+    if (process.env.SHOT_COMPARE) await page.screenshot({ path: process.env.SHOT_COMPARE });
+    await page.locator('.di-history label[for$=-sbs]').click();
+    await page.waitForSelector('.di-diff-sbs .di-v-opts');
+    assert.equal(await page.locator('.di-diff-sbs .di-v-opts').first().textContent(), 'Figure 1 (wave): frequency 2 → 3');
     assert.deepEqual(page.errors, []);
     await context.close();
   });
