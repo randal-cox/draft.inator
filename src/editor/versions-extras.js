@@ -340,60 +340,127 @@ export function draftsToOffer({ drafts, given, tab, liveTabs = [] }) {
   return { offer, forget };
 }
 
+/** How often a tab says it's still here, and how long others wait before taking it as gone (ms). A hidden tab's
+ * timers may run only once a minute (Chrome throttles them after five minutes in the background), so a tab that last
+ * said it was hidden is given longer. */
+export const PRESENCE_TIMES = { beat: 2000, expire: 6000, expireHidden: 150000 };
+
+/**
+ * The bookkeeping behind tabPresence, with no channel and no clock of its own (so a test can drive it): which other
+ * tabs are live, when each was last heard, and when each goes. A tab is gone when it says bye, or when nothing has
+ * been heard from it for `expire` ms (`expireHidden` if it last said it was hidden): a tab closed by a crash, a
+ * killed process, or a lost bye. A sweep after this tab itself was asleep longer than that (a frozen or suspended
+ * page) only starts the clocks again, so the others aren't dropped for this tab's own silence.
+ * @param {{ beat?: number, expire?: number, expireHidden?: number }} [times]
+ */
+export function presenceBook(times = {}) {
+  const t = { ...PRESENCE_TIMES, ...times };
+  const live = new Map();   // tab → { inst, at, hidden }
+  let swept = null;
+  return {
+    /** Heard from a tab at `at`. True if it is new (it wasn't live). */
+    heard(tab, inst, at, hidden = false) {
+      const was = live.get(tab);
+      live.set(tab, { inst, at, hidden: !!hidden });
+      return !was;
+    },
+    /** A tab said bye. True if that took it away (the bye came from the instance this knows). */
+    gone(tab, inst) {
+      if (live.get(tab)?.inst !== inst) return false;
+      live.delete(tab);
+      return true;
+    },
+    /** Take away the tabs not heard from in time; returns those taken. */
+    sweep(at) {
+      const asleep = swept != null && at - swept > t.expire;
+      swept = at;
+      if (asleep) { for (const v of live.values()) v.at = at; return []; }
+      const out = [];
+      for (const [tab, v] of live) if (at - v.at > (v.hidden ? t.expireHidden : t.expire)) { live.delete(tab); out.push(tab); }
+      return out;
+    },
+    get tabs() { return new Set(live.keys()); },
+    get size() { return live.size; }
+  };
+}
+
 /**
  * Which other tabs of this document are open, by BroadcastChannel: a tab says hello as it opens, and every other tab
- * of the document answers. `onOther(tab)` is called once, the first time another tab is heard (both tabs hear each
- * other). A duplicated tab copies sessionStorage, and so this tab's id: the newcomer hears its own id answered, and
- * `onClash()` gives it a new one.
+ * of the document answers. While open, each tab says it's still here every `beat` ms, and says bye as it goes
+ * (pagehide); a tab not heard from in time is taken as gone (presenceBook). `onOther(tab)` is called once, the first
+ * time another tab is heard (both tabs hear each other); `onChange(tabs)` each time the set of other tabs changes,
+ * a tab coming or going, so a notice can come and go with them. A duplicated tab copies sessionStorage, and so this
+ * tab's id: the newcomer hears its own id answered, and `onClash()` gives it a new one.
  * @param {object} p
  * @param {string} p.name  The document (its storageKey or versions key).
  * @param {string} p.tab
  * @param {(tab: string) => void} [p.onOther]
+ * @param {(tabs: Set<string>) => void} [p.onChange]
  * @param {() => string} [p.onClash]  Returns the new tab id.
  * @param {Function} [p.Channel]  BroadcastChannel (tests may pass their own).
+ * @param {{ beat?: number, expire?: number, expireHidden?: number }} [p.times]  PRESENCE_TIMES by default.
+ * @param {() => boolean} [p.hidden]  Whether this tab is hidden now (document.visibilityState by default).
  */
-export function tabPresence({ name, tab, onOther = () => {}, onClash = null, Channel = globalThis.BroadcastChannel }) {
-  const live = new Map();   // tab → instance
+export function tabPresence({ name, tab, onOther = () => {}, onChange = () => {}, onClash = null, Channel = globalThis.BroadcastChannel,
+  times = {}, hidden = () => globalThis.document?.visibilityState === 'hidden' }) {
+  const t = { ...PRESENCE_TIMES, ...times };
+  const book = presenceBook(t);
   const me = { tab, inst: newId() };
-  let told = false, ch = null;
+  let told = false, ch = null, timer = null;
   if (typeof Channel === 'function') {
     try { ch = new Channel('draft-inator-tabs:' + name); } catch { ch = null; }
   }
   ch?.unref?.();   // Node: an open channel mustn't keep the process alive
-  const post = m => { try { ch?.postMessage({ ...m, tab: me.tab, inst: me.inst }); } catch { /* closed */ } };
+  const isHidden = () => { try { return !!hidden(); } catch { return false; } };
+  const post = m => { try { ch?.postMessage({ ...m, tab: me.tab, inst: me.inst, hidden: isHidden() }); } catch { /* closed */ } };
   const other = t => { if (told) return; told = true; try { onOther(t); } catch { /* the page's trouble */ } };
+  const changed = () => { try { onChange(book.tabs); } catch { /* the page's trouble */ } };
+  const heard = m => { if (book.heard(m.tab, m.inst, Date.now(), m.hidden)) changed(); other(m.tab); };
   if (ch) ch.onmessage = e => {
     const m = e.data;
     if (!m || typeof m !== 'object' || m.inst === me.inst || typeof m.tab !== 'string') return;
     if (m.type === 'hello') {
       post({ type: 'here' });
-      if (m.tab !== me.tab) live.set(m.tab, m.inst);   // a duplicate of this tab renames itself, then says hello again
-      if (m.tab !== me.tab) other(m.tab);
+      if (m.tab !== me.tab) heard(m);   // a duplicate of this tab renames itself, then says hello again
     } else if (m.type === 'here') {
       if (m.tab === me.tab) {   // a duplicated tab: this one is the newcomer, and takes a new id
-        live.set(m.tab, m.inst); other(m.tab);
+        heard(m);
         me.tab = (onClash && onClash()) || newId();
         post({ type: 'hello' });
         return;
       }
-      live.set(m.tab, m.inst); other(m.tab);
-    } else if (m.type === 'bye') { if (live.get(m.tab) === m.inst) live.delete(m.tab); }
+      heard(m);
+    } else if (m.type === 'beat') {
+      if (m.tab !== me.tab) heard(m);
+    } else if (m.type === 'bye') { if (book.gone(m.tab, m.inst)) changed(); }
   };
+  const tick = () => { post({ type: 'beat' }); if (book.sweep(Date.now()).length) changed(); };
+  const start = () => {
+    if (!ch || timer) return;
+    timer = setInterval(tick, t.beat);
+    timer?.unref?.();
+  };
+  const stop = () => { if (timer) clearInterval(timer); timer = null; };
   post({ type: 'hello' });
+  start();
   return {
     get tab() { return me.tab; },
-    /** Other tabs heard so far. */
-    get tabs() { return new Set(live.keys()); },
+    /** Other tabs open now (heard, and not gone). */
+    get tabs() { return book.tabs; },
     /** Wait a moment for answers, then the other tabs heard. */
-    settle(ms = 250) { return new Promise(ok => { setTimeout(() => ok(new Set(live.keys())), ch ? ms : 0); }); },
-    /** The page is going away (pagehide); hello() again if it comes back (pageshow from the back-forward cache). */
-    bye() { post({ type: 'bye' }); },
-    hello() { post({ type: 'hello' }); },
-    close() { try { ch?.close(); } catch { /* closed */ } ch = null; }
+    settle(ms = 250) { return new Promise(ok => { setTimeout(() => ok(book.tabs), ch ? ms : 0); }); },
+    /** The page is going away (pagehide): say bye and stop beating; hello() again if it comes back (pageshow from
+     * the back-forward cache). */
+    bye() { post({ type: 'bye' }); stop(); },
+    hello() { post({ type: 'hello' }); start(); },
+    /** Say it's still here now (on visibilitychange, so others learn at once whether it's hidden). Nothing after
+     * bye(): a page going away turns hidden after its pagehide, and must not say it's here again. */
+    beat() { if (timer) post({ type: 'beat' }); },
+    close() { stop(); try { ch?.close(); } catch { /* closed */ } ch = null; }
   };
 }
 
-/** What the editor says once when the same document is open in another tab. */
+/** What the editor says while the same document is open in another tab. */
 export function otherTabText({ versions = false } = {}) {
   return versions ? 'This page is also open in another tab; changes in both are kept as separate versions.'
     : 'This page is also open in another tab; each tab keeps its own copy of its changes in this browser.';

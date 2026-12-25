@@ -42,6 +42,7 @@ import { wordCount, wordCountLine, formatCount } from './wordcount.js';
 import { openCount, choicesForDocument } from './wordcount-dialog.js';
 import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
+import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { printHTML, printCSS } from './print.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -460,12 +461,18 @@ export function mountEditor(root, options = {}) {
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
-    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z'
+    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z',
+    // The context menu's own (it shares the Edit menu's for Cut, Copy, Paste, and Find): a cross, and four arrows.
+    remove: 'M6 6l12 12M18 6 6 18',
+    // Its submenus: Insert ▸ a plus, Format ▸ a letter T.
+    insert: 'M12 5v14M5 12h14',
+    format: 'M5 7V4h14v3M12 4v16M9 20h6',
+    move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
   // A menu item, with the same icon (or letter) as its button, where it has one: the menus and the buttons look alike.
-  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
+  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', normal: '¶', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
   const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
     : ICONS[cmd] ? (i => (i.setAttribute('class', 'di-icon di-mi-icon'), i))(icon(cmd)) : null;
   const mi = (cmd, label, { key, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
@@ -484,14 +491,15 @@ export function mountEditor(root, options = {}) {
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
+  // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
-  const submenu = (label, items, iconName) => {
-    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub' },
+  const makeSub = (label, items, iconName, extra = {}) => {
+    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub', ...extra },
       [iconName && mark(iconName), el('span', { text: label }), el('span', { class: 'di-key', 'aria-hidden': 'true', text: '▸' })].filter(Boolean));
     const menu = el('div', { class: 'di-menu di-submenu', role: 'menu', 'aria-label': label, hidden: true }, items);
-    subs.push({ item, menu, items });
-    return el('div', { class: 'di-subwrap' }, [item, menu]);
+    return { item, menu, items, wrap: el('div', { class: 'di-subwrap' }, [item, menu]) };
   };
+  const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
   // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
@@ -1541,14 +1549,19 @@ export function mountEditor(root, options = {}) {
     });
   });
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
-  function openSub(sub, focus) {
-    for (const x of subs) if (x !== sub) closeSub(x, false);
+  // `group`: the submenus it's among (the menubar's, or a context menu's), so opening one closes the others, but not
+  // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
+  const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  function openSub(sub, focus, group = subs) {
+    for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
-    if (focus) (sub.items.find(x => x.getAttribute('aria-checked') === 'true') || sub.items[0]).focus();
+    const list = subItemsOf(sub.menu);
+    if (focus) (list.find(x => x.getAttribute('aria-checked') === 'true') || list[0])?.focus();
   }
-  function closeSub(sub, refocus) {
-    if (!sub) { for (const x of subs) closeSub(x, false); return; }
+  function closeSub(sub, refocus, group = subs) {
+    if (!sub) { for (const x of group) closeSub(x, false, group); return; }
     if (sub.menu.hidden) return;
+    for (const x of group) if (x !== sub && sub.menu.contains(x.item)) closeSub(x, false, group);
     sub.menu.hidden = true; sub.item.setAttribute('aria-expanded', 'false');
     if (refocus) sub.item.focus();
   }
@@ -1846,6 +1859,200 @@ export function mountEditor(root, options = {}) {
   }
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
+
+  // ---------- The text's context menu (context-menu.js) ----------
+  // Right-click in the text, or Shift+F10 or the menu key, opens a small menu at the pointer or the caret, drawn as the
+  // menubar's menus are. What it holds depends on where: a selection, a chip, or empty text. Alt (Option) with the
+  // right-click gives the browser's own menu, for its spelling suggestions; `contextMenu: false` turns ours off.
+  // Other features add items to `contextItems` (comments: Comment…); hosts through the option's `items`.
+  const CTX = resolveContextMenu(o);
+  for (const p of CTX.problems) console.warn('draft.inator: ' + p);
+  const contextItems = createContextItems();
+  const canWrite = !!(globalThis.navigator?.clipboard?.writeText && window.isSecureContext);
+  let ctxMenu = null, ctxKeyHeld = false;
+  const keyText = k => (k && k.length === 1 ? keyName(k) : k);
+  // Where the caret is on the screen: Tidy view asks CodeMirror; a text box is measured with a hidden copy of it.
+  function caretPoint() {
+    if (source.tidy) { const c = source.caretRect(); if (c) return { x: c.left, y: c.bottom + 2 }; }
+    const ta = source.tidy ? sourceBox : source, r = ta.getBoundingClientRect();
+    if (source.tidy) return { x: r.left + 24, y: r.top + 24 };
+    const cs = getComputedStyle(ta), m = document.createElement('div'), probe = document.createElement('span');
+    for (const k of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+      'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight',
+      'textTransform', 'wordSpacing', 'textIndent', 'tabSize']) m.style[k] = cs[k];
+    Object.assign(m.style, { position: 'fixed', left: '0', top: '0', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', overflow: 'hidden' });
+    m.textContent = ta.value.slice(0, ta.selectionEnd); probe.textContent = '\u200b'; m.append(probe);
+    document.body.append(m);
+    const mr = probe.getBoundingClientRect(); m.remove();
+    const x = r.left + mr.left - ta.scrollLeft, y = r.top + mr.bottom - ta.scrollTop + 2;
+    return { x: Math.min(Math.max(x, r.left), r.right), y: Math.min(Math.max(y, r.top), r.bottom) };
+  }
+  function closeContextMenu(refocus) {
+    if (!ctxMenu) return;
+    ctxMenu.remove(); ctxMenu = null;
+    document.removeEventListener('pointerdown', outsideContext, true);
+    window.removeEventListener('resize', dropContext); window.removeEventListener('blur', dropContext);
+    if (refocus) source.focus();
+  }
+  const dropContext = () => closeContextMenu(false);
+  const outsideContext = e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeContextMenu(false); };
+  // What the menu is opened on, and what it can offer there.
+  function contextNow(hit) {
+    const a = source.selectionStart, z = source.selectionEnd, off = frontMatter.length, v = source.value;
+    const chips = chipsIn(v);
+    const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
+    const tidyOn = !!source.tidyOn;
+    // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
+    const line = lineContext(v, a, { tables: findTables(v), boxes: findBoxes(v, { presets: BOX_PRESETS }).boxes, inCode: codeFinder(v) });
+    return {
+      kind, line, at: off + z, text: whole(),
+      selection: { start: off + a, end: off + z, text: v.slice(a, z) },
+      chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
+      body: { chip, chips },
+      has: { cut: !!COMMANDS.cut, copy: !!COMMANDS.copy, paste: canPaste && !!COMMANDS.paste, copyTag: canWrite, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
+        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        table: !INSERT_OFF.has('table'), move: tidyOn && !!chip && !chip.fixed, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
+    };
+  }
+  // The editor's own items, run: Cut, Copy, Paste, and Find are the Edit menu's (as configured there). A citation or
+  // cross-reference on a selection goes after it, never in its place.
+  const after = () => source.setSelectionRange(source.selectionEnd, source.selectionEnd);
+  // Format ▸'s heading levels, Normal text, Quote, and lists change the line's marks only (lineFormat): Heading 3 on a
+  // ## line makes it ###, not ### ##.
+  const NAMES = { 0: 'Normal text', 1: 'Heading 1', 2: 'Heading 2', 3: 'Heading 3', quote: 'Quote', ul: 'Bulleted list', ol: 'Numbered list' };
+  const formatLines = (what, ctx) => {
+    const r = lineFormat(source.value, source.selectionStart, source.selectionEnd, what);
+    if (r.text === source.value.slice(r.start, r.end)) return;
+    replace(r.start, r.end, r.text, r.select);
+    const was = ctx.line || {};
+    announce(typeof what === 'number' ? `${NAMES[what]}.` : `${NAMES[what]} ${(what === 'quote' ? was.quote : was.list === what) ? 'off' : 'on'}.`);
+  };
+  const CONTEXT_RUN = {
+    citation: () => { after(); COMMANDS.citation(); },
+    reference: () => { after(); COMMANDS.reference(); },
+    figure: () => { after(); COMMANDS.figure(); },
+    h1: ctx => formatLines(1, ctx), h2: ctx => formatLines(2, ctx), h3: ctx => formatLines(3, ctx), normal: ctx => formatLines(0, ctx),
+    quote: ctx => formatLines('quote', ctx), ul: ctx => formatLines('ul', ctx), ol: ctx => formatLines('ol', ctx),
+    'chip-edit': ctx => openChip(ctx.body.chip.from),
+    'chip-remove': ctx => {
+      const c = ctx.body.chip, v = source.value;
+      const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
+        findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
+      const r = removeChip(v, c, { pair });
+      replaceAs('block', r.start, r.end, r.text, [r.text.length, r.text.length], null);
+      announce(`${String(c.title || c.kind).split(/[.:] /)[0]} removed. Undo puts it back.`);
+    },
+    'chip-copy': async ctx => { try { await navigator.clipboard.writeText(ctx.chip.text); announce('Tag copied.'); } catch { announce('The browser didn’t allow copying here.'); } },
+    'chip-move': ctx => source.moveHint(ctx.body.chip.from)
+  };
+  function runContext(it, ctx) {
+    if (it.section === 'more') { feed.flush(); return it.run(); }
+    if (CONTEXT_RUN[it.id]) return CONTEXT_RUN[it.id](ctx);
+    if (COMMANDS[it.id]) return COMMANDS[it.id]();
+  }
+  function openContextMenu(point, hit, byKeys) {
+    closeContextMenu(false);
+    const ctx = contextNow(hit);
+    const publicCtx = { kind: ctx.kind, at: ctx.at, text: ctx.text, selection: ctx.selection, chip: ctx.chip };
+    const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
+      ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
+    if (!list.length) return false;
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    // Items and submenus (Format ▸, Insert ▸, Break ▸), drawn as the menubar's are: a submenu with makeSub, an item
+    // with a check (Heading 2 ✓) as a menuitemradio or menuitemcheckbox, its check where the icon would be.
+    const ctxSubs = [], byId = new Map();
+    const draw = l => l.map(it => {
+      if (it === 'separator') return sep();
+      byId.set(it.id, it);
+      if (it.submenu) { const sub = makeSub(it.label, draw(it.submenu), it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) ? it.icon : null, { 'data-ctx-sub': it.id, tabindex: '-1' }); ctxSubs.push(sub); return sub.wrap; }
+      const checkable = it.role === 'menuitemradio' || it.role === 'menuitemcheckbox';
+      return el('button', { type: 'button', role: it.role || 'menuitem', 'data-ctx': it.id, tabindex: '-1', ...(checkable && { 'aria-checked': String(!!it.checked) }) },
+        [!(checkable && it.checked) && it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) && mark(it.icon), el('span', { text: it.label }),
+          it.key && !(it.id === 'find' && typeof EDIT.find === 'function') && el('kbd', { class: 'di-key', text: keyText(it.key), 'aria-hidden': 'true' })].filter(Boolean));
+    });
+    const menu = el('div', { class: 'di-menu di-context-menu', role: 'menu', tabindex: '-1', 'aria-label': `Actions for ${what}` }, draw(list));
+    root.append(menu); ctxMenu = menu;
+    // Kept inside the window: shifted left, or opened upwards, where it would run off.
+    const w = menu.offsetWidth, h = menu.offsetHeight, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(point.x, W - w - 4)) + 'px';
+    menu.style.top = Math.max(4, point.y + h > H - 4 ? Math.max(4, point.y - h) : point.y) + 'px';
+    // A submenu opens to the right, or to the left where the window ends, and moves up where it would run off below.
+    const openCtxSub = (sub, focus) => {
+      sub.menu.classList.remove('di-sub-left'); sub.menu.style.top = '';
+      openSub(sub, focus, ctxSubs);
+      const r = sub.menu.getBoundingClientRect();
+      if (r.right > W - 4) sub.menu.classList.add('di-sub-left');
+      if (r.bottom > H - 4) sub.menu.style.top = `calc(-.4rem - ${Math.ceil(r.bottom - H + 8)}px)`;
+    };
+    for (const sub of ctxSubs) {
+      sub.wrap.addEventListener('mouseenter', () => openCtxSub(sub, false));
+      sub.wrap.addEventListener('mouseleave', () => closeSub(sub, false, ctxSubs));
+    }
+    const subOf = item => ctxSubs.find(x => x.item === item);
+    const items = (m = menu) => subItemsOf(m);
+    // From the keyboard the first item has focus; from the pointer the menu itself does (nothing highlighted, as in the
+    // system's own menus), and Down or Up then goes to the first or last item.
+    (byKeys ? items()[0] : menu).focus();
+    // The keys work in whichever menu has focus (the top, or a submenu): Up, Down, Home, End, and a letter move in it;
+    // Right (or Enter) opens a submenu, Left or Escape goes back out of one, as in the menubar; Escape at the top, or
+    // Tab, closes the menu.
+    menu.addEventListener('keydown', e => {
+      const here = document.activeElement?.closest?.('[role=menu]') || menu;
+      const inSub = ctxSubs.find(x => x.menu === here);
+      const l = items(here), i = l.indexOf(document.activeElement), sub = subOf(document.activeElement);
+      if (sub && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openCtxSub(sub, true); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? (e.key === 'ArrowDown' ? 0 : l.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length]?.focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1]?.focus(); }
+      else if (inSub && (e.key === 'ArrowLeft' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); closeSub(inSub, true, ctxSubs); }
+      else if (e.key === 'Escape' || e.key === 'Tab' || (e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); e.stopPropagation(); closeContextMenu(true); }
+      else if (e.key.length === 1 && /\S/.test(e.key)) {   // a letter: the next item starting with it
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const sb = e.target.closest('[data-ctx-sub]');
+      // A click opens it (the pointer on its way has usually opened it already: a click doesn't close it again).
+      if (sb) { openCtxSub(subOf(sb), true); return; }
+      const b = e.target.closest('[data-ctx]'); if (!b) return;
+      const it = byId.get(b.dataset.ctx);
+      closeContextMenu(true);
+      try { const r = runContext(it, ctx); if (r && r.catch) r.catch(err => console.error(err)); } catch (err) { console.error(err); }
+    });
+    // The right-click's own pointerdown has been and gone: the next one outside closes it.
+    document.addEventListener('pointerdown', outsideContext, true);
+    window.addEventListener('resize', dropContext); window.addEventListener('blur', dropContext);
+    return true;
+  }
+  if (CTX.on) {
+    source.addEventListener('contextmenu', e => {
+      if (e.altKey || dialog.open) return;   // Alt (Option): the browser's own menu, with spelling suggestions
+      if (ctxKeyHeld) { e.preventDefault(); return; }   // already opened from the keyboard (some systems send this on the key's release)
+      let hit = null;
+      if (source.tidy) {
+        hit = source.chipFor(e.target);
+        // A right-click outside the selection puts the caret there first (CodeMirror leaves it where it was).
+        const pos = !hit && source.posAtPoint(e.clientX, e.clientY);
+        if (pos != null && (pos < source.selectionStart || pos > source.selectionEnd)) source.setSelectionRange(pos, pos);
+        if (hit) source.setSelectionRange(hit.from, hit.from);
+      }
+      const fromKeys = !e.clientX && !e.clientY;
+      if (openContextMenu(fromKeys ? caretPoint() : { x: e.clientX, y: e.clientY }, hit, fromKeys)) e.preventDefault();
+    });
+    source.addEventListener('keydown', e => {
+      if (!((e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) || e.key === 'ContextMenu')) return;
+      e.preventDefault();
+      ctxKeyHeld = true;
+      // Until the key is let go, or the pointer is pressed (a right-click is the pointer's), or a second has passed.
+      const done = () => { ctxKeyHeld = false; document.removeEventListener('keyup', up, true); document.removeEventListener('pointerdown', done, true); };
+      const up = () => setTimeout(done, 50);
+      document.addEventListener('keyup', up, true); document.addEventListener('pointerdown', done, true);
+      setTimeout(done, 1000);
+      openContextMenu(caretPoint(), null, true);
+    });
+    source.addEventListener('scroll', dropContext);
+  }
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
   // everything on the way from <html> to the preview is marked, and in print everything beside that path is hidden
   // (editor.css, "Print"). ⌘P stays the browser's; this works for it too, and for print previews that fire no event.
@@ -2090,16 +2297,27 @@ export function mountEditor(root, options = {}) {
     announce(recoverText.textContent);
   }
 
-  // Another tab of this document: said once, in a small bar (and to screen readers).
+  // Another tab of this document: a small bar (and a word to screen readers) while one is open. It goes when the
+  // other tabs close (their bye, or their silence: tabPresence), and comes back when another opens. OK hides it for
+  // the tabs open now; a tab opened after that shows it again.
   const tabNoteText = el('span', { text: otherTabText({ versions: VERS.on }) });
   const tabNoteOk = el('button', { type: 'button', class: 'di-quiet', text: 'OK' });
   const tabNote = el('div', { class: 'di-recover di-tab-note', role: 'region', 'aria-label': 'Open in another tab', hidden: true }, [tabNoteText, el('span', { class: 'di-recover-actions' }, [tabNoteOk])]);
   recover.after(tabNote);
-  tabNoteOk.addEventListener('click', () => { tabNote.hidden = true; source.focus(); });
-  let toldOtherTab = false;
+  let otherTabs = new Set(), tabNoteSeen = new Set();   // the other tabs open now; those open when OK was pressed
+  tabNoteOk.addEventListener('click', () => { tabNoteSeen = new Set(otherTabs); tabNote.hidden = true; source.focus(); });
+  const showTabNote = tabs => {
+    const wasShown = !tabNote.hidden, fresh = [...tabs].some(t => !otherTabs.has(t) && !tabNoteSeen.has(t));
+    otherTabs = new Set(tabs);
+    if (!tabs.size) {
+      tabNoteSeen = new Set();
+      tabNote.hidden = true;
+      if (wasShown) announce('This page is no longer open in another tab.');
+    } else if (fresh && !wasShown) { tabNote.hidden = false; announce(tabNoteText.textContent); }
+  };
   const presence = docName ? tabPresence({
     name: docName, tab: thisTab,
-    onOther() { if (toldOtherTab) return; toldOtherTab = true; tabNote.hidden = false; announce(tabNoteText.textContent); },
+    onChange: showTabNote,
     onClash() {   // a duplicated tab shares sessionStorage: this one takes a new id, keeping its copy under it
       const mine = store.get(tabDraftName(thisTab));
       thisTab = tabId(undefined, { renew: true });
@@ -2110,6 +2328,7 @@ export function mountEditor(root, options = {}) {
   if (presence) {
     window.addEventListener('pagehide', () => presence.bye());
     window.addEventListener('pageshow', e => { if (e.persisted) presence.hello(); });
+    document.addEventListener('visibilitychange', () => presence.beat());
   }
 
   // ---------- Citations typed by hand ----------

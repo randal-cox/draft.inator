@@ -838,6 +838,12 @@
 .di-tab-ins:hover::after { opacity: 1; }
 /* A row's or column's menu: the editor's menu look; alignment as three toggles on a line. */
 .di-tab-pop.di-menu { position: fixed; z-index: 40; min-width: 13rem; }
+/* The text's context menu (right-click, Shift+F10): the menubar's menu, placed at the pointer or the caret. */
+/* It doesn't scroll (its submenus open beside it, and the top is short); a submenu near the window's right edge opens
+   to the left instead. */
+.di-menu.di-context-menu { position: fixed; z-index: 45; min-width: 13rem; }
+.di-menu.di-submenu.di-sub-left { left: auto; right: calc(100% - .2rem); }
+.di-menu.di-context-menu:focus { outline: none; }
 .di-tab-pop-label { font-size: .75rem; color: var(--di-muted); padding: .15rem .6rem; }
 .di-tab-aligns { display: flex; gap: .25rem; padding: .1rem .5rem .2rem; }
 .di-editor .di-menu .di-tab-aligns button { padding: .3rem .55rem; border: 1px solid var(--di-line); border-radius: 6px; }
