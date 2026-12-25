@@ -46,6 +46,7 @@ Try it: click a chip or a card to edit it (with Tidy off, put the cursor in one 
 A citation of a work not yet found keeps its wording {cite smith-2003-rites | cue:"Smith 2003"}. One written over several lines keeps its lines {
   cite
   ainsworth-1978-patterns
+  cue:"Ainsworth et al. 1978"
   locator:12
 }. A placeholder left by an import keeps its words {cite missing-cox | cue:"Cox, 1995"}.
 

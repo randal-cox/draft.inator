@@ -51,6 +51,12 @@ test('title and counts', () => {
   assert.equal(r.citations, 1);
 });
 
+test('counts: a citation in a figure\'s caption is counted, as Tools → Word count… counts it', () => {
+  const r = renderArticle('{figure /a.png | alt:"x" | caption:"Masks {cite bell-1992-ritual}"}\n\nText {cite bell-1992-ritual}.', { render: md });
+  assert.equal(r.citations, 2);
+  assert.equal(r.figures, 1);
+});
+
 test('a block that is not enabled is skipped: its tags stay as text', async () => {
   const r = renderArticle('A {cite bell-1992-ritual}.\n\n{figure /a.png | alt:"x"}', { render: md, blocks: ['citation'] });
   assert.equal(r.citations, 1);
@@ -131,4 +137,18 @@ test('a cue written with &quot; in HTML compiles as one written with quotes (#55
   const encoded = compileHTML('<p>A {cite bell-1992-ritual | cue:&quot;Bell 1992&quot; | locator:&quot;p. 12&quot;}.</p>', cache, opts);
   assert.deepEqual(encoded.diagnostics, []);
   assert.equal(strip(encoded.html), strip(plain.html));
+});
+
+test('a figure source that isn\'t an image address (js:…) is never put in an <img>', async () => {
+  const { notImageFile } = await import('../src/editor/editor.js');
+  for (const s of ['js:contamination', 'chart:x', 'javascript:alert(1)']) assert.ok(notImageFile(s), s);
+  for (const s of ['/uploads/a.png', 'a.png', 'https://x.org/a.png', 'http://x/a', 'data:image/png;base64,AA', 'blob:https://x/1', '']) assert.ok(!notImageFile(s), s);
+  const r = renderArticle('{figure js:contamination | alt:"A chart" | caption:"Cap"}', { render: md, imageURL: p => p });
+  assert.doesNotMatch(r.html, /<img/);
+  assert.match(r.html, /Needs js:contamination/);   // a live figure whose renderer isn't on the page
+  const other = renderArticle('{figure chart:x | alt:"A chart"}', { render: md, imageURL: p => p });
+  assert.doesNotMatch(other.html, /<img/);
+  assert.match(other.html, /chart:x isn't an image file/);
+  assert.equal(globalThis.window.DraftForms.imageLoadable('js:contamination'), false);
+  assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
 });

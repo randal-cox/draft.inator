@@ -8,6 +8,8 @@ import { SETTINGS, GROUPS, LAYER_NAMES, describeDocument, getPath, withSetting, 
 let uid = 0;
 // A value as a writer reads it: a choice by its name ("By section"), a word in quotes, nothing as "(nothing)".
 const show = (v, s) => {
+  if (s?.type === 'flag' && typeof v === 'boolean') return (s.states || ['Yes', 'No'])[v ? 0 : 1].toLowerCase();
+  if (s?.type === 'count' && Number.isInteger(v)) return v === 0 ? 'none' : v.toLocaleString('en-US');
   const c = s?.type === 'choice' && s.choices.find(x => x.value === v);
   if (c) return c.label.split(':')[0];
   return v === '' ? '(nothing)' : typeof v === 'string' ? `“${v}”` : String(v);
@@ -28,6 +30,8 @@ const show = (v, s) => {
  * @param {() => void} bridge.cancel  Put the preview back.
  * @param {(message: string) => void} bridge.announce
  * @param {object} [bridge.refNames]  The host's refNames, which win over the words.
+ * @param {(settings: object) => string} [bridge.wordCount]  One sentence on the word count with these settings, for
+ *   the example line ("Word count: 4,212 of 4,000, 212 over.").
  */
 export function openDocumentSettings(bridge) {
   const { el } = bridge;
@@ -43,7 +47,7 @@ export function openDocumentSettings(bridge) {
   const resolved = () => describeDocument({ ...start.layers, [target]: draft });
 
   const title = el('h2', { id: id + '-t', text: 'Document settings' });
-  const intro = el('p', { class: 'di-hint', text: 'How this text is numbered and worded. References renumber themselves: the text keeps its labels, never numbers. ' + bridge.where });
+  const intro = el('p', { class: 'di-hint', text: 'How this text is numbered, worded, and counted. References renumber themselves: the text keeps its labels, never numbers. ' + bridge.where });
   const example = el('p', { class: 'di-doc-example', role: 'status', 'aria-live': 'polite', id: id + '-ex' });
   const error = el('p', { class: 'di-error', role: 'alert' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
@@ -80,6 +84,24 @@ export function openDocumentSettings(bridge) {
         read = () => radios.find(x => x.r.checked)?.c.value;
         write = v => radios.forEach(x => { x.r.checked = x.c.value === v; });
         fs.append(el('div', { class: 'di-doc-row', 'data-path': s.path }, [control, el('div', { class: 'di-doc-meta' }, [from, reset]), hint, note].filter(Boolean)));
+      } else if (s.type === 'flag') {
+        // A part that counts or not: a checkbox, its label beside it.
+        control = el('input', { type: 'checkbox', id: rid, 'aria-describedby': describedBy, disabled: !readable });
+        control.addEventListener('change', () => changed(s, control.checked));
+        read = () => control.checked;
+        write = v => { control.checked = v === true; };
+        fs.append(el('div', { class: 'di-doc-row di-doc-flag', 'data-path': s.path }, [el('label', { for: rid, class: 'di-doc-check' }, [control, document.createTextNode(' ' + s.label)]), el('div', { class: 'di-doc-meta' }, [from, reset]), hint, note].filter(Boolean)));
+      } else if (s.type === 'count') {
+        control = el('input', { type: 'number', id: rid, class: 'di-short', min: String(s.min || 0), max: String(s.max), step: '1', inputmode: 'numeric', placeholder: s.min ? String(s.default) : 'None', 'aria-describedby': describedBy, disabled: !readable });
+        control.addEventListener('input', () => {
+          const t = control.value.trim(), v = t === '' ? (s.min ? s.default : 0) : Number(t);
+          if (!validValue(s, v)) { note.textContent = s.min ? `A whole number, ${s.min} or more.` : 'A whole number, 0 or more (0 for none).'; note.hidden = false; control.setAttribute('aria-invalid', 'true'); return; }
+          control.removeAttribute('aria-invalid');
+          changed(s, v);
+        });
+        read = () => (control.value.trim() === '' ? (s.min ? s.default : 0) : Number(control.value));
+        write = v => { if (read() !== v) control.value = v ? String(v) : ''; };
+        fs.append(el('div', { class: 'di-doc-row', 'data-path': s.path }, [el('label', { for: rid, text: s.label }), control, el('div', { class: 'di-doc-meta' }, [from, reset]), hint, note].filter(Boolean)));
       } else if (s.type === 'choice') {
         control = el('select', { id: rid, 'aria-describedby': describedBy, disabled: !readable }, s.choices.map(c => el('option', { value: String(c.value), text: c.label })));
         control.addEventListener('change', () => changed(s, s.choices[control.selectedIndex].value));
@@ -142,7 +164,8 @@ export function openDocumentSettings(bridge) {
     }
     const names = { ...documentNames(r.settings), ...(bridge.refNames || {}) }, sep = captionSeparator(r.settings);
     const eqN = r.settings.numbering.equation_style === 'by_section' ? '2.1' : '1';
-    example.textContent = `Reads as: equation (${eqN}), “${names.eq(eqN)}” in the text; “${names.fig(1)}${sep}” and “${names.tab(1)}${sep}” before captions.`;
+    const counted = bridge.wordCount ? ' ' + bridge.wordCount(r.settings) : '';
+    example.textContent = `Reads as: equation (${eqN}), “${names.eq(eqN)}” in the text; “${names.fig(1)}${sep}” and “${names.tab(1)}${sep}” before captions.${counted}`;
     const dirty = readable && documentChanges(original, draft).paths.length > 0;
     if (dirty) { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     else { save.setAttribute('aria-disabled', 'true'); save.title = readable ? 'Nothing has changed yet' : 'These settings can’t be changed here'; }

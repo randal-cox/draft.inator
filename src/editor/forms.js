@@ -39,7 +39,14 @@
       sources.forEach(function (s) { pick.appendChild(el('option', { value: s.path, text: s.label, selected: s.path === value })); });
       if (value && !sources.some(function (s) { return s.path === value; })) pick.appendChild(el('option', { value: value, text: value, selected: true }));
       var thumb = el('img', { alt: '', class: 'thumb', hidden: !value });
-      function show(v) { thumb.hidden = !v; if (v) thumb.src = assets[v] || v; }
+      // A source that isn't an image address (a host's js:chart, drawn by its own code) is never loaded as an image:
+      // the page's security policy would refuse it. A placeholder says what it is instead.
+      var drawn = el('span', { class: 'thumb di-thumb-drawn', hidden: true });
+      function show(v) {
+        var url = v && (assets[v] || v), loadable = !!url && imageLoadable(url);
+        thumb.hidden = !loadable; drawn.hidden = !v || loadable;
+        if (loadable) thumb.src = url; else { thumb.removeAttribute('src'); drawn.textContent = v ? 'Not an image file: ' + v : ''; }
+      }
       show(value);
       pick.addEventListener('change', function () { show(pick.value); change(pick.value); });
       var fid = 'f' + (++uid), file = el('input', { type: 'file', id: fid, accept: 'image/*', class: 'visually-hidden' });
@@ -53,7 +60,7 @@
         pick.value = path; show(path); change(path);
       });
       var upload = el('label', { for: fid, class: 'button quiet', text: 'Upload an image' });
-      wrap.appendChild(el('div', { class: 'image-row' }, [thumb, el('div', {}, [pick, file, upload])]));
+      wrap.appendChild(el('div', { class: 'image-row' }, [thumb, drawn, el('div', {}, [pick, file, upload])]));
       return wrap;
     }
     if (spec.widget === 'select' && spec.multiple) {
@@ -94,9 +101,48 @@
       area.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(); });
       return el('div', {}, [label, area]);
     }
-    var input = el('input', { type: 'text', id: id, value: value || '' });
-    input.addEventListener('input', function () { change(input.value); });
-    return el('div', {}, [label, input]);
+    // A one-line value. Optional, for a value draft can work out (the Cite block's cue): `value(item)`, what to show
+    // (by default the stored value); `generated(item)`, the worked-out value, so the field says "generated" when it
+    // holds it and offers Use generated when it doesn't; `touched`, a name set on the item once the writer types, so
+    // the block knows the value is theirs. `hint` is shown under the field (Sveltia shows it too).
+    var shown = typeof spec.value === 'function' ? spec.value(item || {}) : value;
+    var hintId = spec.hint ? 'f' + (++uid) : null;
+    var input = el('input', { type: 'text', id: id, value: shown || '', 'aria-describedby': hintId });
+    var kids = [label, input];
+    if (spec.hint) kids.push(el('p', { class: 'hint', id: hintId, text: spec.hint }));
+    var touch = function () { if (spec.touched && item) item[spec.touched] = true; };
+    var update = function () {};
+    if (typeof spec.generated === 'function') {
+      var stateId = 'f' + (++uid);
+      var state = el('span', { class: 'di-generated', id: stateId });
+      var useGen = el('button', { type: 'button', class: 'quiet', text: 'Use generated' });
+      var row = el('div', { class: 'di-generated-row' }, [state, useGen]);
+      input.setAttribute('aria-describedby', [hintId, stateId].filter(Boolean).join(' '));
+      update = function () {
+        var g = spec.generated(item || {}), v = input.value.replace(/\s+/g, ' ').trim();
+        row.hidden = !g;
+        if (!g) return;
+        state.textContent = v === g ? 'generated' : !v ? 'Empty: the generated cue, \u201c' + g + '\u201d, will be used.' : 'your own';
+        useGen.hidden = v === g || !v;
+        useGen.setAttribute('aria-label', 'Use generated: ' + g);
+      };
+      useGen.addEventListener('click', function () {
+        var g = spec.generated(item || {});
+        input.value = g; touch(); update(); change(g);
+        input.focus();   // the button goes once it has done its work
+      });
+      kids.push(row);
+      update();
+    }
+    input.addEventListener('input', function () { touch(); update(); change(input.value); });
+    return el('div', {}, kids);
+  }
+
+  // Whether a figure's source can be shown as an image: a path, or an http(s):, data:, or blob: address. Anything else
+  // with a scheme of its own (js:chart, a host's computed figure) is not an image file.
+  function imageLoadable(src) {
+    src = String(src || '').trim();
+    return !!src && (!/^[a-z][a-z0-9+.-]*:/i.test(src) || /^(https?|data|blob):/i.test(src));
   }
 
   // A held option in pieces: each tag (or other array value) on its own; a block can split strings its own way.
@@ -168,6 +214,7 @@
           }
           set.appendChild(f);
           if (bound && pendingChecks(item, bound).length && sub.name === bound.key) set.appendChild(checkNotice(item, bound));
+          if (component.suggest && sub.name === component.suggest.after) { var offer = suggestNotice(item, component.suggest); if (offer) set.appendChild(offer); }
         });
         var actions = el('div', { class: 'actions' });
         if (i > 0) {
@@ -229,6 +276,24 @@
       }
       return el('div', { class: 'di-check-notice', role: 'group', 'aria-label': 'Check before saving' }, kids);
     }
+    // A better value the block can offer (the Cite block: a cue from the work's description, when the marker has
+    // words of its own). Nothing changes until the writer chooses; Keep mine is remembered (DraftForms.kept, which the
+    // editor backs with this browser's storage), so it isn't offered again for the same value.
+    function suggestNotice(item, suggest) {
+      var s = suggest.of(item);
+      if (!s) return null;
+      var key = suggest.key(s), kept = window.DraftForms.kept;
+      if (kept && kept.has(key)) return null;
+      var id = 'f' + (++uid);
+      var use = el('button', { type: 'button', text: 'Use suggestion', 'aria-describedby': id });
+      use.addEventListener('click', function () { suggest.use(item, s); redraw('Cue: ' + s.suggested + '.'); });
+      var keep = el('button', { type: 'button', class: 'quiet', text: 'Keep mine', 'aria-describedby': id });
+      keep.addEventListener('click', function () { if (kept) kept.add(key); redraw('Kept your cue, ' + s.own + '. It won’t be suggested again.'); });
+      return el('div', { class: 'di-suggest', role: 'group', 'aria-label': 'Suggested cue' }, [
+        el('p', { id: id }, [el('strong', { text: 'Suggested cue: ' }), document.createTextNode(s.suggested)]),
+        el('p', { class: 'hint', text: 'Your cue, “' + s.own + '”, is kept until you choose. The suggestion is how the site describes this work.' }),
+        el('div', { class: 'actions' }, [use, keep])]);
+    }
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
 
@@ -247,5 +312,10 @@
     names: function () { return Object.keys(figures); }
   };
 
-  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads' };
+  // kept: offers the writer declined (Keep mine), by key. In memory here; the editor replaces it with one kept in this
+  // browser (src/editor/cues.js, keptCues).
+  var declined = {};
+  window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads',
+    kept: { has: function (k) { return declined[k] === true; }, add: function (k) { declined[k] = true; } } };
+  window.DraftForms.imageLoadable = imageLoadable;
 })();

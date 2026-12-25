@@ -1,8 +1,9 @@
 // The demo's whole-window editor: draft.inator's editor (src/editor/editor.js) with the sample essay (the text alone,
 // as a CMS mounts it; ?sample=details adds its front matter in a Details panel), images, marked (vendored) as the
 // preview's Markdown renderer, and cite.inator's importer and compiler (vendored). ?sample=import opens an essay
-// with citations written out by hand, to try Import citations; ?sample=equations, numbered equations; ?sample=figures,
-// live figures drawn by the demo's js:wave renderer (wave.mjs; Insert → Live figure… in every sample).
+// with citations written out by hand, to try Import citations; ?sample=equations, numbered equations; ?sample=limit,
+// the sample essay with small limits set by the site, to see the limit meter fill as you type; ?sample=figures, live
+// figures drawn by the demo's js:wave renderer (wave.mjs; Insert → Figure… offers them in every sample).
 import { mountEditor } from '../../src/editor/editor.js';
 import { splitFrontMatter } from '../../src/editor/frontmatter.js';
 import { render, SAMPLE_IMAGES, sampleArticle } from './setup.mjs';
@@ -13,6 +14,8 @@ import { compileHTML } from '../../vendor/citation-inator/citation-compiler.mjs'
 import katex from '../../vendor/katex/katex.mjs';
 import * as codemirror from '../../vendor/codemirror/codemirror.mjs';
 import { wave } from './wave.mjs';
+import { createBrowserVersions } from '../../src/editor/versions.js';
+import { buildHistory, seedHistory, PEOPLE } from './history.js';
 
 // The sample site's own citation records: for the formatted preview, and so the importer can offer works it has.
 const siteCache = await (await fetch(new URL('../../examples/sample-site/citations.json', import.meta.url))).json();
@@ -24,8 +27,30 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', figures: 'sample-figures.md' };
-const load = withDetails ? sampleArticle : async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md' };
+const fetchSample = async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
+
+// ?sample=history: the essay with a made-up history (history.js): versions by Mara Ellison, Jun Park, Ada Quinn, and
+// Review bot (a model), two merges, an accepted suggestion, and a version nobody is named on. They go into this
+// browser's versions (under their own key) only when there are none there yet; File → Start again puts them back as
+// they were (it reloads the page, so nothing of the old history is carried over). The writer here is Mara.
+const historySample = sample === 'history';
+const HISTORY_KEY = 'draft-inator-demo:history', HISTORY_DRAFT = 'draft-inator-editor-history', HISTORY_RESET = 'draft-inator-demo:history-reset';
+let historyStore = null, history = null;
+if (historySample) history = buildHistory(await fetchSample());
+if (historySample && new URLSearchParams(location.search).get('versions') !== 'off') {
+  historyStore = createBrowserVersions({ key: HISTORY_KEY, limits: { keepAllHours: Infinity } });   // the history is never pruned
+  try {
+    if (sessionStorage.getItem(HISTORY_RESET)) {   // File → Start again: forget the old history and the kept draft
+      sessionStorage.removeItem(HISTORY_RESET);
+      await historyStore.clear();
+      for (const k of Object.keys(localStorage)) if (k.startsWith(HISTORY_DRAFT + ':')) localStorage.removeItem(k);
+    }
+  } catch { /* storage off: nothing kept to forget */ }
+  try { if (!(await historyStore.list({ limit: 1 })).items.length) await seedHistory(historyStore, history); }
+  catch (e) { console.warn('draft.inator demo: the history couldn’t be put in this browser’s versions:', e); }
+}
+const load = withDetails ? sampleArticle : historySample ? async () => history.text : fetchSample;
 
 // Save here acts as a host's save would, sending nothing, and makes a saved version in this browser (File → Versions…
 // lists them). With ?save=host it says how much of the file a real save would change, against the sample.
@@ -87,8 +112,11 @@ const SAMPLES = [
   { href: '?sample=equations', label: 'Numbered equations and cross-references' },
   { href: '?sample=figures', label: 'Live figures, drawn by the site\'s own code from settings in the text' },
   { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
+  { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
-  { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' }
+  { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
+  { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
+  { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -112,14 +140,45 @@ function openList() {
 }
 const blank = bodyOnly ? '' : '---\ntitle: Untitled\n---\n\n';
 
+// Versions and recovery copies are kept in this browser for this site. On GitHub Pages the site is the account's whole
+// origin (randal-cox.github.io), which every Pages project of the account shares and can read: said once, until the
+// writer chooses OK. ?pagesnote=1 shows it anywhere (to try it locally).
+const versionsOn = new URLSearchParams(location.search).get('versions') !== 'off';
+function pagesNote() {
+  const seenKey = 'draft-inator-demo:pages-note-seen';
+  const forced = new URLSearchParams(location.search).get('pagesnote') === '1';
+  let seen = false;
+  try { seen = localStorage.getItem(seenKey) === '1'; } catch { /* storage off: show it */ }
+  if (!versionsOn || (!forced && (seen || !location.hostname.endsWith('.github.io')))) return undefined;
+  const box = document.createElement('div');
+  box.className = 'demo-pages-note';
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'Where this demo keeps your writing');
+  const text = document.createElement('p');
+  text.textContent = `This demo keeps versions of your writing in this browser, for ${location.host}. Every GitHub Pages project of this account shares that storage and can read it, so don’t keep confidential writing here.`;
+  const ok = document.createElement('button');
+  ok.type = 'button'; ok.className = 'di-quiet'; ok.textContent = 'OK';
+  ok.addEventListener('click', () => {
+    try { localStorage.setItem(seenKey, '1'); } catch { /* shown again next time */ }
+    box.hidden = true;
+    window.draftEditor?.focus();
+  });
+  box.append(text, ok);
+  return box;
+}
+const note = pagesNote();
+
 // window.draftEditor: the editor's API for hosts, to try in the console, for example
 //   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
 window.draftEditor = mountEditor(document.getElementById('editor'), {
   fullWindow: true,
   label: 'draft.inator',
+  ...(note && { header: note }),   // the GitHub Pages note, above the text
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)
   text: load,
-  reset: load,
+  reset: historySample ? () => { try { sessionStorage.setItem(HISTORY_RESET, '1'); } catch { /* reloads all the same */ } location.reload(); return new Promise(() => {}); } : load,
+  // Who is writing: the demo's history sample says Mara Ellison (declared, not signed in); the others don't say.
+  ...(historySample && { actor: PEOPLE.mara }),
   // Save: the demo's stand-in for a host's save (nothing is sent; ?save=host says how much a real save would change),
   // refused with `conflict` after File → Simulate someone else's save, until the writer merges.
   save: hostSave,
@@ -135,8 +194,8 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
   // sample has its own. ?versions=off for none (no IndexedDB database is made).
-  versions: new URLSearchParams(location.search).get('versions') === 'off' ? false
-    : { key: 'draft-inator-demo:' + (sample || 'essay'), limits: { keepAllHours: 72 } },
+  versions: !versionsOn ? false
+    : historyStore || { key: 'draft-inator-demo:' + (sample || 'essay'), limits: { keepAllHours: 72 } },
   // Every File item the editor has today: New and Open… (the demo's own), Import a file, Import citations, Save (⌘S),
   // Save a named version…, Versions…, Export (Markdown, HTML, and PDF by Print), and Print. A CMS might pass { export: [], print: false }.
   file: {
@@ -152,10 +211,14 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     ] }]
   },
   render,
+  // ?sample=limit: limits the site sets (as window.DRAFT_DOCUMENT or documentDefaults would), small enough that the
+  // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.
+  ...(sample === 'limit' && { documentDefaults: { word_count: { limit: 275, limits: { characters: 1500, pages: 1 }, words_per_page: 300 } } }),
+  meter: new URLSearchParams(location.search).get('meter') !== 'off',
   images: SAMPLE_IMAGES,
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   figures: { renderers: { wave } },
-  storageKey: importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

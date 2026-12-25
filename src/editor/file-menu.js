@@ -5,6 +5,8 @@
 // Randal (24 Dec 2026): "Some things in File like Export and Print are not defined in, say, a CMS. So we need a draft
 // configuration to take care of deciding what is on the table." See docs/editor.md, "The File menu".
 
+import { BOX_CSS } from './box.js';
+
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
 
@@ -135,23 +137,25 @@ main { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 2.5rem
  * The standalone HTML file: the article as the preview draws it, with its own small stylesheet and nothing else (no
  * scripts, nothing fetched but the images left at their addresses). `article` is the preview's HTML, already made safe
  * by the host's renderer, as the preview shows it; `at` is when it was exported (the file says so, in a <meta> and a
- * line at the end, so a copy sent out can be traced back).
+ * line at the end, so a copy sent out can be traced back). `version`: which version it comes from, `{ label, id? }`
+ * (versions-extras.js, versionNote), named the same two ways.
  */
-export function standaloneHTML({ title = '', article = '', lang = 'en', at = new Date(), articleClass = '' } = {}) {
+export function standaloneHTML({ title = '', article = '', lang = 'en', at = new Date(), articleClass = '', version = null } = {}) {
   const when = at instanceof Date && !isNaN(at) ? at : new Date();
   const iso = when.toISOString();
   const shown = iso.slice(0, 16).replace('T', ' ') + ' UTC';
   const cls = ['di-article', ...String(articleClass || '').split(/\s+/).filter(c => /^[\w-]+$/.test(c) && c !== 'di-article')].join(' ');
   return `<!DOCTYPE html>
-<html lang="${esc(lang || 'en')}">
+<html lang="${esc(lang || 'en')}" data-di-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="draft.inator">
 <meta name="dcterms.modified" content="${esc(iso)}">
-<title>${esc(title || 'Article')}</title>
+${version?.label ? `<meta name="draft-inator-version" content="${esc(version.label)}">\n` : ''}${version?.id ? `<meta name="draft-inator-version-id" content="${esc(version.id)}">\n` : ''}<title>${esc(title || 'Article')}</title>
 <style>
 ${EXPORT_CSS}
+${BOX_CSS}
 </style>
 </head>
 <body>
@@ -159,7 +163,7 @@ ${EXPORT_CSS}
 <article class="${esc(cls)}">
 ${article}
 </article>
-<p class="di-exported">Exported from draft.inator, ${esc(shown)}.</p>
+<p class="di-exported">Exported from draft.inator, ${esc(shown)}${version?.label ? `, from ${esc(version.label)}` : ''}.</p>
 </main>
 </body>
 </html>

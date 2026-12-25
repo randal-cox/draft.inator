@@ -8,6 +8,22 @@ window, or sit in a clearly marked, rounded box inside a site's own page, with t
 view. See both in the demos: [the live editor](https://randal-cox.github.io/draft.inator/demo/editor/) and
 [editing inside a site](https://randal-cox.github.io/draft.inator/demo/site/).
 
+## Design rules
+
+Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari):
+
+- **Dialogs, not panels.** New UI never opens as a panel at the end of the page, or below a list, and the page is
+  never scrolled to show it: it opens in a dialog over what you were doing, so you keep your place. (The Versions
+  panel's chosen version, Compare two, Find in versions' results, and its questions are dialogs.)
+- **Every dialog can be moved.** Drag its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for
+  steps of 50 pixels); it stays inside the browser window, and the same kind of dialog opens where it was left, for
+  the session. This is one hook (`watchDialogs` in `floating.js`): every `<dialog>` that opens inside the editor gets
+  it, so a new dialog needs nothing of its own. Its heading (what `aria-labelledby` names, else its first `h2` or
+  `h3`) is the title bar; one without a heading gets a bar named from its `aria-label`.
+  `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
+- **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
+  list); details go in the dialog for the thing chosen.
+
 ## What to load
 
 ```html
@@ -49,8 +65,8 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
-| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. It doesn't turn versions on |
-| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
+| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. Each tab keeps its own copy (`<storageKey>:draft:<tab>`), so two tabs of one page never overwrite each other's; on opening, each kept copy is offered in turn, except one a tab open now is keeping (see Versions, "Two tabs"). It doesn't turn versions on |
+| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing, outbox, key }`) |
 | `merge` | Merging, when your `save` is refused with `conflict` or a newer version arrives: `{ fetch, accepted, extraItems, onExtraItem }`, all optional (see Merging) |
 | `zones` | Your audience zones, `zones(text)` → `[{ start, end, zone }]` (and `marker`, `problem` entries): parts of a text for some readers only. Merges, and the merge view's check before Accept, use them so words never change who can read them without a person deciding (see Merging) |
 | `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
@@ -69,6 +85,8 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
+| `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
+| `tools` | Which items the Tools menu has: `{ count, compare, authorship, cues, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
@@ -127,7 +145,12 @@ standalone file, `<slug>.html`: the article as the preview draws it (citations a
 has the site's records, figures, tables, and maths as MathML), with a small stylesheet of its own and no scripts. An
 image only this page can reach (an upload not yet saved, a site's sample image, any image on the same site) is put
 in the file as a `data:` address, so the file works anywhere; an image elsewhere is left at its full address (and
-needs the network). The file says when it was exported, in a `<meta>` and a line at the end. **Export ▸ PDF (by printing)…** is
+needs the network). The file says when it was exported, in a `<meta>` and a line at the end. With versions on,
+both exports also name the version they come from, or say "unsaved changes" when the text has changed since the
+newest version: the HTML in `<meta name="draft-inator-version">` (and `draft-inator-version-id`) and its last line
+("Exported from draft.inator, 2026-12-24 15:00 UTC, from the saved version of 2026-12-24 14:02 UTC, “sent out”"), the
+Markdown in an HTML comment added as its last line (`<!-- Exported from draft.inator, …: … (version <id>). -->`),
+which Markdown renderers don't show. With versions off, the Markdown is the text exactly, as before. **Export ▸ PDF (by printing)…** is
 Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
 editor doesn't make PDFs itself (the browser's are better than any made in a page, and breaks already print).
 
@@ -140,6 +163,82 @@ beside them in print (`editor.css`, "Print"), so it works for ⌘P and for print
 hidden (the `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose
 own layout clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that
 in its print styles.
+
+## The Edit menu
+
+Edit sits between File and View, and is configured the same way (Randal, 24 Dec 2026): the `edit` option says which
+items exist; an item turned off is **absent, not greyed**; each key is `true` (the editor's own), `false`, or a function
+of yours, called with the editor. `edit: false` takes the whole menu away, and leaves ⌘F to the browser.
+
+```js
+mountEditor(el, { text, render, edit: { paste: false, find: false } });   // a host with its own Find
+```
+
+| Key | Menu item | Default | What it does |
+|---|---|---|---|
+| `undo`, `redo` | Undo (⌘Z), Redo (⇧⌘Z; Ctrl+Shift+Z) | On | The text pane's own Undo history, as the keys do: one history, whichever you use |
+| `cut`, `copy` | Cut (⌘X), Copy (⌘C) | On | The selection in the text, through the browser's own cut and copy (or the Clipboard API where that is refused). With nothing selected, it says so |
+| `paste` | Paste (⌘V) | On where the browser lets a page read the clipboard (`navigator.clipboard.readText`) | Pastes plain text at the cursor, reported as a `paste`. Where the browser has no such API the item is left out, and where it refuses (the writer said no to its prompt) it says to press ⌘V, which always works |
+| `selectAll` | Select all (⌘A) | On | All of the text |
+| `find` | Find… (⌘F) | On | The Find window (below). `false` leaves ⌘F to the browser; a function of yours gets ⌘F too |
+| `findInVersions` | Find in versions… | On with the editor's own Versions panel | Opens the Find window with **All versions** chosen. A function of yours shows it either way |
+
+**The Find window** (Edit → Find…, or ⌘F anywhere in the editor; the selection, up to 1,000 characters, becomes the search) is a
+small window over the editor that stays open while you write (Randal, 24 Dec 2026; laid out after BBEdit's Find window,
+in the editor's own look). It opens at the top right of the browser window, over the preview, and can be moved: drag
+its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for steps of 50 pixels). It is always kept
+inside the browser window, also when the window is made smaller, and it opens where you left it for the rest of the
+session (`sessionStorage`), as do its options. Escape (or ×) closes it and puts the cursor back in the text, with the
+current match selected.
+
+- **Find:** and **Replace:** are boxes on the left, in a monospace font and several lines high: Enter in Find is
+  Next, Shift+Enter Previous, and Option+Enter (Alt+Enter) puts in a new line (a literal search can span lines).
+  Enter in Replace is Replace & find.
+- **The buttons** on the right: **Next** (the default), **Previous**, **Find all** (every match listed under the
+  status line, by line, each one a button that goes to it); then **Replace** (the selected match; the first press goes
+  to the next match, so you see what would be replaced), **Replace all** (every match as **one Undo step**), and
+  **Replace & find** (replace, then go to the next). ⌘G and ⇧⌘G work from the text, the window, the preview, and the
+  Versions panel; with the window closed they go to the next or previous match in the text and say where.
+- **Matching:** **Case sensitive**, **Entire word** (not inside a longer word, in any script), **Grep (regex)** (a
+  JavaScript pattern; `$1`…`$99`, `$<name>`, `$&`, and `$$` in Replace work as in JavaScript), and **Show matches**
+  (on by default).
+- **Search in:** **This text** or **All versions** (where versions are on), and **Wrap around** (on by default: after
+  the last match, Next goes on from the top; off, it stops and says "No more matches after this point").
+- **The status line** says "8 matches found.", "Match 3 of 8.", "No matches.", or what is wrong with a pattern, and,
+  for a match inside a marker, which marker.
+
+**Every match is shown** (Randal: "it said it found hits, and I couldn't tell what was highlighted"). With Show
+matches on, every match in the text has a strong yellow background with a thin outline, and the current one a
+stronger orange background with a thick outline, scrolled to the middle of the pane; with it off, only the current one
+is marked. In the plain text box the marks are drawn on a layer behind the text (the box goes see-through, so the words
+stay crisp), in Tidy view by CodeMirror; a match inside a chip marks the whole chip, and one inside a table or figure
+card outlines the card. The preview marks the same matches in its words where the browser has the CSS Custom Highlight
+API (Chrome, Edge, Safari 17.2+, Firefox 140+), a text node at a time (so not across a link or emphasis, nor in what a
+marker draws). The colours are `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`, `--di-hit-cur-line`, and
+`--di-hit-ink`, with light and dark values; the text on each keeps at least 4.5:1 contrast.
+
+- **Markers are never broken.** A match inside (or across the edge of) a citation or figure marker, maths, a
+  cross-reference, a break, or a wrapped table's `{table …}` or `{/table}` line is found, and the status line says where it is;
+  Replace refuses it (edit the block with its form, ⌘E), and Replace all leaves it and says how many it left. A
+  replacement that would change a marker beside a match (a `$` that would pair with the maths after it) is refused as
+  a whole. In **Tidy view**, matches inside chips are found in the marker's text, and the status line says "inside a citation
+  marker, shown as a chip"; a table shown as a card can be searched and replaced in.
+- **Regular expressions are checked and time-limited.** A pattern that isn't valid is said in the window (and not
+  searched). A repeat inside a repeat, such as `(a+)+`, is refused before it runs, since it can take exponential
+  time. A pattern is matched a line at a time, as grep does (so a match never spans lines), and a search that takes
+  over 200 ms (on a version, or the text) stops there and says so; Replace all then refuses, as it would miss some.
+- **All versions** searches every version with the same query and options, newest first, a page at a time; the
+  Versions panel opens beside the text and what it found is listed in a dialog over it (see Versions). Replace isn't offered there: versions
+  are the history, and stay as they were.
+
+`edit-menu.js` has the pure parts (`resolveEditMenu`, `compileFind`, `searchText`, `nextMatch` with Wrap around,
+`findStatus`, `matchLines`, `replaceMatches`, `expandReplacement`), and `floating.js` the window's place
+(`clampPosition`, `nudgePosition`), tested in Node; `find-dialog.js` has the window and `find-highlight.js` the marks.
+`test/browser/find-and-versions.check.cjs` checks the window in headless Chromium.
+
+**Undo and versions.** The editor's Undo is the text pane's own: it lasts for this sitting, and is gone when the page
+is reloaded. Older states are in Versions (File → Versions…), kept as you work, so going further back than Undo
+reaches is Restore, not Undo.
 
 ### Keys
 
@@ -159,7 +258,186 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
-| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
+| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
+| ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
+| ⌘F | Find… | Anywhere in the editor, and with nothing focused when it is the page's only editor; in the Versions panel, Find with All versions chosen. Heard on the window before the page and the browser (Safari otherwise opens its own find); left alone in another field on the page and while one of the editor's modal dialogs is open. Left to the browser with `edit: { find: false }` or `edit: false` |
+| ⌘G, ⇧⌘G | Next and previous match | As ⌘F: anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
+
+## The Tools menu
+
+Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"; it's Count… now). It is configured like File, by
+the `tools` option; an item turned off is absent, not greyed, and with no items the menu itself is absent.
+
+```js
+mountEditor(el, {
+  text, render,
+  tools: {
+    count: true,                                               // the default; false takes it out; a function replaces it
+    compare: true, authorship: true,                           // Compare versions… and Who wrote what (with versions on)
+    cues: true,                                                // Check cues… (where the Cite block is loaded)
+    items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
+  }
+});
+```
+
+| Key | Menu item | Default | Notes |
+|---|---|---|---|
+| `count` | Count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor. `wordCount`, its name until Randal's second look, is read when `count` isn't given |
+| `compare` | Compare versions… | On, when versions are on | Any two versions, or a version and the current text, word by word (below). `false` takes it out; a function replaces it |
+| `authorship` | Who wrote what | On, when versions are on | Each stretch of the text marked by whose version brought it in (below). `false` takes it out; a function replaces it |
+| `cues` | Check cues… | On, where the Cite block is loaded | Every citation whose work the site describes differently from its cue, with Use and Keep mine (see Suggested cues); the label carries the count, "Check cues… (2)". `false` takes it out; a function replaces it |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`count`, `word-count`, `compare-versions`, `who-wrote-what`, `check-cues`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+
+`tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
+one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
+
+### Compare versions
+
+**Tools → Compare versions…** takes the preview's place, as the Versions panel does. Choose an older and a newer side
+(any version, or the current text; **Swap** exchanges them) and it shows what changed, by the merge engine's `compare`
+(`merge.js`): paragraphs aligned first, so a paragraph moved whole shows as moved; then words, with markers (a
+citation, a figure, a table) changed whole, never cut. **Inline** shows one column, struck through and underlined, as
+the Versions panel does (both are drawn by `diff-view.js`); **Side by side** is a table, the older text on the left and
+the newer on the right, with column headers a screen reader names. **Previous change** and **Next change** move
+between changes, and a summary line says how much changed ("+120 words, −45, 3 paragraphs moved"; `compareSummary` in
+`authorship.js`). It changes nothing and makes no version. (The Versions panel's **Compare two…** does the same in
+one column, inside the panel; this is the roomier view, with side by side.) `editor.openCompare({ older, newer })` opens it with
+version ids (or `'now'`).
+
+### Who wrote what
+
+**Tools → Who wrote what** shows the current text (or any version, chosen in **Text**), each stretch underlined in the
+colour and line style of its composer, with a legend: each person, whether a person or a model, their words, and
+their share. Hover a stretch, or Tab to the text and use the arrow keys, and it says what is known: "Ada Quinn,
+20 Dec, replaced Jun Park’s wording"; "Review bot (model), 23 Dec, suggested; accepted by Mara Ellison"; "Unknown: the
+version that brought these words in doesn’t say who made it". **Show** filters to one person, to people, or to models.
+Colours are a colour-blind-safe set, lighter in dark mode, and never the only sign: each person has a line style too
+(solid, dashed, double, wavy, dotted), models are hatched, and the legend and the tooltip say it in words.
+
+It is a "blame", worked out from the versions alone (`blame` in `authorship.js`): oldest to newest, each version is
+compared with the one it was edited from (`base`; for a restored version, `restoredFrom`), and each stretch keeps the
+attribution it had. Words a version brings in are its actor's; deleted words drop; a paragraph moved whole, or joined
+to another, keeps its author; inside a changed marker or table, what stayed keeps its author (a row added is the
+adder's). A merge's `sources` say which stretch came from which version, so those words keep the authors they had
+there; a source with an `actor` (a model's suggestion) shows that actor as the composer and the version's actor as
+the acceptor. Words not yet in a version are the `actor` option's, marked "not yet in a version".
+
+Nothing is guessed: words show as **unknown** when the version that brought them in names no actor, when the version
+they were edited from isn't there (pruned, or older than the 400 versions read), when they came in by a paste, Import a
+file, or a replacement of the whole text (an entry method, not the composer), or when a comparison was too long to
+make word by word. The view is drawn from the source text, in the preview's place, not over the formatted preview.
+
+### Count
+
+**Tools → Count…** (a tally mark beside it; Word count… until Randal's second look, since it counts figures,
+citations, and so on too) opens a dialog titled Count for the whole text and, when text is selected, for the
+selection. With no selection the tables have no header row, just each row's name and its number; with one, two
+columns headed **Whole text** and **Selection**, in small capitals over a firmer rule, so they read as headings. Each
+row has the editor's icon for it (words, characters, paragraphs, and the Insert menu's own icons for figures, tables,
+equations, citations, footnotes, and cross-references), hidden from a screen reader, which reads the row's name. Always
+shown: the limit, when there is one; words, characters with and without spaces, and paragraphs, for what counts; and
+the **things counted**, in this order: figures, tables, and equations (displayed ones; each with how many are
+numbered when only some are, "Figures: 3 (2 numbered)", and just the number when all or none are), citations (with how many distinct works they cite, "7 (6 works)"), footnotes
+(notes with a mark in the text; one marked twice is one), and cross-references (with how many point to a missing
+label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
+like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
+what a part takes in, for the parts this text has; the word limit, quietly, "No word limit." when there is none; closed,
+its line lists the parts that count) and **Notes**, named for what they cover ("Notes on citations and maths"), with
+one note for each thing this text has that counts in a way worth saying: citations (how many, their cue words, and
+whether they count), cross-references, maths in a sentence, displayed equations, code, figures' alt text and credits,
+and front matter. A note shows only when it applies: no maths, no note on maths; nothing to say, no Notes. Whether each is
+open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). Inside What counts, a switch for
+each part (in the table of words in each part) and for citations changes what counts **for this count only**: the
+numbers change at once, a line says "Matches the document's settings" or "Changed for this count", and the change is
+said to a screen reader; nothing asks for confirmation. The switches start from the document's settings and are kept in
+memory for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+document's settings. While they differ, two buttons follow the line: **Save to document** writes them into the
+document's settings (the article layer: the front matter's `document:` key's `word_count`, or for a body-only host
+that listens for `'document'`, the host's), through the same write as Document settings' Save, so only the keys that
+differ from the settings in force are written (`choicesForDocument`), as one change (source `document`) and one
+`'document'` event; the status line then counts by them, "Saved to the document's settings" is said, and **Undo**
+beside the line puts the document's settings back, byte for byte. **Restore** sets the switches back
+to the document's settings. After either, the line reads "Matches the document's settings". Save to document is
+offered only where the editor keeps document settings itself (File → Document settings… is the editor's) and they
+last (front matter, or a host listening for `'document'`). File → Document settings… has the same choices in its What counts group (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with
+a simple HTML table as a second flavour: the title, the date, the counts (with the Selection column when there is
+one), and what counted ("Counted: body text, headings, abstract, and block quotes; citations not counted; changed for
+this count."); it says "Copied", and where the browser won't copy for the page, shows the report selected for ⌘C. The
+numbers are ordinary text, to select and copy. The heading and the buttons stay in view and only the middle scrolls,
+so a tall dialog (a selection adds column headers) never opens scrolled past its heading. The status line counts
+by the same rules, so it always matches the dialog; with a limit it reads "4,212 / 4,000 words", marked as a warning
+when over (and said once to a screen reader when it goes over). Its citations, figures, and equations are the dialog's
+numbers too: a citation in a figure's caption or a table's title or caption counts in both (before, the status line
+left those out).
+
+The rules (`src/editor/wordcount.js`, pure, so a server or a build counts the same):
+
+- A word is what the Versions panel counts (`words.js`): Unicode letters and numbers, with apostrophes and hyphens
+  inside; "12.5" is one word.
+- Each line belongs to one part by its Markdown: **body text** (paragraphs and lists), **headings** (`#` and setext),
+  **block quotes** (with their lazy lines), **captions** (a figure's `caption:`, and a table's `title:` and
+  `caption:`; never alt text or credit), **table cells**, **footnotes** (the `[^1]: …` definitions and their indented
+  lines), the **abstract** (a section whose heading is exactly "Abstract", numbered or with a colon or not, to the next
+  heading of its level or above), and **references** (a section headed "References", "Bibliography", "Works cited",
+  "Literature cited", or "Reference list", the same way, and the works cited list the preview draws). Nothing is
+  guessed: a section is the Abstract or the References only when its heading says so.
+- **Citations** count as their cue words, with any prefix and page ("Bell 1992, 94" is three words), in the part
+  they're in, when the settings say so; off by default.
+- **Inline maths** (`$x$`) is one word: it stands in a sentence for a word or a name, and left out, "where $n$ is the
+  sample size" would read short. **Displayed maths** (`$$…$$`) is not counted, and the dialog says how many there are.
+- A **cross-reference** counts as it reads ("Figure 2" is two words). A web address is one word; a link counts its
+  words, not its address.
+- Never counted: front matter, code (fenced blocks and code spans), markers on a line of their own (`{cite endnote}`,
+  `{break page}`, `{/table}`), comments, images, footnote marks, and HTML tags.
+- **Things** are found by the editor's own finders (`numberDocument` in `numbering.js`, `findTables`, the code finder),
+  so "numbered" means what the preview numbers; nothing in code is a thing. A thing is in the selection when any of it
+  is selected.
+
+```js
+import { wordCount, wordCountLine } from './wordcount.js';
+const r = wordCount(body, settings, { selection: { start, end }, references: ['Bell, C. 1992. Ritual Theory.'] });
+r.words; r.characters; r.charactersNoSpaces; r.paragraphs;   // what counts
+r.parts;          // every part: { id, label, counts, words, characters, charactersNoSpaces, paragraphs }
+r.citations;      // { count, words, counted }; r.maths: { inline, displayed }; r.code: how many pieces of code
+r.limit; r.over;  // the settings' limit (0: none), and how far over it (0: not over)
+r.things;         // { figures, tables, equations: { count, numbered }, citations: { count, works },
+                  //   footnotes: { count }, crossrefs: { count, missing } }, in THINGS' order
+r.selection;      // the same for the selection, or null
+wordCountLine(r).text;   // "4,212 / 4,000 words"
+```
+
+`editor.wordCount({ selection: true })` gives the same for the text in the editor, and `editor.openCount()` (or `openWordCount()`, its first name) opens
+the dialog. `renderArticle(text, { document })` returns `words`, `citations`, `figures`, and `equations` by the same rules
+(without the works cited list, which only the drawn page has); `citations` includes those in captions.
+
+### The limit meter
+
+When the document has a limit (`word_count.limit`, or `word_count.limits` in characters, characters without spaces,
+paragraphs, or pages, from any layer: see [Document settings](document-settings.md#limits)), a thin bar sits between
+the menus and the text. It shows the limit closest to full, with a small percent at its end ("81%"): in
+`--di-meter` under 90%, `--di-meter-near` from 90%, and `--di-meter-over` past the limit, when the bar is full and the
+percent goes on ("112%"). By default those are the host's own `--di-focus`, `--di-warn-line`, and `--di-error`, so a
+host's look carries over. Hovering it, or focusing it (Tab reaches it after the toolbars), shows a tooltip with every
+limit, the closest first: "3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."; pages
+read "about 6.5 of 10 pages", with a line saying how they're estimated. Escape hides the tooltip. Clicking it, or
+Enter or Space, opens Tools → Count…, whose top lists each limit with a bar (fullest first) and whose What counts
+lists them ("Limits: 4,000 words, set by the site; 10 pages (estimated)."); a word limit alone shows as before.
+
+For a screen reader it is `role="meter"`, named "Limit", with `aria-valuenow` (the percent, at most 100),
+`aria-valuemin` 0, `aria-valuemax` 100, and `aria-valuetext` (the words, "Over the limit: …" when it is). The editor's
+live region says the words once when the fullest limit reaches 90% and once when it passes 100%, and again only after
+the text drops two points back below; while the meter shows, the status line's own "Over the word limit" isn't said
+too. It is drawn with the status line's count, when the preview is drawn, so typing costs nothing more. Hidden in Plain
+view and in print; `meter: false` hides it altogether. The counting is `limitStatus(wordCount(…), settings, from)` in
+`src/editor/limits.js`, pure, for a server or a build.
+
+```js
+import { limitStatus, meterText } from './limits.js';
+const { settings, from } = describeDocument(layers);
+const status = limitStatus(wordCount(body, settings), settings, from);
+status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, level: 'ok', from: 'site', … }
+meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
+```
 
 ## API for hosts
 
@@ -255,8 +533,8 @@ carry exactly what's in the text box.
 
 ## Document settings
 
-How one text is numbered and worded: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
-figure, a table, and an equation are called ([the proposal](document-settings.md), with Randal's answers; the rules
+How one text is numbered, worded, and counted: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
+figure, a table, and an equation are called, and what its word count includes ([the proposal](document-settings.md), with Randal's answers; the rules
 are in the data contract). Every default is today's behaviour.
 
 **Where they come from**, later winning key by key: built-in; the site (`window.DRAFT_DOCUMENT`, with
@@ -271,7 +549,8 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with two groups, Numbering and Words. Each setting says where its value
+dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
+whether citations do, and a limit; see Count). Each setting says where its value
 comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
 site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
@@ -338,24 +617,121 @@ setting `editor.text`, a paste or drop of 200 words or more, and Restore. A kept
 version when the page opens again. Identical text never makes a second version; a change of spacing alone does. By
 hand: File → Save (⌘S) makes a *saved* version (after your `save` succeeds, when you pass one); Save a named version…
 asks for a name; `editor.saveVersion(name)` makes one from your code (before publishing, say) and resolves to it.
+`editor.saveVersion({ name, actor, sources, reason })` also takes an actor for this version only, its `sources`, and
+`reason` `'merge'` or `'suggestion'` (a host recording a merge, or a suggestion someone accepted).
+
+**Who made each version** (`actor` option): `{ id, name, kind, basis }`, or a function returning one, when the host
+knows who is writing. `kind` is `human`, `model`, or `system`; `basis` is how you know (`signed-in`, `declared`,
+`this-browser`). Every version this window makes carries it; without it versions carry `actor: null`, and Who wrote
+what says their words are unknown. A model's words are recorded as the model's, never as the person's: a host that
+lets a person accept a model's suggestion saves the version with the person as `actor` and the suggestion's stretch in
+`sources` with the model as its actor.
 
 `timing` changes the rules: `{ pause, minWords, minWork, every, sittingGap, bigPaste }` (milliseconds and words;
 defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
 
-**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
-newest first, grouped by sitting (a stretch without a 30-minute gap), with saved and named ones shown even when a
-sitting is closed; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
+**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It shows only the
+button bar, the filter, and the list (Design rules, above): versions newest first, a page at a time, each sitting (a
+stretch without a 30-minute gap) starting with a line saying when it was. Choosing one opens it in a dialog over the
+list (the list doesn't move or scroll; another row can be chosen while it is open, and Escape or × closes it), with
+where versions are kept, its details, and a comparison with the current text, word by word (`<del>` and `<ins>`, struck through
 and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
 their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
-engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare two…** compares
-any two versions (or a version with the current text). **Undo this version's changes** takes out what that version
+engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare** in the bar,
+with two selected, compares them in a dialog, where either can be changed (or set to the current text). **Undo this version's changes** takes out what that version
 changed, keeping everything since, through the merge view (see Merging): "before" is the version it was made from
 (its `base`), or else the one listed before it. **Restore this version** keeps the current text as a version first, replaces the
 text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
 A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
 version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
 they are (see Document settings).
-Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
+Rename and Delete (which does as Delete in the bar does, below) appear where the store has them. Escape closes the
+panel (or the dialog, when the focus is in one).
+
+**The list, in the inator style** (Randal, 24 Dec 2026, after his look at PR #106). Every row has a checkbox; there is
+no separate Select mode.
+
+- **The button bar** on top, icon over label: **Undo** and **Redo** (deletes, renames, imports, and put-backs made in
+  the panel, for as long as the page is open: closing the panel keeps them), **Delete** (red; the selected versions),
+  **Export** ("Export 3" with three selected, "Export all" with none), **Import**, **Compare** (one selected: with the
+  current text; two: with each other, the older first), **Restore** (one selected), and **Recently deleted** (where the
+  store keeps deleted versions; below). A button that needs a selection says so and is greyed
+  (`aria-disabled`, so it stays in the bar's Tab stop and a screen reader hears why); the arrow keys move along the
+  bar.
+- **The filter** below it keeps the rows whose name or kind holds the words, or whose text does (read a page at a time,
+  as Find in versions is); Escape clears it. Beside it, **Select automatic, older than** a day, a week, a month, or
+  three months, and **Select**, adds automatic versions without a name (never the newest; the whole store) to the
+  selection.
+- **Pages**, as in wav.inator: the footer says "1–25 of M · K selected" on the left ("(filtered from N)" while the
+  filter is on) and, on the right, **Rows** (10, 25, 50, or 100; 25 to start, the choice kept for the session) and
+  ‹ page / pages ›. The selection is kept across pages.
+- **The header checkbox**, "Select all shown", acts on **the page shown** and cycles: the first click selects every
+  row on the page (rows on other pages, or hidden by the filter, keep their selection), the second selects none of
+  them, and the third goes back to the selection you had before the first. It shows a dash (indeterminate) when some
+  on the page are selected. When you had none or all, it is just all and none; ticking a row in between starts the
+  cycle again.
+- **Keys and clicks:** Space on a row ticks it (Enter opens it); Shift+Up and Shift+Down extend the selection from the
+  last row ticked; Shift-click (on a row or its checkbox) ticks the range; ⌘-click or Ctrl-click ticks one row; ⌘A or
+  Ctrl+A in the list selects every row on the page. Up and Down move between rows.
+
+**Delete** moves the selected versions to **Recently deleted**, where the store keeps one (`trash`, `untrash`, and
+`deleted`, as the browser store has; see [versions and save](versions-and-save.md), section 4), without asking: a
+notice at the foot of the window says "Deleted 1 version. Undo", and stays until you dismiss it (×) or do something
+else in the panel, even if the panel closes. Its **Undo**, or the bar's, puts them back; Redo deletes them again.
+**Recently deleted** in the bar lists them (the most recently deleted first, for 30 days after deletion, then they go
+for good), with **Put back** and **Delete permanently**, which asks first, naming the count ("Delete 3 versions
+permanently?"). Only there can a version be deleted permanently. Choosing one opens it in the dialog, with the same
+two buttons. A store without Recently deleted removes at once, as before: Delete asks first, saying what goes (how
+many of each kind, the named ones by name, any that can't be removed here; "Remove all 40 versions of this document
+from this browser?" with every version selected, and a second time when named or saved versions are among them), and
+the notice still offers Undo where the store can put versions back (`import`), with their ids, times, names, and keys.
+
+Why the history outlives the panel: on 24 Dec 2026 Randal deleted a version after Find in versions and found no way to
+get it back. The delete itself was undoable (the bar's Undo, at the top of the panel, and a line in the status
+line saying so), but the panel's Undo history was cleared whenever the panel closed: Escape with the focus anywhere in
+the panel, Close, or opening the merge view (Undo this version's changes). Escape is the likely one: after the
+delete the focus is in the panel, and Escape there closes it.
+
+**Export** writes one JSON file, `<slug>.versions.json` (or the title made into a file name):
+`{ format: "draft-inator-versions", formatVersion: 1, key, title, exported, count, versions }`, each version its
+VersionInfo plus `text` (and, from the browser store, its idempotency `key`), whole: a field this editor doesn't know
+is written out as it came in. Any store can be exported (`list` and `read`); the browser store's `export()` is used
+where there.
+
+**Import** reads such a file (choose it, or drop it on the Import button). It skips versions already here (the same
+id, the same idempotency key, or an exact duplicate: the same time and the same text), and says how many it added,
+skipped, and couldn't read; it asks first only when the file came from another document. It never replaces a
+version. With the browser store it uses `import()`, so imported versions keep their ids, times, kinds, names, and any
+fields the store doesn't know; with a host's store that has only `add`, each version is added (oldest first, with its
+`at`, `kind`, `name`, and `key`). The usual pruning then applies. Undo takes an import back.
+
+**Find in versions** is the Find window's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the
+versions found are listed in a "Found in versions" dialog over the list, with × to close it. Without the Edit menu's Find (`edit: { find: false }`
+or `edit: false`), Edit → Find in versions… puts the cursor in the panel's filter. A plain search is case-insensitive,
+with the query's spacing folded (so a phrase is found across a line break), its characters taken literally; Case
+sensitive, Entire word, and Grep work as in the Find window, and a pattern gives up on a version after 200 ms (the
+status says how many were searched only in part). It reads the store a page of 20 at a time, newest first, listing
+versions as they are found, so a store of thousands is searched without freezing the page; Stop ends it, and a new
+search ends the last. Choosing a result shows that version, with the words marked (`<mark>`) in its view and folded
+paragraphs holding them opened; Next match moves between them. **Select the N versions found** adds them to the
+list's selection, for Delete, Export, or Compare; the text in the page, its Undo history, and its recovery copy may
+still hold the words.
+
+`versions-extras.js` has the pure parts (`findMatches`, `searchVersions`, `versionsFile`, `parseVersionsFile`,
+`planLoad`, `exportChoice`, `importInto`, `olderAutomatic`, `removalSummary`, and `keepForUndo`) and `list-select.js` the
+selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `pageOf`, `pageWith`), tested in Node;
+`versions-tools.js` has the panel's part.
+
+**Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
+both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
+`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
+(`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
+copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
+tab's, and isn't offered; one identical to the page or to a newer copy is forgotten. With versions on, each offered
+copy also becomes a version. The single copy earlier versions of the editor kept (`<storageKey>:draft`) is still
+offered, and forgotten on Save.
 
 **In this browser** (`versions: true` or `{ key, limits, timing }`): `createBrowserVersions` in `versions.js`, one
 IndexedDB database (`draft-inator-versions`), opened only when first used, texts compressed with the browser's
@@ -376,7 +752,7 @@ Raise them for a writer who wants more (Randal: the defaults are a starting poin
 storage: clearing site data removes it, and every page on the same origin can read it.
 
 **Your own store.** Pass an object with `list({ before, limit })` → `{ items, more }` (newest first), `read(id)` →
-`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, at, age, key })` → `{ version, newer }`;
+`{ ...info, text }`, and `add({ text, kind, reason, name, base, restoredFrom, sitting, actor, sources, at, age, key })` → `{ version, newer }`;
 optionally `rename(id, name)`, `remove(id)`, `subscribe(fn)` (returns a function that stops it), `where` (in words: "the
 site", "the server"; the editor's messages use it), and `restore(id, { text })`, which replaces the editor's own Restore
 (for a host whose versions are whole files). Ids are opaque strings. One `add` runs at a time. In each `add`:
@@ -393,14 +769,23 @@ site", "the server"; the editor's messages use it), and `restore(id, { text })`,
   have arrives (the first got through and its answer was lost), return that version and add nothing. The browser store
   does.
 - `base` is the newest version the editor knew when it first asked, kept unchanged on retries.
+- `actor` (added 24 Dec 2026) is who made the version, as the host told the editor, or null. Keep it as given; never
+  fill one in. `sources` (optional) is `[{ start, end, version?, actor? }]`, offsets in this version's text: the words
+  there came from that version (a merge's other side), or were composed by that actor (a suggestion the version's
+  actor accepted). Keep both, and return them from `list` and `read`, so Who wrote what can show them.
 
 Throw errors with a `code`:
 
 - `offline`: the version waits in the editor's outbox and is sent again, oldest first and unchanged, when the browser
-  is back online and before the next version. The outbox is in memory, in this tab: closing the tab loses it (the
-  recovery copy, when the host keeps one, still has the text). The status line says "Can’t reach the site: versions are
-  kept in this tab until you’re back online". A retried text older than the newest version the editor knows doesn't
-  become its newest.
+  is back online and before the next version. For your store, the outbox is also kept in IndexedDB (a database of
+  its own, `draft-inator-outbox`, keyed by the document: your store's `key`, the `key` option, or `storageKey`), so
+  a version still waiting when the tab closes or reloads is sent on the next load, with its original `at`, `base`, and
+  `key` (`age` counted from when it was captured), and the status line says so. The status line says "Can’t reach the
+  site: versions are kept in this browser until you’re back online". Pass `versions: { store, outbox: false }` to keep
+  the outbox in memory only (closing the tab then loses it; the recovery copy, when you keep one, still has the text;
+  the message says "in this tab"). On signing out, `persistentOutbox({ key }).clear({ prefix })` (versions-extras.js)
+  forgets waiting versions too. Two tabs of one document may both send a waiting version; your store's idempotency
+  `key` check keeps it once. A retried text older than the newest version the editor knows doesn't become its newest.
 - `forbidden`: the writer is told once, and automatic versions stop for the rest of the sitting, so someone who lost
   access doesn't send the text again every few minutes. Save still tries (and reports the error); a Save that gets
   through starts them again, and so does reopening the page.
@@ -422,10 +807,11 @@ audience that makes no editor version. A version with other text (another tab, a
 status line says a newer version was saved elsewhere.
 
 **VersionInfo:** `id`, `at` (ISO time), `kind` (`auto`, `saved`, `restored`, `set-aside`), `reason` (`pause`,
-`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`, `merge`), `name`, `base`,
-`restoredFrom`, `actor` (null when unknown; the browser store never claims who wrote), `sitting`, `words`, `size`,
-`added` and `removed` (words, against the version before), `spacing` (only spacing changed), `removable`, `whyNot`,
-`sent`.
+`timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`, `sitting`, `merge`,
+`suggestion`), `name`, `base`, `restoredFrom`, `actor` (`{ id, name, kind?, basis? }` as the host gave it, or null when
+unknown; the browser store keeps what it is given and never claims who wrote), `sources` (above; optional), `sitting`,
+`words`, `size`, `added` and `removed` (words, against the version it was edited from when the store has it, else the
+version before), `spacing` (only spacing changed), `removable`, `whyNot`, `sent`.
 
 Versions aren't page data: nothing in them reaches a published page, and the data contract is unchanged.
 
@@ -582,6 +968,65 @@ mountEditor(el, { ..., importer: {
   differently), or `'require'` (no "Add it as a new work" where the site has a match).
 - **What the site keeps.** Only new works that a converted citation cites join the works list (with notes) and go to
   `onRecords`. The site's own works, reused, are already there; references nobody cites are not kept.
+
+## Suggested cues
+
+A citation's `cue:` tells anyone reading the file which work it is (`{cite smith-2024-tides | cue:"Smith & Lee
+2024"}`). The Cite block owns it, but since #122 (Randal, 24 Dec 2026: "The user needs to be alerted if draft/cite
+thinks it has a better cue … The user could say keep their existing one or accept the new one") it never changes a cue
+the marker already has without the writer.
+
+- **Generated or the writer's own, by comparison.** A cue equal to the work's description (`DRAFT_WORKS[].note`) is
+  the generated one; a cue that differs is the writer's own. Nothing in the page records which is which: the
+  comparison is enough, and it adds no noise to the marker. A marker with no cue, a newly chosen work, and a changed
+  work get the description, as before.
+- **Refreshed when the description changes while the page is open.** `editor.updateWorks(works)` (the host's build ran
+  again, say) refreshes every cue that equalled the old description, as one undo step, and suggests the new wording for
+  the rest. Between visits there is no record of what an older description said, so a cue that no longer matches is
+  offered, not refreshed: one click (or **Use all**) settles it.
+- **The Cue field.** Randal on #133: "I don't know how I COULD add my own cue! That seems an omission!" The form has a
+  **Cue (how this citation reads in the text file)** field under the work, with help text saying that readers see the
+  formatted citation and the cue is for people reading the file. It shows the cue the marker will have: generated (a
+  quiet "generated" note under it) or the writer's own ("your own", with **Use generated**, which puts the work's
+  description back and returns focus to the field). Typing makes it the writer's own, saved exactly as typed (spaces
+  run together and trimmed; quoted and escaped as every cue is). **Empty means the generated cue** (the note says so as
+  it happens): the Cite block owns `cue:`, so a citation always has exactly one, and "no cue" isn't a choice; a work the
+  site doesn't describe gets its id. A cue typed for a newly added or changed work is kept too. In the block, the field
+  is `cueText`; a hidden `cueShown` holds what it first showed, so in Sveltia, which shows the field and its hint but
+  says nothing about typing, a value that differs is the writer's; draft's form also sets `cueTyped` on typing. An
+  untouched field changes nothing: an unchanged citation is written back byte for byte.
+- **In the form.** Under the Cue field: "Suggested cue: Smith & Lee 2024", with **Use suggestion** (it fills the Cue
+  field) and **Keep mine** (it leaves the field alone). Opening the form changes nothing; Use changes only the cue. A
+  cue the writer has just typed isn't argued with.
+- **Across the article: Tools → Check cues….** It lists each citation with a suggestion in its sentence, yours and the
+  suggestion side by side, with **Use** and **Keep mine**, and **Use all** and **Keep all**. Each Use is one undo step;
+  Use all is one step for all of them. It is built like the captions' To check dialog. The menu item carries the count
+  ("Check cues… (2)"); with none, it opens and says so. `tools: { cues: false }` removes it.
+- **The bar is for news.** Randal (25 Dec 2026): "when does that happen? just because I inserted a citation?" A cue that
+  merely differs from its work's description is no news (older pages are full of them), so the bar above the text
+  shows only when something this session gave a better cue: `updateWorks` changed a description or described a work
+  for the first time, or a DOI typed in the text was resolved (`newsworthy` in cues.js). Its **Review cues** opens
+  Check cues; × puts the news aside until there is more. The demo's sample cues match their works, so a fresh demo
+  shows nothing to review.
+- **Keep mine is remembered** in this browser (`localStorage`, `draft-inator:cues-kept`), never in the page, for that
+  work, that cue, and that suggestion: it isn't offered again, but a different suggestion (the description changed
+  again) is. A host that wants the choice to follow the writer passes its own store as `cues.kept`.
+- **DOIs typed by hand.** `{cite doi:10.5555/12345678}` for a work `DRAFT_WORKS` doesn't describe is looked for in the
+  site's citation cache (offline; `cues.cache`, else `citations.cache`, else `importer.siteCache`), and, only when the
+  host turns it on with `cues.lookup`, looked up through cite.inator. The work joins the works list with a readable cue
+  ("Doe & Roe, 2021") as a **suggestion**; the page changes only on Use. A looked-up work's record goes to
+  `importer.onRecords` once its cue is used, like an import's new works. A lookup that fails says so in the bar.
+
+```js
+import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.2
+import { lookupWith } from '/admin/draft-inator/cues.js';
+
+mountEditor(el, { ..., cues: { lookup: lookupWith(createBrowserEnrichment()) } });   // CSP: connect-src api.crossref.org
+```
+
+In Sveltia CMS, which can't ask, the block keeps every cue a marker has, and writes the description only where there
+is none, or where the writer emptied the Cue field. `draft-inator cues` still reports every cue that differs from its work's description, and `--write`, a
+maintainer's explicit choice, replaces them all.
 
 ## Equations and cross-references
 
@@ -748,6 +1193,37 @@ editor does: `parseFigure(tag)` and `serializeFigure(fig)` (byte for byte), `set
 `checkRenderer`, `resolveRenderers`, `createFigureRegistry`, `renderFigure` (async, cancellable, timed), `renderStatic`,
 `stampSVG`, `readStamp`, and `newFigureTag`. Numbering (`numberDocument`, `numbering.js`) counts live figures and
 images in one sequence.
+## Boxes
+
+`{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
+[the data contract](data-contract.md#boxes-unreleased)). Why it is built the way it is:
+
+- **A block in the shared tag language** (PR #132): tag word first, options after `|`, `{box end}` to close, block
+  lines only at the top level and never in code, unknown options kept byte for byte. The head is a preset's name
+  (`{box read-aloud}`), as `{break page}`'s head is its kind, so a page full of read-aloud boxes stays short.
+- **Presets** are named bundles of the options: four built in (sidebar, note, warning, read-aloud), and a site's own
+  through `window.DRAFT_BOXES` or the `boxes` option (`{ presets: { spell: { title: 'Spell', fill: 'lilac' } } }`).
+  Their values are checked like the options.
+- **Nothing typed becomes CSS unchecked.** Words become classes; a custom value (pixels, a length, a CSS colour from a
+  short list of forms) is checked, travels as a `data-di-box-*` attribute, and becomes a `--di-box-*` property through
+  the CSSOM (`applyBoxStyles`), which a strict Content Security Policy allows and a `style` attribute isn't. A host
+  that draws pages itself calls `applyBoxStyles(element)` after putting the HTML in, or includes `BOX_CSS`. An HTML
+  export carries `BOX_CSS` and the values (as properties on the exported elements).
+- **Light, dark, and paper.** The palette is `--di-fill-*` and `--di-line-*` variables with values for each; a custom
+  fill is mixed with the page in a dark scheme (so light text stays readable) and with white on paper.
+- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the next
+  heading (h1 to h3), the notes, or a section break, and at the end of the article; full width below 36rem, and in
+  the editor's preview whenever the preview pane is narrower than 30rem.
+- **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
+  dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
+  alert, and the preview is a named group whose summary is announced politely.
+- **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
+  print light (`print-color-adjust: exact` with the print palette).
+- **Not numbered, no nesting**, for now: `{ref box:name}` reads as the title; a box inside a box is a problem.
+- **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
+  line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
+  leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+- Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
 
 ## Tidy view
 
@@ -762,6 +1238,27 @@ is shown.
 - **Editing:** click a chip or card, or press Enter with the cursor just before it (or Ctrl+E), and its form opens.
   The arrow keys step over a chip in one go (Up and Down stop just before a card, then step over it); Backspace
   removes it whole, and Undo brings it back. A screen reader hears a card as one picture, with its whole description.
+- **Moving a chip** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut and
+  paste"). Drag a chip or card with the mouse or a pen (it starts after 5 pixels, so a click still opens the form), or
+  press and hold it for a moment on a touch screen (a quick swipe still scrolls, a tap still opens). It fades, and a
+  marker shows where it will land: a caret between words for a chip in a sentence, a bar between lines for one on lines
+  of its own. Escape cancels. Letting go moves the marker's whole text byte for byte, options and all, as one Undo
+  step; the only other change is a single space added or taken away so it doesn't glue to a word or leave two spaces
+  behind (a block on lines of its own takes its blank line with it). A citation never lands inside a word (it goes to
+  the nearer end), inside another chip, on a box, break, figure, or table line, or in code.
+  - **On lines of their own:** a break, figure, or table moves between paragraphs; a box's start or end moves between
+    any two lines (so the box takes in more or less text), but a start never goes below its end, or an end above its
+    start: that is refused with a short note. Holding Alt (Option) while dropping a box's start moves the **whole
+    box**, start, text, and end. Plain dragging moves the line alone, because changing what a box encloses is the
+    commoner edit and the end line moves the same way.
+  - **Keyboard:** with the cursor just before a chip (or just after it), Alt+Shift+Left and Right move a chip in a
+    sentence to the next edge of a word (before a full stop counts), never past the end of its paragraph; Alt+Shift+Up
+    and Down move a box's line one line, and a break, figure, or table past the next paragraph. The cursor stays in
+    front of the chip, so the keys repeat, and a screen reader hears where it went ("Moved Citation (Bell 1992) after
+    “Nobody”"). CodeMirror's own Alt+Shift+Up and Down (copy the line) still work anywhere else.
+  - The moving is pure (`src/editor/chip-move.js`, tested in `test/chip-move.test.js`); the pointer handling is in
+    `tidy.js`, with pointer events (no inline handlers, nothing a strict policy refuses). The plain text box (Tidy off)
+    keeps the browser's own drag of selected text. `test/browser/drag-chips.check.cjs` checks it in Chromium.
 - **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:
