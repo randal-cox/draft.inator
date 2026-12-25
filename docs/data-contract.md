@@ -290,6 +290,17 @@ document:
     tab: Table                  # default Table
     eq: Equation                # default Eq.; empty for a bare (3)
     separator: ":"              # after a caption's number; default "."
+  bundle: apa-7                 # none (default) | apa-7 | chicago-author-date: a starting point, below
+  placement:
+    figures: end                # inline (default) | section | end | end_placeholder | end_thumbnail
+    tables: end                 # inline (default) | section | end | end_placeholder
+    footnotes: section          # end (default) | section | inline | page_foot
+    end_order: [references, footnotes, tables, figures, appendices]   # default [appendices, references, footnotes, tables, figures]
+  print:
+    new_page_before: [references, tables]   # any of the five; default none
+  citations:
+    style: apa                  # site (default) | apa | chicago-author-date | harvard | mla | vancouver | default
+    heading: References         # what the list of works is called; empty (default): citation.inator's own
   layout:
     clear_at: 2                 # 0–6: a # heading of this level or above starts below a floated figure or box
                                 # (default 2, # and ##); 0 for never (only {break wrap} stops the wrapping)
@@ -370,6 +381,41 @@ token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, a
   - A reference reads as the word and the number: `"{words.fig} 2"`, `"{words.tab} 1"`, `"{words.eq} 2.1"`, or `"(2.1)"`
     when `words.eq` is empty; a caption's number is followed by `words.separator`. A host's own `refNames` win over the
     words, as before.
+- **Bundles** (`bundle:`, at any layer) set a group of settings at once; each is a starting point, never a claim that
+  a page follows a style guide. A bundle expands at its layer before that layer's own keys, so anything written beside
+  it wins; a bundle named at a stronger layer (or `none`) replaces a weaker one, and what the weaker one set (and
+  nothing since changed) goes back to the value before it. What each sets is `BUNDLES` in `src/editor/document.js`
+  (and docs/document-settings.md); a host that lays a page out itself takes the resolved settings, never the bundle's
+  name.
+- **Placement rules a host must follow** to match the preview (one implementation: `numberDocument(body,
+  settings).placement`, pure; and `placeFootnotesHTML` in `src/editor/placement.js` for a renderer's footnote list):
+  - Numbers never change with placement: they follow where each thing is written.
+  - A section is cut at each ATX heading of exactly `numbering.section_level`, outside code, and at the appendices.
+    `section` places a figure or table just before the end of the section it's written in; footnotes at the end of
+    the section that first refers to each; `inline` footnotes after the block (paragraph, list item, table cell,
+    caption, or heading) that first refers to each. Moved notes keep their numbers (`<li value="3">`). `page_foot`
+    means the foot of the page each is referred on: a typesetter that can do it (docs.inator's PDF) does; a browser
+    can't, on screen or in print, so it draws them as `section` does, marked as below.
+  - **Appendices** are the text from the first ATX heading of `section_level` or higher, outside code, whose words begin
+    "Appendix" or "Appendices" (any case), to the end. They stay where they are when `end_order` puts them first.
+  - `end_order` is read as written, then any part it leaves out: appendices first, the others after in the default
+    order. Each part is drawn only when it has something; References written at `{cite endnote}` stay there.
+  - At the end, figures are drawn without `align`, `width`, or `wrap`, inside `<section class="di-end-figures"
+    aria-label="Figures">`; tables inside `<section class="di-end-tables" aria-label="Tables">`; things at a section's
+    end inside `<div class="di-section-end">`. Where a moved thing was: `end_placeholder` draws
+    `<p class="di-placeholder"><a href="#fig:x">[Figure 2 about here]</a></p>` (no link for an unlabelled one);
+    `end_thumbnail` draws `<p class="di-thumb-wrap"><a class="di-thumb" href="#fig:x" aria-label="Figure 2, at the end"><img src="…" alt=""></a></p>`
+    for a labelled figure with an image, else the placeholder. Footnotes at a section's end are
+    `<div class="footnote di-notes-section"><ol>…`; inline, `<aside class="footnote di-notes-inline" aria-label="Notes"><ol>…`.
+    With `page_foot`, `<div class="footnote di-notes-section di-notes-page-foot"><p class="di-notes-said">At the foot
+    of each page in a typeset PDF; in a browser, here.</p><ol>…`; the `.di-notes-said` line is for the screen, and print
+    hides it.
+  - A new page from `print.new_page_before`: `<div class="di-break di-break-page di-break-settings page-break"
+    role="separator" aria-label="New page (from the document settings)">…</div>` before the part, the same print rule
+    as `{break page}` (below).
+- **Citations**: `citations.style` (other than `site`) is passed to citation.inator's compiler as `citationStyle`, and a
+  non-empty `citations.heading` as `endnotesHeading` (`citationOptions(settings, site)`); draft.inator formats nothing
+  itself. The in-text form and the list's order come with the style.
 - **The word count** (`word_count:`) changes nothing a reader sees; it says what the editor counts. A host that shows
   a count of its own and wants it to match counts with `wordCount(body, settings)` in `src/editor/wordcount.js` (pure,
   like `numberDocument`); its rules are in docs/editor.md, "Count". The limits (`limit`, and `limits:` in other
@@ -610,6 +656,11 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
 not Markdown: they're held before it is read.
 
+A note's id (`fn:…`, `fnref:…`) is its label with everything but letters, digits, `_`, and `-` made `-`. Two labels
+that come out the same (`[^a.b]` and `[^a-b]`; `[^café]` and `[^cafè]`) no longer share one id (Dec 2026, approved by
+Randal): the note used first keeps it, and the next ones add `-2`, `-3`, … (`fn:a-b`, `fn:a-b-2`), in order of first
+use, with each reference and back-link using the note's own id. Labels that don't collide keep the ids they had.
+
 ## Tables with titles and captions (0.5.0)
 
 A table is an ordinary Markdown table. To give it a number, a title, a caption, or a style, wrap it:
@@ -694,6 +745,12 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `paragraphs`, and `pages`, each a whole number, 0 for none; `words` as another way to write `limit`) and
   `words_per_page` (default 500), for the editor's limit meter and Count. Nothing a reader sees changes; with none set,
   nothing shows. Unknown keys under `limits:` are kept as written, like any other.
+- Unreleased (additive, next 0.x): placement, citations, and bundles in the `document:` key and `DRAFT_DOCUMENT`:
+  `placement.figures`, `placement.tables`, `placement.footnotes`, `placement.end_order` (with appendices),
+  `print.new_page_before`, `citations.style`, `citations.heading`, and `bundle` (`apa-7`, `chicago-author-date`,
+  `none`); the placement rules and markers above, and `numberDocument(…).placement` and `.footnotes`. With no
+  settings, everything is as before. Then (Randal, 25 Dec 2026): `page_foot`, a fourth value of
+  `placement.footnotes`, with `di-notes-page-foot` and `di-notes-said` (above).
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.

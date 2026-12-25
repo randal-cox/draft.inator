@@ -27,6 +27,84 @@
   strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
   `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
   header and footer blocks), recorded in the data contract.
+- **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
+  docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
+  contract); with no settings every page looks exactly as before.
+  - **Placement**: figures and tables inline, at the end of their section, or at the end (with "[Figure 2 about here]"
+    or a thumbnail where each was); footnotes at the end, at the end of the section that first refers to each, or
+    inline after the paragraph that does, keeping one numbering, or **at the foot of each page** (`page_foot`, Randal's
+    answer: one footnote setting), which a typesetter can do from `numberDocument(…).placement`; browsers can't (no
+    `float: footnote`), so the preview and print draw them at the end of their section, with a screen-only line saying
+    so (`di-notes-page-foot`, `.di-notes-said`, `PAGE_FOOT_WORDS`). **The order at the end** (references, notes, tables,
+    figures, and appendices: the text from its first "Appendix" heading) and **a new page before** any of them, shown
+    in the preview as the dashed marker `{break page}` draws. Numbers never change with placement.
+  - **For servers**: `numberDocument(body, settings)` now also returns `footnotes` and `placement` (sections,
+    appendices, each figure, table, and footnote's place, and the end in order); `placeFootnotesHTML` (new pure
+    `src/editor/placement.js`) moves a renderer's footnote list (Python-Markdown's, marked's, or markdown-it's).
+  - **Citations**: the style (any citation.inator 0.6.2 formats: APA, Chicago author–date, Harvard, MLA, Vancouver,
+    its default, or the site's) and what the list is called, passed to its compiler (`citationOptions`). Note-style
+    citations and a sort order of one's own wait on citation.inator.
+  - **Bundles**: "APA 7" and "Chicago (author–date)" (`bundle: apa-7`) set a group of settings at once, as a starting
+    point, never a claim of compliance. Anything written beside a bundle wins; a bundle at a stronger layer, or `none`,
+    replaces a weaker one. The first version's `web`, `manuscript`, and `letter` profiles are dropped in favour of
+    bundles (Randal).
+  - **The dialog: tabs on the left, settings on the right** (Randal, 25 Dec 2026: "The document settings are now
+    getting complicated and need disclosures. And possibly more breathing room. Perhaps a set of tabs on the left and
+    the settings on the right."). Wider (`min(56rem, 100vw − 32px)`), with seven tabs: General, Numbering,
+    Placement, Citations, What counts (the word count and limits from main), Layout (#146's `layout.clear_at`), and
+    Page. Page says "Nothing to set here yet": a setting with `group: 'page'` (the paged preview) fills it with no
+    change to the dialog (`DOCUMENT_TABS`). A tab list with the arrow keys, Home, and End; the last
+    tab remembered for the session; across the top in a window under 40rem. Common settings first, rare ones in a
+    disclosure, closed by default, with a one-line summary ("More numbering options", "More placement options", "More
+    citation options", "Other limits"), its state remembered for the session: a new shared helper,
+    `src/editor/disclosure.js` (`makeDisclosure`), styled like #130's Figure dialog disclosures. No more "From:
+    built-in" under every setting: a quiet badge only when a value isn't built in ("Set by the site", "Set in this
+    document", "From APA 7"; `sourceBadge`), with **Reset**, whose name and hover say what it goes back to. Help is
+    shorter, and long help is on hover (still read as the control's description). Cancel and Save stay at the foot;
+    only the settings scroll. The end
+    order has Move up and Move down buttons, and new pages are checkboxes. Still a plain `<dialog>` with an
+    `aria-labelledby` heading, so `watchDialogs` makes it movable. Fixed on the way: the bundle's line and the bundle
+    select shared an id, which left the select without a name. A browser check,
+    `test/browser/doc-settings.check.cjs` (tabs, keys, disclosure state, badges, the footer in view at 900×640, and
+    the narrow layout; and now no narration, the examples, the customized bundle and its restore and save, and the
+    filled tab).
+  - **After Randal's review of the dialog** ("you talking out loud"): no line under the title without a bundle; with
+    one, a compact "APA 7" or "APA 7 (customized) · figures inline" (`bundleLineText`), kept because Start from is
+    only on General. No footer saying where Save keeps the settings (only a body-only host's "Kept when the page is
+    saved.", or that a site doesn't keep them), and the other sentences that narrated the dialog are gone. The "Reads
+    as" box at the foot is replaced by **a live example beside the settings** on Numbering ("see Eq. 1", "(1)",
+    "Figure 1."), Placement (what each section holds and what collects at the end; `tabExample`), Citations (one
+    citation and its entry as citation.inator formats them in the chosen style; `bridge.citeSample`), and What counts
+    (the count). **A changed bundle reads "APA 7 (customized)"** in Start from (`bundleChoiceLabel`), never None; the
+    front matter keeps `bundle: apa-7` with the changes. Choosing "APA 7" again puts its values back after a confirm
+    that names how many changes it undoes, replacing "Use the bundle's values again". **The selected tab** is filled
+    across its row with a tint of the look's accent, with no stripe or box; the focus ring shows only for keyboard
+    focus, inside the fill.
+  - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
+    the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
+- **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
+  contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
+  `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went
+  to the first. The note used first keeps the readable id; the next ones add `-2`, `-3`, … in order of first use, and
+  every reference (`fnref:…`) and back-link uses the note's own id (markdown-extras.js). Labels that don't collide keep
+  the ids they had. Recorded in docs/data-contract.md, "The Markdown".
+- **Five small fixes reported by contamination** (25 Dec 2026; none changes what a block reads or writes).
+  - **Backticks in different table cells no longer make a code span.** In ``| a ` | {ref eq:one} and $y$ | b ` |``,
+    `codeRanges` (code.js) took the middle cell for code, so `numberDocument` missed the reference and `renderArticle`
+    left `{ref eq:one}` and `$y$` as typed. In a pipe table (the rows findTables reads as one), each row is now split
+    into cells at every unescaped `|`, as GFM does before it reads a cell, and code spans are found in each cell
+    alone; still linear time (#100, #103). Code spans over line breaks outside tables are found as before.
+  - **The Superscript and Subscript buttons are named for what they show**, "x², Superscript" and "x₂, Subscript"
+    (WCAG 2.5.3, Label in Name), as the Equation palette's keys are (`keyName`). B, I, S, and H were already named
+    Bold, Italic, Strikethrough, and Heading, which start with their letter.
+  - **The Page break button is named "Page break"**; its hint (Insert, then Break, has column and section breaks) is
+    in its tooltip only.
+  - **The Equation dialog's preview ("How it reads") is reached by Tab** in WebKit too (`tabindex="0"`,
+    `role="group"`): the arrow keys scroll a long equation, with a focus ring from the keyboard only. Checked in WebKit
+    and Chromium (`test/browser/toolbar-names.check.cjs`).
+  - **docs/editor.md, Printing and PDF:** Firefox ignores `{break column}` (it doesn't support CSS
+    `break-before: column`); column breaks work in Chromium and Safari, and will in the drawn pages once #149 lands.
+
 - **The Figure dialog's selects look clean in Safari** (a fix; Randal, 25 Dec 2026, from a screenshot of "What it
   draws" in Safari, its menu open over a select that looked doubled). Safari and Chromium both match `:focus-visible`
   when a select is clicked, so every dialog select drew a thick focus ring a pixel outside its border as the browser's

@@ -9,11 +9,12 @@
 // settings, options) renders the Markdown and calls printHTML in one step. See docs/editor.md, "Printing and PDF".
 //
 // What CSS can't do (Chromium, Dec 2026): notes at the foot of their page (no `float: footnote`), so footnotes print
-// as endnotes; a blank page to reach an odd or even page (break-after: right and left break the page, nothing more);
-// a running head that follows each heading (no string-set; a section's title works, by named pages: pages.js);
-// restarting or offsetting page numbers, or counting a section's pages; and page numbers in browsers without @page
-// margin boxes (Firefox, Safari), where the browser's own header and footer are the fallback. The editor's Pages
-// layout (paginate.js) draws pages itself, and File → Print prints those when a document needs what CSS can't do.
+// where the settings draw them on screen (with `placement.footnotes: page_foot`, at the end of their section); a blank
+// page to reach an odd or even page (break-after: right and left break the page, nothing more); a running head that
+// follows each heading (no string-set; a section's title works, by named pages: pages.js); restarting or offsetting
+// page numbers, or counting a section's pages; and page numbers in browsers without @page margin boxes (Firefox,
+// Safari), where the browser's own header and footer are the fallback. The editor's Pages layout (paginate.js) draws
+// pages itself, and File → Print prints those when a document needs what CSS can't do.
 
 import { BOX_CSS, checkBoxOption } from './box.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
@@ -170,7 +171,7 @@ body { margin: 0; background: #fff; color: #000; }
 /* Nothing that only works on screen: buttons, chips, hover panels, note actions, back-links, and a figure's live
    version (its static copy, [data-print-static], prints instead). */
 .di-paper :is(button, input, select, textarea, dialog, [role="dialog"], [role="tooltip"], .di-no-print, [data-print-live], [data-print="hide"],
-  .citation-note-actions, .citation-backlinks, .footnote-backref, .di-chip, .citation-inspector-panel, .di-here::after) { display: none !important; }
+  .citation-note-actions, .citation-backlinks, .footnote-backref, .di-notes-said, .di-chip, .citation-inspector-panel, .di-here::after) { display: none !important; }
 .di-paper [data-print-static] { display: block !important; }
 .di-paper span[data-print-static] { display: inline !important; }
 `.trim();

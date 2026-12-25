@@ -194,7 +194,7 @@ What prints, and how:
 | Links | As their words. `urls: true` adds each web address after it |
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
 | References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
-| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column; a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
 | Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom colour); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
@@ -206,8 +206,10 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
 
 **What CSS can't do** (Chromium, Dec 2026), and what happens instead:
 
-- **Notes at the foot of their page** (`notes.footnotes: page_foot` in the settings' design): there's no `float:
-  footnote` in any browser, so footnotes print as endnotes. A real typesetter (docs.inator) can do it.
+- **Notes at the foot of their page** (`placement.footnotes: page_foot`): there's no `float: footnote` in any browser,
+  so footnotes print where the preview draws them: at the end of the section that first refers to each (the
+  preview's line saying so, `.di-notes-said`, doesn't print). A real typesetter (docs.inator) can do it, from
+  `numberDocument(…).placement` (each footnote's `place` is `page_foot`).
 - **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
   don't add a blank page to reach the right side, so they act as a plain page break.
 - **Restarting or offsetting page numbers, and counting a section's pages**: `counter-reset: page` in an `@page`
@@ -216,6 +218,8 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
   prints the drawn pages when a document needs these (Pages layout, below).
 - **Running heads that follow each heading** (`string-set`): not in Chromium. A section's title, and a section's own
   header and footer blocks, work by named pages, which start each section on a new page in `printHTML`.
+- **A column break in Firefox** (`{break column}`): Firefox doesn't support `break-before: column`, so it ignores the
+  break and the column fills as usual. Column breaks work in Chromium and Safari.
 - **Page numbers in Firefox and Safari**, which don't draw `@page` margin boxes: the browser's own "Headers and
   footers" option is the fallback, and so is headless Chrome's footer template (below).
 - **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may
@@ -739,10 +743,11 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
-whether citations do, and a limit; see Count). Each setting says where its value
-comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
-site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
+dialog over the text, beside the preview, with tabs on the left (General, Numbering, Placement, Citations, What
+counts, Layout, and Page) and the settings on the right; rarely changed ones are in a closed disclosure at the foot
+of each tab (docs/document-settings.md, "The dialog"). A setting says where its value comes from only when it isn't
+built in, as a badge ("Set by the site", "Set in this document", "From APA 7"), and, when the document sets it, offers
+**Reset** to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
 everything back. The button (unavailable, `aria-disabled`, until something changes) writes only what changed: with
 the Details panel it says **Save** and writes the front matter; in body-only mode it says **Apply** and sends a

@@ -9,7 +9,7 @@ is missing from this page (`tools/docs-check.js`).
 
 - **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
-- **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `crossref.js`, `code.js`, `merge.js`,
+- **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
   `words.js`, `tables.js`, `breaks.js`, `print.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
@@ -196,18 +196,29 @@ The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_E
 
 ### document.js
 
-Document settings: numbering and words, in layers (built-in, site, collection, host, article).
+Document settings: numbering, words, placement, citations, and bundles, in layers (built-in, site, collection, host,
+article).
 
 | Export | |
 |---|---|
 | `SETTINGS` | Every setting: `{ path, group, label, default, … }`, in dialog order |
-| `GROUPS` | `[{ id: 'numbering' }, { id: 'words' }]` with labels |
+| `GROUPS` | `general`, `numbering`, `words`, `placement`, `citations`, with labels |
+| `BUNDLES` | The bundles (`apa-7`, `chicago-author-date`): `{ label, about, settings }`, each a starting point |
+| `END_PARTS` | What can collect after the text: appendices, references, footnotes, tables, figures |
+| `CITATION_STYLES` | The citation styles citation.inator formats, with how each cites in the text |
 | `LAYERS`, `LAYER_NAMES` | Layer ids, lowest first, and their names |
 | `DEFAULTS` | The built-in settings (frozen) |
 | `getPath(obj, path)` | Read a dotted path |
 | `validValue(setting, v)` | Whether `v` is allowed for a setting |
 | `resolveDocument(layers)` | The settings a page ends up with |
-| `describeDocument(layers)` | `{ settings, from, ignored }`: where each value came from |
+| `describeDocument(layers)` | `{ settings, from, bundled, bundle, notes }`: where each value came from, and the bundle in effect with what changed since |
+| `bundleSummary(bundle, settings)` | "APA 7, changed: figures inline" |
+| `shortValue(setting, v)` | A value as a short phrase, for summaries |
+| `sameValue(a, b, setting)` | Whether two values are the same (lists by items; a set in any order) |
+| `endOrder(settings)` | Every end part, in order |
+| `appendicesMove(settings)` | Whether the appendices move from where they're written |
+| `inTextKind(style)` | `author–date`, `author–page`, `numeric`, or null |
+| `citationOptions(settings, site)` | `{ citationStyle, endnotesHeading? }` for citation.inator's compiler |
 | `asSettings(given)` | Full settings from a resolved or partial object |
 | `mergeLayers(a, b)` | Deep merge, `b` winning |
 | `siteLayers({ global, defaults, collection })` | `{ site, collection }` from `DRAFT_DOCUMENT` and `documentDefaults` |
@@ -269,13 +280,29 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 
 | Export | |
 |---|---|
-| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
+| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs, footnotes, placement }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
+| `placeDocument(text, settings, inCode, found)` | Where each figure, table, and footnote goes, the sections, the appendices, and the end in order |
+| `findFootnotes(text, inCode)` | Defined footnotes the text refers to, numbered in order of first reference |
+| `appendixStart(text, level, inCode)` | Where the appendices begin (the first "Appendix" heading), or null |
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
 | `figureOptions(body)` | A figure tag's options, read the way numbering reads them |
 | `codeFinder`, `codeRanges` | Re-exported from `code.js` |
 | `CODE` | The old code pattern, kept for hosts that imported it (use `codeFinder`) |
+
+### placement.js
+
+Placement in HTML, after a Markdown renderer: markers, and moving its footnote list.
+
+| Export | |
+|---|---|
+| `placeFootnotesHTML(html, footnotes, { mode, newPage, pageFoot })` | Footnotes at the end slot, by section, or inline, keeping numbers; `pageFoot` marks section notes that belong at each page's foot (`page_foot`) |
+| `PAGE_FOOT_WORDS` | The screen-only line those notes carry (`.di-notes-said`, hidden in print) |
+| `footnoteList(html)` | The renderer's footnote list and its items |
+| `newPageHTML()`, `NEW_PAGE_WORDS` | The marker for a new page from the settings |
+| `placeholderHTML(words, id)` | "[Figure 2 about here]" |
+| `thumbnailHTML(words, id, src)` | A small copy linked to the figure at the end |
 
 ### crossref.js
 
@@ -548,6 +575,8 @@ Exported for tests; open them through the editor, not directly.
 | `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.focusSetting`: a setting's path to open at; `bridge.pageSample()`: `{ title, date, author, pages, sections }` for the little page) |
 | `page-settings.js` | `pageSection({ el, fieldset, rows, id, readable, sample, announce })`: the Page group of Document settings arranged (paper, the six slots in a grid around a small live page, the tokens, first page, and Margins and Page numbers behind disclosures); returns `{ element, update(settings), focusSlot(path) }`. One builder, so it drops into a tabbed dialog as the Page tab |
 | `paginate.js` | `paginate({ html, into, settings, ctx, articleClass, cancelled, slice })`: lays a paper article out as pages of the paper's size, with their six slots; resolves `{ pages: [{ sheet, body, section, sections, blank, slots }], sections, numbers }` (rejects with `paginate.CANCELLED` when `cancelled()` says so). `sheetCSS(setup)`: the stylesheet for the sheets (after the print stylesheet's text rules) |
+| `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
+| `disclosure.js` | The editor's shared disclosure: `makeDisclosure(el, { key, label, summary, kids, store, open })` (a `<details class="di-disclosure">` with a one-line summary while closed, and `setSummary(text)`), `readDisclosures(store)`, `rememberDisclosure(key, open, store)`, `DISCLOSURE_KEY` (one `sessionStorage` entry for every disclosure's state) |
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
