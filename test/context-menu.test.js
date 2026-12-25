@@ -28,6 +28,14 @@ test('on a chip: that chip\'s Edit…, Remove, Copy tag, and Move, and nothing f
   assert.deepEqual(ids({ kind: 'chip', has: { ...ALL, move: false, copyTag: false } }), ['chip-edit', 'chip-remove', '|', 'count']);
 });
 
+test('on a footnote\'s chips: Edit… names where it goes; a note\'s marker, fixed to its note, has no Remove', () => {
+  const labels = ctx => contextMenuItems(ctx).filter(i => i !== 'separator').map(i => i.label);
+  assert.deepEqual(labels({ kind: 'chip', chip: { kind: 'footnote' }, has: ALL }), ['Go to note', 'Remove', 'Copy tag', 'Move', 'Count…']);
+  // The editor gives a fixed chip move: false.
+  assert.deepEqual(labels({ kind: 'chip', chip: { kind: 'footnote-def', fixed: true }, has: { ...ALL, move: false } }), ['Go to where it’s used', 'Copy tag', 'Count…']);
+  assert.deepEqual(labels({ kind: 'chip', chip: { kind: 'citation' }, has: ALL }).slice(0, 2), ['Edit…', 'Remove']);
+});
+
 test('on empty text: Paste, then Insert ▸, then Format ▸ (the line\'s heading level, Quote, lists)', () => {
   assert.equal(menu({ kind: 'empty', has: ALL }),
     'paste | insert[citation reference footnote | equation figure box table | break[break-page break-column break-section]] ' +

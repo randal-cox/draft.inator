@@ -5,7 +5,9 @@
 // It needs Playwright (require('playwright')) with its Chromium. Under the demo's strict Content Security Policy:
 // dragging a citation chip into another sentence (the drop marker shows; the tag's bytes are kept), dragging a
 // {break page} chip to another paragraph gap, one Undo per move, Escape cancelling a drag, a click still opening the
-// form, a box's start refused below its end, and Alt+Shift+Arrow moving a chip and saying so.
+// form, a box's start refused below its end, Alt+Shift+Arrow moving a chip and saying so, and footnotes: a reference
+// shows its number, a click (or Enter) goes to its note, the note's chip goes back, a reference drags, Find marks them,
+// and plain view shows them as written (FNSHOT=file.png for a screenshot of the footnote chips).
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -149,6 +151,81 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
     await drag(page, await centre(chip(page, 'box')), await lineTop(page, B.length - 2));
     await page.keyboard.up('Alt');
     assert.equal(await text(page), 'Intro.\n\nAfter the box.\n\n{box note}\nInside.\n{box end}\n');
+  });
+
+  // Footnotes: a reference shows its number; a click goes to the note (the cursor after its "[^b]:"); the note's
+  // chip goes back; a reference drags like a citation; the text never changes by being shown.
+  const FN = 'The bell tolls.[^b] Nobody answers it[^a].\n\n[^a]: The second note.\n[^b]: The bell is *cracked*, they say.\n';
+  await check('a footnote reference is a chip showing its number, the note on hover', async () => {
+    await page.evaluate(t => { window.draftEditor.text = t; }, FN);
+    await page.waitForTimeout(200);
+    const refs = page.locator('.di-tidy-host >> .di-tidy-footnote');
+    assert.equal(await refs.count(), 2);
+    assert.deepEqual(await refs.evaluateAll(els => els.map(e => e.dataset.words)), ['1', '2'], 'numbered in order of use');
+    assert.match(await refs.first().getAttribute('title'), /^Footnote 1: “The bell is cracked, they say\.”/);
+    assert.equal(await page.locator('.di-tidy-host >> .di-tidy-footnote-def').count(), 2);
+    assert.deepEqual(await page.locator('.di-tidy-host >> .di-tidy-footnote-def').evaluateAll(els => els.map(e => e.dataset.words)), ['2', '1']);
+    assert.equal(await text(page), FN, 'showing chips changes nothing');
+    if (process.env.FNSHOT) await page.locator('.di-tidy-host').screenshot({ path: process.env.FNSHOT });
+  });
+
+  await check('clicking a footnote goes to its note, ready to edit; the note’s chip goes back', async () => {
+    await chip(page, 'footnote').click();
+    await page.waitForTimeout(150);
+    const sel = () => page.evaluate(() => document.querySelector('.di-tidy-host').tidyView.state.selection.main.head);
+    assert.equal(await sel(), FN.indexOf('[^b]: ') + 6, 'the cursor is at the start of the note’s text');
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'no dialog');
+    assert.match(await page.locator('.di-sr[role=status]').textContent(), /Footnote 1/);
+    await page.keyboard.type('Old: ');
+    assert.equal(await text(page), FN.replace('[^b]: The bell', '[^b]: Old: The bell'), 'typed straight into the note');
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), FN);
+    await page.locator('.di-tidy-host >> .di-tidy-footnote-def').nth(1).click();
+    await page.waitForTimeout(150);
+    assert.equal(await sel(), FN.indexOf('[^b]') + 4, 'back to just after where it’s used');
+  });
+
+  await check('Enter just before a footnote chip goes to the note too', async () => {
+    await page.evaluate(n => { const v = document.querySelector('.di-tidy-host').tidyView; v.focus(); v.dispatch({ selection: { anchor: n } }); }, FN.indexOf('[^a]'));
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => document.querySelector('.di-tidy-host').tidyView.state.selection.main.head), FN.indexOf('[^a]: ') + 6);
+    assert.equal(await text(page), FN);
+  });
+
+  await check('a footnote chip drags like a citation, hugging the word before it; a note’s chip stays put', async () => {
+    await drag(page, await centre(chip(page, 'footnote')), await pointAt(page, FN.indexOf(' answers')));
+    assert.equal(await text(page), FN.replace('tolls.[^b] Nobody', 'tolls. Nobody[^b]'));
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), FN);
+    const def = page.locator('.di-tidy-host >> .di-tidy-footnote-def').first();
+    await drag(page, await centre(def), await pointAt(page, FN.indexOf('Nobody')));
+    assert.equal(await text(page), FN, 'the note’s marker isn’t moved');
+  });
+
+  await check('Find marks a match inside a footnote chip', async () => {
+    await page.evaluate(() => document.querySelector('.di-tidy-host').tidyView.focus());
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('[^a]');
+    await page.waitForTimeout(200);
+    const hit = await page.evaluate(() => document.querySelector('.di-tidy-host').shadowRoot.querySelectorAll('.di-find-hit .di-tidy-footnote, .di-find-hit .di-tidy-footnote-def').length);
+    assert.equal(hit, 2, 'the reference and the note’s marker are both marked');
+    await page.locator('.di-fd-q').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await text(page), FN);
+  });
+
+  await check('plain (non-Tidy) view shows footnotes as written', async () => {
+    const p2 = await context.newPage();
+    await p2.goto(BASE + '?versions=off&layout=write&tidy=off', { waitUntil: 'networkidle' });
+    await p2.waitForFunction(() => window.draftEditor);
+    await p2.evaluate(() => window.draftEditor.ready);
+    await p2.evaluate(t => { window.draftEditor.text = t; }, FN);
+    assert.equal(await p2.locator('textarea.di-source').inputValue(), FN);
+    assert.equal(await p2.locator('.di-tidy-footnote').count(), 0);
+    await p2.close();
   });
 
   await check('nothing refused by the security policy, no errors', async () => { assert.deepEqual(page.errors, []); });

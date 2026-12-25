@@ -7,7 +7,8 @@
 // Shift+F10 at the caret; arrow keys and Escape (focus back in the text); a click outside closing it; the menu kept
 // inside the window; Alt+right-click and `contextMenu: false` leaving the browser's own menu. Format ▸ and Insert ▸
 // (the menubar's submenus): on a ## heading, Heading 2 checked and changed to Heading 3; a submenu opened and closed by
-// the keyboard (Right, Left; Insert ▸ Break ▸); words selected in a heading still get Bold.
+// the keyboard (Right, Left; Insert ▸ Break ▸); words selected in a heading still get Bold. A footnote's chips: Go to
+// note and back, Copy tag, Move, and Remove for a reference; no Remove or Move for a note's fixed marker.
 // SHOT2=file.png saves the menu on a heading with Format ▸ open.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -105,6 +106,45 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.locator('.di-find, [class*=di-find]').first().waitFor({ timeout: 3000 });
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
+  });
+
+  await check('Tidy: a footnote\'s chips: Go to note, Copy tag, Move; the note\'s fixed marker has no Remove or Move', async () => {
+    const FN = 'The bell tolls twice[^1] beneath the water.\n\n[^1]: Twice, by the old count.\n';
+    await page.evaluate(t => { window.draftEditor.text = t; }, FN);
+    await page.waitForTimeout(150);
+    const ref = page.locator('.di-tidy-host >> .di-tidy-footnote').first();
+    await ref.click({ button: 'right' });
+    await menu(page).waitFor({ timeout: 2000 });
+    assert.deepEqual(await labels(page), ['Go to note', 'Remove', 'Copy tag', 'Move', 'Find…', 'Count…']);
+    assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the footnote');
+    await page.locator('.di-context-menu [data-ctx=chip-copy]').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '[^1]', 'Copy tag');
+    await ref.click({ button: 'right' });
+    await page.locator('.di-context-menu [data-ctx=chip-move]').click();
+    await page.waitForTimeout(150);
+    assert.match(await page.locator('.di-tidy-host >> .di-tidy-note').textContent(), /Alt\+Shift\+Left or Right/);
+    await ref.click({ button: 'right' });
+    await page.locator('.di-context-menu [data-ctx=chip-edit]').click();
+    await page.waitForTimeout(150);
+    const caret = await page.evaluate(() => document.querySelector('.di-tidy-host').tidyView.state.selection.main.head);
+    assert.equal(caret, FN.indexOf('Twice,'), 'Go to note puts the cursor at the note\'s text');
+    const def = page.locator('.di-tidy-host >> .di-tidy-footnote-def').first();
+    await def.click({ button: 'right' });
+    await menu(page).waitFor({ timeout: 2000 });
+    assert.deepEqual(await labels(page), ['Go to where it’s used', 'Copy tag', 'Find…', 'Count…']);
+    await page.locator('.di-context-menu [data-ctx=chip-edit]').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => document.querySelector('.di-tidy-host').tidyView.state.selection.main.head), FN.indexOf('[^1]') + 4, 'back to where it\'s used');
+    await ref.click({ button: 'right' });
+    await page.locator('.di-context-menu [data-ctx=chip-remove]').click();
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), FN.replace('[^1]', ''), 'Remove takes only the reference, hugging no space');
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), FN, 'one Undo puts it back');
+    await page.evaluate(t => { window.draftEditor.text = t; }, TEXT);
+    await page.waitForTimeout(100);
   });
 
   await check('Tidy: right-click on a citation chip: Edit…, Remove, Copy tag, and Move, for that chip', async () => {

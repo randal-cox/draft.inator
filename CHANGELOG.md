@@ -9,7 +9,7 @@
   of the menu and some submenus"): on a selection, Cut, Copy, Paste, Bold, Italic, Link, then Format ▸
   (Strikethrough, Superscript, Subscript, Code, Heading 1–3, Normal text, Quote, lists) and Insert ▸ (Citation…,
   Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, Break ▸); on empty text, Paste, Insert ▸, and Format ▸;
-  on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow hint); then Find… and Count…. It knows
+  on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow hint; on a footnote's chips Edit… is Go to note, or Go to where it’s used, and a note's fixed `[^1]:` has no Remove or Move); then Find… and Count…. It knows
   the line: on a `##` heading, Format ▸ shows Heading 2 checked and changes the level by its `#` marks alone
   (`lineFormat`); a list or a quote is checked likewise; what doesn't fit is left out (no Table in a table, no Box in a
   box, no headings in a list, nothing in code). Submenus open with Right and close with Left, with `aria-haspopup`
@@ -18,6 +18,40 @@
   (`createContextItems`) for other features, such as comments (`src/editor/context-menu.js`). Remove takes only the
   chip and a space or blank line beside it, as one Undo step. Tests: `test/context-menu.test.js`, and a browser check,
   `test/browser/context-menu.check.cjs`.
+- **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
+  the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
+  there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):
+  a serif face from the system, `@page` size and margins (from `file: { print: { page } }`, else Letter or A4 by
+  locale), page numbers and a running head in `@page` margin boxes, justified and hyphenated text with widows and
+  orphans kept, headings kept with what follows, figures and tables never split and their captions with them, tables
+  set with rules as papers set them, equation numbers flush right, cross-references and links as plain text (web
+  addresses optional), footnotes as notes before the references, references with hanging indents (numbered for a
+  numeric style), page and column breaks enforced and their markers gone, and nothing live-only (buttons, chips,
+  citation panels, back-links; `[data-print-live]` hidden and `[data-print-static]` shown, the hook for JS figures).
+  New: `src/editor/print.js` (`printHTML`, `printCSS`, `PRINT_CSS`, `paperArticle`, `pageSetup`, `PAPER`, `SERIF`),
+  `printDocument(text, settings, options)` in `editor.js` (pure: Node, a Worker, or headless Chrome make the same
+  document with no editor), `editor.print()` and `editor.printHTML()`, `file: { print: { render, page, urls, justify,
+  runningHead, pageNumbers, notesHeading, referencesNumbered } }` (a host whose preview `render` draws nothing passes
+  one for print), and `renderArticle`'s `components` and `works` (no window needed). The browser's own Print still
+  prints the preview alone, as before. What CSS can't do (notes at the page foot, odd and even page starts, running
+  heads by section, page numbers in Firefox and Safari) is listed in `docs/editor.md`, "Printing and PDF", with a
+  headless-Chrome recipe. Tests: `test/print.test.js`, and `test/browser/print.check.cjs` (Playwright; not part of
+  `npm test`), which makes the demo's sample article into a PDF and checks its pages, captions, and equation numbers.
+  Boxes (`{box}`) print with their borders and light fills (box.js's print palette) and floats still float: the
+  paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and each box's custom values as checked rules keyed on
+  its `data-di-box-*` attributes (`boxValueCSS`), with no style attribute or script; a test keeps a filled and a
+  floated box intact in the print HTML. Nothing a block reads or writes changes, and no document setting is added.
+- **Footnotes are chips in Tidy view** (Randal: "Shouldn't these show up as chips?"). A reference `[^1]` shows as the
+  number the reader will see, raised, with the note's first words on hover; clicking it, or Enter just before it,
+  goes to the note: the cursor lands just after the note's marker, ready to change its text in place. A definition's
+  `[^1]:` shows as "Note 1" (or "not used", or "repeat" for a second note with the same label), and clicking it goes
+  back to where the note is first used. Numbers are the preview's (order of first use, notes that refer to notes
+  included). Code, escapes (`\[^1]`), link addresses, autolinks, and labels with no note stay as written. A reference
+  drags (or moves with Alt+Shift+Arrow) like a citation, hugging the word before it with no space; a definition's
+  marker is fixed to its note (tidy.js chips take `fixed`). Find's marks now show on every chip a match is in
+  (CodeMirror had been leaving them off chips: the mark is now lowest-precedence and inclusive); plain view is unchanged;
+  the text never changes. New: `findFootnotes` and `footnoteChips` in `markdown-extras.js`. Tests:
+  `test/footnote-chips.test.js`, and a footnote check in `test/browser/drag-chips.check.cjs`.
 
 - **A writer's own cue is kept, and a better one is suggested** (#122, `host:contamination`; Randal, 24 Dec 2026:
   "The user needs to be alerted if draft/cite thinks it has a better cue … The user could say keep their existing one

@@ -271,6 +271,17 @@
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }
 .di-columns > :first-child { margin-top: 0; }
+/* The frame File → Print… prints from (print.js): never seen on screen, never printed with the page. */
+.di-print-frame { position: fixed; left: -10000px; top: 0; width: 210mm; height: 297mm; border: 0; opacity: 0; pointer-events: none; }
+/* A figure drawn live (a JS figure) gives a static copy for paper: [data-print-static] shows only in print, and
+   [data-print-live] (or .di-no-print) only on screen. print.js's stylesheet does the same. */
+:where(.di-article) [data-print-static] { display: none; }
+@media print {
+  .di-print-frame { display: none !important; }
+  :where(.di-article) [data-print-static] { display: block; }
+  :where(.di-article) span[data-print-static] { display: inline; }
+  :where(.di-article) :is([data-print-live], .di-no-print) { display: none !important; }
+}
 @media print {
   /* Not display:none: a box that isn't drawn can't break a page. */
   .di-break { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }

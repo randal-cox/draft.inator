@@ -91,8 +91,10 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'break-column', menu: 'break', section: 'breaks', label: 'Column break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   { id: 'break-section', menu: 'break', section: 'breaks', label: 'Section break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   // On a chip: that chip's own actions.
-  { id: 'chip-edit', section: 'chip', label: 'Edit…', icon: 'edit', when: on('chip') },
-  { id: 'chip-remove', section: 'chip', label: 'Remove', icon: 'remove', when: on('chip') },
+  // A footnote's chips go somewhere rather than open a form: a reference to its note, a note's marker back to where
+  // it's used. A note's marker is fixed to its note (tidy.js `fixed`), so it can't be removed or moved on its own.
+  { id: 'chip-edit', section: 'chip', label: 'Edit…', labels: { footnote: 'Go to note', 'footnote-def': 'Go to where it’s used' }, icon: 'edit', when: on('chip') },
+  { id: 'chip-remove', section: 'chip', label: 'Remove', icon: 'remove', when: and(on('chip'), ctx => !ctx.chip?.fixed) },
   { id: 'chip-copy', section: 'chip', label: 'Copy tag', icon: 'copy', when: has('copyTag', 'chip') },
   { id: 'chip-move', section: 'chip', label: 'Move', icon: 'move', key: 'Alt+Shift+Arrow', when: has('move', 'chip') },
   // Always at the end.
@@ -184,7 +186,8 @@ export function contextOf({ start, end, chips = [], hit = null }) {
  * The menu's items for a context, in order, with 'separator' between sections (never at either end, never two), and
  * each submenu as `{ id, label, icon, submenu: [...] }` (left out when nothing in it is there). Items with a check carry
  * `checked` (true or false) for this context.
- * `ctx`: `{ kind, line, has }`: `line` is lineContext's (`{ heading, list, quote, table, box, code }`), `has` what the
+ * `ctx`: `{ kind, line, has, chip }`: `chip` the chip it was opened on (`{ kind, fixed }`; a footnote's chips name
+ * Edit… for where it goes, and a fixed one has no Remove), `line` is lineContext's (`{ heading, list, quote, table, box, code }`), `has` what the
  * editor offers (`{ cut, copy, paste, copyTag, citation, reference, footnote, box, equation, figure, table, break,
  * move, find, count }`), and whatever added items' `when` reads. `added`: added items (the registry's, then the
  * host's). An added item whose `when` throws is left out.
@@ -193,7 +196,8 @@ export function contextOf({ start, end, chips = [], hit = null }) {
 export function contextMenuItems(ctx, added = []) {
   const shown = [...CONTEXT_ITEMS, ...added.map(i => ({ menu: null, role: 'menuitem', ...i }))]
     .filter(it => { try { return !!it.when(ctx); } catch { return false; } })
-    .map(it => (it.checked ? { ...it, checked: !!it.checked(ctx) } : it));
+    .map(it => (it.checked ? { ...it, checked: !!it.checked(ctx) } : it))
+    .map(it => (it.labels?.[ctx.chip?.kind] ? { ...it, label: it.labels[ctx.chip.kind] } : it));
   const build = menu => {
     const subs = CONTEXT_SUBMENUS.filter(s => s.menu === menu).map(s => ({ ...s, submenu: build(s.id) })).filter(s => s.submenu.length);
     // On empty text Insert ▸ comes before Format ▸ (there's nothing selected to format).
