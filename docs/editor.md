@@ -8,6 +8,22 @@ window, or sit in a clearly marked, rounded box inside a site's own page, with t
 view. See both in the demos: [the live editor](https://randal-cox.github.io/draft.inator/demo/editor/) and
 [editing inside a site](https://randal-cox.github.io/draft.inator/demo/site/).
 
+## Design rules
+
+Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari):
+
+- **Dialogs, not panels.** New UI never opens as a panel at the end of the page, or below a list, and the page is
+  never scrolled to show it: it opens in a dialog over what you were doing, so you keep your place. (The Versions
+  panel's chosen version, Compare two, Find in versions' results, and its questions are dialogs.)
+- **Every dialog can be moved.** Drag its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for
+  steps of 50 pixels); it stays inside the browser window, and the same kind of dialog opens where it was left, for
+  the session. This is one hook (`watchDialogs` in `floating.js`): every `<dialog>` that opens inside the editor gets
+  it, so a new dialog needs nothing of its own. Its heading (what `aria-labelledby` names, else its first `h2` or
+  `h3`) is the title bar; one without a heading gets a bar named from its `aria-label`.
+  `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
+- **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
+  list); details go in the dialog for the thing chosen.
+
 ## What to load
 
 ```html
@@ -49,8 +65,8 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
-| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. It doesn't turn versions on |
-| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing }`) |
+| `storageKey` | Keep the draft, small uploads, and the view in this browser under this name. Off by default. The page's own text always loads; a kept draft that differs is offered (Restore or Discard; **Set aside** when versions are on, which keeps it as a version), with a warning if the page has changed since, and is forgotten after a successful save. Each tab keeps its own copy (`<storageKey>:draft:<tab>`), so two tabs of one page never overwrite each other's; on opening, each kept copy is offered in turn, except one a tab open now is keeping (see Versions, "Two tabs"). It doesn't turn versions on |
+| `versions` | Versions of the text (see Versions). `false` or absent: none, and no IndexedDB copy is made. `true`, or `{ key, limits, timing }`: kept in this browser. Or your own store (`{ list, read, add, … }`, or `{ store, timing, outbox, key }`) |
 | `merge` | Merging, when your `save` is refused with `conflict` or a newer version arrives: `{ fetch, accepted, extraItems, onExtraItem }`, all optional (see Merging) |
 | `zones` | Your audience zones, `zones(text)` → `[{ start, end, zone }]` (and `marker`, `problem` entries): parts of a text for some readers only. Merges, and the merge view's check before Accept, use them so words never change who can read them without a person deciding (see Merging) |
 | `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
@@ -129,7 +145,12 @@ standalone file, `<slug>.html`: the article as the preview draws it (citations a
 has the site's records, figures, tables, and maths as MathML), with a small stylesheet of its own and no scripts. An
 image only this page can reach (an upload not yet saved, a site's sample image, any image on the same site) is put
 in the file as a `data:` address, so the file works anywhere; an image elsewhere is left at its full address (and
-needs the network). The file says when it was exported, in a `<meta>` and a line at the end. **Export ▸ PDF (by printing)…** is
+needs the network). The file says when it was exported, in a `<meta>` and a line at the end. With versions on,
+both exports also name the version they come from, or say "unsaved changes" when the text has changed since the
+newest version: the HTML in `<meta name="draft-inator-version">` (and `draft-inator-version-id`) and its last line
+("Exported from draft.inator, 2026-12-24 15:00 UTC, from the saved version of 2026-12-24 14:02 UTC, “sent out”"), the
+Markdown in an HTML comment added as its last line (`<!-- Exported from draft.inator, …: … (version <id>). -->`),
+which Markdown renderers don't show. With versions off, the Markdown is the text exactly, as before. **Export ▸ PDF (by printing)…** is
 Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
 editor doesn't make PDFs itself (the browser's are better than any made in a page, and breaks already print).
 
@@ -142,6 +163,82 @@ beside them in print (`editor.css`, "Print"), so it works for ⌘P and for print
 hidden (the `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose
 own layout clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that
 in its print styles.
+
+## The Edit menu
+
+Edit sits between File and View, and is configured the same way (Randal, 24 Dec 2026): the `edit` option says which
+items exist; an item turned off is **absent, not greyed**; each key is `true` (the editor's own), `false`, or a function
+of yours, called with the editor. `edit: false` takes the whole menu away, and leaves ⌘F to the browser.
+
+```js
+mountEditor(el, { text, render, edit: { paste: false, find: false } });   // a host with its own Find
+```
+
+| Key | Menu item | Default | What it does |
+|---|---|---|---|
+| `undo`, `redo` | Undo (⌘Z), Redo (⇧⌘Z; Ctrl+Shift+Z) | On | The text pane's own Undo history, as the keys do: one history, whichever you use |
+| `cut`, `copy` | Cut (⌘X), Copy (⌘C) | On | The selection in the text, through the browser's own cut and copy (or the Clipboard API where that is refused). With nothing selected, it says so |
+| `paste` | Paste (⌘V) | On where the browser lets a page read the clipboard (`navigator.clipboard.readText`) | Pastes plain text at the cursor, reported as a `paste`. Where the browser has no such API the item is left out, and where it refuses (the writer said no to its prompt) it says to press ⌘V, which always works |
+| `selectAll` | Select all (⌘A) | On | All of the text |
+| `find` | Find… (⌘F) | On | The Find window (below). `false` leaves ⌘F to the browser; a function of yours gets ⌘F too |
+| `findInVersions` | Find in versions… | On with the editor's own Versions panel | Opens the Find window with **All versions** chosen. A function of yours shows it either way |
+
+**The Find window** (Edit → Find…, or ⌘F anywhere in the editor; the selection, up to 1,000 characters, becomes the search) is a
+small window over the editor that stays open while you write (Randal, 24 Dec 2026; laid out after BBEdit's Find window,
+in the editor's own look). It opens at the top right of the browser window, over the preview, and can be moved: drag
+its title bar, or focus the title bar (Tab) and use the arrow keys (Shift for steps of 50 pixels). It is always kept
+inside the browser window, also when the window is made smaller, and it opens where you left it for the rest of the
+session (`sessionStorage`), as do its options. Escape (or ×) closes it and puts the cursor back in the text, with the
+current match selected.
+
+- **Find:** and **Replace:** are boxes on the left, in a monospace font and several lines high: Enter in Find is
+  Next, Shift+Enter Previous, and Option+Enter (Alt+Enter) puts in a new line (a literal search can span lines).
+  Enter in Replace is Replace & find.
+- **The buttons** on the right: **Next** (the default), **Previous**, **Find all** (every match listed under the
+  status line, by line, each one a button that goes to it); then **Replace** (the selected match; the first press goes
+  to the next match, so you see what would be replaced), **Replace all** (every match as **one Undo step**), and
+  **Replace & find** (replace, then go to the next). ⌘G and ⇧⌘G work from the text, the window, the preview, and the
+  Versions panel; with the window closed they go to the next or previous match in the text and say where.
+- **Matching:** **Case sensitive**, **Entire word** (not inside a longer word, in any script), **Grep (regex)** (a
+  JavaScript pattern; `$1`…`$99`, `$<name>`, `$&`, and `$$` in Replace work as in JavaScript), and **Show matches**
+  (on by default).
+- **Search in:** **This text** or **All versions** (where versions are on), and **Wrap around** (on by default: after
+  the last match, Next goes on from the top; off, it stops and says "No more matches after this point").
+- **The status line** says "8 matches found.", "Match 3 of 8.", "No matches.", or what is wrong with a pattern, and,
+  for a match inside a marker, which marker.
+
+**Every match is shown** (Randal: "it said it found hits, and I couldn't tell what was highlighted"). With Show
+matches on, every match in the text has a strong yellow background with a thin outline, and the current one a
+stronger orange background with a thick outline, scrolled to the middle of the pane; with it off, only the current one
+is marked. In the plain text box the marks are drawn on a layer behind the text (the box goes see-through, so the words
+stay crisp), in Tidy view by CodeMirror; a match inside a chip marks the whole chip, and one inside a table or figure
+card outlines the card. The preview marks the same matches in its words where the browser has the CSS Custom Highlight
+API (Chrome, Edge, Safari 17.2+, Firefox 140+), a text node at a time (so not across a link or emphasis, nor in what a
+marker draws). The colours are `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`, `--di-hit-cur-line`, and
+`--di-hit-ink`, with light and dark values; the text on each keeps at least 4.5:1 contrast.
+
+- **Markers are never broken.** A match inside (or across the edge of) a citation or figure marker, maths, a
+  cross-reference, a break, or a wrapped table's `{table …}` or `{/table}` line is found, and the status line says where it is;
+  Replace refuses it (edit the block with its form, ⌘E), and Replace all leaves it and says how many it left. A
+  replacement that would change a marker beside a match (a `$` that would pair with the maths after it) is refused as
+  a whole. In **Tidy view**, matches inside chips are found in the marker's text, and the status line says "inside a citation
+  marker, shown as a chip"; a table shown as a card can be searched and replaced in.
+- **Regular expressions are checked and time-limited.** A pattern that isn't valid is said in the window (and not
+  searched). A repeat inside a repeat, such as `(a+)+`, is refused before it runs, since it can take exponential
+  time. A pattern is matched a line at a time, as grep does (so a match never spans lines), and a search that takes
+  over 200 ms (on a version, or the text) stops there and says so; Replace all then refuses, as it would miss some.
+- **All versions** searches every version with the same query and options, newest first, a page at a time; the
+  Versions panel opens beside the text and what it found is listed in a dialog over it (see Versions). Replace isn't offered there: versions
+  are the history, and stay as they were.
+
+`edit-menu.js` has the pure parts (`resolveEditMenu`, `compileFind`, `searchText`, `nextMatch` with Wrap around,
+`findStatus`, `matchLines`, `replaceMatches`, `expandReplacement`), and `floating.js` the window's place
+(`clampPosition`, `nudgePosition`), tested in Node; `find-dialog.js` has the window and `find-highlight.js` the marks.
+`test/browser/find-and-versions.check.cjs` checks the window in headless Chromium.
+
+**Undo and versions.** The editor's Undo is the text pane's own: it lasts for this sitting, and is gone when the page
+is reloaded. Older states are in Versions (File → Versions…), kept as you work, so going further back than Undo
+reaches is Restore, not Undo.
 
 ### Keys
 
@@ -161,7 +258,10 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
-| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
+| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
+| ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
+| ⌘F | Find… | Anywhere in the editor, and with nothing focused when it is the page's only editor; in the Versions panel, Find with All versions chosen. Heard on the window before the page and the browser (Safari otherwise opens its own find); left alone in another field on the page and while one of the editor's modal dialogs is open. Left to the browser with `edit: { find: false }` or `edit: false` |
+| ⌘G, ⇧⌘G | Next and previous match | As ⌘F: anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
 
 ## The Tools menu
 
@@ -529,20 +629,108 @@ lets a person accept a model's suggestion saves the version with the person as `
 `timing` changes the rules: `{ pause, minWords, minWork, every, sittingGap, bigPaste }` (milliseconds and words;
 defaults 30 000, 20, 120 000, 300 000, 1 800 000, and 200).
 
-**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It lists versions
-newest first, grouped by sitting (a stretch without a 30-minute gap), with saved and named ones shown even when a
-sitting is closed; choosing one compares it with the current text, word by word (`<del>` and `<ins>`, struck through
+**The Versions panel** (File → Versions…) takes the preview's place, so the text stays in view. It shows only the
+button bar, the filter, and the list (Design rules, above): versions newest first, a page at a time, each sitting (a
+stretch without a 30-minute gap) starting with a line saying when it was. Choosing one opens it in a dialog over the
+list (the list doesn't move or scroll; another row can be chosen while it is open, and Escape or × closes it), with
+where versions are kept, its details, and a comparison with the current text, word by word (`<del>` and `<ins>`, struck through
 and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
 their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
-engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare two…** compares
-any two versions (or a version with the current text). **Undo this version's changes** takes out what that version
+engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare** in the bar,
+with two selected, compares them in a dialog, where either can be changed (or set to the current text). **Undo this version's changes** takes out what that version
 changed, keeping everything since, through the merge view (see Merging): "before" is the version it was made from
 (its `base`), or else the one listed before it. **Restore this version** keeps the current text as a version first, replaces the
 text as one Undo step, and adds a *restored* version; Undo puts back what was there, and never removes a version.
 A version holds only the text: with the Details panel that includes the front matter's `document:` key, so a restored
 version brings back its document settings; in body-only mode they're kept by the host, and restoring leaves them as
 they are (see Document settings).
-Rename and Remove (which asks first) appear where the store has them. Arrows move through the list; Escape closes it.
+Rename and Delete (which does as Delete in the bar does, below) appear where the store has them. Escape closes the
+panel (or the dialog, when the focus is in one).
+
+**The list, in the inator style** (Randal, 24 Dec 2026, after his look at PR #106). Every row has a checkbox; there is
+no separate Select mode.
+
+- **The button bar** on top, icon over label: **Undo** and **Redo** (deletes, renames, imports, and put-backs made in
+  the panel, for as long as the page is open: closing the panel keeps them), **Delete** (red; the selected versions),
+  **Export** ("Export 3" with three selected, "Export all" with none), **Import**, **Compare** (one selected: with the
+  current text; two: with each other, the older first), **Restore** (one selected), and **Recently deleted** (where the
+  store keeps deleted versions; below). A button that needs a selection says so and is greyed
+  (`aria-disabled`, so it stays in the bar's Tab stop and a screen reader hears why); the arrow keys move along the
+  bar.
+- **The filter** below it keeps the rows whose name or kind holds the words, or whose text does (read a page at a time,
+  as Find in versions is); Escape clears it. Beside it, **Select automatic, older than** a day, a week, a month, or
+  three months, and **Select**, adds automatic versions without a name (never the newest; the whole store) to the
+  selection.
+- **Pages**, as in wav.inator: the footer says "1–25 of M · K selected" on the left ("(filtered from N)" while the
+  filter is on) and, on the right, **Rows** (10, 25, 50, or 100; 25 to start, the choice kept for the session) and
+  ‹ page / pages ›. The selection is kept across pages.
+- **The header checkbox**, "Select all shown", acts on **the page shown** and cycles: the first click selects every
+  row on the page (rows on other pages, or hidden by the filter, keep their selection), the second selects none of
+  them, and the third goes back to the selection you had before the first. It shows a dash (indeterminate) when some
+  on the page are selected. When you had none or all, it is just all and none; ticking a row in between starts the
+  cycle again.
+- **Keys and clicks:** Space on a row ticks it (Enter opens it); Shift+Up and Shift+Down extend the selection from the
+  last row ticked; Shift-click (on a row or its checkbox) ticks the range; ⌘-click or Ctrl-click ticks one row; ⌘A or
+  Ctrl+A in the list selects every row on the page. Up and Down move between rows.
+
+**Delete** moves the selected versions to **Recently deleted**, where the store keeps one (`trash`, `untrash`, and
+`deleted`, as the browser store has; see [versions and save](versions-and-save.md), section 4), without asking: a
+notice at the foot of the window says "Deleted 1 version. Undo", and stays until you dismiss it (×) or do something
+else in the panel, even if the panel closes. Its **Undo**, or the bar's, puts them back; Redo deletes them again.
+**Recently deleted** in the bar lists them (the most recently deleted first, for 30 days after deletion, then they go
+for good), with **Put back** and **Delete permanently**, which asks first, naming the count ("Delete 3 versions
+permanently?"). Only there can a version be deleted permanently. Choosing one opens it in the dialog, with the same
+two buttons. A store without Recently deleted removes at once, as before: Delete asks first, saying what goes (how
+many of each kind, the named ones by name, any that can't be removed here; "Remove all 40 versions of this document
+from this browser?" with every version selected, and a second time when named or saved versions are among them), and
+the notice still offers Undo where the store can put versions back (`import`), with their ids, times, names, and keys.
+
+Why the history outlives the panel: on 24 Dec 2026 Randal deleted a version after Find in versions and found no way to
+get it back. The delete itself was undoable (the bar's Undo, at the top of the panel, and a line in the status
+line saying so), but the panel's Undo history was cleared whenever the panel closed: Escape with the focus anywhere in
+the panel, Close, or opening the merge view (Undo this version's changes). Escape is the likely one: after the
+delete the focus is in the panel, and Escape there closes it.
+
+**Export** writes one JSON file, `<slug>.versions.json` (or the title made into a file name):
+`{ format: "draft-inator-versions", formatVersion: 1, key, title, exported, count, versions }`, each version its
+VersionInfo plus `text` (and, from the browser store, its idempotency `key`), whole: a field this editor doesn't know
+is written out as it came in. Any store can be exported (`list` and `read`); the browser store's `export()` is used
+where there.
+
+**Import** reads such a file (choose it, or drop it on the Import button). It skips versions already here (the same
+id, the same idempotency key, or an exact duplicate: the same time and the same text), and says how many it added,
+skipped, and couldn't read; it asks first only when the file came from another document. It never replaces a
+version. With the browser store it uses `import()`, so imported versions keep their ids, times, kinds, names, and any
+fields the store doesn't know; with a host's store that has only `add`, each version is added (oldest first, with its
+`at`, `kind`, `name`, and `key`). The usual pruning then applies. Undo takes an import back.
+
+**Find in versions** is the Find window's **All versions** (Edit → Find in versions…, or ⌘F in the panel): the
+versions found are listed in a "Found in versions" dialog over the list, with × to close it. Without the Edit menu's Find (`edit: { find: false }`
+or `edit: false`), Edit → Find in versions… puts the cursor in the panel's filter. A plain search is case-insensitive,
+with the query's spacing folded (so a phrase is found across a line break), its characters taken literally; Case
+sensitive, Entire word, and Grep work as in the Find window, and a pattern gives up on a version after 200 ms (the
+status says how many were searched only in part). It reads the store a page of 20 at a time, newest first, listing
+versions as they are found, so a store of thousands is searched without freezing the page; Stop ends it, and a new
+search ends the last. Choosing a result shows that version, with the words marked (`<mark>`) in its view and folded
+paragraphs holding them opened; Next match moves between them. **Select the N versions found** adds them to the
+list's selection, for Delete, Export, or Compare; the text in the page, its Undo history, and its recovery copy may
+still hold the words.
+
+`versions-extras.js` has the pure parts (`findMatches`, `searchVersions`, `versionsFile`, `parseVersionsFile`,
+`planLoad`, `exportChoice`, `importInto`, `olderAutomatic`, `removalSummary`, and `keepForUndo`) and `list-select.js` the
+selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `pageOf`, `pageWith`), tested in Node;
+`versions-tools.js` has the panel's part.
+
+**Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
+both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
+`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
+(`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
+copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
+tab's, and isn't offered; one identical to the page or to a newer copy is forgotten. With versions on, each offered
+copy also becomes a version. The single copy earlier versions of the editor kept (`<storageKey>:draft`) is still
+offered, and forgotten on Save.
 
 **In this browser** (`versions: true` or `{ key, limits, timing }`): `createBrowserVersions` in `versions.js`, one
 IndexedDB database (`draft-inator-versions`), opened only when first used, texts compressed with the browser's
@@ -588,10 +776,15 @@ site", "the server"; the editor's messages use it), and `restore(id, { text })`,
 Throw errors with a `code`:
 
 - `offline`: the version waits in the editor's outbox and is sent again, oldest first and unchanged, when the browser
-  is back online and before the next version. The outbox is in memory, in this tab: closing the tab loses it (the
-  recovery copy, when the host keeps one, still has the text). The status line says "Can’t reach the site: versions are
-  kept in this tab until you’re back online". A retried text older than the newest version the editor knows doesn't
-  become its newest.
+  is back online and before the next version. For your store, the outbox is also kept in IndexedDB (a database of
+  its own, `draft-inator-outbox`, keyed by the document: your store's `key`, the `key` option, or `storageKey`), so
+  a version still waiting when the tab closes or reloads is sent on the next load, with its original `at`, `base`, and
+  `key` (`age` counted from when it was captured), and the status line says so. The status line says "Can’t reach the
+  site: versions are kept in this browser until you’re back online". Pass `versions: { store, outbox: false }` to keep
+  the outbox in memory only (closing the tab then loses it; the recovery copy, when you keep one, still has the text;
+  the message says "in this tab"). On signing out, `persistentOutbox({ key }).clear({ prefix })` (versions-extras.js)
+  forgets waiting versions too. Two tabs of one document may both send a waiting version; your store's idempotency
+  `key` check keeps it once. A retried text older than the newest version the editor knows doesn't become its newest.
 - `forbidden`: the writer is told once, and automatic versions stop for the rest of the sitting, so someone who lost
   access doesn't send the text again every few minutes. Save still tries (and reports the error); a Save that gets
   through starts them again, and so does reopening the page.

@@ -875,16 +875,11 @@
 .di-v-name { font-style: italic; }
 .di-v-size { color: var(--di-muted); margin-left: auto; }
 .di-v-empty { color: var(--di-muted); padding: .5rem 0; }
-.di-v-detail { border-top: 2px solid var(--di-line); margin-top: .75rem; padding-top: .5rem; }
-.di-v-detail[hidden] { display: none; }
 .di-v-detail h3 { margin: .2rem 0; font: 600 1rem/1.3 var(--di-sans); }
-.di-v-detail h3:focus { outline: none; }
 .di-v-detail h4 { margin: .9rem 0 .2rem; font-size: .85rem; }
 .di-v-actions, .di-v-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin: .4rem 0; }
 .di-v-tools label { margin-right: auto; font-size: .85rem; }
-.di-v-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem .7rem; border-left: 4px solid var(--di-error);
-  background: var(--di-surface); margin: .4rem 0; }
-.di-v-confirm[hidden] { display: none; }
+.di-editor .di-v-confirm { width: min(30rem, calc(100vw - 32px)); }
 .di-v-summary { margin: .4rem 0; font-size: .85rem; }
 .di-v-diff { font: 1rem/1.6 var(--di-serif); }
 .di-v-diff p { margin: 0 0 .8rem; white-space: pre-wrap; }
@@ -907,6 +902,141 @@
 .di-v-source { font: .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .di-v-source del, .di-v-source ins { display: block; }
 .di-v-diff [data-change]:focus { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+/* Find in versions, and all of a document's versions (versions-tools.js) */
+.di-v-find label { display: block; font-size: .82rem; font-weight: 600; margin-bottom: .2rem; }
+.di-v-find-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.di-v-find-row input { flex: 1 1 10rem; min-width: 0; }
+.di-v-find-status { margin: .3rem 0; min-height: 1.2em; font-size: .82rem; color: var(--di-muted); }
+.di-v-results { list-style: none; margin: 0 0 .3rem; padding: 0; max-height: 16rem; overflow: auto; border-top: 1px solid var(--di-line); }
+.di-v-results[hidden], .di-v-find .di-v-actions:not(:has(button:not([hidden]))) { display: none; }
+.di-v-snippet { flex-basis: 100%; color: var(--di-muted); font-size: .8rem; }
+.di-v-snippet mark, .di-v-diff mark.di-v-hit { background: var(--di-mark); color: inherit; padding: 0 .1em; border-radius: 2px; }
+.di-v-diff mark.di-v-hit { outline: 1px solid var(--di-warn-line); }
+.di-v-diff mark.di-v-hit:focus { outline: 3px solid var(--di-focus); outline-offset: 1px; }
+.di-v-manage { border-top: 1px solid var(--di-line); margin-top: .6rem; padding-top: .4rem; }
+.di-v-manage h3 { margin: .2rem 0; font: 600 .85rem/1.3 var(--di-sans); }
+.di-v-find-own label { display: inline; font-weight: normal; }
+.di-v-find-own > label:first-child { display: block; font-weight: 600; }
+.di-v-find-head { margin: 0 0 .2rem; font: 600 .82rem/1.3 var(--di-sans); }
+.di-v-find-row:not(:has(> :not([hidden]))) { display: none; }
+.di-v-more { margin-top: .4rem; }
+.di-v-more > summary { cursor: pointer; font-size: .82rem; color: var(--di-muted); }
+.di-v-more > .di-v-actions { margin-top: .3rem; }
+/* Select, Remove selected, and the Undo after a removal */
+/* The list, in the "inator" style: a button bar (icon over label), a filter, a header checkbox that cycles all → none →
+   as before, a checkbox on every row, and "1–N of M · K selected" below (versions-tools.js, list-select.js). */
+.di-v-top { position: sticky; top: -1rem; z-index: 1; background: var(--di-bg); padding-top: .2rem; }
+.di-v-bar { display: flex; flex-wrap: wrap; align-items: stretch; gap: .25rem; padding: .3rem; margin: .4rem 0 .5rem;
+  border: 1px solid var(--di-line); border-radius: 10px; background: var(--di-surface); }
+.di-v-bar-gap { width: 1px; margin: .25rem .2rem; background: var(--di-line); }
+.di-editor .di-v-tool { display: flex; flex-direction: column; align-items: center; gap: .15rem; min-width: 3.6rem; padding: .35rem .4rem .3rem;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--di-ink); font: 600 .72rem/1.1 var(--di-sans); }
+.di-editor .di-v-tool:hover:not(.di-v-off) { border-color: var(--di-line); background: var(--di-bg); }
+.di-v-icon { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.di-editor .di-v-tool-danger { color: var(--di-error); }
+.di-editor .di-v-tool[hidden] { display: none; }
+.di-editor .di-v-tool.di-v-off { opacity: .4; cursor: default; }
+.di-editor .di-v-tool.di-v-drop { border: 2px dashed var(--di-accent); background: var(--di-bg); }
+.di-v-filter { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .4rem; }
+.di-editor .di-v-filter-q { flex: 1 1 12rem; min-width: 0; width: auto; font: inherit; color: var(--di-ink); background: var(--di-surface);
+  border: 1px solid var(--di-line); border-radius: 999px; padding: .3rem .8rem; }
+.di-v-age { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; font-size: .8rem; color: var(--di-muted); }
+.di-v-age[hidden] { display: none; }
+.di-editor .di-v-age label { display: inline; margin: 0; font-weight: 400; }
+.di-editor .di-v-age select { width: auto; padding: .15rem .3rem; }
+.di-editor .di-v-age button { padding: .2rem .5rem; font-size: .78rem; }
+.di-v-listhead { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-bottom: 2px solid var(--di-line); font-size: .8rem; color: var(--di-muted); }
+.di-editor .di-v-listhead label { margin: 0; font-weight: 600; flex: 1; }
+.di-v-listhead-change { margin-left: auto; }
+.di-v-check { width: 1rem; height: 1rem; margin: 0; flex: none; accent-color: var(--di-accent); }
+.di-v-groups > li.di-v-sitting-head { border-top: 0; padding: .55rem .5rem .15rem; font-size: .76rem; font-weight: 600; color: var(--di-muted); }
+.di-v-groups > li.di-v-row { display: flex; align-items: center; gap: .5rem; padding: 0 0 0 .5rem; border-top: 1px solid var(--di-line); }
+.di-v-groups > li.di-v-row:has(.di-v-check:checked) { background: color-mix(in srgb, var(--di-accent) 10%, transparent); }
+.di-v-row > .di-v-item { flex: 1; min-width: 0; }
+.di-v-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; margin: .3rem 0 0;
+  padding: .35rem .5rem; border-top: 2px solid var(--di-line); font-size: .8rem; color: var(--di-muted); font-variant-numeric: tabular-nums; }
+.di-v-pager { display: inline-flex; align-items: center; gap: .35rem; }
+.di-editor .di-v-pager label { display: inline; margin: 0; font-weight: 400; }
+.di-editor .di-v-pager select { width: auto; padding: .1rem .3rem; }
+.di-editor .di-v-page { min-width: 1.8rem; padding: .1rem .4rem; font-size: .95rem; line-height: 1.2; }
+.di-editor .di-v-page:disabled { opacity: .4; }
+.di-editor .di-v-tool[aria-pressed="true"] { border-color: var(--di-accent); background: var(--di-bg); }
+/* Dialogs over the Versions list: a version, two compared, and what Find found (versions-panel.js, versions-tools.js).
+   Shown, not modal: the list stays usable and never moves; each can be moved (floating.js). */
+.di-editor .di-v-dialog { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 41; width: min(46rem, calc(100vw - 32px));
+  max-height: calc(100vh - 64px); overflow: auto; padding: .6rem 1rem 1rem; color: var(--di-ink); background: var(--di-bg);
+  border: 1px solid var(--di-line); border-radius: 12px; box-shadow: 0 14px 40px rgb(0 0 0 / .25), 0 2px 6px rgb(0 0 0 / .12); font: .9rem/1.5 var(--di-sans); }
+.di-editor .di-v-dialog.di-v-find { z-index: 40; width: min(30rem, calc(100vw - 32px)); inset: 5rem 1.5rem auto auto; margin: 0; }
+.di-editor .di-v-dialog.di-v-two { z-index: 42; }
+.di-v-dlg-head { display: flex; align-items: center; gap: .5rem; margin: 0 0 .2rem; }
+.di-v-dlg-head h3 { flex: 1; margin: .2rem 0; font: 600 1rem/1.3 var(--di-sans); }
+.di-editor .di-v-dlg-close { padding: .05rem .5rem; font-size: 1.2rem; line-height: 1.2; background: transparent; border-color: transparent; color: var(--di-muted); }
+.di-editor .di-v-dlg-close:hover { color: var(--di-ink); border-color: var(--di-line); }
+/* "Deleted 1 version. Undo": stays until dismissed or another action (versions-tools.js). */
+.di-v-notice { position: fixed; z-index: 45; left: 50%; bottom: 1.25rem; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem;
+  padding: .5rem .6rem .5rem 1rem; border-radius: 10px; background: var(--di-ink); color: var(--di-bg); font: .88rem/1.3 var(--di-sans);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .25); max-width: calc(100vw - 32px); }
+.di-v-notice[hidden] { display: none; }
+.di-editor .di-v-notice button { padding: .2rem .6rem; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; font-weight: 600; }
+.di-editor .di-v-notice .di-v-notice-close { border-color: transparent; font-size: 1.1rem; line-height: 1; }
+.di-editor .di-v-notice button:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+/* Every dialog can be moved (floating.js): its title bar is dragged, or arrowed when focused. */
+.di-editor .di-dlg-handle { cursor: move; touch-action: none; user-select: none; }
+.di-editor .di-dlg-handle:focus { outline: none; }
+.di-editor .di-dlg-handle:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; border-radius: 4px; }
+.di-editor .di-dlg-bar { margin: -.2rem 0 .4rem; padding: .2rem 0; font-weight: 700; }
+.di-editor dialog.di-moved { margin: 0; right: auto; bottom: auto; inset-inline-end: auto; inset-block-end: auto; }
+.di-editor dialog.di-moving { opacity: .94; user-select: none; }
+/* Find (Edit → Find…, ⌘F): a window over the editor that you can move (find-dialog.js, floating.js), laid out after
+   BBEdit's Find window in the editor's own look. */
+.di-editor { --di-hit-bg: #ffd84d; --di-hit-line: #a87c00; --di-hit-cur-bg: #ff8c1a; --di-hit-cur-line: #9a3412; --di-hit-ink: #1d1b18; }
+@media (prefers-color-scheme: dark) {
+  .di-editor:not([data-di-theme="light"]) { --di-hit-bg: #7a5f00; --di-hit-line: #e0b400; --di-hit-cur-bg: #a34400; --di-hit-cur-line: #ffa25c; --di-hit-ink: #fff8ec; }
+}
+.di-editor[data-di-theme="dark"] { --di-hit-bg: #7a5f00; --di-hit-line: #e0b400; --di-hit-cur-bg: #a34400; --di-hit-cur-line: #ffa25c; --di-hit-ink: #fff8ec; }
+.di-find-dialog { position: fixed; z-index: 50; width: min(38rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+  background: var(--di-surface); color: var(--di-ink); border: 1px solid var(--di-line); border-radius: 10px;
+  box-shadow: 0 12px 36px rgb(0 0 0 / .22), 0 2px 6px rgb(0 0 0 / .12); font: .85rem/1.35 var(--di-sans); }
+.di-find-dialog[hidden] { display: none; }
+.di-find-dialog.di-moving { opacity: .92; user-select: none; }
+.di-fd-title { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem .3rem .8rem; cursor: move; touch-action: none; user-select: none;
+  background: var(--di-bg); border-bottom: 1px solid var(--di-line); border-radius: 10px 10px 0 0; }
+.di-fd-title-text { flex: 1; font: 600 1.3rem/1.2 var(--di-serif); color: var(--di-ink); }   /* the same as every dialog's heading (Count, Document settings) */
+.di-editor .di-fd-title:focus-visible { outline: 3px solid var(--di-focus); outline-offset: -3px; }
+.di-editor .di-fd-close { padding: .05rem .5rem; font-size: 1.1rem; line-height: 1.2; border-color: transparent; background: transparent; }
+.di-fd-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .8rem; padding: .6rem .8rem .2rem; }
+.di-fd-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem .5rem; align-items: start; align-content: start; }
+.di-editor .di-fd-fields label { margin: .35rem 0 0; text-align: right; }
+.di-editor .di-fd-fields textarea { font: .85rem/1.4 var(--di-mono); resize: vertical; min-height: 2.6rem; background: var(--di-bg); }
+.di-editor .di-fd-fields textarea:disabled { opacity: .5; }
+.di-editor .di-fd-fields textarea[aria-invalid="true"] { border-color: var(--di-error); box-shadow: 0 0 0 1px var(--di-error); }
+.di-fd-buttons { display: flex; flex-direction: column; gap: .3rem; min-width: 8.5rem; }
+.di-fd-gap { height: .35rem; }
+.di-editor fieldset.di-fd-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .9rem; border: 0; margin: 0; padding: .3rem .8rem; }
+.di-editor .di-fd-row legend { float: left; padding: 0; margin-right: .2rem; min-width: 5.2rem; font-weight: 600; }
+.di-editor .di-fd-opt { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-weight: 400; white-space: nowrap; }
+.di-fd-scope { display: inline-flex; gap: .9rem; padding-right: .9rem; border-right: 1px solid var(--di-line); }
+.di-fd-error { margin: .2rem .8rem 0; color: var(--di-error); font-weight: 600; }
+.di-fd-error[hidden] { display: none; }
+.di-fd-status { margin: .2rem .8rem .6rem; min-height: 1.3em; font-weight: 600; }
+.di-fd-results { list-style: none; margin: 0 .8rem .7rem; padding: 0; max-height: 12rem; overflow: auto; border-top: 1px solid var(--di-line); }
+.di-fd-results[hidden] { display: none; }
+.di-editor .di-fd-result { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--di-line); border-radius: 0;
+  padding: .25rem .3rem; background: transparent; font: .8rem/1.35 var(--di-mono); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-editor .di-fd-result[aria-current="true"] { background: var(--di-bg); box-shadow: inset 3px 0 0 var(--di-hit-cur-line); }
+.di-fd-line { color: var(--di-muted); font-family: var(--di-sans); margin-right: .3rem; }
+.di-fd-result mark, .di-editor mark.di-find-hit { background: var(--di-hit-bg); color: var(--di-hit-ink); box-shadow: 0 0 0 1px var(--di-hit-line); border-radius: 2px; }
+@media (max-width: 34rem) { .di-fd-body { grid-template-columns: 1fr; } .di-fd-buttons { flex-direction: row; flex-wrap: wrap; } }
+/* The matches, behind the plain text box (find-highlight.js): the box goes see-through and its background moves to
+   the layer, so the words stay crisp on top of the marks. */
+.di-write { position: relative; }
+.di-editor .di-source.di-find-see-through { position: relative; z-index: 1; background: transparent !important; }
+.di-find-layer { position: absolute; z-index: 0; overflow: hidden; box-sizing: border-box; pointer-events: none; color: transparent; margin: 0; }
+.di-find-layer-text { min-height: 100%; }
+.di-editor .di-find-layer mark.di-find-hit { color: transparent; border-radius: 2px; }
+.di-editor .di-find-layer mark.di-find-current, .di-editor mark.di-find-current { background: var(--di-hit-cur-bg); box-shadow: 0 0 0 2px var(--di-hit-cur-line); }
+/* …and in the preview, where the browser has the CSS Custom Highlight API. */
+.di-editor ::highlight(di-find) { background-color: var(--di-hit-bg); color: var(--di-hit-ink); }
 .di-editor .di-link-button { padding: 0 .2rem; border: 0; background: none; color: var(--di-accent); text-decoration: underline; font-size: inherit; }
 .di-name-dialog input[type="text"] { width: 100%; margin: .25rem 0 .4rem; }
 
@@ -1076,6 +1206,8 @@
 /* The insert row's groups (numbered things, things that point elsewhere, layout) with a quiet divider between them. */
 .di-row-insert .di-group + .di-group { border-left: 1px solid var(--di-line); padding-left: .6rem; }
 .di-row-insert .di-group:not(:has(> :not([hidden]))) { display: none; }
+.di-editor .di-v-row > .di-v-item { margin: 0; border-color: transparent; border-radius: 0; background: transparent; }
+.di-editor .di-v-row > .di-v-item[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--di-accent); }
 
 /* What reading a block repaired (a second cue:), said at the top of its form. */
 .di-editor .di-repair { margin: 0 0 .5rem; padding: .4rem .6rem; font-size: .88rem; color: var(--di-warn-ink); background: var(--di-warn-bg);

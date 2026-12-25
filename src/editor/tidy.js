@@ -129,6 +129,44 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet'; sheet.href = new URL('./tidy.css', import.meta.url).href;
   shadow.append(sheet);
+  // What Find found (find-dialog.js): every match marked, the current one more strongly. A match inside a chip marks
+  // the whole chip (CodeMirror draws no marks inside a stretch a widget replaces).
+  const setFind = StateEffect.define();
+  const findField = StateField.define({
+    create: () => Decoration.none,
+    update: (deco, tr) => {
+      for (const e of tr.effects) if (e.is(setFind)) return findDecorations(tr.state, e.value);
+      return tr.docChanged ? deco.map(tr.changes) : deco;
+    },
+    provide: f => EditorView.decorations.from(f)
+  });
+  function findDecorations(state, { matches = [], current = -1, all = true } = {}) {
+    const n = state.doc.length, ranges = [];
+    const chipsOn = state.field(tidyOn) ? state.field(chipField) : null;
+    matches.forEach((m, i) => {
+      if (!all && i !== current) return;
+      let from = Math.max(0, Math.min(m.start, n)), to = Math.max(0, Math.min(m.end, n));
+      chipsOn?.between(from, to, (a, b, d) => { if (!d.spec.block && a < to && b > from) { from = Math.min(from, a); to = Math.max(to, b); } });
+      if (to > from) ranges.push(Decoration.mark({ class: i === current ? 'di-find-hit di-find-current' : 'di-find-hit' }).range(from, to));
+    });
+    return Decoration.set(ranges, true);
+  }
+  // A card (a table or figure drawn on lines of its own) can't hold a mark: a match inside one marks the card itself.
+  let findState = null;
+  function markCards(v) {
+    const cards = v.contentDOM.querySelectorAll('.di-tidy-card');
+    if (!cards.length) return;
+    const { matches = [], current = -1, all = true } = findState || {};
+    for (const card of cards) {
+      let from = -1, to = -1;
+      try { from = v.posAtDOM(card.parentElement || card); } catch { /* not placed */ }
+      v.state.field(chipField).between(from, from, (a, b, d) => { if (d.spec.block && a === from) to = b; });
+      let hit = false, cur = false;
+      if (to > from) matches.forEach((m, i) => { if ((all || i === current) && m.start < to && m.end > from) { hit = true; if (i === current) cur = true; } });
+      card.classList.toggle('di-find-hit-card', hit);
+      card.classList.toggle('di-find-current-card', cur);
+    }
+  }
   const view = new EditorView({
     parent: shadow,
     state: EditorState.create({
@@ -136,7 +174,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       extensions: [
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField,
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, findField,
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
         EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
@@ -153,6 +191,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
+          if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
         }),
         EditorView.domEventHandlers({
           // A press on a chip is the start of a click (its form opens on release) or of a drag: never a text selection,
@@ -388,6 +427,25 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     topOf(at) { return view.lineBlockAt(Math.min(at, view.state.doc.length)).top; },
     get tidyOn() { return view.state.field(tidyOn); },
     setTidy(on) { view.dispatch({ effects: setTidy.of(!!on) }); },
+    /**
+     * Mark what Find found: `matches` ([{ start, end }]), `current` (its index, or -1), `all` (every match, or only the
+     * current one). With `reveal`, the current match is scrolled to the middle of the pane (the focus stays put).
+     */
+    findMarks({ matches = [], current = -1, all = true, reveal = false } = {}) {
+      const m = matches[current];
+      const effects = [setFind.of({ matches, current, all })];
+      if (reveal && m) effects.push(EditorView.scrollIntoView(Math.min(m.start, view.state.doc.length), { y: 'center' }));
+      findState = matches.length ? { matches, current, all } : null;
+      view.dispatch({ effects });
+      markCards(view);
+      requestAnimationFrame(() => markCards(view));
+    },
+    clearFind() { findState = null; view.dispatch({ effects: setFind.of({ matches: [] }) }); markCards(view); },
+    /** Select a stretch without scrolling (Find scrolls the match to the middle itself). */
+    selectQuietly(a, b = a) {
+      const n = view.state.doc.length;
+      view.dispatch({ selection: { anchor: Math.min(a, n), head: Math.min(b, n) } });
+    },
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
     refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); }
   };
