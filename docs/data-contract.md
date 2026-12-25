@@ -99,6 +99,9 @@ The editor's preview, Tidy view, and Cross-reference dialog read it; a site's bu
 The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
 `DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
 values this version doesn't know (`profiles`, a later setting, a site's own) are ignored, not errors.
+It may carry the `page` group too (paper, margins, and headers and footers: [document settings, "Page"](document-settings.md#page)),
+which is how an app puts its branding in every page's header or footer:
+`window.DRAFT_DOCUMENT = { page: { header: { left: 'Hollowmere Review' }, footer: { center: 'Page {page} of {pages}' } } }`.
 
 ### `window.DRAFT_BOXES`: the site's box presets (unreleased)
 
@@ -274,7 +277,33 @@ document:
       paragraphs: 0
       pages: 0                  # an estimate: counted words ÷ words_per_page
     words_per_page: 500         # for the page estimate (default 500; 1 or more)
+  page:                         # print and Pages layout (unreleased); every default is how printing was before
+    size: auto                  # auto (Letter in the US and Canada, A4 elsewhere) | a4 | letter | legal | a5
+    margin:                     # each a CSS length (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, 0); empty for the paper's own
+      top: ""
+      right: ""
+      bottom: ""
+      left: ""
+    header:                     # templates: one line, up to 200 characters, with tokens (below)
+      left: ""
+      center: ""
+      right: "{title}"
+    footer:
+      left: ""
+      center: "{page}"
+      right: ""
+    first_page: no_header       # same | no_header (the footer stays) | blank
+    numbering:
+      start: 1                  # the first numbered page's number (1 or more)
+      from_section: 1           # pages before this section have no number
+      restart_at_sections: false  # each section's first page gets `start` again
 ```
+
+Tokens in a header or footer: `{page}`, `{pages}` (the last page's number, without restarts), `{section}` (the section's
+first heading at `numbering.section_level`, else its first heading), `{section-page}`, `{section-pages}`, `{title}`,
+`{date}`, `{author}` (the last three from the page's front matter, the title falling back to its first heading). A
+token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, and `pageBoxCSS(…)` in
+`src/editor/pages.js` (pure) are one implementation; see "Headers and footers in the text", below, for a section's own.
 
 - **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
   (`DRAFT_DOCUMENT`), the collection (`DRAFT_DOCUMENT.collections.<name>`), and the article. The article's settings
@@ -326,6 +355,38 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 …the last paragraph before References.
 
 {break page}
+
+### Headers and footers in the text (unreleased)
+
+A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
+language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
+`right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
+with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above):
+
+```
+{header right}
+Part two: {section}
+{header end}
+
+{footer center}
+{section-page} of {section-pages}
+{footer end}
+```
+
+- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
+  anywhere in that section. A block before the first section break is the first section's. The document's `page`
+  settings are the defaults.
+- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
+  the settings. An empty block clears the slot from that section on.
+- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
+- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
+  `{section-pages}` counts every page holding any of it.
+- Never drawn in the text: renderers that know the block leave
+  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
+  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
+  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
+  the text between is the writer's.
+- One implementation: `findSlotBlocks(text)` and `htmlSections(html)` in `src/editor/pages.js` (pure).
 
 ## References
 
@@ -589,6 +650,14 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
   `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
   gain `box`). A page with no boxes is drawn as before.
+
+- Unreleased (additive, pull request "Paged preview"): the `page` group of document settings (paper size, margins,
+  six header and footer templates, the first page, and page numbering), in the `document:` key, `DRAFT_DOCUMENT`, and
+  the `document` option; and header and footer blocks in the text (`{header left|center|right}` … `{header end}`,
+  `{footer …}` … `{footer end}`). A page with neither prints as before. One change of precedence for print:
+  `pageSetup` (and so `printHTML`) now takes the document's `page.size` and margins over the host's `page` print
+  option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
+  it to the option.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

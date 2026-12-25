@@ -3,6 +3,7 @@
 // to the inherited value. The preview follows each change as it's made; Cancel (or Escape) puts it back; Save writes
 // only what changed. A real form: labels, fieldset names, keyboard order, and a polite live example of how things now
 // read. No inline handlers, no inline styles: the host's Content Security Policy is strict.
+import { pageSection } from './page-settings.js';
 import { SETTINGS, GROUPS, LAYER_NAMES, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue } from './document.js';
 
 let uid = 0;
@@ -30,6 +31,8 @@ const show = (v, s) => {
  * @param {() => void} bridge.cancel  Put the preview back.
  * @param {(message: string) => void} bridge.announce
  * @param {object} [bridge.refNames]  The host's refNames, which win over the words.
+ * @param {string} [bridge.focusSetting]  A setting's path to open at (a header or footer slot clicked in Pages).
+ * @param {() => object} [bridge.pageSample]  { title, date, author, pages, sections } for the Page group's little page.
  * @param {(settings: object) => string} [bridge.wordCount]  One sentence on the word count with these settings, for
  *   the example line ("Word count: 4,212 of 4,000, 212 over.").
  */
@@ -62,6 +65,7 @@ export function openDocumentSettings(bridge) {
   if (!readable) parts.push(el('p', { class: 'di-doc-warn', role: 'note', text: 'This page’s document: key is written in a form the editor keeps as is (on one line, or as a single value), so these settings come from the site, and they can’t be changed here. Change them in the file itself.' }));
 
   const rows = new Map();
+  let pageUI = null;
   for (const g of GROUPS) {
     const fs = el('fieldset', { class: 'di-doc-group' }, [el('legend', { text: g.label })]);
     for (const s of SETTINGS.filter(x => x.group === g.id)) {
@@ -111,10 +115,14 @@ export function openDocumentSettings(bridge) {
       } else {
         const listId = rid + '-list';
         const list = el('datalist', { id: listId }, (s.suggestions || []).filter(Boolean).map(w => el('option', { value: w })));
-        control = el('input', { type: 'text', id: rid, class: 'di-short', list: listId, maxlength: String(s.max), autocomplete: 'off', spellcheck: 'false', 'aria-describedby': describedBy, disabled: !readable });
+        control = el('input', { type: 'text', id: rid, class: s.type === 'template' ? 'di-slot-input' : 'di-short', list: s.suggestions ? listId : null, maxlength: String(s.max), autocomplete: 'off',
+          spellcheck: s.type === 'template' ? 'true' : 'false', placeholder: s.placeholder || null, 'aria-describedby': describedBy, disabled: !readable });
         control.addEventListener('input', () => {
-          const v = control.value;
-          if (!validValue(s, v)) { note.textContent = s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.'; note.hidden = false; control.setAttribute('aria-invalid', 'true'); return; }
+          const v = s.type === 'length' ? control.value.trim() : control.value;
+          if (!validValue(s, v)) {
+            note.textContent = s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
+            note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
+          }
           control.removeAttribute('aria-invalid');
           changed(s, v);
         });
@@ -132,6 +140,9 @@ export function openDocumentSettings(bridge) {
       });
       rows.set(s.path, { s, from, reset, note, write, read, control, focusable: () => (control.tagName === 'FIELDSET' ? control.querySelector('input:checked') || control.querySelector('input') : control) });
     }
+    // The Page group: arranged as a grid of six slots around a small live page (page-settings.js). In a dialog with
+    // tabs, the same call makes the Page tab's panel.
+    if (g.id === 'page') pageUI = pageSection({ el, fieldset: fs, rows, id, readable, sample: bridge.pageSample, announce: bridge.announce });
     parts.push(fs);
   }
   const unknown = start.article.kept.concat(describeDocument({ [target]: original }).notes.filter(n => n.layer === target && n.problem === 'unknown').map(n => n.path));
@@ -170,6 +181,7 @@ export function openDocumentSettings(bridge) {
     if (dirty) { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     else { save.setAttribute('aria-disabled', 'true'); save.title = readable ? 'Nothing has changed yet' : 'These settings can’t be changed here'; }
     error.textContent = '';
+    pageUI?.update(r.settings);
     bridge.preview(draft);
   }
 
@@ -199,6 +211,7 @@ export function openDocumentSettings(bridge) {
   sync();
   dialog.showModal();
   const first = [...rows.values()][0];
-  (first && readable ? first.focusable() : cancel).focus();
+  if (bridge.focusSetting && rows.has(bridge.focusSetting) && pageUI) pageUI.focusSlot(bridge.focusSetting);
+  else (first && readable ? first.focusable() : cancel).focus();
   return dialog;
 }

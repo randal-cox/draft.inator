@@ -20,7 +20,9 @@ test('the built-in settings are today\'s behaviour', () => {
     words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' },
     word_count: { body: true, headings: true, abstract: true, quotes: true, captions: false, tables: false, footnotes: false,
       references: false, citations: false, limit: 0, limits: { characters: 0, characters_no_spaces: 0, paragraphs: 0, pages: 0 },
-      words_per_page: 500 } });
+      words_per_page: 500 },
+    page: { size: 'auto', margin: { top: '', right: '', bottom: '', left: '' }, header: { left: '', center: '', right: '{title}' },
+      footer: { left: '', center: '{page}', right: '' }, first_page: 'no_header', numbering: { start: 1, from_section: 1, restart_at_sections: false } } });
   const names = documentNames(DEFAULTS);
   for (const k of ['eq', 'fig', 'tab']) assert.equal(names[k](3), REF_NAMES[k](3), `words.${k} reads as REF_NAMES did`);
   assert.equal(captionSeparator(DEFAULTS), '.');
@@ -44,8 +46,8 @@ test('layers cascade: built-in, then site, then collection, then the host\'s, th
   assert.equal(d.settings.words.eq, '', 'the article wins, key by key');
   assert.equal(d.settings.numbering.equations, 'all');
   assert.equal(d.settings.numbering.equation_style, 'plain');
-  const fromWords = Object.fromEntries(Object.entries(d.from).filter(([k]) => !k.startsWith('word_count.')));
-  assert.ok(Object.entries(d.from).filter(([k]) => k.startsWith('word_count.')).every(([, v]) => v === 'builtIn'));
+  const fromWords = Object.fromEntries(Object.entries(d.from).filter(([k]) => !k.startsWith('word_count.') && !k.startsWith('page.')));
+  assert.ok(Object.entries(d.from).filter(([k]) => k.startsWith('word_count.') || k.startsWith('page.')).every(([, v]) => v === 'builtIn'));
   assert.deepEqual(fromWords, { 'numbering.equations': 'site', 'numbering.equation_style': 'builtIn', 'numbering.section_level': 'builtIn',
     'words.fig': 'site', 'words.tab': 'collection', 'words.eq': 'article', 'words.separator': 'builtIn' });
   assert.deepEqual(resolveDocument({ builtIn: { words: { fig: 'Fig' } } }).words.fig, 'Fig', 'a caller\'s own built-in layer');
@@ -61,7 +63,7 @@ test('keys and values it doesn\'t know are ignored, noted, and never removed fro
   assert.equal(d.settings.words.tab, 'Table', 'too long');
   assert.deepEqual(d.notes.filter(n => n.layer === 'article').map(n => `${n.problem}:${n.path}`).sort(),
     ['invalid:numbering.equations', 'invalid:words.fig', 'invalid:words.tab', 'unknown:house.colour', 'unknown:numbering.figures_and_tables', 'unknown:profile']);
-  assert.equal(Object.keys(d.settings).join(), 'numbering,words,word_count', 'the result holds only settings');
+  assert.equal(Object.keys(d.settings).join(), 'numbering,words,word_count,page', 'the result holds only settings');
   // Setting one value keeps every other key, known or not; removing the last value of a group removes the group.
   const next = withSetting(article, 'words.eq', 'Equation');
   assert.deepEqual(next, { ...article, words: { ...article.words, eq: 'Equation' } });

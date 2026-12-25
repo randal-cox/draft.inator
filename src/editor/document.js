@@ -17,6 +17,8 @@
 import { readFrontMatter, writeFrontMatter } from './yaml.js';
 
 const WORD = { type: 'word', max: 30 };
+/** A CSS length a margin can be: 0, or a number with mm, cm, in, pt, pc, or px. */
+export const LENGTH = /^(?:0|\d{1,4}(?:\.\d{1,3})?(?:mm|cm|in|pt|pc|px))$/;
 
 /**
  * The parts of a text a word count can include (wordcount.js finds them), in the order the dialogs show them, and
@@ -73,11 +75,31 @@ export const SETTINGS = [
   { path: 'word_count.limits.pages', group: 'word_count', type: 'count', default: 0, max: 100000, label: 'Page limit',
     hint: 'An estimate: counted words, at the words a page below. Empty or 0 for none.' },
   { path: 'word_count.words_per_page', group: 'word_count', type: 'count', default: 500, min: 1, max: 100000, label: 'Words a page',
-    hint: 'For the page estimate: about 500 for a single-spaced page, 250 double-spaced.' }
+    hint: 'For the page estimate: about 500 for a single-spaced page, 250 double-spaced.' },
+  // The page (pages.js, print.js): paper, margins, and the six header and footer slots, for File → Print and View →
+  // Layout → Pages. The defaults are what printing did before these settings: the paper by the reader's country, the
+  // paper's own margins, the title at the upper right from the second page, and the page number at the foot.
+  { path: 'page.size', group: 'page', type: 'choice', default: 'auto', label: 'Paper size',
+    choices: [{ value: 'auto', label: 'By country: Letter in the US and Canada, A4 elsewhere' }, { value: 'a4', label: 'A4 (210 × 297 mm)' },
+      { value: 'letter', label: 'Letter (8.5 × 11 in)' }, { value: 'legal', label: 'Legal (8.5 × 14 in)' }, { value: 'a5', label: 'A5 (148 × 210 mm)' }] },
+  ...['top', 'right', 'bottom', 'left'].map(side => ({ path: `page.margin.${side}`, group: 'page', type: 'length', default: '', max: 12,
+    label: `${side[0].toUpperCase()}${side.slice(1)} margin`, placeholder: 'Paper’s own' })),
+  ...['header', 'footer'].flatMap(row => ['left', 'center', 'right'].map(col => ({ path: `page.${row}.${col}`, group: 'page', type: 'template', max: 200,
+    default: row === 'header' && col === 'right' ? '{title}' : row === 'footer' && col === 'center' ? '{page}' : '',
+    label: `${row === 'header' ? 'Upper' : 'Lower'} ${col === 'center' ? 'centre' : col}` }))),
+  { path: 'page.first_page', group: 'page', type: 'choice', default: 'no_header', label: 'On the first page',
+    choices: [{ value: 'same', label: 'The same headers and footers' }, { value: 'no_header', label: 'No header (the footer stays)' },
+      { value: 'blank', label: 'No header or footer' }] },
+  { path: 'page.numbering.start', group: 'page', type: 'count', default: 1, min: 1, max: 9999, label: 'First page number',
+    hint: 'The number the first numbered page gets.' },
+  { path: 'page.numbering.from_section', group: 'page', type: 'count', default: 1, min: 1, max: 999, label: 'Number pages from section',
+    hint: 'Sections are divided by section breaks ({break section}). Pages before this section have no number.' },
+  { path: 'page.numbering.restart_at_sections', group: 'page', type: 'flag', default: false, label: 'Restart page numbers at each section',
+    states: ['Yes', 'No'], hint: 'Each section’s first page gets the first page number again.' }
 ];
 
 /** The groups, in order, with their headings. */
-export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }, { id: 'word_count', label: 'What counts' }];
+export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }, { id: 'word_count', label: 'What counts' }, { id: 'page', label: 'Page' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
@@ -116,6 +138,10 @@ export function validValue(setting, v) {
   if (s.type === 'word') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v) && (s.empty || v.trim() !== '');
   if (s.type === 'flag') return typeof v === 'boolean';
   if (s.type === 'count') return Number.isInteger(v) && v >= (s.min || 0) && v <= s.max;
+  // A length for a margin (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, or 0), or '' for the paper's own.
+  if (s.type === 'length') return typeof v === 'string' && (v === '' || LENGTH.test(v));
+  // A header or footer slot: one line of text with {page}-style tokens (pages.js), or '' for nothing.
+  if (s.type === 'template') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v);
   return false;
 }
 

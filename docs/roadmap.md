@@ -149,6 +149,14 @@ Figure 2; Table 1, Table 2).
 **Document settings** (Randal, 24 Dec 2026; proposed, not decided): where figures, tables, and notes go, and how
 figures, tables, and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
 
+## Pages and headers and footers (Randal, 25 Dec 2026; built in pull request "Paged preview")
+
+View → Layout → Pages, the `page` settings (paper, margins, six header and footer slots, numbering), and section
+headers and footers as blocks in the text. Next, in this order when asked: **rulers** (Randal: "Rulers can come later"),
+then a page limit measured from the laid-out pages instead of estimated, a different first page per section, a section
+that changes paper or margins, notes at the foot of their page, and line numbers. See [document settings,
+"Page"](document-settings.md#page).
+
 ## On the list (Randal, 24 Dec 2026; not started)
 
 - **A launcher for people who'd rather not use the command line.** Christopher needs the local setup (`bin/serve`

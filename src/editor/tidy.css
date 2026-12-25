@@ -127,3 +127,6 @@
 /* A box's opening and end lines: a chip with a box's corner, so the pair reads as the top and bottom of one box. */
 .di-tidy-box { border-width: 2px; border-radius: 8px 8px 2px 2px; }
 .di-tidy-box-end { border-width: 2px; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }
+/* A header or footer block's lines (pages.js): dashed, like a page's margin, so they read as page furniture. */
+.di-tidy-slot { border-style: dashed; border-radius: 8px 8px 2px 2px; }
+.di-tidy-slot-end { border-style: dashed; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }

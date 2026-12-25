@@ -220,6 +220,80 @@ characters (72%)." Clicking it, or Enter, opens Tools → Count…, which lists 
 words); crossing 90% and crossing 100% are each said once, not on every keystroke. It is drawn with the status line's
 count, when the preview is, so typing costs nothing more. The status line keeps "4,212 / 4,000 words".
 
+### Page
+
+Built (pull request "Paged preview"; Randal, 25 Dec 2026: "you are already at the point of being a full-featured
+layout engine … We need some UI around headers and footers: page numbers, page counts (considering sections, for
+example). Rulers can come later. The cheesier way to do headers and footers without rulers is six segments"). For
+View → Layout → Pages and File → Print. Every default is what printing did before: the paper by the reader's country,
+its own margins, the title at the upper right from the second page, and the page number at the foot.
+
+| Setting | Values | Default | Where |
+|---|---|---|---|
+| `page.size` | `auto` (Letter in the US and Canada, A4 elsewhere), `a4`, `letter`, `legal`, `a5` | `auto` | print, Pages |
+| `page.margin.top`, `.right`, `.bottom`, `.left` | A CSS length (`20mm`, `2cm`, `0.75in`, `54pt`, `1pc`, `72px`, or `0`); empty for the paper's own (25 mm by 30 mm on A4, 1 in by 1.25 in on Letter) | empty | print, Pages |
+| `page.header.left`, `.center`, `.right` | A template: one line, up to 200 characters, with tokens | `''`, `''`, `{title}` | print, Pages |
+| `page.footer.left`, `.center`, `.right` | The same | `''`, `{page}`, `''` | print, Pages |
+| `page.first_page` | `same`, `no_header` (the footer stays), or `blank` (neither) | `no_header` | print, Pages |
+| `page.numbering.start` | The number the first numbered page gets; 1 or more | `1` | print, Pages |
+| `page.numbering.from_section` | Pages before this section have no number; 1 or more | `1` | print, Pages |
+| `page.numbering.restart_at_sections` | `true` or `false`: each section's first page gets the first number again | `false` | print, Pages |
+
+**The six slots** are the cheap way to do headers and footers without rulers: upper left, centre, and right, and
+lower left, centre, and right. Each is a short template; its tokens:
+
+| Token | Reads |
+|---|---|
+| `{page}` | This page's number; empty before numbering starts |
+| `{pages}` | The last page's number, counting without restarts (start − 1 + the pages from where numbering starts) |
+| `{section}` | The title of this page's section: its first heading at `numbering.section_level` (`##`), else its first heading |
+| `{section-page}`, `{section-pages}` | This page's place in its section, from 1, and how many pages the section has |
+| `{title}` | The document's title: the front matter's `title`, else the first heading |
+| `{date}` | The front matter's `date` (an ISO date written out long, in the reader's locale), else today's |
+| `{author}` | The front matter's `author`, else `authors` ("A & B", "A, B, & C") |
+
+A token it doesn't know stays as written. Sections are the parts of the text between section breaks
+(`{break section}`).
+
+**A section's own headers and footers** are written in the text, as blocks, so their words stay ordinary prose that
+spelling and grammar checkers (Grammarly) can see, not values hidden in a chip (Randal, 25 Dec 2026):
+
+```
+{break section}
+
+{header right}
+Part two: {section}
+{header end}
+
+## Keeping them standing
+```
+
+A block sets one slot for its whole section, from wherever it is in the section (before the next section break, or the
+end of the text). It is never drawn in the text (in Web view, print's text, or the word count); only in the page
+margins. The rules:
+
+- **The six settings are the defaults.** A block overrides one slot. A block before the first section break sets the
+  first section's (recommended over making such blocks the document's defaults: the settings stay the one place for
+  every section's slots, and a host's branding, below, stays a setting).
+- **Inheritance.** A section with no block for a slot keeps the one the section before had, and so on back to the
+  settings; it doesn't go straight back to the settings. An empty block (`{footer left}` then `{footer end}`) clears a
+  slot from there on.
+- **Two blocks for one slot in one section:** the first wins (it's the one nearest the section's start), and the
+  second is reported in the status line's "to fix" list and on its chip.
+- **A section that starts part way down a page** (`{break section | start:continuous}`): Word's rule. The page it
+  starts on keeps the header and footer it started with; the section's own take over from the next page that begins
+  in it, and so does a restart of the page numbers. `{section-pages}` counts every page that holds any of the
+  section, the shared one included, and that page is its `{section-page}` 1.
+- `{break section | start:odd}` and `even` add a blank page when needed (Pages layout and the drawn print), with
+  nothing in its margins.
+
+**Branding from the app.** A host passes headers and footers like any setting, in `window.DRAFT_DOCUMENT` or
+`documentDefaults` (`{ page: { header: { left: 'Hollowmere Review' } } }`), per collection too; an article changes a
+slot in Document settings, and a section with a block.
+
+**Pages are measured in Pages layout**, by the browser laying out the paper document (`src/editor/paginate.js`): the
+page limit (`word_count.limits.pages`) is still the estimate below, for now.
+
 ### Not now
 
 Kept out to keep this small; each can be added later without changing anything above:
@@ -227,7 +301,8 @@ Kept out to keep this small; each can be added later without changing anything a
 - Figures and tables numbered by section (Figure 2.1), appendix numbering (Figure A1), and subfigures (1a, 1b).
 - Numbered headings, and lists of figures and tables.
 - Equation numbers on the left, and "Figure" capitalised differently at the start of a sentence.
-- Paper size, margins, columns, running heads, page numbers, and line numbers (docs.inator's print profile).
+- Line numbers, line spacing, and the font (docs.inator's print profile). Paper size, margins, headers and footers, and
+  page numbers: since built ("Page", above). Rulers: later.
 - Section and column breaks: since built, in 0.5.0, as `{break section | …}` and `{break column}` (see "Breaks" in the
   data contract).
 - Placing figures at a marker of their own (a `{figures}` line, like `{cite endnote}`): a new grammar, so a contract

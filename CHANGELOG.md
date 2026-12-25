@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
+  preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
+  segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the
+  browser by `src/editor/paginate.js` (lines split, never inside a word; lists, quotes, boxes, notes, and tables split
+  between parts, table headers repeated; headings kept with what follows; page and section breaks, continuous sections,
+  odd and even starts with a blank page between, and columns balanced across a page break), on idle after typing, in
+  steps that give way to typing; **Web** is the preview as before. The app chooses which it starts with and offers
+  (`pageView: { default, offer }`; `editor.pageView`); never saved in the page. New document settings, the `page`
+  group: paper size, margins, six header and footer slots (upper and lower; left, centre, and right), each a template
+  with `{page}`, `{pages}`, `{section}`, `{section-page}`, `{section-pages}`, `{title}`, `{date}`, and `{author}`; the
+  first page (same, no header, or blank); and numbering (first number, from which section, restart at each section).
+  The defaults are how printing was. A section sets its own slots with blocks in the text, `{header right}` … `{header
+  end}` and `{footer …}` … `{footer end}`, its words ordinary prose (Grammarly sees them), never drawn in the text,
+  inherited by the sections after it until one sets its own; a continuous section's take over from its next page
+  (Word's rule). Document settings gains a Page group: paper, the six slots in a grid around a small live page, token
+  buttons, first page, and Margins and Page numbers behind disclosures (one builder, `page-settings.js`, ready to be
+  the Page tab of the tabbed dialog in #131); the dialog is wider. Clicking a header or footer in Pages opens its slot.
+  File → Print… prints the drawn pages in Pages layout, and whenever headers, footers, or numbering are the document's
+  own (so Firefox and Safari print them too, and restarts work); otherwise as before, with the six slots as `@page`
+  margin boxes (`printCSS`, `printHTML`, `pageBoxCSS`; a section's title and blocks by named pages). New modules:
+  `pages.js` (pure), `paginate.js`, `page-settings.js`; new exports `paperClass` and `runningTitle` (print.js) and
+  `LENGTH` (document.js). Paged.js was tried first and set aside: it injects `<style>` elements, which the editor's
+  strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
+  `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
+  header and footer blocks), recorded in the data contract.
 - **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
   the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
   there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):

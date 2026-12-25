@@ -33,7 +33,7 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  *   its own; `false` leaves printing to the page (and the print stylesheet stays off); a function is called instead;
  *   an object is the editor's own Print with options (`printOptions`): `render` (a Markdown renderer for print, for a
  *   host whose preview renderer draws nothing), `page` ({ size, margin }), `urls`, `justify`, `runningHead`,
- *   `pageNumbers`, `notesHeading`, `referencesNumbered`.
+ *   `pageNumbers`, `notesHeading`, `referencesNumbered`, `pages` (false: never print the drawn pages, paginate.js).
  * - `more`: the host's own items, after Versions…: `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }`
  *   for a submenu. Entries without a label and a function are left out.
  *

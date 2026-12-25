@@ -78,6 +78,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
+| **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
@@ -275,6 +276,34 @@ line.
   (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
   `{break column}` starts the next column. On screen each is a labelled line; in print the break happens and the line
   isn't printed. In Tidy view each is a chip: click it to change or delete it.
+
+## Pages, headers, and footers
+
+View → Layout → **Pages** shows your text as it will print: pages of the paper's size, with page breaks, sections,
+columns, and a header and footer on each page. It catches up a moment after you stop typing. Print (⌘P) prints those
+pages as you see them.
+
+Every page has six places in its margins: upper left, centre, and right, and lower left, centre, and right. Set them in
+File → Document settings… → Page (or click a header or footer on a page, or **Headers and footers…** above the pages).
+Each place holds a little text, and tokens, which the buttons below the six boxes put in at the cursor:
+`{page}` (the page number), `{pages}` (how many), `{section}` (the section's title), `{section-page}` and
+`{section-pages}` (the page within its section, and how many the section has), `{title}`, `{date}`, and `{author}`. So
+"Page {page} of {pages}" reads "Page 3 of 12". The little page in the dialog shows them filled in. There too: the paper
+size, the margins, whether the first page has a header, and the page numbers (where they start, and whether they
+start again at each section).
+
+A section (the part after a section break, Insert → Break) can have its own header or footer. Put a block anywhere in
+the section: the place on a line, the words on the next lines, and an end line.
+
+```
+{header right}
+Part two: {section}
+{header end}
+```
+
+It holds for that section, and the sections after it keep it until one sets its own. It never shows in your text, only
+in the page margins, and it isn't counted as words. In Tidy view the two lines are chips and the words between are
+ordinary text. A section that starts part way down a page takes its header from the next page.
 
 ## Saving and versions
 
