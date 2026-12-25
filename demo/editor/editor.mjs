@@ -215,6 +215,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.
   ...(sample === 'limit' && { documentDefaults: { word_count: { limit: 275, limits: { characters: 1500, pages: 1 }, words_per_page: 300 } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
+  contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
   images: SAMPLE_IMAGES,
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.

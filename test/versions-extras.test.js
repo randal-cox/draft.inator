@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createBrowserVersions, memoryStore, versionSender, versionError, troubleText, resolveVersions } from '../src/editor/versions.js';
 import {
   findPattern, findMatches, snippet, searchVersions, versionsFile, parseVersionsFile, planLoad, collectVersions, removeAllVersions,
-  allVersionInfo, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText, persistentOutbox, versionNote,
+  allVersionInfo, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, presenceBook, PRESENCE_TIMES, otherTabText, persistentOutbox, versionNote,
   markdownWithVersion, VERSIONS_FILE, AGE_CHOICES, olderAutomatic, sittingState, toggleSitting, removalSummary, keepForUndo, choosable,
   exportChoice, importInto
 } from '../src/editor/versions-extras.js';
@@ -304,6 +304,61 @@ test('tab presence: two tabs of one document hear each other once; other documen
   b.bye(); await wait(20);
   assert.deepEqual([...a.tabs], []);
   for (const p of [a, b, c]) p.close();
+});
+
+test('presence bookkeeping: a tab heard is live; bye or silence past the timeout takes it away; a sleeping tab drops no one', () => {
+  const book = presenceBook({ expire: 5000, expireHidden: 60000 });
+  assert.equal(book.heard('B', 'b1', 0), true, 'new');
+  assert.equal(book.heard('B', 'b1', 1000), false, 'already live');
+  assert.equal(book.heard('C', 'c1', 1000), true);
+  assert.deepEqual(book.sweep(1000), []);
+  // B keeps beating; C goes quiet (a tab that died without a bye).
+  book.heard('B', 'b1', 3000); assert.deepEqual(book.sweep(3000), []);
+  book.heard('B', 'b1', 5000); assert.deepEqual(book.sweep(5000), []);
+  assert.deepEqual(book.sweep(6000), [], 'exactly at the timeout: still live');
+  book.heard('B', 'b1', 7000); assert.deepEqual(book.sweep(7000), ['C'], 'C not heard for more than 5 s');
+  assert.deepEqual([...book.tabs], ['B']);
+  // A bye from another instance with the same id (a reload) doesn't take the live one away; its own does.
+  assert.equal(book.gone('B', 'old'), false);
+  assert.equal(book.gone('B', 'b1'), true);
+  assert.equal(book.size, 0);
+  assert.equal(book.heard('B', 'b2', 9000), true, 'a tab opened again is new again');
+  // A hidden tab (its timers throttled) is given longer.
+  book.heard('H', 'h1', 9000, true);
+  for (let at = 11000; at <= 61000; at += 2000) { book.heard('B', 'b2', at); assert.deepEqual(book.sweep(at), []); }
+  assert.deepEqual(book.sweep(63000), []); assert.deepEqual(book.sweep(65000), []);
+  assert.deepEqual(book.sweep(67000), ['B'], 'B silent past 5 s; H, hidden, still within its minute');
+  assert.deepEqual(book.sweep(69000), [], 'exactly a minute: H still live');
+  assert.deepEqual(book.sweep(71000), ['H']);
+  // This tab asleep (frozen) longer than the timeout: the clocks start again rather than dropping everyone.
+  const b2 = presenceBook({ expire: 5000 });
+  b2.heard('X', 'x', 0); b2.sweep(0);
+  assert.deepEqual(b2.sweep(60000), [], 'woke after a minute');
+  assert.deepEqual(b2.sweep(64000), []);
+  assert.deepEqual(b2.sweep(66000), ['X'], 'and then X, still silent, goes');
+  assert.ok(PRESENCE_TIMES.expire > 2 * PRESENCE_TIMES.beat, 'two beats can be missed');
+});
+
+test('tab presence: onChange as tabs come and go, by bye and by silence (a tab that died without a word)', async () => {
+  const times = { beat: 20, expire: 80, expireHidden: 80 };
+  const seen = [];
+  const a = tabPresence({ name: 'doc-p3', tab: 'A', times, onChange: t => seen.push([...t].sort().join(',')) });
+  const b = tabPresence({ name: 'doc-p3', tab: 'B', times });
+  await wait(40);
+  assert.deepEqual(seen, ['B']);
+  b.bye(); await wait(20);
+  assert.deepEqual(seen, ['B', ''], 'gone at its bye');
+  b.hello(); await wait(30);
+  assert.deepEqual(seen, ['B', '', 'B'], 'back when it opens again');
+  // A tab that dies: its channel closes with no bye, so its beats stop.
+  const c = tabPresence({ name: 'doc-p3', tab: 'C', times });
+  await wait(30);
+  assert.deepEqual(seen.at(-1), 'B,C');
+  c.close();
+  await wait(200);
+  assert.deepEqual(seen.at(-1), 'B', 'C taken away after the timeout');
+  assert.deepEqual([...a.tabs], ['B'], 'B, beating, stays');
+  for (const p of [a, b]) p.close();
 });
 
 test('tab presence: a duplicated tab (the same id from sessionStorage) takes a new one', async () => {

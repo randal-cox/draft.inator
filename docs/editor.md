@@ -528,6 +528,66 @@ status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, lev
 meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
 ```
 
+## The context menu
+
+Right-click in the text (the plain text box or Tidy view), or Shift+F10 or the menu key, opens a small menu at the
+pointer or the caret (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts of things").
+It is drawn with the menubar's own menu, styles, and submenus, icons included, and holds less, not everything. The few
+things used most are at the top, and the rest in **Format ▸** and **Insert ▸** (Randal's review: "Perhaps we have some
+frequently used things in the base of the menu and some submenus for insertions and so on"):
+
+| Opened on | Top | Format ▸ | Insert ▸ |
+|---|---|---|---|
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Strikethrough, Superscript, Subscript, Code · Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | Citation…, Cross-reference…, Footnote · Equation…, Figure…, Box…, Table · Break ▸ (Page, Column, Section) |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | as on a selection |
+| A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
+| A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
+
+Then always a separator, Find…, and Count…. Other features' items (comments' Comment…, once #143 lands) go after the
+submenus, before Find…. Cut, Copy, Paste, and Find… are the Edit menu's own, configured by the `edit` option. An item
+the editor doesn't offer (the `insert` and `edit` options, the blocks, maths, `tools: { count: false }`) is left out,
+and so is Paste where the browser won't let a page read the clipboard (and Copy tag where it won't let it write),
+rather than shown broken; a submenu with nothing in it is left out too.
+
+**The line it's opened on** (`lineContext` in `context-menu.js`) decides the rest. On a heading, Format ▸'s heading
+levels are a `menuitemradio` group with the line's level checked (Heading 2 ✓), and choosing one changes only the `#`
+marks (`lineFormat`: Heading 3 on `## Words` gives `### Words`, Normal text gives `Words`, one Undo step); a list
+item's kind and a quote are `menuitemcheckbox`es, checked when the line is one, and choosing a checked one takes its
+marks off. What doesn't fit is left out: headings in a list item, a quote, or a table row; lists on a heading or in a
+table; Figure…, Box…, Table, and Break ▸ in a heading, a list, a quote, or a table; Box… inside a box (boxes don't
+nest); and everything to format or insert inside code.
+
+It is a `role="menu"`: Up, Down, Home, End, a letter to jump, Enter to choose, Escape or Tab to close with focus back
+in the text; a click outside closes it, and it is kept inside the window. A submenu's item has `aria-haspopup="menu"`
+and `aria-expanded`; Right, Enter, or a click opens it (focus on its checked item, or its first), Left or Escape closes
+it and goes back to its item, as in the menubar; the pointer opens one by passing over it. Near the window's right edge
+a submenu opens to the left.
+
+```js
+mountEditor(el, {
+  text, render,
+  contextMenu: {
+    items: [{ id: 'look-up', label: 'Look up…', icon: 'find',
+      when: ctx => ctx.kind === 'selection',                     // where it shows (default: everywhere)
+      run: (editor, ctx) => lookUp(ctx.selection.text) }]
+  }
+});
+```
+
+| | |
+|---|---|
+| `contextMenu: false` | No menu of the editor's: the browser's own, as before |
+| `contextMenu: { items }` | Your items, at the top after the editor's own and its submenus, before Find… and Count…. Each `{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }`, checked as Tools items are: `id` lowercase letters, numbers, and hyphens, unique, not one of the editor's (`RESERVED_CONTEXT`); `icon` one of the editor's icon names; `key` a shortcut to show beside it. One that breaks these rules is left out and the console says why |
+
+`ctx` is `{ kind, at, text, selection: { start, end, text }, chip }`: `kind` is `'selection'`, `'chip'`, or `'empty'`;
+offsets are in `editor.text`, as for `insert()`; `chip` is `{ kind, fixed, start, end, text }` on a chip, else `null` (`fixed`: it can't be moved or removed on its own, as a footnote's `[^1]:`).
+
+**Alt (Option) with a right-click always gives the browser's own menu**, which keeps its spelling suggestions within
+reach; the writer's guide says so. Inside the editor, other features add items through an internal registry
+(`createContextItems()`, held as `contextItems`): `contextItems.add({ id, label, icon, when(ctx), run(ctx) })` returns
+a function that takes the item away again. Comments will add Comment… (on a selection) and Open comment thread
+(inside a comment's highlight) this way.
+
 ## API for hosts
 
 For a host that embeds the editor in its own page, such as a CMS with an editor for each rich-text field
@@ -812,9 +872,12 @@ selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `page
 `versions-tools.js` has the panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
-both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
-versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
-`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+both tabs show a bar: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). The bar goes when the other tabs close, and
+comes back when another opens; OK hides it for the tabs open now. Tabs find each other with a `BroadcastChannel`
+(`draft-inator-tabs:<key>`): each says hello as it opens, that it's still here every 2 seconds, and bye as it goes
+(`pagehide`); a tab not heard from for 6 seconds (2½ minutes if it was hidden, since browsers slow a background tab's
+timers) is taken as closed, for a tab that crashed or was killed (`tabPresence`, `presenceBook`, `PRESENCE_TIMES`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
 duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
 (`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
 copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
