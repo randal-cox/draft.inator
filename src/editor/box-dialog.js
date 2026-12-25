@@ -5,7 +5,7 @@
 // editor with an <h2> title), so the editor's movable-dialog hook picks it up. Plain browser JavaScript, elements made
 // with the editor's el(), no inline handlers.
 
-import { readBoxLine, resolveBox, writeBoxOpen, boxInsert, boxUnwrap, boxClasses, boxStyleVars, checkBoxOption, boxLabel,
+import { readBoxLine, resolveBox, writeBoxOpen, boxInsert, containerAround, boxUnwrap, boxClasses, boxStyleVars, checkBoxOption, boxLabel,
   BORDERS, STYLES, COLOURS, FILLS, BOX_LABEL } from './box.js';
 
 const CUSTOM = '\u0000custom';
@@ -94,7 +94,12 @@ export function openBox(editor, found, { presets }) {
   const kept = extras.length ? el('p', { class: 'hint', text: `Also kept as written: ${extras.map(x => x.raw).join(' | ')}` }) : null;
 
   // The live preview: the box as the page draws it, with lines of text around it, so a float shows its wrap.
-  const sample = (found ? editor.getText().slice(found.inner.start, found.inner.end) : (() => { const [a, b] = editor.getSelection(); return editor.getText().slice(a, b); })())
+  // A new box with the cursor (or the selection) in a block quote or a list goes around the whole quote or list: a
+  // box can't go inside one. The dialog says so before Insert.
+  const around = found ? null : (() => { const [a, b] = editor.getSelection(); return containerAround(editor.getText(), a, b); })();
+  const aroundNote = around && el('p', { class: 'hint di-box-around', role: 'note', id: id('around'),
+    text: `The cursor is in a ${around.kind === 'quote' ? 'block quote' : 'list'}. A box can’t go inside one, so this box goes around the whole ${around.kind === 'quote' ? 'quote' : 'list'}.` });
+  const sample = (found ? editor.getText().slice(found.inner.start, found.inner.end) : around ? editor.getText().slice(around.start, around.end) : (() => { const [a, b] = editor.getSelection(); return editor.getText().slice(a, b); })())
     .replace(/\{[^{}\n]*\}/g, '').replace(/[#*_`>[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220) || 'Text in the box.';
   const pTitle = el('p', { class: 'di-box-title' });
   const pBox = el('aside', { class: 'di-box', 'aria-hidden': 'true' }, [pTitle, el('p', { text: sample })]);
@@ -109,10 +114,10 @@ export function openBox(editor, found, { presets }) {
   const remove = found && el('button', { type: 'button', class: 'di-quiet di-danger', text: 'Remove the box', title: 'Takes out the box’s two lines; its text stays' });
   const save = el('button', { type: 'submit', class: 'di-primary', text: found ? 'Save' : 'Insert' });
   const titleId = id('heading');
-  const form = el('form', { method: 'dialog', novalidate: true }, [el('h2', { id: titleId, text: found ? 'Box' : 'Insert a box' }), grid, kept,
+  const form = el('form', { method: 'dialog', novalidate: true }, [el('h2', { id: titleId, text: found ? 'Box' : 'Insert a box' }), aroundNote, grid, kept,
     el('h3', { text: 'Preview' }), stage, said, el('h3', { text: 'What it writes' }), out, problem,
     el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save].filter(Boolean))]);
-  const dialog = el('dialog', { class: 'di-dialog di-ask di-box-dialog', 'aria-labelledby': titleId }, [form]);
+  const dialog = el('dialog', { class: 'di-dialog di-ask di-box-dialog', 'aria-labelledby': titleId, 'aria-describedby': aroundNote ? id('around') : null }, [form]);
   editor.root.append(dialog);
 
   // The changes from what's written: only these are rewritten.
@@ -181,7 +186,8 @@ export function openBox(editor, found, { presets }) {
       const [a, b] = editor.getSelection();
       const ins = boxInsert(editor.getText(), a, b, line);
       editor.replace(ins.start, ins.end, ins.text, ins.caret);
-      editor.announce(`Box inserted${a !== b ? ' around the selected text' : ''}. Type its text on the line inside it.`);
+      editor.announce(ins.around ? `Box inserted around the whole ${ins.around === 'quote' ? 'block quote' : 'list'} (a box can’t go inside one).`
+        : `Box inserted${a !== b ? ' around the selected text' : ''}. Type its text on the line inside it.`);
     }
   });
   draw();

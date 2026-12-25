@@ -119,6 +119,7 @@ main { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 2.5rem
 .di-article .fig.align-right:not(.wrap) { margin-left: auto; }
 .di-article .fig.align-full { width: 100%; clear: both; }
 .di-article .di-break { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+.di-article .di-break-wrap, .di-article .di-clear { clear: both; }
 .di-columns { column-gap: 2rem; }
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }

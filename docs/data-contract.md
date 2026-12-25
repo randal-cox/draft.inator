@@ -257,6 +257,9 @@ document:
     tab: Table                  # default Table
     eq: Equation                # default Eq.; empty for a bare (3)
     separator: ":"              # after a caption's number; default "."
+  layout:
+    clear_at: 2                 # 0–6: a # heading of this level or above starts below a floated figure or box
+                                # (default 2, # and ##); 0 for never (only {break wrap} stops the wrapping)
   word_count:                   # what the editor's word count includes (Tools → Count…; the status line)
     body: true                  # paragraphs and lists (default true)
     headings: true              # default true
@@ -349,6 +352,7 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+| `{break wrap}` (unreleased) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
 - Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
   blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
@@ -361,6 +365,7 @@ One column again, on a new page.
   end; `start:` and `columns:` go when the kind is no longer a section.
 - A host renders each as its own block, between paragraphs, a labelled marker:
   ```html
+  <div class="di-break di-break-wrap" role="separator" aria-label="Stop wrapping"><span>Stop wrapping</span></div>
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
   <div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>
   <div class="di-break di-break-section di-break-start-odd" role="separator"
@@ -384,11 +389,24 @@ One column again, on a new page.
     .di-break-start-even { break-after: left; page-break-after: left; }
     .di-break-column { break-after: column; }
   }
+  .di-break-wrap, .di-clear { clear: both; }   /* on screen and in print */
   ```
   (Not `display: none`: a box that isn't drawn can't break a page.) `right` and `left` are for left-to-right pages;
   Chromium (Chrome, Edge, and Playwright's PDFs) treats them as a plain page break and adds no blank page, so in those
   `odd` and `even` start a new page, not necessarily the right one. On screen, a site may show the markers (the editor
   draws a labelled rule: dashed for a page, dotted for a column, double for a section) or hide them.
+- **Stopping text wrapping** (unreleased). Text wraps beside a floated figure (`align:left` or `right` with
+  `wrap:yes`) or box (`float:left` or `right`) until one of these:
+  - a `{break wrap}` line, anywhere at the top level;
+  - a heading written with `#`s, at the top level, of the document's `layout.clear_at` level or above (2 by default:
+    `#` and `##`; 0 for never). Headings inside a box don't count (they would end the box's own float). Setext
+    headings (underlined with `===` or `---`) aren't counted;
+  - the notes, and the end of the article (as before).
+
+  Before such a heading, and only when a float has come before it since the last stop, a host writes an empty
+  `<div class="di-clear" aria-hidden="true"></div>`, between blocks; nothing is added to a page without floats. The
+  editor's `renderArticle` does this, so the preview, print, and the HTML export agree; `headingClears(text, level)`
+  in `breaks.js` gives the headings, and `CLEAR_HTML` the element.
 - A host that doesn't know a kind keeps the line in the file, may leave it out of screen output, and breaks nothing
   in print (a kind it doesn't know might not be a page-level break). A host that knows the kinds but not the options
   draws a `{break section …}` as a page break.
@@ -418,6 +436,13 @@ The bell tolls once, and the water stills.
   (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other text it's text;
   the editor notes a box line found inside a line, a list, or a quote. One line each: the opening line doesn't span
   lines.
+- **At the top level, as Markdown reads it** (unreleased, a fix). An opening line that Markdown reads as part of a
+  quote or a list item is text, with a note: one indented under a list item, or one straight after a quote's or an
+  item's text with no blank line between (a lazy continuation line: `> The quote begins` then `{box note}` is one
+  paragraph of the quote). Its `{box end}` is text too. Before, such a box was drawn, splitting the quote or list,
+  and the sentence, around it. An end line straight after a quote or list closes its box as before, so a box may
+  hold a whole quote or list (`{box}`, `> A quote.`, `{box end}`), which is what Insert → Box writes when the cursor
+  is in one.
 - **Head:** optional, the name of a preset (lowercase letters, digits, and hyphens; a host's may be namespaced,
   `kr:aside`). Built in: `sidebar`, `note`, `warning`, and `read-aloud`; a site adds or changes them in
   `window.DRAFT_BOXES`. A name with no preset is kept and noted, and the box is drawn by its own options. `end` (and
@@ -469,8 +494,9 @@ The bell tolls once, and the water stills.
   caption.
 - **The look** is `BOX_CSS` in `box.js` (the same rules as `editor.css`): the palette as `--di-fill-<name>` and
   `--di-line-<name>` variables with light, dark, and print values (a site may set its own); a custom fill mixed with
-  the page in a dark scheme and with white on paper, so text stays readable; floats clear at the next `h1` to `h3`,
-  the notes, or a section break, and the article ends below them; below 36rem a floated box is full width; in print
+  the page in a dark scheme and with white on paper, so text stays readable; floats clear at the notes or a break, and
+  the article ends below them (headings clear them through `.di-clear`, by `layout.clear_at`, above; until
+  unreleased, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
   a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
 ## The Markdown (0.5.0)
@@ -586,6 +612,14 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
   `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
   gain `box`). A page with no boxes is drawn as before.
+
+- Unreleased (additive): `{break wrap}`, stop wrapping, and the document setting `layout.clear_at` (default 2): a
+  heading of that level or above after a floated figure or box gets `<div class="di-clear" aria-hidden="true"></div>`
+  before it; hosts add `.di-break-wrap, .di-clear { clear: both; }`. A page without floats is drawn as before; one
+  with a floated figure now stops wrapping at `#` and `##` headings, and one with a floated box no longer stops at
+  `###` (set `clear_at: 3` for that).
+- Unreleased (a fix): a `{box …}` opening line that Markdown reads as part of a quote or a list item (indented under
+  an item, or a lazy continuation line) is text, with a note, instead of a box that splits the quote or list.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

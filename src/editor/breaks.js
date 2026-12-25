@@ -4,13 +4,14 @@
 //   {break column}                                the next column starts here (inside columns)
 //   {break section}                               a new section, on a new page
 //   {break section | start:continuous | columns:2}   a new section on the same page, in two columns
+//   {break wrap}                                  stop wrapping: what follows starts below a floated figure or box
 //
 // On screen each is a labelled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
 // break is left. Options after a `|`, as in {cite …} and {figure …}; ones this doesn't know, and kinds it doesn't know,
 // are kept as written. Text that only mentions {break page} inside a line, and any in code, stays text.
 // Plain browser JavaScript, no dependencies but code.js (where fenced code is); the dialog builds its elements with the editor's el() (no inline handlers).
 
-import { fenceMarks } from './code.js';
+import { fenceMarks, containerMarks } from './code.js';
 
 /** The line: up to three spaces, `{break kind}` or `{break kind | options}`, then only spaces. */
 export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}[ \t]*$/;
@@ -19,7 +20,10 @@ export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}
 export const KINDS = [
   { id: 'page', label: 'Page break', hint: 'A new page starts here.' },
   { id: 'column', label: 'Column break', hint: 'The next column starts here. Only does something inside a section with columns.' },
-  { id: 'section', label: 'Section break', hint: 'A new section starts here: on a new page or not, with its own number of columns.' }
+  { id: 'section', label: 'Section break', hint: 'A new section starts here: on a new page or not, with its own number of columns.' },
+  // Word's "text wrapping break": on screen and on paper alike, what follows starts below any floated figure or box
+  // instead of beside it (clear: both). Headings of level 2 and above do it by themselves (layout.clear_at).
+  { id: 'wrap', label: 'Stop wrapping', hint: 'What follows starts below a floated figure or box, not beside it.' }
 ];
 
 /** Where a section starts (`start:`), the first being the default. Word's and LibreOffice's four section starts. */
@@ -114,11 +118,36 @@ export function breakHTML(b) {
 export const columnsOpen = n => `<div class="di-columns di-columns-${n}">`;
 export const COLUMNS_CLOSE = '</div>';
 
+/**
+ * Where floats stop by themselves: the start of each heading of level `level` or above (`#` … `#`×level), written
+ * with #s (ATX), at the top level (not in a quote or a list), outside code. `level` is the document's
+ * layout.clear_at: 2 by default, 0 for never. Setext headings (a line underlined with === or ---) aren't counted.
+ * @param {string} text
+ * @param {number} [level]
+ * @param {(at: number) => boolean} [inCode]
+ * @returns {number[]}
+ */
+export function headingClears(text, level = 2, inCode = () => false) {
+  const out = [];
+  if (!(level >= 1)) return out;
+  const lines = String(text).split('\n'), fenced = fenceMarks(lines), inside = containerMarks(lines, fenced);
+  let at = 0;
+  for (const [i, line] of lines.entries()) {
+    const m = !fenced[i] && !inside[i] && /^ {0,3}(#{1,6})(?=[ \t]|$)/.exec(line);
+    if (m && m[1].length <= level && !inCode(at)) out.push(at);
+    at += line.length + 1;
+  }
+  return out;
+}
+
+/** What goes before such a heading when a float comes before it (and nothing has stopped it since): clear: both. */
+export const CLEAR_HTML = '<div class="di-clear" aria-hidden="true"></div>';
+
 /** What a chip in Tidy view shows for a break. */
 export function breakChip(b) {
   const label = breakLabel(b);
   const does = { page: 'a new page starts here in print and PDF', column: 'the next column starts here, inside columns',
-    section: 'a new section starts here' }[b.type] || 'kept as written; this editor doesn\'t know this kind';
+    section: 'a new section starts here', wrap: 'what follows starts below any floated figure or box' }[b.type] || 'kept as written; this editor doesn\'t know this kind';
   return { from: b.start, to: b.end, kind: 'break', text: label, title: `${label}: ${does}. Click, or press Enter just before it, to change it.` };
 }
 
