@@ -21,6 +21,7 @@ import { findMath, refText, mathHTML } from './crossref.js';
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
@@ -887,6 +888,9 @@ export function mountEditor(root, options = {}) {
       const words = refText(m.label, numbers, names);
       if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
     }
+    // Footnotes: a reference reads as the number the reader sees ("1", raised), a hint of its note on hover; a
+    // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
+    for (const f of footnoteChips(text)) if (!inBlock(f.from, f.to) && !found.inCode(f.from)) out.push(f);
     if (o.math?.katex) {
       for (const m of maths) {
         if (m.kind !== 'math') continue;
@@ -930,8 +934,30 @@ export function mountEditor(root, options = {}) {
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
     if (findTables(source.value).some(t => t.start === at)) { source.setSelectionRange(at, at); COMMANDS.table(); return; }
+    if (openFootnote(at)) return;
     source.setSelectionRange(at + 1, at + 1);
     COMMANDS.edit();
+  }
+  // A footnote chip was chosen. A reference goes to its note: the cursor just after the note's "[^1]:" chip, where its
+  // text can be changed in place. A note's chip goes back to where the note is first used, the cursor just after it.
+  // Nothing in the text changes.
+  function openFootnote(at) {
+    const { refs, defs } = findFootnotes(source.value);
+    const ref = refs.find(r => r.start === at), def = !ref && defs.find(d => d.start === at);
+    if (!ref && !def) return false;
+    const v = source.value, label = (ref || def).label;
+    const note = defs.find(d => d.first && d.label === label);
+    if (ref || !def.first) {
+      const to = note.end + (v[note.end] === ' ' || v[note.end] === '\t' ? 1 : 0);
+      source.setSelectionRange(to, to); source.focus();
+      announce(`${note.n ? 'Footnote ' + note.n : 'The note ' + label}: ${note.note.trim() ? 'its text is at the cursor, to change in place.' : 'empty; type the note.'}`);
+      return true;
+    }
+    const first = refs.find(r => r.label === label);
+    if (!first) { source.setSelectionRange(def.end, def.end); source.focus(); announce(`The note [^${label}] isn’t used in the text, so readers won’t see it.`); return true; }
+    source.setSelectionRange(first.end, first.end); source.focus();
+    announce(`Footnote ${first.n}, where it’s first used.`);
+    return true;
   }
 
   // ---------- References: go to what one points at, or point it elsewhere ----------

@@ -15,6 +15,9 @@ export const LINE_KINDS = Object.freeze(['box', 'box-end', 'break', 'figure', 't
 // Of those, the ones that are paragraphs of their own (blank lines around); a box's two lines hug its text instead.
 const PARAGRAPH_KINDS = new Set(['break', 'figure', 'table', 'whole-box']);
 
+// Chips that hug what's before them, with no space: a footnote's mark. (Another footnote's mark may follow at once.)
+const GLUED = new Set(['footnote']);
+const GLUED_NEXT = /\[/;
 const WORD = /[\p{L}\p{N}_'’-]/u;
 const CLOSING = /[.,;:!?)\]}”’»…]/;
 const OPENING = /[(\[{“‘«"'/—–]/;
@@ -158,8 +161,10 @@ export function moveChip(text, chip, target, { chips = [], whole = false } = {})
     const rest = t.slice(0, rs) + t.slice(re);
     let p = target <= rs ? target : target >= re ? target - (re - rs) : rs;
     const before = rest[p - 1], after = rest[p];
-    const pre = before != null && !/\s/.test(before) && !OPENING.test(before) ? ' ' : '';
-    const post = after != null && !/\s/.test(after) && !CLOSING.test(after) ? ' ' : '';
+    // A footnote's mark hugs the word or full stop before it ("water.[^1]"), as footnotes are written: no space before.
+    const glued = GLUED.has(chip.kind);
+    const pre = !glued && before != null && !/\s/.test(before) && !OPENING.test(before) ? ' ' : '';
+    const post = after != null && !/\s/.test(after) && !CLOSING.test(after) && !(glued && GLUED_NEXT.test(after)) ? ' ' : '';
     out = rest.slice(0, p) + pre + tag + post + rest.slice(p);
     at = p + pre.length; len = tag.length;
   } else {

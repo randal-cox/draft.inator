@@ -343,7 +343,9 @@ the browser alike.
 ### markdown-extras.js
 
 `markdownExtras(marked)`: a marked extension for footnotes, `^superscript^`, and `~subscript~`. `liftFootnotes(markdown)`
-takes footnote definitions out of the text (used by it). Imports `code.js`: copy both.
+takes footnote definitions out of the text (used by it). `findFootnotes(markdown)` → `{ refs, defs }`: every footnote
+reference and definition marker, numbered as the preview numbers them (code, escapes, and link addresses left alone);
+`footnoteChips(markdown)`: Tidy view's chips for them. Imports `code.js`: copy both.
 
 ### docx.js and omml.js
 
