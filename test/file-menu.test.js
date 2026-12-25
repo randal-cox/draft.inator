@@ -8,7 +8,7 @@ const save = async () => 'Saved';
 test('defaults keep what hosts had: Import a file always, Import citations with an importer, Save with save()', () => {
   assert.deepEqual(resolveFileMenu({}), {
     new: false, open: false, importFile: true, importCitations: false, save: false,
-    saveVersion: false, versions: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true, more: []
+    saveVersion: false, versions: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true, printOptions: {}, more: []
   });
   const r = resolveFileMenu({ save, importer: { process() {} } });
   assert.equal(r.save, true);

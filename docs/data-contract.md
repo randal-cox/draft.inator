@@ -94,11 +94,27 @@ window.DRAFT_DOCUMENT = {
 };
 ```
 
-Optional. How a page is **numbered and worded** when it says nothing itself ([document settings](document-settings.md)).
+Optional. How a page is **numbered, worded, and counted** when it says nothing itself ([document settings](document-settings.md)).
 The editor's preview, Tidy view, and Cross-reference dialog read it; a site's build must number the same way (below).
 The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
 `DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
 values this version doesn't know (`profiles`, a later setting, a site's own) are ignored, not errors.
+
+### `window.DRAFT_BOXES`: the site's box presets (unreleased)
+
+```js
+window.DRAFT_BOXES = {
+  presets: {
+    spell: { label: 'Spell', title: 'Spell', border: 'thin', colour: 'lilac', fill: 'lilac', width: '40%', float: 'right' },
+    note: { fill: 'mint' }                                 // replaces the built-in note
+  }
+};
+```
+
+Optional. Named bundles of [box](#boxes-unreleased) options, so a page can write `{box spell}`. Each is the box
+options below (and `label`, the name the dialog shows); a value is checked exactly as the option is, and one that
+isn't valid is dropped with a note, so a site's preset can't put other CSS on a page either. A site's preset replaces
+a built-in one of the same name. `mountEditor`'s `boxes` option is merged over it.
 
 ## What the blocks write
 
@@ -113,9 +129,12 @@ cite.inator's marker grammar (0.6), shown with the default keyword:
 - Several works are separated by `;`, options by `|`; cite.inator 0.5.1 also reads options separated by whitespace
   alone (`{cite bell-1992-ritual locator:12}`). The block keeps the separators a marker was written with, and writes
   pipes in a new marker. Values with `;|"{}\:` or edge spaces are quoted; `\` escapes.
-- `cue:` is always written and always quoted; it is refreshed from `DRAFT_WORKS[].note` on every save. A work
-  `DRAFT_WORKS` doesn't describe (an import placeholder) keeps the cue it has. Readers see a cue only while its work
-  is unresolved, flagged as such; once the work is resolved, the formatted citation replaces it (cite.inator 0.6).
+- `cue:` is always written and always quoted. A marker with no cue, a newly chosen work, and a changed work get
+  `DRAFT_WORKS[].note` (or the work's id, when `DRAFT_WORKS` doesn't describe it). A cue the marker already has is
+  kept as written (unreleased, #122): equal to the note, it is the generated cue; different, it is the writer's own,
+  and draft.inator's editor suggests the note for the writer to Use or keep. No option in the marker records which
+  is which. Readers see a cue only while its work is unresolved, flagged as such; once the work is resolved, the
+  formatted citation replaces it (cite.inator 0.6).
 - `note:` is what cite.inator called the cue before 0.6, and a marker with `note:` is malformed in 0.6. The block reads
   it as the cue and writes it back as `cue:`, in the same place; `draft-inator cues --write` (or `migrate --write`)
   moves a whole site at once. If a marker has both, its `cue:` wins and the old `note:` is dropped.
@@ -249,6 +268,23 @@ document:
   citations:
     style: apa                  # site (default) | apa | chicago-author-date | harvard | mla | vancouver | default
     heading: References         # what the list of works is called; empty (default): citation.inator's own
+  word_count:                   # what the editor's word count includes (Tools → Count…; the status line)
+    body: true                  # paragraphs and lists (default true)
+    headings: true              # default true
+    abstract: true              # a section headed exactly "Abstract" (default true)
+    quotes: true                # block quotes (default true)
+    captions: false             # figure captions, table titles and captions (default false)
+    tables: false               # table cells (default false)
+    footnotes: false            # default false
+    references: false           # the works cited list, and a section headed References, Bibliography, … (default false)
+    citations: false            # citations count as their cue words (default false)
+    limit: 0                    # words: a whole number; 0 for none (default). limits.words is another way to write it
+    limits:                     # limits in other units, each counted by the rules above; 0 for none (default)
+      characters: 0             # characters with spaces
+      characters_no_spaces: 0
+      paragraphs: 0
+      pages: 0                  # an estimate: counted words ÷ words_per_page
+    words_per_page: 500         # for the page estimate (default 500; 1 or more)
 ```
 
 - **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
@@ -313,6 +349,13 @@ document:
 - **Citations**: `citations.style` (other than `site`) is passed to citation.inator's compiler as `citationStyle`, and a
   non-empty `citations.heading` as `endnotesHeading` (`citationOptions(settings, site)`); draft.inator formats nothing
   itself. The in-text form and the list's order come with the style.
+- **The word count** (`word_count:`) changes nothing a reader sees; it says what the editor counts. A host that shows
+  a count of its own and wants it to match counts with `wordCount(body, settings)` in `src/editor/wordcount.js` (pure,
+  like `numberDocument`); its rules are in docs/editor.md, "Count". The limits (`limit`, and `limits:` in other
+  units) are read by `limitStatus(wordCount(…), settings, from)` in `src/editor/limits.js` (pure): each limit is
+  taken from the strongest layer that sets it, so a site or collection can set them for every page and an article
+  can change one; `0` takes one away. `limits.words` is read as `limit` (in one layer, `limit` wins), never written.
+  Pages are an estimate, never a measurement: counted words ÷ `words_per_page`.
 - Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
@@ -395,6 +438,81 @@ One column again, on a new page.
 
 Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
 doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
+### Boxes (unreleased)
+
+A border around some text, as a highlight: a sidebar, a callout, a note, a warning, a game module's read-aloud text.
+The article's own Markdown, a block in the shared tag language ([proposal](https://github.com/randal-cox/draft.inator/pull/132)):
+an opening line, Markdown, and `{box end}`, each a line of its own.
+
+```
+{box | title:"Read aloud" | border:2 | style:solid | fill:parchment | width:fit | float:right}
+Black water fills the chapel to the knees of the saints. As you watch, it *shivers*.[^1]
+{box end}
+
+{box read-aloud | label:box:toll}
+The bell tolls once, and the water stills.
+{box end}
+```
+
+- **Block lines.** Each line alone on its line (up to three spaces before it, spaces or tabs after), at the top level
+  (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other text it's text;
+  the editor notes a box line found inside a line, a list, or a quote. One line each: the opening line doesn't span
+  lines.
+- **Head:** optional, the name of a preset (lowercase letters, digits, and hyphens; a host's may be namespaced,
+  `kr:aside`). Built in: `sidebar`, `note`, `warning`, and `read-aloud`; a site adds or changes them in
+  `window.DRAFT_BOXES`. A name with no preset is kept and noted, and the box is drawn by its own options. `end` (and
+  `otherwise` and `case:`, which boxes don't use) are structural words, never a preset.
+- **Options**, after `|`, each optional, each over the preset's:
+
+  | Option | Values |
+  |---|---|
+  | `title` | Text (may hold citations and maths): a heading on the box's top line, and its accessible name |
+  | `label` | `box:name`, so `{ref box:name}` can point at it |
+  | `border` | `thin`, `medium`, `thick`, or pixels, `0` to `16` (`2` or `2px`) |
+  | `style` | `solid`, `dashed`, `dotted`, `double`, or `none` |
+  | `colour` (`color` is read too, and kept as written) | The border's colour: `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`, or a CSS colour |
+  | `fill` | `none`, `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, or a CSS colour |
+  | `radius` | `none`, `small`, `medium`, `large`, or pixels, `0` to `64` |
+  | `padding` | `none`, `small`, `medium`, `large`, or a length in `em` or `rem` (to 6) or `px` (to 96) |
+  | `width` | `fit` (shrinks to the text), `full` (the column), a percentage (10 to 100), or a length in `em` (5 to 80) or `ch` (10 to 160) |
+  | `align` | `left`, `centre` (or `center`), or `right`, for a box that doesn't float |
+  | `float` | `none`, `left`, or `right`: text wraps around the box |
+
+- **A CSS colour** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
+  numbers, and CSS's named colours: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
+  that isn't valid (a fill that isn't a colour, `width:300%`) is kept as written, reported, and never reaches the
+  page. Options a box doesn't know, `comment:`, and positional flags are kept as written. If an option is given twice,
+  the first is used.
+- **Nothing rewrites a line** except the editor's Box dialog when a writer changes a box. It writes only what changed:
+  a changed option keeps its place, its key's spelling (`color`), and the separators around it; a removed one goes; a
+  new one goes at the end. New values are written bare when they are a plain word, number, length, or hex colour,
+  otherwise quoted, with `"` and `\` escaped, whole tags and maths kept as they are, and any other brace escaped.
+- **Not numbered.** `{ref box:name}` reads as the box's title in quotes (“Read aloud”), or "the box" when it has none.
+  A label used twice keeps its first box, and the second is reported. Citations, footnotes, equations, figures, and
+  tables inside a box are numbered in their places, as if the box weren't there.
+- **No nesting.** A box opened inside an open box is a problem: its lines stay text. A box never closed, a
+  `{box end}` with none open, and an option that doesn't parse (a quote not closed) are problems too, located by line
+  and column; an unclosed box is shown as written.
+- **A host renders** each box around its Markdown, the opening line as
+  ```html
+  <aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-colour-parchment
+    di-box-fill-parchment di-box-radius-small di-box-titled" id="box:toll" aria-labelledby="box:toll-title">
+  <p class="di-box-title" id="box:toll-title">Read aloud</p>
+  ```
+  and `{box end}` as `</aside>`. Each word value is a class, `di-box-<option>-<value>` (`di-box-preset-<name>` only
+  for a preset it has; `di-box-align-<value>` only when the box doesn't float; `di-box-float-none` never). A custom
+  value is the class `di-box-<option>-custom` and an attribute `data-di-box-<option>="2px"` (border and radius in
+  pixels, colours lower-cased), never a `style` attribute, which a strict Content Security Policy refuses; the page
+  turns the attributes into `--di-box-<option>` properties through the CSSOM (`applyBoxStyles` in `box.js`), after
+  checking them again. The `id` is the label; with no label the editor's title id is `di-box-<n>-title`. A box with no
+  title is named by `aria-label`: its preset's name, or "Box". The title's citations and maths are drawn as in a
+  caption.
+- **The look** is `BOX_CSS` in `box.js` (the same rules as `editor.css`): the palette as `--di-fill-<name>` and
+  `--di-line-<name>` variables with light, dark, and print values (a site may set its own); a custom fill mixed with
+  the page in a dark scheme and with white on paper, so text stays readable; floats clear at the next `h1` to `h3`,
+  the notes, or a section break, and the article ends below them; below 36rem a floated box is full width; in print
+  a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
 ## The Markdown (0.5.0)
 
@@ -492,6 +610,13 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive, next 0.x): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
   with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
   section; the words for figures, tables, and equations). With no settings, everything is as before.
+- Unreleased (additive, next 0.x): the `document:` key and `DRAFT_DOCUMENT` take a `word_count` group (which parts
+  of the text the editor's word count includes, whether citations count, and a limit). It changes nothing a reader
+  sees; with no settings the count is what the status line counted before.
+- Unreleased (additive, next 0.x): `word_count` takes `limits:` (`characters`, `characters_no_spaces`,
+  `paragraphs`, and `pages`, each a whole number, 0 for none; `words` as another way to write `limit`) and
+  `words_per_page` (default 500), for the editor's limit meter and Count. Nothing a reader sees changes; with none set,
+  nothing shows. Unknown keys under `limits:` are kept as written, like any other.
 - Unreleased (additive, next 0.x): placement, citations, and bundles in the `document:` key and `DRAFT_DOCUMENT`:
   `placement.figures`, `placement.tables`, `placement.footnotes`, `placement.end_order` (with appendices),
   `print.new_page_before`, `citations.style`, `citations.heading`, and `bundle` (`apa-7`, `chicago-author-date`,
@@ -500,6 +625,16 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+- Unreleased (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
+  `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
+  host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
+
+- Unreleased (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
+  without them works as before.
+- Unreleased (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
+  `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
+  gain `box`). A page with no boxes is drawn as before.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

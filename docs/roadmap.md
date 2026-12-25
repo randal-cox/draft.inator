@@ -14,6 +14,10 @@ In this order (Randal, 24 Dec 2026):
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
+Design rule (Randal, 24 Dec 2026): every tool dialog that summarises offers **Copy report** (plain text plus a simple
+table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
+results, and the To check lists are next.
+
 ## 0.1: Cite (released, v0.1.0)
 
 - [x] Cite block: pick works, page, prefix, form, topics; note from citation.inator; round-trip safe (163 markers).
@@ -99,7 +103,10 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
-  the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
+  the rows can be customised).
+- **Edit** (done, Randal, 24 Dec 2026, PR #106): Undo, Redo, Cut, Copy, Paste (where the browser allows), Select
+  all, Find… (⌘F: find and replace, match case, whole word, regular expressions, in this text or all versions; markers
+  never broken), and Find in versions…, as the host's `edit` option allows.
 - **Document settings with tabs down the left** (Randal, 24 Dec): as the groups grow (citations, language, headings,
   page setup, …), the dialog becomes tabbed sections at the left. Fine as one scrolling form for now.
 - **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
@@ -109,7 +116,18 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
   handed the editor and the resolved document settings.
-- A **Tools** menu again (Randal, 24 Dec): Word count first, and more later; optional AI assistance would live here
+  - [x] **Paper-quality printing and PDF** (the first step, for docs.inator and contamination's writing desk): File →
+        Print… and ⌘P print the document set as a paper from a frame of its own (serif type, `@page` size and margins,
+        page numbers, a running head, figures and tables kept whole with their captions, equation numbers flush right,
+        footnotes as notes, hanging references, breaks honoured, nothing live-only, never dark), and `printDocument`
+        makes the same document without the editor, for a PDF from headless Chrome (`src/editor/print.js`;
+        [Printing and PDF](editor.md#printing-and-pdf)). Next: page setup in the document settings, end figures, and
+        `export: { pdf: fn }` for docs.inator's own typesetter.
+  - [ ] **Print: page settings as document settings, with app-specific branding in headers and footers
+        (host-supplied)** (Randal, 25 Dec: page size, margins, and page numbers become document settings, "and with
+        some app-specific branding (headers and footers)").
+- A **Tools** menu again (Randal, 24 Dec): Word count first (built: Tools → Count…, with its rules in document
+  settings), and more later; optional AI assistance would live here
   too, one day, behind CLAUDE.md's rules. On narrow screens, Undo and Redo buttons (Android has no shake to undo).
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
@@ -171,6 +189,7 @@ and equations are numbered and worded, per site and per article. See [document s
   whether each source supports the claim, marked as the model's; a person repairs the failures; and a final human
   pass confirms every citation. Algorithms first and AI last still hold: optional, behind rules, and the editor
   works the same without it.
+- **Who wrote what: pick several writers to show at once** (e.g. only Randal, Brad, and Theandra).
 
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
@@ -201,6 +220,9 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
       Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md). The merge view next.
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+      **Who wrote what started** (24 Dec): Tools → Who wrote what (a blame over the versions, with actors and a
+      merge's or suggestion's `sources`; unknown stays unknown) and Tools → Compare versions…, drawn in the preview's
+      place from the source text. Still to do: the hook itself, to mark the text pane or the formatted preview.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
 - [x] **Breaks** (`{break page}`, `{break column}`, `{break section | start:… | columns:N}`): a marker in the preview,
@@ -212,7 +234,8 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       Randal's call.
 - [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
       switch in #66 is the first step).
-- [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
+- [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
+      (#122, pending Randal's review).
 - [x] Superscript, subscript, and strikethrough in prose (#68).
 
 ## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)

@@ -11,6 +11,7 @@ import { findMath, numberLabels, refText } from './crossref.js';
 import { findTables, numberTables, TABLE_LABEL } from './tables.js';
 import { DEFAULTS, asSettings, documentNames, sectionStarts, endOrder } from './document.js';
 import { codeFinder } from './code.js';
+import { findBoxes, boxPresets, BOX_LABEL } from './box.js';
 
 /** Code in Markdown, by CommonMark's rules (code.js): fenced blocks (``` and ~~~, of any length, closed or running to
  * the end) and `code spans`. Nothing inside code is a block, maths, or a heading. */
@@ -141,6 +142,20 @@ export function findFootnotes(text, inCode = () => false) {
 }
 
 /**
+ * A figure's options, from its tag's body, as the Figure block reads them: the first value of each (`caption`, `alt`,
+ * `credit`, …), unquoted, with markers and maths inside kept as written. For the word count's captions.
+ * @returns {Record<string, string>}
+ */
+export function figureOptions(body) {
+  const out = {};
+  for (const b of splitOptions(String(body ?? '')).slice(1)) {
+    const m = /^([a-z-]+):([\s\S]*)$/.exec(b);
+    if (m && !Object.prototype.hasOwnProperty.call(out, m[1])) out[m[1]] = unquote(m[2]);
+  }
+  return out;
+}
+
+/**
  * Every number in one text, as the preview draws them. Pure: give it the body (without front matter) and the
  * document's settings (resolveDocument's result, or a partial object, resolved against the defaults).
  *
@@ -150,8 +165,11 @@ export function findFootnotes(text, inCode = () => false) {
  * @param {RegExp|null} [options.figure]  The Figure block's tag (default FIGURE_PATTERN; null: figures aren't blocks).
  * @param {RegExp|null} [options.cite]  The Cite block's tag (default citePattern('cite'); null: citations aren't
  *   blocks). Maths inside a figure's or a citation's tag is part of it, not a numbered equation.
- * @param {object} [options.names]  How references read, by kind ({ eq, fig, tab } functions of a number); default
- *   the settings' words (documentNames).
+ * @param {object} [options.names]  How references read, by kind ({ eq, fig, tab, box } functions of a number, or for
+ *   box, of its title); default the settings' words (documentNames).
+ * @param {object} [options.boxes]  The site's box presets (box.js, boxPresets), for the titles of boxes that take
+ *   theirs from a preset. Boxes aren't numbered: a labelled box's entry in `numbers` is its title (a string), and
+ *   {ref box:name} reads as that title.
  * @returns {{
  *   numbers: Map<string, number|string>,
  *   labels: Record<string, { kind: string, number: number|string, words: string }>,
@@ -159,6 +177,7 @@ export function findFootnotes(text, inCode = () => false) {
  *   equations: Array<{ start: number, end: number, label: string|null, number: number|string }>,
  *   figures: Array<{ start: number, end: number, label: string, number: number|string }>,
  *   tables: Array<{ start: number, end: number, label: string|null, number: number }>,
+ *   boxes: Array<{ start: number, end: number, label: string|null, title: string }>,
  *   unlabelled: Array<{ start: number, number: number|string }>,
  *   refs: Array<{ start: number, end: number, label: string, words: string|null }>,
  *   footnotes: Array<{ label: string, number: number, ref: number, definition: number }>,
@@ -170,7 +189,7 @@ export function findFootnotes(text, inCode = () => false) {
  *   `footnotes` each defined footnote the text refers to, numbered; `placement` where each figure, table, and footnote
  *   is drawn and what collects at the end (placeDocument).
  */
-export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATTERN, cite = citePattern(), names } = {}) {
+export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATTERN, cite = citePattern(), names, boxes: boxOptions } = {}) {
   const text = String(body ?? '');
   const s = asSettings(settings);
   const inCode = codeFinder(text);
@@ -182,6 +201,9 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
   // Wrapped tables ({table …} … {/table}): their opening and closing lines frame the table.
   const wrapped = findTables(text).filter(t => t.options && !inCode(t.start));
   const frames = wrapped.flatMap(t => [{ start: t.start, end: text.indexOf('\n', t.start) }, { start: text.lastIndexOf('\n', t.end - 1) + 1, end: t.end }]);
+  // Boxes ({box …} … {box end}): their lines frame the box, like a table's; what's inside is numbered in its place.
+  const boxed = findBoxes(text, { presets: boxPresets(globalThis.window?.DRAFT_BOXES, boxOptions).presets }).boxes;
+  for (const b of boxed) frames.push({ start: b.open.start, end: b.open.end }, { start: b.close.start, end: b.close.end });
   const inFrame = (a, z) => frames.some(f => a >= f.start && z <= f.end);
   const blocks = [...figs, ...cites.filter(c => !figs.some(f => c.start >= f.start && c.end <= f.end) && !inFrame(c.start, c.end))];
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
@@ -195,6 +217,13 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
   // Tables are numbered on their own: every table with a title or a label (a label only lets {ref tab:…} find it).
   const tableNumbers = numberTables(wrapped);
   for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
+  // A labelled box: not numbered; {ref box:name} reads as its title. A label used twice keeps its first box.
+  const boxes = boxed.map(b => ({ start: b.start, end: b.end, label: BOX_LABEL.test(b.box.label || '') ? b.box.label : null, title: b.box.title || '' }));
+  for (const b of boxes) {
+    if (!b.label) continue;
+    if (numbers.has(b.label)) diagnostics.push({ code: 'label-duplicate', label: b.label, at: b.start, message: `The label ${b.label} is used twice.` });
+    else numbers.set(b.label, b.title.replace(/\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\s+/g, ' ').trim());
+  }
   const said = { ...documentNames(s), ...(names || {}) };
   const words = label => refText(label, numbers, said);
   const equations = displayed.map(m => ({ start: m.start, end: m.end, label: m.label, number: m.label ? numbers.get(m.label) : counted.get(m.start) }))
@@ -210,7 +239,7 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
     figures: figs.map(f => ({ start: f.start, end: f.end, label: f.label, number: f.label && numbers.has(f.label) ? numbers.get(f.label) : null })),
     tables: wrapped.map(t => ({ start: t.start, end: t.end, label: TABLE_LABEL.test(t.options.label || '') ? t.options.label : null, number: tableNumbers.byStart.get(t.start) ?? null })),
     footnotes });
-  return { numbers, labels, byStart, equations, figures, tables, footnotes, placement,
+  return { numbers, labels, byStart, equations, figures, tables, boxes, footnotes, placement,
     unlabelled: equations.filter(e => !e.label).map(e => ({ start: e.start, number: e.number })),
     refs: maths.filter(m => m.kind === 'ref').map(m => ({ start: m.start, end: m.end, label: m.label, words: words(m.label) })),
     diagnostics, settings: s };

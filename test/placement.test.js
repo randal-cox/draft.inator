@@ -252,19 +252,56 @@ test('front matter: bundles, lists, and the new groups written changing only wha
   assert.equal(writeDocumentSettings(fm, again, back), '---\ntitle: Paper   # kept\ndocument:\n  bundle: apa-7\n  placement:\n    callouts: margin   # a later setting\n---\n');
 });
 
-test('the dialog\'s tabs: four, in order, with arrow keys that wrap, Home, and End', async () => {
+test('the dialog\'s tabs: seven, in order, every setting on one, with arrow keys that wrap, Home, and End', async () => {
   const { DOCUMENT_TABS, tabKey } = await import('../src/editor/document-dialog.js');
-  assert.deepEqual(DOCUMENT_TABS.map(t => t.label), ['General', 'Numbering', 'Placement', 'Citations']);
+  assert.deepEqual(DOCUMENT_TABS.map(t => t.label), ['General', 'Numbering', 'Placement', 'Citations', 'What counts', 'Layout', 'Page']);
   const groups = DOCUMENT_TABS.flatMap(t => t.groups);
   for (const s of SETTINGS) assert.ok(groups.includes(s.group), `${s.path} is on a tab`);
-  assert.equal(tabKey('ArrowDown', 3, 4), 0);
-  assert.equal(tabKey('ArrowUp', 0, 4), 3);
-  assert.equal(tabKey('ArrowRight', 1, 4), 2);
-  assert.equal(tabKey('Home', 2, 4), 0);
-  assert.equal(tabKey('End', 0, 4), 3);
-  assert.equal(tabKey('a', 0, 4), null);
-  const src = fs.readFileSync(root + 'src/editor/document-dialog.js', 'utf8');
-  assert.doesNotMatch(src, /\son[a-z]+\s*=|setAttribute\(['"]on|style=/, 'no inline handlers or styles');
+  // Hooks: #146's layout group and the paged preview's page group drop into their tabs.
+  assert.deepEqual(DOCUMENT_TABS.find(t => t.id === 'layout').groups, ['layout']);
+  assert.deepEqual(DOCUMENT_TABS.find(t => t.id === 'page').groups, ['page']);
+  // What goes in a disclosure is a real setting on that tab, and something common stays above it.
+  for (const t of DOCUMENT_TABS) for (const m of t.more || []) {
+    for (const p of m.paths) assert.ok(SETTINGS.some(s => s.path === p && t.groups.includes(s.group)), `${p} is on ${t.id}`);
+    assert.ok(SETTINGS.some(s => t.groups.includes(s.group) && !m.paths.includes(s.path)), `${t.id} keeps something in view`);
+  }
+  assert.equal(tabKey('ArrowDown', 6, 7), 0);
+  assert.equal(tabKey('ArrowUp', 0, 7), 6);
+  assert.equal(tabKey('ArrowRight', 1, 7), 2);
+  assert.equal(tabKey('Home', 2, 7), 0);
+  assert.equal(tabKey('End', 0, 7), 6);
+  assert.equal(tabKey('a', 0, 7), null);
+  for (const file of ['document-dialog.js', 'disclosure.js']) {
+    const src = fs.readFileSync(root + 'src/editor/' + file, 'utf8');
+    assert.doesNotMatch(src, /\son[a-z]+\s*=|setAttribute\(['"]on|style=/, `no inline handlers or styles in ${file}`);
+  }
+});
+
+test('a setting says where it comes from only when that isn\'t the built-in default', async () => {
+  const { sourceBadge } = await import('../src/editor/document-dialog.js');
+  const r = describeDocument({ site: { words: { fig: 'Fig.' } }, collection: { words: { tab: 'Tab.' } }, article: { bundle: 'apa-7', placement: { figures: 'inline' } } });
+  assert.equal(sourceBadge(r, 'numbering.equations', 'article'), '', 'built-in: nothing');
+  assert.equal(sourceBadge(r, 'words.fig', 'article'), 'Set by the site');
+  assert.equal(sourceBadge(r, 'words.tab', 'article'), 'Set by the collection');
+  assert.equal(sourceBadge(r, 'placement.tables', 'article'), 'From APA 7');
+  assert.equal(sourceBadge(r, 'placement.figures', 'article', true), 'Set in this document');
+  const s = describeDocument({ site: { bundle: 'apa-7' } });
+  assert.equal(sourceBadge(s, 'citations.style', 'article'), 'From the site’s APA 7');
+});
+
+test('the shared disclosure remembers its state for the session, and never throws', async () => {
+  const { readDisclosures, rememberDisclosure, DISCLOSURE_KEY } = await import('../src/editor/disclosure.js');
+  const map = new Map(), store = { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+  assert.deepEqual(readDisclosures(store), {});
+  rememberDisclosure('document-settings:numbering', true, store);
+  rememberDisclosure('figure:layout', false, store);
+  assert.deepEqual(readDisclosures(store), { 'document-settings:numbering': true, 'figure:layout': false });
+  map.set(DISCLOSURE_KEY, 'not json');
+  assert.deepEqual(readDisclosures(store), {});
+  const broken = { getItem() { throw new Error('private'); }, setItem() { throw new Error('private'); } };
+  assert.deepEqual(readDisclosures(broken), {});
+  rememberDisclosure('x', true, broken);
+  assert.deepEqual(readDisclosures(null), {});
 });
 
 test('placement runs in plain Node, with no window or document', async () => {

@@ -1,4 +1,4 @@
-// draft.inator: document settings, how one text is numbered and worded (docs/document-settings.md). Pure: no window,
+// draft.inator: document settings, how one text is numbered, worded, and counted (docs/document-settings.md). Pure: no window,
 // no document, no browser or Node APIs, so the editor's preview, cms.inator's server (Node or a Cloudflare Worker), and
 // a site's build all resolve and number the same way, with the layers passed in.
 //
@@ -68,6 +68,22 @@ export const BUNDLES = Object.freeze({
 });
 
 /**
+ * The parts of a text a word count can include (wordcount.js finds them), in the order the dialogs show them, and
+ * whether each counts by default. Front matter, code, and displayed maths are never parts: they never count.
+ */
+export const WORD_COUNT_PARTS = [
+  { id: 'body', label: 'Body text', counts: true, hint: 'Paragraphs and lists.' },
+  { id: 'headings', label: 'Headings', counts: true },
+  { id: 'abstract', label: 'Abstract', counts: true, hint: 'A section headed “Abstract”, to the next heading of its level or above.' },
+  { id: 'quotes', label: 'Block quotes', counts: true },
+  { id: 'captions', label: 'Captions', counts: false, hint: 'Figure captions, and table titles and captions.' },
+  { id: 'tables', label: 'Table cells', counts: false },
+  { id: 'footnotes', label: 'Footnotes', counts: false },
+  { id: 'references', label: 'References', counts: false,
+    hint: 'The list of works cited, and a section headed “References”, “Bibliography”, “Works cited”, “Literature cited”, or “Reference list”.' }
+];
+
+/**
  * Every setting this version knows, in the order the dialog shows them. `path` is where it lives in a layer
  * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behaviour; `short` is how
  * a bundle's summary names it ("changed: figures inline").
@@ -75,7 +91,7 @@ export const BUNDLES = Object.freeze({
 export const SETTINGS = [
   { path: 'bundle', group: 'general', type: 'choice', default: 'none', label: 'Start from', short: 'bundle',
     choices: [{ value: 'none', label: 'None: each setting on its own' }, ...Object.entries(BUNDLES).map(([value, b]) => ({ value, label: b.label }))],
-    hint: 'Sets a group of settings at once, as a starting point. Anything changed afterwards wins, and is listed.' },
+    hint: 'A starting point. Anything changed afterwards wins.' },
   { path: 'numbering.equations', group: 'numbering', type: 'choice', default: 'labelled', label: 'Which equations are numbered', short: 'equations numbered',
     choices: [{ value: 'labelled', label: 'Only labelled ones' }, { value: 'all', label: 'Every displayed equation' }],
     hint: 'An unlabelled equation gets a number nothing can refer to.' },
@@ -83,7 +99,7 @@ export const SETTINGS = [
     choices: [{ value: 'plain', label: 'Plain: (1), (2)' }, { value: 'by_section', label: 'By section: (2.1), restarting at each section' }] },
   { path: 'numbering.section_level', group: 'numbering', type: 'choice', default: 2, label: 'A section starts at', short: 'sections',
     choices: [1, 2, 3, 4, 5, 6].map(n => ({ value: n, label: `${'#'.repeat(n)} headings (level ${n})` })),
-    hint: 'For numbers by section, and for things placed at the end of each section. Anything before the first such heading is section 0.' },
+    hint: 'For numbers by section, and for things placed at each section’s end.' },
   { path: 'words.fig', group: 'words', ...WORD, empty: false, default: 'Figure', label: 'A figure is called', short: 'figure word', suggestions: ['Figure', 'Fig.'] },
   { path: 'words.tab', group: 'words', ...WORD, empty: false, default: 'Table', label: 'A table is called', short: 'table word', suggestions: ['Table', 'Tab.'] },
   { path: 'words.eq', group: 'words', ...WORD, empty: true, default: 'Eq.', label: 'A reference to an equation says', short: 'equation word', suggestions: ['Eq.', 'Equation', ''],
@@ -96,7 +112,7 @@ export const SETTINGS = [
       { value: 'end', label: 'At the end of the document', short: 'at the end' },
       { value: 'end_placeholder', label: 'At the end, with “[Figure 2 about here]” where each was', short: 'at the end, with placeholders' },
       { value: 'end_thumbnail', label: 'At the end, with a small copy where each was', short: 'at the end, with thumbnails' }],
-    hint: 'Numbers follow where a figure is written, not where it’s drawn.' },
+    hint: 'Numbers follow where each is written.' },
   { path: 'placement.tables', group: 'placement', type: 'choice', default: 'inline', label: 'Tables go', short: 'tables',
     choices: [{ value: 'inline', label: 'Inline: where each is written', short: 'inline' },
       { value: 'section', label: 'At the end of their section', short: 'at the end of each section' },
@@ -106,23 +122,42 @@ export const SETTINGS = [
     choices: [{ value: 'inline', label: 'Inline: after the paragraph that first refers to each', short: 'inline' },
       { value: 'section', label: 'At the end of the section that first refers to each', short: 'at the end of each section' },
       { value: 'end', label: 'At the end of the document', short: 'at the end' }],
-    hint: 'They keep one numbering through the whole text.' },
+    hint: 'One numbering through the whole text.' },
   { path: 'placement.end_order', group: 'placement', type: 'order', items: END_PARTS, default: PART_VALUES,
     label: 'The order at the end', short: 'end order',
-    hint: 'Only what’s there is shown in the text. References written at {cite endnote} stay there. Appendices first stay where they’re written.' },
+    hint: 'Only parts the text has. Appendices first stay where they’re written; so do References at {cite endnote}.' },
   { path: 'print.new_page_before', group: 'placement', type: 'set', items: END_PARTS, default: [],
-    label: 'A new page before', short: 'new pages before', hint: 'In print and PDF. The preview shows a dashed line.' },
+    label: 'A new page before', short: 'new pages before', hint: 'In print and PDF; a dashed line in the preview.' },
   { path: 'citations.style', group: 'citations', type: 'choice', default: 'site', label: 'Citation style', short: 'citation style',
     choices: CITATION_STYLES.map(c => ({ value: c.value, label: c.label, short: c.short })),
-    hint: 'citation.inator formats every citation and the list; the style decides how they read in the text (author–date or numeric) and how the list is sorted.' },
+    hint: 'citation.inator formats every citation and the list.' },
   { path: 'citations.heading', group: 'citations', type: 'word', max: 60, empty: true, default: '', label: 'The list of works is called', short: 'references heading',
-    suggestions: ['References', 'Works cited', 'Bibliography', 'Sources'], hint: 'Empty for citation.inator’s own heading.' }
+    suggestions: ['References', 'Works cited', 'Bibliography', 'Sources'], hint: 'Empty for citation.inator’s own.' },
+  // Word count (wordcount.js): which parts of the text count, whether citations do, and a limit. Today's status line
+  // counted body text, headings, and quotes, and left citations out; these defaults keep that.
+  ...WORD_COUNT_PARTS.map(p => ({ path: `word_count.${p.id}`, group: 'word_count', type: 'flag', default: p.counts, label: p.label,
+    states: ['Counted', 'Not counted'], ...(p.hint && { hint: p.hint }) })),
+  { path: 'word_count.citations', group: 'word_count', type: 'flag', default: false, label: 'Citations count as their cue words',
+    states: ['Yes', 'No'], hint: 'As the cue reads, with any prefix and page: {cite bell-1992 | cue:"Bell 1992" | locator:94} is three words.' },
+  { path: 'word_count.limit', group: 'word_count', type: 'count', default: 0, max: 10000000, label: 'Word limit',
+    aliases: ['word_count.limits.words'],
+    hint: 'Over it, the status line warns (“4,212 / 4,000 words”).' },
+  // Limits in other units (limits.js): each counts by the rules above, and the meter above the text shows the one
+  // closest to full. `limits.words` is another way to write `limit` (an alias: read, never written).
+  { path: 'word_count.limits.characters', group: 'word_count', type: 'count', default: 0, max: 100000000, label: 'Character limit',
+    hint: 'With spaces, in what counts.' },
+  { path: 'word_count.limits.characters_no_spaces', group: 'word_count', type: 'count', default: 0, max: 100000000, label: 'Character limit (no spaces)' },
+  { path: 'word_count.limits.paragraphs', group: 'word_count', type: 'count', default: 0, max: 1000000, label: 'Paragraph limit' },
+  { path: 'word_count.limits.pages', group: 'word_count', type: 'count', default: 0, max: 100000, label: 'Page limit',
+    hint: 'An estimate, from the words a page below.' },
+  { path: 'word_count.words_per_page', group: 'word_count', type: 'count', default: 500, min: 1, max: 100000, label: 'Words a page',
+    hint: 'About 500 single-spaced, 250 double-spaced.' }
 ];
 for (const s of SETTINGS) if (Array.isArray(s.default)) Object.freeze(s.default);
 
 /** The groups, in order, with their headings. */
 export const GROUPS = [{ id: 'general', label: 'Bundle' }, { id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' },
-  { id: 'placement', label: 'Placement' }, { id: 'citations', label: 'Citations' }];
+  { id: 'placement', label: 'Placement' }, { id: 'citations', label: 'Citations' }, { id: 'word_count', label: 'What counts' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
@@ -149,6 +184,9 @@ function setPath(obj, path, value) {
 }
 
 const SETTING = Object.fromEntries(SETTINGS.map(s => [s.path, s]));
+// Other ways to write a setting (`word_count.limits.words` for `word_count.limit`): read as the setting, never
+// written, and never reported as unknown. In one layer, the setting itself wins over its alias.
+const ALIAS = Object.fromEntries(SETTINGS.flatMap(s => (s.aliases || []).map(a => [a, s.path])));
 
 /** Whether two values of a setting are the same (lists by their items; a set in any order). */
 export function sameValue(a, b, setting) {
@@ -170,6 +208,8 @@ export function validValue(setting, v) {
     const known = s.items.map(i => i.value);
     return Array.isArray(v) && (s.type === 'set' || v.length > 0) && v.every(x => known.includes(x)) && new Set(v).size === v.length;
   }
+  if (s.type === 'flag') return typeof v === 'boolean';
+  if (s.type === 'count') return Number.isInteger(v) && v >= (s.min || 0) && v <= s.max;
   return false;
 }
 
@@ -181,7 +221,7 @@ function leaves(obj, prefix = '') {
   const out = [];
   for (const [k, v] of Object.entries(isMap(obj) ? obj : {})) {
     const p = prefix ? `${prefix}.${k}` : k;
-    if (isMap(v) && !SETTING[p]) out.push(...leaves(v, p)); else out.push(p);
+    if (isMap(v) && !SETTING[p] && !ALIAS[p]) out.push(...leaves(v, p)); else out.push(p);
   }
   return out;
 }
@@ -220,13 +260,14 @@ export function describeDocument(layers = {}) {
       bundle = b === 'none' ? null : { id: b, layer };
     }
     for (const s of SETTINGS) {
-      const v = getPath(given, s.path);
+      let v = getPath(given, s.path), at = s.path;
+      if (v === undefined) for (const a of s.aliases || []) { v = getPath(given, a); at = a; if (v !== undefined) break; }
       if (v === undefined) continue;
-      if (!validValue(s, v)) { notes.push({ layer, path: s.path, problem: 'invalid', value: v }); continue; }
+      if (!validValue(s, v)) { notes.push({ layer, path: at, problem: 'invalid', value: v }); continue; }
       if (s.path === 'bundle') { settings = setPath(settings, s.path, v); from[s.path] = layer; continue; }
       settings = setPath(settings, s.path, v); from[s.path] = layer; delete bundled[s.path];
     }
-    for (const p of leaves(given)) if (!SETTING[p]) notes.push({ layer, path: p, problem: 'unknown' });
+    for (const p of leaves(given)) if (!SETTING[p] && !ALIAS[p]) notes.push({ layer, path: p, problem: 'unknown' });
   }
   for (const s of SETTINGS) if (getPath(settings, s.path) === undefined) { settings = setPath(settings, s.path, s.default); from[s.path] = 'builtIn'; }
   if (bundle) {
@@ -256,7 +297,7 @@ export function shortValue(setting, v) {
 export function bundleSummary(bundle, settings) {
   if (!bundle) return '';
   if (!bundle.changed.length) return bundle.label;
-  return `${bundle.label}, changed: ${bundle.changed.map(p => `${SETTING[p].short} ${shortValue(p, getPath(settings, p))}`).join('; ')}`;
+  return `${bundle.label}, changed: ${bundle.changed.map(p => `${SETTING[p].short || SETTING[p].label.toLowerCase()} ${shortValue(p, getPath(settings, p))}`).join('; ')}`;
 }
 
 /** The settings a page ends up with: one plain object, every known setting filled in. See describeDocument. */
@@ -380,7 +421,7 @@ export function sectionStarts(text, level = 2, inCode = () => false) {
  */
 export function documentNames(settings = DEFAULTS) {
   const w = { ...DEFAULTS.words, ...(isMap(settings?.words) ? settings.words : {}) };
-  return { eq: n => (w.eq ? `${w.eq} ${n}` : `(${n})`), fig: n => `${w.fig} ${n}`, tab: n => `${w.tab} ${n}` };
+  return { eq: n => (w.eq ? `${w.eq} ${n}` : `(${n})`), fig: n => `${w.fig} ${n}`, tab: n => `${w.tab} ${n}`, box: t => (t ? `“${t}”` : 'the box') };
 }
 
 /** What follows a number in a caption ("." by default). */
