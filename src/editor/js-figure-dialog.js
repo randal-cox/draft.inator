@@ -2,7 +2,7 @@
    a renderer (without one, a figure opens the plain block dialog, as before). One dialog for both: a segmented choice
    at the top, Image or Live figure, and switching keeps what the two share (alt text, caption, credit, licence,
    source, label, and layout). An image has the Figure block's image field. A live figure has a renderer to choose
-   (when inserting), its settings as a form drawn from the renderer's parameters (typed inputs with their ranges and
+   (when inserting; a select only for two or more, one is named in plain text, "Draws: Wave"), its settings as a form drawn from the renderer's parameters (typed inputs with their ranges and
    help, choices as selects), and the figure drawn as the settings change.
 
    Two panels (Randal's review): the form on the left; on the right, "How it looks" (the drawing, or the image) above
@@ -32,6 +32,38 @@ function setExtra(extra, key, raw) {
 const LABEL = /^fig:[a-z0-9][a-z0-9_-]*$/;
 /** The Figure fields a figure's layout is made of: in the Layout disclosure. */
 export const LAYOUT_FIELDS = Object.freeze(['align', 'width', 'wrap']);
+/**
+ * The Figure dialog's labels, short (Randal: a label names the field, it doesn't narrate): each field's explanation is
+ * its placeholder and its hover title. The Figure block's own labels, which Sveltia shows, are unchanged.
+ * @param {'image'|'live'} kind
+ * @returns {Record<string, { label: string, placeholder?: string, title?: string }>}
+ */
+export function shortLabels(kind) {
+  const alt = `What the ${kind === 'live' ? 'figure' : 'image'} shows, for people who can't see it`;
+  return {
+    alt: { label: 'Alt text', placeholder: alt, title: alt },
+    credit: { label: 'Credit', placeholder: 'Who made it', title: 'Who made it' },
+    licence: { label: 'Licence', placeholder: 'Such as \u201cCC BY 4.0\u201d, or \u201cUsed with permission\u201d', title: 'Such as \u201cCC BY 4.0\u201d, or \u201cUsed with permission\u201d' },
+    source: { label: 'Source', placeholder: 'A web address or a collection', title: 'Where it came from: a web address or a collection' },
+    label: { label: 'Label', placeholder: 'fig:depth', title: 'To refer to it as {ref fig:\u2026}, such as fig:depth; it is numbered automatically' },
+    wrap: { label: 'Let text wrap around it' },
+    extra: { label: 'Other settings (kept as written)' }
+  };
+}
+
+/**
+ * How the dialog offers the renderers: with one, its name as plain text ("Draws: Wave", the js: name beside it, small
+ * and muted); with two or more, a select. Null when there are none.
+ * @param {Map<string, { label?: string }>} renderers
+ * @returns {null|{ select: false, text: string, source: string }|{ select: true, options: { value: string, text: string }[] }}
+ */
+export function rendererChoice(renderers) {
+  const list = [...(renderers || new Map())];
+  if (!list.length) return null;
+  if (list.length === 1) { const [n, r] = list[0]; return { select: false, text: `Draws: ${r?.label || n}`, source: `js:${n}` }; }
+  return { select: true, options: list.map(([n, r]) => ({ value: n, text: `${r?.label || n} (js:${n})` })) };
+}
+
 /** The Figure fields always in view at the top of the form, in order, after the image chooser (or the renderer). */
 export const TOP_FIELDS = Object.freeze(['alt', 'caption', 'label']);
 /** The Figure fields in each disclosure (the image, alt text, caption, and label stay at the top, outside them). */
@@ -173,9 +205,14 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   const kindRow = el('fieldset', { class: 'di-jsfig-kind' }, [el('legend', { class: 'di-sr', text: 'What kind of figure' }),
     el('div', { class: 'di-seg' }, [kindImage, el('label', { for: kindImage.id, text: 'Image' }), kindLive, el('label', { for: kindLive.id, text: 'Live figure' })])]);
   if (!renderers.size) kindRow.hidden = true;
+  // The renderer: a select only when there are two or more to choose from; with one, its name as plain text.
+  const choice = rendererChoice(renderers);
   const picker = el('select', { id: 'di-jsfig-renderer' },
     [...renderers].map(([n, r]) => el('option', { value: n, text: `${r.label || n} (js:${n})`, selected: n === name })));
-  const pickRow = el('div', { class: 'di-jsfig-pick' }, [el('label', { for: picker.id, text: 'What it draws' }), picker]);
+  const pickRow = choice && !choice.select
+    ? el('div', { class: 'di-jsfig-pick di-jsfig-pick-one' }, [el('span', { class: 'di-jsfig-draws', text: choice.text }),
+      el('code', { class: 'di-jsfig-key', text: choice.source, title: `Drawn by the site's code, ${choice.source}` })])
+    : el('div', { class: 'di-jsfig-pick' }, [el('label', { for: picker.id, text: 'What it draws' }), picker]);
   const imageBox = el('div', { class: 'di-jsfig-image' });
   const describeBox = el('div', { class: 'di-jsfig-describe' });   // alt text and caption
   const labelBox = el('div', { class: 'di-jsfig-label' });
@@ -228,7 +265,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   // The Figure block's own fields, drawn by its form: the shared ones, the layout, and (for an image) its path and any
   // other options it holds.
   const spec = n => figure.fields.find(f => f.name === n);
-  const draw = (names, box) => forms.drawForm({ fields: names.map(n => (n === 'alt' && kind === 'live' ? { ...spec('alt'), label: 'Alt text: what the figure shows, for people who can\'t see it' } : spec(n))).filter(Boolean) }, box, data, () => update());
+  const draw = (names, box) => { const short = shortLabels(kind); forms.drawForm({ fields: names.map(n => spec(n) && { ...spec(n), ...(short[n] || {}) }).filter(Boolean) }, box, data, () => update()); };
   function drawShared() {
     imageBox.textContent = '';
     if (kind === 'image') draw(['src'], imageBox);
@@ -502,7 +539,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   // Focus goes to the first thing to fill in, not the Image or Live figure choice (whose focus ring would then show
   // before a key was pressed): the image, the renderer, a setting, or the alt text.
   const focusFirst = kind === 'live'
-    ? (!pickRow.hidden && picker) || (settings.open && params.querySelector('input, select')) || altInput() || labelBox.querySelector('input')
+    ? (!pickRow.hidden && choice?.select && picker) || (settings.open && params.querySelector('input, select')) || altInput() || labelBox.querySelector('input')
     : (range ? altInput() : null) || imageBox.querySelector('select') || altInput();
   (focusFirst || cancel).focus();
   return dialog;
