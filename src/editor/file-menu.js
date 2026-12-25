@@ -5,6 +5,8 @@
 // Randal (24 Dec 2026): "Some things in File like Export and Print are not defined in, say, a CMS. So we need a draft
 // configuration to take care of deciding what is on the table." See docs/editor.md, "The File menu".
 
+import { BOX_CSS } from './box.js';
+
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
 
@@ -144,7 +146,7 @@ export function standaloneHTML({ title = '', article = '', lang = 'en', at = new
   const shown = iso.slice(0, 16).replace('T', ' ') + ' UTC';
   const cls = ['di-article', ...String(articleClass || '').split(/\s+/).filter(c => /^[\w-]+$/.test(c) && c !== 'di-article')].join(' ');
   return `<!DOCTYPE html>
-<html lang="${esc(lang || 'en')}">
+<html lang="${esc(lang || 'en')}" data-di-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -153,6 +155,7 @@ export function standaloneHTML({ title = '', article = '', lang = 'en', at = new
 ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.label)}">\n` : ''}${version?.id ? `<meta name="draft-inator-version-id" content="${esc(version.id)}">\n` : ''}<title>${esc(title || 'Article')}</title>
 <style>
 ${EXPORT_CSS}
+${BOX_CSS}
 </style>
 </head>
 <body>

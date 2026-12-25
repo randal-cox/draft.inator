@@ -1,14 +1,18 @@
 # Versions, Undo, Save, and the File menu (proposal, 24 Dec 2026)
 
 Status: **agreed with Randal; partly built.** Build steps 1 to 3 (the storage interface, the browser store, automatic
-versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". Since
-then (pull request `feature/versions-extras`): Find in versions (the Find window's All versions), the list in the
-inator style (a checkbox on every row, select all that cycles all, none, and as before; Undo, Redo, Delete, Export,
-Import, Compare, and Restore in a bar; a filter), the Edit menu with its movable Find window, the two-tabs warning with per-tab recovery copies, the offline
-outbox kept in IndexedDB across a reload (for a host's store), every export naming its version, and the demo's
-note about the shared GitHub Pages origin. Not built yet: "Compare two…" and undoing one version's changes (the merge
-view, on its own branch), "Forget everything in this browser", New and Open for the standalone page, the KR and
-github.js side, and the rest of section 11's later steps. The direction was agreed with Randal on 24 Dec
+versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". So
+are actors on versions (the `actor` option; `actor` and `sources` on VersionInfo) and, in the Tools menu, Compare
+versions… and Who wrote what (24 Dec 2026, Randal: "highlighting who wrote what … mark by person or compare two
+versions"): `docs/editor.md`, "The Tools menu". Since then (pull request `feature/versions-extras`): Find in versions
+(the Find window's All versions), the list in the inator style (a checkbox on every row, select all that cycles all,
+none, and as before; Undo, Redo, Delete, Export, Import, Compare, and Restore in a bar; a filter; who made each
+version, where the store knows), the Edit menu with its movable Find window, the two-tabs warning with per-tab
+recovery copies, the offline outbox kept in IndexedDB across a reload (for a host's store), every export naming its
+version, and the demo's note about the shared GitHub Pages origin. The bar's Compare and Tools → Compare versions…
+draw a comparison the same way (`src/editor/diff-view.js`), and undoing one version's changes opens the merge view.
+Not built yet: "Forget everything in this browser", New and Open for the standalone page, the KR and github.js side,
+and the rest of section 11's later steps. The direction was agreed with Randal on 24 Dec
 2026; this writes it out, fills in the details, and names the pitfalls. Nothing in it changes what a block reads or
 writes in a page, and the data contract is untouched: the storage interface below is editor API (`docs/editor.md`),
 like the host hooks in PR #74.
@@ -204,7 +208,8 @@ which version is its newest and for comparing versions it hears. A store with on
 | `name` | The writer's name for it, or none |
 | `base` | The version the text was edited from (its parent) |
 | `restoredFrom` | For `restored`: the version whose text this is |
-| `actor` | `{ id, name, basis }` when the host knows who: `basis` is `signed-in`, `declared`, or `this-browser`. Null when unknown, never guessed |
+| `actor` | `{ id, name, kind, basis }` when the host knows who: `kind` is `human`, `model`, or `system` (left out when the host didn't say); `basis` is `signed-in`, `declared`, or `this-browser`. Null when unknown, never guessed. Built (the `actor` option) |
+| `sources` | Optional (built): `[{ start, end, version?, actor? }]`, where stretches of this version's text came from: a merge's other side (`version`), or a composer the version's actor accepted (`actor`, such as a model's suggestion) |
 | `sitting` | Opaque id grouping versions of one sitting |
 | `words`, `size` | For the list; optional |
 | `removable` | Whether `remove` will truly remove it; `whyNot` says why not ("On the site's public history") |
@@ -386,8 +391,13 @@ Three questions, three records, kept apart (cms.inator 6a; the desk's section 5)
   (`basis: this-browser` at most): a name typed into a browser isn't evidence of who wrote.
 - Restoring, setting aside, and recovering keep the words' lineage; the person who restores is the actor of the
   restore only. Unknown origins stay unknown.
-- Colouring who wrote what is a separate view (the roadmap's decoration hook), drawn over the host's records, not
-  read out of versions.
+- Colouring who wrote what: **built as Tools → Who wrote what**, read out of the versions after all (Randal, 24 Dec),
+  because they hold what it needs: each version's actor, what it was edited from, and a merge's or a suggestion's
+  `sources`. Composed-by (the source's actor) and accepted-by (the version's actor) are kept apart. Words whose
+  version names no actor, or that came in by a paste or Import a file, show as unknown. The provenance events stay
+  the host's; joining them in (to say where a pasted passage came from) is for later. The decoration hook for
+  colouring the text pane or the formatted preview is still to come: the view draws the source text in the preview's
+  place.
 
 ## 8. Privacy and deletion
 

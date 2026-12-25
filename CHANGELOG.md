@@ -2,6 +2,139 @@
 
 ## Unreleased
 
+- **Who wrote what, and Compare versions** (Randal, 24 Dec: "highlighting who wrote what … either mark by person or
+  compare two versions … All of this feels like Tools"). Versions can say who made them: a new `actor` option
+  (`{ id, name, kind: 'human' | 'model' | 'system', basis }`, or a function), kept on every version this window makes,
+  and per version through `editor.saveVersion({ actor, sources, reason })`; VersionInfo gains `sources` (where
+  stretches came from: a merge's other side, or a composer such as a model whose suggestion the version's actor
+  accepted) and the reasons `merge` and `suggestion`. Additive to the storage interface; the browser store keeps both
+  and still never claims who wrote (`actor: null` unless told). Its words added and removed are now counted against
+  the version a text was edited from, when it has it. **Tools → Compare versions…**: any two versions, or one and the
+  current text, by the merge engine's `compare` (paragraphs, then words; moves; markers whole), inline or side by side,
+  with Previous and Next change and a summary ("+120 words, −45, 3 paragraphs moved"). The Versions panel and Compare
+  share one drawing (`src/editor/diff-view.js`). **Tools → Who wrote what**: each stretch of the text underlined by its
+  composer (colour and line style, models hatched; a colour-blind-safe set, lighter in dark mode), a legend of people,
+  words, and shares, filters (one person, people, models), and on hover or arrow keys what's known ("Ada Quinn, 20 Dec,
+  replaced Jun Park’s wording"; "Review bot (model), 23 Dec, suggested; accepted by Mara Ellison"). It is a blame over
+  the versions (`src/editor/authorship.js`: `blame`, `blameText`, `legend`, `describe`, `compareSummary`,
+  `readHistory`): moved and joined paragraphs keep their authors, a merge's `sources` keep each side's words theirs,
+  and words show as unknown, never guessed, when no actor was recorded, their base is missing, or they came in by a
+  paste or an import. Panels in `src/editor/history-panels.js`; `tools: { compare, authorship }` to turn them off or
+  replace them; `editor.openCompare()` and `editor.openWhoWroteWhat()`. The demo's **`?sample=history`** opens the
+  masks essay with a made-up history by fictional people (Mara Ellison, Jun Park, Ada Quinn, and Review bot, a model):
+  14 versions over six days, two concurrent edits settled by merges, a passage deleted and rewritten, an accepted
+  suggestion, a moved paragraph, and a version nobody is named on. It is built by scripted edits
+  (`demo/editor/history.js`), put in this browser's versions under its own key only when there are none, and put back
+  by File → Start again. No language model anywhere. Tests in `test/authorship.test.js`.
+
+- **Drag chips to move them** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut
+  and paste. That feels slightly unnatural."). In Tidy view a chip or card can be dragged: with the mouse or a pen
+  after a 5-pixel move (a click still opens its form), or after a press and hold on a touch screen. A marker shows
+  where it will land; Escape cancels. The tag's text moves byte for byte, options and all, as one Undo step, with a
+  single space added or taken away so it doesn't glue to a word; it never lands inside a word, another chip, a block's
+  line, or code. Breaks, figures, and tables move as whole lines between paragraphs; a box's start or end moves between
+  lines, but a start can't go below its end (refused, with a short note), and Alt while dropping a box's start moves
+  the whole box. **Alt+Shift+Arrow** does the same from the keyboard (Left and Right a word at a time, Up and Down for
+  blocks), and a screen reader hears where it went. Nothing a block reads or writes changes. The moving is pure,
+  `src/editor/chip-move.js` (`moveChip`, `inlineTarget`, `lineTarget`, `stepChip`, `isLineChip`, `LINE_KINDS`),
+  tested in `test/chip-move.test.js`; `tidySource` takes `announce`; a browser check,
+  `test/browser/drag-chips.check.cjs`.
+
+- **A live limit meter** (Randal, 24 Dec: "a LIVE display of word counts and the optional word limit … something like
+  a progress bar … the percent shown up top as you write, with a hover telling you what this is"). Limits now come in
+  five units: `word_count.limit` (words, as before; `word_count.limits.words` is another way to write it) and, new,
+  `word_count.limits.characters`, `characters_no_spaces`, `paragraphs`, and `pages`, with `word_count.words_per_page`
+  (500) for the page estimate (additive, recorded in the data contract). Each comes from the strongest layer that sets
+  it (built-in, site, collection, host, or article), so a CMS can set them app-wide, and counts by the What counts
+  rules. Pages are an estimate (counted words ÷ words a page), said so everywhere ("about 6.5 of 10 pages"). A thin
+  bar between the menus and the text, shown only when a limit is set, fills toward the limit closest to full, with a
+  small percent; a warning colour from 90%, and a distinct colour over the limit, full, "112%" (`--di-meter`,
+  `--di-meter-near`, `--di-meter-over`, `--di-meter-track`, from the host's own colours). Hover or focus shows every
+  limit ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."); click or Enter opens
+  Count, which lists each limit with a bar. `role="meter"` with `aria-valuenow`, `aria-valuemax`, and
+  `aria-valuetext`; crossing 90% and 100% is said once each. Drawn with the status line's count, which keeps "4,212 /
+  4,000 words". `meter: false` hides it. The maths is pure (`src/editor/limits.js`: `limitStatus`, `meterText`, …).
+  The Document settings dialog shows the new limits, and a number setting can have a minimum. Demo:
+  `?sample=limit`. Tests in `test/limits.test.js`; a browser check in `test/browser/meter.check.cjs`.
+
+- **A Tools menu, with Word count** (Randal, 24 Dec: "Word count first, and likely more"). Tools comes after Format,
+  configured like File by a new `tools` option: `{ wordCount, items: [{ id, label, run }] }`, an item turned off
+  absent, `tools: false` for no menu, and a host's own tools after the editor's. **Tools → Word count…** shows words,
+  characters with and without spaces, and paragraphs, for the whole text and the selection, and the words in each part
+  (body text, headings, the abstract, block quotes, captions, table cells, footnotes, and references), with citations,
+  maths, and code accounted for, and the limit. What counts is a new **Word count** group in File → Document settings…
+  (the `document:` key's `word_count`, additive, recorded in the data contract): which parts count (by default body
+  text, headings, the abstract, and quotes), whether citations count as their cue words (off), and a limit (none).
+  The status line counts by the same rules, so it matches the dialog, and over a limit reads "4,212 / 4,000 words",
+  marked, and said once to a screen reader. Inline maths is one word; displayed maths and code don't count; a section
+  is the Abstract or the References only when its heading says so. The counting is
+  pure (`src/editor/wordcount.js`, `wordCount` and `wordCountLine`), for servers and builds; the menu's configuration
+  is `src/editor/tools-menu.js`; the dialog `src/editor/wordcount-dialog.js`. `editor.wordCount()` and
+  `editor.openWordCount()` for hosts; `renderArticle`'s `words` uses the same rules. The document settings dialog takes
+  checkboxes and a number now. Tests in `test/wordcount.test.js`.
+
+  Updated after Randal's look: the dialog **counts things too**, for the text and the selection: figures, tables, and
+  displayed equations (each with how many are numbered, by `numberDocument`, as the preview numbers them), citations
+  (and the distinct works cited), footnotes, and cross-references (and how many point to a missing label), in
+  `wordCount`'s new `things` (and `THINGS`, `citationWorks`). A citation in a figure's caption or a table's title or
+  caption now counts in the status line too, as it did in the dialog (and in `renderArticle`'s `citations`). The
+  headline numbers stay in view; **What counts** and **Notes** are disclosures (`<details>`), whose open or closed
+  state this browser remembers.
+
+  Updated after Randal's second look: **Word count… is Count…** (it counts more than words): the menu item, with a
+  tally icon drawn like the other menu icons; the dialog's title; the option `tools.count` (`tools.wordCount`, its first
+  name, still read); and `editor.openCount()` (`openWordCount()` kept). Each row of the dialog has the editor's icon
+  for it (new ones for words, characters, and paragraphs; the Insert menu's for figures, tables, equations, citations,
+  footnotes, and cross-references), aria-hidden, the row named by its text. The stray "Document" header row is gone:
+  with no selection the tables are just names and numbers; with one, two columns headed **Whole text** and
+  **Selection**, in small capitals over a firmer rule. The Document settings group is **What counts**, as in the
+  dialog. The flash he saw is fixed here and in #109 (below). A browser check, `test/browser/count.check.cjs`.
+
+  Updated after Randal's third look: **the empty half-dialog is fixed.** With a selection the dialog gains column
+  headers, which made it taller than a laptop's window; focusing Close then scrolled the whole dialog to its foot as
+  it opened, heading out of sight, and Safari left it unpainted. Now the heading and the buttons always stay in view,
+  only the middle scrolls, and Close is focused without scrolling; the browser check opens Count with a selection in
+  the plain text box and in Tidy view, in a short window, and checks it opens at its top with every row and both
+  columns. Numbered things read **"3 (2 numbered)"**, and just "2" when all or none are numbered ("7 (6 works)" is
+  unchanged). **What counts, for this count:** inside the What counts disclosure, a switch for each part and for
+  citations changes the numbers shown now, never the page: it says "Matches the document's settings" or "Changed
+  for this count", with **Save to document** and **Restore** (greyed out when nothing differs; they replace the
+  footer's Change what counts…). The switches start from the document's settings and are kept in memory
+  for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+  document's settings. **Copy report** puts a plain-text report on the clipboard (and a simple HTML table as a second
+  flavour), with the title, the date, both columns, and what counted, says "Copied" to a screen reader, and where the
+  browser won't copy for the page shows the report selected for ⌘C. The copying is a new module for every tool
+  dialog that sums something up, `src/editor/report.js` (`reportText`, `reportHTML`, `reportDate`, `copyReport`);
+  the dialog adds `countChoices`, `sameChoices`, `forThisCount`, `countedLine`, and `countReport`. Tests in
+  `test/report.test.js` and `test/wordcount.test.js`. The plan for settings cascades (app, site, collection,
+  document, viewing) is in `docs/document-settings.md`.
+
+  Updated after Randal's fourth look: **choices to the document, and back.** While Count's switches differ from the
+  document's settings, **Save to document** writes them into the document's settings (the `document:` key's
+  `word_count`, through Document settings' own write, so only the keys that differ are written), as one change; the
+  status line follows, "Saved to the document's settings" is said, and **Undo** puts the page back byte for byte.
+  **Restore** (it was Reset) sets the switches back. **Notes only where they apply:** a note on
+  citations, cross-references, maths, code, figures' alt text, or front matter shows only when the text has one, and
+  Notes is named for what it covers ("Notes on citations and maths"); the rest is cut, along with the What counts
+  hint. What counts shows the word limit quietly ("No word limit.", or "Word limit: 4,000 words, set by the site.").
+  The dialog adds `choicesForDocument`, `partNotes`, `countNotes`, and `limitNote`; tests in `test/wordcount.test.js`
+  and the browser check.
+
+- **Boxes** (new syntax, for Randal): `{box …}` … `{box end}` puts a border around Markdown, as a highlight
+  (sidebars, callouts, notes, warnings, and read-aloud boxes). Options: `title`, `label` (`box:name`, for
+  `{ref box:name}`, which reads as the title; boxes aren't numbered), `border`, `style`, `colour` (`color` read too),
+  `fill` (a palette that works in light, dark, and print, or a checked CSS colour), `radius`, `padding`, `width`
+  (fit, full, a percentage, em, or ch), `align`, and `float` (text wraps around the box; full width when narrow); a
+  head names a preset (`sidebar`, `note`, `warning`, `read-aloud`, or a site's own in the new optional
+  `window.DRAFT_BOXES` or the `boxes` option). Follows the tag-language proposal (#132): unknown options kept byte for
+  byte, code never read, unclosed, nested, and malformed boxes reported by line and column. Drawn as `<aside>` named
+  by its title; custom values travel as `data-di-box-*` attributes set as properties through the CSSOM, never as a
+  `style` attribute. Insert → Box… (and a button) opens a dialog with a live preview that wraps the selected lines,
+  and edits only what changed; in Tidy view the two lines are chips. `src/editor/box.js`, `src/editor/box-dialog.js`,
+  `BOX_CSS` in exports, `demo/editor/?sample=boxes`, `test/box.test.js`, and `test/browser/box.check.cjs`. Additive
+  to the data contract ("Boxes", `DRAFT_BOXES`); `numberDocument` returns `boxes`, and `documentNames` and
+  `REF_NAMES` gain `box`.
+
 - **More for versions** (`docs/versions-and-save.md`; the rest of what PR #87 left). In the Versions panel: **Find in
   versions** finds every version holding a word or phrase (case-insensitive, read a page at a time, so large stores
   don't freeze the page), marks the words in the chosen version's view, and can select the versions found for removal;

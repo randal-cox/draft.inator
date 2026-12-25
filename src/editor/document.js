@@ -1,4 +1,4 @@
-// draft.inator: document settings, how one text is numbered and worded (docs/document-settings.md). Pure: no window,
+// draft.inator: document settings, how one text is numbered, worded, and counted (docs/document-settings.md). Pure: no window,
 // no document, no browser or Node APIs, so the editor's preview, cms.inator's server (Node or a Cloudflare Worker), and
 // a site's build all resolve and number the same way, with the layers passed in.
 //
@@ -19,6 +19,22 @@ import { readFrontMatter, writeFrontMatter } from './yaml.js';
 const WORD = { type: 'word', max: 30 };
 
 /**
+ * The parts of a text a word count can include (wordcount.js finds them), in the order the dialogs show them, and
+ * whether each counts by default. Front matter, code, and displayed maths are never parts: they never count.
+ */
+export const WORD_COUNT_PARTS = [
+  { id: 'body', label: 'Body text', counts: true, hint: 'Paragraphs and lists.' },
+  { id: 'headings', label: 'Headings', counts: true },
+  { id: 'abstract', label: 'Abstract', counts: true, hint: 'A section headed “Abstract”, to the next heading of its level or above.' },
+  { id: 'quotes', label: 'Block quotes', counts: true },
+  { id: 'captions', label: 'Captions', counts: false, hint: 'Figure captions, and table titles and captions.' },
+  { id: 'tables', label: 'Table cells', counts: false },
+  { id: 'footnotes', label: 'Footnotes', counts: false },
+  { id: 'references', label: 'References', counts: false,
+    hint: 'The list of works cited, and a section headed “References”, “Bibliography”, “Works cited”, “Literature cited”, or “Reference list”.' }
+];
+
+/**
  * Every setting this version knows, in the order the dialog shows them. `path` is where it lives in a layer
  * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behaviour.
  */
@@ -36,11 +52,32 @@ export const SETTINGS = [
   { path: 'words.eq', group: 'words', ...WORD, empty: true, default: 'Eq.', label: 'A reference to an equation says', suggestions: ['Eq.', 'Equation', ''],
     hint: 'Empty for a bare “(3)”.' },
   { path: 'words.separator', group: 'words', ...WORD, empty: true, default: '.', label: 'After the number in a caption', suggestions: ['.', ':', ''],
-    hint: 'As in “Figure 2. A mask”.' }
+    hint: 'As in “Figure 2. A mask”.' },
+  // Word count (wordcount.js): which parts of the text count, whether citations do, and a limit. Today's status line
+  // counted body text, headings, and quotes, and left citations out; these defaults keep that.
+  ...WORD_COUNT_PARTS.map(p => ({ path: `word_count.${p.id}`, group: 'word_count', type: 'flag', default: p.counts, label: p.label,
+    states: ['Counted', 'Not counted'], ...(p.hint && { hint: p.hint }) })),
+  { path: 'word_count.citations', group: 'word_count', type: 'flag', default: false, label: 'Citations count as their cue words',
+    states: ['Yes', 'No'], hint: 'As the cue reads, with any prefix and page: {cite bell-1992 | cue:"Bell 1992" | locator:94} is three words.' },
+  { path: 'word_count.limit', group: 'word_count', type: 'count', default: 0, max: 10000000, label: 'Word limit',
+    aliases: ['word_count.limits.words'],
+    hint: 'Empty or 0 for none. Over it, the status line warns (“4,212 / 4,000 words”).' },
+  // Limits in other units (limits.js): each counts by the rules above, and the meter above the text shows the one
+  // closest to full. `limits.words` is another way to write `limit` (an alias: read, never written).
+  { path: 'word_count.limits.characters', group: 'word_count', type: 'count', default: 0, max: 100000000, label: 'Character limit',
+    hint: 'Characters with spaces, in what counts. Empty or 0 for none.' },
+  { path: 'word_count.limits.characters_no_spaces', group: 'word_count', type: 'count', default: 0, max: 100000000, label: 'Character limit (no spaces)',
+    hint: 'Empty or 0 for none.' },
+  { path: 'word_count.limits.paragraphs', group: 'word_count', type: 'count', default: 0, max: 1000000, label: 'Paragraph limit',
+    hint: 'Empty or 0 for none.' },
+  { path: 'word_count.limits.pages', group: 'word_count', type: 'count', default: 0, max: 100000, label: 'Page limit',
+    hint: 'An estimate: counted words, at the words a page below. Empty or 0 for none.' },
+  { path: 'word_count.words_per_page', group: 'word_count', type: 'count', default: 500, min: 1, max: 100000, label: 'Words a page',
+    hint: 'For the page estimate: about 500 for a single-spaced page, 250 double-spaced.' }
 ];
 
 /** The groups, in order, with their headings. */
-export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }];
+export const GROUPS = [{ id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' }, { id: 'word_count', label: 'What counts' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
@@ -67,6 +104,9 @@ function setPath(obj, path, value) {
 }
 
 const SETTING = Object.fromEntries(SETTINGS.map(s => [s.path, s]));
+// Other ways to write a setting (`word_count.limits.words` for `word_count.limit`): read as the setting, never
+// written, and never reported as unknown. In one layer, the setting itself wins over its alias.
+const ALIAS = Object.fromEntries(SETTINGS.flatMap(s => (s.aliases || []).map(a => [a, s.path])));
 
 /** Whether a value is one this setting takes. */
 export function validValue(setting, v) {
@@ -74,6 +114,8 @@ export function validValue(setting, v) {
   if (!s) return false;
   if (s.type === 'choice') return s.choices.some(c => c.value === v);
   if (s.type === 'word') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v) && (s.empty || v.trim() !== '');
+  if (s.type === 'flag') return typeof v === 'boolean';
+  if (s.type === 'count') return Number.isInteger(v) && v >= (s.min || 0) && v <= s.max;
   return false;
 }
 
@@ -85,7 +127,7 @@ function leaves(obj, prefix = '') {
   const out = [];
   for (const [k, v] of Object.entries(isMap(obj) ? obj : {})) {
     const p = prefix ? `${prefix}.${k}` : k;
-    if (isMap(v) && !SETTING[p]) out.push(...leaves(v, p)); else out.push(p);
+    if (isMap(v) && !SETTING[p] && !ALIAS[p]) out.push(...leaves(v, p)); else out.push(p);
   }
   return out;
 }
@@ -105,12 +147,13 @@ export function describeDocument(layers = {}) {
     if (given === undefined || given === null) continue;
     if (!isMap(given)) { notes.push({ layer, path: '', problem: 'invalid', value: given }); continue; }
     for (const s of SETTINGS) {
-      const v = getPath(given, s.path);
+      let v = getPath(given, s.path), at = s.path;
+      if (v === undefined) for (const a of s.aliases || []) { v = getPath(given, a); at = a; if (v !== undefined) break; }
       if (v === undefined) continue;
-      if (!validValue(s, v)) { notes.push({ layer, path: s.path, problem: 'invalid', value: v }); continue; }
+      if (!validValue(s, v)) { notes.push({ layer, path: at, problem: 'invalid', value: v }); continue; }
       settings = setPath(settings, s.path, v); from[s.path] = layer;
     }
-    for (const p of leaves(given)) if (!SETTING[p]) notes.push({ layer, path: p, problem: 'unknown' });
+    for (const p of leaves(given)) if (!SETTING[p] && !ALIAS[p]) notes.push({ layer, path: p, problem: 'unknown' });
   }
   for (const s of SETTINGS) if (getPath(settings, s.path) === undefined) { settings = setPath(settings, s.path, s.default); from[s.path] = 'builtIn'; }
   return { settings, from, notes };
@@ -237,7 +280,7 @@ export function sectionStarts(text, level = 2, inCode = () => false) {
  */
 export function documentNames(settings = DEFAULTS) {
   const w = { ...DEFAULTS.words, ...(isMap(settings?.words) ? settings.words : {}) };
-  return { eq: n => (w.eq ? `${w.eq} ${n}` : `(${n})`), fig: n => `${w.fig} ${n}`, tab: n => `${w.tab} ${n}` };
+  return { eq: n => (w.eq ? `${w.eq} ${n}` : `(${n})`), fig: n => `${w.fig} ${n}`, tab: n => `${w.tab} ${n}`, box: t => (t ? `“${t}”` : 'the box') };
 }
 
 /** What follows a number in a caption ("." by default). */

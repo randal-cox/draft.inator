@@ -5,7 +5,12 @@
 //
 // tidySource() returns an object that behaves like the <textarea> it replaces (value, selectionStart,
 // setSelectionRange, setRangeText, focus, scrollTop, addEventListener, …), so editor.js uses either the same way.
+//
+// A chip can be dragged (mouse, pen, or a long press on a touch screen) or moved with Alt+Shift+Arrow: its text moves
+// byte for byte (chip-move.js), with a drop marker showing where it will land, as one Undo step.
 // Plain browser JavaScript; CodeMirror is passed in by the host (its module), never imported here.
+
+import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip-move.js';
 
 /**
  * @param {object} cm  The vendored CodeMirror module (vendor/codemirror/codemirror.mjs).
@@ -17,8 +22,9 @@
  *   card's insides, hidden from screen readers, who hear its `title`.
  * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
+ * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  */
-export function tidySource(cm, { label, chips, open, tidy = true }) {
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {} }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
@@ -179,7 +185,8 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
           const c = sel.empty && v.state.field(tidyOn) && chipBefore(v.state, sel.head);
           if (!c) return false;
           open(c.from); return true;
-        } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) }])),
+        } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) },
+        ...['Left', 'Right', 'Up', 'Down'].map(d => ({ key: 'Shift-Alt-Arrow' + d, run: v => keyMove(v, d.toLowerCase()) }))])),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
@@ -187,21 +194,197 @@ export function tidySource(cm, { label, chips, open, tidy = true }) {
           if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
         }),
         EditorView.domEventHandlers({
-          mousedown: (e, v) => {
-            const chip = e.target.closest && e.target.closest('.di-tidy-chip');
-            if (!chip) return false;
+          // A press on a chip is the start of a click (its form opens on release) or of a drag: never a text selection,
+          // and never the browser's own drag of the chip's picture.
+          mousedown: e => {
+            if (!(e.target.closest && e.target.closest('.di-tidy-chip'))) return false;
             e.preventDefault();
-            // Where the chip is now (a chip's drawing is kept while text before it changes, so its data-from can be old).
-            let from = Number(chip.dataset.from);
-            try { from = v.posAtDOM(chip); } catch { /* keep data-from */ }
-            v.dispatch({ selection: { anchor: from } });
-            open(from);
+            return true;
+          },
+          dragstart: e => {
+            if (!(e.target.closest && e.target.closest('.di-tidy-chip'))) return false;
+            e.preventDefault();
             return true;
           }
         })
       ]
     })
   });
+
+  // ---------- Moving a chip: dragging it, or Alt+Shift+Arrow ----------
+  // Every chip now, from the decorations: { from, to, kind, title }.
+  const allChips = state => {
+    const out = [];
+    state.field(chipField).between(0, state.doc.length, (from, to, d) => { out.push({ from, to, kind: d.spec.widget.c.kind, title: d.spec.widget.c.title }); });
+    return out;
+  };
+  const nameOf = c => String(c.title || c.kind).split(/\. (?:Click|Enter)/)[0].replace(/[.:]\s*$/, '');
+  // Where the chip landed, in words: after which word, or above which paragraph.
+  const whereNow = (text, r) => {
+    if (r.line) {
+      const next = text.slice(r.to).split('\n').map(l => l.trim()).find(Boolean);
+      return next ? `above “${next.split(/\s+/).slice(0, 5).join(' ')}”` : 'at the end';
+    }
+    const before = text.slice(0, r.from).match(/([\p{L}\p{N}'’-]+)[^\p{L}\p{N}]*$/u);
+    return before ? `after “${before[1]}”` : 'at the start';
+  };
+  // A short note beside the text, for a move refused (a screen reader hears it too).
+  const note = document.createElement('div');
+  note.className = 'di-tidy-note';
+  note.setAttribute('aria-hidden', 'true');
+  note.hidden = true;
+  let noteTimer;
+  const tell = (msg, x, y) => {
+    announce(msg);
+    note.textContent = msg; note.hidden = false;
+    const r = view.dom.getBoundingClientRect();
+    note.style.left = Math.max(8, Math.min((x ?? r.left + 40) - r.left, r.width - 320)) + 'px';
+    note.style.top = Math.max(8, (y ?? r.top + 40) - r.top + 18) + 'px';
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 5000);
+  };
+  // Make the move: one transaction (one Undo step), the cursor just before the chip in its new place.
+  const apply = (r, how) => {
+    view.dispatch({ changes: r.changes, selection: { anchor: r.from }, scrollIntoView: true, userEvent: 'move.' + how });
+  };
+
+  // The keyboard: the chip the cursor is just before (or just after, or that is selected) moves.
+  function keyMove(v, dir) {
+    if (!v.state.field(tidyOn)) return false;
+    const sel = v.state.selection.main, list = allChips(v.state);
+    const c = list.find(x => x.from === sel.from && (sel.empty || x.to === sel.to)) || (sel.empty && list.find(x => x.to === sel.head));
+    if (!c) return false;
+    const text = v.state.doc.toString(), line = isLineChip(text, c);
+    if (line !== (dir === 'up' || dir === 'down')) {
+      announce(line ? `${nameOf(c)} is on a line of its own: Alt+Shift+Up or Down moves it.` : `${nameOf(c)}: Alt+Shift+Left or Right moves it a word at a time.`);
+      return true;
+    }
+    const r = stepChip(text, c, dir, { chips: list });
+    if (!r) { announce(`${nameOf(c)} can’t move further ${dir}.`); return true; }
+    if (r.refused) { tell(r.refused); return true; }
+    apply(r, 'key');
+    announce(`Moved ${nameOf(c)} ${whereNow(r.text, r)}.`);
+    return true;
+  }
+
+  // The drop marker: a caret between words, or a bar between lines.
+  const marker = document.createElement('div');
+  marker.className = 'di-tidy-drop';
+  marker.setAttribute('aria-hidden', 'true');
+  marker.hidden = true;
+  view.dom.append(marker, note);
+  const THRESHOLD = 5, LONG_PRESS = 350;
+  let drag = null;   // { chip, x0, y0, id, touch, armed, started, el, target, timer }
+  const chipAtEl = el => {
+    let from = Number(el.dataset.from);
+    try { from = view.posAtDOM(el); } catch { /* keep data-from */ }
+    return allChips(view.state).find(c => c.from === from) || null;
+  };
+  const targetFor = (e) => {
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+    if (pos == null) return null;
+    const text = view.state.doc.toString(), list = allChips(view.state), c = drag.chip;
+    const whole = !!(e.altKey && c.kind === 'box');
+    const line = isLineChip(text, c);
+    return { at: line ? lineTarget(text, pos, { chip: c, chips: list, whole }) : inlineTarget(text, pos, { chip: c, chips: list }), line, whole };
+  };
+  const showMarker = t => {
+    if (!t || t.at == null) { marker.hidden = true; return; }
+    const r = view.dom.getBoundingClientRect(), content = view.contentDOM.getBoundingClientRect();
+    marker.classList.toggle('di-tidy-drop-line', t.line);
+    if (t.line) {
+      const n = view.state.doc.length;
+      const top = t.at >= n && n > 0 && view.state.doc.sliceString(n - 1) !== '\n'
+        ? view.lineBlockAt(n).bottom : view.lineBlockAt(Math.min(t.at, n)).top;
+      const pad = parseFloat(getComputedStyle(view.contentDOM).paddingLeft) || 0;
+      marker.style.left = (content.left - r.left + pad) + 'px';
+      marker.style.width = Math.max(40, content.width - 2 * pad) + 'px';
+      marker.style.top = (view.documentTop + top - r.top - 1) + 'px';
+      marker.style.height = '';
+    } else {
+      const c = view.coordsAtPos(t.at, -1) || view.coordsAtPos(t.at, 1);
+      if (!c) { marker.hidden = true; return; }
+      marker.style.left = (c.left - r.left - 1) + 'px';
+      marker.style.top = (c.top - r.top) + 'px';
+      marker.style.height = Math.max(12, c.bottom - c.top) + 'px';
+      marker.style.width = '';
+    }
+    marker.hidden = false;
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    drag.el?.classList.remove('di-tidy-dragging');
+    view.dom.classList.remove('di-tidy-moving');
+    marker.hidden = true;
+    window.removeEventListener('keydown', escape, true);
+    try { view.contentDOM.releasePointerCapture(drag.id); } catch { /* not captured */ }
+    drag = null;
+  };
+  const escape = e => {
+    if (e.key !== 'Escape' || !drag?.started) return;
+    e.preventDefault(); e.stopPropagation();
+    endDrag();
+    announce('Move cancelled.');
+  };
+  const start = () => {
+    drag.started = true;
+    drag.el.classList.add('di-tidy-dragging');
+    view.dom.classList.add('di-tidy-moving');
+    try { view.contentDOM.setPointerCapture(drag.id); } catch { /* fine without */ }
+    window.addEventListener('keydown', escape, true);
+    announce(`Moving ${nameOf(drag.chip)}. Let go where it should go; Escape cancels.`);
+  };
+  view.contentDOM.addEventListener('pointerdown', e => {
+    if (drag || (e.button !== 0 && e.pointerType === 'mouse')) return;
+    const el = e.target.closest && e.target.closest('.di-tidy-chip');
+    if (!el || !view.state.field(tidyOn)) return;
+    const chip = chipAtEl(el);
+    if (!chip) return;
+    drag = { chip, el, x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: e.pointerType === 'touch', started: false, armed: e.pointerType !== 'touch' };
+    // On a touch screen a quick swipe scrolls and a tap opens: a drag starts after a long press.
+    if (drag.touch) drag.timer = setTimeout(() => { if (drag && !drag.started) { drag.armed = true; start(); } }, LONG_PRESS);
+  });
+  view.contentDOM.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.started) {
+      const far = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > THRESHOLD;
+      if (!far) return;
+      if (!drag.armed) { endDrag(); return; }   // a touch that moved before the long press: a scroll
+      start();
+    }
+    e.preventDefault();
+    // Near the top or bottom of the pane, scroll it.
+    const s = view.scrollDOM.getBoundingClientRect();
+    if (e.clientY < s.top + 28) view.scrollDOM.scrollTop -= 14;
+    else if (e.clientY > s.bottom - 28) view.scrollDOM.scrollTop += 14;
+    drag.target = targetFor(e);
+    showMarker(drag.target);
+  });
+  // While a touch drag is on, the page doesn't scroll under the finger.
+  view.contentDOM.addEventListener('touchmove', e => { if (drag?.started) e.preventDefault(); }, { passive: false });
+  view.contentDOM.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    if (!d.started) {
+      endDrag();
+      // A click (or a tap): its form opens, as before.
+      view.dispatch({ selection: { anchor: d.chip.from } });
+      open(d.chip.from);
+      return;
+    }
+    const t = targetFor(e);
+    endDrag();
+    if (!t || t.at == null) { tell(`${nameOf(d.chip)} can’t go there.`, e.clientX, e.clientY); return; }
+    const text = view.state.doc.toString();
+    const r = moveChip(text, d.chip, t.at, { chips: allChips(view.state), whole: t.whole });
+    if (!r) { announce('Left where it was.'); return; }
+    if (r.refused) { tell(r.refused, e.clientX, e.clientY); return; }
+    apply(r, 'drop');
+    view.focus();
+    announce(`Moved ${t.whole ? 'the whole box' : nameOf(d.chip)} ${whereNow(r.text, r)}.`);
+  });
+  view.contentDOM.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(); });
+
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
   for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend']) view.contentDOM.addEventListener(type, e => fire(type, e));

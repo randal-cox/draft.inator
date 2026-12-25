@@ -41,6 +41,25 @@
   padding: .05em .55em; margin: 0 .1em; background: var(--di-bg); cursor: pointer; white-space: nowrap; }
 .di-tidy-chip:hover { border-color: var(--di-accent); }
 .di-tidy-words::after { content: attr(data-words); }
+/* Moving a chip: it can be grabbed; while it's dragged it fades, and a marker shows where it will land (tidy.js). */
+.di-tidy-chip { touch-action: manipulation; }
+.di-tidy-moving, .di-tidy-moving .di-tidy-chip, .di-tidy-moving .cm-content { cursor: grabbing; }
+.di-tidy-dragging { opacity: .45; outline: 2px dashed var(--di-accent); outline-offset: 1px; }
+.di-tidy-drop { position: absolute; z-index: 5; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--di-accent);
+  pointer-events: none; box-shadow: 0 0 0 1px var(--di-surface); }
+.di-tidy-drop::before, .di-tidy-drop::after { content: ''; position: absolute; left: -3px; width: 9px; height: 3px;
+  border-radius: 2px; background: var(--di-accent); }
+.di-tidy-drop::before { top: -2px; }
+.di-tidy-drop::after { bottom: -2px; }
+.di-tidy-drop.di-tidy-drop-line { height: 3px; margin: 0; }
+.di-tidy-drop.di-tidy-drop-line::before, .di-tidy-drop.di-tidy-drop-line::after { top: -3px; width: 3px; height: 9px; left: auto; bottom: auto; }
+.di-tidy-drop.di-tidy-drop-line::before { left: -1px; }
+.di-tidy-drop.di-tidy-drop-line::after { right: -1px; }
+.di-tidy-drop[hidden], .di-tidy-note[hidden] { display: none; }
+.di-tidy-note { position: absolute; z-index: 6; max-width: 300px; padding: .45em .7em; border: 1px solid var(--di-line);
+  border-radius: 6px; background: var(--di-surface); color: var(--di-ink); font: .85rem/1.35 var(--di-sans, system-ui, sans-serif);
+  box-shadow: 0 4px 14px rgb(0 0 0 / .18); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .di-tidy-dragging { transition: opacity .12s; } }
 .di-tidy-citation { color: var(--di-accent); }
 .di-tidy-figure { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .di-tidy-figure::before { content: "\25A3\00A0"; }
@@ -99,3 +118,6 @@
 .di-find-current .di-tidy-chip { outline: 3px solid var(--di-hit-cur-line, #9a3412); background: var(--di-hit-cur-bg, #ff8c1a); }
 .di-tidy-card.di-find-hit-card { outline: 3px solid var(--di-hit-line, #a87c00); background: color-mix(in srgb, var(--di-hit-bg, #ffd84d) 45%, var(--di-bg)); }
 .di-tidy-card.di-find-current-card { outline: 4px solid var(--di-hit-cur-line, #9a3412); background: color-mix(in srgb, var(--di-hit-cur-bg, #ff8c1a) 40%, var(--di-bg)); }
+/* A box's opening and end lines: a chip with a box's corner, so the pair reads as the top and bottom of one box. */
+.di-tidy-box { border-width: 2px; border-radius: 8px 8px 2px 2px; }
+.di-tidy-box-end { border-width: 2px; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }

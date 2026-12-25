@@ -78,7 +78,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
-| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. The text itself never changes. Turn it off to see the markers as written |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
@@ -98,7 +98,8 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
-| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, or break the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines. See [Boxes](#boxes) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Format
 
@@ -171,6 +172,82 @@ as `{ref tab:name}`; tables are numbered apart from figures), and a **style**. I
 click it to change it later.
 
 Pasting cells into the text itself asks whether you want a table or plain text.
+
+## Count
+
+**Tools → Count…** shows how many words, characters (with and without spaces), and paragraphs your text has, how
+many figures, tables, equations, citations, footnotes, and cross-references, and how many words are in each part: body text, headings, the abstract, block quotes, captions, table cells,
+footnotes, and references. Select some text first to count that too: the numbers then
+stand in two columns, Whole text and Selection. The status line at the bottom shows the same
+count all the time.
+
+What counts is a document setting (**File → Document settings…**, What counts): by default body text, headings, the
+abstract, and block quotes count, and captions, tables, footnotes, references, and citations don't. A citation, when
+citations count, counts as its cue ("Bell 1992, 94" is three words). If your page or site sets a **word limit**, the
+status line shows "4,212 / 4,000 words", and Count's What counts says where the limit comes from.
+
+**Limits as you write.** When your page or site sets a limit (in words, characters, paragraphs, or pages), a thin bar
+just above your text fills as you write, with the percent at its end: "81%". It changes colour when you're within
+10% of the limit, and again when you're over it ("112%"). If there are several limits, it shows the one you're
+closest to. Point at it, or Tab to it, to see every limit in words ("3,240 of 4,000 words (81%), set by the site; and
+18,200 of 25,000 characters (72%)"); click it, or press Enter, to open Count. Pages are an estimate, from your word
+count (500 words a page unless your site says otherwise), so the bar says "about 6.5 of 10 pages". You can set a
+limit for one page in **File → Document settings…**, What counts.
+
+To count differently, open **What counts** in the Count dialog and switch parts on or off, or citations: the numbers
+change at once, for this count. **Save to document** saves your choices in the page's document settings (Undo puts
+them back); **Restore** goes back to the page's. **Notes** explain anything in your text that counts
+in a less obvious way, such as maths or code.
+
+Things with numbers read "3 (2 numbered)" when only some are numbered; when all are, or none, just the number.
+
+**Copy report** copies the counts as a short report (the title, today's date, the numbers, with a Selection column
+if you selected text, and what counted) to paste into an email. You can also select the numbers and copy them.
+
+## Compare versions and who wrote what
+
+Where the site keeps versions, Tools also has:
+
+- **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
+  one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
+  at the top says how much changed ("+120 words, −45, 3 paragraphs moved").
+- **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
+  brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
+  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
+  person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
+  it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
+  editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
+
+## Boxes
+
+A box puts a border around some text, to set it apart: a sidebar beside the text, a note, a warning, or the
+read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the box button). The dialog
+shows the box as it will look, with text around it, and what it will write:
+
+- **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
+  for this box only.
+- **Title:** a heading on the box's top line. Screen readers announce the box by it.
+- **Border**, **Border style**, **Border colour**, and **Fill:** thin, medium, or thick (or pixels); solid, dashed,
+  dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
+  a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
+- **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
+- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading, and on a
+  narrow screen the box is full width.
+- **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
+  numbered.
+
+In the text, a box is a line above and a line below, with ordinary Markdown between them (paragraphs, lists,
+emphasis, citations, maths, and footnotes, which are numbered as if the box weren't there):
+
+```
+{box read-aloud | float:right | width:40%}
+Black water fills the chapel to the knees of the saints.
+{box end}
+```
+
+In Tidy view the two lines are chips; click either to change the box, or to remove it (its text stays). A box can't
+go inside another box, and one that isn't closed with `{box end}` is shown as written, with a note in the status
+line.
 
 ## Footnotes, breaks, and other marks
 
@@ -286,8 +363,6 @@ that holds your words until it's given its work; the status line counts them ("1
 | ⌘P | Print (the article alone) |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |
-
-Coming soon, not yet in the editor: a Tools menu with word counts.
 
 ## In Sveltia CMS
 

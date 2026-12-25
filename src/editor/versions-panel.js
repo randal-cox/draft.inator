@@ -1,15 +1,19 @@
 // draft.inator: the Versions panel (File → Versions…). It sits where the preview is, so the writer can read the text
 // while choosing. The panel itself shows little (Randal, 24 Dec 2026: "show less stuff"; dialogs, not panels): the
-// button bar, the filter, and the list, a page at a time, grouped by sitting. Choosing a version opens it in a dialog
-// over the list (movable, as every dialog is; the list doesn't move or scroll): where it is kept, its details, a
-// word-by-word comparison with the current text on the merge engine's `compare` (merge.js: paragraphs aligned, moves
-// found, markers whole), and Restore, Undo this version's changes (the editor's merge view, with merge.js's `revert`),
-// Copy its text, Rename, and Delete. Two versions compared (the bar's Compare, two selected) open in a dialog too, as do
-// the versions Find found. The store is the host's or the browser's (versions.js); the editor does Restore and naming
-// (it owns the text and the Undo history). Plain browser JavaScript; no inline handlers. See
-// docs/versions-and-save.md, section 5, and docs/editor.md, "Design rules".
+// button bar, the filter, and the list, a page at a time, grouped by sitting, each row naming who made the version
+// where the store knows (authorship.js's `actorLabel`). Choosing a version opens it in a dialog over the list
+// (movable, as every dialog is; the list doesn't move or scroll): where it is kept, its details, a word-by-word
+// comparison with the current text on the merge engine's `compare` (merge.js: paragraphs aligned, moves found, markers
+// whole), and Restore, Undo this version's changes (the editor's merge view, with merge.js's `revert`), Copy its text,
+// Rename, and Delete. Two versions compared (the bar's Compare, two selected) open in a dialog too, as do the versions
+// Find found. Every comparison is drawn by diff-view.js, shared with Tools → Compare versions…, so there is one way a
+// comparison looks. The store is the host's or the browser's (versions.js); the editor does Restore and naming (it
+// owns the text and the Undo history). Plain browser JavaScript; no inline handlers. See docs/versions-and-save.md,
+// section 5, and docs/editor.md, "Design rules".
 import { groupSittings, lineDiff, kindLabel, whenLabel, changeLabel } from './versions.js';
 import { compare as compareTexts } from './merge.js';
+import { renderInline, moveToChange } from './diff-view.js';
+import { actorLabel } from './authorship.js';
 import { createVersionsTools } from './versions-tools.js';
 import { allVersionInfo } from './versions-extras.js';
 
@@ -125,11 +129,13 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   twoClose.addEventListener('click', () => closeDialog(two, twoFrom));
   function itemButton(v) {
     const kind = kindLabel(v);
+    const who = actorLabel(v.actor);
     const gone = v.deletedAt ? `deleted ${whenLabel(v.deletedAt)}, ${time(v.deletedAt)}` : '';
-    const label = [v.deletedAt ? `${whenLabel(v.at)}, ${time(v.at)}` : time(v.at), kind, v.name && `“${v.name}”`, changeLabel(v), gone].filter(Boolean).join(' · ');
+    const label = [v.deletedAt ? `${whenLabel(v.at)}, ${time(v.at)}` : time(v.at), kind, v.name && `“${v.name}”`, who && `by ${who}`, changeLabel(v), gone].filter(Boolean).join(' · ');
     const b = el('button', { type: 'button', class: 'di-v-item di-v-' + kind.replace(' ', '-'), 'data-id': v.id, 'aria-pressed': String(selected?.id === v.id) }, [
       el('span', { class: 'di-v-time', text: v.deletedAt ? `${whenLabel(v.at)} ${time(v.at)}` : time(v.at) }), el('span', { class: 'di-v-kind', text: kind }),
-      v.name && el('span', { class: 'di-v-name', text: v.name }), el('span', { class: 'di-v-size', text: gone ? 'Deleted ' + whenLabel(v.deletedAt).toLowerCase() : changeLabel(v) })
+      v.name && el('span', { class: 'di-v-name', text: v.name }), who && el('span', { class: 'di-v-actor', text: who }),
+      el('span', { class: 'di-v-size', text: gone ? 'Deleted ' + whenLabel(v.deletedAt).toLowerCase() : changeLabel(v) })
     ]);
     b.setAttribute('aria-label', label);
     return el('li', { class: 'di-v-row', 'data-id': v.id }, [tools.checkbox(v, label), b]);
@@ -200,7 +206,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     const kind = kindLabel(v), deleted = !!v.deletedAt;
     dHeading.textContent = `${whenLabel(v.at)}${v.name ? ` · “${v.name}”` : ''}`;
     dMeta.textContent = [kind[0].toUpperCase() + kind.slice(1), v.reason && (REASONS[v.reason] || v.reason), `${v.words ?? '?'} words`,
-      v.restoredFrom && 'restored from an earlier version', v.actor?.name && `by ${v.actor.name}`,
+      v.restoredFrom && 'restored from an earlier version', v.actor?.name && `by ${actorLabel(v.actor)}`,
       deleted && `deleted ${whenLabel(v.deletedAt).toLowerCase()} at ${time(v.deletedAt)}; kept 30 days from then`].filter(Boolean).join(' · ');
     restoreButton.hidden = deleted; undoButton.hidden = deleted || typeof undoChanges !== 'function';
     removeButton.hidden = deleted || (typeof store.remove !== 'function' && !canTrash);
@@ -213,7 +219,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   }
   const REASONS = { pause: 'made at a pause', timer: 'made while writing', leave: 'made on leaving the page', import: 'made around Import citations',
     'open-file': 'made around Import a file', paste: 'made around a large paste', replace: 'made around replacing the text', restore: 'made around a Restore',
-    save: 'made by Save', recovered: 'kept in this browser when a tab closed', sitting: 'the text at the start of a sitting', merge: 'made around a merge' };
+    save: 'made by Save', recovered: 'kept in this browser when a tab closed', sitting: 'the text at the start of a sitting', merge: 'a merge', suggestion: 'an accepted suggestion' };
 
   function compare() {
     if (selectedText == null) return;
@@ -249,53 +255,12 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     now: { del: 'Paragraph only in this version', ins: 'Paragraph only in the current text', moved: 'Moved here since this version', from: 'Was here in this version (moved)' },
     two: { del: 'Paragraph only in the first', ins: 'Paragraph only in the second', moved: 'Moved here in the second', from: 'Was here in the first (moved)' }
   };
-  function drawBlocks(into, blocks, words) {
-    into.replaceChildren();
-    const para = b => paraOf(b, words);
-    const diff = into;
-    let same = [];
-    const foldSame = () => {
-      if (!same.length) return;
-      if (same.length < 3) for (const b of same) diff.append(para(b));
-      else {
-        diff.append(para(same[0]));
-        const mid = same.slice(1, -1);
-        diff.append(el('details', { class: 'di-v-fold' }, [el('summary', { text: `${mid.length} unchanged paragraph${mid.length === 1 ? '' : 's'}` }), ...mid.map(para)]));
-        diff.append(para(same[same.length - 1]));
-      }
-      same = [];
-    };
-    for (const b of blocks) {
-      if (b.type === 'same') { same.push(b); continue; }
-      foldSame();
-      diff.append(para(b));
-    }
-    foldSame();
-  }
-  function paraOf(b, words) {
-    if (b.type === 'same') return el('p', { class: 'di-v-same' + (b.spacing ? ' di-v-spacing' : '') }, [document.createTextNode(b.text), b.spacing && el('span', { class: 'di-v-flag', text: ' (spacing changed)' })]);
-    if (b.type === 'changed') {
-      const p = el('p', { class: 'di-v-changed', 'data-change': '', tabindex: '-1' });
-      for (const part of b.parts) p.append(part.type === 'same' ? document.createTextNode(part.text) : el(part.type, { text: part.text }));
-      return p;
-    }
-    if (b.type === 'del') return el('div', { class: 'di-v-para di-v-del', 'data-change': '', tabindex: '-1' }, [el('span', { class: 'di-v-flag', text: words.del }), el('del', { text: b.text })]);
-    if (b.type === 'ins') return el('div', { class: 'di-v-para di-v-ins', 'data-change': '', tabindex: '-1' }, [el('span', { class: 'di-v-flag', text: words.ins }), el('ins', { text: b.text })]);
-    if (b.type === 'moved') {
-      // Moved and changed: the words that differ marked, as for a changed paragraph.
-      const body = b.parts ? el('p', {}, b.parts.map(part => (part.type === 'same' ? document.createTextNode(part.text) : el(part.type, { text: part.text })))) : el('p', { text: b.text });
-      return el('div', { class: 'di-v-para di-v-moved', 'data-change': '', tabindex: '-1' }, [el('span', { class: 'di-v-flag', text: words.moved + (b.parts ? ' (and changed)' : b.spacing ? ' (spacing changed)' : '') }), body]);
-    }
-    return el('div', { class: 'di-v-para di-v-moved-from' }, [el('span', { class: 'di-v-flag', text: words.from }), el('p', { text: b.text })]);
-  }
+  const drawBlocks = (into, blocks, words) => renderInline(into, blocks, { del: words.del, ins: words.ins, moved: words.moved, movedFrom: words.from });
   function moveChange(step) {
-    const all = [...diff.querySelectorAll('[data-change]')];
-    if (!all.length) { say('No changes to move between.'); return; }
-    changeAt = (changeAt + step + all.length) % all.length;
-    const t = all[changeAt];
-    t.closest('details')?.setAttribute('open', '');
-    t.focus({ preventScroll: true }); t.scrollIntoView?.({ block: 'nearest' });
-    say(`Change ${changeAt + 1} of ${all.length}.`);
+    const r = moveToChange(diff, changeAt, step);
+    if (r.at < 0) { say('No changes to move between.'); return; }
+    changeAt = r.at;
+    say(`Change ${r.at + 1} of ${r.of}.`);
   }
   prevChange.addEventListener('click', () => moveChange(-1));
   nextChange.addEventListener('click', () => moveChange(1));
@@ -353,7 +318,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     if (before === selectedText) { say('This version changed nothing from the one before it.'); return; }
     undoChanges({ info: selected, before, after: selectedText });
   });
-  const optionLabel = v => [whenLabel(v.at), time(v.at), kindLabel(v), v.name && `“${v.name}”`].filter(Boolean).join(' · ');
+  const optionLabel = v => [whenLabel(v.at), kindLabel(v), v.name && `“${v.name}”`, actorLabel(v.actor)].filter(Boolean).join(' · ');
   let twoFilled = false;
   function fillTwo() {
     const keep = twoFilled ? [fromSel.value, toSel.value] : [null, null];

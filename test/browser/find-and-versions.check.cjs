@@ -86,7 +86,7 @@ const marks = page => page.evaluate(() => {
       await page.locator(`[data-cmd="${cmd}"]`).first().click();
     };
     const seen = [];
-    for (const [name, cmd] of [['File', 'settings'], ['File', 'save-version'], ['Insert', 'table'], ['Insert', 'equation'], ['Insert', 'citation'], ['Insert', 'reference']]) {
+    for (const [name, cmd] of [['File', 'settings'], ['File', 'save-version'], ['Insert', 'table'], ['Insert', 'equation'], ['Insert', 'citation'], ['Insert', 'reference'], ['Insert', 'box'], ['Tools', 'count']]) {
       await page.locator('.di-tidy-host').click({ position: { x: 60, y: 30 } });
       if (!await page.locator('.di-menubar .di-menu-button', { hasText: name }).count()) continue;
       try { await menu(name, cmd); } catch { await page.keyboard.press('Escape'); continue; }

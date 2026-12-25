@@ -23,17 +23,23 @@ import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, HOST_EVENTS } from './host.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
+import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs } from './floating.js';
-import { resolveVersions, createBrowserVersions, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
+import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
 import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
 import { openDocumentSettings } from './document-dialog.js';
+import { wordCount, wordCountLine, formatCount } from './wordcount.js';
+import { openCount, choicesForDocument } from './wordcount-dialog.js';
+import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
+import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 
 const LAYOUTS = [
@@ -101,7 +107,9 @@ export function bodyKind(body) {
  * @param {object} [options.document]  The document's settings (resolveDocument's result, document.js): how equations
  *   are numbered and what figures, tables, and equations are called. Default: the built-in settings. `refNames`, when
  *   given, wins over its words.
- * @returns {{ html: string, title: string, words: number, citations: number, figures: number }}
+ * @param {object} [options.boxes]  The site's box presets ({ name: { title?, border?, fill?, … } }), over
+ *   window.DRAFT_BOXES and the built-in ones (box.js).
+ * @returns {{ html: string, title: string, words: number, citations: number, figures: number, boxes: number }}
  */
 export function renderArticle(text, options = {}) {
   const { cite, figure } = enabledBlocks(options.blocks);
@@ -118,11 +126,19 @@ export function renderArticle(text, options = {}) {
   // build's does, so the preview and they can't drift apart.
   const settings = asSettings(options.document);
   const names = { ...documentNames(settings), ...(options.refNames || {}) }, after = captionSeparator(settings);
-  const numbered = numberDocument(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
+  const numbered = numberDocument(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names, boxes: options.boxes });
   const tableFrames = wrappedTables.flatMap(t => {
     const openEnd = text.indexOf('\n', t.start), closeStart = text.lastIndexOf('\n', t.end - 1) + 1;
     return [{ kind: 'table-open', start: t.start, end: openEnd, options: t.options, number: numbered.byStart.get(t.start) }, { kind: 'table-close', start: closeStart, end: t.end, options: t.options }];
   });
+  // Boxes ({box …} … {box end}): their opening and end lines frame Markdown that is drawn as the rest of the article
+  // is, so citations, footnotes, and maths inside are numbered in their places. A citation in a box's title belongs to
+  // its opening line. Boxes with a problem (never closed, inside another box) stay text, and the problem is listed.
+  const presets = boxPresets(window.DRAFT_BOXES, options.boxes).presets;
+  const boxed = findBoxes(text, { presets });
+  const boxFrames = boxed.boxes.flatMap((b, i) => [{ kind: 'box-open', start: b.open.start, end: b.open.end, box: b.box, n: i + 1 },
+    { kind: 'box-close', start: b.close.start, end: b.close.end }]);
+  tableFrames.push(...boxFrames);
   const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
   const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
   blocks.inCode = all.inCode;
@@ -135,7 +151,7 @@ export function renderArticle(text, options = {}) {
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
-  const crossref = [...numbered.diagnostics];
+  const crossref = [...numbered.diagnostics, ...boxed.problems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   let out = '', last = 0, columns = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
@@ -189,6 +205,10 @@ export function renderArticle(text, options = {}) {
       out += '\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n';
     } else if (b.kind === 'table-close') {
       out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
+    } else if (b.kind === 'box-open') {
+      out += '\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n';
+    } else if (b.kind === 'box-close') {
+      out += '\n\n' + hold(BOX_CLOSE) + '\n\n';
     } else if (b.kind === 'break') {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
@@ -225,10 +245,12 @@ export function renderArticle(text, options = {}) {
     }
   }
   const h1 = text.match(/^#\s+(.+)$/m);
-  const prose = found.filter(b => b.kind !== 'ref').reduceRight((t, b) => t.slice(0, b.start) + t.slice(b.end), text).replace(/[#>*_`[\]()-]/g, ' ');
-  return { html, title: h1 ? h1[1] : '', words: (prose.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length,
-    citations: found.filter(b => b.kind === 'citation').length, figures: found.filter(b => b.kind === 'figure').length,
-    equations: maths.filter(m => m.kind === 'math' && m.display).length, crossref, formatted, diagnostics };
+  // Words and things by wordcount.js, as the editor's status line and Tools → Count… count them (without the works
+  // cited list, which only the drawn page has). Citations include those in a figure's or a table's caption.
+  const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
+  return { html, title: h1 ? h1[1] : '', words: wc.words,
+    citations: wc.things.citations.count, figures: wc.things.figures.count,
+    equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics };
 }
 
 /**
@@ -277,7 +299,12 @@ export function recoveryChoice(given, kept) {
  * @param {{ compileHTML: Function, cache: object, citationStyle?: string }} [options.citations]  Formatted citations
  *   and endnotes in the preview: citation.inator's browser compiler (citation-compiler.mjs) and the site's citation
  *   cache. Without it the preview shows each work's note.
+ * @param {object} [options.boxes]  Box presets for this editor, over window.DRAFT_BOXES and the built-in ones:
+ *   { presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }.
  * @param {boolean} [options.showImport]  Show the Import citations button even without an importer (disabled).
+ * @param {object | (() => object)} [options.actor]  Who is writing, when the host knows: { id, name, kind: 'human' |
+ *   'model' | 'system', basis }. Kept on every version made in this window (docs/editor.md, "Versions"); unknown
+ *   without it, never guessed.
  * @param {(text: string) => Array<object>} [options.zones]  The host's audience zones (docs/merging.md, section 3a):
  *   merges and their audience check use them, so words never change who can read them without a person deciding.
  * @param {(name: string) => string} [options.zoneLabel]  A zone's readers in words, for the merge view ("members only").
@@ -312,6 +339,8 @@ export function mountEditor(root, options = {}) {
   const collection = fields && o.collection && (window.DRAFT_COLLECTIONS || []).find(c => c.name === o.collection);
   const entries = o.entries || window.DRAFT_ENTRIES || {};
   const SAMPLES = new Set((o.images || []).map(i => i.path));
+  // Box presets: the built-in ones, the site's (window.DRAFT_BOXES), then the host's (the boxes option).
+  const BOX_PRESETS = boxPresets(window.DRAFT_BOXES, o.boxes).presets;
 
   const store = {
     get(k) { if (!o.storageKey) return null; try { return localStorage.getItem(o.storageKey + ':' + k); } catch { return null; } },
@@ -325,7 +354,7 @@ export function mountEditor(root, options = {}) {
   if (o.fullWindow) root.classList.add('di-full');
   root.textContent = '';
   const title = el('span', { class: 'di-title', text: '' });
-  // The menu bar: File, View, Insert, and Format hold everything; the two rows of buttons under it are shortcuts to the
+  // The menu bar: File, View, Insert, Format, and Tools hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
   const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : '⌘' + k) : 'Ctrl+' + k);
@@ -354,7 +383,17 @@ export function mountEditor(root, options = {}) {
     break: 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-page': 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-column': 'M5 4h5v16H5zM14 4h5v16h-5zM12 3v2M12 8v2M12 14v2M12 19v2',
-    'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2'
+    'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
+    // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
+    count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
+    words: 'M4 7h6M13 7h7M4 12h9M16 12h4M4 17h4M11 17h6',
+    characters: 'M6 19l6-14 6 14M8.3 14h7.4',
+    paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3',
+    box: 'M4 4h16v16H4zM7.5 8h9M7.5 12h9M7.5 16h5',
+    // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
+    // what (a person with a pen). Their panels' headings carry them too.
+    'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
+    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -400,6 +439,9 @@ export function mountEditor(root, options = {}) {
   let thisTab = docName ? tabId() : null;
   const EXPORT_LABELS = { markdown: 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
   const exportSub = FILE.export.length && submenu('Export', FILE.export.map(x => mi('export-' + x, EXPORT_LABELS[x])), 'export');
+  // Tools, decided by the host (the `tools` option; tools-menu.js): Count…, then the host's own items.
+  const TOOLS = resolveToolsMenu(o);
+  for (const p of TOOLS.problems) console.warn('draft.inator: ' + p);
   // Edit, decided by the host like File (the `edit` option; edit-menu.js). Paste only where the browser lets a menu
   // read the clipboard (⌘V works everywhere). The keys shown are the text pane's own, except ⌘F, which opens Find.
   const EDIT = resolveEditMenu(o, FILE);
@@ -420,11 +462,15 @@ export function mountEditor(root, options = {}) {
     ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
-      mi('rule', 'Horizontal rule'), breakSub,
+      mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
       sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]]
+      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
+    ['Tools', [TOOLS.count && mi('count', 'Count…'), sep(),
+      (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
+      (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
+      ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
@@ -448,7 +494,7 @@ export function mountEditor(root, options = {}) {
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
   const ib = (cmd, label, { glyph, key, show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
     label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
-  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, or break (' + keyName('E') + ')', { disabled: true });
+  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
       ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
@@ -463,17 +509,30 @@ export function mountEditor(root, options = {}) {
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)')]),
+    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
+      ib('box', 'Box: a border around text (wraps the selected lines)')]),
     el('div', { class: 'di-group' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
+  // The limit meter (limits.js): a thin bar between the menus and the text, shown only when the document has a limit
+  // (words, characters, paragraphs, or pages, from any layer of its settings), and not at all with `meter: false`.
+  // It shows the limit closest to full, as a bar and a small percent; hovering or focusing it shows every limit, in
+  // words (its tooltip, also its aria-valuetext); clicking it, or Enter, opens Tools → Count…. Updated with the status
+  // line's count, when the preview is drawn (renderSoon), so it costs typing nothing more.
+  const meterId = 'di-meter-' + Math.random().toString(36).slice(2, 8);
+  const meterFill = el('span', { class: 'di-meter-fill' });
+  const meterLabel = el('span', { class: 'di-meter-label', 'aria-hidden': 'true' });
+  const meterTip = el('span', { class: 'di-meter-tip', role: 'tooltip', id: meterId + '-tip' });
+  const meter = o.meter !== false && el('div', { class: 'di-meter', role: 'meter', tabindex: '0', 'aria-label': 'Limit', 'aria-valuemin': '0',
+    'aria-valuemax': '100', 'aria-describedby': meterTip.id, hidden: true },
+  [el('span', { class: 'di-meter-track', 'aria-hidden': 'true' }, [meterFill]), meterLabel, meterTip]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
   const tidyChips = text => chipsIn(text);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      tidy: store.get('tidy') !== '0' })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0' })
     : el('textarea', { class: 'di-source', spellcheck: 'true', 'aria-label': 'The article, in Markdown' });
   const sourceBox = source.element || source;
   const sourceFocused = () => (source.tidy ? source.focused : document.activeElement === source);
@@ -577,7 +636,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, panes, status, exitPlain, dialog, nameDialog, findBar?.element].filter(Boolean));
+  root.append(...[head, recover, typedBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   watchDialogs(root, { announce: msg => announce(msg) });
 
@@ -664,7 +723,7 @@ export function mountEditor(root, options = {}) {
     // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
     // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel,
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, wordCount: countSentence,
       where: fields ? `${applyLabel} keeps them in this page’s front matter, under document:, with the page.`
         : listening ? `${applyLabel} gives them to the site, which keeps them with this page when the page is saved.`
           : 'This site doesn’t keep document settings yet: they last until the page is closed.',
@@ -673,6 +732,47 @@ export function mountEditor(root, options = {}) {
       save: value => saveDocument(value),
       cancel: () => { docDraft = null; settingsShown(true); },
       announce, focus: () => source.focus() });
+  }
+
+  // ---------- Counting (wordcount.js): Tools → Count… and the status line count by the same rules ----------
+  // The works cited list as readers see it, from the preview: cite.inator's endnotes, or the editor's own list.
+  function referencesShown() {
+    const out = [];
+    for (const li of preview.querySelectorAll('[data-citation-part="endnotes"] li, section.endnotes > ol > li')) out.push((li.querySelector(':scope > span[dir="auto"]') || li).textContent);
+    return out;
+  }
+  function countWords(settings = docSettings(), selection = null) {
+    return wordCount(source.value, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
+  }
+  const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
+  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `Word count: ${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}.`; };
+  // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
+  // it matches the document's settings.
+  let countViewing = null;
+  // Count's Save to document: the switches into the article's settings, through saveDocument (only the changed
+  // word_count keys are written; one 'change', source 'document'). Returns what puts them back, for its Undo.
+  function useCountChoices(choices) {
+    const st = docState();
+    if (fields && !st.article.readable) throw new Error('the document’s settings are written in a form the editor keeps as it is');
+    const before = fields ? st.article.value : hostDoc;
+    const next = choicesForDocument(before, st.settings, choices);
+    if (next === before) return null;
+    saveDocument(next);
+    return () => saveDocument(before);
+  }
+  // Offered only where the editor keeps the settings itself (its own Document settings), and they last: in the front
+  // matter, or with a host that listens for 'document'.
+  const canUseForDocument = () => FILE.settings === true && (!!fields || events.has('document'));
+  function openCountDialog() {
+    if (preview.classList.contains('di-updating')) render();
+    const selection = selectionNow();
+    openCount({ el, root, icon, count: (settings = docSettings()) => countWords(settings, selection), settings: () => docSettings(),
+      viewing: { get: () => countViewing, set: v => { countViewing = v; } }, title: () => title.textContent.trim(), announce,
+      useForDocument: canUseForDocument() ? useCountChoices : null,
+      frontMatter: () => !!(fields ? frontMatter : splitFrontMatter(source.value).frontMatter),
+      limitFrom: () => docState().from['word_count.limit'],
+      limits: result => { const st = docState(); return limitStatus(result, st.settings, st.from); },
+      focus: () => source.focus() });
   }
 
   function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }
@@ -712,6 +812,8 @@ export function mountEditor(root, options = {}) {
     const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || tables.some(t => a >= t.start && z <= t.end);
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
+    // A box's opening and end lines are chips (its text in between stays text): click either to change the box.
+    for (const b of findBoxes(text, { presets: BOX_PRESETS }).boxes) out.push(...boxChips(b, plain));
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     // Numbered exactly as the preview numbers them (numberDocument, numbering.js).
     const settings = docSettings(), names = docNames(settings);
@@ -773,6 +875,8 @@ export function mountEditor(root, options = {}) {
   }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
+    const bx = findBoxes(source.value, { presets: BOX_PRESETS }).boxes.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
+    if (bx) { source.setSelectionRange(at, at); editBox(bx); return; }
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
@@ -859,6 +963,27 @@ export function mountEditor(root, options = {}) {
     preview.classList.add('di-updating'); preview.setAttribute('aria-busy', 'true'); updating.hidden = false;
     renderTimer = setTimeout(render, Math.min(900, 150 + renderCost / 2));
   }
+  let overLimit = null;   // over the word limit at the last drawing (null: not drawn yet, so nothing is said)
+  let meterSaid = null;   // limitCrossing's state: what the meter has said (null: not drawn yet, so nothing is said)
+  // The meter, from the status line's count: returns whether it is showing (then it, not the status line, speaks).
+  function drawMeter(wc) {
+    if (!meter) return false;
+    const st = docState(), status = limitStatus(wc, st.settings, st.from);
+    meter.hidden = !status.closest;
+    if (!status.closest) { meterSaid = null; return false; }
+    const text = meterText(status);
+    meterFill.style.width = Math.min(100, status.percent) + '%';
+    meterLabel.textContent = status.percent + '%';
+    meterTip.replaceChildren(...meterLines(status).map(t => el('span', { class: 'di-meter-line', text: t })),
+      ...(COMMANDS.count ? [el('span', { class: 'di-meter-line di-meter-hint', text: 'Click for Count.' })] : []));
+    meter.dataset.level = status.level;
+    meter.setAttribute('aria-valuenow', String(Math.min(100, status.percent)));
+    meter.setAttribute('aria-valuetext', text);
+    const c = limitCrossing(meterSaid, status);
+    meterSaid = c.state;
+    if (c.say) announce(text);
+    return true;
+  }
   function render() {
     clearTimeout(renderTimer);
     const started = performance.now();
@@ -866,7 +991,7 @@ export function mountEditor(root, options = {}) {
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
       for (const [k, v] of Object.entries({ 'panel-title': 'Citation details', 'panel-icon': 'none', 'access-settings': 'off', 'access-layout': 'flat', activation: 'hover', ...(o.citations.inspectorAttributes || {}) })) panel.setAttribute(k, v);
@@ -874,6 +999,8 @@ export function mountEditor(root, options = {}) {
       preview.replaceChildren(panel);
       try { panel.cache = o.citations.cache; } catch { /* the panel is a nicety: the formatted citations stand without it */ }
     } else preview.innerHTML = r.html;
+    // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
+    applyBoxStyles(preview);
     note.hidden = r.formatted;
     if (r.compileError) { note.hidden = false; note.textContent = 'Citations show each work\'s note: the citation compiler stopped (' + r.compileError + ').'; }
     title.textContent = (panel && typeof panel.values().title === 'string' && panel.values().title) || r.title;
@@ -884,10 +1011,18 @@ export function mountEditor(root, options = {}) {
     // Maths that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
     const fix = r.crossref || [];
     const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-    counts.textContent = `${n(r.words, 'word')} · ${n(r.citations, 'citation')} · ${n(r.figures, 'figure')}` + (r.equations ? ` · ${n(r.equations, 'equation')}` : '') +
+    // Words by the document's word count settings (wordcount.js), as Tools → Count… counts them; over a limit,
+    // "4,212 / 4,000 words", marked, and said once when it goes over.
+    const wc = countWords(), line = wordCountLine(wc);
+    const metered = drawMeter(wc);
+    if (line.over && overLimit === false && !metered) announce(`Over the word limit: ${line.said}.`);
+    overLimit = line.over;
+    // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too).
+    const th = wc.things;
+    counts.textContent = `${line.text} · ${n(th.citations.count, 'citation')} · ${n(th.figures.count, 'figure')}` + (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : '') +
       (unresolved ? ` · ${unresolved} unresolved` : '') + (fix.length ? ` · ${fix.length} to fix` : '');
-    counts.title = fix.map(d => d.message).join('\n');
-    counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0);
+    counts.title = [line.over && `${line.said}.`, ...fix.map(d => d.message)].filter(Boolean).join('\n');
+    counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0 || line.over);
     preview.classList.remove('di-updating'); preview.removeAttribute('aria-busy'); updating.hidden = true;
     renderCost = performance.now() - started;
     for (const done of rendered.splice(0)) done();
@@ -1078,8 +1213,12 @@ export function mountEditor(root, options = {}) {
       const brk = breakAt(at);
       if (brk) { editBreak(brk); return; }
       const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
-      if (ref) openReference(ref);
+      if (ref) { openReference(ref); return; }
+      const bx = boxHere(at);
+      if (bx) editBox(bx);
     },
+    // A box around the selected lines, or an empty one at the cursor (box-dialog.js).
+    box: () => editBox(null),
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
@@ -1108,6 +1247,14 @@ export function mountEditor(root, options = {}) {
     const v = source.value, found = blocks(v), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     return findBreaks(v, found.inCode).find(p => at >= p.start && at <= p.end && !inBlock(p.start, p.end)) || null;
   }
+  // The box the cursor is in (its opening or end line, or its text): the last thing Edit opens, so a citation or a
+  // figure inside a box opens first.
+  const boxHere = at => boxAt(source.value, at, { presets: BOX_PRESETS });
+  async function editBox(found) {
+    const { openBox } = await import('./box-dialog.js');
+    openBox({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
+      replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'box' }), announce, focus: () => source.focus() }, found, { presets: BOX_PRESETS });
+  }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
@@ -1116,8 +1263,9 @@ export function mountEditor(root, options = {}) {
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
     const t = !b && !m && !r && tableAt(source.value, at);
     const k = !b && !m && !r && !t && breakAt(at);
-    editButton.disabled = !b && !m && !r && !t && !k;
-    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : 'Edit';
+    const x = !b && !m && !r && !t && !k && boxHere(at);
+    editButton.disabled = !b && !m && !r && !t && !k && !x;
+    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : x ? 'Edit box' : 'Edit';
     // With Tidy on, every block is a chip or card you click (tables and breaks included), so Edit stays hidden there;
     // Ctrl+E still opens what the cursor is beside.
     const hide = !!source.tidyOn;
@@ -1499,6 +1647,25 @@ export function mountEditor(root, options = {}) {
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
   FILE.more.forEach((x, i) => { if (x.items) x.items.forEach((y, j) => { COMMANDS[`more-${i}-${j}`] = hostItem(y.run); }); else COMMANDS['more-' + i] = hostItem(x.run); });
   if (FILE.settings === true) COMMANDS.settings = () => openDocDialog();
+  if (TOOLS.count === true) COMMANDS.count = () => openCountDialog();
+  else if (typeof TOOLS.count === 'function') COMMANDS.count = hostItem(TOOLS.count);
+  for (const t of TOOLS.items) COMMANDS['tool-' + t.id] = hostItem(t.run);
+  if (typeof TOOLS.compare === 'function') COMMANDS['compare-versions'] = hostItem(TOOLS.compare);
+  else if (TOOLS.compare && VERS.on) COMMANDS['compare-versions'] = () => openHistoryPanel('compare');
+  if (typeof TOOLS.authorship === 'function') COMMANDS['who-wrote-what'] = hostItem(TOOLS.authorship);
+  else if (TOOLS.authorship && VERS.on) COMMANDS['who-wrote-what'] = () => openHistoryPanel('authorship');
+  // The meter opens Count (by click, or Enter or Space when it has focus); Escape hides its tooltip until it is left.
+  if (meter) {
+    meter.classList.toggle('di-meter-opens', !!COMMANDS.count);
+    meter.addEventListener('click', () => { if (COMMANDS.count) COMMANDS.count(); });
+    meter.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && COMMANDS.count) { e.preventDefault(); COMMANDS.count(); }
+      else if (e.key === 'Escape' && !meter.classList.contains('di-meter-quiet')) { e.preventDefault(); e.stopPropagation(); meter.classList.add('di-meter-quiet'); }
+    });
+    const awake = () => meter.classList.remove('di-meter-quiet');
+    meter.addEventListener('blur', awake);
+    meter.addEventListener('mouseleave', awake);
+  }
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
@@ -1928,16 +2095,19 @@ export function mountEditor(root, options = {}) {
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace', merge: 'merge' };
   const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null, revived = 0;
+  const historyPanels = { compare: null, authorship: null };   // Tools → Compare versions… and Who wrote what
   const where = () => vstore?.where || 'the store';
   // A host's store (a server) gets its outbox kept in IndexedDB, so versions waiting offline survive a reload and are
   // sent on the next load (versions-extras.js, persistentOutbox); `outbox: false` keeps it in this tab only.
   let outboxStore = null;
   if (VERS.on && VERS.store && VERS.outbox && globalThis.indexedDB) { try { outboxStore = persistentOutbox({ key: VERS.key }); } catch { outboxStore = null; } }
   const versionTrouble = e => troubleText(e, where(), { outbox: outboxStore ? 'browser' : 'tab' });
+  // Who is writing, when the host knows (the `actor` option: an object or a function); null otherwise, never guessed.
+  const actorNow = () => normalizeActor(o.actor);
   // One add at a time, the newest version this window knows (sender.latest), the outbox, and the pause after
   // `forbidden` (versions.js, versionSender).
   const sender = !VERS.on ? null : versionSender({
-    store: vstore, getText: () => whole(), sitting: () => auto?.sitting() ?? null, persist: outboxStore,
+    store: vstore, actor: actorNow, getText: () => whole(), sitting: () => auto?.sitting() ?? null, persist: outboxStore,
     onRevived(n) {
       revived = n;
       saved.textContent = `${n === 1 ? 'A version' : n + ' versions'} from your last visit ${n === 1 ? 'was' : 'were'} waiting to be sent to ${where()}: sending ${n === 1 ? 'it' : 'them'} now.`;
@@ -1950,6 +2120,7 @@ export function mountEditor(root, options = {}) {
       if (r.newer && r.moved) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
       if (r.full) saved.textContent = `Versions are near the room allowed ${inWhere(where())}: older automatic ones are being removed.`;
       if (versionsPanel?.isOpen) versionsPanel.refresh();
+      for (const p of Object.values(historyPanels)) if (p?.isOpen) p.refresh();
     },
     onPause(e) {
       saved.textContent = versionTrouble(e) + ' Automatic versions have stopped for now, so the text isn’t sent again every few minutes. Save still tries; they start again once a Save gets through, or when you come back to the page.';
@@ -1994,7 +2165,10 @@ export function mountEditor(root, options = {}) {
     // Coming back: the first change of a sitting keeps the text as it was, if that isn't the newest version.
     if (firstChange) { firstChange = false; if (before !== latest.text) autoVersion('sitting', before); }
     auto.changed(before);
-    if (versionsPanel?.isOpen) { clearTimeout(panelTimer); panelTimer = setTimeout(() => versionsPanel.textChanged(), 600); }
+    if (versionsPanel?.isOpen || Object.values(historyPanels).some(p => p?.isOpen)) {
+      clearTimeout(panelTimer);
+      panelTimer = setTimeout(() => { versionsPanel?.textChanged(); for (const p of Object.values(historyPanels)) p?.textChanged(); }, 600);
+    }
     if (!nameIt.hidden && !saving) nameIt.hidden = true;
   }
   // Leaving: the recovery copy is written at once (localStorage finishes while a tab closes); a version is tried too.
@@ -2062,7 +2236,25 @@ export function mountEditor(root, options = {}) {
     });
     nameIt.addEventListener('click', () => askName({ title: 'Name this version', action: 'Name it', job: { id: nameIt.dataset.id } }));
   }
+  // Tools → Compare versions… and Who wrote what (history-panels.js): in the preview's place, one panel at a time.
+  function closeSidePanels(except) {
+    if (except !== 'versions' && versionsPanel?.isOpen) versionsPanel.close();
+    for (const [k, p] of Object.entries(historyPanels)) if (k !== except && p?.isOpen) p.close();
+  }
+  async function openHistoryPanel(which) {
+    closeSidePanels(which);
+    if (!historyPanels[which]) {
+      const common = { store: vstore, getText: whole, announce, icon: () => icon(which === 'compare' ? 'compare-versions' : 'who-wrote-what'), onClose: () => { if (!versionsPanel?.isOpen && !Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); } };
+      historyPanels[which] = which === 'compare' ? createComparePanel(common) : createAuthorshipPanel({ ...common, actor: actorNow });
+      panes.append(historyPanels[which].element);
+    }
+    root.classList.add('di-versions-open');
+    if (root.classList.contains('di-plain')) setPlain(false);
+    await sender.settled();
+    await historyPanels[which].open();
+  }
   async function openVersions({ focus = true } = {}) {
+    closeSidePanels('versions');
     if (!versionsPanel) {
       versionsPanel = createVersionsPanel({
         store: vstore, getText: whole, restore: restoreVersion, announce, undoChanges: undoVersionChanges,
@@ -2072,7 +2264,7 @@ export function mountEditor(root, options = {}) {
           onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); }
         },
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id, old: v.name || '', fromPanel: true } }),
-        onClose: () => { root.classList.remove('di-versions-open'); source.focus(); }
+        onClose: () => { if (!Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); }
       });
       panes.append(versionsPanel.element);
       // "Deleted 1 version. Undo": held by the editor, so it stays when the panel closes (versions-tools.js).
@@ -2357,14 +2549,18 @@ export function mountEditor(root, options = {}) {
     flush() { feed.flush(); },
     /**
      * Make a saved version now (before publishing, say), with a name if given: saveVersion('sent out') or
-     * saveVersion({ name }). Resolves to its VersionInfo. Doesn't call the host's save. Throws when versions are off.
+     * saveVersion({ name, actor, sources, reason }): `actor` for this version only (else the `actor` option); `sources`
+     * where stretches came from (a merge's sides, a suggestion's composer; docs/editor.md); `reason` 'merge' or
+     * 'suggestion' (else 'save'). Resolves to its VersionInfo. Doesn't call the host's save. Throws when versions are off.
      */
     async saveVersion(arg) {
       if (!VERS.on) throw new Error('Versions are off: pass the versions option to mountEditor.');
       await ready;
       feed.flush();
       const name = typeof arg === 'string' ? arg : arg?.name;
-      return (await makeVersion({ text: whole(), kind: 'saved', reason: 'save', ...(name ? { name: String(name) } : {}) })).version;
+      const extra = arg && typeof arg === 'object' ? arg : {};
+      return (await makeVersion({ text: whole(), kind: 'saved', reason: extra.reason === 'merge' || extra.reason === 'suggestion' ? extra.reason : 'save', ...(name ? { name: String(name) } : {}),
+        ...(extra.actor !== undefined ? { actor: extra.actor } : {}), ...(extra.sources ? { sources: extra.sources } : {}) })).version;
     },
     /**
      * The article's own document settings: the front matter's `document:` key with the Details panel, else what the
@@ -2377,6 +2573,14 @@ export function mountEditor(root, options = {}) {
     get documentSettings() { return docSettings(); },
     /** Open File → Document settings… (when the editor's own dialog is on). */
     openDocumentSettings() { if (FILE.settings === true) openDocDialog(); else if (typeof FILE.settings === 'function') hostItem(FILE.settings)(); },
+    /**
+     * The word count now, by the document's settings (wordcount.js's result: words, characters, paragraphs, each part,
+     * citations, maths, the limit), for the text in the box. `{ selection: true }` counts the selection too.
+     */
+    wordCount({ selection = false } = {}) { return countWords(docSettings(), selection ? selectionNow() : null); },
+    /** Open Tools → Count… (the editor's own, or the host's). `openWordCount()`, its first name, does the same. */
+    openCount() { if (COMMANDS.count) COMMANDS.count(); },
+    openWordCount() { if (COMMANDS.count) COMMANDS.count(); },
     /**
      * Open the merge view on a newer text of your own (cms.inator: its draft branch moved on): `base` (default: the
      * text as loaded or last saved), `theirs`, and optionally `label`, `extraItems`. Resolves when the writer accepts
@@ -2391,6 +2595,10 @@ export function mountEditor(root, options = {}) {
     get mergeView() { return mergeApi; },
     /** The versions store (the host's, or this browser's, with clear()), or null when versions are off. */
     get versions() { return vstore; },
+    /** Open Tools → Compare versions… (`pick`: { older, newer }, version ids or 'now'), when versions are on. */
+    openCompare(pick) { if (COMMANDS['compare-versions'] && typeof TOOLS.compare !== 'function') return openHistoryPanel('compare').then(() => pick && historyPanels.compare.choose(pick.older, pick.newer)); COMMANDS['compare-versions']?.(); },
+    /** Open Tools → Who wrote what, when versions are on. */
+    openWhoWroteWhat() { return COMMANDS['who-wrote-what']?.(); },
     /** Open the Versions panel (when versions are on and the host hasn't its own Versions page). */
     openVersions() { if (FILE.versions === true) return openVersions(); if (typeof FILE.versions === 'function') return hostItem(FILE.versions)(); }
   };
