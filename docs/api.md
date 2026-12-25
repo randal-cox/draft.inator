@@ -530,7 +530,7 @@ Exported for tests; open them through the editor, not directly.
 | `edit-menu.js` | `EDIT_ITEMS`, `resolveEditMenu`, `riskyPattern`, `compileFind`, `findRegExp`, `searchText`, `findAll`, `expandReplacement`, `RANGE_NAMES`, `placeMatches`, `nextMatch`, `findStatus`, `matchLines`, `replaceMatches`, `replaceSummary`, `findShortcut` |
 | `find-dialog.js` | `createFindDialog` |
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
-| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
+| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
 | `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |

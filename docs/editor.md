@@ -21,6 +21,22 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   it, so a new dialog needs nothing of its own. Its heading (what `aria-labelledby` names, else its first `h2` or
   `h3`) is the title bar; one without a heading gets a bar named from its `aria-label`.
   `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
+- **Every dialog can be resized** (Randal, 25 Dec 2026: "all dialogs should be resizable so users can get a little
+  more space on a large screen"). The same hook gives each a grip in its bottom-right corner (a button named Resize)
+  and resizable right and bottom edges (just inside any scroll bar, so the scroll bar is never taken), all with pointer
+  events. From the keyboard, Tab to the grip and use the arrow keys (Right and Left wider and narrower, Down and Up
+  taller and shorter, Shift for steps of 50 pixels); the new size is said ("640 by 480 pixels"). It is never smaller
+  than 280 by 160 pixels or bigger than the window (8 pixels short of its edges); its size is remembered for the
+  session beside its place (`<key>:size` in sessionStorage); a double-click on the grip, or Enter on it, puts back its
+  usual size and forgets it. The Find window gets the same (`resizable` in `floating.js`).
+- **A dialog's heading and buttons stay in view, at any size.** In a dialog that scrolls as a whole, the hook makes
+  its heading (or the row holding it) and its last row of buttons sticky, and its bottom padding becomes the strip
+  that holds the grip, so the grip stays in the corner however far it is scrolled. The Figure and Count dialogs
+  scroll their own middle, and fill a resized dialog. Columns follow the dialog's own width, not the window's
+  (container queries): the Figure dialog has two panels from 52rem; Document settings puts its groups side by side
+  from 46rem; the Equation and Table dialogs stack their pairs below 35.5rem. CSS `resize: both` was not enough: it
+  gives a small corner that the keyboard can't reach, that scrolls away with a dialog's body, and that grows a
+  centred dialog from both sides. `test/browser/resize.check.cjs` drags, reflows, reopens, and resizes by keyboard.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
 - **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
