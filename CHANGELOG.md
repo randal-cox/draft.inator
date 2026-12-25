@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
+  contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
+  `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went
+  to the first. The note used first keeps the readable id; the next ones add `-2`, `-3`, … in order of first use, and
+  every reference (`fnref:…`) and back-link uses the note's own id (markdown-extras.js). Labels that don't collide keep
+  the ids they had. Recorded in docs/data-contract.md, "The Markdown".
+
 - **The Figure dialog's selects look clean in Safari** (a fix; Randal, 25 Dec 2026, from a screenshot of "What it
   draws" in Safari, its menu open over a select that looked doubled). Safari and Chromium both match `:focus-visible`
   when a select is clicked, so every dialog select drew a thick focus ring a pixel outside its border as the browser's
