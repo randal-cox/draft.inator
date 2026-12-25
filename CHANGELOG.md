@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **"Open in another tab" goes when the other tab closes** (a fix; Randal: "The message does not go away when I close
+  the other tabs"). The bar was shown the first time another tab was heard and never updated: a tab's bye was noted
+  but nothing hid the bar, and a tab that died without a bye was kept as open for good (which also kept its recovery
+  copy from being offered). Now each tab says it's still here every 2 seconds, a tab not heard from for 6 seconds
+  (2½ minutes if hidden, as browsers slow background timers) is taken as closed, and the bar comes and goes with the
+  other tabs: it goes, with a word to screen readers, when the last one closes, and comes back when another opens.
+  New: `presenceBook` and `PRESENCE_TIMES`, and `tabPresence`'s `onChange`, `times`, `hidden`, and `beat()`
+  (`versions-extras.js`). Nothing a block reads or writes changes. Tests: `test/versions-extras.test.js`, and a
+  browser check, `test/browser/other-tab.check.cjs`.
+
 - **A context menu in the text** (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts
   of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the
   menubar's, with icons, holding only what fits. The few things used most are at the top and the rest in Format ▸

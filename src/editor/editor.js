@@ -2282,16 +2282,27 @@ export function mountEditor(root, options = {}) {
     announce(recoverText.textContent);
   }
 
-  // Another tab of this document: said once, in a small bar (and to screen readers).
+  // Another tab of this document: a small bar (and a word to screen readers) while one is open. It goes when the
+  // other tabs close (their bye, or their silence: tabPresence), and comes back when another opens. OK hides it for
+  // the tabs open now; a tab opened after that shows it again.
   const tabNoteText = el('span', { text: otherTabText({ versions: VERS.on }) });
   const tabNoteOk = el('button', { type: 'button', class: 'di-quiet', text: 'OK' });
   const tabNote = el('div', { class: 'di-recover di-tab-note', role: 'region', 'aria-label': 'Open in another tab', hidden: true }, [tabNoteText, el('span', { class: 'di-recover-actions' }, [tabNoteOk])]);
   recover.after(tabNote);
-  tabNoteOk.addEventListener('click', () => { tabNote.hidden = true; source.focus(); });
-  let toldOtherTab = false;
+  let otherTabs = new Set(), tabNoteSeen = new Set();   // the other tabs open now; those open when OK was pressed
+  tabNoteOk.addEventListener('click', () => { tabNoteSeen = new Set(otherTabs); tabNote.hidden = true; source.focus(); });
+  const showTabNote = tabs => {
+    const wasShown = !tabNote.hidden, fresh = [...tabs].some(t => !otherTabs.has(t) && !tabNoteSeen.has(t));
+    otherTabs = new Set(tabs);
+    if (!tabs.size) {
+      tabNoteSeen = new Set();
+      tabNote.hidden = true;
+      if (wasShown) announce('This page is no longer open in another tab.');
+    } else if (fresh && !wasShown) { tabNote.hidden = false; announce(tabNoteText.textContent); }
+  };
   const presence = docName ? tabPresence({
     name: docName, tab: thisTab,
-    onOther() { if (toldOtherTab) return; toldOtherTab = true; tabNote.hidden = false; announce(tabNoteText.textContent); },
+    onChange: showTabNote,
     onClash() {   // a duplicated tab shares sessionStorage: this one takes a new id, keeping its copy under it
       const mine = store.get(tabDraftName(thisTab));
       thisTab = tabId(undefined, { renew: true });
@@ -2302,6 +2313,7 @@ export function mountEditor(root, options = {}) {
   if (presence) {
     window.addEventListener('pagehide', () => presence.bye());
     window.addEventListener('pageshow', e => { if (e.persisted) presence.hello(); });
+    document.addEventListener('visibilitychange', () => presence.beat());
   }
 
   // ---------- Citations typed by hand ----------
