@@ -982,7 +982,7 @@
 .di-find-dialog.di-moving { opacity: .92; user-select: none; }
 .di-fd-title { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem .3rem .8rem; cursor: move; touch-action: none; user-select: none;
   background: var(--di-bg); border-bottom: 1px solid var(--di-line); border-radius: 10px 10px 0 0; }
-.di-fd-title-text { flex: 1; font-weight: 700; }
+.di-fd-title-text { flex: 1; font: 600 1.3rem/1.2 var(--di-serif); color: var(--di-ink); }   /* the same as every dialog's heading (Count, Document settings) */
 .di-editor .di-fd-title:focus-visible { outline: 3px solid var(--di-focus); outline-offset: -3px; }
 .di-editor .di-fd-close { padding: .05rem .5rem; font-size: 1.1rem; line-height: 1.2; border-color: transparent; background: transparent; }
 .di-fd-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .8rem; padding: .6rem .8rem .2rem; }

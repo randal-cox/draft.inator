@@ -397,6 +397,15 @@ export function mountEditor(root, options = {}) {
     'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
     // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
     count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
+    // The Edit menu (and its keys): undo and redo arrows, scissors, two sheets, a clipboard, a dashed frame, a lens.
+    undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
+    redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',
+    cut: 'M8.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8 7.5L20 18M8 16.5L20 6',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    paste: 'M9 3h6v3H9zM8 5H5v16h14V5h-3',
+    'select-all': 'M4 7V4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4',
+    find: 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z',
+    'find-versions': 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM10.5 7.5v3l2 1.5',
     words: 'M4 7h6M13 7h7M4 12h9M16 12h4M4 17h4M11 17h6',
     characters: 'M6 19l6-14 6 14M8.3 14h7.4',
     paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3',
