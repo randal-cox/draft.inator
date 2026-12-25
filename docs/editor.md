@@ -70,7 +70,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
 | `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
-| `tools` | Which items the Tools menu has: `{ count, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
+| `tools` | Which items the Tools menu has: `{ count, compare, authorship, cues, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
@@ -174,6 +174,7 @@ mountEditor(el, {
   tools: {
     count: true,                                               // the default; false takes it out; a function replaces it
     compare: true, authorship: true,                           // Compare versions… and Who wrote what (with versions on)
+    cues: true,                                                // Check cues… (where the Cite block is loaded)
     items: [{ id: 'readability', label: 'Readability…', run: editor => showMyReadability(editor.text) }]
   }
 });
@@ -184,7 +185,8 @@ mountEditor(el, {
 | `count` | Count… | On | The editor's own dialog (below). `false` takes it out; a function of yours replaces it, called with the editor. `wordCount`, its name until Randal's second look, is read when `count` isn't given |
 | `compare` | Compare versions… | On, when versions are on | Any two versions, or a version and the current text, word by word (below). `false` takes it out; a function replaces it |
 | `authorship` | Who wrote what | On, when versions are on | Each stretch of the text marked by whose version brought it in (below). `false` takes it out; a function replaces it |
-| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`count`, `word-count`, `compare-versions`, `who-wrote-what`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
+| `cues` | Check cues… | On, where the Cite block is loaded | Every citation whose work the site describes differently from its cue, with Use and Keep mine (see Suggested cues); the label carries the count, "Check cues… (2)". `false` takes it out; a function replaces it |
+| `items` | Yours, after a separator, in the order given | None | Each `{ id, label, run }`: `id` is lowercase letters, numbers, and hyphens, starting with a letter, unique, and not one the editor uses (`count`, `word-count`, `compare-versions`, `who-wrote-what`, `check-cues`); `run(editor)` is called after any typing still waiting is sent. An item that breaks these rules is left out and the console says why |
 
 `tools: false` takes the whole menu out. Nothing in Tools uses a language model; optional AI assistance may live here
 one day, behind the rules in CLAUDE.md (optional, and the editor works the same without it).
@@ -772,6 +774,65 @@ mountEditor(el, { ..., importer: {
   differently), or `'require'` (no "Add it as a new work" where the site has a match).
 - **What the site keeps.** Only new works that a converted citation cites join the works list (with notes) and go to
   `onRecords`. The site's own works, reused, are already there; references nobody cites are not kept.
+
+## Suggested cues
+
+A citation's `cue:` tells anyone reading the file which work it is (`{cite smith-2024-tides | cue:"Smith & Lee
+2024"}`). The Cite block owns it, but since #122 (Randal, 24 Dec 2026: "The user needs to be alerted if draft/cite
+thinks it has a better cue … The user could say keep their existing one or accept the new one") it never changes a cue
+the marker already has without the writer.
+
+- **Generated or the writer's own, by comparison.** A cue equal to the work's description (`DRAFT_WORKS[].note`) is
+  the generated one; a cue that differs is the writer's own. Nothing in the page records which is which: the
+  comparison is enough, and it adds no noise to the marker. A marker with no cue, a newly chosen work, and a changed
+  work get the description, as before.
+- **Refreshed when the description changes while the page is open.** `editor.updateWorks(works)` (the host's build ran
+  again, say) refreshes every cue that equalled the old description, as one undo step, and suggests the new wording for
+  the rest. Between visits there is no record of what an older description said, so a cue that no longer matches is
+  offered, not refreshed: one click (or **Use all**) settles it.
+- **The Cue field.** Randal on #133: "I don't know how I COULD add my own cue! That seems an omission!" The form has a
+  **Cue (how this citation reads in the text file)** field under the work, with help text saying that readers see the
+  formatted citation and the cue is for people reading the file. It shows the cue the marker will have: generated (a
+  quiet "generated" note under it) or the writer's own ("your own", with **Use generated**, which puts the work's
+  description back and returns focus to the field). Typing makes it the writer's own, saved exactly as typed (spaces
+  run together and trimmed; quoted and escaped as every cue is). **Empty means the generated cue** (the note says so as
+  it happens): the Cite block owns `cue:`, so a citation always has exactly one, and "no cue" isn't a choice; a work the
+  site doesn't describe gets its id. A cue typed for a newly added or changed work is kept too. In the block, the field
+  is `cueText`; a hidden `cueShown` holds what it first showed, so in Sveltia, which shows the field and its hint but
+  says nothing about typing, a value that differs is the writer's; draft's form also sets `cueTyped` on typing. An
+  untouched field changes nothing: an unchanged citation is written back byte for byte.
+- **In the form.** Under the Cue field: "Suggested cue: Smith & Lee 2024", with **Use suggestion** (it fills the Cue
+  field) and **Keep mine** (it leaves the field alone). Opening the form changes nothing; Use changes only the cue. A
+  cue the writer has just typed isn't argued with.
+- **Across the article: Tools → Check cues….** It lists each citation with a suggestion in its sentence, yours and the
+  suggestion side by side, with **Use** and **Keep mine**, and **Use all** and **Keep all**. Each Use is one undo step;
+  Use all is one step for all of them. It is built like the captions' To check dialog. The menu item carries the count
+  ("Check cues… (2)"); with none, it opens and says so. `tools: { cues: false }` removes it.
+- **The bar is for news.** Randal (25 Dec 2026): "when does that happen? just because I inserted a citation?" A cue that
+  merely differs from its work's description is no news (older pages are full of them), so the bar above the text
+  shows only when something this session gave a better cue: `updateWorks` changed a description or described a work
+  for the first time, or a DOI typed in the text was resolved (`newsworthy` in cues.js). Its **Review cues** opens
+  Check cues; × puts the news aside until there is more. The demo's sample cues match their works, so a fresh demo
+  shows nothing to review.
+- **Keep mine is remembered** in this browser (`localStorage`, `draft-inator:cues-kept`), never in the page, for that
+  work, that cue, and that suggestion: it isn't offered again, but a different suggestion (the description changed
+  again) is. A host that wants the choice to follow the writer passes its own store as `cues.kept`.
+- **DOIs typed by hand.** `{cite doi:10.5555/12345678}` for a work `DRAFT_WORKS` doesn't describe is looked for in the
+  site's citation cache (offline; `cues.cache`, else `citations.cache`, else `importer.siteCache`), and, only when the
+  host turns it on with `cues.lookup`, looked up through cite.inator. The work joins the works list with a readable cue
+  ("Doe & Roe, 2021") as a **suggestion**; the page changes only on Use. A looked-up work's record goes to
+  `importer.onRecords` once its cue is used, like an import's new works. A lookup that fails says so in the bar.
+
+```js
+import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.2
+import { lookupWith } from '/admin/draft-inator/cues.js';
+
+mountEditor(el, { ..., cues: { lookup: lookupWith(createBrowserEnrichment()) } });   // CSP: connect-src api.crossref.org
+```
+
+In Sveltia CMS, which can't ask, the block keeps every cue a marker has, and writes the description only where there
+is none, or where the writer emptied the Cue field. `draft-inator cues` still reports every cue that differs from its work's description, and `--write`, a
+maintainer's explicit choice, replaces them all.
 
 ## Equations and cross-references
 

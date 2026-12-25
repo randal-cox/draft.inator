@@ -26,9 +26,10 @@ test('a second pass changes nothing', () => {
   assert.equal(roundtrip(cite, once), once);
 });
 
-test('every citing marker gets its current cue; list, endnote, and nocite are left alone', () => {
+test('every citing marker without a cue gets one; a cue it has is kept; list, endnote, and nocite are left alone', () => {
   const out = roundtrip(cite, src);
-  assert.match(out, /\{cite bell-1992-ritual \| cue:"Bell 1992" \| locator:2\}/, 'a stale cue is refreshed');
+  assert.match(out, /Plain: \{cite bell-1992-ritual \| cue:"Bell 1992"\}/, 'a missing cue is the work\'s note');
+  assert.match(out, /\{cite bell-1992-ritual \| cue:"Bell 1991" \| locator:2\}/, 'a cue that differs is the writer\'s own: kept (#122)');
   assert.match(out, /\{cite ainsworth-1978-patterns \| cue:"Ainsworth et al\. 1978" \| form:narrative \| locator:7\}/,
     'the marker keeps its own option order');
   assert.ok(out.includes('{cite endnote} {cite list | tags:consent} {cite nocite bell-1992-ritual}'));
@@ -100,7 +101,7 @@ test('fields separated by spaces (cite.inator 0.5.1) are read, and written back 
   const pattern = new RegExp(cite.pattern.source);
   const again = m => cite.toBlock(cite.fromBlock(m.match(pattern)));
   assert.equal(again('{cite bell-1992-ritual cue:"Bell 1992" locator:12}'), '{cite bell-1992-ritual cue:"Bell 1992" locator:12}', 'spaces stay spaces');
-  assert.equal(again('{cite bell-1992-ritual cue:"Bell 1991" locator:12}'), '{cite bell-1992-ritual cue:"Bell 1992" locator:12}', 'a refreshed cue keeps them');
+  assert.equal(again('{cite bell-1992-ritual cue:"Bell 1991" locator:12}'), '{cite bell-1992-ritual cue:"Bell 1991" locator:12}', 'a cue of the writer\'s own keeps them');
   assert.equal(again('{cite bell-1992-ritual locator:12}'), '{cite bell-1992-ritual cue:"Bell 1992" locator:12}', 'a new cue follows the style');
   assert.equal(again('{cite bell-1992-ritual | locator:12}'), '{cite bell-1992-ritual | cue:"Bell 1992" | locator:12}', 'pipes stay pipes');
   assert.equal(again('{cite bell-1992-ritual  |  cue:"Bell 1992"  |  locator:12}'), '{cite bell-1992-ritual  |  cue:"Bell 1992"  |  locator:12}', 'exact separators kept');
@@ -162,7 +163,8 @@ test('a placeholder keeps its words after a reload; a new work never inherits th
   data.items[0].work = 'other-unknown';
   assert.match(cite.toBlock(data), /^\{cite other-unknown \| cue:"other-unknown"/, 'the old words belong to the old work');
   const known = cite.fromBlock('{cite bell-1992-ritual | cue:"Bell 1991"}'.match(pattern));
-  assert.equal(cite.toBlock(known), '{cite bell-1992-ritual | cue:"Bell 1992"}', 'a described work is still refreshed');
+  assert.equal(cite.toBlock(known), '{cite bell-1992-ritual | cue:"Bell 1991"}', 'a described work keeps a cue of the writer\'s own (#122)');
+  assert.deepEqual({ ...window.DRAFT_CITATION.suggestion(known.items[0]) }, { work: 'bell-1992-ritual', own: 'Bell 1991', suggested: 'Bell 1992' }, 'and the note is suggested instead');
 });
 
 test('markers written on several lines open in the block and keep their lines', () => {
@@ -190,7 +192,7 @@ test('markers written on several lines open in the block and keep their lines', 
 test('several-line markers survive a whole page round trip', () => {
   const page = 'Before {\n  cite\n  bell-1992-ritual\n  cue:"Bell 1991"\n} and {cite turner-1969-ritual | locator:3} after.\n';
   const once = roundtrip(cite, page);
-  assert.equal(once, 'Before {\n  cite\n  bell-1992-ritual\n  cue:"Bell 1992"\n} and {cite turner-1969-ritual | cue:"Turner 1969" | locator:3} after.\n');
+  assert.equal(once, 'Before {\n  cite\n  bell-1992-ritual\n  cue:"Bell 1991"\n} and {cite turner-1969-ritual | cue:"Turner 1969" | locator:3} after.\n');
   assert.equal(roundtrip(cite, once), once);
 });
 
@@ -224,7 +226,7 @@ test('cite.inator 0.6: an old note: becomes cue:, with every other byte unchange
   const again = m => cite.toBlock(cite.fromBlock(m.match(pattern)));
   const cases = [
     ['{cite bell-1992-ritual | note:"Bell 1992" | locator:12 | tags:ritual-theory, consent}', '{cite bell-1992-ritual | cue:"Bell 1992" | locator:12 | tags:ritual-theory, consent}'],
-    ['{cite bell-1992-ritual | note:"Bell 1991" | label:"chapter"}', '{cite bell-1992-ritual | cue:"Bell 1992" | label:"chapter"}'],
+    ['{cite bell-1992-ritual | note:"Bell 1991" | label:"chapter"}', '{cite bell-1992-ritual | cue:"Bell 1991" | label:"chapter"}'],
     ['{cite bell-1992-ritual note:"Bell 1992" locator:12 prefix:"see"}', '{cite bell-1992-ritual cue:"Bell 1992" locator:12 prefix:"see"}'],
     ['{cite local:bell-1992-ritual  |  locator:3  |  note:"Bell 1992"}', '{cite local:bell-1992-ritual  |  locator:3  |  cue:"Bell 1992"}'],
     ['{\n  cite\n  bell-1992-ritual\n  note:"Bell 1992"\n  locator:"p. 2"\n}', '{\n  cite\n  bell-1992-ritual\n  cue:"Bell 1992"\n  locator:"p. 2"\n}'],
@@ -277,7 +279,7 @@ test('cite.inator 0.6: an import placeholder keeps its own cue and its comment',
 test('cite.inator 0.6: a whole page with old note: markers, on one line and several, settles in one pass', () => {
   const page = 'A {cite bell-1992-ritual | note:"Bell 1991" | locator:3}, and {\n  cite\n  turner-1969-ritual\n  note:"Turner 1969"\n  prefix:"see"\n}.\n';
   const once = roundtrip(cite, page);
-  assert.equal(once, 'A {cite bell-1992-ritual | cue:"Bell 1992" | locator:3}, and {\n  cite\n  turner-1969-ritual\n  cue:"Turner 1969"\n  prefix:"see"\n}.\n');
+  assert.equal(once, 'A {cite bell-1992-ritual | cue:"Bell 1991" | locator:3}, and {\n  cite\n  turner-1969-ritual\n  cue:"Turner 1969"\n  prefix:"see"\n}.\n');
   assert.equal(roundtrip(cite, once), once);
 });
 

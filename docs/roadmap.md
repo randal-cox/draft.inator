@@ -212,7 +212,8 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       Randal's call.
 - [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
       switch in #66 is the first step).
-- [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
+- [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
+      (#122, pending Randal's review).
 - [x] Superscript, subscript, and strikethrough in prose (#68).
 
 ## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)
