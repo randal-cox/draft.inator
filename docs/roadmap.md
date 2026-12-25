@@ -146,8 +146,19 @@ Figure 2; Table 1, Table 2).
 - [ ] Later: merged cells (Markdown can't express them; a decision of its own), and computed tables from data,
       sharing the computed figures' renderer machinery but with a table's own semantics.
 
-**Document settings** (Randal, 24 Dec 2026; proposed, not decided): where figures, tables, and notes go, and how
-figures, tables, and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
+**Document settings** (Randal, 24 Dec 2026; decided): where figures, tables, and notes go, and how figures, tables,
+and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
+
+- [x] Numbering and words, the layers, File → Document settings…, and the `'document'` event.
+- [x] Placement of figures, tables, and footnotes (inline, end of section, end), the end order with appendices, and new
+      pages before each part; the plan in `numberDocument(…).placement` for servers.
+- [x] The Citations group (style and the list's heading, through citation.inator) and bundles: APA 7 and Chicago
+      (author–date), each a starting point; the dialog as tabs down the left.
+- [ ] Waiting on citation.inator: note-style citations (for "Chicago (notes)") and a sort order separate from the style.
+- [x] Footnotes at the foot of each page (`placement.footnotes: page_foot`), for a typesetter; browsers draw and print
+      them at the end of their section.
+- [ ] Previews on hover, caption positions, `page_foot` in docs.inator's PDF, `figure_per_page`, `caption_sheet`,
+      `draft-inator numbers` and KR's build, locking, and site-defined bundles.
 
 ## On the list (Randal, 24 Dec 2026; not started)
 

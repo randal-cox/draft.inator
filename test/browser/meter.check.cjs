@@ -187,6 +187,10 @@ const sentence = n => Array.from({ length: n }, (_, i) => 'word' + (i % 7)).join
     await page.getByRole('menuitem', { name: /Document settings/ }).click();
     const d = page.locator('dialog.di-doc-dialog');
     await d.waitFor({ state: 'visible' });
+    // Paragraph limit is in What counts, in the Other limits disclosure.
+    await d.getByRole('tab', { name: 'What counts' }).click();
+    const more = d.locator('details[data-key="document-settings:limits"]');
+    if (!(await more.evaluate(x => x.open))) await more.locator('summary').click();
     await d.getByRole('spinbutton', { name: 'Paragraph limit' }).fill('20');
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => document.querySelector('.di-meter').hidden), false, 'the preview follows the draft');
