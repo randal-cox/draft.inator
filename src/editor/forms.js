@@ -94,9 +94,41 @@
       area.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(); });
       return el('div', {}, [label, area]);
     }
-    var input = el('input', { type: 'text', id: id, value: value || '' });
-    input.addEventListener('input', function () { change(input.value); });
-    return el('div', {}, [label, input]);
+    // A one-line value. Optional, for a value draft can work out (the Cite block's cue): `value(item)`, what to show
+    // (by default the stored value); `generated(item)`, the worked-out value, so the field says "generated" when it
+    // holds it and offers Use generated when it doesn't; `touched`, a name set on the item once the writer types, so
+    // the block knows the value is theirs. `hint` is shown under the field (Sveltia shows it too).
+    var shown = typeof spec.value === 'function' ? spec.value(item || {}) : value;
+    var hintId = spec.hint ? 'f' + (++uid) : null;
+    var input = el('input', { type: 'text', id: id, value: shown || '', 'aria-describedby': hintId });
+    var kids = [label, input];
+    if (spec.hint) kids.push(el('p', { class: 'hint', id: hintId, text: spec.hint }));
+    var touch = function () { if (spec.touched && item) item[spec.touched] = true; };
+    var update = function () {};
+    if (typeof spec.generated === 'function') {
+      var stateId = 'f' + (++uid);
+      var state = el('span', { class: 'di-generated', id: stateId });
+      var useGen = el('button', { type: 'button', class: 'quiet', text: 'Use generated' });
+      var row = el('div', { class: 'di-generated-row' }, [state, useGen]);
+      input.setAttribute('aria-describedby', [hintId, stateId].filter(Boolean).join(' '));
+      update = function () {
+        var g = spec.generated(item || {}), v = input.value.replace(/\s+/g, ' ').trim();
+        row.hidden = !g;
+        if (!g) return;
+        state.textContent = v === g ? 'generated' : !v ? 'Empty: the generated cue, \u201c' + g + '\u201d, will be used.' : 'your own';
+        useGen.hidden = v === g || !v;
+        useGen.setAttribute('aria-label', 'Use generated: ' + g);
+      };
+      useGen.addEventListener('click', function () {
+        var g = spec.generated(item || {});
+        input.value = g; touch(); update(); change(g);
+        input.focus();   // the button goes once it has done its work
+      });
+      kids.push(row);
+      update();
+    }
+    input.addEventListener('input', function () { touch(); update(); change(input.value); });
+    return el('div', {}, kids);
   }
 
   // A held option in pieces: each tag (or other array value) on its own; a block can split strings its own way.
@@ -245,7 +277,7 @@
       keep.addEventListener('click', function () { if (kept) kept.add(key); redraw('Kept your cue, ' + s.own + '. It won’t be suggested again.'); });
       return el('div', { class: 'di-suggest', role: 'group', 'aria-label': 'Suggested cue' }, [
         el('p', { id: id }, [el('strong', { text: 'Suggested cue: ' }), document.createTextNode(s.suggested)]),
-        el('p', { class: 'hint', text: 'Your cue: “' + s.own + '”, kept until you choose. The suggestion is how the site describes this work. A cue tells anyone reading the file which work this is; readers see it only while the work is unresolved.' }),
+        el('p', { class: 'hint', text: 'Your cue, “' + s.own + '”, is kept until you choose. The suggestion is how the site describes this work.' }),
         el('div', { class: 'actions' }, [use, keep])]);
     }
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }

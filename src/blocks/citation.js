@@ -8,7 +8,11 @@
    kept as it was.
    A cue the marker already has is never changed silently (issue #122). One equal to the work's note is the generated
    cue, and stays so; one that differs is the writer's own, and is kept. When the note would read differently, the
-   block offers it as a suggestion (suggestion(), and the form's Use suggestion / Keep mine); the writer decides. */
+   block offers it as a suggestion (suggestion(), and the form's Use suggestion / Keep mine); the writer decides.
+   The form's Cue field (cueText) shows the cue the marker will have, generated or the writer's own. Typing in it makes
+   it the writer's own; Use generated puts the work's description back; left empty, the generated cue is written (the
+   block owns cue:, so a citation always has one). cueShown, a hidden field, holds what the field first showed, so a
+   change is seen in Sveltia too, where nothing is told about typing. */
 (function () {
   if (!window.CMS) return;
   var TOPICS = window.DRAFT_TOPICS || [];
@@ -124,6 +128,7 @@
       });
       item.extra = item.extra.join(' | ');
       item.order = item.order.join(',');             // the marker's own option order, kept when it's written back
+      item.cueText = item.cueShown = cueFor(item);   // the Cue field, and what it showed when the form opened
       return item;
     });
   }
@@ -139,16 +144,29 @@
   // suggestion). A marker with no cue, a new work, and a changed work get the site's description (DRAFT_WORKS[].note);
   // a work the site doesn't describe gets its id. Words belong to the work they were written for.
   function cueFor(it) {
+    var typed = typedCue(it);
+    if (typed !== null) return typed || generatedCue(it);
     var own = ownCue(it);
     if (own) return own;
     if (NOTE[it.work]) return NOTE[it.work];
     return it.work;
   }
+  // The Cue field, when the writer changed it ('' when they emptied it); null when they didn't. Draft's own form says
+  // so (cueTyped); in Sveltia a value that differs from what the field first showed is a change.
+  function typedCue(it) {
+    if (!it) return null;
+    var now = it.cueText == null ? '' : String(it.cueText);
+    if (!it.cueTyped && (it.cueShown == null || now === it.cueShown)) return null;
+    return now.replace(/\s+/g, ' ').trim();
+  }
+  // The generated cue: how the site describes the work (DRAFT_WORKS[].note), or its id when the site doesn't.
+  function generatedCue(it) { return it && it.work ? (NOTE[it.work] || it.work) : ''; }
   // What draft would suggest for an item: its work's note, when that differs from the cue the marker has (its own
   // words, or none). null when there is nothing to suggest: the cue is the generated one, the work is new or changed
   // (it gets the note anyway), or the site doesn't describe the work.
   function suggestion(it) {
     if (!it || !it.work || !NOTE[it.work]) return null;
+    if (typedCue(it) !== null) return null;   // the writer has just chosen, in the Cue field
     var own = ownCue(it);
     if (own === null || own === NOTE[it.work]) return null;
     return { work: it.work, own: own, suggested: NOTE[it.work] };
@@ -262,7 +280,7 @@
   function noteOf(id) { return NOTE[id] || ''; }
 
   window.DRAFT_CITATION = { parse: parse, build: build, addWorks: addWorks, updateWorks: updateWorks, suggestion: suggestion,
-    note: noteOf, writeId: writeId, keyword: KEYWORD };
+    note: noteOf, cue: cueFor, generated: generatedCue, writeId: writeId, keyword: KEYWORD };
 
   CMS.registerEditorComponent({
     id: 'citation',
@@ -273,6 +291,13 @@
       fields: [
         { name: 'work', label: 'Work (search by author, year, or title)', widget: 'select',
           options: WORK_OPTIONS },
+        // The cue, shown and editable. Draft's form shows what will be written (value), notes when it is the generated
+        // one, and offers Use generated (generated); typing marks it the writer's own (touched). Sveltia shows the
+        // label and hint, and ignores the rest.
+        { name: 'cueText', label: 'Cue (how this citation reads in the text file)', widget: 'string', required: false,
+          hint: 'Readers see the formatted citation, not this. The cue tells anyone reading the file which work it is. Left empty, the generated cue is used.',
+          value: function (it) { var t = typedCue(it); return t !== null ? (it.cueText == null ? '' : String(it.cueText)) : (it.work ? cueFor(it) : ''); },
+          generated: generatedCue, touched: 'cueTyped' },
         { name: 'locator', label: 'Page or section (such as 12, or "pp. 4–6")', widget: 'string', required: false },
         { name: 'prefix', label: 'Words before it (such as "see also")', widget: 'string', required: false },
         { name: 'form', label: 'How it reads', widget: 'select', required: false,
@@ -282,7 +307,8 @@
         { name: 'extra', label: 'Other settings in this citation (kept as written)', widget: 'string', required: false, hide_empty: true },
         { name: 'order', label: 'Option order', widget: 'hidden', required: false },
         { name: 'written', label: 'The work as written', widget: 'hidden', required: false },
-        { name: 'cue', label: 'The cue as written', widget: 'hidden', required: false }
+        { name: 'cue', label: 'The cue as written', widget: 'hidden', required: false },
+        { name: 'cueShown', label: 'The cue the form first showed', widget: 'hidden', required: false }
       ]
     }, { name: 'layout', label: 'Layout', widget: 'hidden', required: false }],
     // Directives are not citations of a work; leave them alone. Matches citation.inator 0.2.0's own test exactly
@@ -323,10 +349,11 @@
     // A better cue the form can offer for an item (forms.js): shown under the work, with Use suggestion and Keep mine.
     // An item with no cue isn't asked about: the form shows the cue it will write. `key` names the offer, so Keep
     // mine is remembered for that work, that cue, and that suggestion (the editor keeps it, outside the page).
-    suggest: { after: 'work',
+    // Use suggestion fills the Cue field; Keep mine leaves it alone.
+    suggest: { after: 'cueText',
       of: function (it) { var s = suggestion(it); return s && s.own ? s : null; },
       key: function (s) { return JSON.stringify([s.work, s.own, s.suggested]); },
-      use: function (it, s) { it.cue = s.suggested; it.note = ''; } },
+      use: function (it, s) { it.cue = s.suggested; it.note = ''; it.cueText = s.suggested; it.cueTyped = true; } },
     toPreview: function (data) {
       return '(' + (data.items || []).map(function (it) {
         return (it.prefix ? it.prefix + ' ' : '') + cueFor(it) + (it.locator ? ', ' + it.locator : '');

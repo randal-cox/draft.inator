@@ -1,11 +1,13 @@
 // A browser check of suggested cues (#122), in headless Chromium (not part of `npm test`, which runs on Node alone).
 // Serve the repository first, then run this:
-//   NO_OPEN=1 node scripts/serve.js 8810 &
+//   NO_OPEN=1 node scripts/serve.js 8810 &        (or python3 -m http.server 8810)
 //   node test/browser/cue-suggestion.check.cjs     (DRAFT_URL=… for another address; CUE_SHOT=file.png for pictures)
-// It needs Playwright (require('playwright')) with its Chromium. In the plain text box and in Tidy view: new works
+// It needs Playwright (require('playwright')) with its Chromium. In the plain text box and in Tidy view: a fresh demo
+// has nothing to review, and a cue that merely differs shows no bar but counts in Tools → Check cues…; new works
 // change nothing in the text; a changed description refreshes the generated cue and keeps the writer's own; the form
-// offers the suggestion and opening it changes nothing; Use suggestion and Keep mine; Check the cues with Use, Use
-// all, Keep all, and Undo; no console errors. Synthetic works only.
+// offers the suggestion and opening it changes nothing; Use suggestion and Keep mine; the Cue field (type your own,
+// save, reopen, Use generated); Check cues with Use, Use all, Keep all, and Undo; no console errors. Synthetic works
+// only.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const BASE = process.env.DRAFT_URL || 'http://localhost:8810/demo/editor/';
@@ -23,6 +25,24 @@ const SHOT = process.env.CUE_SHOT || '';
     await page.goto(BASE + '?versions=off' + (tidy === 'off' ? '&tidy=off' : ''), { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.draftEditor);
     await page.evaluate(() => window.draftEditor.ready);
+    const toolsLabel = () => page.evaluate(() => document.querySelector('[data-cmd="check-cues"]')?.textContent || null);
+    await check(`[tidy ${tidy}] a fresh demo has nothing to review: no bar, no count`, async () => {
+      await page.waitForTimeout(700);
+      assert.ok(await page.locator('.di-cues').isHidden(), 'no bar');
+      assert.equal(await toolsLabel(), 'Check cues…');
+    });
+    await check(`[tidy ${tidy}] a cue that merely differs: no bar, but Tools → Check cues… counts it and opens it`, async () => {
+      await page.evaluate(() => { window.draftEditor.text = 'Older page {cite bell-1992-ritual | cue:"Bell, ritual"}.\n'; });
+      await page.waitForTimeout(700);
+      assert.ok(await page.locator('.di-cues').isHidden(), 'no bar on load');
+      assert.equal(await toolsLabel(), 'Check cues… (1)');
+      await page.click('.di-menubar button:has-text("Tools")');
+      await page.click('[data-cmd="check-cues"]');
+      await page.waitForSelector('dialog.di-cue-dialog[open]');
+      assert.equal(await page.locator('.di-cue-item').count(), 1);
+      await page.click('dialog.di-cue-dialog button:has-text("Close")');
+      assert.equal(await page.locator('dialog.di-cue-dialog').count(), 0);
+    });
     const TEXT = 'Tides of practice shape the rite {cite smith-2024-tides | cue:"Smith 2024" | locator:12}, and later work agrees {cite okafor-2019-masks | cue:"Okafor 2019"}. Typed by DOI {cite doi:10.5555/12345678}.\n';
     await page.evaluate(t => { window.draftEditor.text = t; }, TEXT);
     // Synthetic works join the list, as a host's build would give them.
@@ -52,7 +72,8 @@ const SHOT = process.env.CUE_SHOT || '';
         await page.waitForSelector('dialog[open] .di-suggest');
         const t = await page.textContent('dialog[open] .di-suggest');
         assert.match(t, /Suggested cue: Smith & Lee, 2024/);
-        assert.match(t, /Your cue: “Smith 2024”/);
+        assert.match(t, /Your cue, “Smith 2024”/);
+        assert.equal(await page.inputValue('dialog[open] .di-generated-row >> xpath=preceding-sibling::input'), 'Smith 2024', 'the Cue field shows the writer\'s own');
         assert.equal(await page.textContent('dialog[open] output'), '{cite smith-2024-tides | cue:"Smith 2024" | locator:12}');
         assert.equal(await page.getAttribute('dialog[open] button[type=submit]', 'aria-disabled'), 'true');
         if (SHOT) await page.locator('dialog[open]').screenshot({ path: SHOT });
@@ -60,6 +81,8 @@ const SHOT = process.env.CUE_SHOT || '';
       await check('Use suggestion changes only the cue, and Save writes it', async () => {
         await page.click('dialog[open] .di-suggest button:has-text("Use suggestion")');
         assert.equal(await page.textContent('dialog[open] output'), '{cite smith-2024-tides | cue:"Smith & Lee, 2024" | locator:12}');
+        assert.equal(await page.inputValue('dialog[open] .di-generated-row >> xpath=preceding-sibling::input'), 'Smith & Lee, 2024', 'Use suggestion fills the Cue field');
+        assert.equal(await page.textContent('dialog[open] .di-generated'), 'generated');
         assert.equal(await page.locator('dialog[open] .di-suggest').count(), 0);
         await page.click('dialog[open] button[type=submit]');
         const text = await page.evaluate(() => window.draftEditor.text);
@@ -79,6 +102,45 @@ const SHOT = process.env.CUE_SHOT || '';
         await page.waitForTimeout(600);
         assert.ok(await page.locator('.di-cues').isHidden(), 'not offered again');
         await page.evaluate(() => localStorage.removeItem('draft-inator:cues-kept'));
+      });
+      await check('the Cue field: type your own, save, reopen, see it kept, then Use generated', async () => {
+        const cue = 'dialog[open] .di-generated-row >> xpath=preceding-sibling::input';
+        const open = async () => {
+          await page.evaluate(() => { const s = document.querySelector('.di-source'); const at = s.value.indexOf('okafor-2019'); s.focus(); s.setSelectionRange(at, at); });
+          await page.keyboard.press('Control+e');
+          await page.waitForSelector('dialog[open] .di-generated-row');
+        };
+        await page.evaluate(() => { window.draftEditor.text = 'Masks {cite okafor-2019-masks | locator:3}.\n'; });
+        await open();
+        assert.equal(await page.inputValue(cue), 'Okafor, 2019', 'no cue yet: the generated one');
+        assert.equal(await page.textContent('dialog[open] .di-generated'), 'generated');
+        assert.ok(await page.locator('dialog[open] .di-generated-row button').isHidden());
+        const label = await page.evaluate(() => { const i = document.querySelector('dialog[open] .di-generated-row').previousElementSibling.previousElementSibling; return document.querySelector('label[for="' + i.id + '"]').textContent; });
+        assert.match(label, /^Cue \(how this citation reads in the text file\)/);
+        await page.fill(cue, 'Okafor on "masks"');
+        assert.equal(await page.textContent('dialog[open] output'), '{cite okafor-2019-masks | cue:"Okafor on \\"masks\\"" | locator:3}');
+        assert.equal(await page.textContent('dialog[open] .di-generated'), 'your own');
+        await page.click('dialog[open] button[type=submit]');
+        assert.equal(await page.evaluate(() => window.draftEditor.text), 'Masks {cite okafor-2019-masks | cue:"Okafor on \\"masks\\"" | locator:3}.\n');
+        await open();
+        assert.equal(await page.inputValue(cue), 'Okafor on "masks"', 'reopened: kept');
+        await page.waitForSelector('dialog[open] .di-suggest');
+        assert.match(await page.textContent('dialog[open] .di-suggest'), /Suggested cue: Okafor, 2019/);
+        if (process.env.CUE_FIELD_SHOT) await page.locator('dialog[open]').screenshot({ path: process.env.CUE_FIELD_SHOT });
+        await page.click('dialog[open] .di-generated-row button:has-text("Use generated")');
+        assert.equal(await page.inputValue(cue), 'Okafor, 2019');
+        assert.equal(await page.textContent('dialog[open] .di-generated'), 'generated');
+        assert.equal(await page.evaluate(() => document.activeElement.tagName), 'INPUT', 'focus goes back to the field');
+        assert.equal(await page.textContent('dialog[open] output'), '{cite okafor-2019-masks | cue:"Okafor, 2019" | locator:3}');
+        await page.click('dialog[open] button[type=submit]');
+        assert.equal(await page.evaluate(() => window.draftEditor.text), 'Masks {cite okafor-2019-masks | cue:"Okafor, 2019" | locator:3}.\n');
+        // Emptied: the generated cue, never none.
+        await page.evaluate(() => { window.draftEditor.text = 'Masks {cite okafor-2019-masks | cue:"Mine" | locator:3}.\n'; });
+        await open();
+        await page.fill(cue, '');
+        assert.match(await page.textContent('dialog[open] .di-generated'), /Empty: the generated cue, “Okafor, 2019”, will be used/);
+        assert.equal(await page.textContent('dialog[open] output'), '{cite okafor-2019-masks | cue:"Okafor, 2019" | locator:3}');
+        await page.click('dialog[open] button:has-text("Cancel")');
       });
     }
     await check(`[tidy ${tidy}] Check the cues: Use all, one undo step; Keep all; keyboard`, async () => {

@@ -87,6 +87,18 @@ function rewrite(text, cite, change) {
 }
 
 /**
+ * The suggestions worth a bar above the text: those for works with news this session (`news`, a set of work ids:
+ * descriptions that changed, works described for the first time, DOIs resolved). A cue that merely differs from its
+ * work's description is no news: older pages have many, and Tools → Check cues… lists them all.
+ * @param {Array<{ work: string }>} list  From cueSuggestions.
+ * @param {Set<string> | string[]} news
+ */
+export function newsworthy(list, news) {
+  const ids = news instanceof Set ? news : new Set(news || []);
+  return (list || []).filter(s => ids.has(s.work));
+}
+
+/**
  * Apply the suggestions the writer accepted (Use, Use all): each named citation's cue becomes the suggested one, and
  * nothing else in its marker changes. A suggestion whose marker has changed since it was found is skipped.
  * @returns {null | { text, start, end, insert, count }}  The new text, and the stretch to replace with `insert`.
@@ -202,14 +214,14 @@ export function lookupWith(enrichment) {
 /**
  * The cues to check, across the article: each citation with a suggested cue, in its sentence, with Use and Keep
  * mine, and Use all and Keep all. `editor`: { el, root, getText, replace(start, end, text), announce, focus, cite,
- * block, kept, used(list) }.
+ * block, kept, used(list), always }: `always` opens it even when there is nothing to check (Tools → Check cues…).
  */
 export function openCueReview(editor) {
   const { el, root, cite, block, kept } = editor;
   let items = [];
   const live = el('p', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   const say = m => { live.textContent = ''; setTimeout(() => { live.textContent = m; }, 30); };
-  const heading = el('h2', { id: 'di-cue-title', text: 'Check the cues' });
+  const heading = el('h2', { id: 'di-cue-title', text: 'Check cues' });
   const intro = el('p', { id: 'di-cue-intro', class: 'di-cap-intro' });
   const list = el('div', { class: 'di-cap-list' });
   const useAll = el('button', { type: 'button', class: 'di-primary', text: 'Use all' });
@@ -243,7 +255,7 @@ export function openCueReview(editor) {
     const n = items.length;
     intro.textContent = n
       ? `The site describes ${n === 1 ? 'this work' : 'these works'} differently from the cue in the text. A cue tells anyone reading the file which work a citation is; readers see it only while the work is unresolved. Use writes the suggestion; Keep mine leaves your cue, and it won’t be suggested again. Nothing changes until you choose.`
-      : 'Nothing left to check.';
+      : 'No citation has a suggested cue: each cue matches how the site describes its work, or you chose to keep it.';
     useAll.hidden = keepAll.hidden = n < 2;
     useAll.textContent = `Use all ${n}`; keepAll.textContent = `Keep all ${n}`;
     list.replaceChildren(...items.map((s, i) => card(s, i, n)));
@@ -278,7 +290,10 @@ export function openCueReview(editor) {
   });
 
   draw();
-  if (!items.length) { editor.announce('No cues to check.'); return null; }
-  root.append(dlg); dlg.showModal(); focusAt(0);
+  // From the bar, there is always something to check; from Tools → Check cues… (`always`), the dialog opens even with
+  // nothing, and says so.
+  if (!items.length && !editor.always) { editor.announce('No cues to check.'); return null; }
+  root.append(dlg); dlg.showModal();
+  if (items.length) focusAt(0); else closeB.focus();
   return dlg;
 }

@@ -37,7 +37,7 @@ import { openCount, choicesForDocument } from './wordcount-dialog.js';
 import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
-import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview } from './cues.js';
+import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -436,6 +436,8 @@ export function mountEditor(root, options = {}) {
   // Tools, decided by the host (the `tools` option; tools-menu.js): Count…, then the host's own items.
   const TOOLS = resolveToolsMenu(o);
   for (const p of TOOLS.problems) console.warn('draft.inator: ' + p);
+  // Check cues…, where the Cite block is loaded; its label carries the count of suggestions (checkCues).
+  const cuesItem = TOOLS.cues && cite ? mi('check-cues', 'Check cues…') : null;
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'),
@@ -456,6 +458,7 @@ export function mountEditor(root, options = {}) {
     ['Tools', [TOOLS.count && mi('count', 'Count…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
+      cuesItem, sep(),
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
@@ -571,11 +574,16 @@ export function mountEditor(root, options = {}) {
     [el('span', { class: 'di-typed-icon', 'aria-hidden': 'true', text: '!' }), typedText, el('span', { class: 'di-typed-actions' }, [typedReview, typedAnyway])]);
 
   // Suggested cues (cues.js): citations whose work the site describes differently from the cue in the text. Never
-  // changed without the writer: the bar opens the review, with Use and Keep mine for each.
+  // changed without the writer. Randal (25 Dec 2026, on #133: "when does that happen? just because I inserted a
+  // citation?"): a cue that merely differs is no news (older pages are full of them), so the bar shows only when
+  // something this session produced a better cue: the site's descriptions changed (updateWorks), or a DOI typed in
+  // the text was resolved. The whole-article review is always in Tools → Check cues…, and each citation's form offers
+  // its own suggestion.
   const cueText = el('span');
   const cueReview = el('button', { type: 'button', class: 'di-primary', text: 'Review cues' });
+  const cueClose = el('button', { type: 'button', class: 'di-quiet di-done-close', 'aria-label': 'Dismiss', text: '×' });
   const cueBar = el('div', { class: 'di-done di-cues', role: 'region', 'aria-label': 'Suggested cues', hidden: true },
-    [cueText, el('span', { class: 'di-typed-actions' }, [cueReview])]);
+    [cueText, el('span', { class: 'di-typed-actions' }, [cueReview, cueClose])]);
 
   // What an import did, where a sighted writer sees it, with Undo (a phone has no Ctrl+Z).
   const doneText = el('span');
@@ -1557,6 +1565,7 @@ export function mountEditor(root, options = {}) {
   else if (TOOLS.compare && VERS.on) COMMANDS['compare-versions'] = () => openHistoryPanel('compare');
   if (typeof TOOLS.authorship === 'function') COMMANDS['who-wrote-what'] = hostItem(TOOLS.authorship);
   else if (TOOLS.authorship && VERS.on) COMMANDS['who-wrote-what'] = () => openHistoryPanel('authorship');
+  if (cuesItem) COMMANDS['check-cues'] = typeof TOOLS.cues === 'function' ? hostItem(TOOLS.cues) : () => openCues();
   // The meter opens Count (by click, or Enter or Space when it has focus); Escape hides its tooltip until it is left.
   if (meter) {
     meter.classList.toggle('di-meter-opens', !!COMMANDS.count);
@@ -1849,7 +1858,8 @@ export function mountEditor(root, options = {}) {
   const cueBlock = () => (cite && window.DRAFT_CITATION?.suggestion ? window.DRAFT_CITATION : null);
   const doiTried = new Map();   // id → 'pending' | 'found' | 'none' | an error message: each DOI is looked up once
   const lookedUp = new Map();   // id → a record fetched by the host's lookup, given to the host once a cue for it is used
-  let cueTimer;
+  const cueNews = new Set();    // works with a better cue from this session: a changed description, a resolved DOI
+  let cueTimer, cueBarDismissed = false;
   function checkCues() {
     const block = cueBlock();
     if (!block) return 0;
@@ -1864,6 +1874,7 @@ export function mountEditor(root, options = {}) {
           doiTried.set(id, r ? 'found' : 'none');
           if (!r) return;
           block.addWorks([{ id: r.id, note: r.note, title: r.title }]);
+          cueNews.add(r.id); cueNews.add(id);
           if (r.from === 'lookup') lookedUp.set(id, r);
           if (source.tidy) source.refresh();
           checkCues();
@@ -1876,8 +1887,11 @@ export function mountEditor(root, options = {}) {
       const cited = findBlocks(text, cite, null).some(b => cite.fromBlock(b.match).items.some(it => it.work === id));
       if (cited && !inText) { lookedUp.delete(id); addImportedWorks([], [r.record]); o.importer?.onRecords?.([r.record], o.citations?.cache || null); }
     }
-    const list = cueSuggestions(text, { cite, block, kept: F.kept });
-    const failed = [...doiTried.values()].filter(v => !['pending', 'found', 'none'].includes(v)).length;
+    const all = cueSuggestions(text, { cite, block, kept: F.kept });
+    // Tools → Check cues… counts every suggestion; the bar only this session's news (cueNews), until dismissed.
+    if (cuesItem) cuesItem.lastChild.textContent = all.length ? `Check cues… (${all.length})` : 'Check cues…';
+    const list = newsworthy(all, cueNews);
+    const failed = cueBarDismissed ? 0 : [...doiTried.values()].filter(v => !['pending', 'found', 'none'].includes(v)).length;
     const n = list.length;
     cueBar.hidden = !n && !failed;
     if (n) {
@@ -1889,14 +1903,16 @@ export function mountEditor(root, options = {}) {
     return n;
   }
   const checkCuesSoon = () => { clearTimeout(cueTimer); cueTimer = setTimeout(checkCues, source.value.length > 12000 ? 1200 : 400); };
-  function openCues() {
+  function openCues({ always = true } = {}) {
     const block = cueBlock();
     if (!block) return null;
-    return openCueReview({ el, root, cite, block, kept: F.kept, announce, getText: () => source.value,
+    return openCueReview({ el, root, cite, block, kept: F.kept, announce, always, getText: () => source.value,
       replace: (a, b, t) => replaceAs('block', a, b, t, null, { block: 'citation', cues: 'used' }),
       focus: () => source.focus(), changed: () => checkCues() });
   }
-  cueReview.addEventListener('click', () => openCues());
+  cueReview.addEventListener('click', () => openCues({ always: false }));
+  // Dismissed: the news so far is put aside (Tools → Check cues… still lists it); new news shows the bar again.
+  cueClose.addEventListener('click', () => { cueNews.clear(); cueBarDismissed = true; cueBar.hidden = true; source.focus(); });
 
   // While Save would refuse (nothing changed, or citations to import first), it looks unavailable, but stays
   // focusable so pressing it still says why.
@@ -2406,7 +2422,7 @@ export function mountEditor(root, options = {}) {
     get text() { return whole(); },
     /** Citations still typed by hand: { count, examples }. */
     get handTyped() { return { count: typed.count, examples: typed.examples.slice() }; },
-    set text(v) { feed.flush(); const before = whole(); base = v; source.value = load(v); lastWhole = whole(); render(); updateEditButton(); showSaveBlocked(); feed.changed('api'); if (VERS.on && before !== lastWhole) aroundBig('replace', before); },
+    set text(v) { feed.flush(); const before = whole(); base = v; source.value = load(v); lastWhole = whole(); render(); updateEditButton(); showSaveBlocked(); checkCuesSoon(); feed.changed('api'); if (VERS.on && before !== lastWhole) aroundBig('replace', before); },
     focus() { source.focus(); },
     setLayout,
     /**
@@ -2441,7 +2457,12 @@ export function mountEditor(root, options = {}) {
       await ready;
       const block = cueBlock();
       if (!block) return { refreshed: 0, suggested: 0 };
+      const had = new Set((window.DRAFT_WORKS || []).map(w => w && w.id));
       const changes = block.updateWorks(works);
+      // News for the bar: works whose description changed, and works the site describes for the first time.
+      for (const c of changes) cueNews.add(c.id);
+      for (const w of works || []) if (w && w.id && !had.has(w.id)) cueNews.add(w.id);
+      if (changes.length || cueNews.size) cueBarDismissed = false;
       const r = refreshCues(source.value, changes, { cite });
       if (r) {
         replaceAs('block', r.start, r.end, r.insert, null, { block: 'citation', cues: 'refreshed' });
@@ -2451,7 +2472,7 @@ export function mountEditor(root, options = {}) {
       render();
       return { refreshed: r ? r.count : 0, suggested: checkCues() };
     },
-    /** Open the review of suggested cues (as the bar's Review cues does). */
+    /** Open Check cues (as Tools → Check cues… does), even when there is nothing to check. */
     openCues() { return openCues(); },
     /** Send typing still waiting for its pause as a 'change' now (before a host's own save). */
     flush() { feed.flush(); },

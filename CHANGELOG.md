@@ -7,8 +7,8 @@
   or accept the new one"). **This changes what the Cite block writes:** a cue a marker already has is no longer
   refreshed from `DRAFT_WORKS[].note` on save. A cue equal to the note is the generated one; one that differs is the
   writer's own and is kept. No option is added to the marker: the comparison tells them apart. The form shows
-  "Suggested cue: …" with **Use suggestion** and **Keep mine**; a bar above the text opens **Check the cues** for the
-  whole article (Use and Keep mine per citation, Use all and Keep all), built like the captions' To check dialog. Keep
+  "Suggested cue: …" with **Use suggestion** and **Keep mine**; **Tools → Check cues…** reviews the whole article (Use
+  and Keep mine per citation, Use all and Keep all), built like the captions' To check dialog. Keep
   mine is remembered in this browser (`localStorage`, `draft-inator:cues-kept`), never in the page.
   `editor.updateWorks(works)` refreshes generated cues when the site's descriptions change while the page is open, as
   one undo step. DOIs typed by hand (`{cite doi:10.5555/12345678}`) resolve to a readable cue from the site's citation
@@ -18,6 +18,24 @@
   `test/cues.test.js`, and a browser check, `test/browser/cue-suggestion.check.cjs`; the citation and tools tests
   now expect a differing cue to be kept. In Sveltia the block keeps
   cues and asks nothing. `draft-inator cues --write` still replaces every differing cue, as a maintainer's choice.
+
+  Updated after Randal's look (25 Dec 2026). **A Cue field** ("I don't know how I COULD add my own cue! That seems an
+  omission!"): the citation form has **Cue (how this citation reads in the text file)** under the work, with help
+  text (readers see the formatted citation; the cue is for people reading the file). It shows the cue the marker will
+  have, with a quiet "generated" note, or "your own" and **Use generated**. Typing makes it the writer's own, saved
+  exactly as typed (quoted and escaped as before), also for a newly added or changed work; **Use suggestion** fills
+  it, **Keep mine** leaves it. **An empty field writes the generated cue** (the block owns `cue:`, so a citation always
+  has exactly one; a work the site doesn't describe gets its id). The block's fields gain `cueText` (shown) and
+  `cueShown` (hidden: what it first showed, so Sveltia, which shows the field and its hint, is understood too), and
+  `DRAFT_CITATION` gains `cue(item)` and `generated(item)`; `forms.js` string fields take `hint`, `value(item)`,
+  `generated(item)`, and `touched`. An untouched field changes nothing. **The bar is for news** ("when does that
+  happen? just because I inserted a citation?"): it no longer shows just because a cue differs from its work's
+  description, only when something this session gave a better cue (`updateWorks` changed or first described a work,
+  or a DOI was resolved; `newsworthy` in cues.js), and × puts it aside. The whole-article review moved to **Tools →
+  Check cues…** ("Check cues… (2)" with suggestions; `tools.cues`, reserved id `check-cues`), which opens even with
+  nothing to check; the dialog is "Check cues". Setting `editor.text` now updates the count. The demo's sample cues
+  match their works, so a fresh demo shows nothing to review. Tests in `test/cues.test.js` and
+  `test/wordcount.test.js`; the browser check types a cue, saves, reopens, and uses Use generated.
 
 - **Who wrote what, and Compare versions** (Randal, 24 Dec: "highlighting who wrote what … either mark by person or
   compare two versions … All of this feels like Tools"). Versions can say who made them: a new `actor` option

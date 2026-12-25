@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBlock, roundtrip } from './harness.js';
-import { cueSuggestions, applyCues, refreshCues, keptCues, cueKey, doiOf, undescribedDois, resolveDoi, recordForDoi, noteFor, lookupWith } from '../src/editor/cues.js';
+import { cueSuggestions, applyCues, refreshCues, keptCues, cueKey, newsworthy, doiOf, undescribedDois, resolveDoi, recordForDoi, noteFor, lookupWith } from '../src/editor/cues.js';
 import { describeCitation } from '../vendor/citation-inator/citation-tools.mjs';
 
 const here = new URL('.', import.meta.url).pathname;
@@ -128,15 +128,123 @@ test('the form offers the suggestion under the work, with Use suggestion and Kee
   const { cite } = fresh();
   const pattern = new RegExp(cite.pattern.source);
   const data = cite.fromBlock('{cite smith-2024-tides | cue:"Smith 2024" | locator:4}'.match(pattern));
-  assert.equal(cite.suggest.after, 'work');
+  assert.equal(cite.suggest.after, 'cueText', 'under the Cue field');
   const s = cite.suggest.of(data.items[0]);
   assert.deepEqual({ ...s }, { work: 'smith-2024-tides', own: 'Smith 2024', suggested: 'Smith & Lee 2024' });
   assert.equal(cite.toBlock(data), '{cite smith-2024-tides | cue:"Smith 2024" | locator:4}', 'opening the form changes nothing');
   cite.suggest.use(data.items[0], s);
   assert.equal(cite.toBlock(data), '{cite smith-2024-tides | cue:"Smith & Lee 2024" | locator:4}', 'Use suggestion');
+  assert.equal(cueField(cite).value(data.items[0]), 'Smith & Lee 2024', 'and it fills the Cue field');
   assert.equal(cite.suggest.of(data.items[0]), null, 'and then nothing is offered');
   assert.equal(cite.suggest.of(cite.fromBlock('{cite smith-2024-tides}'.match(pattern)).items[0]), null, 'no cue yet: the form shows the one it writes');
   assert.equal(cite.toPreview(cite.fromBlock('{cite smith-2024-tides | cue:"Smith 2024"}'.match(pattern))), '(Smith 2024)', 'the preview reads the cue kept');
+});
+
+test('the bar is for news: a cue that merely differs is listed in Check cues, but only this session\'s news makes the bar', () => {
+  const { cite, block } = fresh();
+  const all = cueSuggestions(PAGE, { cite, block });
+  assert.equal(all.length, 2, 'Check cues lists every suggestion');
+  assert.deepEqual(newsworthy(all, new Set()), [], 'on load, nothing is news: no bar');
+  assert.deepEqual(newsworthy(all, new Set(['okafor-2019-masks'])).map(s => s.work), ['okafor-2019-masks'], 'a work whose description changed');
+  assert.deepEqual(newsworthy(all, ['smith-2024-tides']).map(s => s.work), ['smith-2024-tides'], 'a list works too');
+  assert.deepEqual(newsworthy(null, null), []);
+});
+
+// The Cue field (Randal on #133: "I don't know how I COULD add my own cue!"). The form's own code (forms.js) needs a
+// page; here the field is driven as the form drives it: `value` is what it shows, typing sets cueText and `touched`,
+// Use generated sets cueText to `generated`. Sveltia sets only cueText.
+const cueField = cite => cite.fields[0].fields.find(f => f.name === 'cueText');
+const type = (cite, item, text) => { item.cueText = text; item[cueField(cite).touched] = true; };
+const cues = s => (s.match(/(^|[\s|])cue:/g) || []).length;
+
+test('the Cue field shows the cue the marker will have, generated or the writer\'s own, and says which', () => {
+  const { cite } = fresh();
+  const pattern = new RegExp(cite.pattern.source);
+  const f = cueField(cite);
+  assert.equal(f.widget, 'string');
+  assert.match(f.label, /^Cue \(/);
+  assert.match(f.hint, /Readers see the formatted citation/);
+  const gen = cite.fromBlock('{cite smith-2024-tides | locator:4}'.match(pattern)).items[0];
+  assert.equal(f.value(gen), 'Smith & Lee 2024', 'no cue yet: the generated one');
+  assert.equal(f.generated(gen), 'Smith & Lee 2024');
+  const own = cite.fromBlock('{cite smith-2024-tides | cue:"Smith 2024"}'.match(pattern)).items[0];
+  assert.equal(f.value(own), 'Smith 2024', 'the writer\'s own');
+  assert.notEqual(f.value(own), f.generated(own));
+  assert.equal(f.value({}), '', 'no work yet: empty');
+  assert.equal(f.generated({}), '');
+  const unknown = cite.fromBlock('{cite unknown-2001}'.match(pattern)).items[0];
+  assert.equal(f.generated(unknown), 'unknown-2001', 'a work the site doesn\'t describe: its id');
+  // A changed work shows the new work's cue, as it will be written.
+  own.work = 'okafor-2019-masks';
+  assert.equal(f.value(own), 'Okafor 2019');
+});
+
+test('typing a cue saves exactly that cue:, quoted and escaped; reopening shows it; a second pass changes nothing', () => {
+  const { cite } = fresh();
+  const pattern = new RegExp(cite.pattern.source);
+  const open = raw => cite.fromBlock(raw.match(pattern));
+  for (const [raw, typed, want] of [
+    ['{cite smith-2024-tides | locator:4}', 'Smith, tides', '{cite smith-2024-tides | cue:"Smith, tides" | locator:4}'],
+    ['{cite smith-2024-tides | cue:"Smith & Lee 2024" | locator:4 | label:"a"}', 'The "tides" book \\ one', '{cite smith-2024-tides | cue:"The \\"tides\\" book \\\\ one" | locator:4 | label:"a"}'],
+    ['{cite okafor-2019-masks cue:"Okafor 2019" locator:"p. 7"}', '  Okafor;  masks ', '{cite okafor-2019-masks cue:"Okafor; masks" locator:"p. 7"}'],
+    ['{cite smith-2024-tides | note:"Smith 2024"}', 'S&L', '{cite smith-2024-tides | cue:"S&L"}'],
+    ['{cite unknown-2001 | comment:"x"}', 'Who 2001', '{cite unknown-2001 | cue:"Who 2001" | comment:"x"}']
+  ]) {
+    const data = open(raw);
+    type(cite, data.items[0], typed);
+    const out = cite.toBlock(data);
+    assert.equal(out, want, raw);
+    assert.equal(cues(out), 1, 'one cue: ' + out);
+    const again = open(out);
+    assert.equal(cueField(cite).value(again.items[0]), typed.replace(/\s+/g, ' ').trim(), 'reopening shows it');
+    assert.equal(cite.toBlock(again), out, 'a second pass changes nothing');
+    assert.equal(roundtrip(cite, out), out);
+  }
+  // A cue typed for a newly added work (the form's Add a work), and for a changed work, is kept.
+  const fresh1 = { work: 'okafor-2019-masks' };
+  type(cite, fresh1, 'Masks book');
+  assert.equal(cite.toBlock({ items: [fresh1] }), '{cite okafor-2019-masks | cue:"Masks book"}');
+  const changed = open('{cite smith-2024-tides | cue:"Smith 2024"}');
+  changed.items[0].work = 'okafor-2019-masks';
+  type(cite, changed.items[0], 'Okafor on masks');
+  assert.equal(cite.toBlock(changed), '{cite okafor-2019-masks | cue:"Okafor on masks"}');
+  // Sveltia: no touched flag, only the field's value; a change is seen against what it first showed.
+  const sv = open('{cite smith-2024-tides | cue:"Smith & Lee 2024"}');
+  sv.items[0].cueText = 'Tides';
+  assert.equal(cite.toBlock(sv), '{cite smith-2024-tides | cue:"Tides"}');
+  const svSame = open('{cite smith-2024-tides | cue:"Smith 2024"}');
+  svSame.items[0].work = 'okafor-2019-masks';
+  assert.equal(cite.toBlock(svSame), '{cite okafor-2019-masks | cue:"Okafor 2019"}', 'untouched field, changed work: the new work\'s cue');
+});
+
+test('an emptied Cue field writes the generated cue; Use generated restores it; the suggestion is not offered over a typed cue', () => {
+  const { cite } = fresh();
+  const pattern = new RegExp(cite.pattern.source);
+  const open = raw => cite.fromBlock(raw.match(pattern));
+  const f = cueField(cite);
+  const own = open('{cite smith-2024-tides | cue:"Smith 2024" | locator:4}');
+  type(cite, own.items[0], '');
+  assert.equal(cite.toBlock(own), '{cite smith-2024-tides | cue:"Smith & Lee 2024" | locator:4}', 'empty: the generated cue');
+  const sv = open('{cite smith-2024-tides | cue:"Smith 2024"}');
+  delete sv.items[0].cueText;   // Sveltia may drop an emptied string
+  assert.equal(cite.toBlock(sv), '{cite smith-2024-tides | cue:"Smith & Lee 2024"}');
+  const unknown = open('{cite unknown-2001 | cue:"Who 2001"}');
+  type(cite, unknown.items[0], '   ');
+  assert.equal(cite.toBlock(unknown), '{cite unknown-2001 | cue:"unknown-2001"}', 'never no cue: the id, for a work the site doesn\'t describe');
+  // Use generated: the field takes the generated cue.
+  const typed = open('{cite smith-2024-tides | cue:"Smith 2024"}');
+  type(cite, typed.items[0], 'Mine');
+  assert.equal(cite.suggest.of(typed.items[0]), null, 'just typed: nothing suggested over it');
+  type(cite, typed.items[0], f.generated(typed.items[0]));
+  const out = cite.toBlock(typed);
+  assert.equal(out, '{cite smith-2024-tides | cue:"Smith & Lee 2024"}');
+  assert.equal(f.value(open(out).items[0]), f.generated(open(out).items[0]), 'reopened: the generated cue');
+  assert.equal(cite.toBlock(open(out)), out);
+  // Untouched, nothing changes, whichever cue it holds.
+  for (const raw of ['{cite smith-2024-tides | cue:"Smith 2024"}', '{cite smith-2024-tides | cue:"Smith & Lee 2024"}', '{cite smith-2024-tides cue:"A" cue:"B"}']) {
+    const d = open(raw); d.items[0].cueText = f.value(d.items[0]);
+    assert.equal(cues(cite.toBlock(d)), 1, raw);
+  }
 });
 
 // A synthetic record, as cite.inator's Crossref lookup returns one.
