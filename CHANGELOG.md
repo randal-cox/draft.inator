@@ -65,6 +65,32 @@
     `test/js-figures.test.js`, `test/tag-options.test.js`, `test/figure-dialog.test.js`, and a browser check,
     `test/browser/js-figures.check.cjs` (Playwright; not part of `npm test`), which also checks the dialog in short
     windows and Compare's wording.
+- **Stop wrapping, a Box button, and boxes kept out of quotes and lists** (Randal, 25 Dec 2026, from a screenshot in
+  which a heading and a block quote wrapped beside a floated figure, and a box split a quote's sentence). **This adds
+  syntax and changes what the preview draws**, so it is Randal's to merge.
+  - **`{break wrap}`** ("a curly plugin that says stop wrapping"): a new kind in the break family, on a line of its
+    own; what follows starts below any floated figure or box (`clear: both`), on screen and in print. In the preview and
+    on paper it is invisible, an empty `<div class="di-break-wrap" aria-hidden="true">` with no words, no
+    marker, and nothing for a screen reader (Randal: "that should be invisible"); the writer sees it as a chip in Tidy
+    view. Insert → Break →
+    Stop wrapping, the Break dialog, and a chip in Tidy view. Named `wrap` (not `float` or `clear`) because the break
+    names what breaks, "wrap" is already the writer's word (`wrap:yes`), and Word calls it a "text wrapping break".
+  - **Headings stop wrapping** ("stopping by header value"): a new document setting, `layout.clear_at` (File →
+    Document settings… → Layout), default 2: a `#` or `##` heading after a floated figure or box starts below it, with
+    an empty `<div class="di-clear" aria-hidden="true">` put before it (only when a float came before it); 0 for
+    never. Floated figures had no stop at all before; floated boxes stopped at `h1` to `h3` by a CSS sibling rule,
+    which is gone (`clear_at: 3` brings `###` back). New: `headingClears`, `CLEAR_HTML`, `WRAP_HTML` (`breaks.js`).
+  - **The Box button** in the insert row is now labelled "Box", like Equation and Figure (it was an unlabelled icon),
+    and a host can turn it and Insert → Box… off with `insert: { box: false }` (#135's option; `INSERT_ITEMS` gains
+    `box`, and Break's commands gain `break-wrap`).
+  - **Boxes only at the top level, as Markdown reads it** (a fix): a `{box …}` line indented under a list item, or
+    straight after a quote's or an item's text with no blank line between (a lazy continuation line), was drawn as a
+    box, splitting the quote or list and its sentence around it. It now stays text, with a note. **Insert → Box with
+    the cursor or a selection in a quote or a list goes around the whole quote or list**, and the dialog says so
+    (before, it split the line at the cursor). New: `containerMarks` (`code.js`), `containerAround` (`box.js`).
+  - Docs: writers.md ("Stopping the wrap"), editor.md ("Stopping text wrapping"), the data contract (Breaks, Boxes,
+    and the `document:` key), document-settings.md, integration.md, and api.md. The `?sample=boxes` demo shows both
+    stops. Tests: `test/clear-wrap.test.js`, and a browser check, `test/browser/clear-wrap.check.cjs`.
 - **"Open in another tab" goes when the other tab closes** (a fix; Randal: "The message does not go away when I close
   the other tabs"). The bar was shown the first time another tab was heard and never updated: a tab's bye was noted
   but nothing hid the bar, and a tab that died without a bye was kept as open for good (which also kept its recovery

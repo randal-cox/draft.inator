@@ -26,7 +26,7 @@ import { createEmitter, changeFeed, inputSource, insertedRange, provenance, deta
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
-import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
@@ -172,13 +172,18 @@ export function renderArticle(text, options = {}) {
   const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
   // Breaks ({break page}, a line of its own) outside code and outside other blocks.
   const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end));
-  const found = [...blocks, ...maths, ...tableFrames, ...breaks].sort((x, y) => x.start - y.start);
+  // Where floats stop by themselves: headings of layout.clear_at's level and above (# and ## by default), outside
+  // boxes (a heading in a floated box mustn't end its own float). A clear goes in only where a float came before.
+  const clearAt = Number.isInteger(settings.layout?.clear_at) ? settings.layout.clear_at : 2;
+  const clears = headingClears(text, clearAt, blocks.inCode).filter(at => !inBlock(at, at + 1) && !inFrame(at, at + 1)
+    && !boxed.boxes.some(x => at > x.open.start && at < x.close.end)).map(at => ({ kind: 'clear', start: at, end: at }));
+  const found = [...blocks, ...maths, ...tableFrames, ...breaks, ...clears].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
   const crossref = [...numbered.diagnostics, ...boxed.problems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
-  let out = '', last = 0, columns = false;
+  let out = '', last = 0, columns = false, floating = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
   const inline = s => {
     const marks = [];
@@ -249,6 +254,7 @@ export function renderArticle(text, options = {}) {
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       if (js.name) cls.push('js-figure');
       out += hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (d.wrap && (d.align === 'left' || d.align === 'right')) floating = true;
     } else if (b.kind === 'table-open') {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
       // under it. Numbered on its own (Table 1, apart from figures).
@@ -261,6 +267,7 @@ export function renderArticle(text, options = {}) {
       out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
     } else if (b.kind === 'box-open') {
       out += '\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n';
+      if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
       out += '\n\n' + hold(BOX_CLOSE) + '\n\n';
     } else if (b.kind === 'break') {
@@ -269,6 +276,11 @@ export function renderArticle(text, options = {}) {
       const section = b.type === 'section', ends = section && columns, starts = section && b.columns > 1;
       out += '\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : '');
       if (section) columns = starts;
+      if (b.type === 'wrap') floating = false;
+    } else if (b.kind === 'clear') {
+      // A heading that stops the wrapping: an empty block with clear: both just before it.
+      if (floating) out += '\n\n' + hold(CLEAR_HTML) + '\n\n';
+      floating = false;
     }
     else out += hold(draw(b));
     last = b.end;
@@ -468,6 +480,8 @@ export function mountEditor(root, options = {}) {
     'break-page': 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-column': 'M5 4h5v16H5zM14 4h5v16h-5zM12 3v2M12 8v2M12 14v2M12 19v2',
     'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
+    // Stop wrapping: a float on the left, lines beside it, and a full-width line below it.
+    'break-wrap': 'M4 4h6v7H4zM13 5h7M13 8h7M13 11h7M4 15h16M4 19h16',
     // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
     count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
     // The Edit menu (and its keys): undo and redo arrows, scissors, two sheets, a clipboard, a dashed frame, a lens.
@@ -610,13 +624,14 @@ export function mountEditor(root, options = {}) {
   ]);
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
     // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
-    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column and section breaks).
+    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column, section, and stop-wrapping
+    // breaks; and a box, labelled like the other insert buttons, around the selected lines).
     el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
-      ib('box', 'Box: a border around text (wraps the selected lines)')]),
+      ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
     el('div', { class: 'di-group' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.

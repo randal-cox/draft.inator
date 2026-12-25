@@ -140,3 +140,50 @@ export function codeFinder(text) {
     return false;
   };
 }
+
+const ITEM_START = /^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+|$)/;
+const RULE_LINE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const ATX = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const widthOf = s => [...s].reduce((n, c) => n + (c === '\t' ? 4 - (n % 4) : 1), 0);
+
+/**
+ * Each line's container, as CommonMark reads it: 'quote' (in a block quote), 'list' (in a list item), or null (at the
+ * top level of the document). Enough for block lines ({box …}, {break …}), which count only at the top level:
+ *   - a line starting with `>` is in a quote, and so is a lazy continuation line (text straight after a quote's
+ *     paragraph, with no blank line between: "> The quote begins" then "and goes on" is one paragraph of the quote);
+ *   - a list item's line, any line indented to its content after it (blank lines between or not), and a lazy
+ *     continuation of its paragraph are in the list;
+ *   - a blank line ends a quote; a list ends at the first line after a blank that isn't indented to its content and
+ *     isn't another item. A heading, a thematic break, or a fence is never a lazy continuation.
+ * Fenced lines (fenceMarks) keep the container they are in. Not a full parser (no nested containers, no indented
+ * code): a block line is refused when this says it is inside something, and is otherwise read as before.
+ * @param {string[]} lines
+ * @param {Array} [fenced]  fenceMarks(lines), if already made.
+ * @returns {Array<'quote'|'list'|null>}
+ */
+export function containerMarks(lines, fenced = fenceMarks(lines)) {
+  const out = [];
+  let quote = false, list = null, para = false;
+  for (const [i, line] of lines.entries()) {
+    if (fenced[i] && fenced[i] !== 'open') { out.push(quote ? 'quote' : list ? 'list' : null); para = false; continue; }
+    if (!line.trim()) { out.push(null); quote = false; para = false; continue; }
+    if (QUOTE.test(line)) {
+      quote = true; list = null; out.push('quote');
+      para = !fenced[i] && !!line.replace(QUOTE, '').trim();
+      continue;
+    }
+    const indent = widthOf(/^[ \t]*/.exec(line)[0]);
+    const item = !RULE_LINE.test(line) && ITEM_START.exec(line);
+    if (item) {
+      const gap = widthOf(item[3]);
+      list = { indent: item[1].length + item[2].length + (gap >= 1 && gap <= 4 ? gap : 1) };
+      quote = false; para = !fenced[i] && !!line.slice(item[0].length).trim(); out.push('list');
+      continue;
+    }
+    if (list && indent >= list.indent) { out.push('list'); para = !fenced[i] && !ATX.test(line.trimStart()); continue; }
+    const breaks = fenced[i] === 'open' || ATX.test(line) || RULE_LINE.test(line);
+    if (para && !breaks && (quote || list)) { out.push(quote ? 'quote' : 'list'); continue; }
+    quote = false; list = null; para = !breaks; out.push(null);
+  }
+  return out;
+}

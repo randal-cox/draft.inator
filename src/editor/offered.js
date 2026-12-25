@@ -6,14 +6,14 @@
 
 /** The Insert items a host can turn off, in menu order. Equation and Cross-reference also need `math`; Figure and
  * Citation need their block (`blocks`). */
-export const INSERT_ITEMS = Object.freeze(['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'rule', 'break']);
+export const INSERT_ITEMS = Object.freeze(['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'rule', 'break', 'box']);
 
 /** The arrangements, in View → Arrangement's order. */
 export const LAYOUT_IDS = Object.freeze(['split', 'stacked', 'write', 'preview']);
 
 // The editor's commands each Insert item stands for (its menu items, its button, and its key).
 const COMMANDS = { equation: ['equation'], figure: ['figure'], table: ['table'], footnote: ['footnote'], citation: ['citation'],
-  reference: ['reference'], rule: ['rule'], break: ['break-page', 'break-column', 'break-section'] };
+  reference: ['reference'], rule: ['rule'], break: ['break-page', 'break-column', 'break-section', 'break-wrap'], box: ['box'] };
 
 /**
  * Which Insert items are on. `insert` is `{ table: false, footnote: false, … }` (an item left out stays on), or `false`
