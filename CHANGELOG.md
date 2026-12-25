@@ -8,6 +8,22 @@
   to the first. The note used first keeps the readable id; the next ones add `-2`, `-3`, … in order of first use, and
   every reference (`fnref:…`) and back-link uses the note's own id (markdown-extras.js). Labels that don't collide keep
   the ids they had. Recorded in docs/data-contract.md, "The Markdown".
+- **Five small fixes reported by contamination** (25 Dec 2026; none changes what a block reads or writes).
+  - **Backticks in different table cells no longer make a code span.** In ``| a ` | {ref eq:one} and $y$ | b ` |``,
+    `codeRanges` (code.js) took the middle cell for code, so `numberDocument` missed the reference and `renderArticle`
+    left `{ref eq:one}` and `$y$` as typed. In a pipe table (the rows findTables reads as one), each row is now split
+    into cells at every unescaped `|`, as GFM does before it reads a cell, and code spans are found in each cell
+    alone; still linear time (#100, #103). Code spans over line breaks outside tables are found as before.
+  - **The Superscript and Subscript buttons are named for what they show**, "x², Superscript" and "x₂, Subscript"
+    (WCAG 2.5.3, Label in Name), as the Equation palette's keys are (`keyName`). B, I, S, and H were already named
+    Bold, Italic, Strikethrough, and Heading, which start with their letter.
+  - **The Page break button is named "Page break"**; its hint (Insert, then Break, has column and section breaks) is
+    in its tooltip only.
+  - **The Equation dialog's preview ("How it reads") is reached by Tab** in WebKit too (`tabindex="0"`,
+    `role="group"`): the arrow keys scroll a long equation, with a focus ring from the keyboard only. Checked in WebKit
+    and Chromium (`test/browser/toolbar-names.check.cjs`).
+  - **docs/editor.md, Printing and PDF:** Firefox ignores `{break column}` (it doesn't support CSS
+    `break-before: column`); column breaks work in Chromium and Safari, and will in the drawn pages once #149 lands.
 
 - **The Figure dialog's selects look clean in Safari** (a fix; Randal, 25 Dec 2026, from a screenshot of "What it
   draws" in Safari, its menu open over a select that looked doubled). Safari and Chromium both match `:focus-visible`
