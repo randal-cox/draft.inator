@@ -49,6 +49,29 @@
     `test/js-figures.test.js`, `test/tag-options.test.js`, `test/figure-dialog.test.js`, and a browser check,
     `test/browser/js-figures.check.cjs` (Playwright; not part of `npm test`), which also checks the dialog in short
     windows and Compare's wording.
+- **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
+  the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
+  there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):
+  a serif face from the system, `@page` size and margins (from `file: { print: { page } }`, else Letter or A4 by
+  locale), page numbers and a running head in `@page` margin boxes, justified and hyphenated text with widows and
+  orphans kept, headings kept with what follows, figures and tables never split and their captions with them, tables
+  set with rules as papers set them, equation numbers flush right, cross-references and links as plain text (web
+  addresses optional), footnotes as notes before the references, references with hanging indents (numbered for a
+  numeric style), page and column breaks enforced and their markers gone, and nothing live-only (buttons, chips,
+  citation panels, back-links; `[data-print-live]` hidden and `[data-print-static]` shown, the hook for JS figures).
+  New: `src/editor/print.js` (`printHTML`, `printCSS`, `PRINT_CSS`, `paperArticle`, `pageSetup`, `PAPER`, `SERIF`),
+  `printDocument(text, settings, options)` in `editor.js` (pure: Node, a Worker, or headless Chrome make the same
+  document with no editor), `editor.print()` and `editor.printHTML()`, `file: { print: { render, page, urls, justify,
+  runningHead, pageNumbers, notesHeading, referencesNumbered } }` (a host whose preview `render` draws nothing passes
+  one for print), and `renderArticle`'s `components` and `works` (no window needed). The browser's own Print still
+  prints the preview alone, as before. What CSS can't do (notes at the page foot, odd and even page starts, running
+  heads by section, page numbers in Firefox and Safari) is listed in `docs/editor.md`, "Printing and PDF", with a
+  headless-Chrome recipe. Tests: `test/print.test.js`, and `test/browser/print.check.cjs` (Playwright; not part of
+  `npm test`), which makes the demo's sample article into a PDF and checks its pages, captions, and equation numbers.
+  Boxes (`{box}`) print with their borders and light fills (box.js's print palette) and floats still float: the
+  paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and each box's custom values as checked rules keyed on
+  its `data-di-box-*` attributes (`boxValueCSS`), with no style attribute or script; a test keeps a filled and a
+  floated box intact in the print HTML. Nothing a block reads or writes changes, and no document setting is added.
 - **Footnotes are chips in Tidy view** (Randal: "Shouldn't these show up as chips?"). A reference `[^1]` shows as the
   number the reader will see, raised, with the note's first words on hover; clicking it, or Enter just before it,
   goes to the note: the cursor lands just after the note's marker, ready to change its text in place. A definition's

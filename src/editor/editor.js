@@ -44,6 +44,7 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
+import { printHTML, printCSS } from './print.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
 const LAYOUTS = [
@@ -85,8 +86,10 @@ function findBlocks(text, cite, figure) {
 }
 
 // The blocks the page loaded, limited to `allowed` (ids such as ['citation']) when given.
-function enabledBlocks(allowed) {
-  const all = (window.DraftForms && window.DraftForms.components) || {};
+// `given` (renderArticle's `components`) is for a server with no window: { citation, figure }, as the blocks register.
+function enabledBlocks(allowed, given) {
+  const W = globalThis.window || {};
+  const all = given || (W.DraftForms && W.DraftForms.components) || {};
   const on = id => all[id] && (!allowed || allowed.includes(id)) ? all[id] : null;
   return { cite: on('citation'), figure: on('figure') };
 }
@@ -119,6 +122,9 @@ export function bodyKind(body) {
  *   the renderers (default window.DraftFigures's), drawings already made (by drawingKey), the host's saved SVG for a
  *   figure whose renderer isn't here, and the theme's mode. A figure not drawn yet is a placeholder, listed in the
  *   result's `jsFigures` for the caller to draw (renderFigure).
+ * @param {object} [options.components]  The blocks, for a page or server with no window.DraftForms: { citation, figure }
+ *   as the blocks register them (see printDocument). Default: the ones the page loaded.
+ * @param {object[]} [options.works]  The works list (default window.DRAFT_WORKS), for the plain notes list.
  * @param {object} [options.document]  The document's settings (resolveDocument's result, document.js): how equations
  *   are numbered and what figures, tables, and equations are called. Default: the built-in settings. `refNames`, when
  *   given, wins over its words.
@@ -127,8 +133,9 @@ export function bodyKind(body) {
  * @returns {{ html: string, title: string, words: number, citations: number, figures: number, boxes: number }}
  */
 export function renderArticle(text, options = {}) {
-  const { cite, figure } = enabledBlocks(options.blocks);
-  const WORKS = Object.fromEntries((window.DRAFT_WORKS || []).map(w => [w.id, w]));
+  const W = globalThis.window || {};   // none on a server: printDocument and renderArticle run in Node too
+  const { cite, figure } = enabledBlocks(options.blocks, options.components);
+  const WORKS = Object.fromEntries((options.works || W.DRAFT_WORKS || []).map(w => [w.id, w]));
   // A source that isn't an image address (a host's {figure js:…}) is never put in an <img> (the page's security
   // policy would refuse it): it is shown as a note.
   const imageURL = p => (notImageFile(p) ? null : (options.imageURL || (q => q))(p));
@@ -151,7 +158,7 @@ export function renderArticle(text, options = {}) {
   // Boxes ({box …} … {box end}): their opening and end lines frame Markdown that is drawn as the rest of the article
   // is, so citations, footnotes, and maths inside are numbered in their places. A citation in a box's title belongs to
   // its opening line. Boxes with a problem (never closed, inside another box) stay text, and the problem is listed.
-  const presets = boxPresets(window.DRAFT_BOXES, options.boxes).presets;
+  const presets = boxPresets(W.DRAFT_BOXES, options.boxes).presets;
   const boxed = findBoxes(text, { presets });
   const boxFrames = boxed.boxes.flatMap((b, i) => [{ kind: 'box-open', start: b.open.start, end: b.open.end, box: b.box, n: i + 1 },
     { kind: 'box-close', start: b.close.start, end: b.close.end }]);
@@ -187,7 +194,7 @@ export function renderArticle(text, options = {}) {
   // when it has been drawn before; otherwise a placeholder the editor fills when the renderer is done (jsFigures). With
   // no such renderer on this page: the host's saved static SVG, if it gives one, else the alt text and what it needs.
   const FIG = options.figures || {};
-  const renderers = FIG.renderers instanceof Map ? FIG.renderers : resolveRenderers(FIG.renderers, window.DraftFigures?.renderers);
+  const renderers = FIG.renderers instanceof Map ? FIG.renderers : resolveRenderers(FIG.renderers, W.DraftFigures?.renderers);
   const jsFigures = [];
   function liveFigure(js, d, b) {
     const alt = esc(String(d.alt || '').replace(/\\([{}])/g, '$1')), r = renderers.get(js.name), need = esc('js:' + js.name);
@@ -268,7 +275,7 @@ export function renderArticle(text, options = {}) {
   out += text.slice(last);
   if (columns) out += '\n\n' + hold(COLUMNS_CLOSE);
   let placed = false;
-  const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
+  const kw = W.DRAFT_CITATION?.keyword || W.DRAFT_CITATION_KEYWORD || 'cite';
   out = out.replace(new RegExp(`\\{${kw} endnote(?:[\\s|][^}\\n]*)?\\}`, 'g'), (m, at) => (found.inCode(at) ? m : (placed = true, compiler ? hold(esc(m)) : 'DRAFTENDNOTES')));
   const endnotes = cited.length ? `<section class="endnotes"><h2>Works cited</h2><ol>${cited.map(id => { const w = WORKS[id];
     return `<li id="di-ref-${esc(id)}">${esc(w?.note || id)}${w?.title ? `. <cite>${esc(w.title)}</cite>.` : ' <span class="unresolved">(not yet found)</span>'}</li>`; }).join('')}</ol></section>` : '';
@@ -297,6 +304,26 @@ export function renderArticle(text, options = {}) {
   return { html, title: h1 ? h1[1] : '', words: wc.words,
     citations: wc.things.citations.count, figures: wc.things.figures.count,
     equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics, jsFigures };
+}
+
+/** Citation styles whose references are a numbered list (the rest get hanging indents and no numbers in print). */
+const NUMERIC_STYLES = /^(?:vancouver|ieee|ama|nature|science|nlm|numeric)/i;
+
+/**
+ * The article as one HTML document for paper, from its Markdown: renderArticle, then printHTML (print.js), with the
+ * paper stylesheet inlined. No editor, no window needed: a host's page, or a server with headless Chrome, makes a PDF
+ * from it (docs/editor.md, "Printing and PDF", has the recipe).
+ * @param {string} text  The article's Markdown (the body, without front matter).
+ * @param {object} [settings]  The document's settings (resolveDocument's result, or a partial object).
+ * @param {object} [options]  renderArticle's options (render, components, works, citations, math, mathMacros,
+ *   imageURL, blocks, refNames) and printHTML's (title, lang, page, locale, urls, runningHead, pageNumbers,
+ *   notesHeading, referencesNumbered, css, articleClass). `title` defaults to the article's first # heading.
+ * @returns {string}
+ */
+export function printDocument(text, settings, options = {}) {
+  const r = renderArticle(String(text ?? ''), { hoverTitles: false, ...options, document: settings });
+  const style = options.citations?.citationStyle || '';
+  return printHTML({ referencesNumbered: NUMERIC_STYLES.test(style), ...options, settings, title: options.title || r.title, article: r.html });
 }
 
 /**
@@ -1786,16 +1813,65 @@ export function mountEditor(root, options = {}) {
     },
     pdf: () => printArticle()
   };
+  // ---------- Print: the article on paper (print.js), in a frame of its own ----------
+  // File → Print… and ⌘P in the editor print a paper document made from the preview (or, with the print option's
+  // `render`, from the text through that renderer): its own serif type, page size, margins, page numbers, and breaks,
+  // in an iframe, so neither the editor's chrome nor the host's page and styles print, and dark mode never reaches it.
+  // The stylesheet is adopted (CSSOM), not inlined, so a strict style-src CSP doesn't block it.
+  const PRINT = FILE.printOptions || {};
+  const printSettings = () => {
+    const settings = docSettings(), style = o.citations?.citationStyle || '';
+    return { title: docTitle(), lang: document.documentElement.lang || 'en', settings, page: PRINT.page,
+      locale: navigator.language, urls: !!PRINT.urls, justify: PRINT.justify, runningHead: PRINT.runningHead, pageNumbers: PRINT.pageNumbers,
+      notesHeading: PRINT.notesHeading, referencesNumbered: PRINT.referencesNumbered ?? NUMERIC_STYLES.test(style), articleClass: o.previewClass };
+  };
+  async function paperArticle() {
+    if (typeof PRINT.render !== 'function') return articleForExport();
+    feed.flush();
+    const r = renderArticle(source.value, { render: PRINT.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: false,
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
+    return r.html;
+  }
+  /** The paper document, as printHTML makes it: `css: false` leaves the stylesheet out (printCSS gives it). */
+  async function paperHTML({ css = true, article } = {}) {
+    feed.flush();
+    return printHTML({ ...printSettings(), css, article: article ?? await paperArticle() });
+  }
+  let printFrame = null;
   async function printArticle() {
     if (typeof FILE.print === 'function') { hostItem(FILE.print)(); return; }
-    if (preview.classList.contains('di-updating')) render();
-    if (drawing.size) await figuresDrawn();   // live figures drawn before the page is printed
-    markPrintPath();
-    window.print();
+    if (!FILE.print) return;
+    const opener = document.activeElement;
+    feed.flush();
+    const article = await paperArticle();
+    const html = await paperHTML({ css: false, article });
+    if (printFrame) printFrame.remove();
+    const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
+    root.append(frame);
+    const win = frame.contentWindow, doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    try {
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(printCSS({ ...printSettings(), article }));   // with the boxes' custom values as rules
+      doc.adoptedStyleSheets = [sheet];
+    } catch { /* a browser without constructable stylesheets prints the article unstyled rather than not at all */ }
+    // Pictures drawn before printing (each waits at most a few seconds).
+    await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
+      img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); setTimeout(ok, 4000); })));
+    await doc.fonts?.ready;
+    // Afterwards, focus goes back where it was (the text, or the menu's button), and the frame goes.
+    const done = () => {
+      if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
+      setTimeout(() => { if (printFrame === frame) { frame.remove(); printFrame = null; } }, 500);
+    };
+    win.addEventListener('afterprint', done, { once: true });
+    win.focus();
+    win.print();
+    announce('Printing the article.');
   }
   Object.assign(COMMANDS, {
     save: doSave,
-    print: printArticle,
+    print: () => { printArticle(); },
     ...Object.fromEntries(FILE.export.map(x => ['export-' + x, exportAs[x]])),
     ...Object.fromEntries([['file-new', FILE.new], ['file-open', FILE.open], ['save-version', FILE.saveVersion], ['versions', FILE.versions],
       ['settings', FILE.settings]].filter(([, fn]) => typeof fn === 'function').map(([k, fn]) => [k, hostItem(fn)]))
@@ -1872,6 +1948,15 @@ export function mountEditor(root, options = {}) {
   }
   markPrintPath();
   if (FILE.print === true) window.addEventListener('beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
+  // ⌘P (Ctrl+P) in the editor, or in one of its dialogs: the editor's Print (the article on paper). Elsewhere on the
+  // page the key stays the browser's, whose print the stylesheet above limits to the preview.
+  if (FILE.print) document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
+    e.preventDefault();
+    printArticle();
+  });
   // ⌘S (Ctrl+S) anywhere in the editor: Save, when File has Save; otherwise the key is left to the page and browser.
   // Heard on the document, so it also works from the editor's dialogs and panels, and with nothing focused (after a
   // click on blank space); a press in another editor or field on the page is left to it.
@@ -2787,6 +2872,13 @@ export function mountEditor(root, options = {}) {
     set text(v) { feed.flush(); const before = whole(); base = v; source.value = load(v); lastWhole = whole(); render(); updateEditButton(); showSaveBlocked(); checkCuesSoon(); feed.changed('api'); if (VERS.on && before !== lastWhole) aroundBig('replace', before); },
     focus() { source.focus(); },
     setLayout,
+    /**
+     * The article on paper, as one HTML document with its print stylesheet inlined (what File → Print… prints): for
+     * a host that makes PDFs, or headless Chrome. Resolves to a string. See docs/editor.md, "Printing and PDF".
+     */
+    printHTML: () => paperHTML(),
+    /** File → Print… (the editor's own, or the host's function). */
+    print: () => printArticle(),
     /**
      * Listen for 'change' ({ text, source }) or 'provenance' ({ kind, range, text, detail }). Returns a function that
      * stops listening. See docs/editor.md, "API for hosts".

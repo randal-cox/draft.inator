@@ -136,7 +136,7 @@ mountEditor(el, {
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
-| `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
+| `print` | Print… (⌘P) | On | The article on paper (see Printing and PDF). `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet and ⌘P are off too. A function of yours replaces it. An object is the editor's own Print, set up: `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` |
 | `more` | Your own items, after Versions… | None | `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }` for a submenu. The demo's File → Simulate someone else's save is one |
 
 **Export ▸ Markdown** downloads the text exactly as it stands, front matter included when the editor holds it, as
@@ -152,17 +152,106 @@ newest version: the HTML in `<meta name="draft-inator-version">` (and `draft-ina
 Markdown in an HTML comment added as its last line (`<!-- Exported from draft.inator, …: … (version <id>). -->`),
 which Markdown renderers don't show. With versions off, the Markdown is the text exactly, as before. **Export ▸ PDF (by printing)…** is
 Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
-editor doesn't make PDFs itself (the browser's are better than any made in a page, and breaks already print).
+editor doesn't make PDFs itself in the browser (the browser's are better than any made in a page). A host or server
+that wants PDFs without a dialog uses `printDocument` with headless Chrome (see Printing and PDF).
 
 Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
 
-**Print** (File, or ⌘P) prints the article alone, as the preview draws it, even in Write only: the editor's menus,
-text, and status line, and everything else on your page, are left out, and page, column, and section breaks are
-honoured. It works by marking the elements from `<html>` down to the preview (`di-print-path`) and hiding everything
-beside them in print (`editor.css`, "Print"), so it works for ⌘P and for print previews too. While the editor is
-hidden (the `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose
-own layout clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that
-in its print styles.
+**Print** (File, or ⌘P in the editor) prints the article on paper, as a paper (see Printing and PDF, below). The
+browser's own Print (its menu, or ⌘P with focus outside the editor) still prints the article alone, as the preview
+draws it, even in Write only: the editor's menus, text, and status line, and everything else on your page, are left
+out, and breaks are honoured. That fallback works by marking the elements from `<html>` down to the preview
+(`di-print-path`) and hiding everything beside them in print (`editor.css`, "Print"). While the editor is hidden (the
+`hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose own layout
+clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that in its
+print styles.
+
+## Printing and PDF
+
+File → Print… (and ⌘P inside the editor) prints the formatted document itself, set as a paper, never the editor.
+The editor builds one HTML document for paper (`src/editor/print.js`), writes it into a hidden `<iframe>` of its own,
+and prints that frame: the editor's chrome, your page, its styles, and dark mode never reach the paper, and your page
+is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyleSheets`), not inlined, so a strict
+`style-src 'self'` policy doesn't block it. What it prints is the preview as drawn (formatted citations, MathML,
+pictures put in as `data:` addresses when only this page can see them), or, with `file: { print: { render } }`, the
+text rendered again through your renderer (for a host whose preview `render` draws nothing, `render: () => ''`).
+
+What prints, and how:
+
+| | On paper |
+|---|---|
+| Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
+| Page | `@page` size and margins: `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then a `page` group in the settings if one is ever added, then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Page numbers | Centred in the footer, from an `@page` margin box (Chromium 131 and later). The title, shortened, as a running head from page 2. `pageNumbers: false`, `runningHead: false` or a string |
+| Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honours), never split |
+| Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centred, the title above and the caption below at the table's width; a long table repeats its header on each page |
+| Equations | Centred, their numbers flush right |
+| Cross-references | As their numbers and words ("Figure 2", "Eq. 3"), as plain text |
+| Links | As their words. `urls: true` adds each web address after it |
+| Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
+| References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column; a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
+| Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom colour); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
+| Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
+| Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
+
+**JS figures.** A figure drawn live (the computed figures coming with host-registered figure renderers) puts its
+static copy, an SVG or an image, in an element marked `data-print-static`, and its live version in one marked
+`data-print-live`. On screen the static copy is hidden (`editor.css`); in print, and in the paper document, the live
+one is hidden and the static one shown. That's the whole hook: a renderer that gives both prints correctly.
+
+**What CSS can't do** (Chromium, Dec 2026), and what happens instead:
+
+- **Notes at the foot of their page** (`notes.footnotes: page_foot` in the settings' design): there's no `float:
+  footnote` in any browser, so footnotes print as endnotes. A real typesetter (docs.inator) can do it.
+- **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
+  don't add a blank page to reach the right side, so they act as a plain page break.
+- **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be
+  started from a break in the text without a named page per section; not done yet.
+- **Running heads that follow the sections** (`string-set`): not in Chromium. The running head is the title throughout.
+- **Page numbers in Firefox and Safari**, which don't draw `@page` margin boxes: the browser's own "Headers and
+  footers" option is the fallback, and so is headless Chrome's footer template (below).
+- **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may
+  leave the last page's columns uneven.
+- **Keeping a heading with its paragraph** is only nearly guaranteed: Chromium honours `break-after: avoid` within
+  limits, so the stylesheet also reserves a little room after each heading.
+
+**For hosts and servers: `printDocument`.** The same paper document without the editor, from the Markdown, pure (no
+window needed: Node 22, a Worker, a build), with the stylesheet inlined:
+
+```js
+import { printDocument } from './draft-inator/editor/editor.js';
+import { resolveDocument } from './draft-inator/editor/document.js';
+
+const html = printDocument(body, resolveDocument({ site, article }), {
+  render: md => marked.parse(md),           // the site's Markdown renderer
+  components: { citation, figure },         // the blocks, when there's no window.DraftForms (load them as the tests do)
+  citations: { compileHTML, cache },        // cite.inator's compiler, for formatted citations and references
+  math: katex,                              // MathML equations
+  page: { size: 'A4' }, locale: 'en-GB', urls: false
+});
+```
+
+`printHTML({ article, title, … })` (print.js) does the same from HTML you have already rendered, and `printCSS(…)`
+gives the stylesheet alone, for a page under a strict CSP that adopts it. In the editor, `editor.printHTML()` resolves
+to exactly what File → Print… prints.
+
+**A PDF with headless Chrome** (Playwright here; Puppeteer is the same):
+
+```js
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.setContent(html, { waitUntil: 'load' });           // pictures loaded first
+await page.pdf({ path: 'paper.pdf', preferCSSPageSize: true }); // the document's own @page size and margins
+await browser.close();
+```
+
+`preferCSSPageSize` keeps the paper's size and margins. Chromium before 131 (or a renderer without margin boxes) can
+number pages with its own footer instead: `page.pdf({ …, displayHeaderFooter: true, headerTemplate: '<span></span>',
+footerTemplate: '<div style="font: 9pt serif; width: 100%; text-align: center"><span class="pageNumber"></span></div>' })`
+with `printDocument(…, { pageNumbers: false })`. `test/browser/print.check.cjs` makes the demo's sample article into a
+PDF this way and checks its pages, captions, and equation numbers.
 
 ## The Edit menu
 
@@ -253,7 +342,7 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | Keys | Does | Notes |
 |---|---|---|
 | ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
-| ⌘P | The browser's Print | Left to the browser; the print stylesheet makes it print the article |
+| ⌘P | Print… (the article on paper) | Only when File has Print, and only inside the editor (the text, Tidy view, its dialogs); elsewhere the browser's, whose print the stylesheet limits to the preview |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
