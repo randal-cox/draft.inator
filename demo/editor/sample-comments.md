@@ -31,7 +31,8 @@ river had never reached it.
   "m7q2": {
     "messages": [
       { "by": "Ada Quinn", "at": "2026-12-24T13:45:00Z", "text": "This sentence is for the referee, not the players: move it under the box?" }
-    ]
+    ],
+    "tags": ["urgent"]
   },
   "p4n8": {
     "messages": [
@@ -46,7 +47,8 @@ river had never reached it.
   },
   "w6h3": {
     "messages": [
-      { "by": "Ada Quinn", "at": "2026-12-24T14:00:00Z", "text": "\"Can pull it once\": say what happens on a second pull, or link to the footnote in the full module." }
+      { "by": "Ada Quinn", "at": "2026-12-24T14:00:00Z", "text": "\"Can pull it once\": say what happens on a second pull, or link to the footnote in the full module." },
+      { "by": "Review bot", "at": "2026-12-24T14:05:00Z", "text": "The **second pull** isn't covered here.\nThe full module calls it `bell rope`: see [the module notes](https://example.com/drowned-chapel).", "actor": { "id": "review-bot", "kind": "model" } }
     ]
   }
 }

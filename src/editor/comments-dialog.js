@@ -2,8 +2,8 @@
 //   openNewComment   Insert → Comment… (⌘⌥M, Ctrl+Alt+M): the selected words, a box for the first message, Comment.
 //   openThread       a highlighted stretch, a comment chip, or a row of the list: the messages, a Reply box,
 //                    Resolve or Reopen, and Delete thread.
-//   openCommentsList Tools → Comments…, or the status line's "3 comments": a button bar, a filter, Show resolved,
-//                    and the list; Copy report.
+//   openCommentsList Tools → Comments…, or the status line's "3 comments": a button bar, a filter, Urgent only and
+//                    Show resolved (toggle buttons), and the list; Copy report.
 // And drawCommentMarks, which highlights the commented words in the preview between the empty anchor spans
 // renderArticle({ comments: 'mark' }) leaves. Every dialog is a <dialog> named by its <h2>, built whole before
 // showModal() (the shape watchDialogs, PR #106, makes movable); until that lands, the heading moves it here too:
@@ -11,9 +11,82 @@
 // bridge does, through comments.js. Plain browser JavaScript, no inline handlers, no style attributes (positions are
 // set through the CSSOM, which a strict security policy allows).
 
-import { threadSummary, quoteOf, whenText, countText, commentsReport } from './comments.js';
+import { threadSummary, whenText, countText, commentsReport, parseMessage, messagePlain, URGENT } from './comments.js';
+import { personOf } from './people.js';
 
 let uid = 0;
+
+/**
+ * A message's Markdown (the safe subset parseMessage reads) as DOM nodes: one <p> per paragraph, with <em>, <strong>,
+ * <code>, <br>, and <a href rel="noopener noreferrer" target="_blank"> (http and https only) inside. Built node by node
+ * with text nodes for every word; never innerHTML, so nothing in a message can become markup.
+ * @param {string} text
+ * @param {Document} [doc]
+ * @returns {HTMLElement[]}
+ */
+export function messageNodes(text, doc = document) {
+  const build = (nodes, into) => {
+    for (const n of nodes) {
+      if (n.type === 'text') into.append(doc.createTextNode(n.text));
+      else if (n.type === 'br') into.append(doc.createElement('br'));
+      else if (n.type === 'code') { const c = doc.createElement('code'); c.textContent = n.text; into.append(c); }
+      else if (n.type === 'em' || n.type === 'strong') { const e = doc.createElement(n.type); build(n.children, e); into.append(e); }
+      else if (n.type === 'link') {
+        const a = doc.createElement('a');
+        a.setAttribute('href', n.href); a.setAttribute('rel', 'noopener noreferrer'); a.setAttribute('target', '_blank');
+        build(n.children, a); into.append(a);
+      }
+    }
+    return into;
+  };
+  return parseMessage(text).map(p => build(p, doc.createElement('p')));
+}
+
+/**
+ * A small round avatar for a person (people.js personOf): their picture, as an <img> with the host's address (the
+ * host's security policy must allow it in img-src), or their initials on their colour; a model's is square-cornered
+ * with a mark. Decorative (aria-hidden): the name beside it says who. A picture that fails to load gives way to the
+ * initials. A host's own colour is set through the CSSOM (a custom property), never a style attribute.
+ * @param {{ name, initials, colour, avatar, model }} p
+ * @param {Document} [doc]
+ */
+export function avatarNode(p, doc = document) {
+  const span = doc.createElement('span');
+  const colour = typeof p.colour === 'number' ? p.colour : 0;
+  span.className = `di-avatar di-avatar-c${colour}` + (p.model ? ' di-avatar-model' : '');
+  span.setAttribute('aria-hidden', 'true');
+  if (typeof p.colour === 'string' && globalThis.CSS?.supports?.('color', p.colour)) { span.classList.add('di-avatar-own'); span.style.setProperty('--di-avatar-bg', p.colour); }
+  const initials = () => { const i = doc.createElement('span'); i.className = 'di-avatar-initials'; i.textContent = p.initials; return i; };
+  if (p.avatar) {
+    const img = doc.createElement('img');
+    img.className = 'di-avatar-img';
+    img.setAttribute('alt', '');
+    img.setAttribute('decoding', 'async');
+    img.setAttribute('referrerpolicy', 'no-referrer');
+    img.addEventListener('error', () => { img.replaceWith(initials()); span.classList.remove('di-avatar-pic'); }, { once: true });
+    img.setAttribute('src', p.avatar);
+    span.classList.add('di-avatar-pic');
+    span.append(img);
+  } else span.append(initials());
+  return span;
+}
+
+// The author of a message (or a thread's first): an avatar and the name, as the host knows them. A model says so in
+// words too, for screen readers (the avatar's mark is decorative).
+function author(bridge, by, actor, nameTag = 'strong') {
+  const p = (bridge.person || (b => personOf(b, null, actor)))(by, actor);
+  const name = bridge.el(nameTag, { class: 'di-comment-author', text: p.name });
+  return bridge.el('span', { class: 'di-comment-who' }, [avatarNode(p), name, p.model && bridge.el('span', { class: 'di-sr', text: ' (model)' })].filter(Boolean));
+}
+
+// A small toggle button (aria-pressed), styled like the bar's Copy report: Mark urgent, Urgent only, Show resolved.
+function toggle(bridge, { label, icon, pressed = false, cls = '', show = true }) {
+  const b = bridge.el('button', { type: 'button', class: 'di-quiet di-toggle ' + cls, 'aria-pressed': String(!!pressed), title: label },
+    [icon && bridge.icon?.(icon), bridge.el('span', { class: show ? 'di-toggle-label' : 'di-sr', text: label })].filter(Boolean));
+  b.pressed = () => b.getAttribute('aria-pressed') === 'true';
+  b.set = v => b.setAttribute('aria-pressed', String(!!v));
+  return b;
+}
 
 /** Make a dialog movable by its heading: drag it, or arrow keys on the focused heading. */
 export function movableDialog(dialog, heading, { announce = () => {} } = {}) {
@@ -73,7 +146,7 @@ function shell(bridge, cls, title) {
 // The name field, when the host hasn't said who is writing (no actor): remembered in this browser.
 function nameField(bridge, n) {
   if (bridge.who()) return null;
-  const input = bridge.el('input', { type: 'text', id: `di-cm-${n}-name`, autocomplete: 'name', maxlength: '120' });
+  const input = bridge.el('input', { type: 'text', id: `di-cm-${n}-name`, autocomplete: 'name', maxlength: '120', spellcheck: 'false', 'data-gramm': 'false', 'data-gramm_editor': 'false', 'data-enable-grammarly': 'false' });
   input.value = bridge.rememberedName() || '';
   return { input, row: bridge.el('div', { class: 'di-comment-name' }, [bridge.el('label', { for: input.id, text: 'Your name' }), input]) };
 }
@@ -82,28 +155,33 @@ const nameNow = (bridge, f) => bridge.who() || (f && f.input.value.trim()) || ''
 /**
  * Insert → Comment…: the first message for the words selected (or a point, with none).
  * @param {object} bridge  The editor's: { el, root, who(), rememberedName(), rememberName(name), add(words, name) →
- *   { id } | { error }, open(id), announce, focus, quote (the selected words, or '') }.
+ *   { id } | { error } (a third argument, tags: ['urgent'] when marked), open(id), announce, focus, quote (the
+ *   selected words, or ''), and optionally person(by, actor) → people.js personOf, icon(name) → an <svg>, and
+ *   writingBox(textarea) (the editor's Grammarly setting) }.
  */
 export function openNewComment(bridge) {
   const { el } = bridge;
   const s = shell(bridge, 'di-comment-new', 'Comment');
-  const box = el('textarea', { id: `di-cm-${s.n}-text`, rows: '4', 'aria-describedby': `di-cm-${s.n}-hint` });
-  const hint = el('p', { class: 'di-hint', id: `di-cm-${s.n}-hint`, text: 'A note for the next person. It stays with the page and is never published. Markdown is kept as written.' });
+  const box = el('textarea', { id: `di-cm-${s.n}-text`, rows: '4' });
+  bridge.writingBox?.(box);
   const error = el('p', { class: 'di-error', role: 'alert' });
   const name = nameField(bridge, s.n);
+  const urgent = toggle(bridge, { label: 'Mark urgent', icon: 'flag', cls: 'di-comment-urgent-toggle', show: false });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const ok = el('button', { type: 'submit', class: 'di-primary', text: 'Comment' });
   const form = el('form', { method: 'dialog' }, [s.h2,
-    bridge.quote ? el('blockquote', { class: 'di-comment-quote', text: bridge.quote }) : el('p', { class: 'di-hint', text: 'Nothing is selected: the comment goes at the cursor.' }),
-    el('label', { for: box.id, text: 'Your comment' }), box, hint, name && name.row, error, el('div', { class: 'di-actions' }, [cancel, ok])].filter(Boolean));
+    bridge.quote ? el('blockquote', { class: 'di-comment-quote', text: bridge.quote }) : el('p', { class: 'di-hint', text: 'At the cursor.' }),
+    el('label', { for: box.id, text: 'Your comment' }), box, name && name.row, error,
+    el('div', { class: 'di-actions' }, [urgent, el('span', { class: 'di-spacer' }), cancel, ok])].filter(Boolean));
   s.dialog.append(form);
   cancel.addEventListener('click', () => s.close());
+  urgent.addEventListener('click', () => urgent.set(!urgent.pressed()));
   form.addEventListener('submit', e => {
     e.preventDefault();
     const who = nameNow(bridge, name);
-    if (!who) { error.textContent = 'Give your name, so the next person knows who wrote it.'; name?.input.focus(); return; }
+    if (!who) { error.textContent = 'Give your name.'; name?.input.focus(); return; }
     if (!box.value.trim()) { error.textContent = 'Write something first.'; box.focus(); return; }
-    const r = bridge.add(box.value, who);
+    const r = bridge.add(box.value, who, urgent.pressed() ? [URGENT] : []);
     if (r.error) { error.textContent = r.error; return; }
     if (name) bridge.rememberName(who);
     s.close({ focus: false });
@@ -117,8 +195,8 @@ export function openNewComment(bridge) {
 /**
  * A thread: its words, messages, Reply, Resolve or Reopen, and Delete thread.
  * @param {object} bridge  { el, root, who(), rememberedName(), rememberName(name), thread(id) → thread | null,
- *   quote(thread), reply(id, words, name), resolve(id, resolved, name), remove(id), goTo(id), announce, focus,
- *   canDelete? }. Each action returns { error } or {}.
+ *   quote(thread), reply(id, words, name), resolve(id, resolved, name), remove(id), tag(id, tag, on), goTo(id),
+ *   announce, focus, canDelete?, person?, icon?, writingBox? }. Each action returns { error } or {}.
  * @param {string} id
  */
 export function openThread(bridge, id) {
@@ -128,7 +206,9 @@ export function openThread(bridge, id) {
   const state = el('p', { class: 'di-comment-state' });
   const list = el('ol', { class: 'di-comment-messages', 'aria-label': 'Messages, oldest first' });
   const box = el('textarea', { id: `di-cm-${s.n}-reply`, rows: '3' });
+  bridge.writingBox?.(box);
   const name = nameField(bridge, s.n);
+  const urgent = toggle(bridge, { label: 'Mark urgent', icon: 'flag', cls: 'di-comment-urgent-toggle', show: false });
   const error = el('p', { class: 'di-error', role: 'alert' });
   const live = el('p', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   const replyB = el('button', { type: 'submit', class: 'di-primary', text: 'Reply' });
@@ -137,12 +217,12 @@ export function openThread(bridge, id) {
   const deleteB = el('button', { type: 'button', class: 'di-quiet di-comment-delete', text: 'Delete thread…' });
   const closeB = el('button', { type: 'button', class: 'di-quiet', text: 'Close' });
   const sure = el('div', { class: 'di-comment-confirm', role: 'group', 'aria-label': 'Delete this thread?', hidden: true }, [
-    el('span', { text: 'Delete the whole thread? The commented words stay; the messages go.' }),
+    el('span', { text: 'Delete the whole thread? The commented words stay.' }),
     el('button', { type: 'button', class: 'di-danger', text: 'Delete' }), el('button', { type: 'button', class: 'di-quiet', text: 'Keep it' })]);
   const [sureYes, sureNo] = sure.querySelectorAll('button');
   const form = el('form', { method: 'dialog', class: 'di-comment-reply' }, [el('label', { for: box.id, text: 'Reply' }), box, name && name.row, error,
     el('div', { class: 'di-actions' }, [deleteB, goB, resolveB, el('span', { class: 'di-spacer' }), closeB, replyB])].filter(Boolean));
-  s.dialog.append(s.h2, quote, state, list, form, sure, live);
+  s.dialog.append(s.h2, quote, el('div', { class: 'di-comment-head' }, [state, urgent]), list, form, sure, live);
 
   function draw() {
     const t = bridge.thread(id);
@@ -154,8 +234,9 @@ export function openThread(bridge, id) {
       : `Resolved by ${t.resolved.by || 'someone'}, ${whenText(t.resolved.at)}`;
     state.classList.toggle('di-comment-resolved', !t.open);
     list.replaceChildren(...t.messages.map(m => el('li', { class: 'di-comment-message' }, [
-      el('p', { class: 'di-comment-meta' }, [el('strong', { text: m.by || 'Someone' }), document.createTextNode(' · '), el('time', { datetime: m.at, text: whenText(m.at) })]),
-      el('p', { class: 'di-comment-text', text: m.text })])));
+      el('p', { class: 'di-comment-meta' }, [author(bridge, m.by || 'Someone', m.actor), document.createTextNode(' · '), el('time', { datetime: m.at, text: whenText(m.at) })]),
+      el('div', { class: 'di-comment-text' }, messageNodes(m.text))])));
+    urgent.set(t.urgent);
     if (!t.messages.length) list.append(el('li', { class: 'di-hint', text: 'No messages yet.' }));
     resolveB.textContent = t.open ? 'Resolve' : 'Reopen';
     goB.hidden = !t.anchor;
@@ -176,6 +257,13 @@ export function openThread(bridge, id) {
     if (!box.value.trim()) { error.textContent = 'Write a reply first.'; box.focus(); return; }
     if (act(who => bridge.reply(id, box.value, who), 'Reply added.')) { box.value = ''; box.focus(); }
   });
+  urgent.addEventListener('click', () => {
+    error.textContent = '';
+    const on = !urgent.pressed(), r = bridge.tag(id, URGENT, on);
+    if (r && r.error) { error.textContent = r.error; return; }
+    draw(); const said = on ? 'Marked urgent.' : 'No longer urgent.'; live.textContent = said; bridge.announce(said);
+  });
+  if (!bridge.tag) urgent.hidden = true;
   resolveB.addEventListener('click', () => { const t = bridge.thread(id); act(who => bridge.resolve(id, !!t?.open, who), t?.open ? 'Resolved.' : 'Reopened.'); resolveB.focus(); });
   goB.addEventListener('click', () => { s.close({ focus: false }); bridge.goTo(id); });
   closeB.addEventListener('click', () => s.close());
@@ -193,7 +281,7 @@ export function openThread(bridge, id) {
 }
 
 /**
- * Tools → Comments…: every thread, filtered, with Show resolved; Enter or a click opens one.
+ * Tools → Comments…: every thread, filtered, with Urgent only and Show resolved; Enter or a click opens one.
  * @param {object} bridge  As openThread's, plus { threads() → threads, text() → the whole text, copyReport(report),
  *   showResolved: { get, set } }.
  */
@@ -201,24 +289,30 @@ export function openCommentsList(bridge) {
   const { el } = bridge;
   const s = shell(bridge, 'di-comment-list', 'Comments');
   const filter = el('input', { type: 'search', id: `di-cm-${s.n}-filter`, placeholder: 'Filter', 'aria-label': 'Filter comments by their words or who wrote them' });
-  const resolved = el('input', { type: 'checkbox', id: `di-cm-${s.n}-resolved` });
-  resolved.checked = !!bridge.showResolved.get();
+  // Urgent only and Show resolved: toggle buttons (aria-pressed), like the bar's Copy report.
+  const urgentOnly = toggle(bridge, { label: 'Urgent only', icon: 'flag', cls: 'di-comment-urgent-only' });
+  const resolved = toggle(bridge, { label: 'Show resolved', pressed: !!bridge.showResolved.get(), cls: 'di-comment-show-resolved' });
   const copyB = el('button', { type: 'button', class: 'di-quiet', text: 'Copy report' });
   const closeB = el('button', { type: 'button', class: 'di-quiet', text: 'Close' });
   const count = el('p', { class: 'di-comment-count', role: 'status', 'aria-live': 'polite' });
   const list = el('ul', { class: 'di-comment-rows', 'aria-label': 'Comments, in the order of the text' });
-  const bar = el('div', { class: 'di-comment-bar' }, [filter, el('label', { for: resolved.id, class: 'di-check' }, [resolved, document.createTextNode(' Show resolved')]), copyB]);
+  const bar = el('div', { class: 'di-comment-bar' }, [filter, urgentOnly, resolved, copyB]);
   s.dialog.append(s.h2, bar, count, list, el('div', { class: 'di-actions' }, [closeB]));
 
   function draw() {
     const all = bridge.threads(), want = filter.value.trim().toLowerCase();
-    const shown = all.filter(t => (resolved.checked || t.open) && (!want || [bridge.quote(t), ...t.messages.map(m => m.by + ' ' + m.text)].join(' ').toLowerCase().includes(want)));
+    const shown = all.filter(t => (resolved.pressed() || t.open) && (!urgentOnly.pressed() || t.urgent) &&
+      (!want || [bridge.quote(t), ...t.tags, ...t.messages.map(m => m.by + ' ' + m.text + ' ' + messagePlain(m.text))].join(' ').toLowerCase().includes(want)));
     count.textContent = all.length ? `${countText(all)}${shown.length !== all.length ? ` · ${shown.length} shown` : ''}` : 'No comments yet. Select some words, then Insert → Comment….';
     list.replaceChildren(...shown.map(t => {
-      const q = bridge.quote(t), replies = t.messages.length - 1;
-      const b = el('button', { type: 'button', class: 'di-comment-row' + (t.open ? '' : ' di-comment-resolved'), 'data-id': t.id }, [
-        el('span', { class: 'di-comment-row-quote', text: t.anchor ? (t.anchor.point ? 'At a point' : `“${q}”`) : 'Its words were deleted' }),
-        el('span', { class: 'di-comment-row-first', text: threadSummary(t, 90) }),
+      const q = bridge.quote(t), replies = t.messages.length - 1, m0 = t.messages[0];
+      const first = m0 ? messagePlain(m0.text) : '';
+      const b = el('button', { type: 'button', class: 'di-comment-row' + (t.open ? '' : ' di-comment-resolved') + (t.urgent ? ' di-comment-urgent' : ''), 'data-id': t.id }, [
+        el('span', { class: 'di-comment-row-quote' }, [t.urgent && el('span', { class: 'di-comment-flag', title: 'Urgent' }, [bridge.icon?.('flag'), el('span', { class: 'di-sr', text: 'Urgent: ' })].filter(Boolean)),
+          document.createTextNode(t.anchor ? (t.anchor.point ? 'At a point' : `“${q}”`) : 'Its words were deleted')].filter(Boolean)),
+        m0 ? el('span', { class: 'di-comment-row-first' }, [author(bridge, m0.by || 'Someone', m0.actor, 'span'),
+          el('span', { class: 'di-comment-row-words', text: first.length > 90 ? first.slice(0, 89).trimEnd() + '…' : first })])
+          : el('span', { class: 'di-comment-row-first', text: threadSummary(t, 90) }),
         el('span', { class: 'di-comment-row-meta', text: [replies > 0 && `${replies} repl${replies === 1 ? 'y' : 'ies'}`, !t.open && `resolved by ${t.resolved.by}`, t.messages.length && whenText(t.messages[t.messages.length - 1].at)].filter(Boolean).join(' · ') })]);
       b.addEventListener('click', () => { const d = openThread(bridge, t.id); if (d) d.addEventListener('close', () => { if (s.dialog.isConnected) { draw(); (list.querySelector(`[data-id="${CSS.escape(t.id)}"]`) || filter).focus(); } }); });
       return el('li', {}, [b]);
@@ -233,8 +327,9 @@ export function openCommentsList(bridge) {
     rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
   });
   filter.addEventListener('input', draw);
-  resolved.addEventListener('change', () => { bridge.showResolved.set(resolved.checked); draw(); });
-  copyB.addEventListener('click', () => bridge.copyReport(commentsReport(bridge.text(), { resolved: resolved.checked, date: bridge.date })));
+  resolved.addEventListener('click', () => { resolved.set(!resolved.pressed()); bridge.showResolved.set(resolved.pressed()); draw(); });
+  urgentOnly.addEventListener('click', () => { urgentOnly.set(!urgentOnly.pressed()); draw(); });
+  copyB.addEventListener('click', () => bridge.copyReport(commentsReport(bridge.text(), { resolved: resolved.pressed(), date: bridge.date })));
   closeB.addEventListener('click', () => s.close());
   draw();
   s.show(list.querySelector('.di-comment-row') || filter);
@@ -254,7 +349,7 @@ export function openCommentsList(bridge) {
 export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
   if (!root || !root.querySelector('.di-comment-anchor')) return 0;
   const byId = new Map(threads.map(t => [t.id, t]));
-  const label = t => (t ? `Comment, ${t.open ? 'open' : 'resolved'}: ${threadSummary(t, 100)}${t.messages.length > 1 ? `, ${t.messages.length - 1} repl${t.messages.length === 2 ? 'y' : 'ies'}` : ''}. Press Enter to open it.` : 'Comment');
+  const label = t => (t ? `Comment, ${t.open ? 'open' : 'resolved'}${t.urgent ? ', urgent' : ''}: ${threadSummary(t, 100)}${t.messages.length > 1 ? `, ${t.messages.length - 1} repl${t.messages.length === 2 ? 'y' : 'ies'}` : ''}. Press Enter to open it.` : 'Comment');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   const active = [], jobs = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -277,14 +372,14 @@ export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
       const mark = document.createElement('mark');
       mark.className = 'di-comment-mark' + (on ? '' : ' di-comment-quiet') + (t && !t.open ? ' di-comment-resolved' : '');
       mark.dataset.diComment = id;
-      if (on && !first.has(id)) { first.add(id); mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', label(t)); }
+      if (on && !first.has(id)) { first.add(id); mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', label(t)); if (t.urgent) mark.classList.add('di-comment-urgent'); }
       inner.replaceWith(mark); mark.append(inner); inner = mark;
       count++;
     }
   }
   for (const span of root.querySelectorAll('.di-comment-anchor[data-di-edge="point"]')) {
     const t = byId.get(span.dataset.diComment), on = t && (t.open || showResolved);
-    span.className = 'di-comment-point' + (on ? '' : ' di-comment-quiet');
+    span.className = 'di-comment-point' + (on ? '' : ' di-comment-quiet') + (on && t.urgent ? ' di-comment-urgent' : '');
     if (on) { span.tabIndex = 0; span.setAttribute('role', 'button'); span.setAttribute('aria-label', label(t)); }
     count++;
   }

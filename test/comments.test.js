@@ -294,3 +294,134 @@ test('draft-inator comments: threads listed from Markdown; built HTML with a com
   assert.equal(main(['comments', dir], quiet), 1);
   fs.rmSync(dir, { recursive: true });
 });
+
+// ---------- Messages' Markdown, a safe subset (parseMessage, messageNodes) ----------
+// A tiny stand-in for document, enough for messageNodes and avatarNode: elements with attributes, children, and text.
+function fakeDocument() {
+  const node = tag => ({
+    tagName: tag.toUpperCase(), attrs: {}, children: [], className: '', listeners: {},
+    classList: { add() {}, remove() {} }, style: { setProperty() {} },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, append(...k) { this.children.push(...k); },
+    addEventListener(k, f) { this.listeners[k] = f; },
+    set textContent(v) { this.children = [{ text: String(v) }]; },
+    get innerHTML() { throw new Error('innerHTML is never used'); }, set innerHTML(v) { throw new Error('innerHTML is never used'); }
+  });
+  return { createElement: node, createTextNode: t => ({ text: t }) };
+}
+const html = n => (n.text !== undefined ? n.text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  : `<${n.tagName.toLowerCase()}${Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('')}>${n.children.map(html).join('')}</${n.tagName.toLowerCase()}>`);
+const { messageNodes, avatarNode } = await import('../src/editor/comments-dialog.js');
+const shown = text => messageNodes(text, fakeDocument()).map(html).join('');
+
+test('messages: emphasis, strong, code, links, line breaks, and paragraphs; everything else is text', () => {
+  assert.equal(shown('Is the bell *visible* from **the** nave?'), '<p>Is the bell <em>visible</em> from <strong>the</strong> nave?</p>');
+  assert.equal(shown('_one_ and __two__, snake_case_name'), '<p><em>one</em> and <strong>two</strong>, snake_case_name</p>');
+  assert.equal(shown('*a **b** c*'), '<p><em>a <strong>b</strong> c</em></p>');
+  assert.equal(shown('***both***'), '<p><strong><em>both</em></strong></p>');
+  assert.equal(shown('Use `*not em*` and `` a ` b ``'), '<p>Use <code>*not em*</code> and <code>a ` b</code></p>');
+  assert.equal(shown('See [the notes](https://example.com/a_(b)?x=1&y=2).'),
+    '<p>See <a href="https://example.com/a_(b)?x=1&amp;y=2" rel="noopener noreferrer" target="_blank">the notes</a>.</p>');
+  assert.equal(shown('one\ntwo\n\nthree'), '<p>one<br></br>two</p><p>three</p>');
+  assert.equal(shown('\\*kept\\* and 2 * 3 * 4 and **unclosed'), '<p>*kept* and 2 * 3 * 4 and **unclosed</p>');
+  assert.equal(shown('# not a heading\n- not a list'), '<p># not a heading<br></br>- not a list</p>');
+  assert.equal(C.messagePlain('Is the bell *visible*? See [x](https://a.example) and `y`.\n\nNext.'), 'Is the bell visible? See x and y. Next.');
+  assert.match(C.threadSummary({ messages: [{ by: 'Mara Ellison', text: 'Is the bell *visible*?' }] }), /^Mara Ellison: Is the bell visible\?$/);
+});
+
+test('messages: injection attempts stay text; only absolute http(s) links become links', () => {
+  const attempts = [
+    '<script>alert(1)</script>', '<img src=x onerror=alert(1)>', '"><svg onload=alert(1)>', '&lt;b&gt; &amp;',
+    '[x](javascript:alert(1))', '[x](JaVaScRiPt:alert(1))', '[x]( javascript:alert(1) )', '[x](data:text/html,<script>alert(1)</script>)',
+    '[x](vbscript:msgbox)', '[x](//evil.example/a)', '[x](/relative)', '[x](https://ok.example/"onmouseover="alert(1))',
+    '[<img src=x onerror=alert(1)>](https://ok.example)', '*<b>bold</b>*', '`<script>`', '{comment threads}'
+  ];
+  const kinds = new Set(['text', 'br', 'code', 'em', 'strong', 'link']);
+  const walk = (nodes, f) => nodes.forEach(n => { f(n); if (n.children) walk(n.children, f); });
+  for (const a of attempts) {
+    const tree = C.parseMessage(a);
+    walk(tree.flat(), n => {
+      assert.ok(kinds.has(n.type), `${a}: only known nodes`);
+      if (n.type === 'link') assert.match(n.href, /^https:\/\/ok\.example\//, `${a}: only http(s)`);
+    });
+    const out = shown(a);
+    assert.ok(!/<(script|img|svg|b)\b/i.test(out), `${a}: no markup but ours: ${out}`);
+    assert.ok(!/href="(?!https:\/\/ok\.example\/)/.test(out), `${a}: no other link: ${out}`);
+  }
+  assert.equal(shown('<script>alert(1)</script>'), '<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
+  assert.equal(shown('[x](javascript:alert(1))'), '<p>[x](javascript:alert(1))</p>');
+  assert.equal(C.safeLink('https://a.example/x'), 'https://a.example/x');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', '//a.example', 'ftp://a.example', 'mailto:a@b.c', 'http:/x']) assert.equal(C.safeLink(bad), '', bad);
+});
+
+// ---------- People (people.js) and avatars ----------
+test('people: looked up by actor id, then name; initials and colour worked out; models marked; unsafe pictures refused', async () => {
+  const P = await import('../src/editor/people.js');
+  assert.equal(P.initialsOf('Mara Ellison'), 'ME');
+  assert.equal(P.initialsOf('Ada'), 'A');
+  assert.equal(P.initialsOf('jun park-lee'), 'JL');
+  assert.equal(P.initialsOf('  '), '?');
+  assert.equal(P.colourIndex('Mara Ellison'), P.colourIndex(' mara ellison '));
+  assert.ok(P.colourIndex('Jun Park') >= 0 && P.colourIndex('Jun Park') < P.AVATAR_COLOURS);
+  const people = { 'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.svg' }, 'Jun Park': { initials: 'JP', colour: '#0f766e' }, bot: { kind: 'model' } };
+  assert.deepEqual(P.personOf('Mara E.', people, { id: 'mara-ellison' }), { name: 'Mara Ellison', initials: 'ME', colour: P.colourIndex('Mara Ellison'), avatar: '/people/mara.svg', kind: null, model: false });
+  assert.equal(P.personOf('Jun Park', people).colour, '#0f766e');
+  assert.equal(P.personOf('Jun Park', people).avatar, '');
+  assert.equal(P.personOf('Review bot', people, { id: 'bot' }).model, true);
+  assert.equal(P.personOf('Someone new', people).initials, 'SN');
+  assert.equal(P.personOf({ id: 'x', name: 'Ada Quinn', kind: 'model' }).model, true);
+  assert.equal(P.personOf('Ada Quinn', who => (who.name === 'Ada Quinn' ? { avatar: 'https://cdn.example/ada.png' } : null)).avatar, 'https://cdn.example/ada.png');
+  assert.equal(P.personOf('Ada Quinn', () => { throw new Error('host failed'); }).initials, 'AQ');
+  assert.equal(P.personOf('Ada', { Ada: { avatar: 'javascript:alert(1)' } }).avatar, '');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,<b>', 'vbscript:x', 'file:///etc/passwd']) assert.equal(P.avatarURL(bad), '', bad);
+  for (const ok of ['/a.png', 'a.svg', 'https://cdn.example/a.jpg', 'blob:https://x/1', 'data:image/png;base64,AAAA', 'data:image/svg+xml,%3Csvg%3E']) assert.equal(P.avatarURL(ok), ok, ok);
+  // The avatar: an <img> for a picture, initials otherwise; decorative.
+  const pic = avatarNode(P.personOf('Mara', people, { id: 'mara-ellison' }), fakeDocument());
+  assert.equal(pic.attrs['aria-hidden'], 'true');
+  assert.equal(pic.children[0].tagName, 'IMG');
+  assert.equal(pic.children[0].attrs.src, '/people/mara.svg');
+  assert.equal(pic.children[0].attrs.alt, '');
+  const ini = avatarNode(P.personOf('Jun Park', people), fakeDocument());
+  assert.equal(html(ini.children[0]), '<span>JP</span>');
+  assert.ok(!('style' in ini.attrs), 'never a style attribute');
+});
+
+// ---------- Tags (urgent) ----------
+test('tags: urgent on and off, other tags kept in order, round trip, a second pass changes nothing, and merging as a set', () => {
+  const text = `A {comment id:c1}word{comment end | id:c1} here.
+
+{comment threads}
+{
+  "c1": {
+    "messages": [
+      { "by": "Mara Ellison", "at": "2026-12-24T10:00:00Z", "text": "Check." }
+    ],
+    "tags": ["later", "x-house"],
+    "extra": 1
+  }
+}
+{comment end}
+`;
+  assert.deepEqual(C.findComments(text).threads[0].tags, ['later', 'x-house']);
+  assert.equal(C.findComments(text).threads[0].urgent, false);
+  const on = C.setTag(text, 'c1', C.URGENT, true).text;
+  assert.deepEqual(C.findComments(on).threads[0].tags, ['later', 'x-house', 'urgent']);
+  assert.equal(C.findComments(on).threads[0].urgent, true);
+  assert.equal(C.setTag(on, 'c1', C.URGENT, true).text, on, 'a second pass changes nothing');
+  assert.ok(on.includes('"extra": 1'), 'unknown keys kept');
+  const off = C.setTag(on, 'c1', C.URGENT, false).text;
+  assert.equal(off, text, 'off again: byte for byte as it was');
+  assert.equal(C.setTag(off, 'c1', C.URGENT, false).text, off);
+  // Only urgent: tags goes when it's empty.
+  const plain = C.addComment('Words here.', { start: 0, end: 5, by: 'Ada Quinn', text: 'Now!', at: '2026-12-24T10:00:00Z', id: 'u1', tags: ['urgent'] }).text;
+  assert.match(plain, /"tags": \["urgent"\]/);
+  assert.ok(!C.setTag(plain, 'u1', C.URGENT, false).text.includes('"tags"'));
+  // A tags that isn't a list is kept and refused.
+  const odd = text.replace('["later", "x-house"]', '"later"');
+  assert.match(C.setTag(odd, 'c1', C.URGENT, true).error, /aren't a list/);
+  assert.equal(C.findComments(odd).threads[0].tags.length, 0);
+  // Merging: one side marks urgent, the other takes "later" off: both happen.
+  const theirs = C.setTag(text, 'c1', 'later', false).text;
+  const merged = C.mergeStores(C.findComments(text).store.data, C.findComments(on).store.data, C.findComments(theirs).store.data);
+  assert.deepEqual(merged.c1.tags, ['x-house', 'urgent']);
+  assert.equal(C.commentsReport(on).sections[0].heading, 'On “word” (open, urgent)');
+});

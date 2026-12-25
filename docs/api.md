@@ -62,6 +62,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
 | `comments` | `boolean` | `false` turns comments off: no Insert → Comment… or Tools → Comments…, and `{comment …}` tags stay in the text box as text. They are still never published (default `true`) |
+| `people` | `{ [idOrName]: { name?, avatar?, initials?, colour?, kind? } }` or `(actor) => person \| null` | Who wrote each comment, for the avatars beside their names: looked up by a message's `actor.id`, then its `by`; over `window.DRAFT_PEOPLE`. `avatar` is an image address (`http(s):`, a path, `blob:`, `data:image/…`), which your `img-src` must allow; with none, initials on a colour worked out from the name. `kind: 'model'` marks a model. The `actor` option may carry the same fields for the writer ([the data contract](data-contract.md#people-added-25-dec-2026)) |
 | `mode` | `'comment'` | Comment-only: the text is read only; Insert holds Comment… alone; comments can be added, answered, resolved, and deleted (for a reviewer's pass). The host's own changes (`text`, `insert()`, merges) still go through |
 | `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
@@ -97,7 +98,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
-| `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, anchored, point }]` |
+| `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
 | `openComments()` | Open the Comments list (Tools → Comments…) |
 
 ## Events
@@ -354,10 +355,22 @@ alike.
 | `commentPlaceholders(text)`, `commentMarkHTML(html, marks)` | The editor preview's anchors: placeholders through the Markdown renderer, then empty marker spans |
 | `newCommentId(text, random)`, `commentOpen(id)`, `commentClose(id)`, `commentPoint(id)`, `stamp(date)` | A new unique id (`k3x9`), the three anchor tags, and an instant as the store writes it |
 | `commentInsert(text, start, end, id)`, `applyEdits(text, edits)` | Where a new comment's anchors go (never inside a tag, code, or maths, never before a heading's `#`) |
-| `addComment(text, { start, end, by, text, at?, id? })`, `replyTo(text, id, { by, text, at? })`, `setResolved(text, id, resolved, { by, at? })`, `deleteThread(text, id)` | The changes the dialogs make: `{ text }` (and `id`), or `{ error }`. `by` is a name or an actor (`{ id, name }`) |
+| `addComment(text, { start, end, by, text, at?, id?, tags? })`, `replyTo(text, id, { by, text, at? })`, `setResolved(text, id, resolved, { by, at? })`, `deleteThread(text, id)` | The changes the dialogs make: `{ text }` (and `id`), or `{ error }`. `by` is a name or an actor (`{ id, name }`) |
+| `setTag(text, id, tag, on)`, `URGENT` | A thread's tag on or off, its other tags kept in order (`{ text }` or `{ error }`); `'urgent'`, the one the dialogs offer |
+| `parseMessage(text)`, `messagePlain(text)`, `safeLink(href)` | A message's safe Markdown subset as a tree (paragraphs of `text`, `br`, `code`, `em`, `strong`, `link` nodes; nothing else); its words without marks; a link's address if it is absolute http or https, else `''` |
 | `writeStore(text, data)` | The store set to `data`, in place, or added at the end, or removed when empty; throws on a store that can't be read |
 | `mergeStores(base, mine, theirs)`, `separateStores(base, mine, theirs)` | Thread-by-thread, message-by-message merging (`merge3` uses it) |
-| `threadSummary(t, n)`, `quoteOf(text, anchor, n)`, `whenText(at)`, `countText(threads)`, `commentsReport(text, { title, date, resolved })` | Words for people, and the comments as a report.js report |
+| `threadSummary(t, n)` (Markdown marks left out), `quoteOf(text, anchor, n)`, `whenText(at)`, `countText(threads)`, `commentsReport(text, { title, date, resolved })` | Words for people, and the comments as a report.js report |
+
+### people.js
+
+Who wrote a comment, for its avatar. Pure.
+
+| Export | |
+|---|---|
+| `personOf(who, people, actor)` | `{ name, initials, colour, avatar, kind, model }` for a name or an actor, looked up in `people` (an object keyed by id or name, or a function given `{ id, name, kind }`); `colour` is an index unless the host gave a CSS colour |
+| `initialsOf(name)`, `colourIndex(name)`, `AVATAR_COLOURS` | "Mara Ellison" → "ME"; the name's colour, 0–7, the same every time; how many there are (`di-avatar-c0` … `c7`) |
+| `avatarURL(url)` | The address if it may go in an `<img>` (`http(s):`, a path, `blob:`, `data:image/…`), else `''` |
 
 ### frontmatter.js and yaml.js
 
@@ -453,7 +466,7 @@ Exported for tests; open them through the editor, not directly.
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |
-| `comments-dialog.js` | `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export), `movableDialog(dialog, heading)` (drag the heading, or arrow keys on it) |
+| `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export), `movableDialog(dialog, heading)` (drag the heading, or arrow keys on it) |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |

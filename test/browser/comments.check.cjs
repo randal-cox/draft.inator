@@ -5,8 +5,10 @@
 // It needs Playwright (require('playwright')) with its Chromium. On the demo's ?sample=comments page, under its strict
 // Content Security Policy: the threads kept out of the text box and Tidy view but in the whole text; a comment added
 // on a selection (⌘⌥M / Ctrl+Alt+M); a reply; resolve and reopen; the Comments list with its filter and Show
-// resolved; overlapping highlights; chips in Tidy view; comment-only mode; and the preview's print and an HTML
-// export holding nothing of the comments.
+// resolved (a toggle button); overlapping highlights; avatars beside authors (pictures, and initials with a mark for a
+// model); messages' Markdown built as nodes, injection kept as text; the urgent toggle, its flags, and Urgent only;
+// the toolbar's Comment button and the menu icons; Grammarly off in comment boxes; chips in Tidy view; comment-only
+// mode; and the preview's print and an HTML export holding nothing of the comments.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -90,7 +92,14 @@ const SECRET = 'This sentence is for the referee';
     const ld = page.locator('dialog.di-comment-list');
     await ld.waitFor();
     assert.equal(await ld.locator('.di-comment-row').count(), 4, 'open threads only');
-    await ld.getByLabel('Show resolved').check();
+    // Show resolved: a toggle button (aria-pressed), like Copy report, not a checkbox; and no yellow bar beside it.
+    const sr = ld.getByRole('button', { name: 'Show resolved' });
+    assert.equal(await sr.getAttribute('aria-pressed'), 'false');
+    assert.equal(await ld.locator('input[type=checkbox], .di-check').count(), 0);
+    const bars = await ld.locator('.di-comment-bar > *').evaluateAll(ns => ns.map(n => getComputedStyle(n).borderLeftWidth + ' ' + getComputedStyle(n).borderLeftColor));
+    assert.ok(!bars.some(b => /^4px/.test(b)), 'no 4px bar: ' + bars.join(', '));
+    await sr.click();
+    assert.equal(await sr.getAttribute('aria-pressed'), 'true');
     assert.equal(await ld.locator('.di-comment-row').count(), 6);
     await ld.getByRole('searchbox').fill('jun');
     assert.equal(await ld.locator('.di-comment-row').count(), 2);
@@ -103,6 +112,125 @@ const SECRET = 'This sentence is for the referee';
     await menu(page, 'Tools').click();
     await page.locator('.di-menu [data-cmd=comments]').click();
     await ld.waitFor();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('avatars beside each author, in a thread and in the list: pictures for people, initials and a mark for a model', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
+    await page.locator('.di-article mark.di-comment-mark[data-di-comment="w6h3"]').first().click();
+    const td = page.locator('dialog.di-comment-thread');
+    await td.waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('dialog.di-comment-thread .di-avatar-img')].every(i => i.complete && i.naturalWidth > 0));
+    const r = await td.evaluate(d => [...d.querySelectorAll('.di-comment-message')].map(m => {
+      const a = m.querySelector('.di-avatar');
+      return { name: m.querySelector('.di-comment-author').textContent, img: a.querySelector('img')?.getAttribute('src') || null, initials: a.querySelector('.di-avatar-initials')?.textContent || null,
+        model: a.classList.contains('di-avatar-model'), hidden: a.getAttribute('aria-hidden'), round: getComputedStyle(a).borderRadius, style: a.hasAttribute('style'),
+        sr: m.querySelector('.di-comment-who .di-sr')?.textContent || '' };
+    }));
+    assert.equal(r.length, 2);
+    assert.equal(r[0].name, 'Ada Quinn');
+    assert.match(r[0].img, /avatars\/ada\.svg$/);
+    assert.equal(r[0].hidden, 'true');
+    assert.equal(r[0].round, '50%');
+    assert.equal(r[1].name, 'Review bot');
+    assert.equal(r[1].img, null);
+    assert.equal(r[1].initials, 'RB');
+    assert.ok(r[1].model && r[1].round !== '50%', 'a model is square-cornered');
+    assert.equal(r[1].sr, ' (model)');
+    assert.ok(!r.some(x => x.style), 'no style attributes');
+    await page.keyboard.press('Escape');
+    await page.locator('.di-comment-count-button').click();
+    const ld = page.locator('dialog.di-comment-list');
+    await ld.waitFor();
+    const rows = await ld.locator('.di-comment-row').evaluateAll(bs => bs.map(b => ({ name: b.querySelector('.di-comment-author')?.textContent, img: b.querySelector('.di-avatar img')?.getAttribute('src') || '' })));
+    assert.deepEqual(rows.map(x => x.name), ['Mara Ellison', 'Ada Quinn', 'Mara Ellison', 'Ada Quinn']);
+    assert.ok(rows.every(x => /avatars\/(mara|ada)\.svg$/.test(x.img)));
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('messages show a little Markdown, built as nodes; markup and javascript: links stay text', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
+    await page.locator('.di-article mark.di-comment-mark[data-di-comment="k3x9"]').first().click();
+    const td = page.locator('dialog.di-comment-thread');
+    await td.waitFor();
+    assert.equal(await td.locator('.di-comment-text em').first().textContent(), 'visible');
+    assert.ok(!(await td.locator('.di-comment-text').first().textContent()).includes('*'));
+    // A reply that tries to inject.
+    await td.getByLabel('Reply').fill('**Sure.** <img src=x onerror="window.pwned=1"> [x](javascript:window.pwned=2) and [ok](https://example.com/a)\nnext line');
+    await td.getByRole('button', { name: 'Reply' }).click();
+    const last = td.locator('.di-comment-message').last().locator('.di-comment-text');
+    assert.equal(await last.locator('strong').textContent(), 'Sure.');
+    assert.equal(await last.locator('img').count(), 0);
+    assert.equal(await last.locator('a').count(), 1);
+    assert.equal(await last.locator('a').getAttribute('href'), 'https://example.com/a');
+    assert.equal(await last.locator('a').getAttribute('rel'), 'noopener noreferrer');
+    assert.match(await last.textContent(), /<img src=x onerror="window.pwned=1"> \[x\]\(javascript:window.pwned=2\)/);
+    assert.equal(await page.evaluate(() => window.pwned), undefined);
+    await page.keyboard.press('Escape');
+    // The bot's message: strong, code, a link, and a line break.
+    await page.locator('.di-article mark.di-comment-mark[data-di-comment="w6h3"]').first().click();
+    const bot = page.locator('dialog.di-comment-thread .di-comment-message').last().locator('.di-comment-text');
+    assert.equal(await bot.locator('strong').textContent(), 'second pull');
+    assert.equal(await bot.locator('code').textContent(), 'bell rope');
+    assert.equal(await bot.locator('br').count(), 1);
+    assert.equal(await bot.locator('a[target=_blank][rel="noopener noreferrer"]').count(), 1);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('urgent: a quiet flag toggle, unpressed; urgent threads flagged in the list and the text; Urgent only', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
+    // The sample's m7q2 is urgent: a flag on its highlight.
+    assert.equal(await page.locator('.di-article mark.di-comment-mark.di-comment-urgent[data-di-comment="m7q2"]').count(), 1);
+    assert.equal(await page.locator('.di-article mark.di-comment-urgent').count(), 1);
+    // The toolbar's Comment button, in the group with Footnote and Citation.
+    const cb = page.locator('.di-row-insert .di-group [data-cmd=comment]');
+    assert.equal(await cb.count(), 1);
+    assert.ok(await cb.evaluate(b => !!b.parentElement.querySelector('[data-cmd=footnote]') && !!b.querySelector('svg.di-icon')));
+    await page.evaluate(() => { const s = document.querySelector('.di-source'); const at = s.value.indexOf('The crypt door'); s.focus(); s.setSelectionRange(at, at + 14); });
+    await cb.click();
+    const nd = page.locator('dialog.di-comment-new');
+    await nd.waitFor();
+    assert.equal(await nd.locator('.di-hint').count(), 0, 'no help text');
+    assert.equal(await nd.locator('textarea').getAttribute('data-gramm'), 'false', 'Grammarly off in comment boxes, as in the text');
+    const flag = nd.getByRole('button', { name: 'Mark urgent' });
+    assert.equal(await flag.getAttribute('aria-pressed'), 'false');
+    await flag.click();
+    assert.equal(await flag.getAttribute('aria-pressed'), 'true');
+    await nd.getByLabel('Your comment').fill('Fix before Friday.');
+    await nd.getByRole('button', { name: 'Comment' }).click();
+    const t = await page.evaluate(() => window.draftEditor.comments().find(x => x.messages[0]?.text === 'Fix before Friday.'));
+    assert.deepEqual(t.tags, ['urgent']);
+    assert.ok((await page.evaluate(() => window.draftEditor.text)).includes(`"tags": ["urgent"]`));
+    // In the list: a flag on urgent rows, and Urgent only.
+    await page.locator('.di-comment-count-button').click();
+    const ld = page.locator('dialog.di-comment-list');
+    await ld.waitFor();
+    assert.equal(await ld.locator('.di-comment-row .di-comment-flag').count(), 2);
+    await ld.getByRole('button', { name: 'Urgent only' }).click();
+    assert.equal(await ld.locator('.di-comment-row').count(), 2);
+    // Off again from the thread dialog.
+    await ld.locator(`.di-comment-row[data-id="${t.id}"]`).click();
+    const td = page.locator('dialog.di-comment-thread');
+    await td.waitFor();
+    assert.equal(await td.locator('textarea').getAttribute('data-gramm'), 'false');
+    const tf = td.getByRole('button', { name: 'Mark urgent' });
+    assert.equal(await tf.getAttribute('aria-pressed'), 'true');
+    await tf.click();
+    assert.equal(await tf.getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(await page.evaluate(id => window.draftEditor.comments().find(x => x.id === id).tags, t.id), []);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelectorAll('dialog.di-comment-list .di-comment-row').length === 1, null, { timeout: 3000 });   // redrawn when the thread closes
+    await page.keyboard.press('Escape');
+    // Insert → Comment… and Tools → Comments… have icons.
+    await menu(page, 'Insert').click();
+    assert.equal(await page.locator('.di-menu [data-cmd=comment] svg.di-icon').count(), 1);
+    await page.keyboard.press('Escape');
+    await menu(page, 'Tools').click();
+    assert.equal(await page.locator('.di-menu [data-cmd=comments] svg.di-icon').count(), 1);
     await page.keyboard.press('Escape');
     assert.deepEqual(page.errors, []);
     await context.close();

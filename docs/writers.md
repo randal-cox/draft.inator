@@ -240,15 +240,20 @@ A comment is a note on some words for the next person: a question, a doubt, a "c
 it's settled someone resolves it. Comments stay with the page (in its versions too) and are **never published**:
 not in the preview a reader sees, not in print, not in an HTML export.
 
-- **To comment,** select the words and choose **Insert → Comment…** (⌘⌥M, or Ctrl+Alt+M). Write your note and
-  choose Comment. With nothing selected, the comment goes at the cursor, as a point. If the site doesn't know your
+- **To comment,** select the words and choose **Insert → Comment…** (⌘⌥M, or Ctrl+Alt+M), or the **Comment**
+  button beside Footnote and Citation. Write your note and choose Comment. With nothing selected, the comment goes at the cursor, as a point. If the site doesn't know your
   name, the dialog asks for it once (this browser remembers it).
 - **To read and reply,** click the highlighted words in the preview (or press Enter on them), or, in Tidy view, the
   small Comment chip where they start. The dialog shows the words, every message with who wrote it and when, and a
   Reply box. **Resolve** when it's settled (it says who resolved it, and when); **Reopen** brings it back;
-  **Delete thread…** removes the comment and its messages and leaves the words.
-- **To see them all,** choose **Tools → Comments…**, or the "3 comments" in the status line: a filter, **Show
-  resolved**, and the list in the order of the text. **Copy report** puts them on the clipboard, for an email.
+  **Delete thread…** removes the comment and its messages and leaves the words. Each message has its writer's
+  picture (or initials) beside their name.
+- **Messages can use a little Markdown:** `*emphasis*`, `**bold**`, `` `code` ``, `[a link](https://…)`, and a blank
+  line between paragraphs. Anything else shows as you typed it.
+- **Urgent:** the small flag in a comment's dialog marks it urgent. Urgent comments show a small flag in the list and
+  beside their words, and the list can show only those. Most comments won't need it.
+- **To see them all,** choose **Tools → Comments…**, or the "3 comments" in the status line: a filter, **Urgent
+  only**, **Show resolved**, and the list in the order of the text. **Copy report** puts them on the clipboard, for an email.
 - Comments may overlap: two people can comment on words that cross, or on exactly the same words, and a comment can
   run from one paragraph (or box) into another. Where they overlap, the highlight is deeper.
 - In the text, the commented words sit between two small tags, `{comment id:k3x9}` and `{comment end | id:k3x9}`

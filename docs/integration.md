@@ -142,6 +142,9 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `document` | The article's own document settings, for a body-only host that keeps them | `{}` |
 | `documentDefaults` | Site document settings, over `window.DRAFT_DOCUMENT` | None |
 | `documentDialog` | `{ applyLabel }`: the words on Document settings' button | "Save" with Details, "Apply" body-only |
+| `actor` | `{ id, name, kind? }` (or a function returning it): who is writing, for versions and comments; may carry `avatar`, `initials`, `colour` | Asks for a name when commenting |
+| `people` | `{ [idOrName]: { name?, avatar?, initials?, colour?, kind? } }` or `(actor) => person`: pictures beside comment authors ([below](#comments-and-peoples-pictures)) | Initials on a colour from the name |
+| `comments`, `mode` | `false` turns comments off; `mode: 'comment'` opens the editor comment-only | Comments on |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
 
 ### What `mountEditor` returns
@@ -299,7 +302,39 @@ After Accept, a refused Save runs again by itself. You can also open the view yo
 
 ## 8. Optional features
 
-Each is off until you pass what it needs; the menus and buttons appear with it.
+### Comments and people's pictures
+
+**High priority for any host with more than one writer.** Comments (Insert → Comment…, Tools → Comments…) need
+nothing from you: they live in the text and are never published. What makes them readable is knowing who is who.
+Pass `actor` (who is writing now) and `people` (everyone who may have written a message), and each name in a thread
+and in the Comments list gets a small round picture:
+
+```js
+mountEditor(el, { text, render, save,
+  actor: { id: user.id, name: user.displayName, kind: 'human' },        // who writes new messages
+  people: {                                                             // keyed by actor id, or by name
+    'mara-ellison': { name: 'Mara Ellison', avatar: 'https://cdn.example.org/people/mara.jpg' },
+    'jun-park': { name: 'Jun Park', avatar: '/people/jun.png' },
+    'Ada Quinn': { initials: 'AQ', colour: '#7c3aed' },                  // no picture: initials on a colour
+    'review-bot': { name: 'Review bot', kind: 'model' }                  // a model: square, with a mark
+  }
+});
+// Or look people up yourself, given { id, name, kind } (return null for "don't know"):
+//   people: who => directory.get(who.id) && { name: …, avatar: directory.get(who.id).photoURL }
+// Or set window.DRAFT_PEOPLE to the same object or function before mounting (the option wins).
+```
+
+- A message is looked up by its `actor.id` (written when you pass `actor`), then by its name (`by`). Nothing about
+  people is written into the page.
+- **Allow the pictures in your policy:** an avatar is an `<img>` with your address, so add its origin to `img-src`
+  (`img-src 'self' blob: data: https://cdn.example.org`). Only `http(s):`, paths, `blob:`, and `data:image/…` load;
+  any other scheme is refused. A picture that fails shows the initials.
+- With no picture, the initials (or the ones worked out from the name) sit on `colour` (any CSS colour, set through
+  the CSSOM, so no `'unsafe-inline'`), or on one of eight colours derived from the name.
+- `kind: 'model'`, on a person or on an actor, marks a model's messages.
+- The demo passes pictures for its three people: `demo/editor/?sample=comments`.
+
+Each feature below is off until you pass what it needs; the menus and buttons appear with it.
 
 ```js
 import katex from '/vendor/draft-inator/vendor/katex/katex.mjs';
@@ -343,6 +378,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: da
 - `style-src 'self'`: `editor.css`, and `tidy.css`, which Tidy view links inside its shadow root. CodeMirror adds
   constructed stylesheets, which `style-src` allows. The editor positions popups through `element.style`, which a
   policy without `'unsafe-inline'` allows.
+- Comment avatars (`people`, `actor`) are `<img>`s with your addresses: add their origin to `img-src`.
 - `img-src blob: data:`: uploads not yet saved are shown from `blob:` addresses, and Word images and exported pictures
   use `data:`. Without the Figure block (`blocks: ['citation']`), `img-src 'self' data:` is enough.
 - A figure source that isn't an image address, such as your own `{figure js:chart | …}`, is never put in an `<img>`

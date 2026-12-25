@@ -489,7 +489,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
     ],
     "resolved": { "by": "Mara Ellison", "at": "2026-12-24T12:00:00Z" }
   },
-  "r2d5": { "messages": [ { "by": "Ada Quinn", "at": "2026-12-24T13:40:00Z", "text": "Three stories here?" } ] }
+  "r2d5": { "messages": [ { "by": "Ada Quinn", "at": "2026-12-24T13:40:00Z", "text": "Three stories here?" } ], "tags": ["urgent"] }
 }
 {comment end}
 ```
@@ -506,8 +506,14 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 - **The store** is one block at the end of the text: `{comment threads}` and `{comment end}`, each a line of its own,
   around a JSON object keyed by id. Each thread holds `messages` (each `{ by, at, text }`, plus `actor: { id, kind? }`
   when the host named the writer), and `resolved: { by, at }` when resolved, or `reopened: { by, at }` when reopened.
-  `at` is ISO 8601 in UTC; `text` is Markdown, shown as plain text, and never holds a tag (the editor writes braces as
-  `\u007b` and `\u007d`). Keys this doesn't know, in a thread or a message, are kept, in order. A store that isn't
+  `at` is ISO 8601 in UTC; `text` is Markdown and never holds a tag (the editor writes braces as `\u007b` and
+  `\u007d`). The editor shows a safe subset of the Markdown: `*emphasis*`, `**strong**`, `` `code` ``,
+  `[links](https://…)` (http and https only), line breaks, and paragraphs; everything else, HTML included, shows as
+  text.
+- **Tags** (added 25 Dec 2026): a thread may hold `tags`, a list of strings. The editor reads and writes one,
+  `"urgent"` (Mark urgent in its dialogs), and keeps every other tag as written, in order, so the list can grow into a
+  tag system. A thread with no tags has no `tags` key. A `tags` that isn't a list is kept as written, and the editor
+  won't change it. Merging treats tags as a set: a tag either side added is on, one either side took off is off. Keys this doesn't know, in a thread or a message, are kept, in order. A store that isn't
   valid JSON is reported, kept as written, and not changed by the editor until someone fixes it.
 - **Not edited by hand in the editor.** The editor keeps the store out of the text box and Tidy view, and puts it
   back byte for byte wherever the whole text is read (Save, `editor.text`, versions, merges, a Markdown export).
@@ -524,6 +530,34 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 - **Merging** treats the store as data: replies either side added are all kept, in time order; a thread one side
   deleted is gone unless the other side added to it; resolving and reopening take the later change. Anchors merge as
   part of the prose (each tag one atom).
+
+#### People (added 25 Dec 2026)
+
+Who wrote each message, as the host knows them, so the editor can show a small picture beside each name. Nothing
+about people is written into the page: a message keeps only `by` (the name) and `actor.id`. The host passes people to
+the editor, as mountEditor's `people` option or `window.DRAFT_PEOPLE` (the option wins):
+
+```js
+people: {
+  'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.png' },   // by actor id …
+  'Jun Park': { initials: 'JP', colour: '#0f766e' },                      // … or by name
+  'review-bot': { name: 'Review bot', kind: 'model' }
+}
+// or a function, given { id, name, kind }, returning the same shape (or null):
+people: actor => directory.lookup(actor.id)
+```
+
+- Each person is `{ name?, avatar?, initials?, colour?, kind? }`, all optional. A message is looked up by its
+  `actor.id`, then by its `by`. The `actor` option (`{ id, name, kind }`) is the writer's own entry and may carry the
+  same `avatar`, `initials`, and `colour`; what `people` says wins.
+- `avatar` is an image address: `http(s):`, a path on the site, `blob:`, or `data:image/…`. Any other scheme is refused.
+  It is shown in an `<img>` with `alt=""` and `referrerpolicy="no-referrer"`, so the host's Content Security Policy
+  must allow its origin in `img-src`. A picture that fails to load gives way to the initials.
+- With no picture: `initials` (or the first letters of the first and last words of the name) on `colour` (any CSS
+  colour, set through the CSSOM as `--di-avatar-bg`, never a style attribute), or on one of eight colours worked out
+  from the name, the same every time.
+- `kind: 'model'` (on the person, or on a message's `actor`) gives a square-cornered avatar with a small mark, and
+  "(model)" for screen readers.
 
 ## The Markdown (0.5.0)
 

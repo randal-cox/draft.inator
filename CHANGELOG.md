@@ -19,6 +19,27 @@
   `src/editor/comments-dialog.js`; `tidySource` gains `marks` and `setReadOnly`. The demo's **`?sample=comments`**.
   Additive to the data contract ("Comments"); it adds a tag to the tag-language proposal (#132), for Randal's
   decision. Tests in `test/comments.test.js` and `test/browser/comments.check.cjs`.
+  - **From Randal's review (25 Dec 2026):**
+    - **People's pictures.** A small round avatar beside each author's name, in a thread and in the Comments list. Hosts
+      pass people through a new `people` option (`{ [idOrName]: { name, avatar, initials, colour, kind } }`, or a
+      function given `{ id, name, kind }`) or `window.DRAFT_PEOPLE`; the `actor` option may carry the same fields.
+      Pictures are `<img>`s with the host's address (allow it in `img-src`); without one, initials on a colour worked
+      out from the name; a model (`kind: 'model'`) is square-cornered with a mark. New module `src/editor/people.js`.
+      Nothing about people is written into the page. The demo's `?sample=comments` passes drawn, generic avatars for
+      Mara Ellison, Jun Park, and Ada Quinn (`demo/editor/avatars/`), and a review bot's message shows a model's.
+    - **Messages show a little Markdown:** emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`),
+      line breaks, and paragraphs, read by `parseMessage` and built as DOM nodes (`messageNodes`), never `innerHTML`.
+      Everything else, HTML and `javascript:` links included, shows as text.
+    - **Urgent:** a quiet flag toggle, Mark urgent, in the new-comment and thread dialogs, stored as
+      `tags: ["urgent"]` in the thread's JSON (other tags kept as written; tags merge as a set). Urgent threads are
+      flagged in the list, on their highlight, and on their Tidy chip; the list has Urgent only. `setTag`, `URGENT`.
+      String lists in the threads are written `["a", "b"]`.
+    - A **Comment** button in the insert row (with Footnote, Citation, and Cross-ref), and icons for Insert →
+      Comment… and Tools → Comments….
+    - **Show resolved** is a toggle button (`aria-pressed`), like Copy report. The yellow bar beside it was the
+      Show resolved label borrowing `di-check`, the class forms.js uses for a "check before saving" field; gone.
+    - The help text under "Your comment", and similar lines in the other comment dialogs, are cut.
+    - Comment boxes follow View → Grammarly, as the text does (`data-gramm` and the like set to `false` unless it's on).
 - **Fixes from a host trial** (contamination's writing desk, 24 Dec 2026, with synthetic text):
   - **The Cite block never writes a second `cue:`.** A `cue:` among an item's other options (a 0.4.0-era host wrapper
     added its own) is replaced by the block's, in its place; for a work the site doesn't describe, its words become

@@ -197,6 +197,7 @@ export function parseStore(json) {
  *   start: number, end: number, inner: { start, end } }>, threads: Array<object>, store: object | null,
  *   tags: Array<{ start, end, raw, tag }>, problems: Array<object> }}
  *   Each thread: { id, messages: [{ by, at, text, actor?, … }], resolved: { by, at } | null, reopened, open: boolean,
+ *   tags (its `tags`, strings only: [] for none), urgent (tags holds "urgent"),
  *   anchor (its anchor, or null: a thread whose anchors were deleted), data (the JSON object, as written) }, in the
  *   order of their anchors, then threads with none. `store`: { start, end, open, close, bodyStart, bodyEnd, json,
  *   data, error }.
@@ -245,7 +246,8 @@ export function findComments(text) {
     const messages = (Array.isArray(t.messages) ? t.messages : []).filter(m => m && typeof m === 'object').map(m => ({ ...m, by: str(m.by), at: str(m.at), text: str(m.text) }));
     const resolved = t.resolved && typeof t.resolved === 'object' ? { by: str(t.resolved.by), at: str(t.resolved.at) } : null;
     const reopened = t.reopened && typeof t.reopened === 'object' ? { by: str(t.reopened.by), at: str(t.reopened.at) } : null;
-    return { id, messages, resolved, reopened, open: !resolved, anchor: anchors.find(a => a.id === id) || null, data: d ?? null };
+    const tags = Array.isArray(t.tags) ? t.tags.filter(x => typeof x === 'string') : [];
+    return { id, messages, resolved, reopened, open: !resolved, tags, urgent: tags.includes(URGENT), anchor: anchors.find(a => a.id === id) || null, data: d ?? null };
   };
   const seen = new Set();
   for (const a of anchors) if (!seen.has(a.id)) { seen.add(a.id); threads.push(thread(a.id, data ? data[a.id] : undefined)); }
@@ -443,7 +445,8 @@ export function formatStore(data) {
     }).join(',\n') + '\n  }';
   };
   const obj = m => (m && typeof m === 'object' && !Array.isArray(m) ? '{ ' + Object.keys(m).map(k => `${j(k)}: ${valueOf(m[k])}`).join(', ') + ' }' : j(m));
-  const valueOf = v => (v && typeof v === 'object' && !Array.isArray(v) ? obj(v) : j(v));
+  const valueOf = v => (v && typeof v === 'object' && !Array.isArray(v) ? obj(v)
+    : Array.isArray(v) && v.every(x => x === null || typeof x !== 'object') ? '[' + v.map(j).join(', ') + ']' : j(v));   // ["urgent", "later"]
   return '{\n' + ids.map(id => `  ${j(id)}: ${thread(data[id] && typeof data[id] === 'object' ? data[id] : {})}`).join(',\n') + '\n}';
 }
 
@@ -545,16 +548,17 @@ function message(by, text, at) {
 /**
  * Add a comment: its anchors around [start, end) and its first message. Returns { text, id } or { error }.
  * @param {string} text
- * @param {{ start: number, end: number, by: string | { id?, name }, text: string, at?: Date | string, id?: string }} c
+ * @param {{ start: number, end: number, by: string | { id?, name }, text: string, at?: Date | string, id?: string,
+ *   tags?: string[] }} c  `tags`: the thread's tags, such as ['urgent'].
  */
-export function addComment(text, { start, end, by, text: words, at, id }) {
+export function addComment(text, { start, end, by, text: words, at, id, tags }) {
   text = String(text ?? '');
   const cid = id || newCommentId(text);
   try {
     const data = storeData(text), m = message(by, words, at);
     const ins = commentInsert(text, start, end, cid);
     if (ins.error) return { error: ins.error };
-    data[cid] = { messages: [m] };
+    data[cid] = { messages: [m], ...(Array.isArray(tags) && tags.length ? { tags: [...new Set(tags.map(String))] } : {}) };
     return { text: writeStore(applyEdits(text, ins.edits), data), id: cid, start: ins.start, end: ins.end };
   } catch (e) { return { error: e.message }; }
 }
@@ -603,7 +607,7 @@ const later = (a, b) => (str(a?.at) > str(b?.at) ? a : b);
 /**
  * Merge three versions of the store's data, thread by thread and message by message: messages either side added
  * are all kept (ordered by time); a thread either side deleted is gone unless the other side added to it; resolving
- * and reopening take the later of the two sides' changes. Unknown keys: mine's, then theirs' where mine didn't change.
+ * and reopening take the later of the two sides' changes; tags merge as a set (either side's additions and removals). Unknown keys: mine's, then theirs' where mine didn't change.
  * @returns {object} the merged data.
  */
 export function mergeStores(base = {}, mine = {}, theirs = {}) {
@@ -626,6 +630,16 @@ export function mergeStores(base = {}, mine = {}, theirs = {}) {
     extra.sort((x, y) => (str(x.at) < str(y.at) ? -1 : str(x.at) > str(y.at) ? 1 : 0));
     const merged = { ...(b || {}) };
     for (const side of [t, m]) if (side) for (const k of Object.keys(side)) if (k !== 'messages' && JSON.stringify(side[k]) !== JSON.stringify(b?.[k])) merged[k] = side[k];
+    // Tags, as a set: a tag either side added is on, one either side took off is off, the rest as they were.
+    const tl = x => (x && Array.isArray(x.tags) ? x.tags : null);
+    if (tl(m) || tl(t) || tl(b)) {
+      const bt = tl(b) || [], mt = m ? tl(m) || [] : bt, tt = t ? tl(t) || [] : bt;
+      if ((!m || Array.isArray(m.tags) || m.tags == null) && (!t || Array.isArray(t.tags) || t.tags == null)) {
+        const off = new Set([...bt.filter(x => !mt.includes(x)), ...bt.filter(x => !tt.includes(x))]);
+        const tags = [...new Set([...bt, ...mt, ...tt])].filter(x => !off.has(x) || (!bt.includes(x)));
+        if (tags.length) merged.tags = tags; else delete merged.tags;
+      }
+    }
     // Resolved or reopened: the later change wins.
     const state = x => (x ? (x.resolved ? { resolved: x.resolved } : x.reopened ? { reopened: x.reopened } : {}) : null);
     const sb = JSON.stringify(state(b)), sm = state(m), st = state(t);
@@ -659,12 +673,139 @@ export function separateStores(base, mine, theirs) {
   return { texts: parts.map(p => p.text), data, append: text => writeStore(text, data) };
 }
 
+// ---------- A message's Markdown, a safe subset ----------
+// Messages are stored as Markdown and shown with a little of it: *emphasis* (or _emphasis_), **strong** (or
+// __strong__), `code`, [links](https://…) (http and https only), line breaks, and paragraphs (a blank line). Nothing
+// else is read: every other character, HTML included, is text. parseMessage gives a tree of plain objects, which the
+// dialogs build into DOM nodes one by one (messageNodes in comments-dialog.js), never through innerHTML.
+
+/** A link's address, if a message may link to it: http or https, absolute. Otherwise ''. */
+export function safeLink(href) {
+  const s = String(href ?? '').trim();
+  if (!/^https?:\/\//i.test(s)) return '';
+  try { const u = new URL(s); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''; } catch { return ''; }
+}
+
+const ESCAPABLE = /[\\`*_[\]()<>{}#!~|.+-]/;
+const isSpace = c => c === undefined || /\s/.test(c);
+const isWord = c => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
+// Inline Markdown: [{ type: 'text', text } | { type: 'br' } | { type: 'code', text } | { type: 'em' | 'strong',
+// children } | { type: 'link', href, children }].
+function inline(s, inLink = false) {
+  const out = [];
+  let buf = '';
+  const text = t => { buf += t; };
+  const flush = () => { if (buf) { const last = out[out.length - 1]; if (last && last.type === 'text') last.text += buf; else out.push({ type: 'text', text: buf }); buf = ''; } };
+  const push = node => { flush(); out.push(node); };
+  for (let i = 0; i < s.length;) {
+    const c = s[i];
+    if (c === '\\' && i + 1 < s.length && ESCAPABLE.test(s[i + 1])) { text(s[i + 1]); i += 2; continue; }
+    if (c === '\n') { push({ type: 'br' }); i++; continue; }
+    if (c === '`') {
+      let n = 1; while (s[i + n] === '`') n++;
+      const fence = '`'.repeat(n);
+      let j = s.indexOf(fence, i + n);
+      while (j >= 0 && (s[j + n] === '`' || s[j - 1] === '`')) j = s.indexOf(fence, j + 1);
+      if (j > i + n - 1 && j >= 0) {
+        let code = s.slice(i + n, j).replace(/\n/g, ' ');
+        if (/^ .*[^ ].* $/.test(code)) code = code.slice(1, -1);
+        push({ type: 'code', text: code }); i = j + n; continue;
+      }
+      text(fence); i += n; continue;
+    }
+    if (c === '[' && !inLink) {
+      // [words](address): the words may hold brackets in pairs; the address has no spaces.
+      let depth = 0, j = i;
+      for (; j < s.length; j++) {
+        if (s[j] === '\\') { j++; continue; }
+        if (s[j] === '[') depth++;
+        else if (s[j] === ']' && --depth === 0) break;
+      }
+      const m = j < s.length && /^\(\s*([^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\s*\)/.exec(s.slice(j + 1));
+      if (m) {
+        const href = safeLink(m[1]);
+        const label = s.slice(i + 1, j);
+        if (href && label.trim()) { push({ type: 'link', href, children: inline(label, true) }); i = j + 1 + m[0].length; continue; }
+      }
+      text(c); i++; continue;
+    }
+    if (c === '*' || c === '_') {
+      let n = 1; while (s[i + n] === c) n++;
+      const opens = !isSpace(s[i + n]) && (c === '*' || !isWord(s[i - 1]));
+      const closer = (from, want) => {
+        // The first run of the same mark after some words, not after a space, that can close: its [start, end).
+        for (let p = from; p < s.length; p++) {
+          if (s[p] === '\\') { p++; continue; }
+          if (s[p] === '`') { let k = 1; while (s[p + k] === '`') k++; const z = s.indexOf('`'.repeat(k), p + k); if (z > 0) { p = z + k - 1; continue; } }
+          if (s[p] !== c) continue;
+          let q = p; while (s[q] === c) q++;
+          if (p > from && !isSpace(s[p - 1]) && (c === '*' || !isWord(s[q])) && (want === 2 ? q - p >= 2 : q - p !== 2)) return [p, q];
+          p = q - 1;
+        }
+        return null;
+      };
+      if (opens && n >= 2) {
+        const z = closer(i + 2, 2);
+        if (z) { push({ type: 'strong', children: inline(s.slice(i + 2, z[1] - 2), inLink) }); i = z[1]; continue; }
+      }
+      if (opens && n !== 2) {
+        const z = closer(i + 1, 1);
+        if (z) { push({ type: 'em', children: inline(s.slice(i + 1, z[1] - 1), inLink) }); i = z[1]; continue; }
+      }
+      text(c); i++; continue;
+    }
+    text(c); i++;
+  }
+  flush();
+  return out;
+}
+
+/**
+ * A message's text as a tree, for showing it: an array of paragraphs, each an array of inline nodes ({ type: 'text',
+ * text }, { type: 'br' }, { type: 'code', text }, { type: 'em' | 'strong', children }, { type: 'link', href,
+ * children }). Only those: everything else in the message is text.
+ * @param {string} text
+ * @returns {Array<Array<object>>}
+ */
+export function parseMessage(text) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n\s*/).filter(p => p.trim()).map(p => inline(p.replace(/[ \t]+\n/g, '\n')));
+}
+
+/** A message's words without its Markdown marks, on one line: for lists, chips, and spoken labels. */
+export function messagePlain(text) {
+  const words = nodes => nodes.map(n => (n.type === 'text' || n.type === 'code' ? n.text : n.type === 'br' ? ' ' : words(n.children))).join('');
+  return parseMessage(text).map(words).join(' ').replace(/\s+/g, ' ').trim();
+}
+
+// ---------- Tags on a thread (urgent, for now) ----------
+/** The tag the editor offers: a thread marked urgent. Any other tag in a thread's `tags` is kept as written. */
+export const URGENT = 'urgent';
+
+/**
+ * Add a tag to a thread, or take it off (on: false), keeping its other tags in their order. Returns { text } or
+ * { error }. A `tags` that isn't a list (edited by hand) is kept as written and refused.
+ */
+export function setTag(text, id, tag, on) {
+  try {
+    const data = storeData(text);
+    if (!data[id] || typeof data[id] !== 'object') throw new Error(`There is no thread ${id}.`);
+    const t = data[id];
+    if (t.tags != null && !Array.isArray(t.tags)) throw new Error(`The thread ${id}'s tags aren't a list. They are kept as written.`);
+    const tags = (t.tags || []).filter(x => x !== tag);
+    if (on) tags.push(tag);
+    else if (tags.length === (t.tags || []).length) return { text };
+    if (tags.length) t.tags = tags; else delete t.tags;
+    return { text: writeStore(text, data) };
+  } catch (e) { return { error: e.message }; }
+}
+
 // ---------- Words for people ----------
-/** A thread's first words, for lists and chips: "Mara Ellison: Twice, or three times?" */
+/** A thread's first words, for lists and chips: "Mara Ellison: Twice, or three times?" (Markdown marks left out). */
 export function threadSummary(t, n = 80) {
   const m = t.messages[0];
   if (!m) return 'A comment with no messages';
-  const words = m.text.replace(/\s+/g, ' ');
+  const words = messagePlain(m.text);
   return `${m.by}: ${words.length > n ? words.slice(0, n - 1).trimEnd() + '…' : words}`;
 }
 
@@ -702,7 +843,7 @@ export function commentsReport(text, { title = 'Comments', date = '', resolved =
   return {
     title, date,
     sections: shown.map(t => ({
-      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by}, ${whenText(t.resolved.at)}`})`,
+      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by}, ${whenText(t.resolved.at)}`}${t.urgent ? ', urgent' : ''})`,
       rows: t.messages.map(m => [`${m.by}, ${whenText(m.at)}`, m.text.replace(/\s+/g, ' ')])
     })),
     notes: [shown.length ? countText(shown) + '.' : 'No comments.']

@@ -849,14 +849,29 @@ the store are in [the data contract](data-contract.md#comments-unreleased)). Why
   store moved elsewhere in the text by hand stays where it is and still works. A store that isn't valid JSON is
   reported and left alone.
 - **Dialogs, not panels** (Randal: "dialogs, not panels; show less; every dialog movable"): Insert → Comment…
-  (⌘⌥M) for the first message; the thread dialog (from a highlight in the preview, a chip in Tidy view, or the list)
-  with the messages, Reply, Resolve or Reopen, Show in the text, and Delete thread; and Tools → Comments… (also the
-  status line's "3 comments") with a filter, Show resolved, and Copy report. Each dialog moves by its heading: drag it,
+  (⌘⌥M, or the Comment button beside Footnote, Citation, and Cross-ref) for the first message; the thread dialog
+  (from a highlight in the preview, a chip in Tidy view, or the list) with the messages, Reply, Resolve or Reopen,
+  Show in the text, and Delete thread; and Tools → Comments… (also the status line's "3 comments") with a filter,
+  Urgent only and Show resolved (toggle buttons, `aria-pressed`), and Copy report. No help text in the dialogs
+  (Randal: it read as covering ourselves). Each dialog moves by its heading: drag it,
   or focus the heading and use the arrow keys (Shift for bigger steps). When the movable-dialog hook (#106) lands, it
   can take over (each dialog is marked `data-di-movable`).
 - **Who wrote it** comes from the `actor` option (as for versions): a message keeps its `name` as `by` and its `id`
   as `actor.id`. Without an actor, the dialog asks for a name once and remembers it in this browser
   (`draft.inator:commenter`); nothing is guessed.
+- **People's pictures** (`people`, `people.js`): beside each name in a thread and in the list, a small round avatar:
+  the host's picture (an `<img>`, so the host's `img-src` must allow it), or initials on a colour worked out from the
+  name. A model (`kind: 'model'`) is square-cornered with a small mark. Nothing about people is written into the page.
+  See [the data contract](data-contract.md#people-added-25-dec-2026) and [embedding](integration.md#comments-and-peoples-pictures).
+- **Messages show a little Markdown**: emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`,
+  in a new tab), line breaks, and paragraphs. `parseMessage` reads only those; `messageNodes` builds them as DOM nodes,
+  never through `innerHTML`, so `<script>`, `javascript:` links, and other markup show as the words they are.
+- **Urgent** (`tags: ["urgent"]` in the thread's JSON): a small flag toggle, Mark urgent, in the new-comment and thread
+  dialogs, unpressed by default. An urgent thread shows a small flag in the list, before its highlighted words, and on
+  its Tidy chip; the list can show urgent threads only. Other tags in `tags` are kept as written.
+- **Grammarly** in comment boxes follows View → Grammarly, as the text does (off unless it's on: `data-gramm`,
+  `data-gramm_editor`, and `data-enable-grammarly` set to `false`). The browser's own spelling check stays on. A grey
+  box with a number in a comment box's corner is Grammarly's, not draft's: draft has no character counter.
 - **Highlighted in the editor only.** `renderArticle` strips comments by default; the editor asks for
   `comments: 'mark'`, which leaves empty marker spans, and `drawCommentMarks` wraps the words between them in
   `<mark>`s, nested where comments overlap (each adds a tint and a thicker underline). Resolved threads aren't

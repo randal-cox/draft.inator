@@ -39,8 +39,9 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
-  addComment, replyTo, setResolved, deleteThread, countText, quoteOf, threadSummary } from './comments.js';
+  addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
 import { openNewComment, openThread, openCommentsList, drawCommentMarks, unmarkComments } from './comments-dialog.js';
+import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 
 const LAYOUTS = [
@@ -420,7 +421,11 @@ export function mountEditor(root, options = {}) {
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
-    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z'
+    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z',
+    // Insert → Comment… (a speech bubble), Tools → Comments… (two), and a thread's Mark urgent (a flag).
+    comment: 'M4 5h16v11H10l-4 3.5V16H4zM8 9.5h8M8 12.5h5',
+    comments: 'M3 4h12v8H8l-3 2.5V12H3zM18 8h3v9h-2v2.5L16 17H9v-2',
+    flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -527,7 +532,8 @@ export function mountEditor(root, options = {}) {
     el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
-      o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
+      o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
+      COMMENTS_ON && ib('comment', 'Comment', { show: true, extra: { title: `Comment on the selected words (${MAC ? '⌘⌥M' : 'Ctrl+Alt+M'})` } })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
       ib('box', 'Box: a border around text (wraps the selected lines)')]),
     el('div', { class: 'di-group' }, [editButton])
@@ -1316,6 +1322,29 @@ export function mountEditor(root, options = {}) {
     return r;
   }
   const commenter = name => { const a = normalizeActor(o.actor); return a?.name ? a : name; };
+  // People (people.js): the host's `people` (an object keyed by actor id or name, or a function given an actor), or
+  // window.DRAFT_PEOPLE; the writer's own actor may carry avatar, initials, and colour too.
+  const peopleOption = () => o.people ?? window.DRAFT_PEOPLE ?? null;
+  function personFor(by, actor) {
+    const people = peopleOption(), me = o.actor && typeof o.actor === 'object' ? o.actor : null, mine = normalizeActor(o.actor);
+    const own = (x, k) => x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, k) ? x[k] : null;
+    const isMe = who => !!(me && mine && (who.id ? who.id === mine.id : who.name === mine.name));
+    // What the host's people say wins; for the writer, their actor's avatar, initials, and colour fill in the rest.
+    const lookup = who => {
+      let g = null;
+      try { g = typeof people === 'function' ? people(who) : own(people, who.id) || own(people, who.name); } catch { g = null; }
+      if (isMe(who)) g = { avatar: me.avatar, initials: me.initials, colour: me.colour ?? me.color, kind: me.kind, ...(g && typeof g === 'object' ? g : {}) };
+      return g;
+    };
+    return personOf(by, lookup, actor || null);
+  }
+  // Comment boxes follow View → Grammarly, as the text does: off unless it's on.
+  const commentBoxes = new Set();
+  const grammarlyOn = () => grammarlyItem.getAttribute('aria-checked') === 'true';
+  function writingBox(box) {
+    for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) { if (grammarlyOn()) box.removeAttribute(a); else box.setAttribute(a, 'false'); }
+    commentBoxes.add(box);
+  }
   const threadsNow = () => findComments(full()).threads;
   const commentBridge = () => ({
     el, root, announce, focus: () => source.focus(), date: reportDate(), canDelete: true,
@@ -1329,6 +1358,8 @@ export function mountEditor(root, options = {}) {
     reply: (id, words, name) => commentEdit(t => replyTo(t, id, { by: commenter(name), text: words })),
     resolve: (id, on, name) => commentEdit(t => setResolved(t, id, on, { by: commenter(name) })),
     remove: id => commentEdit(t => deleteThread(t, id)),
+    tag: (id, tag, on) => commentEdit(t => setTag(t, id, tag, on)),
+    person: personFor, icon, writingBox,
     goTo: id => {
       const a = findComments(full()).anchors.find(x => x.id === id);
       if (!a) return;
@@ -1343,7 +1374,7 @@ export function mountEditor(root, options = {}) {
     const a = source.selectionStart, z = source.selectionEnd;
     const quote = stripComments(source.value.slice(Math.min(a, z), Math.max(a, z))).replace(/\s+/g, ' ').trim();
     openNewComment({ ...commentBridge(), quote: quote.length > 160 ? quote.slice(0, 159) + '…' : quote,
-      add: (words, name) => commentEdit(t => addComment(t, { start: a, end: z, by: commenter(name), text: words })) });
+      add: (words, name, tags) => commentEdit(t => addComment(t, { start: a, end: z, by: commenter(name), text: words, tags })) });
   }
   const openComment = id => openThread(commentBridge(), id);
   const openComments = () => openCommentsList(commentBridge());
@@ -1354,10 +1385,10 @@ export function mountEditor(root, options = {}) {
     for (const a of anchors) {
       if (a.end > text.length) continue;
       const t = threads.find(x => x.id === a.id), n = t ? t.messages.length : 0;
-      const words = t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?';
+      const words = (t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?') + (t?.urgent && t.open ? ' ⚑' : '');
       const about = t && t.messages.length ? threadSummary(t, 80) : 'no thread found';
       out.push({ from: a.open.start, to: a.open.end, kind: t && !t.open ? 'comment-resolved' : 'comment', text: words,
-        title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}): ${about}. Click, or press Enter just before it, to open it.` });
+        title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
       if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: 'comment-end', text: 'end',
         title: `The end of the comment ${a.id}. Click, or press Enter just before it, to open it.` });
     }
@@ -1497,6 +1528,10 @@ export function mountEditor(root, options = {}) {
       if (on) box.removeAttribute(a); else box.setAttribute(a, 'false');
     }
     grammarlyItem.setAttribute('aria-checked', String(on));
+    for (const b of commentBoxes) {
+      if (!b.isConnected) { commentBoxes.delete(b); continue; }
+      for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) { if (on) b.removeAttribute(a); else b.setAttribute(a, 'false'); }
+    }
     grammarlyNote.hidden = !on || !grammarlyNote.dataset.here;
     store.set('grammarly', on ? '1' : '0');
     if (!quiet) announce(on ? 'Grammarly may check the text. It reads markers and maths as mistakes; ignore those.' : 'Grammarly is off in the text.');
@@ -2538,8 +2573,8 @@ export function mountEditor(root, options = {}) {
   const api = {
     ready,
     get text() { return whole(); },
-    /** The comment threads in the text (comments.js): { id, messages, resolved, reopened, open, anchored, point }. */
-    comments() { return findComments(whole()).threads.map(t => ({ id: t.id, messages: t.messages, resolved: t.resolved, reopened: t.reopened, open: t.open, anchored: !!t.anchor, point: !!t.anchor?.point })); },
+    /** The comment threads in the text (comments.js): { id, messages, resolved, reopened, open, tags, urgent, anchored, point }. */
+    comments() { return findComments(whole()).threads.map(t => ({ id: t.id, messages: t.messages, resolved: t.resolved, reopened: t.reopened, open: t.open, tags: t.tags, urgent: t.urgent, anchored: !!t.anchor, point: !!t.anchor?.point })); },
     /** Open the Comments list (Tools → Comments…). */
     openComments() { if (COMMENTS_ON) openComments(); },
     /** Citations still typed by hand: { count, examples }. */

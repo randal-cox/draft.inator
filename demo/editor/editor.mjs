@@ -153,6 +153,14 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // Who is writing: the demo's history sample says Mara Ellison (declared, not signed in); the others don't say.
   ...(historySample && { actor: PEOPLE.mara }),
   ...(commentSample && { actor: PEOPLE.ada }),
+  // People's pictures beside comment authors (the `people` option): drawn, generic avatars under demo/editor/avatars/.
+  // The review bot has none, so it shows its initials, with a model's mark.
+  ...(commentSample && { people: {
+    [PEOPLE.mara.name]: { avatar: new URL('avatars/mara.svg', import.meta.url).href },
+    [PEOPLE.jun.name]: { avatar: new URL('avatars/jun.svg', import.meta.url).href },
+    [PEOPLE.ada.name]: { avatar: new URL('avatars/ada.svg', import.meta.url).href },
+    [PEOPLE.bot.id]: { name: PEOPLE.bot.name, kind: 'model' }
+  } }),
   ...(new URLSearchParams(location.search).get('mode') === 'comment' && { mode: 'comment' }),
   // Save: the demo's stand-in for a host's save (nothing is sent; ?save=host says how much a real save would change),
   // refused with `conflict` after File → Simulate someone else's save, until the writer merges.
