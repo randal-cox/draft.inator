@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **A context menu in the text** (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts
+  of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the
+  menubar's, with icons, holding only what fits: on a selection, Cut, Copy, Paste, Bold, Italic, Link, Citation…,
+  Cross-reference…, Footnote, Box…; on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow
+  hint); on empty text, Paste and the things to insert; then Count…. Clipboard items only where the browser allows
+  them. Alt (Option) with a right-click gives the browser's own menu, with its spelling suggestions. New option
+  `contextMenu` (`false` to turn it off; `{ items }` for a host's own), and an internal registry
+  (`createContextItems`) for other features, such as comments (`src/editor/context-menu.js`). Remove takes only the
+  chip and a space or blank line beside it, as one Undo step. Tests: `test/context-menu.test.js`, and a browser check,
+  `test/browser/context-menu.check.cjs`.
+
 - **Fixes from a host trial** (contamination's writing desk, 24 Dec 2026, with synthetic text):
   - **The Cite block never writes a second `cue:`.** A `cue:` among an item's other options (a 0.4.0-era host wrapper
     added its own) is replaced by the block's, in its place; for a work the site doesn't describe, its words become

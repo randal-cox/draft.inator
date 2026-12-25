@@ -337,6 +337,44 @@ status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, lev
 meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
 ```
 
+## The context menu
+
+Right-click in the text (the plain text box or Tidy view), or Shift+F10 or the menu key, opens a small menu at the
+pointer or the caret (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts of things").
+It is drawn with the menubar's own menu and styles, icons included, and holds less, not everything: on a selection,
+Cut, Copy, Paste, Bold, Italic, Link, Citation…, Cross-reference…, Footnote, and Box…; on a chip, Edit…, Remove, Copy
+tag, and (Tidy view) Move, a hint for Alt+Shift+Arrow; on empty text, Paste, Citation…, Cross-reference…, Footnote,
+Equation…, Figure…, and Table; then always a separator, Find… (once there is an Edit menu with it), and Count…. An
+item the editor doesn't offer (the `insert` option, the blocks, maths, `tools: { count: false }`) is left out, and so
+are Cut, Copy, and Paste where the browser won't let a page use the clipboard (`navigator.clipboard`, in a secure
+context) rather than shown broken. It is a `role="menu"`: Up, Down, Home, End, a letter to jump, Enter to choose,
+Escape or Tab to close with focus back in the text; a click outside closes it, and it is kept inside the window.
+
+```js
+mountEditor(el, {
+  text, render,
+  contextMenu: {
+    items: [{ id: 'look-up', label: 'Look up…', icon: 'find',
+      when: ctx => ctx.kind === 'selection',                     // where it shows (default: everywhere)
+      run: (editor, ctx) => lookUp(ctx.selection.text) }]
+  }
+});
+```
+
+| | |
+|---|---|
+| `contextMenu: false` | No menu of the editor's: the browser's own, as before |
+| `contextMenu: { items }` | Your items, after the editor's and before Find… and Count…. Each `{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }`, checked as Tools items are: `id` lowercase letters, numbers, and hyphens, unique, not one of the editor's (`RESERVED_CONTEXT`); `icon` one of the editor's icon names; `key` a shortcut to show beside it. One that breaks these rules is left out and the console says why |
+
+`ctx` is `{ kind, at, text, selection: { start, end, text }, chip }`: `kind` is `'selection'`, `'chip'`, or `'empty'`;
+offsets are in `editor.text`, as for `insert()`; `chip` is `{ kind, start, end, text }` on a chip, else `null`.
+
+**Alt (Option) with a right-click always gives the browser's own menu**, which keeps its spelling suggestions within
+reach; the writer's guide says so. Inside the editor, other features add items through an internal registry
+(`createContextItems()`, held as `contextItems`): `contextItems.add({ id, label, icon, when(ctx), run(ctx) })` returns
+a function that takes the item away again. Comments will add Comment… (on a selection) and Open comment thread
+(inside a comment's highlight) this way.
+
 ## API for hosts
 
 For a host that embeds the editor in its own page, such as a CMS with an editor for each rich-text field

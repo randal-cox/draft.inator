@@ -348,7 +348,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
-  for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend']) view.contentDOM.addEventListener(type, e => fire(type, e));
+  for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend', 'contextmenu']) view.contentDOM.addEventListener(type, e => fire(type, e));
   // Paste and drop reach the editor before CodeMirror puts the words in (capture runs first), as with a <textarea>.
   for (const type of ['paste', 'drop']) view.contentDOM.addEventListener(type, e => fire(type, e), true);
   view.scrollDOM.addEventListener('scroll', e => fire('scroll', e));
@@ -388,6 +388,20 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     topOf(at) { return view.lineBlockAt(Math.min(at, view.state.doc.length)).top; },
     get tidyOn() { return view.state.field(tidyOn); },
     setTidy(on) { view.dispatch({ effects: setTidy.of(!!on) }); },
+    // For the context menu (editor.js): the chip an element of the page is part of, the offset at a point on the
+    // screen, the caret's place on the screen, and the hint for moving a chip (the cursor put just before it).
+    chipFor(el) { const c = el?.closest?.('.di-tidy-chip'); return c && view.state.field(tidyOn) ? chipAtEl(c) : null; },
+    posAtPoint(x, y) { return view.posAtCoords({ x, y }, false); },
+    caretRect() { const c = view.coordsAtPos(view.state.selection.main.head); return c && { left: c.left, top: c.top, bottom: c.bottom }; },
+    moveHint(from) {
+      const c = allChips(view.state).find(x => x.from === from);
+      if (!c) return;
+      view.dispatch({ selection: { anchor: c.from }, scrollIntoView: true });
+      view.focus();
+      const at = view.coordsAtPos(c.from);
+      tell(isLineChip(view.state.doc.toString(), c) ? `${nameOf(c)}: Alt+Shift+Up or Down moves it a paragraph at a time, or drag it.`
+        : `${nameOf(c)}: Alt+Shift+Left or Right moves it a word at a time, or drag it.`, at?.left, at?.bottom);
+    },
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
     refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); }
   };

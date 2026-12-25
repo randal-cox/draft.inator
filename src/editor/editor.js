@@ -37,6 +37,7 @@ import { wordCount, wordCountLine, formatCount } from './wordcount.js';
 import { openCount, choicesForDocument } from './wordcount-dialog.js';
 import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
+import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 
 const LAYOUTS = [
@@ -398,7 +399,14 @@ export function mountEditor(root, options = {}) {
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
-    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z'
+    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z',
+    // The context menu's own: scissors, two pages, a clipboard, a cross, four arrows, a magnifying glass.
+    cut: 'M8.5 7.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8.5 16.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM8 9l12 9M8 15l12-9',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    paste: 'M9 4h6v3H9zM9 5.5H5V21h14V5.5h-4M8.5 12h7M8.5 16h5',
+    remove: 'M6 6l12 12M18 6 6 18',
+    move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+    find: 'M16 10.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0zM14.5 14.5 20 20'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -1589,6 +1597,159 @@ export function mountEditor(root, options = {}) {
   }
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
+
+  // ---------- The text's context menu (context-menu.js) ----------
+  // Right-click in the text, or Shift+F10 or the menu key, opens a small menu at the pointer or the caret, drawn as the
+  // menubar's menus are. What it holds depends on where: a selection, a chip, or empty text. Alt (Option) with the
+  // right-click gives the browser's own menu, for its spelling suggestions; `contextMenu: false` turns ours off.
+  // Other features add items to `contextItems` (comments: Comment…); hosts through the option's `items`.
+  const CTX = resolveContextMenu(o);
+  for (const p of CTX.problems) console.warn('draft.inator: ' + p);
+  const contextItems = createContextItems();
+  const clip = globalThis.navigator?.clipboard;
+  const canWrite = !!(clip?.writeText && window.isSecureContext), canRead = !!(clip?.readText && window.isSecureContext);
+  let ctxMenu = null, ctxKeyHeld = false;
+  const keyText = k => (k && k.length === 1 ? keyName(k) : k);
+  // Where the caret is on the screen: Tidy view asks CodeMirror; a text box is measured with a hidden copy of it.
+  function caretPoint() {
+    if (source.tidy) { const c = source.caretRect(); if (c) return { x: c.left, y: c.bottom + 2 }; }
+    const ta = source.tidy ? sourceBox : source, r = ta.getBoundingClientRect();
+    if (source.tidy) return { x: r.left + 24, y: r.top + 24 };
+    const cs = getComputedStyle(ta), m = document.createElement('div'), probe = document.createElement('span');
+    for (const k of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+      'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight',
+      'textTransform', 'wordSpacing', 'textIndent', 'tabSize']) m.style[k] = cs[k];
+    Object.assign(m.style, { position: 'fixed', left: '0', top: '0', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', overflow: 'hidden' });
+    m.textContent = ta.value.slice(0, ta.selectionEnd); probe.textContent = '\u200b'; m.append(probe);
+    document.body.append(m);
+    const mr = probe.getBoundingClientRect(); m.remove();
+    const x = r.left + mr.left - ta.scrollLeft, y = r.top + mr.bottom - ta.scrollTop + 2;
+    return { x: Math.min(Math.max(x, r.left), r.right), y: Math.min(Math.max(y, r.top), r.bottom) };
+  }
+  function closeContextMenu(refocus) {
+    if (!ctxMenu) return;
+    ctxMenu.remove(); ctxMenu = null;
+    document.removeEventListener('pointerdown', outsideContext, true);
+    window.removeEventListener('resize', dropContext); window.removeEventListener('blur', dropContext);
+    if (refocus) source.focus();
+  }
+  const dropContext = () => closeContextMenu(false);
+  const outsideContext = e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeContextMenu(false); };
+  // What the menu is opened on, and what it can offer there.
+  function contextNow(hit) {
+    const a = source.selectionStart, z = source.selectionEnd, off = frontMatter.length, v = source.value;
+    const chips = chipsIn(v);
+    const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
+    const tidyOn = !!source.tidyOn;
+    return {
+      kind, at: off + z, text: whole(),
+      selection: { start: off + a, end: off + z, text: v.slice(a, z) },
+      chip: chip && { kind: chip.kind, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
+      body: { chip, chips },
+      has: { write: canWrite, read: canRead, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
+        footnote: !INSERT_OFF.has('footnote'), box: true, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        table: !INSERT_OFF.has('table'), move: tidyOn && !!chip, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
+    };
+  }
+  // The editor's own items, run. A citation or cross-reference on a selection goes after it, never in its place.
+  const after = () => source.setSelectionRange(source.selectionEnd, source.selectionEnd);
+  const CONTEXT_RUN = {
+    cut: async () => { const a = source.selectionStart, z = source.selectionEnd; try { await clip.writeText(source.value.slice(a, z)); replace(a, z, ''); announce('Cut.'); } catch { announce(`The browser didn’t allow it here: press ${keyName('X')} to cut.`); } },
+    copy: async () => { try { await clip.writeText(source.value.slice(source.selectionStart, source.selectionEnd)); announce('Copied.'); } catch { announce(`The browser didn’t allow it here: press ${keyName('C')} to copy.`); } },
+    paste: async () => {
+      let t; try { t = await clip.readText(); } catch { announce(`The browser didn’t allow it here: press ${keyName('V')} to paste.`); return; }
+      if (t) replaceAs('paste', source.selectionStart, source.selectionEnd, t.replace(/\r\n?/g, '\n'), null, { types: ['text/plain'] });
+    },
+    citation: () => { after(); COMMANDS.citation(); },
+    reference: () => { after(); COMMANDS.reference(); },
+    'chip-edit': ctx => openChip(ctx.body.chip.from),
+    'chip-remove': ctx => {
+      const c = ctx.body.chip, v = source.value;
+      const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
+        findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
+      const r = removeChip(v, c, { pair });
+      replaceAs('block', r.start, r.end, r.text, [r.text.length, r.text.length], null);
+      announce(`${String(c.title || c.kind).split(/[.:] /)[0]} removed. Undo puts it back.`);
+    },
+    'chip-copy': async ctx => { try { await clip.writeText(ctx.chip.text); announce('Tag copied.'); } catch { announce('The browser didn’t allow copying here.'); } },
+    'chip-move': ctx => source.moveHint(ctx.body.chip.from)
+  };
+  function runContext(it, ctx) {
+    if (it.section === 'more') { feed.flush(); return it.run(); }
+    if (CONTEXT_RUN[it.id]) return CONTEXT_RUN[it.id](ctx);
+    if (COMMANDS[it.id]) return COMMANDS[it.id]();
+  }
+  function openContextMenu(point, hit, byKeys) {
+    closeContextMenu(false);
+    const ctx = contextNow(hit);
+    const publicCtx = { kind: ctx.kind, at: ctx.at, text: ctx.text, selection: ctx.selection, chip: ctx.chip };
+    const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
+      ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
+    if (!list.length) return false;
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    const menu = el('div', { class: 'di-menu di-context-menu', role: 'menu', tabindex: '-1', 'aria-label': `Actions for ${what}` },
+      list.map(it => it === 'separator' ? sep() : el('button', { type: 'button', role: 'menuitem', 'data-ctx': it.id, tabindex: '-1' },
+        [it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) && mark(it.icon), el('span', { text: it.label }), it.key && el('kbd', { class: 'di-key', text: keyText(it.key), 'aria-hidden': 'true' })].filter(Boolean))));
+    const byId = new Map(list.filter(x => x !== 'separator').map(x => [x.id, x]));
+    root.append(menu); ctxMenu = menu;
+    // Kept inside the window: shifted left, or opened upwards, where it would run off.
+    const w = menu.offsetWidth, h = menu.offsetHeight, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(point.x, W - w - 4)) + 'px';
+    menu.style.top = Math.max(4, point.y + h > H - 4 ? Math.max(4, point.y - h) : point.y) + 'px';
+    const items = () => [...menu.querySelectorAll('[role=menuitem]')];
+    // From the keyboard the first item has focus; from the pointer the menu itself does (nothing highlighted, as in the
+    // system's own menus), and Down or Up then goes to the first or last item.
+    (byKeys ? items()[0] : menu).focus();
+    menu.addEventListener('keydown', e => {
+      const l = items(), i = l.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? (e.key === 'ArrowDown' ? 0 : l.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1].focus(); }
+      else if (e.key === 'Escape' || e.key === 'Tab' || (e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); e.stopPropagation(); closeContextMenu(true); }
+      else if (e.key.length === 1 && /\S/.test(e.key)) {   // a letter: the next item starting with it
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const b = e.target.closest('[data-ctx]'); if (!b) return;
+      const it = byId.get(b.dataset.ctx);
+      closeContextMenu(true);
+      try { const r = runContext(it, ctx); if (r && r.catch) r.catch(err => console.error(err)); } catch (err) { console.error(err); }
+    });
+    // The right-click's own pointerdown has been and gone: the next one outside closes it.
+    document.addEventListener('pointerdown', outsideContext, true);
+    window.addEventListener('resize', dropContext); window.addEventListener('blur', dropContext);
+    return true;
+  }
+  if (CTX.on) {
+    source.addEventListener('contextmenu', e => {
+      if (e.altKey || dialog.open) return;   // Alt (Option): the browser's own menu, with spelling suggestions
+      if (ctxKeyHeld) { e.preventDefault(); return; }   // already opened from the keyboard (some systems send this on the key's release)
+      let hit = null;
+      if (source.tidy) {
+        hit = source.chipFor(e.target);
+        // A right-click outside the selection puts the caret there first (CodeMirror leaves it where it was).
+        const pos = !hit && source.posAtPoint(e.clientX, e.clientY);
+        if (pos != null && (pos < source.selectionStart || pos > source.selectionEnd)) source.setSelectionRange(pos, pos);
+        if (hit) source.setSelectionRange(hit.from, hit.from);
+      }
+      const fromKeys = !e.clientX && !e.clientY;
+      if (openContextMenu(fromKeys ? caretPoint() : { x: e.clientX, y: e.clientY }, hit, fromKeys)) e.preventDefault();
+    });
+    source.addEventListener('keydown', e => {
+      if (!((e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) || e.key === 'ContextMenu')) return;
+      e.preventDefault();
+      ctxKeyHeld = true;
+      // Until the key is let go, or the pointer is pressed (a right-click is the pointer's), or a second has passed.
+      const done = () => { ctxKeyHeld = false; document.removeEventListener('keyup', up, true); document.removeEventListener('pointerdown', done, true); };
+      const up = () => setTimeout(done, 50);
+      document.addEventListener('keyup', up, true); document.addEventListener('pointerdown', done, true);
+      setTimeout(done, 1000);
+      openContextMenu(caretPoint(), null, true);
+    });
+    source.addEventListener('scroll', dropContext);
+  }
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
   // everything on the way from <html> to the preview is marked, and in print everything beside that path is hidden
   // (editor.css, "Print"). ⌘P stays the browser's; this works for it too, and for print previews that fire no event.

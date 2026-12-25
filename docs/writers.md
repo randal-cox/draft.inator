@@ -26,6 +26,8 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
   sideways.
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
   readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
+- **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
+  [The context menu](#the-context-menu).
 - **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
 
 ## File
@@ -308,6 +310,27 @@ citations in one step, and can replace the typed reference list with the automat
 Some sites wait for typed citations before saving. **Save without importing** keeps each one as a flagged placeholder
 that holds your words until it's given its work; the status line counts them ("1 unresolved").
 
+## The context menu
+
+Right-click in the text, in Tidy view or in the plain text box, for a small menu at the pointer. From the keyboard,
+press **Shift+F10** or the **menu key**: it opens at the cursor. It holds only what fits where you are:
+
+- **On a selection:** Cut, Copy, Paste, Bold, Italic, Link, Citation…, Cross-reference…, Footnote, and Box…. A
+  citation, cross-reference, or footnote goes just after the selected words, never in their place.
+- **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
+  Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
+  (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end
+  takes both its lines and keeps the text inside. Undo puts it back.
+- **On empty text:** Paste, Citation…, Cross-reference…, Footnote, Equation…, Figure…, and Table.
+- **Always at the end:** Count….
+
+Cut, Copy, and Paste are there only where the browser lets a page use the clipboard; otherwise use ⌘X, ⌘C, and ⌘V.
+Up and Down move through the menu, Enter chooses, a letter jumps to the next item starting with it, and Escape (or a
+click anywhere else) closes it and puts you back in the text where you were.
+
+**The browser's own menu**, with its spelling suggestions, is still there: hold **Alt** (**Option** on a Mac) as you
+right-click. A site can also turn this menu off, leaving the browser's.
+
 ## Keys
 
 | Keys | |
@@ -318,6 +341,7 @@ that holds your words until it's given its work; the status line counts them ("1
 | ⌘M | Equation |
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘P | Print (the article alone) |
+| Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |
 
