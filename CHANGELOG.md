@@ -19,6 +19,31 @@
   `src/editor/comments-dialog.js`; `tidySource` gains `marks` and `setReadOnly`. The demo's **`?sample=comments`**.
   Additive to the data contract ("Comments"); it adds a tag to the tag-language proposal (#132), for Randal's
   decision. Tests in `test/comments.test.js` and `test/browser/comments.check.cjs`.
+- **Fixes from a host trial** (contamination's writing desk, 24 Dec 2026, with synthetic text):
+  - **The Cite block never writes a second `cue:`.** A `cue:` among an item's other options (a 0.4.0-era host wrapper
+    added its own) is replaced by the block's, in its place; for a work the site doesn't describe, its words become
+    the cue. A marker read with two `cue:` (malformed in cite.inator) keeps the first; its form says so, and Save is
+    available at once so the repair can be saved (the component's `repairs(data)`). **This changes what the Cite
+    block writes.** Tests read and write both cases, and a second pass changes nothing.
+  - **Cross-reference lists figures with the Figure block off**: they come from `numberDocument`'s own figure
+    pattern, numbered as a host's build numbers them; the tags stay text.
+  - **A `js:` figure source is never loaded as an image** (`notImageFile`, `DraftForms.imageLoadable`): the Figure
+    form shows a placeholder, and the preview, Tidy view's card, and the caption review a note, so a strict
+    `img-src` reports nothing.
+  - **The Equation dialog fits a 900 px window**: its body scrolls and Cancel and Save stay in view; the live preview
+    uses `justify-content: safe center`, so a long equation starts at its left edge instead of being cut off; "LaTeX"
+    and "How it reads" line up.
+  - **Draft's dialogs resist host CSS**: their text fields, selects, labels, and headings set font, size, line height,
+    margin, padding, border, width, and height themselves, with selectors that outrank a host's class-plus-element
+    rules (`.writing-panel textarea`, `h2`).
+  - **New host options**: `insert` (`{ table: false, footnote: false, rule: false, break: false, … }`) takes Insert
+    items out of the menu, the insert row, and the keys (`src/editor/offered.js`); `layouts` (`['write']`) limits
+    View → Arrangement; `changeDelay` sets the `'change'` pause (default 300 ms). **New events**: `'input'` at every
+    keystroke, and `'selection'` (`{ start, end, line }`) when the caret moves (`selectionInfo`).
+  - `docs/integration.md` "Upgrading from 0.4.0" now covers the Cite block writing `cue:`, `rows` fields drawn as
+    textareas, the insert items and layouts and how to turn them off, the new events, `js:` figure sources under
+    the security policy, toolbar items (#129), and #106's Find window and movable dialogs. A browser check,
+    `test/browser/host-trial.check.cjs` (Playwright; not part of `npm test`), runs each fix on a host-like page.
 
 - **Who wrote what, and Compare versions** (Randal, 24 Dec: "highlighting who wrote what … either mark by person or
   compare two versions … All of this feels like Tools"). Versions can say who made them: a new `actor` option

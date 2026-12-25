@@ -21,7 +21,8 @@ import { findMath, refText, mathHTML } from './crossref.js';
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
-import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, HOST_EVENTS } from './host.js';
+import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
+import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
@@ -60,6 +61,13 @@ function el(tag, attrs = {}, kids = []) {
   }
   for (const kid of [].concat(kids)) if (kid) n.append(kid);
   return n;
+}
+
+// A figure source with a scheme of its own that isn't an image address (js:chart, a host's computed figure): never
+// loaded as an image. Paths and http(s):, data:, and blob: addresses are.
+export function notImageFile(src) {
+  const s = String(src || '').trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(s) && !/^(https?|data|blob):/i.test(s);
 }
 
 // Blocks found in Markdown: figures (lines of their own) and citations, outside code. A block that isn't loaded (or
@@ -126,7 +134,9 @@ export function renderArticle(text, options = {}) {
   }
   const { cite, figure } = enabledBlocks(options.blocks);
   const WORKS = Object.fromEntries((window.DRAFT_WORKS || []).map(w => [w.id, w]));
-  const imageURL = options.imageURL || (p => p);
+  // A source that isn't an image address (a host's {figure js:…}) is never put in an <img> (the page's security
+  // policy would refuse it): it is shown as a note.
+  const imageURL = p => (notImageFile(p) ? null : (options.imageURL || (q => q))(p));
   const compiler = options.citations?.compileHTML && options.citations.cache ? options.citations : null;
   // Citations inside a figure's caption belong to the figure: they're drawn with its caption, not again after it.
   const all = findBlocks(text, cite, figure), cited = [], parts = [];
@@ -205,6 +215,7 @@ export function renderArticle(text, options = {}) {
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
       const url = d.src ? imageURL(d.src) : null;
       const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
+        : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
     } else if (b.kind === 'table-open') {
@@ -424,7 +435,10 @@ export function mountEditor(root, options = {}) {
   const tidySeparators = list => list.filter((x, i) => x.getAttribute('role') !== 'separator' ||
     (i > 0 && list.slice(0, i).some(y => y.getAttribute('role') !== 'separator') && list[i - 1].getAttribute('role') !== 'separator' &&
       list.slice(i + 1).some(y => y.getAttribute('role') !== 'separator')));
-  const layoutItems = LAYOUTS.map(l => mi('layout', l.label, { kind: 'menuitemradio', extra: { 'data-layout': l.id } }));
+  // What the host offers (offered.js): Insert items turned off are gone from the menus, the insert row, and the keys;
+  // View → Arrangement lists only the `layouts` given, and is left out when there is only one.
+  const INSERT = resolveInsert(o), INSERT_OFF = hiddenCommands(INSERT), OFFERED_LAYOUTS = resolveLayouts(o);
+  const layoutItems = LAYOUTS.filter(l => OFFERED_LAYOUTS.includes(l.id)).map(l => mi('layout', l.label, { kind: 'menuitemradio', extra: { 'data-layout': l.id } }));
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
   const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
@@ -439,7 +453,7 @@ export function mountEditor(root, options = {}) {
     return el('div', { class: 'di-subwrap' }, [item, menu]);
   };
   // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
-  const arrangeSub = submenu('Arrangement', layoutItems);
+  const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
@@ -476,7 +490,7 @@ export function mountEditor(root, options = {}) {
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
     .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
-    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean))]).filter(([, list]) => list.length);
+    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd) && !(x === breakSub && !INSERT.break)))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
     const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
@@ -520,6 +534,8 @@ export function mountEditor(root, options = {}) {
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
+  for (const b of insertRow.querySelectorAll('button[data-cmd]')) if (INSERT_OFF.has(b.dataset.cmd)) b.remove();
+  for (const g of insertRow.querySelectorAll(':scope > .di-group')) if (!g.children.length) g.remove();
   // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
   // pane exists, below); Insert keeps Comment… alone.
   if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; root.classList.add('di-comment-only'); }
@@ -614,8 +630,9 @@ export function mountEditor(root, options = {}) {
 
   const dTitle = el('h2', { text: 'Citation' }), dFields = el('div'), dOut = el('output', { class: 'di-code' });
   const dError = el('p', { class: 'di-error', role: 'alert' });
+  const dRepair = el('p', { class: 'di-repair', hidden: true });
   const dCancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' }), dSave = el('button', { type: 'submit', class: 'di-primary', text: 'Insert' });
-  const dForm = el('form', { method: 'dialog' }, [dTitle, dFields, el('h3', { text: 'What it writes' }), dOut, dError, el('div', { class: 'di-actions' }, [dCancel, dSave])]);
+  const dForm = el('form', { method: 'dialog' }, [dTitle, dRepair, dFields, el('h3', { text: 'What it writes' }), dOut, dError, el('div', { class: 'di-actions' }, [dCancel, dSave])]);
   const dialog = el('dialog', { class: 'di-dialog' }, [dForm]);
   dialog.setAttribute('aria-label', 'Block');
   const detailsHost = el('div', { class: 'di-details-body' });
@@ -642,7 +659,9 @@ export function mountEditor(root, options = {}) {
   // ---------- Events for hosts (src/editor/host.js) ----------
   const EVENTS = HOST_EVENTS;
   const events = createEmitter();
-  const feed = changeFeed(payload => events.emit('change', payload), { read: whole });
+  // 'change' after a pause in typing (changeDelay, default 300 ms; 0: at once); 'input' at every change, at once.
+  const feed = changeFeed(payload => events.emit('change', payload), { read: whole, wait: o.changeDelay ?? 300,
+    input: payload => events.emit('input', payload), wantsInput: () => events.has('input') });
   let cause = null;      // why the text is changing, while the editor changes it (null: the writer, typing)
   let arriving = null;   // a paste or drop on its way in: { kind, before, hint, detail }
   // New words from elsewhere: a 'provenance' event, with `range` (in the text box) moved to count in the whole text.
@@ -868,7 +887,7 @@ export function mountEditor(root, options = {}) {
   function figureCard(d, name, what) {
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
-      : `<span class="di-card-thumb di-card-nothumb">${esc(d.src ? 'Not in this browser' : 'No image')}</span>`;
+      : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
     return `${thumb}<div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
       + `<div class="di-card-figcap">${esc(what)}</div>${d.src ? `<div class="di-card-path">${esc(d.src)}</div>` : ''}</div>`;
   }
@@ -894,9 +913,14 @@ export function mountEditor(root, options = {}) {
   function referenceTargets(text) {
     const found = blocks(text), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     const eqs = findMath(text, found.inCode).filter(m => m.kind === 'math' && m.label && !inBlock(m.start, m.end));
-    const figs = found.filter(b => b.kind === 'figure').map(b => { try { const d = figure.fromBlock(b.match); return { start: b.start, end: b.end, label: d.label, what: plain(d.caption) || plain(d.alt) || d.src }; } catch { return {}; } }).filter(f => f.label);
     const settings = docSettings(), names = docNames(settings);
-    const { numbers } = numberText(text, settings, names);
+    // With the Figure block off (a host's own {figure js:…} tags), figures are still numbered, as a host's build
+    // numbers them (numberDocument's own figure pattern), so they can still be referred to; the tag stays text.
+    const numbered = figure ? numberText(text, settings, names) : numberDocument(text, settings, { cite: cite ? cite.pattern : null, names });
+    const { numbers } = numbered;
+    const figs = figure
+      ? found.filter(b => b.kind === 'figure').map(b => { try { const d = figure.fromBlock(b.match); return { start: b.start, end: b.end, label: d.label, what: plain(d.caption) || plain(d.alt) || d.src }; } catch { return {}; } }).filter(f => f.label)
+      : numbered.figures.map(f => ({ start: f.start, end: f.end, label: f.label, what: (/^\{figure\s+("(?:[^"\\]|\\.)*"|[^\s|}]+)/.exec(text.slice(f.start, f.end)) || [])[1] || '' }));
     return [...eqs.map(m => ({ start: m.start, end: m.end, label: m.label, tex: m.tex, display: m.display })), ...figs]
       .sort((x, y) => x.start - y.start).map(t => ({ ...t, words: refText(t.label, numbers, names) || t.label }));
   }
@@ -953,7 +977,7 @@ export function mountEditor(root, options = {}) {
   }
   const blockAt = (text, at) => blocks(text).find(b => at >= b.start && at <= b.end);
   // An upload lives only in the browser it was made in; elsewhere renderArticle says so instead of a broken image.
-  const imageURL = p => F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
+  const imageURL = p => notImageFile(p) ? null : F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
   // A long paper takes a while to draw (a 30,000-character article with citations and equations, about a second or
   // two), so the preview catches up just after typing pauses, with a quiet cue; a short one is drawn at once.
   let renderTimer = null, renderCost = 0;
@@ -1395,11 +1419,16 @@ export function mountEditor(root, options = {}) {
     dTitle.textContent = (range ? 'Edit ' : 'Insert a ') + kind;
     dSave.textContent = range ? 'Save' : 'Insert';
     dError.textContent = '';
+    // What reading the marker repaired (a second cue:, say): said in the form, and Save is available at once, so the
+    // repair can be saved even though nothing in the form changed.
+    const repairs = range && component.repairs ? component.repairs(data) : [];
+    dRepair.textContent = repairs.join(' ');
+    dRepair.hidden = !repairs.length;
     // Save stays unavailable until the form would write something different (Insert is always available).
     const show = () => {
       const out = component.toBlock(editing.data);
       dOut.textContent = out;
-      const same = !!range && out === editing.opened;
+      const same = !!range && out === editing.opened && !(repairs.length && out !== range.match[0]);
       if (same) { dSave.setAttribute('aria-disabled', 'true'); dSave.title = 'Nothing changed yet'; }
       else { dSave.removeAttribute('aria-disabled'); dSave.removeAttribute('title'); }
     };
@@ -1442,6 +1471,7 @@ export function mountEditor(root, options = {}) {
 
   // ---------- The menus' settings ----------
   function setLayout(id, quiet) {
+    id = pickLayout(OFFERED_LAYOUTS, [id, root.dataset.layout]);   // only an arrangement the host offers
     root.dataset.layout = id;
     for (const item of layoutItems) item.setAttribute('aria-checked', String(item.dataset.layout === id));
     store.set('layout', id);
@@ -1568,7 +1598,7 @@ export function mountEditor(root, options = {}) {
   });
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
-    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && { m: 'equation' }) }[e.key.toLowerCase()];
+    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[e.key.toLowerCase()];
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -2039,7 +2069,7 @@ export function mountEditor(root, options = {}) {
   // Not inside a code block. A small box by the cursor then asks: Table (the default) or Text, the cells as copied.
   sourceBox.addEventListener('paste', e => {
     const original = e.clipboardData?.getData('text/plain');
-    const md = pastedTable(original);
+    const md = INSERT.table && pastedTable(original);
     if (!md) return;
     const start = source.selectionStart, end = source.selectionEnd, v = source.value;
     if (((v.slice(0, start).match(/^(```|~~~)/gm) || []).length % 2) === 1) return;
@@ -2471,6 +2501,18 @@ export function mountEditor(root, options = {}) {
     arriving = { kind, before: source.value, hint: kind === 'paste' ? source.selectionStart : undefined, detail: { types: data ? [...data.types] : [] } };
   });
   for (const ev of ['click', 'keyup', 'select']) source.addEventListener(ev, () => { clearTimeout(editTimer); editTimer = setTimeout(updateEditButton, 120); });
+  // 'selection': the caret or selection moved (keys, clicks, typing, a selection made, Tidy view's own moves), as
+  // offsets in `text`, sent once per place and only while someone listens (selectionInfo, host.js).
+  let lastSel = '';
+  const selectionMoved = () => {
+    if (!events.has('selection')) return;
+    const off = frontMatter.length, info = selectionInfo(whole(), off + source.selectionStart, off + source.selectionEnd);
+    const key = info.start + ':' + info.end;
+    if (key === lastSel) return;
+    lastSel = key;
+    events.emit('selection', info);
+  };
+  for (const ev of ['click', 'keyup', 'select', 'input', 'focus', 'mouseup']) source.addEventListener(ev, selectionMoved);
 
   const ready = (async () => {
     const given = typeof o.text === 'function' ? await o.text() : o.text || '';
@@ -2478,7 +2520,7 @@ export function mountEditor(root, options = {}) {
     source.value = load(given);
     feed.baseline(whole());   // loading isn't a change
     restoreUploads(given);
-    setLayout(store.get('layout') || o.layout || 'split', true);
+    setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);

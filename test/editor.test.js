@@ -138,3 +138,14 @@ test('a cue written with &quot; in HTML compiles as one written with quotes (#55
   assert.deepEqual(encoded.diagnostics, []);
   assert.equal(strip(encoded.html), strip(plain.html));
 });
+
+test('a figure source that isn\'t an image address (js:…) is never put in an <img>', async () => {
+  const { notImageFile } = await import('../src/editor/editor.js');
+  for (const s of ['js:contamination', 'chart:x', 'javascript:alert(1)']) assert.ok(notImageFile(s), s);
+  for (const s of ['/uploads/a.png', 'a.png', 'https://x.org/a.png', 'http://x/a', 'data:image/png;base64,AA', 'blob:https://x/1', '']) assert.ok(!notImageFile(s), s);
+  const r = renderArticle('{figure js:contamination | alt:"A chart" | caption:"Cap"}', { render: md, imageURL: p => p });
+  assert.doesNotMatch(r.html, /<img/);
+  assert.match(r.html, /js:contamination isn't an image file/);
+  assert.equal(globalThis.window.DraftForms.imageLoadable('js:contamination'), false);
+  assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
+});

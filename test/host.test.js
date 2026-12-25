@@ -2,7 +2,7 @@
 // mountEditor itself needs a browser; these are its pure parts (the pull request says what was checked in one).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields } from '../src/editor/host.js';
+import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo } from '../src/editor/host.js';
 import { splitFrontMatter } from '../src/editor/frontmatter.js';
 import { splitStore } from '../src/editor/comments.js';
 
@@ -158,4 +158,49 @@ test('body-only mode: front matter-like text reaches the text box byte for byte'
     const lifted = splitStore(text);
     assert.equal(lifted.body + lifted.store, text, 'the comment threads go back byte for byte');
   }
+});
+
+test("'input' hears every change at once, typing included; 'change' still waits for the pause", () => {
+  const c = clock(), sent = [], heard = [];
+  let text = 'a';
+  const feed = changeFeed(p => sent.push(p), { read: () => text, input: p => heard.push(p), ...c });
+  feed.baseline('a');
+  for (const t of ['ab', 'abc']) { text = t; feed.changed('typing'); }
+  feed.changed('typing');   // the same text twice: heard once
+  assert.deepEqual(heard, [{ text: 'ab', source: 'typing' }, { text: 'abc', source: 'typing' }]);
+  assert.deepEqual(sent, []);
+  c.advance(300);
+  assert.deepEqual(sent, [{ text: 'abc', source: 'typing' }]);
+  text = 'abc{cite a}'; feed.changed('block');
+  assert.deepEqual(heard.at(-1), { text: 'abc{cite a}', source: 'block' });
+});
+
+test("'input' reads nothing while nobody listens", () => {
+  let reads = 0;
+  const feed = changeFeed(() => {}, { read: () => { reads++; return 'x'; }, input: () => {}, wantsInput: () => false, wait: 0 });
+  feed.baseline('');
+  feed.changed('api');
+  assert.equal(reads, 1, 'only the change itself read the text');
+});
+
+test('changeDelay: a wait of 0 reports typing at once', () => {
+  const c = clock(), sent = [];
+  let text = '';
+  const feed = changeFeed(p => sent.push(p), { read: () => text, wait: 0, ...c });
+  text = 'a'; feed.changed('typing');
+  text = 'ab'; feed.changed('typing');
+  assert.deepEqual(sent, [{ text: 'a', source: 'typing' }, { text: 'ab', source: 'typing' }]);
+  const later = [];
+  const slow = changeFeed(p => later.push(p), { read: () => text, wait: 1000, ...c });
+  text = 'abc'; slow.changed('typing'); c.advance(999);
+  assert.deepEqual(later, []);
+  c.advance(1);
+  assert.equal(later.length, 1);
+});
+
+test("selectionInfo: a 'selection' event's offsets, in order and in range, with the caret's line", () => {
+  assert.deepEqual(selectionInfo('ab\ncd\nef', 4, 4), { start: 4, end: 4, line: 2 });
+  assert.deepEqual(selectionInfo('ab\ncd\nef', 7, 1), { start: 1, end: 7, line: 3 });
+  assert.deepEqual(selectionInfo('ab', -3, 99), { start: 0, end: 2, line: 1 });
+  assert.deepEqual(selectionInfo('ab\n', 3, 3), { start: 3, end: 3, line: 2 });
 });
