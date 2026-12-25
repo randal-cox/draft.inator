@@ -459,6 +459,14 @@
 .di-jsfig-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px - 2rem - 2px); min-height: 0; }
 .di-jsfig-form > h2, .di-jsfig-form > .di-actions { flex: none; }
 .di-jsfig-form > .di-actions { margin-top: 0; padding-top: .75rem; border-top: 1px solid var(--di-line); }
+/* What Save complains about: beside the buttons, which are always in view, so it is seen without opening anything. */
+.di-jsfig-form > .di-actions { align-items: center; }
+.di-jsfig-form > .di-actions > .di-jsfig-problem { flex: 1 1 16rem; margin: 0; font-weight: 600; }
+.di-editor dialog.di-dialog .di-jsfig-describe [aria-invalid=true] { border-color: var(--di-error); }
+/* A disclosure with a problem inside: marked in its summary, open or closed. */
+.di-jsfig-flag { flex: none; font: 600 .8rem/1.3 var(--di-sans); color: var(--di-error); }
+.di-jsfig-flag[hidden] { display: none; }
+.di-jsfig-disclosure.di-jsfig-needs-fix { border-color: var(--di-error); }
 .di-jsfig-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 4px .75rem; margin: 0 -4px; container-type: inline-size; }
 .di-jsfig-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem 1.25rem; align-items: start; }
 .di-jsfig-fields, .di-jsfig-look, .di-jsfig-side { min-width: 0; }

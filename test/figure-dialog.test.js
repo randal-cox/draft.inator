@@ -3,44 +3,44 @@
 // fields. The dialog itself is checked in Chromium: test/browser/js-figures.check.cjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, descriptionSummary, creditSummary, licenceChoices, LICENCES, GROUPS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY } from '../src/editor/js-figure-dialog.js';
+import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenceChoices, LICENCES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY } from '../src/editor/js-figure-dialog.js';
 
 const wave = { params: {
   amplitude: { type: 'number', default: 0.8 }, frequency: { type: 'number', default: 2 },
   colour: { type: 'enum', choices: ['blue', 'teal'], default: 'blue' }, smooth: { type: 'boolean', default: true } } };
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
 
-const closed = { description: true, credit: false, layout: false, writes: true };
-test('disclosures: Description open, Credit and Layout closed, What it writes open; Settings open when inserting, closed when editing; problems open them', () => {
+const closed = { credit: false, layout: false, writes: true };
+test('disclosures: no Description (alt text and caption are always in view); Credit and Layout closed, What it writes open; Settings open when inserting, closed when editing; problems open them', () => {
   assert.deepEqual(disclosureStates({ editing: false }), { settings: true, ...closed });
   assert.deepEqual(disclosureStates({ editing: true }), { settings: false, ...closed });
   assert.deepEqual(disclosureStates({ editing: true, problems: true }), { settings: true, ...closed });
 });
 
-test('the groups: the label and the image stay outside them; every shared field is in one', () => {
-  assert.deepEqual(GROUPS.description, ['alt', 'caption']);
+test('the groups: alt text, caption, and label are always in view at the top, in that order; every other shared field is in a disclosure', () => {
+  assert.deepEqual(TOP_FIELDS, ['alt', 'caption', 'label']);
+  assert.deepEqual(Object.keys(GROUPS), ['credit', 'layout']);
   assert.deepEqual(GROUPS.credit, ['credit', 'licence', 'source']);
   assert.deepEqual(GROUPS.layout, LAYOUT_FIELDS);
   const grouped = Object.values(GROUPS).flat();
-  for (const k of SHARED_FIELDS) assert.ok(k === 'label' ? !grouped.includes(k) : grouped.includes(k), k);
+  for (const k of SHARED_FIELDS) assert.ok(TOP_FIELDS.includes(k) ? !grouped.includes(k) : grouped.includes(k), k);
+  // A disclosure never hides a required field: alt text, the caption (nearly required), and the label are never in one.
+  for (const k of ['alt', 'caption', 'label']) assert.ok(!grouped.includes(k), k);
 });
 
 test('each group keeps its state for the session, apart from the others', () => {
   const store = memory();
   rememberDisclosure(store, 'credit', true);
-  rememberDisclosure(store, 'description', false);
+  rememberDisclosure(store, 'description', false);   // remembered by an older dialog this session: ignored
   rememberDisclosure(store, 'writes', false);
   const r = readDisclosures(store);
-  assert.deepEqual(disclosureStates({ editing: true, remembered: r }), { settings: false, description: false, credit: true, layout: false, writes: false });
-  assert.deepEqual(disclosureStates({ editing: false, remembered: r }), { settings: true, description: false, credit: true, layout: false, writes: false });
+  assert.deepEqual(disclosureStates({ editing: true, remembered: r }), { settings: false, credit: true, layout: false, writes: false });
+  assert.deepEqual(disclosureStates({ editing: false, remembered: r }), { settings: true, credit: true, layout: false, writes: false });
   rememberDisclosure(store, 'credit', false);
   assert.equal(disclosureStates({ editing: true, remembered: readDisclosures(store) }).credit, false);
 });
 
-test('the description and credit summaries', () => {
-  assert.equal(descriptionSummary({}), 'No alt text yet');
-  assert.equal(descriptionSummary({ alt: 'A carved mask', caption: 'Mask, 1910' }), 'Alt: A carved mask; caption: Mask, 1910');
-  assert.equal(descriptionSummary({ alt: 'x'.repeat(80) }), 'Alt: ' + 'x'.repeat(59) + '…');
+test('the credit summary', () => {
   assert.equal(creditSummary({}), 'None given');
   assert.equal(creditSummary({ credit: 'Ann Cox', licence: 'CC BY 4.0', source: 'archive.org' }), 'Ann Cox, CC BY 4.0, archive.org');
   assert.equal(creditSummary({ licence: 'CC0 1.0' }), 'CC0 1.0');

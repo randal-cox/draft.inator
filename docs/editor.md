@@ -23,6 +23,10 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
+- **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
+  view outside any disclosure (the Figure dialog's alt text, caption, and label). If a field inside a closed
+  disclosure has a problem, the disclosure opens and its summary is marked, and what's wrong is said where it is seen
+  without opening anything.
 
 ## What to load
 
@@ -1300,8 +1304,10 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
   window's) they stack: How it looks on top, then the form, then What it writes, folded by default. The dialog never
   scrolls as a whole, so its heading and its buttons stay in view; only the body scrolls. Checked at 1400 by 900, 900
   by 900, and 900 by 640 (`test/browser/js-figures.check.cjs`).
-- **At the top of the form**, always in view: the image chooser (or, when inserting a live figure, the renderer, a
-  select drawn like every other dialog select), and the label. Everything else is in a disclosure.
+- **At the top of the form**, always in view, in order: the image chooser (or, when inserting a live figure, the
+  renderer, a select drawn like every other dialog select), the alt text, the caption, and the label (`TOP_FIELDS`).
+  Alt text and the label are required and the caption nearly so, so no disclosure holds them (Randal, 25 Dec 2026).
+  Everything else is in a disclosure.
 - **Licence quick menu.** Beside the Licence field, a small chevron button (`aria-haspopup="menu"`) lists standard
   licences (`LICENCES`: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public domain,
   All rights reserved), then the host's own from `figures: { licences: [...] }` (strings, or `{ value, label }`; each
@@ -1310,14 +1316,16 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
 - **Settings** are a form drawn from `params`: number inputs with their `min`, `max`, and `step`, choices as selects
   (drawn like the editor's other selects: every dialog select has the same edge and chevron), yes or no as a checkbox,
   each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
-- **Disclosures for everything** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
-  ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Description** (alt
-  text and caption: "Alt: A carved mask; caption: Mask, 1910", or "No alt text yet"), **Credit** (credit, licence, and
-  source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Centre, full width", or "The site's
-  defaults"), and **What it writes** (the tag). Description starts open; Credit and Layout closed, since they are
-  usually left alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"), and
-  open anyway when the figure's settings have a problem, or Save finds one (as Description does for missing alt
-  text). Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`;
+- **Disclosures for the rest** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
+  ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Credit** (credit,
+  licence, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Centre, full width", or "The
+  site's defaults"), and **What it writes** (the tag). Credit and Layout start closed, since they are usually left
+  alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"). A disclosure with a
+  problem inside (a setting out of range, an unknown setting, any field marked) opens when the problem appears, and
+  its summary says **Needs a fix**, open or closed.
+- **Complaints are seen without opening anything.** What Save refuses ("Add alt text: …", a label already used, a
+  setting to fix) is said beside the buttons, which are always in view, and the field it is about is marked
+  (`aria-invalid`) and focused. The message follows the fields: it goes once they are fixed. Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`;
   Settings for inserting and editing apart). It's movable like the editor's other dialogs.
 - **Missing and unknown settings** (Randal's answers, 24 Dec 2026): a setting not written uses its default, and the
   field says so ("Not written in the figure: it uses the default, 2"); a setting the renderer doesn't know is kept as

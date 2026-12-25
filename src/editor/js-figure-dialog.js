@@ -9,11 +9,14 @@
    "What it writes" (the exact tag, read-only, updated as fields change). When the dialog is narrow they stack: the
    look on top, then the form, then What it writes, which can be closed. A container query decides, so it follows the
    dialog's own width. The form is one column that scrolls; the buttons stay in view.
-   The image chooser (or the renderer, when inserting a live figure) and the label stay at the top of the form; the
-   rest are disclosures, each with a one-line summary when closed: Settings (live figures; open when inserting and
-   closed when editing, Randal: "don't mess with it"), Description (alt text and caption, open), Credit (credit,
-   licence, and source, closed; the licence has a quick menu of standard licences beside it, and free text still
-   works), and Layout (align, width, wrap, closed). Their open or closed state is remembered for the session.
+   The top of the form is always in view and holds, in order, the image chooser (or the renderer, when inserting a
+   live figure), the alt text, the caption, and the label: alt text and label are required and the caption nearly so,
+   and a disclosure never hides a required field (Randal, 25 Dec 2026). The rest are disclosures, each with a one-line
+   summary when closed: Settings (live figures; open when inserting and closed when editing, Randal: "don't mess with
+   it"), Credit (credit, licence, and source, closed; the licence has a quick menu of standard licences beside it, and
+   free text still works), and Layout (align, width, wrap, closed). Their open or closed state is remembered for the
+   session. A field with a problem inside a closed disclosure opens it, and its summary is marked "Needs a fix". What
+   Save complains about is said beside the buttons, which are always in view, and the field is marked.
 
    It writes the one {figure …} line and changes only what was changed: a setting not touched keeps its spelling
    (.60 stays .60), and settings the renderer doesn't know are reported and kept as written, never dropped.
@@ -29,8 +32,10 @@ function setExtra(extra, key, raw) {
 const LABEL = /^fig:[a-z0-9][a-z0-9_-]*$/;
 /** The Figure fields a figure's layout is made of: in the Layout disclosure. */
 export const LAYOUT_FIELDS = Object.freeze(['align', 'width', 'wrap']);
-/** The Figure fields in each disclosure (the label and the image stay at the top, outside them). */
-export const GROUPS = Object.freeze({ description: Object.freeze(['alt', 'caption']), credit: Object.freeze(['credit', 'licence', 'source']), layout: LAYOUT_FIELDS });
+/** The Figure fields always in view at the top of the form, in order, after the image chooser (or the renderer). */
+export const TOP_FIELDS = Object.freeze(['alt', 'caption', 'label']);
+/** The Figure fields in each disclosure (the image, alt text, caption, and label stay at the top, outside them). */
+export const GROUPS = Object.freeze({ credit: Object.freeze(['credit', 'licence', 'source']), layout: LAYOUT_FIELDS });
 /** Where the disclosures' open or closed state is kept for the session (sessionStorage). */
 export const DISCLOSURE_KEY = 'draft-inator:figure-dialog';
 /** The licence quick menu's standard licences, in order; a host adds its own with mountEditor's `figures.licences`. */
@@ -54,23 +59,22 @@ export function licenceChoices(extra = []) {
 }
 
 /**
- * Whether each disclosure starts open: the session's remembered choice, else Description open, Credit and Layout
- * closed, What it writes open, and Settings open when inserting and closed when editing (remembered apart). Settings
+ * Whether each disclosure starts open: the session's remembered choice, else Credit and Layout closed, What it writes open, and Settings open when inserting and closed when editing (remembered apart). Settings
  * with problems open anyway, so they are seen.
- * @param {{ editing: boolean, remembered?: { layout?: boolean, description?: boolean, credit?: boolean, writes?: boolean, settingsInsert?: boolean, settingsEdit?: boolean }, problems?: boolean }} o
- * @returns {{ settings: boolean, description: boolean, credit: boolean, layout: boolean, writes: boolean }}
+ * @param {{ editing: boolean, remembered?: { layout?: boolean, credit?: boolean, writes?: boolean, settingsInsert?: boolean, settingsEdit?: boolean }, problems?: boolean }} o
+ * @returns {{ settings: boolean, credit: boolean, layout: boolean, writes: boolean }}
  */
 export function disclosureStates({ editing, remembered = {}, problems = false }) {
   const kept = remembered[editing ? 'settingsEdit' : 'settingsInsert'];
   const or = (k, d) => (typeof remembered[k] === 'boolean' ? remembered[k] : d);
-  return { settings: problems || (typeof kept === 'boolean' ? kept : !editing), description: or('description', true), credit: or('credit', false), layout: or('layout', false), writes: or('writes', true) };
+  return { settings: problems || (typeof kept === 'boolean' ? kept : !editing), credit: or('credit', false), layout: or('layout', false), writes: or('writes', true) };
 }
 
 /** The remembered states (`store`: sessionStorage, or anything with getItem and setItem). Never throws. */
 export function readDisclosures(store) {
   try { const v = JSON.parse(store?.getItem(DISCLOSURE_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
-/** Remember one disclosure's state for the session: `which` is 'description', 'credit', 'layout', 'writes',
+/** Remember one disclosure's state for the session: `which` is 'credit', 'layout', 'writes',
  * 'settingsInsert', or 'settingsEdit' (or 'kind', with 'image' or 'live': what a new figure starts as). */
 export function rememberDisclosure(store, which, open) {
   try { store?.setItem(DISCLOSURE_KEY, JSON.stringify({ ...readDisclosures(store), [which]: which === 'kind' ? String(open) : !!open })); } catch { /* storage off: not remembered */ }
@@ -102,12 +106,6 @@ export function layoutSummary(data) {
   return bits.length ? bits.join(', ') : 'The site\'s defaults';
 }
 
-const clip = (t, n = 60) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
-/** The description in a line, for its closed disclosure: the alt text and the caption, or "No alt text yet". */
-export function descriptionSummary(data) {
-  const alt = readValue(String(data.alt || '')).trim(), cap = readValue(String(data.caption || '')).trim();
-  return [alt ? `Alt: ${clip(alt)}` : 'No alt text yet', cap && `caption: ${clip(cap)}`].filter(Boolean).join('; ');
-}
 /** The credit in a line, for its closed disclosure: "Ann Cox, CC BY 4.0, archive.org", or "None given". */
 export function creditSummary(data) {
   const bits = ['credit', 'licence', 'source'].map(k => readValue(String(data[k] || '')).trim()).filter(Boolean);
@@ -179,17 +177,18 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     [...renderers].map(([n, r]) => el('option', { value: n, text: `${r.label || n} (js:${n})`, selected: n === name })));
   const pickRow = el('div', { class: 'di-jsfig-pick' }, [el('label', { for: picker.id, text: 'What it draws' }), picker]);
   const imageBox = el('div', { class: 'di-jsfig-image' });
+  const describeBox = el('div', { class: 'di-jsfig-describe' });   // alt text and caption
   const labelBox = el('div', { class: 'di-jsfig-label' });
-  // A disclosure: its title, and what it holds in a line when closed.
+  // A disclosure: its title, a mark when something in it needs a fix, and what it holds in a line when closed.
   const group = (key, heading, box) => {
     const sum = el('span', { class: 'di-jsfig-sum' });
-    const d = el('details', { class: `di-jsfig-disclosure di-jsfig-${key}` }, [el('summary', {}, [el('span', { class: 'di-jsfig-sum-title', text: heading }), sum]), box]);
-    return { d, sum, box };
+    const flag = el('span', { class: 'di-jsfig-flag', text: 'Needs a fix', hidden: true });
+    const d = el('details', { class: `di-jsfig-disclosure di-jsfig-${key}` }, [el('summary', {}, [el('span', { class: 'di-jsfig-sum-title', text: heading }), flag, sum]), box]);
+    return { d, sum, flag, box };
   };
   const params = el('div', { class: 'di-jsfig-params' });
   const G = {
     settings: group('settings', 'Settings', params),
-    description: group('description', 'Description', el('div', { class: 'di-jsfig-description-fields' })),
     credit: group('credit', 'Credit', el('div', { class: 'di-jsfig-credit-fields' })),
     layout: group('layout', 'Layout', el('div', { class: 'di-jsfig-layout-fields' })),
     writes: group('writes', 'What it writes', el('div', { class: 'di-jsfig-writes-body' }))
@@ -203,14 +202,14 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   // What it writes: the exact tag, read-only, wrapping; a disclosure, so a narrow dialog can fold it away.
   const out = el('output', { class: 'di-code di-jsfig-tag', 'aria-label': 'The figure tag this writes' });
   G.writes.box.append(out);
-  const problem = el('p', { class: 'di-error', role: 'alert' });
+  const problem = el('p', { class: 'di-error di-jsfig-problem', id: 'di-jsfig-problem', role: 'alert' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const save = el('button', { type: 'submit', class: 'di-primary', text: range ? 'Save' : 'Insert' });
-  const fields = el('div', { class: 'di-jsfig-fields' }, [el('div', { class: 'di-jsfig-top' }, [pickRow, imageBox, labelBox]),
-    settings, G.description.d, G.credit.d, layout, extraBox, problem]);
+  const fields = el('div', { class: 'di-jsfig-fields' }, [el('div', { class: 'di-jsfig-top' }, [pickRow, imageBox, describeBox, labelBox]),
+    settings, G.credit.d, layout, extraBox]);
   const side = el('div', { class: 'di-jsfig-side' }, [look, G.writes.d]);
   const body = el('div', { class: 'di-jsfig-body' }, [kindRow, el('div', { class: 'di-jsfig-grid' }, [fields, side])]);
-  const form = el('form', { method: 'dialog', class: 'di-jsfig-form' }, [title, body, el('div', { class: 'di-actions' }, [cancel, save])]);
+  const form = el('form', { method: 'dialog', class: 'di-jsfig-form' }, [title, body, el('div', { class: 'di-actions' }, [problem, cancel, save])]);
   const dialog = el('dialog', { class: 'di-dialog di-jsfig-dialog', 'aria-labelledby': 'di-jsfig-title' }, [form]);
   editor.root.append(dialog);
 
@@ -233,8 +232,9 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   function drawShared() {
     imageBox.textContent = '';
     if (kind === 'image') draw(['src'], imageBox);
+    draw(['alt', 'caption'], describeBox);
     draw(['label'], labelBox);
-    for (const g of ['description', 'credit', 'layout']) draw(GROUPS[g], G[g].box);
+    for (const g of ['credit', 'layout']) draw(GROUPS[g], G[g].box);
     draw(kind === 'image' ? ['extra'] : [], extraBox);
     licenceMenu();
   }
@@ -366,14 +366,14 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   function update() {
     const tag = tagNow(), r = kind === 'live' ? renderers.get(name) : null;
     out.textContent = tag;
-    const sums = { layout: layoutSummary(data), description: descriptionSummary(data), credit: creditSummary(data), writes: tag,
+    const sums = { layout: layoutSummary(data), credit: creditSummary(data), writes: tag,
       ...(kind === 'live' ? { settings: settingsSummary(r, data.extra) } : {}) };
     for (const [k, v] of Object.entries(sums)) { G[k].sum.textContent = v; G[k].sum.title = v; }
     lookCaption.textContent = readValue(String(data.caption || ''));
     if (kind === 'live') shown.setAttribute('aria-label', readValue(data.alt || '') || 'The figure, as it will look');
     else { shown.removeAttribute('aria-label'); showImage(); }
     if (range && tag === openedTag) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
-    else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
+    else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); if (problem.textContent === 'Nothing changed yet.') problem.textContent = ''; }
     const box = params.querySelector('.di-jsfig-unknown');
     const p = r ? readParams(parseFigure(tag), r) : null;
     if (box) {
@@ -381,9 +381,29 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
       const odd = p.errors.filter(e => e.code === 'unknown' || e.code === 'not-an-option' || e.code === 'repeated');
       if (odd.length) box.append(el('p', { class: 'di-error', text: `Kept as written, but js:${name} can't draw with ${odd.length === 1 ? 'it' : 'them'}: ` + odd.map(e => e.message.replace(/ \(kept as written\)$/, '')).join('; ') + '. Take them out in the text to draw the figure.' }));
     }
+    // A complaint already shown follows the fields: it goes, or changes, as they are fixed.
+    if (problem.textContent && complained) { const now = check(); problem.textContent = now; if (!now) complained = false; }
+    const alt = altInput();
+    if (alt?.getAttribute('aria-invalid') === 'true' && String(data.alt || '').trim()) { alt.removeAttribute('aria-invalid'); alt.removeAttribute('aria-errormessage'); }
+    markDisclosures(p);
     clearTimeout(timer);
     if (kind === 'live') timer = setTimeout(() => drawLook(p), 150);
   }
+  // A disclosure never hides a problem: one with a field marked (or, for Settings, settings with problems) is marked
+  // "Needs a fix" in its summary, and opens when the problem first appears (not remembered as the writer's choice).
+  const flagged = new Set();
+  function markDisclosures(p) {
+    for (const k of ['settings', 'credit', 'layout']) {
+      const g = G[k];
+      const bad = !g.d.hidden && (!!g.box.querySelector('[aria-invalid="true"]') || (k === 'settings' && kind === 'live' && (Object.keys(fieldErrors).length > 0 || !!p?.errors.length)));
+      g.flag.hidden = !bad;
+      g.d.classList.toggle('di-jsfig-needs-fix', bad);
+      if (bad && !flagged.has(k) && !g.d.open) setOpen(k, true);
+      if (bad) flagged.add(k); else flagged.delete(k);
+    }
+  }
+  const altInput = () => describeBox.querySelector('textarea, input');
+  let complained = false;
   // An image's look: the picture itself, as the preview loads it (an upload not yet saved included).
   let shownSrc = null;
   function showImage() {
@@ -453,10 +473,11 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = 'Nothing changed yet.'; return; }
     const p = check();
     if (p) {
-      problem.textContent = p;
-      // The problem's field is in a disclosure: show it.
+      // Said beside the buttons, always in view; the field it is about is marked, and a disclosure holding it opens.
+      problem.textContent = p; complained = true;
       if (kind === 'live' && /setting/i.test(p)) setOpen('settings', true);
-      if (/^Add alt text/.test(p)) { setOpen('description', true); G.description.box.querySelector('textarea, input')?.focus(); }
+      if (/^Add alt text/.test(p)) { const a = altInput(); a?.setAttribute('aria-invalid', 'true'); a?.setAttribute('aria-errormessage', problem.id); a?.focus(); }
+      markDisclosures(kind === 'live' && renderers.get(name) ? readParams(parseFigure(tagNow()), renderers.get(name)) : null);
       return;
     }
     let text = tagNow();
@@ -480,10 +501,9 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   if (typeof remembered.writes !== 'boolean' && getComputedStyle(side).display === 'contents') setOpen('writes', false);
   // Focus goes to the first thing to fill in, not the Image or Live figure choice (whose focus ring would then show
   // before a key was pressed): the image, the renderer, a setting, or the alt text.
-  const descField = () => (state.description ? G.description.box.querySelector('textarea, input') : null);
   const focusFirst = kind === 'live'
-    ? (!pickRow.hidden && picker) || (settings.open && params.querySelector('input, select')) || descField() || labelBox.querySelector('input')
-    : (range ? descField() : null) || imageBox.querySelector('select') || descField();
+    ? (!pickRow.hidden && picker) || (settings.open && params.querySelector('input, select')) || altInput() || labelBox.querySelector('input')
+    : (range ? altInput() : null) || imageBox.querySelector('select') || altInput();
   (focusFirst || cancel).focus();
   return dialog;
 }

@@ -47,8 +47,14 @@
     and a focus ring on the focused segment alone, only from the keyboard (the dialog now opens on the first field,
     not the choice). The renderer select sits with the image chooser and is drawn as every dialog select (a browser
     check compares them). Every figure now opens this dialog, with or without a renderer (without one, Image alone).
-    New in `js-figure-dialog.js`: `GROUPS`, `LICENCES`, `licenceChoices`, `descriptionSummary`, and `creditSummary`;
+    New in `js-figure-dialog.js`: `GROUPS`, `LICENCES`, `licenceChoices`, and `creditSummary`;
     `disclosureStates` covers every group. Nothing a block reads or writes changes.
+  - **Required fields always in view** (Randal, 25 Dec 2026: the disclosures could hide required fields): the top of
+    the form holds, in order, the image chooser (or the renderer), alt text, caption, and label (`TOP_FIELDS`);
+    Description is no longer a disclosure, leaving Settings, Credit (closed), and Layout (closed). Save's complaint
+    (such as missing alt text) is said beside the buttons, always in view, with the field marked; a disclosure with a
+    problem inside opens and its summary says "Needs a fix". `descriptionSummary` is gone. A new design rule in
+    docs/editor.md: a disclosure never hides a required field. Nothing a block reads or writes changes.
   - **Settings changes said in words in the history**: Compare versions puts "Figure 2 (wave): frequency 2 → 3" above
     a changed tag (inline and side by side), and its summary says "settings changed in 1 tag", not "only spacing
     differs"; Who wrote what says "Brad Lee changed frequency 2 → 3 on 24 Dec" for the changed value, the rest of the

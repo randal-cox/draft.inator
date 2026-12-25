@@ -11,9 +11,10 @@
 // setting in words; the preview draws live figures in light and dark, numbered with images; a figure whose renderer
 // isn't on the page shows its alt text; no errors. Randal's third review: the segmented control is the editor's one
 // style (one border, the chosen segment filled, no underline, a focus ring on the focused segment alone, only from
-// the keyboard); the renderer select is drawn as every dialog select; Description, Credit, Layout, and Settings are
-// disclosures with summaries, their state remembered; the licence menu fills the field; and the dialog has two
-// panels (the form; How it looks and What it writes, which is the tag exactly), stacked when narrow, for an image and
+// the keyboard); the renderer select is drawn as every dialog select; alt text, caption, and label always in view
+// (Randal: a disclosure never hides a required field), and Save's complaint beside the buttons; Credit, Layout, and
+// Settings are disclosures with summaries, their state remembered, opened and marked "Needs a fix" for a problem
+// inside; the licence menu fills the field; and the dialog has two panels (the form; How it looks and What it writes, which is the tag exactly), stacked when narrow, for an image and
 // for a live figure. SHOT_IMAGE and SHOT_LIVE save the two at 1400×900, scale 2, in the Inator look.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -95,7 +96,7 @@ const footerInView = page => page.evaluate(() => {
     assert.match(await page.locator('#di-jsfig-p-frequency-err').textContent(), /largest it can be is 8/);
     await page.locator('#di-jsfig-p-frequency').fill('3');
     await page.locator('#di-jsfig-p-colour').selectOption('green');
-    const alt = dialog.locator('.di-jsfig-description textarea').first();
+    const alt = dialog.locator('.di-jsfig-describe textarea').first();
     await alt.fill('A green wave');
     const out = await dialog.locator('output.di-code').textContent();
     assert.equal(out, '{figure js:wave | alt:"A green wave" | label:fig:wave | amplitude:.3 | frequency:3 | colour:green | style:line | bars:24}');
@@ -117,15 +118,15 @@ const footerInView = page => page.evaluate(() => {
     const dialog = await insertFigure(page);
     await dialog.locator('.di-jsfig-image select').selectOption({ index: 1 });
     const src = await dialog.locator('.di-jsfig-image select').inputValue();
-    await dialog.locator('.di-jsfig-description textarea').nth(0).fill('Kept alt');
-    await dialog.locator('.di-jsfig-description textarea').nth(1).fill('Kept caption');
+    await dialog.locator('.di-jsfig-describe textarea').nth(0).fill('Kept alt');
+    await dialog.locator('.di-jsfig-describe textarea').nth(1).fill('Kept caption');
     await dialog.locator('details.di-jsfig-layout > summary').click();
     await dialog.locator('.di-jsfig-layout select').first().selectOption('right');
     assert.match(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), /Right/);
     await dialog.locator('label[for=di-jsfig-kind-live]').click();
     let out = await dialog.locator('output.di-code').textContent();
     assert.match(out, /^\{figure js:wave \| alt:"Kept alt" \| caption:"Kept caption" \| align:right \| label:fig:wave \| amplitude:0\.8/, out);
-    assert.equal(await dialog.locator('.di-jsfig-description textarea').nth(0).inputValue(), 'Kept alt');
+    assert.equal(await dialog.locator('.di-jsfig-describe textarea').nth(0).inputValue(), 'Kept alt');
     await page.locator('#di-jsfig-p-frequency').fill('4');
     await dialog.locator('label[for=di-jsfig-kind-image]').click();
     out = await dialog.locator('output.di-code').textContent();
@@ -192,19 +193,37 @@ const footerInView = page => page.evaluate(() => {
     await context.close();
   });
 
-  await check('The renderer select is drawn as every dialog select; Description, Credit, Layout, and Settings are disclosures with summaries, remembered', async () => {
+  await check('Alt text, caption, and label always in view at the top, in order; Credit, Layout, and Settings are disclosures with summaries, remembered; the renderer select is drawn as every dialog select', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
-    await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
+    await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; sessionStorage.removeItem('draft-inator:figure-dialog'); });
     let dialog = await insertFigure(page);
-    // An image: the chooser and the label at the top, then the groups.
-    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-image select').isVisible(), 'the image chooser at the top');
-    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-label input').isVisible(), 'the label at the top');
-    const opens = () => page.evaluate(() => Object.fromEntries(['settings', 'description', 'credit', 'layout', 'writes'].map(k => { const d = document.querySelector('dialog[open] details.di-jsfig-' + k); return [k, d.hidden ? 'hidden' : d.open]; })));
-    assert.deepEqual(await opens(), { settings: 'hidden', description: true, credit: false, layout: false, writes: true });
+    // The top: the image chooser, alt text, caption, and label, in that order, outside every disclosure.
+    const top = await page.evaluate(() => {
+      const t = document.querySelector('dialog[open] .di-jsfig-top');
+      const at = s => t.querySelector(s)?.getBoundingClientRect().top ?? -1;
+      return { order: [at('.di-jsfig-image select'), at('.di-jsfig-describe textarea:nth-of-type(1)'), [...t.querySelectorAll('.di-jsfig-describe textarea')][1]?.getBoundingClientRect().top ?? -1, at('.di-jsfig-label input')],
+        inDetails: [...t.querySelectorAll('input, textarea, select')].some(x => x.closest('details')), noDescription: !document.querySelector('dialog[open] details.di-jsfig-description') };
+    });
+    assert.ok(top.order.every(v => v >= 0) && top.order.every((v, i, a) => i === 0 || v > a[i - 1]), 'chooser, alt, caption, label, in order: ' + top.order);
+    assert.equal(top.inDetails, false); assert.equal(top.noDescription, true, 'Description is no longer a disclosure');
+    for (const s of ['.di-jsfig-image select', '.di-jsfig-label input']) assert.ok(await dialog.locator('.di-jsfig-top ' + s).isVisible(), s);
+    assert.equal(await dialog.locator('.di-jsfig-top .di-jsfig-describe textarea').count(), 2);
+    const opens = () => page.evaluate(() => Object.fromEntries(['settings', 'credit', 'layout', 'writes'].map(k => { const d = document.querySelector('dialog[open] details.di-jsfig-' + k); return [k, d.hidden ? 'hidden' : d.open]; })));
+    assert.deepEqual(await opens(), { settings: 'hidden', credit: false, layout: false, writes: true });
     assert.equal(await dialog.locator('details.di-jsfig-credit .di-jsfig-sum').textContent(), 'None given');
-    await dialog.locator('.di-jsfig-description textarea').nth(0).fill('A red mask');
-    await dialog.locator('details.di-jsfig-description > summary').click();
-    assert.equal(await dialog.locator('details.di-jsfig-description .di-jsfig-sum').textContent(), 'Alt: A red mask');
+    // Save with no alt text: the complaint is beside the buttons, in view, without opening anything; the field is marked.
+    await dialog.locator('.di-jsfig-image select').selectOption('/uploads/red-mask.png');
+    await dialog.locator('button[type=submit]').click();
+    const problem = dialog.locator('.di-actions .di-jsfig-problem');
+    assert.match(await problem.textContent(), /^Add alt text/);
+    assert.ok(await problem.isVisible());
+    assert.ok(await page.evaluate(() => { const r = document.querySelector('.di-jsfig-problem').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 0; }), 'the complaint is in the window');
+    const alt = dialog.locator('.di-jsfig-describe textarea').nth(0);
+    assert.equal(await alt.getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.di-jsfig-describe textarea')), true, 'the alt text is focused');
+    await alt.fill('A red mask');
+    assert.equal(await problem.textContent(), '', 'the complaint goes once fixed');
+    assert.equal(await alt.getAttribute('aria-invalid'), null);
     await dialog.locator('details.di-jsfig-credit > summary').click();
     // The renderer select, as the dialog's other selects (the colour setting's).
     await dialog.locator('label[for=di-jsfig-kind-live]').click();
@@ -215,12 +234,38 @@ const footerInView = page => page.evaluate(() => {
     });
     assert.deepEqual(style[0], style[1]);
     assert.match(style[0].backgroundImage, /linear-gradient/);
-    assert.deepEqual(await opens(), { settings: true, description: false, credit: true, layout: false, writes: true });
+    assert.deepEqual(await opens(), { settings: true, credit: true, layout: false, writes: true });
+    // The live figure's top: the renderer, then alt text, caption, and label.
+    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-pick select').isVisible());
+    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-describe textarea').first().isVisible());
     await page.keyboard.press('Escape');
     // Opened again this session: each group as the writer left it.
     dialog = await insertFigure(page);
     const o = await opens();
-    assert.equal(o.description, false, 'Description stays closed'); assert.equal(o.credit, true, 'Credit stays open');
+    assert.equal(o.credit, true, 'Credit stays open'); assert.equal(o.layout, false, 'Layout stays closed');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('A closed disclosure with a problem inside opens, and its summary says "Needs a fix"', async () => {
+    const { page, context } = await open(browser, '?sample=figures&versions=off&tidy=off');
+    await page.evaluate(() => sessionStorage.removeItem('draft-inator:figure-dialog'));
+    // An edited live figure starts with Settings closed; one whose text has a setting out of range opens them, marked.
+    await page.evaluate(() => { const t = window.draftEditor.text; const line = t.split('\n').find(l => l.startsWith('{figure js:wave | label:fig:wave')); window.draftEditor.text = t.replace(line, line.replace(/frequency:[^ |}]+/, 'frequency:99')); });
+    const { line } = await editFirstWave(page);
+    assert.match(line, /frequency:99/);
+    const dialog = page.locator('dialog.di-jsfig-dialog[open]');
+    assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), '');
+    assert.ok(await dialog.locator('details.di-jsfig-settings .di-jsfig-flag').isVisible(), 'marked "Needs a fix"');
+    assert.equal(await dialog.locator('details.di-jsfig-settings .di-jsfig-flag').textContent(), 'Needs a fix');
+    // Closed by the writer, it stays marked; fixed, the mark goes.
+    await dialog.locator('details.di-jsfig-settings > summary').click();
+    assert.ok(await dialog.locator('details.di-jsfig-settings .di-jsfig-flag').isVisible(), 'still marked when closed');
+    await dialog.locator('details.di-jsfig-settings > summary').click();
+    await page.locator('#di-jsfig-p-frequency').fill('3');
+    assert.equal(await dialog.locator('details.di-jsfig-settings .di-jsfig-flag').isHidden(), true);
+    assert.equal(await dialog.locator('details.di-jsfig-credit .di-jsfig-flag').isHidden(), true, 'Credit has nothing to fix');
     await page.keyboard.press('Escape');
     assert.deepEqual(page.errors, []);
     await context.close();
@@ -231,7 +276,7 @@ const footerInView = page => page.evaluate(() => {
     await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
     const dialog = await insertFigure(page);
     await dialog.locator('.di-jsfig-image select').selectOption('/uploads/red-mask.png');
-    await dialog.locator('.di-jsfig-description textarea').nth(0).fill('A red mask');
+    await dialog.locator('.di-jsfig-describe textarea').nth(0).fill('A red mask');
     await dialog.locator('details.di-jsfig-credit > summary').click();
     const button = dialog.locator('.di-licence-button');
     assert.equal(await button.getAttribute('aria-haspopup'), 'menu');
@@ -280,8 +325,8 @@ const footerInView = page => page.evaluate(() => {
         const dialog = await insertFigure(page);
         if (kind === 'live') { await dialog.locator('label[for=di-jsfig-kind-live]').click(); await page.waitForSelector('.di-jsfig-shown svg'); }
         else { await dialog.locator('.di-jsfig-image select').selectOption('/uploads/red-mask.png'); await page.waitForSelector('.di-jsfig-shown img'); }
-        await dialog.locator('.di-jsfig-description textarea').nth(0).fill(kind === 'live' ? 'A blue wave, twice across' : 'A red mask on a dark background');
-        await dialog.locator('.di-jsfig-description textarea').nth(1).fill(kind === 'live' ? 'A wave, drawn live' : 'A mask');
+        await dialog.locator('.di-jsfig-describe textarea').nth(0).fill(kind === 'live' ? 'A blue wave, twice across' : 'A red mask on a dark background');
+        await dialog.locator('.di-jsfig-describe textarea').nth(1).fill(kind === 'live' ? 'A wave, drawn live' : 'A mask');
         const r = await page.evaluate(() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
           const f = box('.di-jsfig-fields'), l = box('.di-jsfig-look'), w = box('details.di-jsfig-writes');
