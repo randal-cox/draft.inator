@@ -390,14 +390,19 @@ Saving where Sveltia's editorial workflow would:
 
 ### context-menu.js
 
-The text's context menu, pure: `CONTEXT_ITEMS` (the editor's own, each `{ id, section, label, icon, key?, when(ctx) }`),
-`CONTEXT_KINDS` (`selection`, `chip`, `empty`), `RESERVED_CONTEXT` (their ids), `contextOf({ start, end, chips, hit })`
-(what it was opened on: `{ kind, chip }`), `contextMenuItems(ctx, added)` (the items for a context, with
-`'separator'` between sections; `ctx.has` says what the editor offers there), `createContextItems()` (the registry
-other features add to: `add(item)` returns a remover, `remove(id)`, `list()`), `resolveContextMenu(options)` (the
-`contextMenu` option, checked: `{ on, items, problems }`), and `removeChip(text, chip, { pair })` (Remove, as one
-replacement `{ start, end, text }`: the chip and a space beside it, a line chip's lines and one blank line, or both of
-a box's lines).
+The text's context menu, pure: `CONTEXT_ITEMS` (the editor's own, each `{ id, menu, section, label, icon, key?, role,
+checked?(ctx), when(ctx) }`; `menu` is null for the top or the submenu it's in), `CONTEXT_SUBMENUS` (Format ▸, Insert ▸,
+and Break ▸ inside Insert ▸: `{ id, label, icon, menu, section }`), `CONTEXT_KINDS` (`selection`, `chip`, `empty`),
+`RESERVED_CONTEXT` (their ids, and the submenus'), `contextOf({ start, end, chips, hit })` (what it was opened on:
+`{ kind, chip }`), `lineContext(text, at, { tables, boxes, inCode })` (the line it was opened on: `{ heading, list,
+quote, table, box, code }`), `contextMenuItems(ctx, added)` (the items for a context, with `'separator'` between
+sections, each submenu as `{ id, label, icon, submenu }`, and `checked` on items with a check; `ctx.has` says what the
+editor offers there, `ctx.line` the line), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
+text, Quote, and lists, as one replacement `{ start, end, text, select }` that changes only the lines' marks),
+`createContextItems()` (the registry other features add to: `add(item)` returns a remover, `remove(id)`, `list()`),
+`resolveContextMenu(options)` (the `contextMenu` option, checked: `{ on, items, problems }`), and
+`removeChip(text, chip, { pair })` (Remove, as one replacement `{ start, end, text }`: the chip and a space beside it,
+a line chip's lines and one blank line, or both of a box's lines).
 
 ### report.js
 

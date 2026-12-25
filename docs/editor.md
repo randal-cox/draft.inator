@@ -443,14 +443,35 @@ meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 
 
 Right-click in the text (the plain text box or Tidy view), or Shift+F10 or the menu key, opens a small menu at the
 pointer or the caret (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts of things").
-It is drawn with the menubar's own menu and styles, icons included, and holds less, not everything: on a selection,
-Cut, Copy, Paste, Bold, Italic, Link, Citation…, Cross-reference…, Footnote, and Box…; on a chip, Edit…, Remove, Copy
-tag, and (Tidy view) Move, a hint for Alt+Shift+Arrow; on empty text, Paste, Citation…, Cross-reference…, Footnote,
-Equation…, Figure…, and Table; then always a separator, Find…, and Count…. Cut, Copy, Paste, and Find… are the Edit
-menu's own, configured by the `edit` option. An item the editor doesn't offer (the `insert` and `edit` options, the
-blocks, maths, `tools: { count: false }`) is left out, and so is Paste where the browser won't let a page read the
-clipboard (and Copy tag where it won't let it write), rather than shown broken. It is a `role="menu"`: Up, Down, Home, End, a letter to jump, Enter to choose,
-Escape or Tab to close with focus back in the text; a click outside closes it, and it is kept inside the window.
+It is drawn with the menubar's own menu, styles, and submenus, icons included, and holds less, not everything. The few
+things used most are at the top, and the rest in **Format ▸** and **Insert ▸** (Randal's review: "Perhaps we have some
+frequently used things in the base of the menu and some submenus for insertions and so on"):
+
+| Opened on | Top | Format ▸ | Insert ▸ |
+|---|---|---|---|
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Strikethrough, Superscript, Subscript, Code · Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | Citation…, Cross-reference…, Footnote · Equation…, Figure…, Box…, Table · Break ▸ (Page, Column, Section) |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | as on a selection |
+| A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
+
+Then always a separator, Find…, and Count…. Other features' items (comments' Comment…, once #143 lands) go after the
+submenus, before Find…. Cut, Copy, Paste, and Find… are the Edit menu's own, configured by the `edit` option. An item
+the editor doesn't offer (the `insert` and `edit` options, the blocks, maths, `tools: { count: false }`) is left out,
+and so is Paste where the browser won't let a page read the clipboard (and Copy tag where it won't let it write),
+rather than shown broken; a submenu with nothing in it is left out too.
+
+**The line it's opened on** (`lineContext` in `context-menu.js`) decides the rest. On a heading, Format ▸'s heading
+levels are a `menuitemradio` group with the line's level checked (Heading 2 ✓), and choosing one changes only the `#`
+marks (`lineFormat`: Heading 3 on `## Words` gives `### Words`, Normal text gives `Words`, one Undo step); a list
+item's kind and a quote are `menuitemcheckbox`es, checked when the line is one, and choosing a checked one takes its
+marks off. What doesn't fit is left out: headings in a list item, a quote, or a table row; lists on a heading or in a
+table; Figure…, Box…, Table, and Break ▸ in a heading, a list, a quote, or a table; Box… inside a box (boxes don't
+nest); and everything to format or insert inside code.
+
+It is a `role="menu"`: Up, Down, Home, End, a letter to jump, Enter to choose, Escape or Tab to close with focus back
+in the text; a click outside closes it, and it is kept inside the window. A submenu's item has `aria-haspopup="menu"`
+and `aria-expanded`; Right, Enter, or a click opens it (focus on its checked item, or its first), Left or Escape closes
+it and goes back to its item, as in the menubar; the pointer opens one by passing over it. Near the window's right edge
+a submenu opens to the left.
 
 ```js
 mountEditor(el, {
@@ -466,7 +487,7 @@ mountEditor(el, {
 | | |
 |---|---|
 | `contextMenu: false` | No menu of the editor's: the browser's own, as before |
-| `contextMenu: { items }` | Your items, after the editor's and before Find… and Count…. Each `{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }`, checked as Tools items are: `id` lowercase letters, numbers, and hyphens, unique, not one of the editor's (`RESERVED_CONTEXT`); `icon` one of the editor's icon names; `key` a shortcut to show beside it. One that breaks these rules is left out and the console says why |
+| `contextMenu: { items }` | Your items, at the top after the editor's own and its submenus, before Find… and Count…. Each `{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }`, checked as Tools items are: `id` lowercase letters, numbers, and hyphens, unique, not one of the editor's (`RESERVED_CONTEXT`); `icon` one of the editor's icon names; `key` a shortcut to show beside it. One that breaks these rules is left out and the console says why |
 
 `ctx` is `{ kind, at, text, selection: { start, end, text }, chip }`: `kind` is `'selection'`, `'chip'`, or `'empty'`;
 offsets are in `editor.text`, as for `insert()`; `chip` is `{ kind, start, end, text }` on a chip, else `null`.

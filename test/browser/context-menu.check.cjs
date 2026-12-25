@@ -5,7 +5,10 @@
 // It needs Playwright (require('playwright')) with its Chromium. Under the demo's strict Content Security Policy, in
 // Tidy view and in the plain text box: right-click on a selection, on a chip, and on empty text (each its own items);
 // Shift+F10 at the caret; arrow keys and Escape (focus back in the text); a click outside closing it; the menu kept
-// inside the window; Alt+right-click and `contextMenu: false` leaving the browser's own menu.
+// inside the window; Alt+right-click and `contextMenu: false` leaving the browser's own menu. Format ▸ and Insert ▸
+// (the menubar's submenus): on a ## heading, Heading 2 checked and changed to Heading 3; a submenu opened and closed by
+// the keyboard (Right, Left; Insert ▸ Break ▸); words selected in a heading still get Bold.
+// SHOT2=file.png saves the menu on a heading with Format ▸ open.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -37,7 +40,11 @@ async function open(browser, query = '', { look } = {}) {
 }
 const text = page => page.evaluate(() => window.draftEditor.text);
 const menu = page => page.locator('.di-context-menu');
-const labels = page => page.$$eval('.di-context-menu [role=menuitem] > span:not(.di-mi-icon)', l => l.map(x => x.textContent));
+// The labels of a menu's own items (the top's, or a submenu's), a submenu's with ' ▸'.
+const labels = (page, sel = '.di-context-menu') => page.$eval(sel, m => [...m.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')]
+  .map(b => b.querySelector('span:not(.di-mi-icon):not(.di-key)').textContent + (b.getAttribute('aria-haspopup') ? ' ▸' : '')));
+const subLabels = (page, id) => labels(page, `.di-context-menu [data-ctx-sub=${id}] + .di-submenu`);
+const active = page => page.evaluate(() => document.activeElement?.dataset.ctx || (document.activeElement?.dataset.ctxSub && document.activeElement.dataset.ctxSub + ' ▸') || null);
 const lastPrevented = page => page.evaluate(() => window.__ctx[window.__ctx.length - 1]);
 // Tidy view: the screen point of a text offset, from CodeMirror; and selecting a stretch.
 const pointAt = (page, at) => page.evaluate(n => {
@@ -49,7 +56,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
 
 (async () => {
   const browser = await chromium.launch();
-  const { page, context } = await open(browser);
+  const { page, context } = await open(browser, '', { look: 'inator' });
 
   await check('Tidy: right-click on a selection: clipboard, formatting, and inserting, then Count…', async () => {
     const a = TEXT.indexOf('twice'), z = a + 'twice'.length;
@@ -58,7 +65,10 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.mouse.click(p.x, p.y, { button: 'right' });
     await menu(page).waitFor({ timeout: 2000 });
     assert.equal(await lastPrevented(page), true, 'the editor took the right-click');
-    assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Citation…', 'Cross-reference…', 'Footnote', 'Box…', 'Find…', 'Count…']);
+    assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Format ▸', 'Insert ▸', 'Find…', 'Count…']);
+    assert.deepEqual(await subLabels(page, 'format'), ['Strikethrough', 'Superscript', 'Subscript', 'Code', 'Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Quote', 'Bulleted list', 'Numbered list']);
+    assert.deepEqual(await subLabels(page, 'insert'), ['Citation…', 'Cross-reference…', 'Footnote', 'Equation…', 'Figure…', 'Box…', 'Table', 'Break ▸']);
+    assert.equal(await page.locator('.di-context-menu [data-ctx-sub=format]').getAttribute('aria-haspopup'), 'menu');
     assert.equal(await menu(page).getAttribute('role'), 'menu');
     assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the selection');
     assert.ok(await page.locator('.di-context-menu .di-mi-icon').count() >= 10, 'items carry icons');
@@ -130,14 +140,19 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.equal(await text(page), TEXT);
   });
 
-  await check('Tidy: right-click on empty text: Paste and the things to insert', async () => {
+  await check('Tidy: right-click on empty text: Paste, then Insert ▸, then Format ▸', async () => {
     const p = await pointAt(page, TEXT.indexOf('dry'));
     await page.mouse.click(p.x, p.y, { button: 'right' });
     await menu(page).waitFor({ timeout: 2000 });
     const l = await labels(page);
-    assert.deepEqual(l.filter(x => !['Equation…', 'Figure…', 'Cross-reference…'].includes(x)), ['Paste', 'Citation…', 'Footnote', 'Table', 'Find…', 'Count…']);
-    assert.ok(l.includes('Figure…'), 'Figure…');
-    assert.ok(!l.includes('Bold') && !l.includes('Edit…'), 'nothing for a selection or a chip');
+    assert.deepEqual(l, ['Paste', 'Insert ▸', 'Format ▸', 'Find…', 'Count…']);
+    assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Quote', 'Bulleted list', 'Numbered list'], 'nothing for a selection');
+    const ins = await subLabels(page, 'insert');
+    assert.ok(['Citation…', 'Footnote', 'Figure…', 'Box…', 'Table', 'Break ▸'].every(x => ins.includes(x)), ins.join(', '));
+    // A pointer over Insert ▸ opens it, as in the menubar.
+    await page.locator('.di-context-menu [data-ctx-sub=insert]').hover();
+    assert.equal(await page.locator('.di-context-menu [data-ctx-sub=insert]').getAttribute('aria-expanded'), 'true');
+    assert.ok(await page.locator('.di-context-menu [data-ctx=table]').isVisible());
     assert.equal(await page.evaluate(() => window.draftEditor.text.slice(0, 0)) === '', true);
     // The caret moved to where the right-click was.
     await page.keyboard.press('Escape');
@@ -155,7 +170,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await menu(page).waitFor({ timeout: 2000 });
     assert.equal(await page.evaluate(() => document.activeElement?.dataset.ctx), 'paste', 'the first item has focus');
     await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.ctx), 'citation');
+    assert.equal(await active(page), 'insert ▸');
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
     assert.equal(await page.evaluate(() => document.activeElement?.dataset.ctx), 'count', 'wraps round');
     const caret = await pointAt(page, 10), box = await menu(page).boundingBox();
@@ -194,6 +209,109 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.waitForTimeout(100);
     assert.equal(await menu(page).count(), 0, 'no menu of ours');
     assert.equal(await lastPrevented(page), false, 'not prevented: the browser shows its own');
+  });
+
+  const HEAD = 'Intro words here.\n\n## The drowned bell\n\nThe bell tolls twice.\n';
+  await check('Tidy: on a ## heading, Format ▸ has Heading 2 checked; Heading 3 changes it', async () => {
+    await page.evaluate(t => { window.draftEditor.text = t; }, HEAD);
+    await page.waitForTimeout(100);
+    const p = await pointAt(page, HEAD.indexOf('drowned') + 2);
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    await menu(page).waitFor({ timeout: 2000 });
+    assert.deepEqual(await labels(page), ['Paste', 'Insert ▸', 'Format ▸', 'Find…', 'Count…']);
+    const fmt = page.locator('.di-context-menu [data-ctx-sub=format]');
+    assert.equal(await fmt.getAttribute('aria-expanded'), 'false');
+    await fmt.click();
+    assert.equal(await fmt.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Quote'], 'no lists on a heading');
+    const h2 = page.locator('.di-context-menu [data-ctx=h2]');
+    assert.equal(await h2.getAttribute('role'), 'menuitemradio');
+    assert.equal(await h2.getAttribute('aria-checked'), 'true', 'Heading 2 ✓');
+    assert.equal(await page.locator('.di-context-menu [data-ctx=h3]').getAttribute('aria-checked'), 'false');
+    assert.ok(!(await subLabels(page, 'insert')).includes('Table'), 'no table inside a heading');
+    if (process.env.SHOT2) {
+      await page.waitForTimeout(100);
+      const a = await menu(page).boundingBox(), b = await page.locator('.di-context-menu [data-ctx-sub=format] + .di-submenu').boundingBox();
+      const x0 = Math.max(0, Math.min(a.x, b.x) - 200), y0 = Math.max(0, Math.min(a.y, b.y) - 70);
+      await page.screenshot({ path: process.env.SHOT2, clip: { x: x0, y: y0, width: Math.min(1200 - x0, Math.max(a.x + a.width, b.x + b.width) - x0 + 30), height: Math.min(800 - y0, Math.max(a.y + a.height, b.y + b.height) - y0 + 30) } });
+    }
+    await page.locator('.di-context-menu [data-ctx=h3]').click();
+    await page.waitForTimeout(100);
+    assert.equal(await menu(page).count(), 0);
+    assert.equal(await text(page), HEAD.replace('## The', '### The'), 'Heading 3: ###, the words untouched');
+    await page.mouse.click(p.x + 8, p.y, { button: 'right' });
+    await page.locator('.di-context-menu [data-ctx-sub=format]').click();
+    assert.equal(await page.locator('.di-context-menu [data-ctx=h3]').getAttribute('aria-checked'), 'true', 'now Heading 3 ✓');
+    await page.locator('.di-context-menu [data-ctx=normal]').click();
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), HEAD.replace('## The', 'The'), 'Normal text takes the marks off');
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), HEAD.replace('## The', '### The'), 'one Undo each');
+  });
+
+  await check('a submenu by keyboard: Right opens it (focus on the checked item), Left closes it; Insert ▸ Break ▸', async () => {
+    await page.evaluate(t => { window.draftEditor.text = t; }, HEAD);
+    await page.waitForTimeout(100);
+    const at = HEAD.indexOf('drowned');
+    await select(page, at, at);
+    await page.keyboard.press('Shift+F10');
+    await menu(page).waitFor({ timeout: 2000 });
+    assert.equal(await active(page), 'paste');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+    assert.equal(await active(page), 'format ▸');
+    const fmt = page.locator('.di-context-menu [data-ctx-sub=format]');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await fmt.getAttribute('aria-expanded'), 'true');
+    assert.equal(await active(page), 'h2', 'focus on Heading 2, the checked one');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await active(page), 'h3');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await fmt.getAttribute('aria-expanded'), 'false', 'Left closes it');
+    assert.equal(await active(page), 'format ▸', 'and goes back to its item');
+    assert.equal(await menu(page).count(), 1, 'the menu stays open');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await active(page), 'citation');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await active(page), 'citation', 'Right on an item that is no submenu does nothing');
+    await page.keyboard.press('Escape');
+    assert.equal(await active(page), 'insert ▸', 'Escape in a submenu goes back one level');
+    // Back in, then a submenu inside a submenu: on a plain line, Insert ▸ ends with Break ▸.
+    await page.keyboard.press('Escape');
+    assert.equal(await menu(page).count(), 0, 'Escape at the top closes the menu');
+    const plainAt = HEAD.indexOf('tolls');
+    await select(page, plainAt, plainAt);
+    await page.keyboard.press('Shift+F10');
+    await menu(page).waitFor({ timeout: 2000 });
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('End');
+    assert.equal(await active(page), 'break ▸');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await active(page), 'break-page');
+    assert.equal(await page.locator('.di-context-menu [data-ctx-sub=insert]').getAttribute('aria-expanded'), 'true', 'Insert ▸ stays open around it');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    assert.equal(await menu(page).count(), 0);
+    assert.ok((await text(page)).includes('{break page}'), 'Enter on Page break inserts one');
+    await page.evaluate(t => { window.draftEditor.text = t; }, HEAD);
+  });
+
+  await check('words selected in a heading: Bold, Italic, and Link at the top; Format ▸ still knows the heading', async () => {
+    await page.evaluate(t => { window.draftEditor.text = t; }, HEAD);
+    await page.waitForTimeout(100);
+    const a = HEAD.indexOf('drowned'), z = a + 'drowned'.length;
+    await select(page, a, z);
+    const p = await pointAt(page, a + 2);
+    await page.mouse.click(p.x, p.y, { button: 'right' });
+    await menu(page).waitFor({ timeout: 2000 });
+    assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Format ▸', 'Insert ▸', 'Find…', 'Count…']);
+    assert.deepEqual(await subLabels(page, 'format'), ['Strikethrough', 'Superscript', 'Subscript', 'Code', 'Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Quote']);
+    assert.equal(await page.locator('.di-context-menu [data-ctx=h2]').getAttribute('aria-checked'), 'true');
+    await page.locator('.di-context-menu [data-ctx=italic]').click();
+    await page.waitForTimeout(100);
+    assert.equal(await text(page), HEAD.replace('drowned', '*drowned*'), 'Italic inside the heading');
+    await page.evaluate(t => { window.draftEditor.text = t; }, TEXT);
+    await page.waitForTimeout(100);
   });
 
   await check('no errors, and nothing refused by the Content Security Policy (Tidy)', async () => { assert.deepEqual(page.errors, []); });
@@ -235,7 +353,8 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await pg.mouse.click(b.x + b.width - 30, b.y + b.height - 30, { button: 'right' });
     await menu(pg).waitFor({ timeout: 2000 });
     const l = await labels(pg);
-    assert.ok(l[0] === 'Paste' && l.includes('Table') && !l.includes('Bold') && !l.includes('Edit…'), l.join(', '));
+    assert.ok(l[0] === 'Paste' && l.includes('Insert ▸') && !l.includes('Bold') && !l.includes('Edit…'), l.join(', '));
+    assert.ok((await subLabels(pg, 'insert')).includes('Table'));
     await pg.keyboard.press('Escape');
     await pg.keyboard.down('Alt');
     await pg.mouse.click(b.x + 40, b.y + 20, { button: 'right' });
