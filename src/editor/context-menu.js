@@ -30,10 +30,11 @@ const has = (name, ...kinds) => ctx => kinds.includes(ctx.kind) && !!ctx.has?.[n
  * Ctrl, or a full name). `when(ctx)` decides whether it's there.
  */
 export const CONTEXT_ITEMS = Object.freeze([
-  // The clipboard, where the browser lets a page use it (navigator.clipboard): otherwise the items are left out.
-  { id: 'cut', section: 'clipboard', label: 'Cut', icon: 'cut', key: 'X', when: has('write', 'selection') },
-  { id: 'copy', section: 'clipboard', label: 'Copy', icon: 'copy', key: 'C', when: has('write', 'selection') },
-  { id: 'paste', section: 'clipboard', label: 'Paste', icon: 'paste', key: 'V', when: has('read', 'selection', 'empty') },
+  // The clipboard: the Edit menu's Cut, Copy, and Paste, where the Edit menu has them (Paste only where the browser lets
+  // a page read the clipboard); otherwise the items are left out.
+  { id: 'cut', section: 'clipboard', label: 'Cut', icon: 'cut', key: 'X', when: has('cut', 'selection') },
+  { id: 'copy', section: 'clipboard', label: 'Copy', icon: 'copy', key: 'C', when: has('copy', 'selection') },
+  { id: 'paste', section: 'clipboard', label: 'Paste', icon: 'paste', key: 'V', when: has('paste', 'selection', 'empty') },
   // Formatting, on a selection.
   { id: 'bold', section: 'format', label: 'Bold', icon: 'bold', key: 'B', when: on('selection') },
   { id: 'italic', section: 'format', label: 'Italic', icon: 'italic', key: 'I', when: on('selection') },
@@ -50,10 +51,10 @@ export const CONTEXT_ITEMS = Object.freeze([
   // On a chip: that chip's own actions.
   { id: 'chip-edit', section: 'chip', label: 'Edit…', icon: 'edit', when: on('chip') },
   { id: 'chip-remove', section: 'chip', label: 'Remove', icon: 'remove', when: on('chip') },
-  { id: 'chip-copy', section: 'chip', label: 'Copy tag', icon: 'copy', when: has('write', 'chip') },
+  { id: 'chip-copy', section: 'chip', label: 'Copy tag', icon: 'copy', when: has('copyTag', 'chip') },
   { id: 'chip-move', section: 'chip', label: 'Move', icon: 'move', key: 'Alt+Shift+Arrow', when: has('move', 'chip') },
   // Always at the end.
-  { id: 'find', section: 'end', label: 'Find…', icon: 'find', when: has('find', ...ALL) },
+  { id: 'find', section: 'end', label: 'Find…', icon: 'find', key: 'F', when: has('find', ...ALL) },
   { id: 'count', section: 'end', label: 'Count…', icon: 'count', when: has('count', ...ALL) }
 ]);
 /** Ids the editor's own items use, which other items can't take. */
@@ -133,7 +134,7 @@ export function contextOf({ start, end, chips = [], hit = null }) {
 
 /**
  * The menu's items for a context, in order, with 'separator' between sections (never at either end, never two).
- * `ctx`: `{ kind, has: { write, read, citation, reference, footnote, box, equation, figure, table, move, find, count } }`
+ * `ctx`: `{ kind, has: { cut, copy, paste, copyTag, citation, reference, footnote, box, equation, figure, table, move, find, count } }`
  * and whatever added items' `when` reads. `added`: added items (the registry's, then the host's). An added item whose
  * `when` throws is left out.
  * @returns {Array<object|'separator'>}

@@ -6,8 +6,8 @@
   of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the
   menubar's, with icons, holding only what fits: on a selection, Cut, Copy, Paste, Bold, Italic, Link, Citation…,
   Cross-reference…, Footnote, Box…; on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow
-  hint); on empty text, Paste and the things to insert; then Count…. Clipboard items only where the browser allows
-  them. Alt (Option) with a right-click gives the browser's own menu, with its spelling suggestions. New option
+  hint); on empty text, Paste and the things to insert; then Find… and Count…. Cut, Copy, Paste, and Find… are the
+  Edit menu's; Paste only where the browser allows it. Alt (Option) with a right-click gives the browser's own menu, with its spelling suggestions. New option
   `contextMenu` (`false` to turn it off; `{ items }` for a host's own), and an internal registry
   (`createContextItems`) for other features, such as comments (`src/editor/context-menu.js`). Remove takes only the
   chip and a space or blank line beside it, as one Undo step. Tests: `test/context-menu.test.js`, and a browser check,
@@ -207,6 +207,95 @@
   to the data contract ("Boxes", `DRAFT_BOXES`); `numberDocument` returns `boxes`, and `documentNames` and
   `REF_NAMES` gain `box`.
 
+- **More for versions** (`docs/versions-and-save.md`; the rest of what PR #87 left). In the Versions panel: **Find in
+  versions** finds every version holding a word or phrase (case-insensitive, read a page at a time, so large stores
+  don't freeze the page), marks the words in the chosen version's view, and can select the versions found for removal;
+  **Download all versions** writes one JSON file named after the document, and **Load versions…** merges one back,
+  asking first, skipping versions already here (by id or idempotency key), and never replacing one; **Remove all
+  versions…** (under More) asks twice. **Two tabs** of one document say so once (over
+  `BroadcastChannel`), and each tab keeps its own recovery copy (`<storageKey>:draft:<tab>`), so they no longer
+  overwrite each other's; on reopening, each kept copy is offered in turn, never one an open tab is keeping. The
+  **offline outbox** for a host's store is kept in IndexedDB (`draft-inator-outbox`), so versions waiting when a tab
+  closes are sent on the next load with their original `at`, `base`, and `key` (`versions: { store, outbox: false }`
+  keeps it in memory). **Exports name their version** (or "unsaved changes"): the HTML in a `<meta>` and its last line,
+  the Markdown in a closing HTML comment. The browser store gains `export()` and `import(records)`; the sender
+  `resync()` after a removal. The **demo** says once, on GitHub Pages, that versions there are shared with the
+  account's other Pages projects. (Find, Select, Download, Load, and Remove all were reworked after review: see the
+  Find window and the Versions list below.) `src/editor/versions-extras.js` (pure, tested in Node) and
+  `src/editor/versions-tools.js` (the panel's part); tests in `test/versions-extras.test.js`.
+- **The Edit menu** (Randal, 24 Dec 2026; after his look at PR #106), between File and View, configured like File
+  (the `edit` option; an item turned off is absent): Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste (where the browser lets
+  a menu read the clipboard; ⌘V always works), Select all, **Find…** (⌘F), and **Find in versions…**.
+  `edit: { find: false }` (or `edit: false`) leaves ⌘F to the browser. `src/editor/edit-menu.js` (pure, tested in
+  Node: `test/edit-menu.test.js`).
+- **The Find window** (after Randal's second look at PR #106: "Find must be a dialog you can move around"; laid out
+  after BBEdit's Find window, in the editor's own look). A small window over the editor that stays open while you
+  write: dragged by its title bar, or moved with the arrow keys on it (Shift for bigger steps); always kept inside the
+  browser window; where you left it (and its options) remembered for the session; Escape closes it and puts the cursor
+  back in the text. ⌘F opens it with the selection as the search; ⌘G and ⇧⌘G go to the next and previous match from
+  anywhere in the editor. **Find:** and **Replace:** (monospace, several lines; Option+Enter for a new line) on the
+  left; **Next** (the default), **Previous**, **Find all** (every match listed by line), **Replace**, **Replace all**
+  (one Undo step), and **Replace & find** on the right; **Matching:** Case sensitive, Entire word, Grep (regex), Show
+  matches; **Search in:** This text or All versions, and Wrap around; a status line ("8 matches found.", "Match 3 of
+  8.", "No matches.", or a pattern's error). Grep patterns are checked (a repeat inside a repeat is refused), matched a
+  line at a time, and stopped after 200 ms. A match inside a citation or figure marker, maths, a cross-reference, a
+  break, or a wrapped table's marker lines is found but never replaced, and a replacement that would change a marker
+  beside it is refused. `src/editor/find-dialog.js`, with `src/editor/floating.js` (its place: `clampPosition` and
+  `nudgePosition`, tested in Node). It replaces the Find bar (`find-bar.js`, removed).
+- **Every match can be seen** (Randal: he searched with grep, "it said it found hits, and I couldn't tell what was
+  highlighted"). With Show matches, every match has a strong yellow background and outline, and the current one a
+  stronger orange one with a thick outline, scrolled to the middle of the pane: behind the plain text box (a layer the
+  same size, font, and wrapping, with the box see-through), as CodeMirror marks in Tidy view (a match in a chip marks
+  the chip; one in a table or figure card outlines the card), and in the preview through the CSS Custom Highlight API
+  where the browser has it. New colour variables `--di-hit-*`, light and dark, each at least 4.5:1 with its text.
+  `src/editor/find-highlight.js`; `tidy.js` gains `findMarks()`.
+- **The Versions list, in the inator style** (after Randal's second look): always choosable, with no Select mode. A
+  **button bar** (icon over label): Undo and Redo (deletes, renames, and imports), Delete
+  (red; the selection), Export (the selection, or all), Import (a JSON file, chosen or dropped on the button), Compare
+  (one with the current text, or two with each other), and Restore; a button that needs a selection says so and is
+  greyed. A **filter** by name or text, and "Automatic, older than…". A checkbox on every row and a **header checkbox**
+  that cycles all, none, and back to the selection you had (indeterminate when some are selected); Space, Shift-click,
+  Shift+arrows, and ⌘A in the list; a footer "1–N of M · K selected". **Delete** (with a store that has no Recently
+  deleted, below) says what goes (counts by kind, named ones by name; "Remove all 40 versions…" when all are selected)
+  and asks again only when named or saved versions are among them. **Import** skips what is already here (by id, idempotency key, or
+  the same time and text), keeps fields it doesn't know (the browser store now keeps them, and exports them again),
+  and uses the store's `add` where it has no `import`. Find in versions' "Select the N versions found" adds them to
+  the selection. `src/editor/versions-tools.js`, `src/editor/list-select.js` (pure: `cycleSelectAll`, `rangeSelect`,
+  `headerState`, `listFooter`), and `exportChoice` and `importInto` in `versions-extras.js`; tests in
+  `test/versions-extras.test.js`; a browser check, `test/browser/find-and-versions.check.cjs` (Playwright; not part of
+  `npm test`).
+- **Dialogs, not panels; every dialog movable; the Versions panel shows less** (Randal, 24 Dec 2026, after trying
+  PR #106 in Safari; the rules are now in `docs/editor.md`, "Design rules"). **Every dialog the editor opens can be
+  moved** (Document settings, the table editor, the block dialog for citations and figures, Equation, Cross-ref,
+  Break, the name dialog, Import citations' review, To check, the editor's questions, and the Versions dialogs):
+  dragged by its title bar, or arrowed from the keyboard on the focused title bar (Shift for bigger steps), kept inside
+  the browser window, and opened where its kind was left for the session. It is one hook, `watchDialogs` in
+  `floating.js`, on the editor's root: a new dialog (Tools → Count…, PR #105, included) needs nothing of its own;
+  `test/dialogs.test.js` checks every dialog in `src/` opens where the hook sees it. **⌘F, ⌘G, and ⇧⌘G** are heard on
+  the window in the capture phase (Safari opened its own find on ⌘F): from anywhere in the editor, or with nothing
+  focused when it is the page's only editor; a field outside the editor, or an open modal dialog, keeps them
+  (`findShortcut` in `edit-menu.js`). **Choosing a version** opens it in a dialog over the list, instead of a section
+  below the list that scrolled the page; the list never moves. Compare two, Find in versions' results, and the panel's
+  questions are dialogs too. The panel shows only the button bar, the filter, and the list; where versions are kept,
+  the current word count, and "Compare two…" moved into the dialogs (Compare two is the bar's Compare with two
+  selected). **Pages**, as in wav.inator: 25 rows to start (10, 25, 50, or 100, kept for the session), the footer
+  "1–25 of M · K selected" with Rows and ‹ page / pages ›; the header checkbox acts on the page shown, and the selection
+  is kept across pages (`pageOf` and `pageWith` in `list-select.js`). Find still opens at the top right.
+- **Recently deleted** (Randal's decision, 24 Dec 2026). Delete in the Versions panel (the bar, or a version's dialog)
+  moves versions to Recently deleted, kept 30 days and then purged, without asking; a notice "Deleted 1 version. Undo"
+  stays until it is dismissed or something else is done, even after the panel closes, and Undo in the bar works as
+  long as the page is open. **Recently deleted** in the bar lists them, with **Put back** and **Delete permanently**
+  (only there, asked first, naming the count). The store interface gains optional `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` (additive: `docs/versions-and-save.md`, section 4, and `docs/data-contract.md`); the
+  browser store has them (`limits.keepDeletedDays`, 30), and a store without them removes at once, asked first, as
+  before, with the notice. Why: Randal deleted a version after Find in versions and couldn't get it back. The delete
+  was undoable, but the panel cleared its Undo history whenever it closed, and Escape with the focus in the panel (as
+  it is after a delete) closes it. The history now outlives the panel. Import keeps original ids, dates, and unknown
+  fields (confirmed by Randal).
+- **No false "A newer version was saved elsewhere".** Two automatic versions made in the same millisecond (just before
+  and after an import or a replaced text) made the browser store's own notice of the first look like another tab's.
+  The editor now ignores the store's notices of its own adds (`local`, with the add's idempotency `key`, which its
+  sender knows); a host's own add through `editor.versions` is still heard.
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen

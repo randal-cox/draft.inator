@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONTEXT_ITEMS, CONTEXT_KINDS, RESERVED_CONTEXT, createContextItems, resolveContextMenu, contextOf, contextMenuItems, removeChip } from '../src/editor/context-menu.js';
 
-const ALL = { write: true, read: true, citation: true, reference: true, footnote: true, box: true, equation: true, figure: true, table: true, move: true, find: false, count: true };
+const ALL = { cut: true, copy: true, paste: true, copyTag: true, citation: true, reference: true, footnote: true, box: true, equation: true, figure: true, table: true, move: true, find: false, count: true };
 const ids = (ctx, added) => contextMenuItems(ctx, added).map(x => (x === 'separator' ? '|' : x.id));
 
 test('on a selection: clipboard, formatting, what points elsewhere, and a box; then Count…', () => {
@@ -15,7 +15,7 @@ test('on a selection: clipboard, formatting, what points elsewhere, and a box; t
 test('on a chip: that chip\'s Edit…, Remove, Copy tag, and Move, and nothing for text', () => {
   assert.deepEqual(ids({ kind: 'chip', has: ALL }), ['chip-edit', 'chip-remove', 'chip-copy', 'chip-move', '|', 'count']);
   // Move only in Tidy view (move: false in the plain text box); Copy tag only with a clipboard.
-  assert.deepEqual(ids({ kind: 'chip', has: { ...ALL, move: false, write: false } }), ['chip-edit', 'chip-remove', '|', 'count']);
+  assert.deepEqual(ids({ kind: 'chip', has: { ...ALL, move: false, copyTag: false } }), ['chip-edit', 'chip-remove', '|', 'count']);
 });
 
 test('on empty text: Paste, then the things to insert', () => {
@@ -23,7 +23,7 @@ test('on empty text: Paste, then the things to insert', () => {
 });
 
 test('less, not everything: what the editor doesn\'t offer, or the browser doesn\'t allow, is left out (no broken items)', () => {
-  const none = { ...ALL, write: false, read: false, reference: false, equation: false, citation: false, figure: false };
+  const none = { ...ALL, cut: false, copy: false, paste: false, copyTag: false, reference: false, equation: false, citation: false, figure: false };
   assert.deepEqual(ids({ kind: 'selection', has: none }), ['bold', 'italic', 'link', '|', 'footnote', 'box', '|', 'count']);
   assert.deepEqual(ids({ kind: 'empty', has: { ...none, footnote: false, table: false, count: false } }), []);
   assert.deepEqual(ids({ kind: 'empty', has: { ...none, count: false, find: true } }), ['footnote', 'table', '|', 'find']);
