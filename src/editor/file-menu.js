@@ -11,6 +11,7 @@ import { BOX_CSS } from './box.js';
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
 
 const isFn = v => typeof v === 'function';
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Which File items exist, from the editor's options. Each item comes back as `false` (absent), `true` (the editor's
@@ -28,14 +29,18 @@ const isFn = v => typeof v === 'function';
  * - `settings` (Document settings…): on by default, the editor's own dialog (document-dialog.js); `false` takes it
  *   out; a host function wins.
  * - `export`: the formats, from EXPORT_FORMATS (default: all of them; `false` or `[]` for none). PDF needs Print.
- * - `print`: on by default; `false` leaves printing to the page (and the print stylesheet stays off).
+ * - `print`: on by default: File → Print… and ⌘P in the editor print the article on paper (print.js), in a frame of
+ *   its own; `false` leaves printing to the page (and the print stylesheet stays off); a function is called instead;
+ *   an object is the editor's own Print with options (`printOptions`): `render` (a Markdown renderer for print, for a
+ *   host whose preview renderer draws nothing), `page` ({ size, margin }), `urls`, `justify`, `runningHead`,
+ *   `pageNumbers`, `notesHeading`, `referencesNumbered`.
  * - `more`: the host's own items, after Versions…: `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }`
  *   for a submenu. Entries without a label and a function are left out.
  *
  * @param {object} o  mountEditor's options.
  * @returns {{ new: false|Function, open: false|Function, importFile: boolean|Function,
  *   importCitations: boolean|'disabled'|Function, save: boolean, saveVersion: boolean|Function,
- *   versions: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function,
+ *   versions: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function, printOptions: object,
  *   more: Array<{ label, run } | { label, items }> }}
  */
 export function resolveFileMenu(o = {}) {
@@ -54,7 +59,9 @@ export function resolveFileMenu(o = {}) {
   const versionsOn = o.versions !== undefined && o.versions !== null && o.versions !== false;
   const save = (!!o.save || versionsOn) && (has('save') ? f.save !== false : true);
   const withVersions = k => (isFn(f[k]) ? f[k] : versionsOn && (!has(k) || f[k] !== false));
-  const print = onOff('print', true);
+  // An object is the editor's own Print, set up: { render, page, urls, justify, runningHead, pageNumbers, notesHeading, … }.
+  const printOptions = isObj(f.print) ? f.print : {};
+  const print = isObj(f.print) ? true : onOff('print', true);
   let formats = has('export') ? f.export : EXPORT_FORMATS;
   if (formats === true) formats = EXPORT_FORMATS;
   if (!Array.isArray(formats)) formats = [];
@@ -68,7 +75,7 @@ export function resolveFileMenu(o = {}) {
   return {
     new: hostOnly('new'), open: hostOnly('open'), importFile, importCitations, save,
     saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), settings: onOff('settings', true),
-    export: formats, print, more
+    export: formats, print, printOptions, more
   };
 }
 
@@ -138,9 +145,10 @@ main { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 2.5rem
  * The standalone HTML file: the article as the preview draws it, with its own small stylesheet and nothing else (no
  * scripts, nothing fetched but the images left at their addresses). `article` is the preview's HTML, already made safe
  * by the host's renderer, as the preview shows it; `at` is when it was exported (the file says so, in a <meta> and a
- * line at the end, so a copy sent out can be traced back).
+ * line at the end, so a copy sent out can be traced back). `version`: which version it comes from, `{ label, id? }`
+ * (versions-extras.js, versionNote), named the same two ways.
  */
-export function standaloneHTML({ title = '', article = '', lang = 'en', at = new Date(), articleClass = '' } = {}) {
+export function standaloneHTML({ title = '', article = '', lang = 'en', at = new Date(), articleClass = '', version = null } = {}) {
   const when = at instanceof Date && !isNaN(at) ? at : new Date();
   const iso = when.toISOString();
   const shown = iso.slice(0, 16).replace('T', ' ') + ' UTC';
@@ -152,7 +160,7 @@ export function standaloneHTML({ title = '', article = '', lang = 'en', at = new
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="draft.inator">
 <meta name="dcterms.modified" content="${esc(iso)}">
-<title>${esc(title || 'Article')}</title>
+${version?.label ? `<meta name="draft-inator-version" content="${esc(version.label)}">\n` : ''}${version?.id ? `<meta name="draft-inator-version-id" content="${esc(version.id)}">\n` : ''}<title>${esc(title || 'Article')}</title>
 <style>
 ${EXPORT_CSS}
 ${BOX_CSS}
@@ -163,7 +171,7 @@ ${BOX_CSS}
 <article class="${esc(cls)}">
 ${article}
 </article>
-<p class="di-exported">Exported from draft.inator, ${esc(shown)}.</p>
+<p class="di-exported">Exported from draft.inator, ${esc(shown)}${version?.label ? `, from ${esc(version.label)}` : ''}.</p>
 </main>
 </body>
 </html>

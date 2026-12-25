@@ -1,0 +1,304 @@
+// draft.inator: the article on paper. Pure (no window, no document, no browser or Node APIs), so the editor's
+// File → Print…, a host's own page, and a server with headless Chrome all make the same paper document:
+//
+//   printHTML({ article, title, settings, page, locale, … })  →  one HTML document, with its own print stylesheet
+//   printCSS({ … })                                             →  that stylesheet alone (for a page under a strict CSP,
+//                                                                  which adopts it rather than inlining it)
+//
+// `article` is the article's HTML as renderArticle (editor.js) or the preview draws it; editor.js's printDocument(text,
+// settings, options) renders the Markdown and calls printHTML in one step. See docs/editor.md, "Printing and PDF".
+//
+// What CSS can't do (Chromium, Dec 2026): notes at the foot of their page (no `float: footnote`), so footnotes print
+// as endnotes; a blank page to reach an odd or even page (break-after: right and left break the page, nothing more);
+// a running head that changes with each section (no string-set); and page numbers in browsers without @page margin
+// boxes (Firefox, Safari), where the browser's own header and footer are the fallback.
+
+import { BOX_CSS, checkBoxOption } from './box.js';
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// A string for a CSS `content:` value: quotes and backslashes escaped, line breaks and controls dropped.
+const cssString = v => '"' + String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/["\\]/g, c => '\\' + c) + '"';
+
+/** Paper sizes by name: width, height, and default margins, as CSS lengths (wider at the sides, for a readable measure). */
+export const PAPER = {
+  a4: { name: 'A4', width: '210mm', height: '297mm', margin: { top: '25mm', right: '30mm', bottom: '25mm', left: '30mm' } },
+  letter: { name: 'Letter', width: '8.5in', height: '11in', margin: { top: '1in', right: '1.25in', bottom: '1in', left: '1.25in' } },
+  legal: { name: 'Legal', width: '8.5in', height: '14in', margin: '1in' },
+  a5: { name: 'A5', width: '148mm', height: '210mm', margin: '18mm' }
+};
+
+// Regions that use US Letter (the rest of the world uses A4).
+const LETTER_REGIONS = new Set(['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'PR', 'CR', 'PA', 'NI', 'SV', 'DO', 'BZ']);
+const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:mm|cm|in|pt|pc|px))$/;
+
+/**
+ * The page: its size and margins. From the given page (a host's print options), then the document's settings if they
+ * carry a `page` group (not a setting yet: docs/document-settings.md lists page setup under "Not now"), then the
+ * locale: Letter in the US, Canada, and the other countries that use it, A4 everywhere else.
+ * @param {{ page?: { size?: string, margin?: string | { top, right, bottom, left } }, settings?: object, locale?: string }} [given]
+ * @returns {{ size: string, width: string, height: string, margin: { top: string, right: string, bottom: string, left: string } }}
+ */
+export function pageSetup({ page, settings, locale } = {}) {
+  const want = { ...(settings && typeof settings.page === 'object' ? settings.page : {}), ...(page && typeof page === 'object' ? page : {}) };
+  const region = (/[-_]([A-Za-z]{2})\b/.exec(String(locale || '')) || [])[1];
+  const byLocale = region && LETTER_REGIONS.has(region.toUpperCase()) ? 'letter' : 'a4';
+  const paper = PAPER[String(want.size || '').toLowerCase()] || PAPER[byLocale];
+  const m = want.margin, sides = ['top', 'right', 'bottom', 'left'];
+  const ok = v => typeof v === 'string' && LENGTH.test(v.trim()) ? v.trim() : null;
+  const margin = Object.fromEntries(sides.map(s => [s, ok(typeof m === 'object' && m ? m[s] : m) || (typeof paper.margin === 'object' ? paper.margin[s] : paper.margin)]));
+  return { size: paper.name, width: paper.width, height: paper.height, margin };
+}
+
+/** The serif text face, from fonts already on the reader's system: nothing is fetched. */
+export const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", "DejaVu Serif", Georgia, serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
+
+/**
+ * The print stylesheet's fixed part: paper typography for an article as renderArticle draws it. printCSS adds the
+ * page (size, margins, page numbers, running head) and the choices.
+ */
+export const PRINT_CSS = `
+:root { color-scheme: light only; }
+html { background: #fff; color: #000; }
+body { margin: 0; background: #fff; color: #000; }
+.di-paper { font: 11pt/1.4 ${SERIF}; font-kerning: normal; font-variant-ligatures: common-ligatures;
+  text-rendering: optimizeLegibility; hyphens: auto; -webkit-hyphens: auto; orphans: 3; widows: 3; }
+.di-paper * { color: inherit; background: transparent; box-shadow: none; text-shadow: none; }
+.di-paper p { margin: 0; text-align: justify; text-wrap: pretty; }
+.di-paper.di-ragged p { text-align: left; }
+.di-paper p + p { text-indent: 1.4em; }
+.di-paper :where(ul, ol, blockquote, pre, figure, table, .di-equation) { margin: .7em 0; }
+.di-paper :is(ul, ol) { padding-left: 1.6em; }
+.di-paper li { margin: .15em 0; }
+.di-paper li > p { text-indent: 0; }
+.di-paper blockquote { margin-inline: 1.6em; padding: 0; border: 0; font-size: .95em; }
+.di-paper blockquote p { text-indent: 0; }
+.di-paper :is(h1, h2, h3, h4, h5, h6) { font-family: ${SERIF}; color: #000; break-after: avoid-page; break-inside: avoid; hyphens: manual;
+  text-align: left; line-height: 1.25; }
+/* Keep a heading with the start of what follows (Chromium honours break-after: avoid only partly). */
+.di-paper :is(h2, h3, h4, h5, h6)::after { content: ""; display: block; height: 3.5em; margin-bottom: -3.5em; }
+.di-paper h1 { font-size: 18pt; font-weight: 600; text-align: center; margin: 0 0 1.4em; line-height: 1.2; text-wrap: balance; }
+.di-paper h2 { font-size: 12pt; font-weight: 700; margin: 1.5em 0 .5em; }
+.di-paper h3 { font-size: 10.5pt; font-weight: 700; margin: 1.2em 0 .4em; }
+.di-paper :is(h4, h5, h6) { font-size: 10.5pt; font-weight: 400; font-style: italic; margin: 1em 0 .3em; }
+.di-paper :is(h1, h2, h3, h4, h5, h6) + p { text-indent: 0; }
+.di-paper :is(figure, .di-equation, table, pre) + p { text-indent: 0; }
+.di-paper sup, .di-paper sub { line-height: 0; font-size: .72em; }
+.di-paper code { font: .88em/1.3 ${MONO}; background: none; padding: 0; }
+.di-paper pre { font-size: .9em; white-space: pre-wrap; border-left: 1.5pt solid #999; padding-left: .8em; break-inside: avoid; }
+.di-paper pre code { font-size: 1em; }
+.di-paper hr { border: 0; border-top: .5pt solid #000; margin: 1.2em 25%; }
+.di-paper img, .di-paper svg { max-width: 100%; }
+
+/* Links print as their words; a cross-reference as its number ("Figure 2"); a citation as its text. */
+.di-paper a { color: inherit; text-decoration: none; border: 0; }
+.di-urls .di-paper a[href^="http"]:not(.citation-cite):not(.cite)::after { content: " <" attr(href) ">"; font-size: .85em; word-break: break-all; hyphens: none; }
+
+/* Figures and tables: never split, captions kept with them; numbers in bold ("Figure 2.") as papers set them. */
+.di-paper figure { break-inside: avoid; page-break-inside: avoid; }
+.di-paper .fig { margin: 1.1em auto; text-align: center; }
+.di-paper .fig img { display: block; margin: 0 auto; width: auto; max-width: 100%; max-height: 13cm; height: auto; border-radius: 0; }
+.di-paper .fig.width-third { width: 33.333%; } .di-paper .fig.width-half { width: 50%; }
+.di-paper .fig.width-two-thirds { width: 66.666%; } .di-paper .fig:is(.width-full, .align-full, .align-wide) { width: 100%; margin-inline: 0; }
+.di-paper .fig.align-left:not(.wrap) { margin-left: 0; } .di-paper .fig.align-right:not(.wrap) { margin-right: 0; }
+.di-paper .fig.align-left.wrap { float: left; margin: .2em 1.2em .6em 0; }
+.di-paper .fig.align-right.wrap { float: right; margin: .2em 0 .6em 1.2em; }
+.di-paper .fig.wrap img { width: 100%; }
+.di-paper figcaption, .di-paper .di-table-caption { font-size: 9pt; line-height: 1.35; text-align: left; hyphens: auto; color: #000; font-family: ${SERIF}; }
+.di-paper .fig figcaption { margin-top: .45em; }
+.di-paper .fig figcaption small { display: block; font-size: 8pt; color: #333; margin-top: .1em; }
+.di-paper .di-fig-number { font-weight: 700; }
+.di-paper .di-missing { border: .5pt dashed #777; padding: 2em 1em; font-size: 9pt; text-align: center; color: #333; }
+.di-paper .di-table { display: table; margin: 1.1em auto; max-width: 100%; }
+.di-paper .di-table-title { display: table-caption; caption-side: top; margin: 0 0 .4em; }
+.di-paper .di-table-caption { display: table-caption; caption-side: bottom; margin: .4em 0 0; text-indent: 0; }
+/* Tables as papers set them (booktabs): rules above and below, a thin one under the header, no lines between columns. */
+.di-paper table { border-collapse: collapse; margin-inline: auto; font-size: 9.5pt; line-height: 1.3; font-variant-numeric: tabular-nums lining-nums;
+  border-top: 1pt solid #000; border-bottom: 1pt solid #000; }
+.di-paper .di-table table { width: auto; min-width: 16em; margin: 0; }
+.di-paper thead { display: table-header-group; }
+.di-paper tr { break-inside: avoid; }
+.di-paper th, .di-paper td { border: 0; padding: .25em .7em; text-align: left; vertical-align: top; background: none; }
+.di-paper th { font-weight: 600; border-bottom: .5pt solid #000; }
+.di-paper :is(th, td):first-child { padding-left: 0; } .di-paper :is(th, td):last-child { padding-right: 0; }
+.di-paper :is(th, td)[align="right"] { text-align: right; } .di-paper :is(th, td)[align="center"] { text-align: center; }
+.di-paper caption { caption-side: top; font-size: 9pt; text-align: left; padding-bottom: .4em; }
+
+/* Displayed equations: centred, with the number flush right. */
+.di-paper .di-equation { display: grid; grid-template-columns: 3em minmax(0, 1fr) 3em; align-items: center; break-inside: avoid; padding: 0; margin: .8em 0; }
+.di-paper .di-equation > :first-child { grid-column: 2; text-align: center; display: block; overflow: visible; }
+.di-paper .di-equation math { display: inline-block; font-size: 1.05em; }
+.di-paper .di-eq-number { grid-column: 3; justify-self: end; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.di-paper math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "DejaVu Math TeX Gyre", math, ${SERIF}; }
+.di-paper .di-math-message, .di-paper .di-math-error { font-size: 9pt; }
+
+/* Notes and references at the end: small, with hanging indents for the references. */
+.di-paper :is(.footnote, .endnotes, .citation-endnotes) { clear: both; margin-top: 1.6em; font-size: 9pt; line-height: 1.35; border: 0; padding: 0; }
+.di-paper :is(.footnote, .endnotes, .citation-endnotes) h2 { font: 700 10.5pt/1.25 ${SERIF}; margin: 0 0 .6em; }
+.di-paper .footnote hr { display: none; }
+.di-paper .footnote ol { padding-left: 1.4em; margin: 0; }
+.di-paper .footnote li { margin: 0 0 .3em; }
+.di-paper .footnote li p { text-align: left; }
+.di-paper :is(.endnotes, .citation-endnotes) li { text-align: left; margin: 0 0 .35em; break-inside: avoid; hyphens: manual; }
+.di-paper:not(.di-refs-numbered) :is(.endnotes, .citation-endnotes) ol { list-style: none; padding: 0; margin: 0; }
+.di-paper:not(.di-refs-numbered) :is(.endnotes, .citation-endnotes) li { padding-left: 1.6em; text-indent: -1.6em; }
+.di-paper.di-refs-numbered :is(.endnotes, .citation-endnotes) ol { padding-left: 2em; margin: 0; }
+.di-paper .unresolved { font-style: italic; }
+.di-paper [data-ci-state="unresolved-placeholder"] { font-style: italic; }
+
+/* Breaks: the break and no marker. A box that isn't drawn can't break a page, so the marker is emptied, not removed. */
+.di-paper .di-break { display: block; height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; clear: both; }
+.di-paper .di-break::before, .di-paper .di-break::after { content: none; }
+.di-paper :is(.di-break-page, .di-break-start-new-page) { break-after: page; page-break-after: always; }
+.di-paper .di-break-start-odd { break-after: right; page-break-after: right; }
+.di-paper .di-break-start-even { break-after: left; page-break-after: left; }
+.di-paper .di-break-column { break-after: column; }
+.di-paper .di-columns { column-gap: 7mm; column-fill: balance; margin: .7em 0; }
+.di-paper .di-columns-2 { column-count: 2; } .di-paper .di-columns-3 { column-count: 3; } .di-paper .di-columns-4 { column-count: 4; }
+.di-paper .di-columns-5 { column-count: 5; } .di-paper .di-columns-6 { column-count: 6; }
+.di-paper .di-columns :is(figure, table) { break-inside: avoid-column; }
+.di-paper .di-columns p { text-align: left; }
+.di-paper .di-new-page { break-before: page; page-break-before: always; }
+
+/* Nothing that only works on screen: buttons, chips, hover panels, note actions, back-links, and a figure's live
+   version (its static copy, [data-print-static], prints instead). */
+.di-paper :is(button, input, select, textarea, dialog, [role="dialog"], [role="tooltip"], .di-no-print, [data-print-live], [data-print="hide"],
+  .citation-note-actions, .citation-backlinks, .footnote-backref, .di-chip, .citation-inspector-panel, .di-here::after) { display: none !important; }
+.di-paper [data-print-static] { display: block !important; }
+.di-paper span[data-print-static] { display: inline !important; }
+`.trim();
+
+/**
+ * Boxes ({box}, box.js) on paper, after BOX_CSS: PRINT_CSS clears every background, so a box's fill is given back
+ * (box.js's print palette, light); its title keeps its own spacing; and floats still float, since a page's text width
+ * (about 36rem) would otherwise meet BOX_CSS's narrow-screen rule, which unfloats them. Widths given beside a float win.
+ */
+export const PRINT_BOX_CSS = `
+.di-paper .di-box { background: var(--di-box-bg, transparent); break-inside: avoid; page-break-inside: avoid; margin: 1em 0; }
+.di-paper .di-box-title { margin: 0 0 .45em; text-indent: 0; text-align: left; hyphens: manual; }
+.di-paper .di-box > p:first-of-type, .di-paper .di-box-title + p { text-indent: 0; }
+.di-paper .di-box-float-left { float: left; width: 40%; max-width: 50%; margin: .2em 1.2em .6em 0; }
+.di-paper .di-box-float-right { float: right; width: 40%; max-width: 50%; margin: .2em 0 .6em 1.2em; }
+.di-paper .di-box-width-fit { width: fit-content; } .di-paper .di-box-width-full { width: auto; }
+.di-paper .di-box-width-custom { width: var(--di-box-width, auto); }
+.di-paper .di-box-float-left.di-box-width-full, .di-paper .di-box-float-right.di-box-width-full { width: auto; max-width: 100%; }
+`.trim();
+
+const BOX_VALUE = /\sdata-di-box-(border|colour|fill|radius|padding|width)="([^"]*)"/g;
+const unescapeAttr = v => v.replace(/&(?:quot|#34|#x22);/gi, '"').replace(/&(?:#39|#x27|apos);/gi, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/**
+ * A box's custom values (data-di-box-* attributes; box.js's boxOpenHTML) as rules of the print stylesheet itself:
+ *   .di-paper .di-box[data-di-box-fill="#f6edd6"] { --di-box-fill: #f6edd6; }
+ * so they reach paper with no style attribute (a strict CSP refuses those) and no script (a server's PDF has none).
+ * Each value is checked again (checkBoxOption), so the article can't put other CSS in the stylesheet.
+ * @param {string} html  The article's HTML.
+ * @returns {string}
+ */
+export function boxValueCSS(html) {
+  const rules = new Set();
+  for (const [, k, raw] of String(html ?? '').matchAll(BOX_VALUE)) {
+    const v = unescapeAttr(raw), c = checkBoxOption(k, v);
+    if (c.ok && c.css) rules.add(`.di-paper .di-box[data-di-box-${k}=${cssString(v)}] { --di-box-${k}: ${c.css}; }`);
+  }
+  return [...rules].join('\n');
+}
+
+/**
+ * The whole print stylesheet: PRINT_CSS, then the page (size, margins, page numbers in the footer, the title as a
+ * running head from the second page).
+ * @param {object} [o]  As printHTML's options: page, settings, locale, title, runningHead (false: none), pageNumbers
+ *   (false: none), and article (its boxes' custom values become rules: boxValueCSS).
+ */
+export function printCSS(o = {}) {
+  const p = pageSetup(o);
+  const m = p.margin;
+  const head = o.runningHead === false ? '' : String(o.runningHead || o.title || '').trim();
+  const short = head.length > 70 ? head.slice(0, 68).replace(/\s+\S*$/, '') + '…' : head;
+  const face = SERIF.replace(/"/g, "'");
+  const values = boxValueCSS(o.article);
+  return `${PRINT_CSS}
+${BOX_CSS.trim()}
+${PRINT_BOX_CSS}${values ? '\n' + values : ''}
+@page { size: ${p.width} ${p.height}; margin: ${m.top} ${m.right} ${m.bottom} ${m.left};${o.pageNumbers === false ? '' : `
+  @bottom-center { content: counter(page); font: 9pt/1 ${face}; color: #000; vertical-align: top; padding-top: 6mm; }`}${short ? `
+  @top-right { content: ${cssString(short)}; vertical-align: bottom; padding-bottom: 5mm; font: italic 8.5pt/1 ${face}; color: #333; }` : ''} }
+@page :first { @top-right { content: none; } }
+@media screen {
+  html { background: #e9e7e3; }
+  body { box-sizing: border-box; width: ${p.width}; min-height: ${p.height}; margin: 2rem auto; padding: ${m.top} ${m.right} ${m.bottom} ${m.left};
+    background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+}`;
+}
+
+/**
+ * The article's HTML made ready for paper, as text (no DOM, so a server can run it): each break's marker emptied
+ * (the break itself is kept, for its print rule), cite.inator's panel element unwrapped, attributes that make a
+ * citation a button (role, aria-haspopup, aria-expanded, tabindex) dropped, a box's style attribute dropped (its
+ * data-di-box-* values stay, for boxValueCSS), the footnotes given a heading ("Notes")
+ * and moved before the references when both are there, and a [data-print-static] copy kept beside a live figure.
+ * @param {string} html
+ * @param {{ notesHeading?: string }} [o]
+ */
+export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
+  let out = String(html ?? '');
+  // A break's marker: <div class="di-break …" role="separator" aria-label="Page break"><span>Page break</span></div>.
+  out = out.replace(/<div class="(di-break[^"]*)" role="separator" aria-label="[^"]*"><span>[^<]*<\/span><\/div>/g,
+    (m, cls) => `<div class="${cls}" aria-hidden="true"></div>`);
+  out = out.replace(/<\/?citation-inspector\b[^>]*>/g, '');
+  // A box copied from the preview carries its custom values twice: as data-di-box-* (kept: printCSS turns them into
+  // rules) and as the style attribute applyBoxStyles set there, which a strict CSP refuses in the print frame.
+  out = out.replace(/<aside class="di-box\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
+  out = out.replace(/\s(?:role="button"|aria-haspopup="[^"]*"|aria-expanded="[^"]*"|tabindex="-?\d+")/g, '');
+  // Footnotes (markdown-extras.js): <div class="footnote">\n<hr>\n<ol>…</ol>\n</div>, at the very end.
+  const notes = /<div class="footnote">\s*<hr>\s*(<ol>[\s\S]*?<\/ol>)\s*<\/div>/.exec(out);
+  if (notes) {
+    const block = `<section class="footnote" aria-label="${esc(notesHeading)}">${notesHeading ? `<h2>${esc(notesHeading)}</h2>` : ''}${notes[1]}</section>`;
+    out = out.slice(0, notes.index) + out.slice(notes.index + notes[0].length);
+    const refs = /<section class="(?:citation-endnotes|endnotes)"/.exec(out);
+    out = refs ? out.slice(0, refs.index) + block + out.slice(refs.index) : out + block;
+  }
+  return out;
+}
+
+/**
+ * One HTML document for paper: the article (paperArticle's clean-up applied), its print stylesheet inlined (or left
+ * out, for a page that adopts printCSS itself under a strict CSP), nothing else: no scripts, nothing fetched but the
+ * images left at their addresses. Open it in a browser and print, or hand it to headless Chrome's page.pdf().
+ * @param {object} o
+ * @param {string} o.article  The article's HTML (renderArticle's `html`, or the preview's).
+ * @param {string} [o.title]  The document's title (its <title>, and the running head).
+ * @param {string} [o.lang]  Its language (default 'en'); hyphenation follows it.
+ * @param {object} [o.settings]  The document's settings (resolveDocument's result).
+ * @param {{ size?: string, margin?: string|object }} [o.page]  Paper size ('A4', 'Letter', 'Legal', 'A5') and margins
+ *   (one CSS length, or { top, right, bottom, left }). Default: by locale.
+ * @param {string} [o.locale]  For the default paper size ('en-US' → Letter; default A4).
+ * @param {boolean} [o.urls]  Print each web link's address after its words (default false: the words alone).
+ * @param {boolean} [o.referencesNumbered]  The references as a numbered list (numeric citation styles); default a
+ *   list with hanging indents and no numbers.
+ * @param {boolean} [o.justify]  Justified text, hyphenated (default true); false: ragged right.
+ * @param {string|false} [o.runningHead]  The running head (default: the title; false: none).
+ * @param {boolean} [o.pageNumbers]  Page numbers in the footer (default true).
+ * @param {string} [o.notesHeading]  The footnotes' heading (default "Notes").
+ * @param {boolean} [o.css]  Inline the stylesheet (default true).
+ * @param {string} [o.articleClass]  More classes for the article (the site's previewClass).
+ */
+export function printHTML(o = {}) {
+  const css = o.css === false ? '' : `<style>\n${printCSS(o)}\n</style>\n`;
+  const cls = ['di-article', 'di-paper', o.referencesNumbered && 'di-refs-numbered', o.justify === false && 'di-ragged',
+    ...String(o.articleClass || '').split(/\s+/).filter(c => /^[\w-]+$/.test(c) && !['di-article', 'di-paper'].includes(c))].filter(Boolean).join(' ');
+  return `<!DOCTYPE html>
+<html lang="${esc(o.lang || 'en')}" data-di-theme="light"${o.urls ? ' class="di-urls"' : ''}>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="draft.inator">
+<title>${esc(o.title || 'Article')}</title>
+${css}</head>
+<body>
+<article class="${esc(cls)}">
+${paperArticle(o.article, o)}
+</article>
+</body>
+</html>
+`;
+}

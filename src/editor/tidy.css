@@ -66,6 +66,12 @@
 .di-tidy-math, .di-tidy-display { border-style: dashed; padding: 0 .35em; font-family: inherit; }
 .di-tidy-display { display: inline-block; padding: .2em .6em; }
 .di-tidy-ref { border-style: dotted; color: var(--di-accent); }
+/* A footnote: its mark as the raised number the reader sees; the note's own "[^1]:" as that number, on the line. */
+.di-tidy-footnote { font-size: .72em; line-height: 1; vertical-align: super; padding: .05em .4em; margin: 0 .05em 0 0;
+  color: var(--di-accent); font-variant-numeric: tabular-nums; }
+.di-tidy-footnote-def { font-size: .8em; padding: .05em .5em; margin: 0 .3em 0 0; color: var(--di-accent);
+  border-radius: 4px; font-variant-numeric: tabular-nums; }
+.di-tidy-footnote-def::before { content: "Note\00A0"; color: var(--di-muted); }
 /* A table: its grid icon, "Table 1", its title (or headings), and its size, on one line cut short with "…". */
 .di-tidy-table { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;
   border-radius: 8px; padding: .1em .6em .1em .45em; background: var(--di-surface, var(--di-bg)); }
@@ -109,6 +115,15 @@
 .di-card-path { margin-top: .2rem; font-family: var(--di-mono, ui-monospace, monospace); font-size: .74rem; }
 .di-card-head small::before { content: none; }
 .di-tidy-break { border-style: dashed; color: var(--di-muted); }
+
+/* What Find found (find-dialog.js): every match, and the current one more strongly (the --di-hit-* colours, light
+   and dark). A match inside a chip marks the whole chip. */
+.di-find-hit { background: var(--di-hit-bg, #ffd84d); color: var(--di-hit-ink, #1d1b18); box-shadow: 0 0 0 1px var(--di-hit-line, #a87c00); border-radius: 2px; }
+.di-find-current { background: var(--di-hit-cur-bg, #ff8c1a); box-shadow: 0 0 0 2px var(--di-hit-cur-line, #9a3412); }
+.di-find-hit .di-tidy-chip { outline: 2px solid var(--di-hit-line, #a87c00); background: var(--di-hit-bg, #ffd84d); color: var(--di-hit-ink, #1d1b18); }
+.di-find-current .di-tidy-chip { outline: 3px solid var(--di-hit-cur-line, #9a3412); background: var(--di-hit-cur-bg, #ff8c1a); }
+.di-tidy-card.di-find-hit-card { outline: 3px solid var(--di-hit-line, #a87c00); background: color-mix(in srgb, var(--di-hit-bg, #ffd84d) 45%, var(--di-bg)); }
+.di-tidy-card.di-find-current-card { outline: 4px solid var(--di-hit-cur-line, #9a3412); background: color-mix(in srgb, var(--di-hit-cur-bg, #ff8c1a) 40%, var(--di-bg)); }
 /* A box's opening and end lines: a chip with a box's corner, so the pair reads as the top and bottom of one box. */
 .di-tidy-box { border-width: 2px; border-radius: 8px 8px 2px 2px; }
 .di-tidy-box-end { border-width: 2px; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }

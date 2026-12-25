@@ -609,6 +609,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
   host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
 
+- Unreleased (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
+  without them works as before.
 - Unreleased (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
   `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
   gain `box`). A page with no boxes is drawn as before.

@@ -210,7 +210,7 @@ mountEditor(el, { text, render, save,
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
 | `settings` | Document settings… | On |
 | `export` | Export ▸ Markdown, HTML, PDF | `['markdown', 'html', 'pdf']` |
-| `print` | Print… | On (`false` also removes the editor's print stylesheet) |
+| `print` | Print… (⌘P in the editor) | On: the article on paper. `false` also removes the editor's print stylesheet and ⌘P; your function replaces it; `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` sets it up ([Printing and PDF](editor.md#printing-and-pdf)) |
 | `more` | Your items, after Versions… | None. `[{ label, run }]`, or `{ label, items: [{ label, run }] }` for a submenu |
 
 ## 5. Events
@@ -414,7 +414,7 @@ on the element:
 | ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits maths already there) |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
 | Escape | Leave Plain; close a menu, dialog, or panel | The document while Plain is on; otherwise the editor | Not configurable |
-| ⌘P | The browser's Print (the editor's print stylesheet prints the article alone) | Not taken: the browser's own | `file: { print: false }` removes the print stylesheet |
+| ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
 | ⌘N, ⌘O | Not taken | | |
 | Arrows, Home, End, Enter, Space | The menu bar and menus (a real ARIA menu bar) | The menu bar | |
 | N, P (J, K), 1–4, E | Next and previous conflict, choose, edit | The merge view, outside its text boxes | |
@@ -436,7 +436,9 @@ app-wide rules to your own containers, or reset inside the editor. Watch especia
 
 **CSS leaking out.** `editor.css` touches only `.di-*` classes, with two deliberate exceptions inside `@media print`:
 while an editor is shown and Print is on, everything on the page outside the path from `<html>` to the preview is
-hidden in print (`.di-print-path`). Set `file: { print: false }` if your page prints its own way. The class
+hidden in print (`.di-print-path`). Set `file: { print: false }` if your page prints its own way. File → Print… itself
+prints from a hidden `<iframe class="di-print-frame">` the editor adds inside its own element and removes after
+printing; its stylesheet is adopted in that frame only, so nothing of it reaches your page. The class
 `di-article` is also what the editor's figure, table, and equation layout hangs on; give it to your own pages only if
 you want that layout.
 
@@ -485,7 +487,7 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 - [ ] A `render` that escapes raw HTML and unsafe addresses.
 - [ ] The element has a height (or `flex: 1; min-height: 0`).
 - [ ] `save` returns a message, throws `code: 'conflict'` on a stale save, and `merge.fetch` returns the newer text.
-- [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing.
+- [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing (or `file: { print: { render } }` if your preview `render` draws nothing). For PDFs on a server, `printDocument` ([Printing and PDF](editor.md#printing-and-pdf)).
 - [ ] One editor per page, reused across documents.
 - [ ] The security policy above, with no `'unsafe-inline'` needed.
 - [ ] Load the page with the console open: no errors, no 404s.
@@ -516,7 +518,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | File → Import a file… (Word, Markdown, text; read in the browser) | On | `file: { importFile: false }` if you don't want it |
 | File → Document settings… | On | `file: { settings: false }` |
 | File → Export ▸ Markdown, HTML, PDF | On | `file: { export: [] }` |
-| File → Print… and the editor's print stylesheet | On | **`file: { print: false }`** if your page prints its own way. Otherwise, while the editor is shown, printing prints the editor's preview alone and hides the rest of your page (with `render: () => ''`, a blank page) |
+| File → Print… and the editor's print stylesheet | On | **`file: { print: false }`** if your page prints its own way. Otherwise File → Print… and ⌘P in the editor print the article on paper, and the browser's own Print prints the editor's preview alone and hides the rest of your page. With `render: () => ''` both would be blank: pass **`file: { print: { render } }`**, a Markdown renderer for print ([Printing and PDF](editor.md#printing-and-pdf)) |
 | Save and ⌘S | Only with `save` or `versions` | Without either, ⌘S stays yours. With versions on, add `file: { save: false }` to keep ⌘S |
 | Versions (IndexedDB) | Off | Leave `versions` out |
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |

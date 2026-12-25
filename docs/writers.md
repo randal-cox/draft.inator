@@ -9,7 +9,7 @@ A site chooses what its editor offers, so some items below may be missing from y
 prints its own way leaves those out of File, and Equation appears only where maths is on). ⌘ means Ctrl on Windows
 and Linux.
 
-Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · [View](#view) · [Insert](#insert) ·
+Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · [Edit](#edit) · [View](#view) · [Insert](#insert) ·
 [Format](#format) · [Citations](#citations) · [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) ·
 [Tables](#tables) · [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) ·
 [Saving and versions](#saving-and-versions) · [When someone else saved too](#when-someone-else-saved-too) ·
@@ -18,7 +18,7 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 
 ## The editor at a glance
 
-- **The menu bar** (File, View, Insert, Format) holds everything. Left and Right move between menus, Down opens one,
+- **The menu bar** (File, Edit, View, Insert, Format) holds everything. Left and Right move between menus, Down opens one,
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts: the first formats (heading, bold, italic, strikethrough,
   superscript, subscript, link, code, lists, quote); the second inserts (Equation, Figure, Table | Footnote, Citation,
@@ -59,12 +59,28 @@ Each setting says where its value comes from: built in, your site's house style,
 preview follows every change at once; **Use the site setting** puts one back. **Save** (or **Apply**, on some sites)
 keeps your changes; **Cancel** forgets them.
 
+## Edit
+
+Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste, and Select all; Undo reaches back through this sitting only, and older text
+is in File → Versions…. **Find…** (⌘F) and **Find in versions…** open the Find window.
+
+**The Find window** stays open while you write. Move it out of the way by dragging its title bar (or Tab to the title
+bar and use the arrow keys). Type what to find; Enter or **Next** goes to the next match, Shift+Enter or **Previous**
+back, and ⌘G works from anywhere. Every match is marked in your text in yellow, and the one you're on in orange, with
+the preview marked too; untick **Show matches** to mark only the one you're on. **Case sensitive**, **Entire word**,
+and **Grep** (a pattern, for those who know them; `$1` in Replace puts back what its first brackets matched) change
+what counts as a match, and **Wrap around** decides whether Next goes on from the top after the last one. **Find
+all** lists every match by line. **Replace** changes the match shown, **Replace & find** changes it and goes to the
+next, **Replace all** changes every one, and one Undo (⌘Z) takes them all back. Citations, figures, and maths are
+never broken: a match inside one is found, but left as it is, and the window says so (change those with their own
+form). **All versions** searches every version kept instead of your text. Escape closes the window.
+
 ## View
 
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
-| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
@@ -268,6 +284,8 @@ Text wraps beside a floated box, or a figure set to the left or right with **wra
 
 - **Footnotes:** Insert → Footnote, or type `[^1]` where the mark goes and `[^1]: The note.` on a line of its own
   below. Notes are numbered in the order you use them, so the label can be any word (`[^method]`).
+  In Tidy view the mark shows as its number, raised, and the note's `[^1]:` as "Note 1": click either to go to the
+  other. A mark can be dragged like a citation; the note's marker stays with its note.
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O (or use Format).
 - **Breaks**, for a page that will be printed or saved as a PDF: Insert → Break puts one on a line of its own.
   `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
@@ -285,18 +303,44 @@ paste, Restore).
 
 - **Save** also keeps a version marked *saved*; **Name it**, in the status line, gives it a name.
 - **Save a named version…** asks for the name first. Named versions are never removed to make room.
-- **Versions…** opens the list beside your text, grouped by sitting (a stretch of work without a half-hour break).
-  Choose one to see what changed between it and your text now, word by word: words only in that version are struck
-  through, words only in your text now underlined. **Show the exact source** shows the Markdown line by line.
+- **Versions…** opens the list beside your text, grouped by sitting (a stretch of work without a half-hour break),
+  25 to a page (**Rows** at the foot changes it; ‹ and › turn the pages). Choose a version and it opens in a window
+  over the list (drag its title to move it; the list stays where it was) showing what changed between it and your
+  text now, word by word: words only in that version are struck through, words only in your text now underlined.
+  **Show the exact source** shows the Markdown line by line; **Previous change** and **Next change** move between
+  changes.
 - **Restore this version** puts its text back; what you had is kept as a version first, and Undo puts it back.
 - **Undo this version's changes** takes out only what that version changed, keeping everything written since.
-- **Compare two…** compares any two versions, or one with your text now. **Rename…** and **Remove…** do what they
-  say.
+- **Compare**, with two versions ticked, compares them in a window of its own, where you can pick others (or your
+  text now). **Rename…** and **Delete** do what they say.
+- **Edit → Find in versions…** finds every version holding a word or phrase: it opens the Find window with **All
+  versions** chosen, and a window over the list shows the versions found. Choose one to see it with the words marked;
+  **Next match** moves between them. **Select the N versions found** ticks them, for a passage you don't want kept
+  anywhere; then **Delete**. Remember that your text now, and Undo, may still hold it.
+- Every version has a checkbox. The checkbox at the top selects all the versions on the page shown, then none, then
+  what you had ticked before; what you ticked on other pages stays ticked. Shift-click ticks a range, Space ticks the
+  row you're on, and ⌘A ticks the whole page. The line under the list says how many are shown and how many are
+  selected. Type in **Filter** to show only versions whose name or text holds some words; **Automatic, older than…**
+  ticks the old automatic ones (never named or saved ones).
+- The bar above the list acts on what you've ticked: **Delete** moves them to **Recently deleted** (in the bar),
+  where they stay for 30 days: a note at the bottom says "Deleted 1 version. Undo" until you close it, and **Recently
+  deleted** lists them, with **Put back** and **Delete permanently** (which asks first; only there is anything gone
+  for good); **Export** saves them (or every version, with none ticked) in one file, a backup you can keep or take to
+  another browser; **Import** brings such a file back (choose it, or drop it on the button), skipping versions
+  already here; **Compare** compares one with your text now, or two with each other; **Restore** brings one back.
+  **Undo** and **Redo** take back a delete, a rename, an import, or a put-back, until you leave the page (closing the
+  list keeps them). To delete every version, tick the top checkbox on each page, then Delete.
+- Every window the editor opens (Find, a version, Document settings, a table, a citation, and the rest) can be moved:
+  drag its title, or Tab to the title and use the arrow keys.
+- If the same page is open in two tabs, both say so once. Each tab keeps its own changes, and its own versions, so
+  neither overwrites the other. When you come back, the editor offers what each closed tab kept, one at a time.
+- An export (File → Export) says which version it came from, or "unsaved changes", at its end.
 - If you come back to unsaved changes kept in this browser, a banner offers **Restore them**, or **Set aside**
   (keep them as a version; **Discard** where the site keeps no versions).
 
 Versions kept in your browser stay in that browser only: clearing the site's data removes them, and anyone using the
-same browser can see them.
+same browser can see them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub
+Pages project of that account shares and can read: don't keep confidential writing there.
 
 ## When someone else saved too
 
@@ -349,11 +393,10 @@ that holds your words until it's given its work; the status line counts them ("1
 | ⌘E | Edit the block at the cursor |
 | ⌘M | Equation |
 | ⌘Z, ⇧⌘Z | Undo, Redo |
+| ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
 | ⌘P | Print (the article alone) |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |
-
-Coming soon, not yet in the editor: an Edit menu with Find (⌘F).
 
 ## In Sveltia CMS
 
