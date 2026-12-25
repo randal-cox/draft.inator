@@ -11,14 +11,70 @@ the same id (`[^a.b]` and `[^a-b]`) now get `-2`, `-3`, … ids; others keep the
 second `cue:` instead of writing two. See docs/data-contract.md, whose additions since 0.5.0 are labelled 0.6.0.
 
 Writing with others, and for a page: **Tools → Count**, word and other limits, and a **live limit meter**; an **Edit
-menu**, a movable **Find window**, and an inator-style **Versions list** with **Recently deleted**; **Compare
-versions** and **Who wrote what**; the **merge view** when two saves meet; **`{box}`** borders and **`{break wrap}`**
-to stop wrapping; **live JavaScript figures** (`js:<name>`) and **one Figure dialog** for images and live figures,
-with a licence menu; **printing and PDF as a paper**; **movable dialogs**; **drag chips**, **footnote chips**, and a
+menu**, a movable **Find window**, and an inator-style **Versions list** with **Recently deleted**; **Compare versions**
+and **Who wrote what**; the **merge view** when two saves meet; **`{box}`** borders and **`{break wrap}`** to stop
+wrapping; **live JavaScript figures** (`js:<name>`) and **one Figure dialog** for images and live figures, with a
+licence menu; **printing and PDF as a paper**; **movable dialogs**; **drag chips**, **footnote chips**, and a
 **right-click menu** in the text; **cue suggestions**, which keep a writer's own cue, with a Cue field; **host options
-and events** for embedding (`insert`, `layouts`, and the `input` and `selection` events); document settings, Word
-import with figure captions, the demo's **look switch**, and **bin/serve** by pull request number.
+and events** for embedding (`insert`, `layouts`, and the `input` and `selection` events); **document settings**
+(placement of figures, tables, and footnotes, citation styles, and bundles, in a tabbed dialog), Word import with figure
+captions, the demo's **look switch**, and **bin/serve** by pull request number.
 
+- **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
+  docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
+  contract); with no settings every page looks exactly as before.
+  - **Placement**: figures and tables inline, at the end of their section, or at the end (with "[Figure 2 about here]"
+    or a thumbnail where each was); footnotes at the end, at the end of the section that first refers to each, or
+    inline after the paragraph that does, keeping one numbering, or **at the foot of each page** (`page_foot`, Randal's
+    answer: one footnote setting), which a typesetter can do from `numberDocument(…).placement`; browsers can't (no
+    `float: footnote`), so the preview and print draw them at the end of their section, with a screen-only line saying
+    so (`di-notes-page-foot`, `.di-notes-said`, `PAGE_FOOT_WORDS`). **The order at the end** (references, notes, tables,
+    figures, and appendices: the text from its first "Appendix" heading) and **a new page before** any of them, shown
+    in the preview as the dashed marker `{break page}` draws. Numbers never change with placement.
+  - **For servers**: `numberDocument(body, settings)` now also returns `footnotes` and `placement` (sections,
+    appendices, each figure, table, and footnote's place, and the end in order); `placeFootnotesHTML` (new pure
+    `src/editor/placement.js`) moves a renderer's footnote list (Python-Markdown's, marked's, or markdown-it's).
+  - **Citations**: the style (any citation.inator 0.6.2 formats: APA, Chicago author–date, Harvard, MLA, Vancouver,
+    its default, or the site's) and what the list is called, passed to its compiler (`citationOptions`). Note-style
+    citations and a sort order of one's own wait on citation.inator.
+  - **Bundles**: "APA 7" and "Chicago (author–date)" (`bundle: apa-7`) set a group of settings at once, as a starting
+    point, never a claim of compliance. Anything written beside a bundle wins; a bundle at a stronger layer, or `none`,
+    replaces a weaker one. The first version's `web`, `manuscript`, and `letter` profiles are dropped in favour of
+    bundles (Randal).
+  - **The dialog: tabs on the left, settings on the right** (Randal, 25 Dec 2026: "The document settings are now
+    getting complicated and need disclosures. And possibly more breathing room. Perhaps a set of tabs on the left and
+    the settings on the right."). Wider (`min(56rem, 100vw − 32px)`), with seven tabs: General, Numbering,
+    Placement, Citations, What counts (the word count and limits from main), Layout (#146's `layout.clear_at`), and
+    Page. Page says "Nothing to set here yet": a setting with `group: 'page'` (the paged preview) fills it with no
+    change to the dialog (`DOCUMENT_TABS`). A tab list with the arrow keys, Home, and End; the last
+    tab remembered for the session; across the top in a window under 40rem. Common settings first, rare ones in a
+    disclosure, closed by default, with a one-line summary ("More numbering options", "More placement options", "More
+    citation options", "Other limits"), its state remembered for the session: a new shared helper,
+    `src/editor/disclosure.js` (`makeDisclosure`), styled like #130's Figure dialog disclosures. No more "From:
+    built-in" under every setting: a quiet badge only when a value isn't built in ("Set by the site", "Set in this
+    document", "From APA 7"; `sourceBadge`), with **Reset**, whose name and hover say what it goes back to. Help is
+    shorter, and long help is on hover (still read as the control's description). Cancel and Save stay at the foot;
+    only the settings scroll. The end
+    order has Move up and Move down buttons, and new pages are checkboxes. Still a plain `<dialog>` with an
+    `aria-labelledby` heading, so `watchDialogs` makes it movable. Fixed on the way: the bundle's line and the bundle
+    select shared an id, which left the select without a name. A browser check,
+    `test/browser/doc-settings.check.cjs` (tabs, keys, disclosure state, badges, the footer in view at 900×640, and
+    the narrow layout; and now no narration, the examples, the customized bundle and its restore and save, and the
+    filled tab).
+  - **After Randal's review of the dialog** ("you talking out loud"): no line under the title without a bundle; with
+    one, a compact "APA 7" or "APA 7 (customized) · figures inline" (`bundleLineText`), kept because Start from is
+    only on General. No footer saying where Save keeps the settings (only a body-only host's "Kept when the page is
+    saved.", or that a site doesn't keep them), and the other sentences that narrated the dialog are gone. The "Reads
+    as" box at the foot is replaced by **a live example beside the settings** on Numbering ("see Eq. 1", "(1)",
+    "Figure 1."), Placement (what each section holds and what collects at the end; `tabExample`), Citations (one
+    citation and its entry as citation.inator formats them in the chosen style; `bridge.citeSample`), and What counts
+    (the count). **A changed bundle reads "APA 7 (customized)"** in Start from (`bundleChoiceLabel`), never None; the
+    front matter keeps `bundle: apa-7` with the changes. Choosing "APA 7" again puts its values back after a confirm
+    that names how many changes it undoes, replacing "Use the bundle's values again". **The selected tab** is filled
+    across its row with a tint of the look's accent, with no stripe or box; the focus ring shows only for keyboard
+    focus, inside the fill.
+  - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
+    the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
 - **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
   contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
   `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went

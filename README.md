@@ -47,9 +47,8 @@ MIT licence.
 
 ## Coming
 
-Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); document settings in tabs (#131);
-audience passages and anonymous reviewer copies (#134); comments (#143); and a Pages layout with headers and footers
-(#149).
+Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); audience passages and anonymous
+reviewer copies (#134); comments (#143); and a Pages layout with headers and footers (#149).
 
 ## Related
 

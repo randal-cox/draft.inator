@@ -206,8 +206,10 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
 
 **What CSS can't do** (Chromium, Dec 2026), and what happens instead:
 
-- **Notes at the foot of their page** (`notes.footnotes: page_foot` in the settings' design): there's no `float:
-  footnote` in any browser, so footnotes print as endnotes. A real typesetter (docs.inator) can do it.
+- **Notes at the foot of their page** (`placement.footnotes: page_foot`): there's no `float: footnote` in any browser,
+  so footnotes print where the preview draws them: at the end of the section that first refers to each (the
+  preview's line saying so, `.di-notes-said`, doesn't print). A real typesetter (docs.inator) can do it, from
+  `numberDocument(…).placement` (each footnote's `place` is `page_foot`).
 - **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
   don't add a blank page to reach the right side, so they act as a plain page break.
 - **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be
@@ -705,10 +707,11 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
-whether citations do, and a limit; see Count). Each setting says where its value
-comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
-site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
+dialog over the text, beside the preview, with tabs on the left (General, Numbering, Placement, Citations, What
+counts, Layout, and Page) and the settings on the right; rarely changed ones are in a closed disclosure at the foot
+of each tab (docs/document-settings.md, "The dialog"). A setting says where its value comes from only when it isn't
+built in, as a badge ("Set by the site", "Set in this document", "From APA 7"), and, when the document sets it, offers
+**Reset** to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
 everything back. The button (unavailable, `aria-disabled`, until something changes) writes only what changed: with
 the Details panel it says **Save** and writes the front matter; in body-only mode it says **Apply** and sends a
