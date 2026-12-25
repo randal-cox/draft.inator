@@ -613,6 +613,8 @@
   background-color: var(--di-bg, #fff);
 }
 .di-eq-shown .di-equation { margin: 0; padding-left: 0; --di-eq-align: center; }
+/* In the dialog the box itself scrolls (so its edge shadows show), not the equation inside it. */
+.di-eq-shown .di-equation > .katex { overflow: visible; }
 .di-eq-palette { display: grid; gap: .5rem; margin: .75rem 0; }
 .di-eq-palette h3 { font-size: .8rem; margin: 0 0 .25rem; color: var(--di-muted); text-transform: none; }
 .di-eq-keys { display: flex; flex-wrap: wrap; gap: .25rem; }
