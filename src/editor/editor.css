@@ -267,6 +267,9 @@
 :where(.di-article) :where(.di-break-column)::before, :where(.di-article) :where(.di-break-column)::after { border-top-style: dotted; }
 :where(.di-article) :where(.di-break-section)::before, :where(.di-article) :where(.di-break-section)::after { border-top: 3px double var(--di-line); }
 :where(.di-article) :where(.di-break-column) { margin: .75rem 0; break-after: column; }
+/* Stop wrapping ({break wrap}, and before a heading at layout.clear_at): what follows starts below any float, on
+   screen and on paper. Both are an empty block, never seen (the writer sees {break wrap} as a chip in Tidy view). */
+:where(.di-article) :where(.di-break-wrap, .di-clear) { clear: both; height: 0; margin: 0; padding: 0; border: 0; }
 .di-columns { column-gap: 2rem; }
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }
@@ -289,6 +292,7 @@
   .di-break-start-odd { break-after: right; page-break-after: right; }
   .di-break-start-even { break-after: left; page-break-after: left; }
   .di-break-column { break-after: column; }
+  .di-break-wrap, .di-clear { clear: both; }
 }
 /* Print: the article alone, as the preview draws it, whatever the arrangement (Write only included). The editor marks
    every element from <html> down to the preview (.di-print-path) and the preview itself (.di-print-target); everything
@@ -371,8 +375,9 @@
 :where(.di-article) .di-box-align-left { margin-right: auto; }
 :where(.di-article) .di-box-align-centre { margin-inline: auto; }
 :where(.di-article) .di-box-align-right { margin-left: auto; margin-right: 0; }
-/* What follows a floated box starts below it at a heading, the notes, or a section break; and the article ends below it. */
-:where(.di-article) :is(.di-box-float-left, .di-box-float-right) ~ :is(h1, h2, h3, .endnotes, .citation-endnotes, .footnotes, .footnote, .di-break) { clear: both; }
+/* What follows a floated box starts below it at the notes or a break; and the article ends below it. Headings stop it
+   by the document's layout.clear_at (# and ## by default), with a .di-clear before them, as {break wrap} does anywhere. */
+:where(.di-article) :is(.di-box-float-left, .di-box-float-right) ~ :is(.endnotes, .citation-endnotes, .footnotes, .footnote, .di-break) { clear: both; }
 :where(.di-article):has(.di-box-float-left, .di-box-float-right)::after { content: ""; display: block; clear: both; }
 /* Narrow: a floated box is full width again. */
 @media (max-width: 36rem) {

@@ -22,7 +22,7 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts: the first formats (heading, bold, italic, strikethrough,
   superscript, subscript, link, code, lists, quote); the second inserts (Equation, Figure, Table | Footnote, Citation,
-  Cross-ref | Horizontal rule, Page break), with **Edit** for the block at the cursor. On a phone each row scrolls
+  Cross-ref | Horizontal rule, Page break, Box), with **Edit** for the block at the cursor. On a phone each row scrolls
   sideways.
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
   readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
@@ -54,6 +54,8 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
   another level you choose). Figures and tables keep plain numbers.
 - **Words:** what a figure is called ("Figure" or "Fig."), a table, an equation in a reference ("Eq. 3", "Equation
   3", or just "(3)"), and what follows the number in a caption.
+- **Layout:** the heading level at which text stops wrapping beside a floated figure or box (`##` and above by
+  default; or never, leaving it to `{break wrap}`). See [Stopping the wrap](#stopping-the-wrap).
 
 Each setting says where its value comes from: built in, your site's house style, or set for this article. The
 preview follows every change at once; **Use the site setting** puts one back. **Save** (or **Apply**, on some sites)
@@ -99,8 +101,8 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Citation…** | The Cite form. See [Citations](#citations) |
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
 | **Horizontal rule** | A line across the page |
-| **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
-| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines. See [Boxes](#boxes) |
+| **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Format
@@ -237,8 +239,10 @@ Where the site keeps versions, Tools also has:
 ## Boxes
 
 A box puts a border around some text, to set it apart: a sidebar beside the text, a note, a warning, or the
-read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the box button). The dialog
-shows the box as it will look, with text around it, and what it will write:
+read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the **Box** button in the
+insert row). With the cursor in a block quote or a list, the box goes around the whole quote or list (the dialog says
+so): a box can't go inside one. The dialog shows the box as it will look, with text around it, and what it will
+write:
 
 - **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
   for this box only.
@@ -247,7 +251,8 @@ shows the box as it will look, with text around it, and what it will write:
   dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
   a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
 - **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
-- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading, and on a
+- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading of level 2 or
+  above (`#` or `##`; the document setting **Layout**, below), or where you put a `{break wrap}` line, and on a
   narrow screen the box is full width.
 - **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
   numbered.
@@ -262,8 +267,21 @@ Black water fills the chapel to the knees of the saints.
 ```
 
 In Tidy view the two lines are chips; click either to change the box, or to remove it (its text stays). A box can't
-go inside another box, and one that isn't closed with `{box end}` is shown as written, with a note in the status
-line.
+go inside another box, or inside a block quote or a list, and one that isn't closed with `{box end}` is shown as
+written, with a note in the status line. A `{box …}` line straight after a quote's line, with no blank line between,
+is part of the quote (that's how Markdown reads it), so it stays as written: put a blank line before it, or put the
+whole quote inside the box.
+
+### Stopping the wrap
+
+Text wraps beside a floated box, or a figure set to the left or right with **wrap**, until:
+
+- **a heading of level 2 or above** (`#` or `##`). To change the level, File → Document settings… → Layout: "Text
+  stops wrapping beside a floated figure or box at" (level 1 to 6, or never). In front matter, `document: { layout:
+  { clear_at: 3 } }`.
+- **a `{break wrap}` line**, anywhere: Insert → Break → Stop wrapping. What follows starts below the float, on screen
+  and in print. It is invisible in the preview and in print (only its effect is left); you see it as a chip in Tidy
+  view.
 
 ## Footnotes, breaks, and other marks
 
@@ -276,7 +294,8 @@ line.
   `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
   (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
   `{break column}` starts the next column. On screen each is a labelled line; in print the break happens and the line
-  isn't printed. In Tidy view each is a chip: click it to change or delete it.
+  isn't printed. In Tidy view each is a chip: click it to change or delete it. `{break wrap}` (Stop wrapping) is the
+  one that works on screen too: see [Stopping the wrap](#stopping-the-wrap).
 
 ## Saving and versions
 
