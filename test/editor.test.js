@@ -145,7 +145,10 @@ test('a figure source that isn\'t an image address (js:…) is never put in an <
   for (const s of ['/uploads/a.png', 'a.png', 'https://x.org/a.png', 'http://x/a', 'data:image/png;base64,AA', 'blob:https://x/1', '']) assert.ok(!notImageFile(s), s);
   const r = renderArticle('{figure js:contamination | alt:"A chart" | caption:"Cap"}', { render: md, imageURL: p => p });
   assert.doesNotMatch(r.html, /<img/);
-  assert.match(r.html, /js:contamination isn't an image file/);
+  assert.match(r.html, /Needs js:contamination/);   // a live figure whose renderer isn't on the page
+  const other = renderArticle('{figure chart:x | alt:"A chart"}', { render: md, imageURL: p => p });
+  assert.doesNotMatch(other.html, /<img/);
+  assert.match(other.html, /chart:x isn't an image file/);
   assert.equal(globalThis.window.DraftForms.imageLoadable('js:contamination'), false);
   assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
 });

@@ -326,6 +326,18 @@ mountEditor(el, { text, render, save,
   markers after the writer reviews each. `handTyped` (`'require'`, `'block'`, `'warn'`, `'off'`) says how firmly Save
   waits for typed citations; `siteWorks` (`'offer'`, `'prefer'`, `'require'`) how strongly to reuse the site's works.
   See [the editor in depth](editor.md#importing-citations).
+- **Live figures** (`figures`): `{figure js:<name> | …}` drawn by renderers you register, from typed settings in the
+  tag; Insert → Figure… with Image or Live figure, a form drawn from the renderer's settings, and stamped static SVGs
+  for print, export, and your server (`editor.figureSVG(label)`, `renderStatic`). Only your registered code runs; the
+  text never carries code.
+
+  ```js
+  import { wave } from './my-renderers.js';   // { label, params, render, toSVG?, fingerprint?, validate? }
+  mountEditor(el, { text, render, figures: { renderers: { wave }, staticSVG: ({ label }) => savedSVGs[label] ?? null } });
+  ```
+
+  See [the editor in depth](editor.md#live-figures): the renderer's shape, a complete minimal example, the trust
+  model, and keeping static drawings next to the text.
 - **Word import** (File → Import a file…) needs nothing: it runs in the browser (`DecompressionStream`).
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
@@ -353,6 +365,8 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: da
   own API hosts as usual.
 - Downloads (Export) use a `Blob` and a temporary link: nothing extra.
 - Trusted Types (`require-trusted-types-for 'script'`) is not supported: the preview sets `innerHTML`.
+- Live figures: a renderer's SVG is put in the preview as it is, so under `style-src 'self'` it draws with
+  presentation attributes (`fill`, `stroke`), not `style` attributes or `<style>` elements.
 
 ## 10. Theming
 

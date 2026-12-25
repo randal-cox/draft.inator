@@ -25,7 +25,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`) |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics, jsFigures }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw) |
 | `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). See [Printing and PDF](editor.md#printing-and-pdf) |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
@@ -61,6 +61,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
+| `figures` | `{ renderers?, staticSVG?, timeout?, width?, licences? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licences`: more choices for the Figure dialog's licence menu (strings, or `{ value, label }`), listed after the standard ones (`LICENCES`); a choice only fills the field, which still takes any text |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
 | `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
@@ -100,6 +101,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
+| `figureSVGs()` | Every live figure's: `renderStatic`'s result for the article |
+| `figureRenderers` | The names of the renderers the editor can use |
 | `updateWorks(works)` | The site's description of works changed while the page is open (`DRAFT_WORKS`'s shape). Generated cues are refreshed in the text, one undo step (a `'change'` with `source: 'block'`, provenance `{ block: 'citation', cues: 'refreshed' }`); the writer's own cues are kept and the new wording suggested. Resolves `{ refreshed, suggested }` |
 | `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
 
@@ -178,7 +182,10 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 |---|---|---|
 | `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `imageLoadable`, `assets`, `imageSources`, `publicFolder`, `citeExample`, `kept`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia, with a block's `suggest` offer (Use suggestion / Keep mine). Load first. A `string` field with `rows` is drawn as a `<textarea>` (the Figure block's `alt` and `caption`), not an `<input>`. A string field may have `hint` (help under it), `value(item)` (what to show), `generated(item)` (a worked-out value: a "generated" note, or Use generated), and `touched` (a name set on the item when the writer types) |
 | `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `updateWorks(works)` → `[{ id, was, now }]`, `suggestion(item)` → `{ work, own, suggested }` or `null`, `note(id)`, `cue(item)` (the cue it will write), `generated(item)` (the work's note, or its id), `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD`. It writes each work's `cue:` itself, exactly one: a `cue:` among an item's other options (`extra`) is replaced by the block's, never written as a second; a marker read with two `cue:` keeps the first, and its form says so and can save the repair (the component's `repairs(data)`). The form's Cue field (`cueText`) is the one way a writer sets it |
-| `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
+| `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block (a `js:<name>` source is a live figure) |
+
+`forms.js` also sets `window.DraftFigures` (`renderers`, `register(name, renderer)`, `names()`): live-figure renderers
+registered for every editor on the page; a `window.DraftFigures` with `renderers` already there is kept.
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
 `DRAFT_DOCUMENT`, `DRAFT_BOXES`) are in [the data contract](data-contract.md).
@@ -450,6 +457,48 @@ pause; `input` hears every change at once), `selectionInfo(text, start, end)` (`
 `inputSource(inputType)`, `insertedRange(before, after, hint)`, `provenance(kind, text, range, detail)`, and
 `detailsFields(options, collections)`: the event plumbing behind `on()`.
 
+### js-figures.js
+
+Live figures ({figure js:<name> | …}), with no window or document: what the editor, a server, and a build share.
+
+| Export | |
+|---|---|
+| `parseFigure(tagOrBody)` | `{ src, name, pieces, options }`: `name` the renderer (null for an image), `pieces` every byte, `options` `[{ index, key, raw, value, quoted }]` |
+| `serializeFigure(fig)` | The tag again, byte for byte |
+| `setOption(fig, key, raw)`, `removeOption(fig, key)` | One option changed, added at the end, or taken out; nothing else changes |
+| `patchFigure(original, rewritten)` | The original with only differing options replaced (else `rewritten`) |
+| `findJsFigures(text)` | Every live figure outside code: `[{ start, end, tag, fig, name, label }]` |
+| `readValue(raw)`, `writeValue(text)`, `quoteValue(text)` | A value read as text; written bare when it can be, or always quoted |
+| `splitTop(body, sep?)` | A tag's body split at its top-level pipes (or at `sep`), every byte kept |
+| `parseNumber(text)` | A number as written (`.60`, `1e-3`, `-0`), or `NaN` |
+| `coerceParam(spec, text)` | `{ value }` or `{ error }` for one setting |
+| `formatParam(spec, value, was?)` | A setting written; the old spelling kept when the value is the same |
+| `readParams(fig, renderer)` | `{ values, written, errors, warnings, unknown, missing }` |
+| `newFigureTag(name, renderer, { label, alt, caption })` | A new figure with every setting written |
+| `checkRenderer(name, renderer)` | Problems with a renderer (empty when fine) |
+| `resolveRenderers(...sources)` | A `Map` of good renderers, first source winning, with `problems` |
+| `createFigureRegistry()` | `{ renderers, register, get, names }` |
+| `renderFigure(renderer, params, { el, theme, signal, width, timeout, prefer })` | The drawing's markup; rejects with `AbortError` when cancelled, an `Error` when it fails or times out |
+| `stampSVG(svg, { name, label, fingerprint, tag, params, alt })`, `readStamp(svg)` | Mark a drawing with what made it, and read that back |
+| `renderStatic(text, renderers, { document, timeout, width, signal })` | Static stamped SVGs: `[{ start, end, label, name, tag, status, svg, fingerprint, params, errors, warnings }]`; `status` `ok`, `missing`, `invalid`, or `failed` |
+| `drawingKey(name, renderer, values, mode)` | The preview's cache key for a drawing |
+| `JS_SOURCE`, `RENDERER_NAME`, `SHARED_OPTIONS`, `PARAM_TYPES`, `NUMBER`, `DEFAULT_TIMEOUT` | The patterns, names, and limits above |
+### tag-options.js
+
+What changed inside a tag, said by its options, with no window or document: Compare versions and Who wrote what use it
+to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marker swapped for another.
+
+| Export | |
+|---|---|
+| `parseTagOptions(tag)` | `{ word, items: [{ head, options: [{ key, raw, value }] }] }`, or `null`; a citation's works are items (split at `;`) |
+| `diffTagOptions(before, after)` | `{ word, before, after, changes: [{ item, key, from, to }] }` by key (`key` null: the head; `from` null: added; `to` null: removed), or `null` for different tags |
+| `changeText(change, word)` | One change in words: "frequency 2 → 3", "colour teal (added)" |
+| `tagTitle(parsed, { number })` | "Figure 2 (wave)", "Box (read-aloud)", "Citation (bell-1992)" |
+| `describeTagChange(diff, { number, title })` | The whole change in words; empty when nothing changed |
+| `tagsIn(text)` | The whole `{word …}` tags in a stretch: `[{ start, end, tag, word }]` |
+| `tagChanges(removed, added, { words })` | The option changes between the tags in a removed and an added stretch, paired by word: `[{ before, after, diff }]` |
+| `DESCRIBED_TAGS`, `VALUE_CHARS` | The tags described (`figure`, `box`, `cite`), and how long a value is shown before it is shortened (32) |
+
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
@@ -469,6 +518,7 @@ Exported for tests; open them through the editor, not directly.
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
@@ -484,8 +534,8 @@ Exported for tests; open them through the editor, not directly.
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
 | `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |
-| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
-| `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |
+| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe` ("Brad Lee changed frequency 2 → 3 on 24 Dec" for new words in a changed tag, from the attribution's `change`), `compareSummary(r, { tags })`, `readHistory` |
+| `diff-view.js` | `VERSION_LABELS`, `fromCompare` (each changed block with `notes`: a changed tag's options in words, "Figure 2 (wave): frequency 2 → 3"), `partNotes(parts, { numberOf })`, `renderInline`, `renderSideBySide`, `moveToChange` |
 | `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
 
 ### cues.js

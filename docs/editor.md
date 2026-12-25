@@ -23,6 +23,10 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
+- **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
+  view outside any disclosure (the Figure dialog's alt text, caption, and label). If a field inside a closed
+  disclosure has a problem, the disclosure opens and its summary is marked, and what's wrong is said where it is seen
+  without opening anything.
 
 ## What to load
 
@@ -603,6 +607,7 @@ editor.on('provenance', ({ kind, range, text, detail }) => recordWhereWordsCameF
 editor.insert('{cite bell-1992-ritual}');                   // at the cursor, as one undoable step
 // before your own save: editor.flush(); then save editor.text
 stop();                                                     // or editor.off('change', fn)
+await editor.figureSVG('fig:wave');                         // a live figure's static SVG (see "Live figures")
 ```
 
 ### Events
@@ -1204,6 +1209,191 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
 - Try it: `demo/editor/?sample=equations`.
 
+## Live figures
+
+A live figure is a figure drawn by the site's own JavaScript from settings written in the figure's tag. Its source is
+`js:` and the name of a renderer the host registered, in place of an image's path; everything else is the Figure you
+know (alt text, caption, credit, licence, source, alignment, width, wrap, and a `fig:` label, numbered with images):
+
+```text
+{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:centre | amplitude:.60 | frequency:2 | colour:blue}
+
+See {ref fig:wave}.
+```
+
+The syntax is in the [data contract](data-contract.md) ("Live figures"). Try it: `demo/editor/?sample=figures`, and
+Insert → Figure… → Live figure in any sample.
+
+### The security boundary: trusted JS figures
+
+- **Only code the host registered runs.** The text names a renderer and gives it typed values; it never carries code.
+  Nothing evaluates text: no `eval`, no `Function`, no script or module loaded from a URL in the text.
+- So a renderer is as trusted as the rest of the site's JavaScript, and is reviewed and deployed with it. A writer can
+  choose which registered renderer draws a figure and with what settings, nothing more.
+- Running an author's own code would need its own design (a sandboxed frame, what it may load, how results are
+  exported); this isn't that, and the roadmap keeps it apart.
+- Under a strict Content Security Policy, draw with SVG presentation attributes (`fill="…"`, `stroke="…"`), not `style`
+  attributes or `<style>` elements, which `style-src 'self'` blocks. Draw ink with `currentColor`, so dark mode and print
+  follow the page by themselves.
+
+### Registering a renderer
+
+Pass renderers when mounting, or register them on the page for every editor (as blocks register themselves); the
+mount option wins where both name one.
+
+```js
+mountEditor(el, { …, figures: { renderers: { wave } } });
+// or, in a classic script after forms.js:
+window.DraftFigures.register('wave', wave);
+```
+
+A renderer is an object:
+
+| Member | What it is |
+|---|---|
+| `label` | Its name in the Figure dialog ("Wave") |
+| `params` | name → `{ type, min, max, step, choices, default, required, label, help }`. `type` is `number`, `integer`, `string`, `enum`, or `boolean`; `choices` (for `enum`) are strings or `{ value, label }` |
+| `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
+| `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
+| `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
+| `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
+
+`theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colours, for a renderer that
+wants them. Renderers should be deterministic: a seed is a setting like any other, so the same settings draw the same
+figure. The editor checks each renderer when it uses it (a bad name, no drawing function, a setting named like a
+Figure option, a default its own type rejects) and leaves out one with problems, saying why in the console.
+
+A complete minimal renderer (the demo's, `demo/editor/wave.mjs`, adds bars, labels, and a check):
+
+```js
+const wave = {
+  label: 'Wave',
+  fingerprint: 'wave 1.0.0',
+  params: {
+    amplitude: { type: 'number', min: 0, max: 1, step: 0.05, default: 0.8, label: 'Amplitude', help: 'How high it rises.' },
+    frequency: { type: 'number', min: 0.5, max: 8, step: 0.5, default: 2, label: 'Frequency' },
+    colour: { type: 'enum', choices: ['blue', 'orange'], default: 'blue', label: 'Colour' }
+  },
+  toSVG({ amplitude, frequency, colour }) {
+    const d = Array.from({ length: 201 }, (_, i) => `${i ? 'L' : 'M'}${i * 3} ${100 - 90 * amplitude * Math.sin(2 * Math.PI * frequency * i / 200)}`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" width="600" height="200">`
+      + `<line x1="0" y1="100" x2="600" y2="100" stroke="currentColor" stroke-opacity=".4"/>`
+      + `<path d="${d}" fill="none" stroke="${colour === 'orange' ? '#d9822b' : '#3b7dd8'}" stroke-width="3"/></svg>`;
+  },
+  async render(params) { return this.toSVG(params); }
+};
+mountEditor(el, { text, render, figures: { renderers: { wave } } });
+```
+
+### In the editor
+
+- **One Figure dialog for images and live figures.** Insert → Figure… (and Edit on any figure: Ctrl+E, or its card in
+  Tidy view) opens one dialog; once a renderer is registered it has a segmented choice at the top, **Image** or **Live
+  figure** (two radios, so arrow keys move between them; the editor's one segmented control, `.di-seg` in editor.css,
+  shared with Compare's Inline or Side by side: one border, the chosen segment filled, and a focus ring on the focused
+  segment alone, from the keyboard). Switching keeps what the two share (alt text, caption,
+  credit, licence, source, label, align, width, wrap: `SHARED_FIELDS`), and switching back brings back what the other
+  kind had (an image's path, a live figure's settings). A new figure starts as an image, or as the kind last chosen
+  this session. Without a renderer the choice isn't shown and the dialog is for an image alone. There is no
+  separate Insert → Live figure…: one entry is easier to find, and the choice is the first thing in the dialog. The
+  command `live-figure` stays, for a host's own button, and opens the same dialog starting as a live figure.
+- **Two panels** (Randal's review), for an image and a live figure alike: the form on the left; on the right, **How it
+  looks** (the drawing, or the image as the preview loads it, with its caption) above **What it writes** (the exact
+  `{figure …}` tag, read-only, in the code face, wrapping, updated as each field changes, and nothing but the tag).
+  When the dialog is narrow (a container query on the body, 52rem, so it follows the dialog's width, not the
+  window's) they stack: How it looks on top, then the form, then What it writes, folded by default. The dialog never
+  scrolls as a whole, so its heading and its buttons stay in view; only the body scrolls. Checked at 1400 by 900, 900
+  by 900, and 900 by 640 (`test/browser/js-figures.check.cjs`).
+- **At the top of the form**, always in view, in order: the image chooser (or, when inserting a live figure, the
+  renderer, a select drawn like every other dialog select), the alt text, the caption, and the label (`TOP_FIELDS`).
+  Alt text and the label are required and the caption nearly so, so no disclosure holds them (Randal, 25 Dec 2026).
+  Everything else is in a disclosure.
+- **Licence quick menu.** Beside the Licence field, a small chevron button (`aria-haspopup="menu"`) lists standard
+  licences (`LICENCES`: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public domain,
+  All rights reserved), then the host's own from `figures: { licences: [...] }` (strings, or `{ value, label }`; each
+  listed once). Choosing one fills the field as typing would; the field still takes any text. Arrow keys, Home, and End
+  move in the menu, Enter chooses, and Escape closes it (not the dialog).
+- **Settings** are a form drawn from `params`: number inputs with their `min`, `max`, and `step`, choices as selects
+  (drawn like the editor's other selects: every dialog select has the same edge and chevron), yes or no as a checkbox,
+  each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
+- **Disclosures for the rest** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
+  ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Credit** (credit,
+  licence, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Centre, full width", or "The
+  site's defaults"), and **What it writes** (the tag). Credit and Layout start closed, since they are usually left
+  alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"). A disclosure with a
+  problem inside (a setting out of range, an unknown setting, any field marked) opens when the problem appears, and
+  its summary says **Needs a fix**, open or closed.
+- **Complaints are seen without opening anything.** What Save refuses ("Add alt text: …", a label already used, a
+  setting to fix) is said beside the buttons, which are always in view, and the field it is about is marked
+  (`aria-invalid`) and focused. The message follows the fields: it goes once they are fixed. Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`;
+  Settings for inserting and editing apart). It's movable like the editor's other dialogs.
+- **Missing and unknown settings** (Randal's answers, 24 Dec 2026): a setting not written uses its default, and the
+  field says so ("Not written in the figure: it uses the default, 2"); a setting the renderer doesn't know is kept as
+  written and shown as an error, never dropped.
+- It writes the one `{figure …}` line and changes only what was changed: a setting not touched keeps its spelling
+  (`.60` stays `.60`); a number typed is written as typed. A new figure is written with every setting, so a later
+  change of default can't change it. Settings the renderer doesn't know are listed and kept as written.
+- **How a settings change shows in the history.** Compare versions and Who wrote what work on text, and compare a
+  marker whole, so on its own a changed frequency is one long `{figure …}` tag removed and another added.
+  `tag-options.js` compares the two tags' options by key, and both say the change in words: Compare puts
+  "Figure 2 (wave): frequency 2 → 3" above the change (numbered as in the newer text; inline and side by side), and
+  its summary line says "settings changed in 1 tag" rather than "only spacing differs"; Who wrote what attributes
+  only the changed value to its writer (the rest of the tag keeps its own) and says "Brad Lee changed frequency 2 → 3
+  on 24 Dec". The same works for `{box …}` and `{cite …}` options.
+- **The preview** draws each live figure as an SVG that scales with its width. Drawing is asynchronous and cancellable:
+  a placeholder ("Drawing js:wave…", its alt text for screen readers) until the renderer is done; a drawing is kept by
+  its settings, so typing elsewhere redraws nothing; a renderer still at work when its figure leaves the text is
+  cancelled (the `signal` aborts). A renderer that fails or takes longer than `figures.timeout` (default 10 seconds)
+  shows an error in the figure's place; the editor goes on.
+- Settings with problems (unknown, repeated, the wrong type, out of range, required and missing, or the renderer's own
+  `validate`) show in the figure's place, listed, and count among the status line's "to fix"; the text is untouched.
+- **A renderer that isn't on the page** (another site, a build without it): the host's saved static SVG, if
+  `figures.staticSVG({ name, label, tag })` returns one; otherwise the alt text and caption, with "Needs js:name". The
+  tag is kept exactly as written.
+
+### Static output: print, PDF, export, and keeping a drawing with the text
+
+For papers (docs.inator), the static drawing matters as much as the live one: a figure has to print as crisp vector
+SVG with its number and caption, and the drawing with its settings and fingerprint has to be enough to make it again.
+
+- **Print and PDF** print the preview: live figures are inline SVG, so they print as vectors, with their numbers and
+  captions, and a figure isn't split across pages. Placeholders and notes don't print, and the dialog's controls
+  aren't in the preview at all. File → Print (and Export as PDF) waits for figures still being drawn. Ink drawn with
+  `currentColor` prints black.
+- **Export as HTML** carries the drawings inline.
+- **Every drawing is stamped** with what made it (`stampSVG`): `data-draft-figure`, `data-draft-label`,
+  `data-draft-fingerprint`, `role="img"` and `aria-label` (the alt text), a `<title>`, and a `<metadata>` holding
+  `{ "draft-figure": 1, renderer, label, fingerprint, tag, params }`. `tag` is the whole `{figure …}` line, exactly as
+  written, so the SVG alone says which renderer, which version, and which settings (seed included) made it.
+  `readStamp(svg)` reads it back.
+- **From the editor:** `await editor.figureSVG('fig:wave')` is one figure's stamped SVG (from `toSVG`, else `render`),
+  and `await editor.figureSVGs()` every live figure's, each `{ label, name, tag, status, svg, fingerprint, params,
+  errors }`. `editor.figureRenderers` lists the renderers it can use.
+- **On a server or in a build:** `renderStatic(text, renderers)` from `src/editor/js-figures.js` does the same with no
+  editor (renderers need `toSVG` where there is no `document`). Status `missing`, `invalid`, or `failed` says why a
+  figure has no drawing.
+- **Keeping it next to the text** is the host's job (Randal, 24 Dec 2026: the host saves `<label>.svg`, "this is the
+  app"); draft.inator doesn't decide where. One way: at save, write each `ok` result's `svg` beside the page
+  (`figures/<page>/<label>.svg`, or in the same commit), and give the editor a
+  `staticSVG` that returns it, so the figure shows where the renderer isn't loaded, and a version keeps the picture
+  it had. The stamp lets a host check a kept drawing still matches the text (compare `tag` and `fingerprint`) and
+  redraw it when not.
+
+```js
+import { renderStatic } from '/admin/draft-inator/editor/js-figures.js';
+const drawings = await renderStatic(body, { wave });
+for (const d of drawings) if (d.status === 'ok') await store.put(`${slug}/${d.label || 'figure-' + d.start}.svg`, d.svg);
+```
+
+### For hosts: the pure module
+
+`src/editor/js-figures.js` has no window and no document, so a host's server reads and writes figures exactly as the
+editor does: `parseFigure(tag)` and `serializeFigure(fig)` (byte for byte), `setOption(fig, key, raw)` and
+`removeOption` (one option changes, nothing else), `patchFigure`, `findJsFigures(text)`, `readParams(fig, renderer)`
+(typed values, the values as written, errors, warnings, unknown and missing settings), `coerceParam`, `formatParam`,
+`checkRenderer`, `resolveRenderers`, `createFigureRegistry`, `renderFigure` (async, cancellable, timed), `renderStatic`,
+`stampSVG`, `readStamp`, and `newFigureTag`. Numbering (`numberDocument`, `numbering.js`) counts live figures and
+images in one sequence.
 ## Boxes
 
 `{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in

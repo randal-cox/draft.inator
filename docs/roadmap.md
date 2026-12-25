@@ -9,8 +9,8 @@ In this order (Randal, 24 Dec 2026):
 
 1. **Trusted JavaScript figures: host-registered renderers.** `{figure js:<name> | …}`, drawn by a renderer the host
    registers, with the manuscript keeping only parameters, never code (see "Trusted JavaScript for figures" and
-   "Computed figures as Figures" below). A pull request is coming from branch `feature/js-figures`; contamination
-   needs it.
+   "Computed figures as Figures" below). In progress: the pull request from branch `feature/js-figures` is in review
+   (Randal merges it: it changes what the Figure block reads and writes); contamination needs it.
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
@@ -169,12 +169,21 @@ figures, tables, and equations are numbered and worded, per site and per article
   has towards it: the provenance events (#74), versions (#87), and the merge core's `sources` (#90), which record
   who wrote what. Hosts (docs.inator, cms.inator) store the materials and records. Its owner decisions (section 14)
   come first.
-- **Trusted JavaScript for figures.** Computed figures (BEST and the contamination desk are good examples): a figure
+- **Trusted JavaScript for figures** (in progress: registered renderers only; see "From the contamination writing
+  desk" below). Computed figures (BEST and the contamination desk are good examples): a figure
   whose picture is drawn by registered code from parameters kept in the figure's tag, with its rendered result kept
   per version so an old version still shows the picture it had. Starts from the desk's `js-figure.mjs` and its
   "one `{figure …}` grammar" proposal (branch `handoff/contamination`). Running authors' own code needs its own
   design: a sandbox (an isolated frame under the strict security policy), what it may load, and how results are
   exported.
+- **Figures synced with another docs.inator tab** (Randal, 24 Dec 2026; future, not started): a live figure fed by
+  something in another tab of the same docs.inator document, such as a data tab, so the figure follows the data
+  when it changes. Needs a host contract for naming and reading another tab's content, and a rule for what a version
+  keeps (the data as it was, or a reference to it).
+- **Settings changes said in words, everywhere** (follow-up to the live-figure review): Compare and Who wrote what say
+  a changed `{figure …}`, `{box …}`, or `{cite …}` option in words (`tag-options.js`). Next: the Versions panel's own
+  diff (versions.js, compareVersions), merge conflicts inside a tag, a site's own citation keyword, and other tags
+  (`{table …}`, `{break …}`).
 - **Checking that citations support their claims** (from the shared PRD and Theandra's use cases): a model (Claude,
   through Codex or an API) reads a paragraph with its citations and the cached sources (PDFs included) and says
   whether each source supports the claim, marked as the model's; a person repairs the failures; and a final human
@@ -203,6 +212,10 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
       the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
       helpers so hosts don't re-implement it. Prove it with a second small renderer.
+      **In progress ("trusted JS figures"):** the registry, the pure module (`src/editor/js-figures.js`), the Figure
+      dialog's generated form (one Figure dialog for images and live figures, settings and layout folded with a
+      summary), static stamped SVGs, settings changes said in words in Compare and Who wrote what, and the demo's
+      `js:wave` are in review; contamination's own renderer moving onto it is next.
 - [x] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).

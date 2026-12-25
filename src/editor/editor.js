@@ -44,6 +44,7 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
+import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
 import { printHTML, printCSS } from './print.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
@@ -118,6 +119,10 @@ export function bodyKind(body) {
  * @param {string[]} [options.blocks]  Only these blocks (ids, such as ['citation']); default: every block loaded.
  * @param {(path: string) => string | null} [options.imageURL]  Where to load an image from; null if it isn't
  *   available (shown as a note, not a broken image). Default: the path itself.
+ * @param {{ renderers?: object|Map, cache?: Map, staticSVG?: Function, mode?: string }} [options.figures]  Live figures:
+ *   the renderers (default window.DraftFigures's), drawings already made (by drawingKey), the host's saved SVG for a
+ *   figure whose renderer isn't here, and the theme's mode. A figure not drawn yet is a placeholder, listed in the
+ *   result's `jsFigures` for the caller to draw (renderFigure).
  * @param {object} [options.components]  The blocks, for a page or server with no window.DraftForms: { citation, figure }
  *   as the blocks register them (see printDocument). Default: the ones the page loaded.
  * @param {object[]} [options.works]  The works list (default window.DRAFT_WORKS), for the plain notes list.
@@ -191,6 +196,32 @@ export function renderArticle(text, options = {}) {
     for (const m of marks) { o += text(s.slice(at, m.start)) + draw(m); at = m.end; }
     return o + text(s.slice(at));
   };
+  // A live figure ({figure js:wave | …}): drawn by the host's registered renderer. The drawing comes from the cache
+  // when it has been drawn before; otherwise a placeholder the editor fills when the renderer is done (jsFigures). With
+  // no such renderer on this page: the host's saved static SVG, if it gives one, else the alt text and what it needs.
+  const FIG = options.figures || {};
+  const renderers = FIG.renderers instanceof Map ? FIG.renderers : resolveRenderers(FIG.renderers, W.DraftFigures?.renderers);
+  const jsFigures = [];
+  function liveFigure(js, d, b) {
+    const alt = esc(String(d.alt || '').replace(/\\([{}])/g, '$1')), r = renderers.get(js.name), need = esc('js:' + js.name);
+    if (!r) {
+      let saved = null;
+      try { saved = FIG.staticSVG ? FIG.staticSVG({ name: js.name, label: d.label || null, tag: b.match[0] }) : null; } catch { saved = null; }
+      if (typeof saved === 'string' && /<svg\b/i.test(saved)) return `<div class="di-jsfig di-jsfig-static" data-di-jsfig="${need}">${saved}</div>`;
+      return `<div class="di-jsfig di-jsfig-missing" role="img" aria-label="${alt}"><p>${alt}</p><p class="di-jsfig-note">Needs ${need}, which isn't on this page.</p></div>`;
+    }
+    const p = readParams(js, r);
+    if (p.errors.length) {
+      for (const e of p.errors) crossref.push({ code: 'figure-' + e.code, at: b.start, label: d.label || null, message: `${d.label || need}: ${e.message}.` });
+      return `<div class="di-jsfig di-jsfig-error" role="group" aria-label="${esc((d.label || need) + ' can\'t be drawn')}"><p>${alt}</p>`
+        + `<p class="di-jsfig-note"><strong>${need} can't draw this figure.</strong></p><ul class="di-jsfig-errors">${p.errors.map(e => `<li>${esc(e.message)}.</li>`).join('')}</ul></div>`;
+    }
+    const key = drawingKey(js.name, r, p.values, FIG.mode || 'light'), hit = FIG.cache?.get(key);
+    if (hit?.markup) return `<div class="di-jsfig" data-di-jsfig-key="${esc(key)}">${hit.markup}</div>`;
+    if (hit?.error) return `<div class="di-jsfig di-jsfig-error" role="group" aria-label="${esc((d.label || need) + ' can\'t be drawn')}"><p>${alt}</p><p class="di-jsfig-note">${need} couldn't draw this figure: ${esc(hit.error)}.</p></div>`;
+    jsFigures.push({ key, name: js.name, renderer: r, values: p.values, label: d.label || null, alt: d.alt || '', tag: b.match[0] });
+    return `<div class="di-jsfig di-jsfig-pending" data-di-jsfig-key="${esc(key)}" role="img" aria-label="${alt}" aria-busy="true"><p class="di-jsfig-note">Drawing ${need}…</p></div>`;
+  }
   function draw(b) {
     if (b.kind === 'math') {
       const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : b.display ? eqNumbers.get(b.start) : undefined, macros: options.mathMacros });
@@ -212,15 +243,17 @@ export function renderArticle(text, options = {}) {
     out += text.slice(last, b.start);
     if (b.kind === 'figure') {
       const d = b.data, n = d.label && numbers.get(d.label);
-      const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean).join(' ');
+      const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
       const credit = [d.credit, d.licence].filter(Boolean).join(', ');
       const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, names) + after)}</span> ` : '';
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
-      const url = d.src ? imageURL(d.src) : null;
-      const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
+      const js = parseFigure(b.match[0]);
+      const url = d.src && !js.name ? imageURL(d.src) : null;
+      const img = js.name ? liveFigure(js, d, b) : !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
-      out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (js.name) cls.push('js-figure');
+      out += hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
       if (d.wrap && (d.align === 'left' || d.align === 'right')) floating = true;
     } else if (b.kind === 'table-open') {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
@@ -283,7 +316,7 @@ export function renderArticle(text, options = {}) {
   const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
   return { html, title: h1 ? h1[1] : '', words: wc.words,
     citations: wc.things.citations.count, figures: wc.things.figures.count,
-    equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics };
+    equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics, jsFigures };
 }
 
 /** Citation styles whose references are a numbered list (the rest get hanging indents and no numbers in print). */
@@ -363,6 +396,12 @@ export function recoveryChoice(given, kept) {
  * @param {(name: string) => string} [options.zoneLabel]  A zone's readers in words, for the merge view ("members only").
  * @param {{ fetch?: Function, accepted?: Function, extraItems?: Function, onExtraItem?: Function }} [options.merge]
  *   Merging when a Save is refused with `conflict`, or a newer version arrives (docs/editor.md, "Merging").
+ * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number, licences?: Array<string|{ value: string, label?: string }> }} [options.figures]
+ *   Figures. Live figures ({figure js:<name> | …}): the host's renderers by name (with window.DraftFigures's, which
+ *   these win over), `staticSVG({ name, label, tag })` → a saved SVG string to show when a figure's renderer isn't
+ *   here, the time a renderer may take (default 10 s), and the width static drawings are made at (default 640).
+ *   docs/editor.md, "Live figures". Only registered code runs; the text never carries code. `licences`: more choices
+ *   for the Figure dialog's licence menu, after the standard ones (LICENCES, js-figure-dialog.js).
  * @param {object} [options.importer]  Turns on Import citations: { process, describe?, siteCache?, recordId?,
  *   onRecords? } (see src/editor/importer.js). `process` is citation.inator's processImportRequest.
  * @param {{ lookup?: Function, cache?: object, describe?: Function, kept?: object }} [options.cues]  Suggested cues
@@ -969,6 +1008,9 @@ export function mountEditor(root, options = {}) {
       + (caption ? `<div class="di-card-caption">${esc(caption)}</div>` : '');
   }
   function figureCard(d, name, what) {
+    const live = /^js:[a-z][a-z0-9_-]*$/.test(d.src || '');
+    if (live) return `<span class="di-card-thumb di-card-nothumb di-card-live">Live</span><div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
+      + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(d.src)}</div></div>`;
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
       : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
@@ -1081,6 +1123,55 @@ export function mountEditor(root, options = {}) {
   const blockAt = (text, at) => blocks(text).find(b => at >= b.start && at <= b.end);
   // An upload lives only in the browser it was made in; elsewhere renderArticle says so instead of a broken image.
   const imageURL = p => notImageFile(p) ? null : F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
+  // ---------- Live figures ({figure js:<name> | …}) ----------
+  // Only renderers the host registered draw (o.figures.renderers, then window.DraftFigures); the text never carries
+  // code. Drawings are kept by what made them (drawingKey), so the preview, redrawn at every pause in typing, shows a
+  // drawing at once once it has been made; a renderer still working when its figure leaves the text is cancelled.
+  const FIGS = { timeout: DEFAULT_TIMEOUT, width: 640, ...(o.figures || {}) };
+  const drawings = new Map(), drawing = new Map(), warnedRenderers = new Set();
+  function figureRenderers() {
+    const all = resolveRenderers(FIGS.renderers, window.DraftFigures?.renderers);
+    for (const p of all.problems) if (!warnedRenderers.has(p.name)) { warnedRenderers.add(p.name); console.warn(`draft.inator: the renderer js:${p.name} is left out: ${p.problems.join('; ')}.`); }
+    return all;
+  }
+  // The preview's colours, for a renderer that wants them; renderers should draw ink with currentColor, so dark mode
+  // and print follow by themselves.
+  function figureTheme() {
+    const cs = getComputedStyle(preview), v = k => cs.getPropertyValue(k).trim();
+    return { mode: /dark/.test(cs.colorScheme || '') ? 'dark' : 'light', ink: v('--di-ink') || cs.color, background: v('--di-bg'), accent: v('--di-accent'), muted: v('--di-muted') };
+  }
+  const figureOptions = () => ({ renderers: figureRenderers(), cache: drawings, staticSVG: FIGS.staticSVG, mode: figureTheme().mode });
+  const keep = (key, value) => { drawings.set(key, value); if (drawings.size > 60) drawings.delete(drawings.keys().next().value); };
+  function fillFigure(key) {
+    const hit = drawings.get(key);
+    for (const slot of preview.querySelectorAll('.di-jsfig-pending')) {
+      if (slot.dataset.diJsfigKey !== key) continue;
+      slot.classList.remove('di-jsfig-pending'); slot.removeAttribute('aria-busy');
+      if (hit.markup) { slot.removeAttribute('role'); slot.removeAttribute('aria-label'); slot.innerHTML = hit.markup; }
+      else { slot.classList.add('di-jsfig-error'); slot.setAttribute('role', 'group'); slot.innerHTML = ''; slot.append(el('p', { text: slot.getAttribute('aria-label') || '' }), el('p', { class: 'di-jsfig-note', text: `This figure couldn't be drawn: ${hit.error}.` })); }
+    }
+  }
+  // An SVG drawing is marked with what made it (stampSVG); a renderer that draws HTML (a canvas, say) is shown as it is.
+  const stampFigure = (markup, j) => (/<svg\b/i.test(markup) ? stampSVG(markup, { name: j.name, label: j.label, fingerprint: j.renderer.fingerprint, tag: j.tag, params: j.values, alt: j.alt }) : markup);
+  function drawFigures(jobs = []) {
+    const wanted = new Set(jobs.map(j => j.key));
+    for (const [key, job] of drawing) if (!wanted.has(key)) { job.controller.abort(); drawing.delete(key); }
+    const theme = figureTheme();
+    for (const j of jobs) {
+      if (drawing.has(j.key)) continue;
+      const controller = new AbortController();
+      const slot = [...preview.querySelectorAll('.di-jsfig-pending')].find(x => x.dataset.diJsfigKey === j.key);
+      const width = Math.round(slot?.getBoundingClientRect().width || FIGS.width);
+      const promise = renderFigure(j.renderer, j.values, { el: el('div'), theme, signal: controller.signal, width, timeout: FIGS.timeout })
+        .then(markup => keep(j.key, { markup: stampFigure(markup, j) }))
+        .catch(e => { if (e.name !== 'AbortError') keep(j.key, { error: e.message }); })
+        .finally(() => { if (drawing.get(j.key)?.controller === controller) { drawing.delete(j.key); if (drawings.has(j.key)) fillFigure(j.key); } });
+      drawing.set(j.key, { controller, promise });
+    }
+  }
+  // Waits for the figures being drawn (before printing or exporting), up to the time limit.
+  const figuresDrawn = () => Promise.race([Promise.all([...drawing.values()].map(j => j.promise)), new Promise(r => setTimeout(r, FIGS.timeout))]);
+
   // A long paper takes a while to draw (a 30,000-character article with citations and equations, about a second or
   // two), so the preview catches up just after typing pauses, with a quiet cue; a short one is drawn at once.
   let renderTimer = null, renderCost = 0;
@@ -1120,7 +1211,7 @@ export function mountEditor(root, options = {}) {
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes });
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions() });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
       for (const [k, v] of Object.entries({ 'panel-title': 'Citation details', 'panel-icon': 'none', 'access-settings': 'off', 'access-layout': 'flat', activation: 'hover', ...(o.citations.inspectorAttributes || {}) })) panel.setAttribute(k, v);
@@ -1128,6 +1219,7 @@ export function mountEditor(root, options = {}) {
       preview.replaceChildren(panel);
       try { panel.cache = o.citations.cache; } catch { /* the panel is a nicety: the formatted citations stand without it */ }
     } else preview.innerHTML = r.html;
+    drawFigures(r.jsFigures);
     // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
     note.hidden = r.formatted;
@@ -1265,6 +1357,7 @@ export function mountEditor(root, options = {}) {
     quote: () => prefixLines('> '),
     citation: () => openBlock('citation'),
     figure: () => openBlock('figure'),
+    'live-figure': () => openLive(null, { kind: 'live' }),   // the Figure dialog, starting as a live figure
     equation: async () => {
       const { openEquation } = await import('./equation.js');
       openEquation({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
@@ -1405,6 +1498,9 @@ export function mountEditor(root, options = {}) {
   // ---------- The block dialog ----------
   let editing = null;
   function openBlock(kind, range = null) {
+    // Every figure opens the one Figure dialog (js-figure-dialog.js): an image, or, once the host has registered a
+    // renderer, a live figure, with its disclosures, its licence menu, and what it writes beside the form.
+    if (kind === 'figure') { openLive(range); return; }
     const component = kind === 'citation' ? cite : figure;
     const data = range ? component.fromBlock(range.match) : kind === 'citation' ? { items: [{}] } : {};
     editing = { kind, range: range && { start: range.start, end: range.end, raw: range.match[0] }, data };
@@ -1430,6 +1526,14 @@ export function mountEditor(root, options = {}) {
     dialog.showModal();
     const first = dFields.querySelector('select, input:not([type=hidden]):not(.visually-hidden)');
     if (first) first.focus();
+  }
+  async function openLive(range, opts = {}) {
+    if (!range && opts.kind === 'live' && !figureRenderers().size) { announce('There are no live figures on this page: the site hasn\'t registered a renderer.'); return; }
+    const { openJsFigure } = await import('./js-figure-dialog.js');
+    openJsFigure({ el, root, figure, forms: F, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
+      replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'figure' }), announce, focus: () => source.focus(),
+      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL, licences: FIGS.licences,
+      labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {
     if (kind === 'citation' && d.items?.some(it => F.pendingChecks(it, cite.bound).length)) return 'Some things are marked to check: choose Keep or Clear for each.';
@@ -1700,6 +1804,7 @@ export function mountEditor(root, options = {}) {
   // dropped, and images that only this page can see (uploads not yet saved, the site's sample images) put in the file.
   async function articleForExport() {
     if (preview.classList.contains('di-updating')) render();   // a long article's preview may be waiting for typing to pause
+    await figuresDrawn();
     const copy = preview.cloneNode(true);
     const inspector = copy.querySelector(':scope > citation-inspector');
     if (inspector) inspector.replaceWith(...inspector.childNodes);
@@ -3032,6 +3137,22 @@ export function mountEditor(root, options = {}) {
       const r = replaceAs('insert', a, b, String(value ?? ''), null, {});
       return { start: off + r.start, end: off + r.end };
     },
+    /**
+     * A live figure's static drawing, for print, export, or to save beside the text: the SVG its renderer makes (toSVG,
+     * else render), stamped with the renderer, its fingerprint, and the figure's tag and settings (js-figures.js,
+     * stampSVG). Resolves to null when no live figure has that label; rejects when it can't be drawn.
+     */
+    async figureSVG(label) {
+      const f = findJsFigures(source.value).find(x => x.label === label);
+      if (!f) return null;
+      const [r] = await renderStatic(f.tag, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width });
+      if (r.status !== 'ok') throw new Error(r.errors.map(e => e.message).join('; '));
+      return r.svg;
+    },
+    /** Every live figure's static drawing: renderStatic's result for the article (each with its label, status, and svg). */
+    figureSVGs() { return renderStatic(source.value, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width }); },
+    /** The live-figure renderers this editor can use, by name. */
+    get figureRenderers() { return [...figureRenderers().keys()]; },
     /**
      * The site's description of works changed while the page is open (its build ran again): `works` in
      * DRAFT_WORKS's shape. Cues that were the generated ones are refreshed in the text, as one undoable step; cues
