@@ -3,7 +3,11 @@
 #
 #   ./bin/serve                                      the branch you're on
 #   ./bin/serve feature/equation-dialog-2            fetch that branch, switch to it, and open its demos
-#   ./bin/serve feature/equation-dialog-2 /demo/editor/?sample=equations     ...and open that page
+#   ./bin/serve feature/equation-dialog-2 '/demo/editor/?sample=equations'   ...and open that page (quote a ? for zsh)
+#   ./bin/serve 135                                  pull request #135, even after it was merged and its branch deleted
+#
+# A merged pull request's branch is deleted on GitHub. Asked for such a branch, this says so and shows main, which has
+# its changes; to see the pull request as it was, give its number instead.
 #
 # It fetches from GitHub, switches to the branch (and brings it up to date), serves the repository at
 # http://localhost:4321/ the way GitHub Pages does, and opens the page in your default browser (Mac, Linux, or
@@ -51,8 +55,28 @@ if [[ -n "$branch" ]]; then
     say "Commit them, or put them aside with: git stash push -m \"before bin/serve\". Then run this again."
     exit 1
   fi
-  say "Fetching $branch from GitHub…"
-  git fetch --quiet origin "$branch"
+  pr="${branch#\#}"
+  if [[ "$pr" =~ ^[0-9]+$ ]]; then
+    # A pull request by number: GitHub keeps refs/pull/N/head after the branch is deleted.
+    say "Fetching pull request #$pr from GitHub…"
+    if ! git fetch --quiet origin "pull/$pr/head:refs/remotes/origin/pr/$pr" 2>/dev/null; then
+      say "GitHub has no pull request #$pr in this repository."
+      exit 1
+    fi
+    git switch --quiet --detach "origin/pr/$pr"
+    branch=""
+  else
+    pr=""
+    say "Fetching $branch from GitHub…"
+    if ! git fetch --quiet origin "$branch" 2>/dev/null; then
+      say "$branch isn't on GitHub. Usually that means its pull request was merged and the branch deleted, so its"
+      say "changes are on main: showing main. To see the pull request as it was, run ./bin/serve <its number>."
+      git fetch --quiet origin main
+      branch="main"
+    fi
+  fi
+fi
+if [[ -n "$branch" ]]; then
   if git show-ref --verify --quiet "refs/heads/$branch"; then
     git switch --quiet "$branch"
     if ! git merge --ff-only --quiet "origin/$branch"; then
@@ -62,7 +86,7 @@ if [[ -n "$branch" ]]; then
     git switch --quiet --track "origin/$branch"
   fi
 fi
-say "Branch: $(git branch --show-current) at $(git log -1 --format='%h %s')"
+say "Branch: $(git branch --show-current || true)${pr:+ (pull request #$pr)} at $(git log -1 --format='%h %s')"
 
 DRAFT_ROOT="$DRAFT_ROOT" bash "$DRAFT_SERVE_COPY/setup"
 
