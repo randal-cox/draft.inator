@@ -1400,7 +1400,7 @@ images in one sequence.
 ## Boxes
 
 `{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
-[the data contract](data-contract.md#boxes-unreleased)). Why it is built the way it is:
+[the data contract](data-contract.md#boxes-060)). Why it is built the way it is:
 
 - **A block in the shared tag language** (PR #132): tag word first, options after `|`, `{box end}` to close, block
   lines only at the top level and never in code, unknown options kept byte for byte. The head is a preset's name

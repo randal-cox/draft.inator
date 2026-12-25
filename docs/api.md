@@ -345,7 +345,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 
 ### box.js
 
-Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
 the browser alike.
 
 | Export | |

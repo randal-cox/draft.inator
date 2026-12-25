@@ -9,7 +9,7 @@ strict Content Security Policy is fine), embeds in any web app, and also adds Ci
 
 > "Behold, my draft.inator! Now the entire Tri-State Area will have to address my reviewer comments!" (Theandra)
 
-**Status: 0.5.0, "Getting Professional"** (24 Dec 2026), with more on `main` since; see [the changelog](CHANGELOG.md).
+**Status: 0.6.0, "Writing Together"** (25 Dec 2026); see [the changelog](CHANGELOG.md).
 MIT licence.
 
 ## Start here
@@ -47,8 +47,9 @@ MIT licence.
 
 ## Coming
 
-Open pull requests, not yet on `main`: a Tools menu with word counts (#105); an Edit menu, Find, and more in the
-Versions list (#106); Compare versions and Who wrote what (#111).
+Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); document settings in tabs (#131);
+audience passages and anonymous reviewer copies (#134); comments (#143); and a Pages layout with headers and footers
+(#149).
 
 ## Related
 

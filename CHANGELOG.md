@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.6.0 · 2026-12-25 · Writing Together
+
+**Upgrading:** everything is additive, but a few pages can look different. A heading `#` or `##` after a floated
+figure or box now starts below it (the new document setting `layout.clear_at`, default 2; set 0 for never, or 3 for
+what boxes did before); add `.di-break-wrap, .di-clear { clear: both; }` to the site's CSS. Footnotes whose labels made
+the same id (`[^a.b]` and `[^a-b]`) now get `-2`, `-3`, … ids; others keep theirs. The Cite block replaces a stray
+second `cue:` instead of writing two. See docs/data-contract.md, whose additions since 0.5.0 are labelled 0.6.0.
+
+Writing with others, and for a page: **Tools → Count**, word and other limits, and a **live limit meter**; an **Edit
+menu**, a movable **Find window**, and an inator-style **Versions list** with **Recently deleted**; **Compare
+versions** and **Who wrote what**; the **merge view** when two saves meet; **`{box}`** borders and **`{break wrap}`**
+to stop wrapping; **live JavaScript figures** (`js:<name>`) and **one Figure dialog** for images and live figures,
+with a licence menu; **printing and PDF as a paper**; **movable dialogs**; **drag chips**, **footnote chips**, and a
+**right-click menu** in the text; **cue suggestions**, which keep a writer's own cue, with a Cue field; **host options
+and events** for embedding (`insert`, `layouts`, and the `input` and `selection` events); document settings, Word
+import with figure captions, the demo's **look switch**, and **bin/serve** by pull request number.
+
 - **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
   contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
   `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went
