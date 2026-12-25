@@ -79,14 +79,15 @@ fi
 if [[ -n "$branch" ]]; then
   if git show-ref --verify --quiet "refs/heads/$branch"; then
     git switch --quiet "$branch"
-    if ! git merge --ff-only --quiet "origin/$branch"; then
+    if ! git merge --ff-only --quiet "origin/$branch" 2>/dev/null; then
       say "Your copy of $branch has commits GitHub doesn't, so it wasn't updated. Showing it as it is."
     fi
   else
     git switch --quiet --track "origin/$branch"
   fi
 fi
-say "Branch: $(git branch --show-current || true)${pr:+ (pull request #$pr)} at $(git log -1 --format='%h %s')"
+on="$(git branch --show-current || true)"
+say "Showing ${on:-pull request #${pr:-?}} at $(git log -1 --format='%h %s')"
 
 DRAFT_ROOT="$DRAFT_ROOT" bash "$DRAFT_SERVE_COPY/setup"
 
