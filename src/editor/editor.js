@@ -674,8 +674,13 @@ export function mountEditor(root, options = {}) {
 
   // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  const ib = (cmd, label, { glyph, key, show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
-    label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
+  // A glyph button's name starts with what it shows, as the Equation palette's keys do (keyName in equation.js), so
+  // speech input and a screen reader match the key (WCAG 2.5.3, Label in Name): "x², Superscript". A name that already
+  // holds its glyph ("Bold" for B, "Italic" for I, "Strikethrough" for S, "Heading" for H) is left as it is. `hint`
+  // goes in the tooltip only, never in the name.
+  const glyphName = (glyph, label) => (!glyph || label.includes(glyph) ? label : `${glyph}, ${label}`);
+  const ib = (cmd, label, { glyph, key, hint = '', show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
+    label + (hint ? ` (${hint})` : '') + (key ? ` (${keyName(key)})` : ''), { 'aria-label': glyphName(glyph, label), ...extra });
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
@@ -692,7 +697,7 @@ export function mountEditor(root, options = {}) {
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
+    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
       ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
     el('div', { class: 'di-group' }, [editButton])
   ]);

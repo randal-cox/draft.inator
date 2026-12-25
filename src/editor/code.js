@@ -6,7 +6,9 @@
 // character, at least as long, indented up to three spaces, with nothing after it but spaces and tabs. A fence never
 // closed runs to the end of the text. A fence in a block quote or a list item ("> ```", "- ```") ends, too, where its
 // quote or item does. Code spans: a run of backticks, closed by the next run of exactly as many in the same paragraph;
-// a backslash before a run's first backtick makes that backtick plain text. Indented code (four spaces) is not found.
+// a backslash before a run's first backtick makes that backtick plain text. In a pipe table (GFM), a row is split into
+// cells at each unescaped "|" first, and code spans are found in each cell alone. Indented code (four spaces) is not
+// found.
 
 const QUOTE = /^ {0,3}>[ \t]?/;
 const ITEM = /^ {0,3}(?:[-+*]|\d{1,9}[.)])( {1,4})(?=\S)/;
@@ -81,33 +83,72 @@ export function fenceRanges(text) {
 const backslashesBefore = (s, i) => { let n = 0; while (i - n - 1 >= 0 && s[i - n - 1] === '\\') n++; return n; };
 
 /**
- * Code spans in a piece of text with no fenced code in it: [start, end) pairs, `offset` added. In linear time: one pass
- * from the right finds, for each run, the next run after it of the length it needs to close (remembering, for each
- * length, where the nearest run of that length starts), then one pass from the left pairs them.
+ * Code spans in one stretch of a paragraph: [start, end) pairs, `offset` added. In linear time: one pass from the right
+ * finds, for each run, the next run after it of the length it needs to close (remembering, for each length, where the
+ * nearest run of that length starts), then one pass from the left pairs them.
+ */
+function runsIn(para, offset, out) {
+  // Each run of backticks: where it starts, how long it is, and (a backslash before its first backtick making that
+  // backtick plain text) where its span would start and how long a run must be to close it.
+  const start = [], length = [], at = [], want = [];
+  for (let p = para.indexOf('`'); p !== -1; p = para.indexOf('`', p)) {
+    let q = p + 1;
+    while (para.charCodeAt(q) === 96) q++;
+    const esc = backslashesBefore(para, p) % 2;
+    start.push(p); length.push(q - p); at.push(p + esc); want.push(q - p - esc);
+    p = q;
+  }
+  const k = start.length, closer = new Int32Array(k), nearest = new Map();
+  for (let i = k - 1; i >= 0; i--) {
+    closer[i] = nearest.get(want[i]) ?? -1;
+    nearest.set(length[i], i);
+  }
+  for (let i = 0; i < k; i++) {
+    const j = closer[i];
+    if (!want[i] || j < 0) continue;
+    out.push([offset + at[i], offset + start[j] + want[i]]);
+    i = j;
+  }
+}
+
+// A table's delimiter row (the same lines as tables.js's DELIM, which imports this file).
+const DELIM_ROW = /^\s*(?:\|\s*)?:?-+:?\s*(\|\s*:?-+:?\s*)*(?:\|\s*)?$/;
+
+/** A pipe-table row's code spans, cell by cell: GFM splits a row at each unescaped "|" (a backslash before it, itself
+ * not escaped, makes it part of the cell) before it reads anything inside a cell, so a code span never crosses a cell
+ * border. Each character is looked at a fixed number of times. */
+function rowSpans(line, offset, out) {
+  let from = 0;
+  for (let p = line.indexOf('|'); p !== -1; p = line.indexOf('|', p + 1)) {
+    if (backslashesBefore(line, p) % 2) continue;
+    runsIn(line.slice(from, p), offset + from, out);
+    from = p + 1;
+  }
+  runsIn(line.slice(from), offset + from, out);
+}
+
+/**
+ * Code spans in a piece of text with no fenced code in it: [start, end) pairs, `offset` added. A paragraph's lines
+ * that are a pipe table (a line with "|" over a delimiter row, then the lines after it that have "|", as findTables in
+ * tables.js reads them) are read row by row and cell by cell; the rest of the paragraph, above and below the table,
+ * as stretches of their own. Linear in the length of the text.
  */
 function spansIn(s, offset, out) {
   for (const para of s.split(/(\n[ \t]*\n)/)) {
-    // Each run of backticks: where it starts, how long it is, and (a backslash before its first backtick making that
-    // backtick plain text) where its span would start and how long a run must be to close it.
-    const start = [], length = [], at = [], want = [];
-    for (let p = para.indexOf('`'); p !== -1; p = para.indexOf('`', p)) {
-      let q = p + 1;
-      while (para.charCodeAt(q) === 96) q++;
-      const esc = backslashesBefore(para, p) % 2;
-      start.push(p); length.push(q - p); at.push(p + esc); want.push(q - p - esc);
-      p = q;
+    if (!para.includes('|') || !para.includes('-')) { runsIn(para, offset, out); offset += para.length; continue; }
+    const lines = para.split('\n');
+    let at = 0, from = 0;   // where the current line starts; where the stretch of plain text since the last table starts
+    for (let i = 0; i < lines.length; i++) {
+      if (!(lines[i].includes('|') && i + 1 < lines.length && DELIM_ROW.test(lines[i + 1]))) { at += lines[i].length + 1; continue; }
+      runsIn(para.slice(from, at), offset + from, out);
+      let j = i;
+      for (; j < lines.length && (j === i + 1 || (lines[j].trim() && lines[j].includes('|'))); j++) {
+        rowSpans(lines[j], offset + at, out);
+        at += lines[j].length + 1;
+      }
+      from = at; i = j - 1;
     }
-    const k = start.length, closer = new Int32Array(k), nearest = new Map();
-    for (let i = k - 1; i >= 0; i--) {
-      closer[i] = nearest.get(want[i]) ?? -1;
-      nearest.set(length[i], i);
-    }
-    for (let i = 0; i < k; i++) {
-      const j = closer[i];
-      if (!want[i] || j < 0) continue;
-      out.push([offset + at[i], offset + start[j] + want[i]]);
-      i = j;
-    }
+    runsIn(para.slice(from), offset + from, out);
     offset += para.length;
   }
 }

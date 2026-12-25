@@ -212,6 +212,17 @@ test('footnotes at the foot of each page (page_foot): one setting; on screen and
   assert.equal(writeDocumentSettings(once, read.value, read.value), once, 'a second pass changes nothing');
 });
 
+test('notes whose labels share an id ([^a.b] and [^a-b]) are each placed, by section and inline', async () => {
+  const render = await renderer();
+  const text = ['One.[^a.b]', '', '## Two', '', 'Two.[^a-b]', '', '[^a.b]: First.', '[^a-b]: Second.', ''].join('\n');
+  for (const mode of ['section', 'inline', 'page_foot']) {
+    const html = render(text, { render: marked(), document: { placement: { footnotes: mode } } }).html;
+    assert.match(html, /<li value="1" id="fn:a-b">/, mode);
+    assert.match(html, /<li value="2" id="fn:a-b-2">/, mode);
+    assert.doesNotMatch(html, /di-notes-rest/, `${mode}: none left over`);
+  }
+});
+
 test('with the built-in settings (or a bundle-free page) the preview is exactly as before', async () => {
   const render = await renderer();
   const md = marked();

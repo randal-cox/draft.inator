@@ -8,6 +8,19 @@
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slug = s => String(s).replace(/[^\w-]/g, '-');
+// Each note's id as markdown-extras.js gives it: its slug, and -2, -3, … for a later note whose slug is taken, in order
+// of first use (each footnote's `number`).
+const noteIds = footnotes => {
+  const ids = new Map(), taken = new Set();
+  for (const f of [...footnotes].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity))) {
+    if (ids.has(f.label)) continue;
+    const base = slug(f.label);
+    let id = base;
+    for (let k = 2; taken.has(id); k++) id = `${base}-${k}`;
+    taken.add(id); ids.set(f.label, id);
+  }
+  return ids;
+};
 
 /** What a new page from the settings says, on screen (print breaks the page; the data contract's `.page-break`). */
 export const NEW_PAGE_WORDS = 'New page (from the document settings)';
@@ -78,10 +91,10 @@ export function placeFootnotesHTML(html, footnotes, { mode = 'end', newPage = ''
     if (!/DRAFTFNSLOTX/.test(body)) return strip(html);
     return strip(body.replace(marker('DRAFTFNSLOTX'), () => newPage + list.block.replace(/^\n/, '') + '\n'));
   }
-  const left = new Map(list.items);
+  const left = new Map(list.items), idOf = noteIds(footnotes);
   if (mode === 'section') {
     body = body.replace(marker('DRAFTFNSEC(\\d+)X'), (m, i) => {
-      const mine = footnotes.filter(f => f.section === Number(i)).map(f => slug(f.label)).filter(id => left.has(id));
+      const mine = footnotes.filter(f => f.section === Number(i)).map(f => idOf.get(f.label)).filter(id => left.has(id));
       const items = mine.map(id => left.get(id)); mine.forEach(id => left.delete(id));
       return items.length ? (pageFoot ? group('div', 'di-notes-section di-notes-page-foot', items, `<p class="di-notes-said">${PAGE_FOOT_WORDS}</p>`) : group('div', 'di-notes-section', items)) + '\n' : '';
     });
@@ -89,7 +102,7 @@ export function placeFootnotesHTML(html, footnotes, { mode = 'end', newPage = ''
     body = strip(body);
     const at = new Map();
     for (const f of footnotes) {
-      const id = slug(f.label), item = left.get(id);
+      const id = idOf.get(f.label), item = left.get(id);
       if (!item) continue;
       const ref = body.indexOf(`id="fnref:${id}"`);
       if (ref < 0) continue;

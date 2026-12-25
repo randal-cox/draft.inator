@@ -194,7 +194,7 @@ What prints, and how:
 | Links | As their words. `urls: true` adds each web address after it |
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
 | References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
-| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column; a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
 | Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom colour); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
@@ -215,6 +215,9 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
 - **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be
   started from a break in the text without a named page per section; not done yet.
 - **Running heads that follow the sections** (`string-set`): not in Chromium. The running head is the title throughout.
+- **A column break in Firefox** (`{break column}`): Firefox doesn't support `break-before: column`, so it ignores the
+  break and the column fills as usual. Column breaks work in Chromium and Safari, and will in the drawn pages once
+  #149 lands.
 - **Page numbers in Firefox and Safari**, which don't draw `@page` margin boxes: the browser's own "Headers and
   footers" option is the fallback, and so is headless Chrome's footer template (below).
 - **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may

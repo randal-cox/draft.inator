@@ -595,6 +595,11 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
 not Markdown: they're held before it is read.
 
+A note's id (`fn:…`, `fnref:…`) is its label with everything but letters, digits, `_`, and `-` made `-`. Two labels
+that come out the same (`[^a.b]` and `[^a-b]`; `[^café]` and `[^cafè]`) no longer share one id (Dec 2026, approved by
+Randal): the note used first keeps it, and the next ones add `-2`, `-3`, … (`fn:a-b`, `fn:a-b-2`), in order of first
+use, with each reference and back-link using the note's own id. Labels that don't collide keep the ids they had.
+
 ## Tables with titles and captions (0.5.0)
 
 A table is an ordinary Markdown table. To give it a number, a title, a caption, or a style, wrap it:

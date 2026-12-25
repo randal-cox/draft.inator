@@ -847,6 +847,9 @@
     radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--di-ink, #000) 30%, transparent), transparent) right center / .9rem 100% no-repeat scroll;
   background-color: var(--di-bg, #fff);
 }
+/* It is in the tab order (to scroll a long equation by keyboard): a ring when the keyboard brings focus, none on a click. */
+.di-editor .di-eq-shown:focus:not(:focus-visible) { outline: none; }
+.di-editor .di-eq-shown:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-eq-shown .di-equation { margin: 0; padding-left: 0; --di-eq-align: center; }
 /* In the dialog the box itself scrolls (so its edge shadows show), not the equation inside it. */
 .di-eq-shown .di-equation > .katex { overflow: visible; }
