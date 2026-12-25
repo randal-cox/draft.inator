@@ -45,7 +45,8 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     assert.equal(await save.getAttribute('aria-disabled'), null, 'Save is available');
     await save.click();
     const v = await page.evaluate(() => window.draftEditor.text);
-    assert.match(v, /\{cite bell-1992-ritual \| cue:"Bell 1992"\}/);
+    // The first is kept: since #122 a cue the marker has is the writer's own, so it isn't replaced by the description.
+    assert.match(v, /\{cite bell-1992-ritual \| cue:"Bell \(1992\)"\}/);
     assert.equal((v.match(/cue:/g) || []).length, 1);
     await context.close();
   });

@@ -40,7 +40,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `done` | `(text) => void` | Adds Done |
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
 | `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
-| `tools` | `{ count, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), then the host's own items; `false` for no menu |
+| `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
 | `contextMenu` | `{ items: [{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }] }` or `false` | The text's context menu ([editor.md](editor.md#the-context-menu)): your items after the editor's; `false` leaves the browser's own menu. Alt (Option) with a right-click always gives the browser's |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
@@ -66,6 +66,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }` | Import citations. `process` is cite.inator's `processImportRequest`; `handTyped`: `'require'`, `'block'` (default), `'warn'`, `'off'`; `siteWorks`: `'offer'` (default), `'prefer'`, `'require'` |
+| `cues` | `{ lookup?, cache?, describe?, kept? }` | Suggested cues ([cues.js](#cuesjs)). `lookup(id)` → a cite.inator record or `null`: turns on network lookups for DOIs typed in the text (off without it; `lookupWith(createBrowserEnrichment())` uses cite.inator's Crossref lookup). `cache`: where DOIs are found offline (default: `citations.cache`, then `importer.siteCache`). `describe(id, cache)`: a cue's words (default: `importer.describe`). `kept`: `{ has(key), add(key) }` for Keep mine (default: `keptCues()`, this browser's storage) |
 | `showImport` | `boolean` | Import citations shown greyed when there's no importer |
 | `document` | object | The article's own document settings (body-only hosts) |
 | `documentDefaults` | object | Site settings over `window.DRAFT_DOCUMENT` |
@@ -96,6 +97,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `updateWorks(works)` | The site's description of works changed while the page is open (`DRAFT_WORKS`'s shape). Generated cues are refreshed in the text, one undo step (a `'change'` with `source: 'block'`, provenance `{ block: 'citation', cues: 'refreshed' }`); the writer's own cues are kept and the new wording suggested. Resolves `{ refreshed, suggested }` |
+| `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
 
 ## Events
 
@@ -138,7 +141,7 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `drop` | `{ types }` |
 | `open-file` | `{ name, how: 'insert' \| 'replace' }` |
 | `import` | `{ citations: 'converted' \| 'unresolved' }` |
-| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }` |
+| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }`; cues changed in Check cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
@@ -170,8 +173,8 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 
 | Script | Sets | |
 |---|---|---|
-| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `imageLoadable`, `assets`, `imageSources`, `publicFolder`, `citeExample`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia. Load first. A `string` field with `rows` is drawn as a `<textarea>` (the Figure block's `alt` and `caption`), not an `<input>` |
-| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD`. It writes each work's `cue:` itself, exactly one: a `cue:` among an item's other options (`extra`) is replaced by the block's, never written as a second; a marker read with two `cue:` keeps the first, and its form says so and can save the repair (the component's `repairs(data)`) |
+| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `imageLoadable`, `assets`, `imageSources`, `publicFolder`, `citeExample`, `kept`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia, with a block's `suggest` offer (Use suggestion / Keep mine). Load first. A `string` field with `rows` is drawn as a `<textarea>` (the Figure block's `alt` and `caption`), not an `<input>`. A string field may have `hint` (help under it), `value(item)` (what to show), `generated(item)` (a worked-out value: a "generated" note, or Use generated), and `touched` (a name set on the item when the writer types) |
+| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `updateWorks(works)` → `[{ id, was, now }]`, `suggestion(item)` → `{ work, own, suggested }` or `null`, `note(id)`, `cue(item)` (the cue it will write), `generated(item)` (the work's note, or its id), `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD`. It writes each work's `cue:` itself, exactly one: a `cue:` among an item's other options (`extra`) is replaced by the block's, never written as a second; a marker read with two `cue:` keeps the first, and its form says so and can save the repair (the component's `repairs(data)`). The form's Cue field (`cueText`) is the one way a writer sets it |
 | `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
@@ -447,6 +450,25 @@ Exported for tests; open them through the editor, not directly.
 | `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
 | `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |
 | `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
+
+### cues.js
+
+Cues the writer confirms ([the editor in depth](editor.md#suggested-cues)). Internal, apart from `lookupWith` and
+`keptCues`, which a host may pass in `cues`.
+
+| Export | |
+|---|---|
+| `cueSuggestions(text, { cite, block, kept? })` | Each citation outside code whose work's note differs from its cue: `[{ key, work, own, suggested, start, end, raw, item }]` (`own` `''`: no cue) |
+| `applyCues(text, list, { cite })` | Use: those cues become the suggested ones, nothing else changes; `{ text, start, end, insert, count }` or `null` (a marker changed since is skipped) |
+| `refreshCues(text, changes, { cite })` | Generated cues (equal to `was`) become `now`; the same shape, or `null` |
+| `keptCues(storage?, name?)` | Keep mine, remembered in `storage` (default `localStorage`, key `draft-inator:cues-kept`): `{ has, add, clear }` |
+| `cueKey(s)` | A suggestion's name: its work, its cue, and the suggested cue |
+| `newsworthy(list, news)` | The suggestions whose work is in `news` (a set of work ids with news this session: a changed description, a work described for the first time, a resolved DOI); the bar above the text shows only these |
+| `doiOf(id)`, `undescribedDois(text, { cite, block })`, `recordForDoi(cache, id)` | DOIs in markers, those `DRAFT_WORKS` doesn't describe, and a cache's record for one |
+| `resolveDoi(id, { cache?, describe?, lookup? })` | `{ id, note, title, record, from: 'cache' \| 'lookup' }` or `null`; the network only through `lookup` |
+| `lookupWith(enrichment)` | A `lookup` from cite.inator's `createBrowserEnrichment()` (Crossref; allow `api.crossref.org` in `connect-src`) |
+| `noteFor(record)` | "Doe 2021", "Doe & Roe 2021", "Doe et al. 2021" |
+| `openCueReview(editor)` | The Check cues dialog (`editor.always`: open even with nothing to check) |
 
 ## CSS custom properties
 
