@@ -99,17 +99,23 @@
     return split(body, ';').filter(Boolean).map(function (part) {
       var sp = splitParts(part), bits = sp.parts;
       var item = { work: bareId(bits[0]), written: bits[0], cue: '', locator: '', prefix: '', form: '', tags: [], extra: [], order: [], seps: sp.seps.join('\u0000') };
-      var hadCue = false;
+      var hadCue = '';
       bits.slice(1).forEach(function (b) {
         var m = /^([a-z-]+):([\s\S]*)$/.exec(b);
         // note: is what cite.inator called the cue before 0.6. It was always the block's own field: it opens as the
         // cue and is written back as cue:. If a marker has both, its cue: wins and the old note: is retired (dropped).
+        // A marker has one cue: (a second makes it malformed). Where one has several, the first is kept and the rest
+        // are retired and counted (item.repairs), so the form can say so and save the repaired marker.
         var key = m && (m[1] === 'note' ? 'cue' : m[1]);
-        if (m && m[1] === 'note' && hadCue) { item.order.push('retired'); return; }
+        if (m && key === 'cue' && (hadCue === 'cue' || (hadCue === 'note' && m[1] === 'note'))) {
+          item.order.push('retired');
+          if (m[1] === 'cue') item.repairs = (item.repairs || 0) + 1;
+          return;
+        }
         if (m && SHOWN.indexOf(key) >= 0) {
           if (key === 'cue') {
             if (hadCue) item.order = item.order.map(function (k) { return k.replace('"', '') === 'cue' ? 'retired' : k; });
-            hadCue = true;
+            hadCue = m[1];
           }
           if (key === 'tags') {
             item.tags = unquote(m[2]).split(',').map(function (t) { return t.trim(); }).filter(Boolean);
@@ -178,6 +184,16 @@
       // Unknown options go back where each one was. If the writer changed "Other options" so they no longer match
       // one for one, they all go where the first one was.
       var extras = it.extra ? splitParts(it.extra).parts.filter(Boolean) : [];
+      // The block owns cue: and writes exactly one. A cue: among the other options (a host that added its own) is
+      // replaced by the block's, never written as a second one; for a work the site doesn't describe, its words are
+      // the cue, unless the item already has one.
+      var isCue = function (x) { return /^\s*cue\s*:/.test(x); };
+      var extraCue = extras.filter(isCue)[0];
+      if (extraCue && !it.cue) {
+        it = Object.assign({}, it, { cue: unquote(extraCue.replace(/^\s*cue\s*:/, '')) });
+        if (!it.written) it.written = it.work;   // words given with a new work are for that work
+        parts.cue = 'cue:' + quoteAlways(cueFor(it));
+      }
       // A placeholder that gets a real work is finished: its unresolved: (cite.inator 0.5.1) belonged to the
       // placeholder and is not carried to the work that replaces it. Every other option stays the writer's call.
       if (it.written && bareId(it.written) !== it.work) extras = extras.filter(function (x) { return !/^unresolved:/.test(x); });
@@ -186,14 +202,22 @@
       was.forEach(function (k) {
         k = k.replace('"', '');
         if (k === 'extra') {
-          if (extras.length === slots) out.push(extras[next++]);
-          else if (next === 0 && extras.length) { out.push(extras.join(' | ')); next = -1; }
+          if (extras.length === slots) {
+            var x = extras[next++];
+            if (!isCue(x)) out.push(x);
+            else if (!seen.cue) { seen.cue = true; out.push({ key: 'cue', text: parts.cue }); }   // the block's, in its place
+          } else if (next === 0 && extras.length) {
+            var kept = extras.filter(function (y) { return !isCue(y); });
+            if (kept.length) out.push(kept.join(' | '));
+            next = -1;
+          }
         } else if (k in parts && !seen[k]) { seen[k] = true; if (parts[k]) out.push({ key: k, text: parts[k] }); }
       });
       ['cue', 'locator', 'prefix', 'form', 'tags'].forEach(function (k) {
         if (!seen[k] && parts[k]) out.push({ key: k, text: parts[k] });
       });
-      if (!slots && extras.length) out.push(extras.join(' | '));
+      var rest = extras.filter(function (y) { return !isCue(y); });
+      if (!slots && rest.length) out.push(rest.join(' | '));
       // A cue the marker didn't have goes first.
       if (was.indexOf('cue') < 0 && was.indexOf('cue"') < 0) {
         var at = out.findIndex ? out.findIndex(function (o) { return o && o.key === 'cue'; }) : -1;
@@ -254,6 +278,12 @@
     pattern: new RegExp('\\{\\s*' + KEYWORD + '\\s+(?=\\S)(?!endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}]))((?:[^{}\\\\\\s]|\\\\.|\\s+(?=[^\\s}]))*)\\s*\\}'),
     fromBlock: function (match) { return { items: parse(match[1]), layout: layoutOf(match[0], match[1]) }; },
     toBlock: function (data) { return build(data.items, null, data.layout); },
+    // What reading the marker repaired, in words, so the form can say so and let it be saved even though nothing in
+    // the form changed: a second cue: (malformed in cite.inator) is dropped, keeping the first.
+    repairs: function (data) {
+      var n = (data.items || []).reduce(function (sum, it) { return sum + ((it && it.repairs) || 0); }, 0);
+      return n ? ['This citation had ' + (n === 1 ? 'a second cue' : n + ' extra cues') + ', which makes it unreadable. Saving keeps the first and removes ' + (n === 1 ? 'it' : 'them') + '.'] : [];
+    },
     // Options that may belong to the work an item cites rather than to the citation: when the work is changed in
     // draft.inator's own form, they stay but are marked, and the form won't save until the writer keeps or clears
     // them (forms.js): the page, the words before it (which can name a source), the tags (which classify the work),
