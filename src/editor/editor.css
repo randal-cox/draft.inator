@@ -268,10 +268,8 @@
 :where(.di-article) :where(.di-break-section)::before, :where(.di-article) :where(.di-break-section)::after { border-top: 3px double var(--di-line); }
 :where(.di-article) :where(.di-break-column) { margin: .75rem 0; break-after: column; }
 /* Stop wrapping ({break wrap}, and before a heading at layout.clear_at): what follows starts below any float, on
-   screen and on paper. The marker is a quiet dotted rule; .di-clear is an empty block. */
-:where(.di-article) :where(.di-break-wrap) { margin: .75rem 0; }
-:where(.di-article) :where(.di-break-wrap)::before, :where(.di-article) :where(.di-break-wrap)::after { border-top: 1px dotted var(--di-line); }
-:where(.di-article) :where(.di-clear) { clear: both; height: 0; margin: 0; padding: 0; }
+   screen and on paper. Both are an empty block, never seen (the writer sees {break wrap} as a chip in Tidy view). */
+:where(.di-article) :where(.di-break-wrap, .di-clear) { clear: both; height: 0; margin: 0; padding: 0; border: 0; }
 .di-columns { column-gap: 2rem; }
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }

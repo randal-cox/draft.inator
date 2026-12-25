@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { Marked } from '../demo/vendor/marked/marked.esm.js';
 import { markdownExtras } from '../src/editor/markdown-extras.js';
-import { findBreaks, breakHTML, breakLabel, breakChip, writeBreak, headingClears, CLEAR_HTML, KINDS } from '../src/editor/breaks.js';
+import { findBreaks, breakHTML, breakLabel, breakChip, writeBreak, headingClears, CLEAR_HTML, WRAP_HTML, KINDS } from '../src/editor/breaks.js';
 import { findBoxes, boxInsert, containerAround } from '../src/editor/box.js';
 import { containerMarks } from '../src/editor/code.js';
 import { resolveDocument, describeDocument, DEFAULTS } from '../src/editor/document.js';
@@ -23,7 +23,7 @@ const ctx = vm.createContext({ window: globalThis.window });
 for (const f of ['src/editor/forms.js', 'src/blocks/citation.js', 'src/blocks/figure.js']) {
   vm.runInContext(fs.readFileSync(root + f, 'utf8'), Object.assign(ctx, { CMS: globalThis.window.CMS }));
 }
-const { renderArticle } = await import('../src/editor/editor.js');
+const { renderArticle, printDocument } = await import('../src/editor/editor.js');
 const marked = () => { const m = new Marked({ gfm: true }); m.use(markdownExtras(m)); return s => m.parse(s); };
 const clears = html => html.split(CLEAR_HTML).length - 1;
 
@@ -69,11 +69,15 @@ test('a page with {break wrap} comes back byte for byte through the blocks, and 
   assert.equal(writeBreak({ ...sec, type: 'wrap' }, sec), '{break wrap | zz:1}');
 });
 
-test('{break wrap}: a kind of break, named, drawn as a separator with clear: both, and a chip', () => {
+test('{break wrap}: a kind of break, named, a chip in the source, and invisible in the article (an empty block that clears)', () => {
   assert.ok(KINDS.some(k => k.id === 'wrap'), 'offered in Insert → Break and the dialog');
   const b = findBreaks('{break wrap}')[0];
   assert.equal(breakLabel(b), 'Stop wrapping');
-  assert.equal(breakHTML(b), '<div class="di-break di-break-wrap" role="separator" aria-label="Stop wrapping"><span>Stop wrapping</span></div>');
+  // Randal: "in the actual render it says 'Stop wrapping' and that should be invisible": no words, no marker, no role,
+  // and hidden from screen readers.
+  assert.equal(breakHTML(b), WRAP_HTML);
+  assert.equal(WRAP_HTML, '<div class="di-break-wrap" aria-hidden="true"></div>');
+  assert.doesNotMatch(breakHTML({ ...b, columns: 2 }), /Stop wrapping|separator|di-break /);
   assert.match(breakChip(b).title, /below any floated figure or box/);
   // Only on a line of its own, outside code and quotes.
   assert.equal(findBreaks('Type {break wrap} here.\n\n```\n{break wrap}\n```\n\n> {break wrap}').length, 0);
@@ -82,7 +86,8 @@ test('{break wrap}: a kind of break, named, drawn as a separator with clear: bot
   // The stylesheets clear it: the editor's (screen and print) and an export's.
   const css = fs.readFileSync(root + 'src/editor/editor.css', 'utf8');
   assert.match(css, /di-break-wrap, \.di-clear \{ clear: both; \}/);
-  assert.match(css, /:where\(\.di-clear\) \{ clear: both;/);
+  assert.match(css, /:where\(\.di-break-wrap, \.di-clear\) \{ clear: both; height: 0; margin: 0; padding: 0; border: 0; \}/);
+  assert.doesNotMatch(css, /di-break-wrap\)::(before|after)/, 'no marker drawn on screen');
   assert.match(fs.readFileSync(root + 'src/editor/file-menu.js', 'utf8'), /\.di-article \.di-break-wrap, \.di-article \.di-clear \{ clear: both; \}/);
 });
 
@@ -111,7 +116,13 @@ test('the article: a heading after a float starts below it; {break wrap} anywher
   assert.equal(clears(r), 1);
   assert.ok(r.indexOf(CLEAR_HTML) < r.indexOf('<h2'), 'the clear comes just before the heading');
   assert.ok(r.indexOf('In the margin') < r.indexOf(CLEAR_HTML));
-  assert.ok(r.includes('<div class="di-break di-break-wrap"'));
+  assert.ok(r.includes(WRAP_HTML));
+  assert.doesNotMatch(r, /Stop wrapping/);
+  // On paper (File → Print…): the same empty block, no words, and the paper stylesheet clears it.
+  const paper = printDocument(PAGE, {}, { render: md });
+  assert.ok(paper.includes(WRAP_HTML));
+  assert.doesNotMatch(paper.slice(paper.indexOf("<article")), /Stop wrapping/);
+  assert.match(paper, /\.di-paper :is\(\.di-break-wrap, \.di-clear\) \{ display: block; clear: both; height: 0;/);
   // No float, no clear: a page without floats renders as before.
   assert.equal(clears(renderArticle('# A\n\nText.\n\n## B\n\nMore.', { render: md }).html), 0);
   // A figure that doesn't wrap doesn't float.

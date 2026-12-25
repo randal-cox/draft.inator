@@ -108,8 +108,12 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
  * The HTML a host renders for a break's marker (the classes' print rules do the breaking):
  *   <div class="di-break di-break-section di-break-start-odd" role="separator"
  *     aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
+ * except {break wrap}, which only stops the wrap: an empty block, with no words, no marker, and nothing for a screen
+ * reader (Randal: "that should be invisible"). The writer sees it as a chip in Tidy view's source.
+ *   <div class="di-break-wrap" aria-hidden="true"></div>
  */
 export function breakHTML(b) {
+  if (b.type === 'wrap') return WRAP_HTML;
   const cls = ['di-break', 'di-break-' + b.type, b.type === 'section' && 'di-break-start-' + (b.begins || 'new-page')].filter(Boolean).join(' ');
   return `<div class="${esc(cls)}" role="separator" aria-label="${esc(breakLabel(b, ', '))}"><span>${esc(breakLabel(b))}</span></div>`;
 }
@@ -142,6 +146,8 @@ export function headingClears(text, level = 2, inCode = () => false) {
 
 /** What goes before such a heading when a float comes before it (and nothing has stopped it since): clear: both. */
 export const CLEAR_HTML = '<div class="di-clear" aria-hidden="true"></div>';
+/** What {break wrap} renders: the same empty block, marked as the writer's own stop. */
+export const WRAP_HTML = '<div class="di-break-wrap" aria-hidden="true"></div>';
 
 /** What a chip in Tidy view shows for a break. */
 export function breakChip(b) {

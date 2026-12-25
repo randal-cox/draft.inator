@@ -278,7 +278,8 @@ Text wraps beside a floated box, or a figure set to the left or right with **wra
   stops wrapping beside a floated figure or box at" (level 1 to 6, or never). In front matter, `document: { layout:
   { clear_at: 3 } }`.
 - **a `{break wrap}` line**, anywhere: Insert → Break → Stop wrapping. What follows starts below the float, on screen
-  and in print. In the preview it shows as a quiet labelled line; in print only its effect is left.
+  and in print. It is invisible in the preview and in print (only its effect is left); you see it as a chip in Tidy
+  view.
 
 ## Footnotes, breaks, and other marks
 

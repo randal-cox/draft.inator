@@ -365,7 +365,6 @@ One column again, on a new page.
   end; `start:` and `columns:` go when the kind is no longer a section.
 - A host renders each as its own block, between paragraphs, a labelled marker:
   ```html
-  <div class="di-break di-break-wrap" role="separator" aria-label="Stop wrapping"><span>Stop wrapping</span></div>
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
   <div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>
   <div class="di-break di-break-section di-break-start-odd" role="separator"
@@ -373,6 +372,8 @@ One column again, on a new page.
   ```
   The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
   `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  `{break wrap}` is the exception: it is never seen or heard, only its effect is, so it renders as an empty block,
+  `<div class="di-break-wrap" aria-hidden="true"></div>`, with no `di-break` class, words, or role.
 - A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
   article, in `<div class="di-columns di-columns-N">…</div>`, after its marker. Each section break closes the wrapper
   before it, so wrappers never nest. A class, not a `style` attribute, so a strict Content Security Policy is no
@@ -618,7 +619,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 
 - Unreleased (additive): `{break wrap}`, stop wrapping, and the document setting `layout.clear_at` (default 2): a
   heading of that level or above after a floated figure or box gets `<div class="di-clear" aria-hidden="true"></div>`
-  before it; hosts add `.di-break-wrap, .di-clear { clear: both; }`. A page without floats is drawn as before; one
+  before it, and `{break wrap}` renders as the empty `<div class="di-break-wrap" aria-hidden="true"></div>`
+  (no words or marker); hosts add `.di-break-wrap, .di-clear { clear: both; }`. A page without floats is drawn as before; one
   with a floated figure now stops wrapping at `#` and `##` headings, and one with a floated box no longer stops at
   `###` (set `clear_at: 3` for that).
 - Unreleased (a fix): a `{box …}` opening line that Markdown reads as part of a quote or a list item (indented under

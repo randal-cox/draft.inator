@@ -6,14 +6,17 @@
   which a heading and a block quote wrapped beside a floated figure, and a box split a quote's sentence). **This adds
   syntax and changes what the preview draws**, so it is Randal's to merge.
   - **`{break wrap}`** ("a curly plugin that says stop wrapping"): a new kind in the break family, on a line of its
-    own; what follows starts below any floated figure or box (`clear: both`), on screen and in print. Insert → Break →
+    own; what follows starts below any floated figure or box (`clear: both`), on screen and in print. In the preview and
+    on paper it is invisible, an empty `<div class="di-break-wrap" aria-hidden="true">` with no words, no
+    marker, and nothing for a screen reader (Randal: "that should be invisible"); the writer sees it as a chip in Tidy
+    view. Insert → Break →
     Stop wrapping, the Break dialog, and a chip in Tidy view. Named `wrap` (not `float` or `clear`) because the break
     names what breaks, "wrap" is already the writer's word (`wrap:yes`), and Word calls it a "text wrapping break".
   - **Headings stop wrapping** ("stopping by header value"): a new document setting, `layout.clear_at` (File →
     Document settings… → Layout), default 2: a `#` or `##` heading after a floated figure or box starts below it, with
     an empty `<div class="di-clear" aria-hidden="true">` put before it (only when a float came before it); 0 for
     never. Floated figures had no stop at all before; floated boxes stopped at `h1` to `h3` by a CSS sibling rule,
-    which is gone (`clear_at: 3` brings `###` back). New: `headingClears`, `CLEAR_HTML` (`breaks.js`).
+    which is gone (`clear_at: 3` brings `###` back). New: `headingClears`, `CLEAR_HTML`, `WRAP_HTML` (`breaks.js`).
   - **The Box button** in the insert row is now labelled "Box", like Equation and Figure (it was an unlabelled icon),
     and a host can turn it and Insert → Box… off with `insert: { box: false }` (#135's option; `INSERT_ITEMS` gains
     `box`, and Break's commands gain `break-wrap`).

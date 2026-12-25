@@ -1192,7 +1192,8 @@ drawn the same in the preview, `renderArticle`, print, and the HTML export (the 
 [Breaks](data-contract.md#breaks-050)):
 
 - **`{break wrap}`**, a line of its own in the break family: Insert → Break → Stop wrapping, the Break dialog, and a
-  chip in Tidy view. It renders as the break marker with `clear: both`, on screen and in print. Why `wrap`, not
+  chip in Tidy view. It renders as an invisible, empty block with `clear: both`, on screen and in print: no words, no marker (unlike the
+  other breaks' labelled lines), and `aria-hidden`, so a screen reader doesn't hear it. Why `wrap`, not
   `float` or `clear`: the break family names what breaks (`{break page}`, a new page), and here it is the wrapping;
   "wrap" is the writer's word already (the figure's `wrap:yes`, the Box dialog's "text wraps on its right");
   `clear` is CSS's jargon; `{break float}` reads as if a float starts there; and Word calls the same thing a "text

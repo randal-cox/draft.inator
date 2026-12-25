@@ -1,15 +1,16 @@
 // A browser check of the Box button and of stopping text wrapping, in headless Chromium (not part of `npm test`, which
 // runs on Node alone). Serve the repository first, then run this:
-//   NO_OPEN=1 node scripts/serve.js 8853 &
+//   NO_OPEN=1 node scripts/serve.js 8859 &
 //   node test/browser/clear-wrap.check.cjs       (DRAFT_URL=… for another address)
 // It needs Playwright (require('playwright')) with its Chromium. Under the demo's strict Content Security Policy: the
 // toolbar's Box button wraps the selected lines (and, in a quote, the whole quote); on ?sample=boxes a ## heading
 // starts below a floated figure (and the quote after it too), and {break wrap} starts a paragraph below a floated box
-// mid-section, on screen and in print; a {box} line inside a quote stays text.
+// mid-section, on screen and in print, and is invisible there (no words, no marker, nothing a screen reader hears) while
+// staying a chip in Tidy view's source; a {box} line inside a quote stays text.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
-const BASE = process.env.DRAFT_URL || 'http://localhost:8853/demo/editor/';
+const BASE = process.env.DRAFT_URL || 'http://localhost:8859/demo/editor/';
 const results = [];
 async function check(name, fn) {
   try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
@@ -89,6 +90,26 @@ const boxesOf = (page, sels) => page.evaluate(list => Object.fromEntries(list.ma
       assert.ok(at.h2.top >= at.fig.bottom, `the heading starts below the figure (${at.h2.top} ≥ ${at.fig.bottom})`);
       assert.ok(at.quote.top >= at.fig.bottom && at.quote.right > at.fig.left, 'and so does the quote after it, full width');
       assert.equal(await page.locator('.di-article .di-clear').count(), 1, 'one clear, before the heading after the figure');
+      // Randal: "in the actual render it says 'Stop wrapping' and that should be invisible".
+      const wrap = await page.evaluate(() => {
+        const n = document.querySelector('.di-article .di-break-wrap'), r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+        const pseudo = w => getComputedStyle(n, w).content;
+        return { text: n.textContent, inner: n.innerText, height: r.height, border: cs.borderTopStyle, clear: cs.clear,
+          hidden: n.getAttribute('aria-hidden'), role: n.getAttribute('role'), label: n.getAttribute('aria-label'),
+          before: pseudo('::before'), after: pseudo('::after'), says: document.querySelector('.di-article').innerText.includes('Stop wrapping') };
+      });
+      assert.equal(wrap.text, '', 'no text in it');
+      assert.equal(wrap.inner, '');
+      assert.equal(wrap.says, false, 'the preview never says "Stop wrapping"');
+      assert.equal(wrap.height, 0, 'no height');
+      assert.equal(wrap.border, 'none', 'no rule');
+      assert.ok(['none', 'normal'].includes(wrap.before) && ['none', 'normal'].includes(wrap.after), 'no marker drawn');
+      assert.equal(wrap.clear, 'both', 'but it still clears');
+      assert.equal(wrap.hidden, 'true', 'and a screen reader doesn\'t hear it');
+      assert.equal(wrap.role, null);
+      assert.equal(wrap.label, null);
+      const tree = await page.locator('.di-article').ariaSnapshot();
+      assert.doesNotMatch(tree, /Stop wrapping/, 'not in the accessibility tree');
       assert.deepEqual(page.errors, []);
       await context.close();
     });
@@ -109,6 +130,19 @@ const boxesOf = (page, sels) => page.evaluate(list => Object.fromEntries(list.ma
     await page.waitForTimeout(400);
     const h = await boxesOf(page, [['box', '.di-article .di-box'], ['h2', '.di-article h2']]);
     assert.ok(h.h2.top >= h.box.bottom, 'a ## heading starts below the box by default');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('{break wrap} stays a chip in Tidy view\'s source, where the writer sees it, while the preview shows nothing', async () => {
+    const { page, context } = await open(browser, '?versions=off');
+    await page.evaluate(() => { window.draftEditor.text = 'Before.\n\n{break wrap}\n\nAfter.'; });
+    await page.waitForTimeout(400);
+    const chip = page.locator('.di-tidy-host >> .di-tidy-break').first();
+    assert.equal(await chip.isVisible(), true, 'a chip in the source');
+    assert.equal(await chip.getAttribute('data-words'), 'Stop wrapping', 'labelled, as the other break chips are');
+    assert.equal(await page.locator('.di-article .di-break-wrap').count(), 1);
+    assert.equal((await page.locator('.di-article').innerText()).includes('Stop wrapping'), false);
     assert.deepEqual(page.errors, []);
     await context.close();
   });
