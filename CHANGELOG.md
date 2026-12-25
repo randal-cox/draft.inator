@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Footnotes are chips in Tidy view** (Randal: "Shouldn't these show up as chips?"). A reference `[^1]` shows as the
+  number the reader will see, raised, with the note's first words on hover; clicking it, or Enter just before it,
+  goes to the note: the cursor lands just after the note's marker, ready to change its text in place. A definition's
+  `[^1]:` shows as "Note 1" (or "not used", or "repeat" for a second note with the same label), and clicking it goes
+  back to where the note is first used. Numbers are the preview's (order of first use, notes that refer to notes
+  included). Code, escapes (`\[^1]`), link addresses, autolinks, and labels with no note stay as written. A reference
+  drags (or moves with Alt+Shift+Arrow) like a citation, hugging the word before it with no space; a definition's
+  marker is fixed to its note (tidy.js chips take `fixed`). Find's marks now show on every chip a match is in
+  (CodeMirror had been leaving them off chips: the mark is now lowest-precedence and inclusive); plain view is unchanged;
+  the text never changes. New: `findFootnotes` and `footnoteChips` in `markdown-extras.js`. Tests:
+  `test/footnote-chips.test.js`, and a footnote check in `test/browser/drag-chips.check.cjs`.
+
 - **A writer's own cue is kept, and a better one is suggested** (#122, `host:contamination`; Randal, 24 Dec 2026:
   "The user needs to be alerted if draft/cite thinks it has a better cue … The user could say keep their existing one
   or accept the new one"). **This changes what the Cite block writes:** a cue a marker already has is no longer
