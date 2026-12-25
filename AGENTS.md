@@ -42,7 +42,8 @@ Randal's rule for draft.inator and the apps that embed it:
 
 - **Hosts adapt to draft.inator's standards**: directive spellings (`{cite …}`, `{figure …}`, `{ref …}`, `{break …}`),
   syntax, option names, and event names. A host that spells something differently changes its own spelling to match,
-  rather than asking draft.inator to accept a second one.
+  rather than asking draft.inator to accept a second one. One shared grammar for every app's tags is proposed in
+  [docs/tag-language.md](docs/tag-language.md) (awaiting Randal's decisions).
 - **draft.inator fixes itself where its standard is bad in a way that would hurt other apps too**: dialogs that look
   wrong inside a host, CSS that leaks in or out, shortcuts that collide, a missing hook every host would need. Those
   are draft.inator bugs: file them, and the fix is made general.
