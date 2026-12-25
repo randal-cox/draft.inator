@@ -436,6 +436,16 @@
 .di-eq-tex { width: 100%; box-sizing: border-box; font: .95rem/1.5 var(--di-mono, ui-monospace, monospace); padding: .5rem; }
 /* safe center: a long equation starts at the left edge and scrolls, rather than being cut off at both ends. */
 .di-eq-shown { min-height: 5.5rem; border: 1px solid var(--di-line, #ccc); border-radius: 6px; padding: .5rem; display: flex; align-items: center; justify-content: safe center; overflow-x: auto; }
+/* A hint that there is more to scroll: a soft shadow at whichever edge has more. The covers scroll with the content
+   (local) and hide the shadows (scroll) at an edge that is reached; no script. */
+.di-eq-shown {
+  background:
+    linear-gradient(to right, var(--di-bg, #fff) 40%, transparent) left center / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--di-bg, #fff) 40%, transparent) right center / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--di-ink, #000) 30%, transparent), transparent) left center / .9rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--di-ink, #000) 30%, transparent), transparent) right center / .9rem 100% no-repeat scroll;
+  background-color: var(--di-bg, #fff);
+}
 .di-eq-shown .di-equation { margin: 0; padding-left: 0; --di-eq-align: center; }
 .di-eq-palette { display: grid; gap: .5rem; margin: .75rem 0; }
 .di-eq-palette h3 { font-size: .8rem; margin: 0 0 .25rem; color: var(--di-muted); text-transform: none; }
