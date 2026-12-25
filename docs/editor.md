@@ -191,6 +191,7 @@ What prints, and how:
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
 | References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
 | Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column; a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
+| Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom colour); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
 

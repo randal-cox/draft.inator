@@ -13,6 +13,8 @@
 // a running head that changes with each section (no string-set); and page numbers in browsers without @page margin
 // boxes (Firefox, Safari), where the browser's own header and footer are the fallback.
 
+import { BOX_CSS, checkBoxOption } from './box.js';
+
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // A string for a CSS `content:` value: quotes and backslashes escaped, line breaks and controls dropped.
 const cssString = v => '"' + String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/["\\]/g, c => '\\' + c) + '"';
@@ -167,10 +169,46 @@ body { margin: 0; background: #fff; color: #000; }
 `.trim();
 
 /**
+ * Boxes ({box}, box.js) on paper, after BOX_CSS: PRINT_CSS clears every background, so a box's fill is given back
+ * (box.js's print palette, light); its title keeps its own spacing; and floats still float, since a page's text width
+ * (about 36rem) would otherwise meet BOX_CSS's narrow-screen rule, which unfloats them. Widths given beside a float win.
+ */
+export const PRINT_BOX_CSS = `
+.di-paper .di-box { background: var(--di-box-bg, transparent); break-inside: avoid; page-break-inside: avoid; margin: 1em 0; }
+.di-paper .di-box-title { margin: 0 0 .45em; text-indent: 0; text-align: left; hyphens: manual; }
+.di-paper .di-box > p:first-of-type, .di-paper .di-box-title + p { text-indent: 0; }
+.di-paper .di-box-float-left { float: left; width: 40%; max-width: 50%; margin: .2em 1.2em .6em 0; }
+.di-paper .di-box-float-right { float: right; width: 40%; max-width: 50%; margin: .2em 0 .6em 1.2em; }
+.di-paper .di-box-width-fit { width: fit-content; } .di-paper .di-box-width-full { width: auto; }
+.di-paper .di-box-width-custom { width: var(--di-box-width, auto); }
+.di-paper .di-box-float-left.di-box-width-full, .di-paper .di-box-float-right.di-box-width-full { width: auto; max-width: 100%; }
+`.trim();
+
+const BOX_VALUE = /\sdata-di-box-(border|colour|fill|radius|padding|width)="([^"]*)"/g;
+const unescapeAttr = v => v.replace(/&(?:quot|#34|#x22);/gi, '"').replace(/&(?:#39|#x27|apos);/gi, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/**
+ * A box's custom values (data-di-box-* attributes; box.js's boxOpenHTML) as rules of the print stylesheet itself:
+ *   .di-paper .di-box[data-di-box-fill="#f6edd6"] { --di-box-fill: #f6edd6; }
+ * so they reach paper with no style attribute (a strict CSP refuses those) and no script (a server's PDF has none).
+ * Each value is checked again (checkBoxOption), so the article can't put other CSS in the stylesheet.
+ * @param {string} html  The article's HTML.
+ * @returns {string}
+ */
+export function boxValueCSS(html) {
+  const rules = new Set();
+  for (const [, k, raw] of String(html ?? '').matchAll(BOX_VALUE)) {
+    const v = unescapeAttr(raw), c = checkBoxOption(k, v);
+    if (c.ok && c.css) rules.add(`.di-paper .di-box[data-di-box-${k}=${cssString(v)}] { --di-box-${k}: ${c.css}; }`);
+  }
+  return [...rules].join('\n');
+}
+
+/**
  * The whole print stylesheet: PRINT_CSS, then the page (size, margins, page numbers in the footer, the title as a
  * running head from the second page).
  * @param {object} [o]  As printHTML's options: page, settings, locale, title, runningHead (false: none), pageNumbers
- *   (false: none).
+ *   (false: none), and article (its boxes' custom values become rules: boxValueCSS).
  */
 export function printCSS(o = {}) {
   const p = pageSetup(o);
@@ -178,7 +216,10 @@ export function printCSS(o = {}) {
   const head = o.runningHead === false ? '' : String(o.runningHead || o.title || '').trim();
   const short = head.length > 70 ? head.slice(0, 68).replace(/\s+\S*$/, '') + '…' : head;
   const face = SERIF.replace(/"/g, "'");
+  const values = boxValueCSS(o.article);
   return `${PRINT_CSS}
+${BOX_CSS.trim()}
+${PRINT_BOX_CSS}${values ? '\n' + values : ''}
 @page { size: ${p.width} ${p.height}; margin: ${m.top} ${m.right} ${m.bottom} ${m.left};${o.pageNumbers === false ? '' : `
   @bottom-center { content: counter(page); font: 9pt/1 ${face}; color: #000; vertical-align: top; padding-top: 6mm; }`}${short ? `
   @top-right { content: ${cssString(short)}; vertical-align: bottom; padding-bottom: 5mm; font: italic 8.5pt/1 ${face}; color: #333; }` : ''} }
@@ -193,7 +234,8 @@ export function printCSS(o = {}) {
 /**
  * The article's HTML made ready for paper, as text (no DOM, so a server can run it): each break's marker emptied
  * (the break itself is kept, for its print rule), cite.inator's panel element unwrapped, attributes that make a
- * citation a button (role, aria-haspopup, aria-expanded, tabindex) dropped, the footnotes given a heading ("Notes")
+ * citation a button (role, aria-haspopup, aria-expanded, tabindex) dropped, a box's style attribute dropped (its
+ * data-di-box-* values stay, for boxValueCSS), the footnotes given a heading ("Notes")
  * and moved before the references when both are there, and a [data-print-static] copy kept beside a live figure.
  * @param {string} html
  * @param {{ notesHeading?: string }} [o]
@@ -204,6 +246,9 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
   out = out.replace(/<div class="(di-break[^"]*)" role="separator" aria-label="[^"]*"><span>[^<]*<\/span><\/div>/g,
     (m, cls) => `<div class="${cls}" aria-hidden="true"></div>`);
   out = out.replace(/<\/?citation-inspector\b[^>]*>/g, '');
+  // A box copied from the preview carries its custom values twice: as data-di-box-* (kept: printCSS turns them into
+  // rules) and as the style attribute applyBoxStyles set there, which a strict CSP refuses in the print frame.
+  out = out.replace(/<aside class="di-box\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
   out = out.replace(/\s(?:role="button"|aria-haspopup="[^"]*"|aria-expanded="[^"]*"|tabindex="-?\d+")/g, '');
   // Footnotes (markdown-extras.js): <div class="footnote">\n<hr>\n<ol>…</ol>\n</div>, at the very end.
   const notes = /<div class="footnote">\s*<hr>\s*(<ol>[\s\S]*?<\/ol>)\s*<\/div>/.exec(out);
@@ -243,7 +288,7 @@ export function printHTML(o = {}) {
   const cls = ['di-article', 'di-paper', o.referencesNumbered && 'di-refs-numbered', o.justify === false && 'di-ragged',
     ...String(o.articleClass || '').split(/\s+/).filter(c => /^[\w-]+$/.test(c) && !['di-article', 'di-paper'].includes(c))].filter(Boolean).join(' ');
   return `<!DOCTYPE html>
-<html lang="${esc(o.lang || 'en')}"${o.urls ? ' class="di-urls"' : ''}>
+<html lang="${esc(o.lang || 'en')}" data-di-theme="light"${o.urls ? ' class="di-urls"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="generator" content="draft.inator">

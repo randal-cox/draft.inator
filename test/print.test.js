@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { printHTML, printCSS, paperArticle, pageSetup, PRINT_CSS, PAPER } from '../src/editor/print.js';
+import { printHTML, printCSS, paperArticle, pageSetup, PRINT_CSS, PRINT_BOX_CSS, boxValueCSS, PAPER } from '../src/editor/print.js';
+import { BOX_CSS } from '../src/editor/box.js';
 import { printDocument } from '../src/editor/editor.js';
 import { resolveFileMenu } from '../src/editor/file-menu.js';
 import { breakHTML } from '../src/editor/breaks.js';
@@ -151,7 +152,7 @@ test('page numbers and the running head (escaped), each can be turned off; links
   assert.doesNotMatch(printCSS({ title: 'T', runningHead: false, pageNumbers: false }), /@top-right \{ content: "|@bottom-center/);
   assert.match(printCSS({ title: 'x'.repeat(100) }), /content: "x{68}…"|content: "…"|content: "x+…"/, 'a long title is shortened');
   assert.doesNotMatch(printHTML({ article: '' }), /class="di-urls"/);
-  assert.match(printHTML({ article: '', urls: true }), /<html lang="en" class="di-urls">/);
+  assert.match(printHTML({ article: '', urls: true }), /<html lang="en" data-di-theme="light" class="di-urls">/);
   assert.match(PRINT_CSS, /\.di-urls \.di-paper a\[href\^="http"\]/);
   assert.match(printHTML({ article: '', justify: false }), /class="di-article di-paper di-ragged"/, 'ragged right, if asked');
 });
@@ -178,4 +179,48 @@ test('File → Print… with options: an object is the editor\'s own Print, set 
   const fn = () => {};
   assert.equal(resolveFileMenu({ file: { print: fn } }).print, fn);
   assert.deepEqual(resolveFileMenu({}).printOptions, {});
+});
+
+test('boxes on paper: a filled box and a floated box keep their classes and fills, and floats still float', () => {
+  const text = `# Boxes
+
+{box | title:"Read aloud" | fill:parchment | colour:parchment | width:40% | float:right}
+Black water fills the chapel.
+{box end}
+
+{box | title:"Custom" | fill:#ffeecc | border:3}
+A custom fill.
+{box end}
+
+After.
+`;
+  const html = printDocument(text, undefined, opts);
+  // The boxes are there, with their classes, and the custom values as data attributes, never a style attribute.
+  assert.match(html, /<aside class="di-box[^"]*\bdi-box-fill-parchment\b[^"]*\bdi-box-float-right\b[^"]*"/);
+  assert.match(html, /<aside class="di-box[^"]*\bdi-box-fill-custom\b[^"]*"[^>]*data-di-box-fill="#ffeecc"/);
+  assert.doesNotMatch(html, /<aside[^>]*\sstyle=/);
+  assert.match(html, /<html lang="en" data-di-theme="light">/, 'the light palette, whatever the reader\'s system');
+  // The box stylesheet comes after PRINT_CSS (which clears backgrounds), then paper's own box rules, then the values.
+  const css = /<style>\n([\s\S]*?)\n<\/style>/.exec(html)[1];
+  const at = s => css.indexOf(s);
+  assert.ok(at(PRINT_CSS) === 0 && at(BOX_CSS.trim()) > 0 && at(PRINT_BOX_CSS) > at(BOX_CSS.trim()));
+  assert.match(css, /\.di-box-fill-parchment \{ --di-box-bg: var\(--di-fill-parchment\); \}/);
+  assert.match(css, /@media print \{[\s\S]*--di-fill-parchment: #fbf6ea;/, 'fills print lightly (box.js\'s print palette)');
+  assert.match(css, /\.di-paper \.di-box \{ background: var\(--di-box-bg, transparent\); break-inside: avoid;/);
+  assert.match(css, /\.di-paper \.di-box-float-right \{ float: right;/, 'floats survive a page narrower than 36rem');
+  assert.match(css, /\.di-paper \.di-box\[data-di-box-fill="#ffeecc"\] \{ --di-box-fill: #ffeecc; \}/);
+  assert.match(css, /\.di-paper \.di-box\[data-di-box-border="3px"\] \{ --di-box-border: 3px; \}/);
+  assert.match(css, /\.di-paper \.di-box\[data-di-box-width="40%"\] \{ --di-box-width: 40%; \}/);
+});
+
+test('boxes on paper: values are checked again, and a preview\'s style attribute is dropped', () => {
+  assert.equal(boxValueCSS('<aside class="di-box" data-di-box-fill="red;} body{display:none"></aside>'), '');
+  assert.equal(boxValueCSS('<aside class="di-box" data-di-box-fill="url(x)"></aside>'), '');
+  assert.equal(boxValueCSS('<aside class="di-box" data-di-box-width="40%" data-di-box-width="40%"></aside>'),
+    '.di-paper .di-box[data-di-box-width="40%"] { --di-box-width: 40%; }');
+  const preview = '<aside class="di-box di-box-fill-custom" aria-label="Box" data-di-box-fill="#ffeecc" style="--di-box-fill: #ffeecc;"><p>x</p></aside>';
+  const out = paperArticle(preview);
+  assert.doesNotMatch(out, /style=/);
+  assert.match(out, /data-di-box-fill="#ffeecc"/);
+  assert.match(printCSS({ article: out }), /\[data-di-box-fill="#ffeecc"\] \{ --di-box-fill: #ffeecc; \}/);
 });

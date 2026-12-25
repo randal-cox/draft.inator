@@ -1703,16 +1703,18 @@ export function mountEditor(root, options = {}) {
     return r.html;
   }
   /** The paper document, as printHTML makes it: `css: false` leaves the stylesheet out (printCSS gives it). */
-  async function paperHTML({ css = true } = {}) {
+  async function paperHTML({ css = true, article } = {}) {
     feed.flush();
-    return printHTML({ ...printSettings(), css, article: await paperArticle() });
+    return printHTML({ ...printSettings(), css, article: article ?? await paperArticle() });
   }
   let printFrame = null;
   async function printArticle() {
     if (typeof FILE.print === 'function') { hostItem(FILE.print)(); return; }
     if (!FILE.print) return;
     const opener = document.activeElement;
-    const html = await paperHTML({ css: false });
+    feed.flush();
+    const article = await paperArticle();
+    const html = await paperHTML({ css: false, article });
     if (printFrame) printFrame.remove();
     const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
     root.append(frame);
@@ -1720,7 +1722,7 @@ export function mountEditor(root, options = {}) {
     doc.open(); doc.write(html); doc.close();
     try {
       const sheet = new win.CSSStyleSheet();
-      sheet.replaceSync(printCSS(printSettings()));
+      sheet.replaceSync(printCSS({ ...printSettings(), article }));   // with the boxes' custom values as rules
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the article unstyled rather than not at all */ }
     // Pictures drawn before printing (each waits at most a few seconds).

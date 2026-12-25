@@ -217,9 +217,11 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 | Export | |
 |---|---|
 | `printHTML(options)` | The paper document: `{ article, title?, lang?, settings?, page?, locale?, urls?, justify?, referencesNumbered?, runningHead?, pageNumbers?, notesHeading?, css?, articleClass? }`. `css: false` leaves the stylesheet out (adopt `printCSS` yourself under a strict CSP) |
-| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS` plus `@page` (size, margins, page number, running head) |
+| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS`, `BOX_CSS` and `PRINT_BOX_CSS`, the boxes' custom values (from `options.article`), then `@page` (size, margins, page number, running head) |
 | `PRINT_CSS` | Its fixed part: paper typography for an article as `renderArticle` draws it |
-| `paperArticle(html, { notesHeading })` | An article's HTML made ready for paper, as text: break markers emptied, citation buttons made text, footnotes headed "Notes" and put before the references |
+| `PRINT_BOX_CSS` | Boxes on paper, after `BOX_CSS`: fills given back (light, box.js's print palette), titles spaced, floats kept floating on a page narrower than 36rem |
+| `boxValueCSS(html)` | The boxes' custom values (`data-di-box-*`) as checked stylesheet rules, so they reach paper with no style attribute or script |
+| `paperArticle(html, { notesHeading })` | An article's HTML made ready for paper, as text: break markers emptied, citation buttons made text, a box's style attribute dropped (its `data-di-box-*` values stay), footnotes headed "Notes" and put before the references |
 | `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `page`, then `settings.page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
 | `PAPER` | The paper sizes by name (`a4`, `letter`, `legal`, `a5`): `{ name, width, height, margin }` |
 | `SERIF` | The serif font stack (system fonts only) |

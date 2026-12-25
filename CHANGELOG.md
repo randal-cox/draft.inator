@@ -21,7 +21,10 @@
   heads by section, page numbers in Firefox and Safari) is listed in `docs/editor.md`, "Printing and PDF", with a
   headless-Chrome recipe. Tests: `test/print.test.js`, and `test/browser/print.check.cjs` (Playwright; not part of
   `npm test`), which makes the demo's sample article into a PDF and checks its pages, captions, and equation numbers.
-  Nothing a block reads or writes changes, and no document setting is added.
+  Boxes (`{box}`) print with their borders and light fills (box.js's print palette) and floats still float: the
+  paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and each box's custom values as checked rules keyed on
+  its `data-di-box-*` attributes (`boxValueCSS`), with no style attribute or script; a test keeps a filled and a
+  floated box intact in the print HTML. Nothing a block reads or writes changes, and no document setting is added.
 - **A writer's own cue is kept, and a better one is suggested** (#122, `host:contamination`; Randal, 24 Dec 2026:
   "The user needs to be alerted if draft/cite thinks it has a better cue … The user could say keep their existing one
   or accept the new one"). **This changes what the Cite block writes:** a cue a marker already has is no longer
