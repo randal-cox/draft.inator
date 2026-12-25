@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **"Open in another tab" goes when the other tab closes** (a fix; Randal: "The message does not go away when I close
+  the other tabs"). The bar was shown the first time another tab was heard and never updated: a tab's bye was noted
+  but nothing hid the bar, and a tab that died without a bye was kept as open for good (which also kept its recovery
+  copy from being offered). Now each tab says it's still here every 2 seconds, a tab not heard from for 6 seconds
+  (2½ minutes if hidden, as browsers slow background timers) is taken as closed, and the bar comes and goes with the
+  other tabs: it goes, with a word to screen readers, when the last one closes, and comes back when another opens.
+  New: `presenceBook` and `PRESENCE_TIMES`, and `tabPresence`'s `onChange`, `times`, `hidden`, and `beat()`
+  (`versions-extras.js`). Nothing a block reads or writes changes. Tests: `test/versions-extras.test.js`, and a
+  browser check, `test/browser/other-tab.check.cjs`.
+
 - **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
   the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
   there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):

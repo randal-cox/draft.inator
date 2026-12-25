@@ -811,9 +811,12 @@ selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `page
 `versions-tools.js` has the panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
-both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
-versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
-`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+both tabs show a bar: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). The bar goes when the other tabs close, and
+comes back when another opens; OK hides it for the tabs open now. Tabs find each other with a `BroadcastChannel`
+(`draft-inator-tabs:<key>`): each says hello as it opens, that it's still here every 2 seconds, and bye as it goes
+(`pagehide`); a tab not heard from for 6 seconds (2½ minutes if it was hidden, since browsers slow a background tab's
+timers) is taken as closed, for a tab that crashed or was killed (`tabPresence`, `presenceBook`, `PRESENCE_TIMES`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
 duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
 (`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
 copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
