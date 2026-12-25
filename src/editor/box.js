@@ -31,7 +31,7 @@
 // problems, and never reach the page: nothing typed in a tag becomes CSS except through the checks here. Pure: no
 // window, no document (applyBoxStyles takes the elements it's given); Node, a Worker, and the browser alike.
 
-import { codeFinder, fenceMarks } from './code.js';
+import { codeFinder, fenceMarks, containerMarks } from './code.js';
 
 export const TAG = 'box';
 export const BOX_LABEL = /^box:[a-z0-9][a-z0-9_-]*$/;
@@ -357,8 +357,8 @@ export function findBoxes(text, { presets } = {}) {
   if (!hasBoxes(text)) return { boxes, problems };
   const all = presets || boxPresets().presets;
   const inCode = codeFinder(text);
-  const lines = text.split('\n'), fenced = fenceMarks(lines);
-  let at = 0, openBox = null, nested = null;
+  const lines = text.split('\n'), fenced = fenceMarks(lines), inside = containerMarks(lines, fenced);
+  let at = 0, openBox = null, nested = null, refused = 0;
   for (const [i, line] of lines.entries()) {
     const start = at, end = at + line.length;
     at = end + 1;
@@ -386,12 +386,25 @@ export function findBoxes(text, { presets } = {}) {
     }
     if (r.type === 'end') {
       if (nested) { nested = null; continue; }
+      // The end of a box whose opening line was refused (below): its note already says why.
+      if (!openBox && refused) { refused--; continue; }
       if (!openBox) { problems.push(located(text, brace, end, '{box end} with no {box …} line before it. It is kept as text.')); continue; }
       const o = openBox; openBox = null;
       boxes.push({ start: o.start, end, raw: text.slice(o.start, end), open: { start: o.start, end: o.end, line: o.line },
         close: { start, end, raw: line }, inner: { start: Math.min(o.end + 1, start), end: start }, box: resolveBox(o.line, all) });
       for (const p of o.line.problems) problems.push(located(text, o.brace, o.end, p));
       if (o.line.head && !all[o.line.head] && PRESET_NAME.test(o.line.head)) problems.push(located(text, o.brace, o.end, `No box preset is called “${o.line.head}” here: the box is drawn with its own options. It's kept as written.`));
+      continue;
+    }
+    if (!openBox && inside[i]) {
+      // An opening line inside a quote or a list item (indented under the item, or straight after its text or the
+      // quote's with no blank line between, so Markdown reads it as part of that paragraph): boxes count only at the
+      // top level (docs/tag-language.md, question 7), so it stays text, as written. A box may hold a whole quote or
+      // list; the end line after one closes its box as before.
+      problems.push(located(text, brace, end, inside[i] === 'quote'
+        ? 'This box line is inside the quote above it (there is no blank line between, so Markdown reads it as part of the quote). Boxes go at the top level: put a blank line before it, or put the whole quote inside the box. It is kept as text.'
+        : 'This box line is inside the list item above it (indented under it, or with no blank line between). Boxes go at the top level: put a blank line before it and take out its indent, or put the whole list inside the box. It is kept as text.'));
+      refused++;
       continue;
     }
     if (openBox) {
@@ -532,8 +545,9 @@ export const BOX_CSS = `
 :where(.di-article) .di-box-align-left { margin-right: auto; }
 :where(.di-article) .di-box-align-centre { margin-inline: auto; }
 :where(.di-article) .di-box-align-right { margin-left: auto; margin-right: 0; }
-/* What follows a floated box starts below it at a heading, the notes, or a section break; and the article ends below it. */
-:where(.di-article) :is(.di-box-float-left, .di-box-float-right) ~ :is(h1, h2, h3, .endnotes, .citation-endnotes, .footnotes, .footnote, .di-break) { clear: both; }
+/* What follows a floated box starts below it at the notes or a break; and the article ends below it. Headings stop it
+   by the document's layout.clear_at (# and ## by default), with a .di-clear before them, as {break wrap} does anywhere. */
+:where(.di-article) :is(.di-box-float-left, .di-box-float-right) ~ :is(.endnotes, .citation-endnotes, .footnotes, .footnote, .di-break) { clear: both; }
 :where(.di-article):has(.di-box-float-left, .di-box-float-right)::after { content: ""; display: block; clear: both; }
 /* Narrow: a floated box is full width again. */
 @media (max-width: 36rem) {
@@ -560,10 +574,16 @@ export const BOX_END = '{box end}';
 
 /**
  * Where Insert → Box goes: around the selection's whole lines (or at the cursor, with an empty line for the text),
- * with blank lines around the block as needed. Returns { start, end, text, caret: [a, b] } (the caret, from start).
+ * with blank lines around the block as needed. With the cursor or the selection in a block quote or a list, around
+ * the whole quote or list (`around` says which). Returns { start, end, text, caret: [a, b], around? } (the caret, from
+ * start). `asIs` skips that widening.
  */
-export function boxInsert(value, start, end, opener) {
+export function boxInsert(value, start, end, opener, { asIs = false } = {}) {
   const v = String(value);
+  // In a block quote or a list (the cursor, or either end of the selection): around the whole quote or list, since a
+  // box can't go inside one (findBoxes refuses it there), and splitting one would split its sentences.
+  const whole = !asIs && containerAround(v, start, end);
+  if (whole) return { ...boxInsert(v, whole.start, whole.end, opener, { asIs: true }), around: whole.kind };
   if (start !== end) {
     let a = v.lastIndexOf('\n', start - 1) + 1, z = v.indexOf('\n', end - (v[end - 1] === '\n' ? 1 : 0));
     if (z < 0) z = v.length;
@@ -581,6 +601,28 @@ export function boxInsert(value, start, end, opener) {
   const text = pre + opener + '\n\n' + BOX_END + post;
   const from = pre.length + opener.length + 1;
   return { start, end, text, caret: [from, from] };
+}
+
+/**
+ * The block quote or list a cursor or selection is in, from its first line to the end of its last: { kind: 'quote' |
+ * 'list', start, end }, or null at the top level (containerMarks, code.js). A list runs across blank lines between
+ * its items.
+ */
+export function containerAround(value, start, end = start) {
+  const v = String(value ?? ''), lines = v.split('\n'), marks = containerMarks(lines);
+  const lineOf = pos => (v.slice(0, pos).match(/\n/g) || []).length;
+  let a = lineOf(start), z = lineOf(Math.max(start, end - (end > start && v[end - 1] === '\n' ? 1 : 0)));
+  const kind = marks[a] || marks[z];
+  if (!kind) return null;
+  if (!marks[a]) a = z;
+  if (!marks[z]) z = a;
+  const joins = (j, step) => marks[j] === kind || (kind === 'list' && !lines[j].trim() && marks[j + step] === 'list');
+  while (a > 0 && joins(a - 1, -1)) a--;
+  while (z < lines.length - 1 && joins(z + 1, 1)) z++;
+  while (!lines[a].trim() && a < z) a++;
+  while (!lines[z].trim() && z > a) z--;
+  const offset = j => lines.slice(0, j).reduce((n, l) => n + l.length + 1, 0);
+  return { kind, start: offset(a), end: offset(z) + lines[z].length };
 }
 
 /**

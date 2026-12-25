@@ -120,7 +120,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `fullWindow` | Fill the window (or the element's box) with no frame, instead of a framed box | `false` |
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
 | `layouts` | The arrangements View → Arrangement offers, such as `['write']` for a host with its own preview; with one, Arrangement is left out | All four |
-| `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
+| `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break, box }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
 | `changeDelay` | Milliseconds typing pauses before `'change'` reports it; `0` for every keystroke | `300` |
 | `bodyOnly` | The text box holds the whole text; nothing is split off as front matter | On unless `collection` or `fields` |
 | `header` | An element of yours, shown above the toolbar and text | None |
@@ -523,7 +523,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Versions (IndexedDB) | Off | Leave `versions` out |
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |
 | Tidy view | Off | Leave `tidy` out to keep the plain `.di-source` text box |
-| Insert → Table, Footnote, Horizontal rule, Break (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, and `{break page}` (`{break column}`, `{break section}`) |
+| Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Toolbar buttons | On | Not configurable yet |

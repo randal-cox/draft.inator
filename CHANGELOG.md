@@ -22,9 +22,9 @@
   - **The dialog: tabs on the left, settings on the right** (Randal, 25 Dec 2026: "The document settings are now
     getting complicated and need disclosures. And possibly more breathing room. Perhaps a set of tabs on the left and
     the settings on the right."). Wider (`min(56rem, 100vw − 32px)`), with seven tabs: General, Numbering,
-    Placement, Citations, What counts (the word count and limits from main), Layout, and Page. Layout and Page say
-    "Nothing to set here yet": a setting with `group: 'layout'` (#146) or `group: 'page'` (the paged preview) fills
-    its tab with no change to the dialog (`DOCUMENT_TABS`). A tab list with the arrow keys, Home, and End; the last
+    Placement, Citations, What counts (the word count and limits from main), Layout (#146's `layout.clear_at`), and
+    Page. Page says "Nothing to set here yet": a setting with `group: 'page'` (the paged preview) fills it with no
+    change to the dialog (`DOCUMENT_TABS`). A tab list with the arrow keys, Home, and End; the last
     tab remembered for the session; across the top in a window under 40rem. Common settings first, rare ones in a
     disclosure, closed by default, with a one-line summary ("More numbering options", "More placement options", "More
     citation options", "Other limits"), its state remembered for the session: a new shared helper,
@@ -40,6 +40,41 @@
     the narrow layout).
   - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
     the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
+- **Stop wrapping, a Box button, and boxes kept out of quotes and lists** (Randal, 25 Dec 2026, from a screenshot in
+  which a heading and a block quote wrapped beside a floated figure, and a box split a quote's sentence). **This adds
+  syntax and changes what the preview draws**, so it is Randal's to merge.
+  - **`{break wrap}`** ("a curly plugin that says stop wrapping"): a new kind in the break family, on a line of its
+    own; what follows starts below any floated figure or box (`clear: both`), on screen and in print. In the preview and
+    on paper it is invisible, an empty `<div class="di-break-wrap" aria-hidden="true">` with no words, no
+    marker, and nothing for a screen reader (Randal: "that should be invisible"); the writer sees it as a chip in Tidy
+    view. Insert → Break →
+    Stop wrapping, the Break dialog, and a chip in Tidy view. Named `wrap` (not `float` or `clear`) because the break
+    names what breaks, "wrap" is already the writer's word (`wrap:yes`), and Word calls it a "text wrapping break".
+  - **Headings stop wrapping** ("stopping by header value"): a new document setting, `layout.clear_at` (File →
+    Document settings… → Layout), default 2: a `#` or `##` heading after a floated figure or box starts below it, with
+    an empty `<div class="di-clear" aria-hidden="true">` put before it (only when a float came before it); 0 for
+    never. Floated figures had no stop at all before; floated boxes stopped at `h1` to `h3` by a CSS sibling rule,
+    which is gone (`clear_at: 3` brings `###` back). New: `headingClears`, `CLEAR_HTML`, `WRAP_HTML` (`breaks.js`).
+  - **The Box button** in the insert row is now labelled "Box", like Equation and Figure (it was an unlabelled icon),
+    and a host can turn it and Insert → Box… off with `insert: { box: false }` (#135's option; `INSERT_ITEMS` gains
+    `box`, and Break's commands gain `break-wrap`).
+  - **Boxes only at the top level, as Markdown reads it** (a fix): a `{box …}` line indented under a list item, or
+    straight after a quote's or an item's text with no blank line between (a lazy continuation line), was drawn as a
+    box, splitting the quote or list and its sentence around it. It now stays text, with a note. **Insert → Box with
+    the cursor or a selection in a quote or a list goes around the whole quote or list**, and the dialog says so
+    (before, it split the line at the cursor). New: `containerMarks` (`code.js`), `containerAround` (`box.js`).
+  - Docs: writers.md ("Stopping the wrap"), editor.md ("Stopping text wrapping"), the data contract (Breaks, Boxes,
+    and the `document:` key), document-settings.md, integration.md, and api.md. The `?sample=boxes` demo shows both
+    stops. Tests: `test/clear-wrap.test.js`, and a browser check, `test/browser/clear-wrap.check.cjs`.
+- **"Open in another tab" goes when the other tab closes** (a fix; Randal: "The message does not go away when I close
+  the other tabs"). The bar was shown the first time another tab was heard and never updated: a tab's bye was noted
+  but nothing hid the bar, and a tab that died without a bye was kept as open for good (which also kept its recovery
+  copy from being offered). Now each tab says it's still here every 2 seconds, a tab not heard from for 6 seconds
+  (2½ minutes if hidden, as browsers slow background timers) is taken as closed, and the bar comes and goes with the
+  other tabs: it goes, with a word to screen readers, when the last one closes, and comes back when another opens.
+  New: `presenceBook` and `PRESENCE_TIMES`, and `tabPresence`'s `onChange`, `times`, `hidden`, and `beat()`
+  (`versions-extras.js`). Nothing a block reads or writes changes. Tests: `test/versions-extras.test.js`, and a
+  browser check, `test/browser/other-tab.check.cjs`.
 
 - **A context menu in the text** (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts
   of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the

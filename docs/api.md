@@ -48,7 +48,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them. Default: all four |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
@@ -284,6 +284,8 @@ Placement in HTML, after a Markdown renderer: markers, and moving its footnote l
 CommonMark's rules for code. `fenceOpen(line)`, `fenceLine(line, fence)` (whether a line closes a fence),
 `fenceMarks(lines)` (`'open' | 'code' | 'close' | null` per line), `fenceRanges(text)`, `codeRanges(text)` (fenced and
 inline code, `[start, end)` pairs), and `codeFinder(text)` (`offset => boolean`, the editor's test for "in code").
+`containerMarks(lines, fenced)` says, line by line, whether Markdown reads it inside a block quote or a list item
+(`'quote' | 'list' | null`, lazy continuation lines included): block lines (`{box …}`) count only at the top level.
 
 ### merge.js
 
@@ -357,6 +359,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
+| `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
 ### box.js
@@ -374,7 +377,8 @@ the browser alike.
 | `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
 | `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
 | `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
-| `boxInsert(value, start, end, opener)`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines) and Remove the box (its text stays) make |
+| `boxInsert(value, start, end, opener, { asIs })`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines; in a block quote or a list, around the whole of it, with `around` saying which) and Remove the box (its text stays) make |
+| `containerAround(value, start, end)` | The block quote or list a cursor or selection is in, `{ kind, start, end }`, or null at the top level |
 | `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
 | `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
 | `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
@@ -475,7 +479,7 @@ pause; `input` hears every change at once), `selectionInfo(text, start, end)` (`
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
-`reference`, `rule`, `break`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+`reference`, `rule`, `break`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
 commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered).
 
@@ -505,7 +509,7 @@ Exported for tests; open them through the editor, not directly.
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
 | `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
-| `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
+| `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |
 | `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
 | `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |

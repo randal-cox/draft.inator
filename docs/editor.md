@@ -872,9 +872,12 @@ selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `page
 `versions-tools.js` has the panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
-both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
-versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
-`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+both tabs show a bar: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). The bar goes when the other tabs close, and
+comes back when another opens; OK hides it for the tabs open now. Tabs find each other with a `BroadcastChannel`
+(`draft-inator-tabs:<key>`): each says hello as it opens, that it's still here every 2 seconds, and bye as it goes
+(`pagehide`); a tab not heard from for 6 seconds (2½ minutes if it was hidden, since browsers slow a background tab's
+timers) is taken as closed, for a tab that crashed or was killed (`tabPresence`, `presenceBook`, `PRESENCE_TIMES`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
 duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
 (`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
 copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
@@ -1220,9 +1223,18 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   export carries `BOX_CSS` and the values (as properties on the exported elements).
 - **Light, dark, and paper.** The palette is `--di-fill-*` and `--di-line-*` variables with values for each; a custom
   fill is mixed with the page in a dark scheme (so light text stays readable) and with white on paper.
-- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the next
-  heading (h1 to h3), the notes, or a section break, and at the end of the article; full width below 36rem, and in
-  the editor's preview whenever the preview pane is narrower than 30rem.
+- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the notes,
+  a break, and the end of the article; full width below 36rem, and in the editor's preview whenever the preview pane
+  is narrower than 30rem. See [Stopping text wrapping](#stopping-text-wrapping) for headings and `{break wrap}`.
+- **Top level only, as Markdown reads it** (the tag language's question 7). An opening line indented under a list
+  item, or straight after a quote's or an item's text with no blank line between (a lazy continuation line, which
+  Markdown puts in that paragraph), stays text with a note (`containerMarks` in `code.js` says where each line is).
+  Before, such a line was drawn as a box and split the quote, and its sentence, around it (Randal's screenshot, 25
+  Dec 2026). Refusing rather than supporting boxes in quotes and lists keeps one rule for every block line, matches
+  what other Markdown renderers do with the line, and can be lifted later without changing any page. **Insert → Box**
+  (the menu or the **Box** button) with the cursor or the selection in a quote or a list goes around the whole quote
+  or list (`containerAround`; the dialog says so first, and the announcement after), so it never writes a box that
+  would be refused or split one.
 - **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
   dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
   alert, and the preview is a named group whose summary is announced politely.
@@ -1232,7 +1244,33 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
 - **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
   line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
   leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+- **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure. A host
+  turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
+
+## Stopping text wrapping
+
+Randal (25 Dec 2026): a heading and a block quote below a floated figure wrapped beside it, and "I was actually
+thinking about a curly plugin that says stop wrapping … stopping by header value is interesting too". Two ways,
+drawn the same in the preview, `renderArticle`, print, and the HTML export (the data contract's
+[Breaks](data-contract.md#breaks-050)):
+
+- **`{break wrap}`**, a line of its own in the break family: Insert → Break → Stop wrapping, the Break dialog, and a
+  chip in Tidy view. It renders as an invisible, empty block with `clear: both`, on screen and in print: no words, no marker (unlike the
+  other breaks' labelled lines), and `aria-hidden`, so a screen reader doesn't hear it. Why `wrap`, not
+  `float` or `clear`: the break family names what breaks (`{break page}`, a new page), and here it is the wrapping;
+  "wrap" is the writer's word already (the figure's `wrap:yes`, the Box dialog's "text wraps on its right");
+  `clear` is CSS's jargon; `{break float}` reads as if a float starts there; and Word calls the same thing a "text
+  wrapping break", so a later Word export has a direct match (`<w:br w:clear="all"/>`).
+- **A heading**, written with `#`s at the top level, of the document setting `layout.clear_at`'s level or above (2:
+  `#` and `##`; 0 for never). `renderArticle` puts `<div class="di-clear" aria-hidden="true">` before it, only when a
+  floated figure or box came before it since the last stop, so a page without floats is unchanged. Headings inside a
+  box don't count. This replaced the box stylesheet's sibling rule (floated box `~ h1, h2, h3`), which didn't cover
+  figures, couldn't be configured, and also cleared at `###`, which a heading no longer does by default.
+- Not done: setext headings (underlined) don't count; `{break …}` lines in a quote or list are still read as before
+  (only boxes are refused there for now).
+- Try it: `demo/editor/?sample=boxes`; `test/browser/clear-wrap.check.cjs` checks it in Chromium, on screen and
+  with print media.
 
 ## Tidy view
 

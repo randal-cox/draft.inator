@@ -20,6 +20,7 @@ test('the built-in settings are today\'s behaviour', () => {
     words: { fig: 'Figure', tab: 'Table', eq: 'Eq.', separator: '.' },
     placement: { figures: 'inline', tables: 'inline', footnotes: 'end', end_order: ['appendices', 'references', 'footnotes', 'tables', 'figures'] },
     print: { new_page_before: [] }, citations: { style: 'site', heading: '' },
+    layout: { clear_at: 2 },
     word_count: { body: true, headings: true, abstract: true, quotes: true, captions: false, tables: false, footnotes: false,
       references: false, citations: false, limit: 0, limits: { characters: 0, characters_no_spaces: 0, paragraphs: 0, pages: 0 },
       words_per_page: 500 } });
@@ -63,7 +64,7 @@ test('keys and values it doesn\'t know are ignored, noted, and never removed fro
   assert.equal(d.settings.words.tab, 'Table', 'too long');
   assert.deepEqual(d.notes.filter(n => n.layer === 'article').map(n => `${n.problem}:${n.path}`).sort(),
     ['invalid:numbering.equations', 'invalid:words.fig', 'invalid:words.tab', 'unknown:house.colour', 'unknown:numbering.figures_and_tables', 'unknown:profile']);
-  assert.equal(Object.keys(d.settings).sort().join(), 'bundle,citations,numbering,placement,print,word_count,words', 'the result holds only settings');
+  assert.equal(Object.keys(d.settings).sort().join(), 'bundle,citations,layout,numbering,placement,print,word_count,words', 'the result holds only settings');
   // Setting one value keeps every other key, known or not; removing the last value of a group removes the group.
   const next = withSetting(article, 'words.eq', 'Equation');
   assert.deepEqual(next, { ...article, words: { ...article.words, eq: 'Equation' } });

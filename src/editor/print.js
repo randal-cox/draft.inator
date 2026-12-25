@@ -153,6 +153,8 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper .di-break-start-odd { break-after: right; page-break-after: right; }
 .di-paper .di-break-start-even { break-after: left; page-break-after: left; }
 .di-paper .di-break-column { break-after: column; }
+/* Stop wrapping ({break wrap}, and before a heading at layout.clear_at): an empty block that clears, never seen. */
+.di-paper :is(.di-break-wrap, .di-clear) { display: block; clear: both; height: 0; margin: 0; padding: 0; border: 0; }
 .di-paper .di-columns { column-gap: 7mm; column-fill: balance; margin: .7em 0; }
 .di-paper .di-columns-2 { column-count: 2; } .di-paper .di-columns-3 { column-count: 3; } .di-paper .di-columns-4 { column-count: 4; }
 .di-paper .di-columns-5 { column-count: 5; } .di-paper .di-columns-6 { column-count: 6; }

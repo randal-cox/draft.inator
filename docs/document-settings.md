@@ -201,6 +201,16 @@ statements are written in the document (or its page details). A later docs.inato
 standard parts for a kind of paper; the settings here only say how such parts are set (for example, a title page in
 print), never what they say.
 
+### Layout (built)
+
+| Setting | Values | Default | Where |
+|---|---|---|---|
+| `layout.clear_at` | `0` to `6`: a heading written with `#`s, of this level or above, starts below any floated figure or box before it; `0` for never | `2` (`#` and `##`) | both |
+
+Randal (25 Dec 2026): "stopping by header value is interesting too". The renderer puts an empty
+`<div class="di-clear">` before such a heading, only when a float came before it; `{break wrap}` stops the wrapping
+anywhere ([data contract, Breaks](data-contract.md#breaks-050)). In the dialog it is the Layout group.
+
 ### Word count (built)
 
 | Setting | Values | Default | Where |
@@ -340,9 +350,9 @@ resolved settings. Python-Markdown's footnotes extension can place footnotes at 
   preview stays in view) with **tabs on the left and the settings on the right** (**built**; Randal, 25 Dec 2026: "The
   document settings are now getting complicated and need disclosures. And possibly more breathing room."). The tabs:
   **General** (the bundle), **Numbering** (numbering and words), **Placement**, **Citations**, **What counts** (the
-  word count and limits), **Layout**, and **Page**. Layout and Page say "Nothing to set here yet" until their groups
-  land: a setting with `group: 'layout'` (#146's `layout.clear_at`) or `group: 'page'` (the paged preview) shows in its
-  tab with no change to the dialog (`DOCUMENT_TABS` in `src/editor/document-dialog.js`).
+  word count and limits), **Layout** (where text stops wrapping, `layout.clear_at`), and **Page**. Page says "Nothing
+  to set here yet" until the paged preview lands: a setting with `group: 'page'` shows in its tab with no change to the
+  dialog (`DOCUMENT_TABS` in `src/editor/document-dialog.js`).
 - **The tabs** are a tab list: Up and Down (or Left and Right) move between them and show each, Home and End go to the
   first and last, and only the selected tab is in the Tab order. The last tab shown is remembered for the session
   (`sessionStorage`). In a narrow window (under 40rem) the tabs go across the top and scroll sideways.

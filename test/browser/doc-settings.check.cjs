@@ -65,6 +65,9 @@ const inView = async (page, loc) => {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Home');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'General');
+    // Layout holds #146's layout.clear_at.
+    await dialog.getByRole('tab', { name: 'Layout' }).click();
+    assert.equal(await dialog.getByRole('tabpanel', { name: 'Layout' }).locator('[data-path="layout.clear_at"] select').count(), 1);
     // What counts holds every word-count setting main added.
     await dialog.getByRole('tab', { name: 'What counts' }).click();
     const counts = dialog.getByRole('tabpanel', { name: 'What counts' });

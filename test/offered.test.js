@@ -11,9 +11,11 @@ test('every Insert item is on unless the host turns it off', () => {
   assert.ok(resolveInsert({ insert: { table: 0 } }).table, 'only false turns one off');
 });
 
-test('the commands an item stands for: Break is all three breaks', () => {
+test('the commands an item stands for: Break is every break, stop wrapping too; Box is Box…', () => {
   assert.deepEqual([...hiddenCommands(resolveInsert({ insert: { break: false, table: false } }))].sort(),
-    ['break-column', 'break-page', 'break-section', 'table']);
+    ['break-column', 'break-page', 'break-section', 'break-wrap', 'table']);
+  assert.deepEqual([...hiddenCommands(resolveInsert({ insert: { box: false } }))], ['box']);
+  assert.equal(resolveInsert({ insert: false }).box, false);
   assert.equal(hiddenCommands(resolveInsert({})).size, 0);
 });
 

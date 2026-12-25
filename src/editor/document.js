@@ -133,6 +133,12 @@ export const SETTINGS = [
     hint: 'citation.inator formats every citation and the list.' },
   { path: 'citations.heading', group: 'citations', type: 'word', max: 60, empty: true, default: '', label: 'The list of works is called', short: 'references heading',
     suggestions: ['References', 'Works cited', 'Bibliography', 'Sources'], hint: 'Empty for citation.inator’s own.' },
+  // Layout: where text stops wrapping beside a floated figure or box by itself (Randal, 25 Dec 2026: "stopping by
+  // header value"). A heading of this level or above starts below any float before it; {break wrap} does it anywhere.
+  { path: 'layout.clear_at', group: 'layout', type: 'choice', default: 2, label: 'Text stops wrapping beside a floated figure or box at',
+    choices: [{ value: 0, label: 'Never by itself (only at {break wrap})' },
+      ...[1, 2, 3, 4, 5, 6].map(n => ({ value: n, label: n === 1 ? 'Level 1 headings (#)' : `Headings of level ${n} and above (# to ${'#'.repeat(n)})` }))],
+    hint: 'What follows a floated figure or box wraps beside it until a heading of this level or above, or a {break wrap} line.' },
   // Word count (wordcount.js): which parts of the text count, whether citations do, and a limit. Today's status line
   // counted body text, headings, and quotes, and left citations out; these defaults keep that.
   ...WORD_COUNT_PARTS.map(p => ({ path: `word_count.${p.id}`, group: 'word_count', type: 'flag', default: p.counts, label: p.label,
@@ -157,7 +163,7 @@ for (const s of SETTINGS) if (Array.isArray(s.default)) Object.freeze(s.default)
 
 /** The groups, in order, with their headings. */
 export const GROUPS = [{ id: 'general', label: 'Bundle' }, { id: 'numbering', label: 'Numbering' }, { id: 'words', label: 'Words' },
-  { id: 'placement', label: 'Placement' }, { id: 'citations', label: 'Citations' }, { id: 'word_count', label: 'What counts' }];
+  { id: 'placement', label: 'Placement' }, { id: 'citations', label: 'Citations' }, { id: 'layout', label: 'Layout' }, { id: 'word_count', label: 'What counts' }];
 
 /** The layers, weakest first, and how each is named to a writer. */
 export const LAYERS = ['builtIn', 'site', 'collection', 'host', 'article'];
