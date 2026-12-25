@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The Figure dialog's selects look clean in Safari** (a fix; Randal, 25 Dec 2026, from a screenshot of "What it
+  draws" in Safari, its menu open over a select that looked doubled). Safari and Chromium both match `:focus-visible`
+  when a select is clicked, so every dialog select drew a thick focus ring a pixel outside its border as the browser's
+  own menu opened over it. A dialog select now has one border, no ring after a click, and from the keyboard one ring
+  laid over its border (editor.js marks a select focused from the keyboard, as it does the text pane). With only one
+  renderer on the page, a live figure names it in plain text, "Draws: Wave", its `js:` name small and muted beside it,
+  in place of a select with one choice; two or more are still a select (`rendererChoice`). The Figure dialog's labels
+  are short ("Alt text", "Credit", "Licence", "Source", "Label"), each explanation now the field's placeholder and
+  hover title (`shortLabels`); the Figure block's own labels in Sveltia are unchanged. Checked in WebKit and Chromium.
 - **Live figures ("trusted JS figures")**, Randal's top priority, for contamination and then docs.inator. A figure's
   source may be `js:<name>`, a renderer the host registered, with its typed settings as ordinary options in the same
   tag: `{figure js:wave | label:fig:wave | alt:"…" | caption:"…" | amplitude:.60 | frequency:2 | colour:blue}`.

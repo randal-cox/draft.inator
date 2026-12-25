@@ -3,7 +3,7 @@
 // fields. The dialog itself is checked in Chromium: test/browser/js-figures.check.cjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenceChoices, LICENCES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY } from '../src/editor/js-figure-dialog.js';
+import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenceChoices, LICENCES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY, rendererChoice, shortLabels } from '../src/editor/js-figure-dialog.js';
 
 const wave = { params: {
   amplitude: { type: 'number', default: 0.8 }, frequency: { type: 'number', default: 2 },
@@ -104,4 +104,23 @@ test('switching between Image and Live figure keeps the shared fields, and bring
   assert.equal(back.order, undefined, 'the old option order is dropped');
   // No label yet: the live figure's own.
   assert.equal(switchKind({ src: '', alt: 'x' }, fresh).label, 'fig:wave');
+});
+
+test('the renderer: one is named in plain text ("Draws: Wave", its js: name beside it), two or more are a select, none is nothing', () => {
+  assert.equal(rendererChoice(new Map()), null);
+  assert.deepEqual(rendererChoice(new Map([['wave', { label: 'Wave' }]])), { select: false, text: 'Draws: Wave', source: 'js:wave' });
+  assert.deepEqual(rendererChoice(new Map([['bare', {}]])), { select: false, text: 'Draws: bare', source: 'js:bare' });
+  assert.deepEqual(rendererChoice(new Map([['wave', { label: 'Wave' }], ['bars', { label: 'Bars' }]])),
+    { select: true, options: [{ value: 'wave', text: 'Wave (js:wave)' }, { value: 'bars', text: 'Bars (js:bars)' }] });
+});
+
+test('short labels: "Alt text", not a sentence; the explanation is the placeholder and hover title, for an image or a figure', () => {
+  for (const kind of ['image', 'live']) {
+    const s = shortLabels(kind);
+    assert.equal(s.alt.label, 'Alt text');
+    assert.match(s.alt.placeholder, kind === 'live' ? /the figure shows/ : /the image shows/);
+    assert.equal(s.alt.title, s.alt.placeholder);
+    for (const [k, v] of Object.entries(s)) assert.ok(v.label.length <= 32 && !/:/.test(v.label), `${k}: ${v.label}`);
+    assert.equal(s.label.label, 'Label'); assert.match(s.label.title, /\{ref fig:/);
+  }
 });

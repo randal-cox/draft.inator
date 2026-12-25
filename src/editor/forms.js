@@ -92,7 +92,7 @@
     // A longer one-line value (a caption): a box of `rows` lines that wraps and can be made taller. The value stays
     // one line, as the marker needs: a line break typed or pasted into it becomes a space.
     if (spec.rows) {
-      var area = el('textarea', { id: id, rows: spec.rows, class: 'di-wrap' });
+      var area = el('textarea', { id: id, rows: spec.rows, class: 'di-wrap', placeholder: spec.placeholder, title: spec.title });
       area.value = value || '';
       area.addEventListener('input', function () {
         if (/[\r\n]/.test(area.value)) { var at = area.selectionStart; area.value = area.value.replace(/\r?\n|\r/g, ' '); area.setSelectionRange(at, at); }
@@ -104,10 +104,11 @@
     // A one-line value. Optional, for a value draft can work out (the Cite block's cue): `value(item)`, what to show
     // (by default the stored value); `generated(item)`, the worked-out value, so the field says "generated" when it
     // holds it and offers Use generated when it doesn't; `touched`, a name set on the item once the writer types, so
-    // the block knows the value is theirs. `hint` is shown under the field (Sveltia shows it too).
+    // the block knows the value is theirs. `hint` is shown under the field (Sveltia shows it too). `placeholder` and
+    // `title` (a short label's explanation, as the Figure dialog's) go on the box, here and on a `rows` box.
     var shown = typeof spec.value === 'function' ? spec.value(item || {}) : value;
     var hintId = spec.hint ? 'f' + (++uid) : null;
-    var input = el('input', { type: 'text', id: id, value: shown || '', 'aria-describedby': hintId });
+    var input = el('input', { type: 'text', id: id, value: shown || '', 'aria-describedby': hintId, placeholder: spec.placeholder, title: spec.title });
     var kids = [label, input];
     if (spec.hint) kids.push(el('p', { class: 'hint', id: hintId, text: spec.hint }));
     var touch = function () { if (spec.touched && item) item[spec.touched] = true; };

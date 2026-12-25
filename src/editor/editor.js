@@ -669,6 +669,16 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('mousedown', () => { keyed = false; }, true);
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
+  // A dialog's select gets the same treatment (editor.css: its ring only with di-ring). Safari and Chromium both match
+  // :focus-visible when a select is clicked, so a click drew a thick ring outside its border while the browser's own
+  // menu opened over it: the select looked doubled (Randal, 25 Dec 2026). The ring now comes only from the keyboard:
+  // Tab to it, or a key pressed in it (not Escape, which only closes its menu).
+  const dialogSelect = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog select');
+  document.addEventListener('focusin', e => { if (dialogSelect(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
+  document.addEventListener('pointerdown', e => { if (dialogSelect(e.target)) e.target.classList.remove('di-ring'); }, true);
+  document.addEventListener('keydown', e => {
+    if (dialogSelect(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
+  }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });

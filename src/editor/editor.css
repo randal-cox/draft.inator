@@ -484,6 +484,9 @@
 .di-jsfig-top { margin-bottom: .25rem; }
 .di-jsfig-pick { margin-bottom: .5rem; }
 .di-editor dialog.di-dialog .di-jsfig-pick label { margin-top: 0; }
+/* One renderer: its name as plain text, "Draws: Wave", with its js: name small and muted (no select to choose from). */
+.di-jsfig-pick-one { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0; }
+.di-jsfig-draws { font-weight: 600; }
 .di-editor dialog.di-dialog .di-jsfig-top > :first-child:not([hidden]) label:first-child,
 .di-editor dialog.di-dialog .di-jsfig-top > [hidden] + :not([hidden]) label:first-child { margin-top: 0; }
 /* Settings, Description, Credit, Layout, and What it writes: disclosures, each with what it holds in a line when closed. */
@@ -1387,8 +1390,11 @@
     linear-gradient(-45deg, transparent 50%, var(--di-muted) 50%) right calc(1rem - 5px) center / 5px 5px no-repeat, var(--di-bg);
 }
 .di-editor dialog.di-dialog select:hover { border-color: var(--di-accent); }
-.di-editor dialog.di-dialog select:focus { border-color: var(--di-h-edge); }
-.di-editor dialog.di-dialog select:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 1px; border-color: var(--di-focus); }
+/* Its focus ring only from the keyboard (editor.js gives it di-ring): Safari and Chromium match :focus-visible on a
+   click, which drew a thick ring a pixel outside the border while the browser's menu opened over it, so the select
+   looked doubled (Randal, 25 Dec 2026). The ring lies over the border (offset -1px), so there is one edge, never two. */
+.di-editor dialog.di-dialog select:focus, .di-editor dialog.di-dialog select:focus-visible { outline: none; border-color: var(--di-h-edge); }
+.di-editor dialog.di-dialog select.di-ring:focus { outline: 3px solid var(--di-focus); outline-offset: -1px; border-color: var(--di-focus); }
 .di-editor dialog.di-dialog select option { color: var(--di-ink); background: var(--di-bg); }
 .di-editor dialog.di-dialog h2, .di-editor dialog.di-dialog h3, .di-editor dialog.di-dialog h4 {
   padding: 0; border: 0; background: none; color: var(--di-ink); letter-spacing: normal; text-transform: none; text-align: left;
