@@ -13,7 +13,7 @@
 //   import { markdownExtras } from '…/src/editor/markdown-extras.js';   // and code.js beside it
 //   marked.use(markdownExtras(marked));
 
-import { fenceMarks } from './code.js';
+import { fenceMarks, codeFinder } from './code.js';
 
 const slug = s => String(s).replace(/[^\w-]/g, '-');
 
@@ -40,6 +40,100 @@ export function liftFootnotes(markdown) {
     if (!notes.has(m[1])) notes.set(m[1], text.join('\n'));
   }
   return { body: out.join('\n'), notes };
+}
+
+/**
+ * Every footnote in Markdown, numbered as the preview (the extension below) numbers them, for Tidy view's chips. A
+ * reference `[^label]` counts when its label has a definition, and isn't in code, escaped (`\[^1]`), in a link's
+ * address (`[text](http://x/[^1])`), an autolink (`<http://x/[^1]>`), or a bare web address: where the preview draws it
+ * as a footnote, and nowhere else. Notes are numbered in the order they are first used in the text, then in the notes
+ * (a note can refer to another), as the preview draws them. Only the first definition of a label counts.
+ * Pure: it reads the text and changes nothing.
+ * @returns {{
+ *   refs: Array<{start: number, end: number, label: string, n: number|null, note: string}>,
+ *   defs: Array<{start: number, end: number, label: string, n: number|null, note: string, uses: number, first: boolean}>
+ * }} `refs`: each reference, [start, end) its `[^label]`. `defs`: each definition, [start, end) its marker
+ *   `[^label]:` (the note's text after it stays text); `uses` is how many references it has (0: the preview leaves it
+ *   out), `first` false for a later definition of the same label (the preview ignores it). `n` is the number the
+ *   reader sees (null when the note isn't drawn); `note` the note's text.
+ */
+export function findFootnotes(markdown) {
+  const text = String(markdown ?? ''), lines = text.split('\n'), fenced = fenceMarks(lines), inCode = codeFinder(text);
+  const defs = [], notes = new Map();
+  let at = 0;
+  const starts = lines.map(l => { const s = at; at += l.length + 1; return s; });
+  for (let i = 0; i < lines.length; i++) {
+    if (fenced[i]) continue;
+    const m = /^( {0,3})(\[\^([^\]\s]+)\]:)[ \t]?(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const start = starts[i] + m[1].length, body = [m[4]];
+    let last = i;
+    while (last + 1 < lines.length) {
+      const next = lines[last + 1];
+      if (/^(?: {4}|\t)/.test(next)) { body.push(next.replace(/^(?: {4}|\t)/, '')); last++; continue; }
+      if (!next.trim() && last + 2 < lines.length && /^(?: {4}|\t)/.test(lines[last + 2])) { body.push(''); last++; continue; }
+      break;
+    }
+    const d = { start, end: start + m[2].length, label: m[3], n: null, note: body.join('\n'), uses: 0, first: !notes.has(m[3]),
+      block: [starts[i], starts[last] + lines[last].length] };
+    if (d.first) notes.set(d.label, d);
+    defs.push(d);
+    i = last;
+  }
+  // Where a [^x] is only text: link addresses, autolinks, and bare web addresses.
+  const skip = [];
+  for (const re of [/\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>/g, /\b(?:https?:\/\/|www\.)[^\s<]*/g]) {
+    for (const m of text.matchAll(re)) skip.push([m.index, m.index + m[0].length]);
+  }
+  const markers = new Set(defs.map(d => d.start));
+  const refs = [];
+  for (const m of text.matchAll(/\[\^([^\]\s]+)\]/g)) {
+    const s = m.index, e = s + m[0].length;
+    if (markers.has(s) || !notes.has(m[1]) || inCode(s)) continue;
+    let bs = 0; while (s - bs - 1 >= 0 && text[s - bs - 1] === '\\') bs++;
+    if (bs % 2 || skip.some(([a, z]) => s >= a && e <= z)) continue;
+    refs.push({ start: s, end: e, label: m[1], n: null, note: notes.get(m[1]).note, in: defs.find(d => s >= d.block[0] && s < d.block[1]) || null });
+  }
+  // The order the preview draws them in: the text's references first, then each drawn note's own, as it is drawn.
+  const order = [];
+  for (const r of refs) if (!r.in && !order.includes(r.label)) order.push(r.label);
+  for (let k = 0; k < order.length; k++) {
+    for (const r of refs) if (r.in === notes.get(order[k]) && !order.includes(r.label)) order.push(r.label);
+  }
+  const number = label => { const k = order.indexOf(label); return k < 0 ? null : k + 1; };
+  for (const r of refs) { r.n = number(r.label); notes.get(r.label).uses++; }
+  return {
+    refs: refs.map(({ in: _, ...r }) => r),
+    defs: defs.map(({ block: _, ...d }) => ({ ...d, n: d.first ? number(d.label) : null, uses: d.first ? d.uses : 0 }))
+  };
+}
+
+/**
+ * Tidy view's footnote chips (tidy.js): each reference `[^label]` as the number the reader sees, its title the note's
+ * first words; each definition's marker `[^label]:` as its number (the note after it stays text, to edit in place). A
+ * definition's chip is `fixed`: it can't be dragged (its note would be left behind). Nothing in the text changes.
+ * @returns {Array<{from: number, to: number, kind: 'footnote'|'footnote-def', text: string, title: string, label: string, fixed?: boolean}>}
+ */
+export function footnoteChips(markdown) {
+  const { refs, defs } = findFootnotes(markdown), out = [];
+  const hint = note => {
+    const words = String(note).replace(/\[\^[^\]\s]+\]/g, '').replace(/[*_`~]+/g, '').replace(/\s+/g, ' ').trim().split(' ');
+    return words.length > 8 ? words.slice(0, 8).join(' ') + '…' : words.join(' ');
+  };
+  const quoted = note => (hint(note) ? `: “${hint(note)}”` : ' (empty)');
+  for (const r of refs) {
+    const name = r.n ? `Footnote ${r.n}` : `Footnote [^${r.label}]`;
+    out.push({ from: r.start, to: r.end, kind: 'footnote', label: r.label, text: r.n ? String(r.n) : r.label,
+      title: `${name}${quoted(r.note)}. Click, or press Enter just before it, to go to the note.` });
+  }
+  for (const d of defs) {
+    const title = !d.first ? `A second note labelled [^${d.label}]: readers see only the first. Click, or press Enter just before it, to go to the first.`
+      : !d.uses ? `The note [^${d.label}], not used in the text, so readers won’t see it. Its text follows.`
+        : `The note for footnote ${d.n}, used ${d.uses === 1 ? 'once' : d.uses + ' times'}; its text follows. Click, or press Enter just before it, to go to where it’s used.`;
+    out.push({ from: d.start, to: d.end, kind: 'footnote-def', label: d.label, fixed: true,
+      text: d.first && d.n ? String(d.n) : d.first ? 'not used' : 'repeat', title });
+  }
+  return out.sort((a, b) => a.from - b.from);
 }
 
 /** The marked extension. `marked` is the instance it's used with (notes are drawn with it). */

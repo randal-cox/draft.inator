@@ -78,7 +78,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
-| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
@@ -288,6 +288,8 @@ line.
 
 - **Footnotes:** Insert → Footnote, or type `[^1]` where the mark goes and `[^1]: The note.` on a line of its own
   below. Notes are numbered in the order you use them, so the label can be any word (`[^method]`).
+  In Tidy view the mark shows as its number, raised, and the note's `[^1]:` as "Note 1": click either to go to the
+  other. A mark can be dragged like a citation; the note's marker stays with its note.
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O (or use Format).
 - **Breaks**, for a page that will be printed or saved as a PDF: Insert → Break puts one on a line of its own.
   `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
