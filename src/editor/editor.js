@@ -48,7 +48,7 @@ import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, re
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
 import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
-import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections } from './pages.js';
+import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections, SLOTS } from './pages.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
 const LAYOUTS = [
@@ -279,7 +279,7 @@ export function renderArticle(text, options = {}) {
     } else if (b.kind === 'box-close') {
       out += '\n\n' + hold(BOX_CLOSE) + '\n\n';
     } else if (b.kind === 'slot') {
-      out += '\n\n' + hold(slotHTML(b)) + '\n\n';
+      out += '\n\n' + hold(slotHTML(b, options.imageURL ? { imageURL } : {})) + '\n\n';
     } else if (b.kind === 'break') {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
@@ -563,6 +563,8 @@ export function mountEditor(root, options = {}) {
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
+  // Header or footer: a block for one of the six places ({header left} … {header end}), where Pages layout is offered.
+  const slotSub = PAGE_VIEW.offer.includes('pages') && submenu('Header or footer', SLOTS.map(s => mi('slot-' + s.path.replace('.', '-'), s.label)));
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not greyed.
@@ -602,7 +604,7 @@ export function mountEditor(root, options = {}) {
     ['View', [arrangeSub, viewSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
-      mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
+      mi('rule', 'Horizontal rule'), breakSub, slotSub, mi('box', 'Box…'),
       sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
@@ -1392,6 +1394,13 @@ export function mountEditor(root, options = {}) {
     ...Object.fromEntries(BREAK_KINDS.map(k => ['break-' + k.id, () => {
       const a = source.selectionStart, b = source.selectionEnd, p = breakInsert(source.value, a, b, `{break ${k.id}}`);
       replaceAs('block', a, b, p.text, [p.caret, p.caret], { block: 'break' }); announce(`${k.label} inserted. ${k.hint}${source.tidyOn ? ' Click its chip to change it.' : ''}`);
+    }])),
+    // A header or footer block for this section, its own paragraph at the cursor, the cursor on its empty middle line.
+    ...Object.fromEntries(SLOTS.map(s => ['slot-' + s.path.replace('.', '-'), () => {
+      const open = `{${s.row} ${s.col}}`, a = source.selectionStart, b = source.selectionEnd;
+      const p = breakInsert(source.value, a, b, `${open}\n\n{${s.row} end}`), caret = p.text.indexOf(open) + open.length + 1;
+      replaceAs('block', a, b, p.text, [caret, caret], { block: 'slot' });
+      announce(`${s.label} ${s.row} block inserted for this section: type what it says on the empty line. It shows in Pages layout and print, never in the text.`);
     }])),
     // The table editor: a grid, opened on the table the cursor is in, or for a new one.
     table: async () => {

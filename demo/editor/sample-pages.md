@@ -1,6 +1,12 @@
 # The bridges of Hollowmere
 
-This short report is written to show draft.inator's Pages layout: View, then Layout, then Pages. It has three sections, divided by section breaks, and each section after the first sets a header of its own with a block that never shows in the text. The last section starts part way down a page, in two columns: its header takes over from the next page. Open File, then Document settings, then the Page group, to change the six places every page carries in its margins, and watch the pages follow.
+{header left}
+![Example Press](example-press-mark.svg)
+**Example Press**
+Notes from the river towns
+{header end}
+
+This short report is written to show draft.inator's Pages layout: View, then Layout, then Pages. It has three sections, divided by section breaks, and each section after the first sets a header of its own with a block that never shows in the text. The masthead at the upper left is a block too, before the first section break, so every section keeps it: a small drawn mark, then a title in large type and a line in small type beside it. The second section's break leaves the header off that section's first page (a later section would keep the rule), and the last section's break sets it back. The last section starts part way down a page, in two columns: its header takes over from the next page. Open File, then Document settings, then the Page group, to change the six places every page carries in its margins, and watch the pages follow.
 
 ## How the town crossed its river
 
@@ -28,7 +34,7 @@ The surveys of the last century measured every bridge in the parish and noted it
 
 The pattern is the one the fourth bridge's builders knew: what a bridge stands on matters more than what it is made of. Every bridge on rock was sound; every bridge on gravel had moved.
 
-{break section}
+{break section | first_page:no_header}
 
 {header right}
 Part two: {section}
@@ -48,7 +54,7 @@ Nothing in the repairs is clever. The masons who reset the Market Bridge's cutwa
 
 The accounts this report relies on are incomplete. Some years are missing, and the clerks wrote down costs, not causes, so a line that says only "for the bridge, eleven shillings" may mean a few stones reset or a whole arch rebuilt. Where the surveys and the accounts disagree, the report follows the surveys, which were made by people looking at the stone.
 
-{break section | start:continuous | columns:2}
+{break section | start:continuous | columns:2 | first_page:same}
 
 {header right}
 Part three: {section}

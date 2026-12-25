@@ -216,9 +216,10 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.
   ...(sample === 'limit' && { documentDefaults: { word_count: { limit: 275, limits: { characters: 1500, pages: 1 }, words_per_page: 300 } } }),
   // ?sample=pages: a paper app's choice (as docs.inator would make it): Pages layout first, Web still offered. Its
-  // headers and footers start from the site's (DRAFT_DOCUMENT or documentDefaults: here a running title as branding).
+  // headers and footers start from the site's (DRAFT_DOCUMENT or documentDefaults: here a running title as branding,
+  // which the sample's masthead block, a synthetic mark and name, lays out with its icon).
   ...(sample === 'pages' && { pageView: { default: 'pages', offer: ['web', 'pages'] },
-    documentDefaults: { page: { size: 'a5', header: { left: 'Hollowmere Review', right: '{section}' }, footer: { center: 'Page {page} of {pages}' } } } }),
+    documentDefaults: { page: { size: 'a5', margin: { top: '22mm' }, first_page: 'same', header: { left: 'Example Press', right: '{section}' }, footer: { center: 'Page {page} of {pages}' } } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
   contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
   images: SAMPLE_IMAGES,

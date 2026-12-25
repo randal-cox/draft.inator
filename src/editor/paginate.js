@@ -14,7 +14,7 @@
 // way to typing every few milliseconds, and stops when a newer run starts. No inline styles (the page sizes are rules
 // of an adopted stylesheet), no inline handlers. Plain browser JavaScript; the arithmetic is pages.js's, tested in Node.
 
-import { pageNumbers, slotTexts, inheritSlots, SLOTS } from './pages.js';
+import { pageNumbers, slotTexts, slotsOff, inheritSlots, pageValues, fillTemplate, SLOTS } from './pages.js';
 import { SERIF } from './print.js';
 
 /**
@@ -36,6 +36,18 @@ export function sheetCSS(setup) {
 .di-sheet-head { top: 0; height: ${m.top}; align-items: end; padding-bottom: 5mm; font: italic 8.5pt/1.2 ${face}; color: #333; }
 .di-sheet-foot { bottom: 0; height: ${m.bottom}; align-items: start; padding-top: 6mm; font: 9pt/1.2 ${face}; color: #000; }
 .di-slot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; border-radius: 2px; }
+.di-slot.di-slot-rich { white-space: normal; overflow: visible; text-overflow: clip; }
+.di-slot-img { height: 1.2em; width: auto; vertical-align: text-bottom; }
+.di-brand { display: inline-flex; align-items: center; gap: 2.5mm; vertical-align: bottom; text-align: left; font-style: normal; color: #000;
+  --di-brand-title: 13pt; --di-brand-sub: 7.5pt; --di-brand-h: calc(var(--di-brand-title) * 1.1); }
+.di-brand-lines-2 { --di-brand-h: calc(var(--di-brand-title) * 1.1 + var(--di-brand-sub) * 1.3); }
+.di-brand-lines-3 { --di-brand-h: calc(var(--di-brand-title) * 1.1 + var(--di-brand-sub) * 2.6); }
+.di-brand-lines-4 { --di-brand-h: calc(var(--di-brand-title) * 1.1 + var(--di-brand-sub) * 3.9); }
+.di-brand-icon { display: block; flex: none; height: var(--di-brand-h); width: auto; max-width: 40mm; }
+.di-brand-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.di-brand-title { display: block; font: 600 var(--di-brand-title)/1.1 ${face}; letter-spacing: .01em; white-space: nowrap; }
+.di-brand-sub { display: block; font: italic var(--di-brand-sub)/1.3 ${face}; color: #444; white-space: nowrap; }
+.di-brand-title strong { font-weight: inherit; }
 .di-slot-left { text-align: left; } .di-slot-center { text-align: center; } .di-slot-right { text-align: right; }
 .di-sheets.di-editable .di-slot { cursor: pointer; }
 .di-sheets.di-editable .di-sheet-band:hover .di-slot { outline: 1px dashed #9a9a9a; outline-offset: 2px; }
@@ -78,7 +90,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   const nodes = [...tpl.content.childNodes];
 
   // Sections: what comes up to and including each section break's marker. Each one's title and its own slots.
-  const sections = [{ title: '', slots: {}, heads: [] }];
+  const sections = [{ title: '', slots: {}, ownRich: {}, heads: [] }];
   const sectionOf = new Map();
   for (const n of nodes) {
     const s = sections.length - 1;
@@ -86,11 +98,17 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     if (n.nodeType !== 1) continue;
     for (const t of [n, ...n.querySelectorAll('template.di-slot')].filter(x => x.matches('template.di-slot'))) {
       const path = t.getAttribute('data-di-slot');
-      if (!t.hasAttribute('data-di-unused') && !(path in sections[s].slots)) sections[s].slots[path] = t.content.textContent;
+      if (!t.hasAttribute('data-di-unused') && !(path in sections[s].slots)) {
+        // A block with an image or formatting (pages.js, slotMarkup) is laid out as HTML; its text is for the rest.
+        const rich = !!t.content.querySelector('*');
+        sections[s].slots[path] = rich ? [...t.content.childNodes].map(x => x.textContent).join('').replace(/\s+/g, ' ').trim() : t.content.textContent;
+        if (rich) sections[s].ownRich[path] = t.innerHTML;
+      }
       t.remove();
     }
     sections[s].heads.push(...(isHeading(n) ? [n] : n.querySelectorAll('h1, h2, h3, h4, h5, h6')));
-    if (n.matches('.di-break-section')) sections.push({ title: '', slots: {}, heads: [] });
+    // A section break's first_page: is the next section's (what its first page carries).
+    if (n.matches('.di-break-section')) sections.push({ title: '', slots: {}, ownRich: {}, heads: [], ...(n.dataset.diFirstPage && { ownFirstPage: n.dataset.diFirstPage }) });
   }
   for (const s of sections) {
     const h = s.heads.find(x => +x.tagName[1] === level) || s.heads[0];
@@ -99,7 +117,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   }
   // A section with no block for a slot holds the one the section before held (pages.js, inheritSlots).
   const held = inheritSlots(sections);
-  sections.forEach((s, i) => { s.own = held[i].own; s.slots = held[i].slots; });
+  sections.forEach((s, i) => { s.own = held[i].own; s.slots = held[i].slots; s.rich = held[i].rich; s.firstPage = held[i].firstPage; });
 
   // Pictures drawn first, so they take their real height (each waits at most a few seconds).
   const probe = doc.createElement('div');
@@ -333,9 +351,21 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   const shared = { ...ctx, sections };
   pages.forEach((p, i) => {
     p.slots = slotTexts(i, numbers[i], shared, settings, { blank: p.blank });
+    const off = slotsOff(i, numbers[i], shared, settings, { blank: p.blank }), rich = sections[numbers[i].section]?.rich || {};
+    let values = null;
     for (const s of SLOTS) {
       const span = (s.row === 'header' ? p.head : p.foot).querySelector(`.di-slot-${s.col}`);
-      span.textContent = p.slots[s.row][s.col];
+      if (rich[s.path] && !off[s.row]) {
+        // Laid out: the block's HTML (made by pages.js, escaped there), its tokens filled in where they are text.
+        values ||= pageValues(numbers[i], shared);
+        const t = doc.createElement('template');
+        t.innerHTML = rich[s.path];
+        const w = doc.createTreeWalker(t.content, NodeFilter.SHOW_TEXT);
+        for (let x = w.nextNode(); x; x = w.nextNode()) x.data = fillTemplate(x.data, values);
+        span.classList.add('di-slot-rich');
+        span.replaceChildren(t.content);
+        for (const img of span.querySelectorAll('img')) img.setAttribute('src', img.src);   // absolute, for the print frame
+      } else span.textContent = p.slots[s.row][s.col];
     }
     p.sheet.setAttribute('aria-label', `Page ${i + 1} of ${pages.length}${p.blank ? ', left blank' : ''}`);
     p.sheet.dataset.page = String(i + 1);

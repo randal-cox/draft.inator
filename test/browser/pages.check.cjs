@@ -6,7 +6,10 @@
 // what File → Print prints.
 //
 // ?sample=pages opens in Pages layout (the demo passes pageView: { default: 'pages' }), A5, with the site's headers and
-// footers ("Page {page} of {pages}") and two sections that set a header of their own with {header right} blocks.
+// footers ("Page {page} of {pages}", the same on the first page), a masthead block at the upper left (a synthetic mark,
+// "Example Press", and a line under it), and two sections that set a header of their own with {header right} blocks,
+// the first with no header on its first page ({break section | first_page:no_header}), the last setting it back.
+// SHOTS=dir saves paged-brand.png (a page with the masthead) and page-grid-expanded.png (a slot opened out) there.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -15,6 +18,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8861/demo/editor/';
+const SHOTS = process.env.SHOTS || '';
+const BRAND = 'Example Press Notes from the river towns';
 const results = [];
 async function check(name, fn) {
   try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
@@ -55,9 +60,14 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     assert.ok(n >= 4, `several A5 pages: ${n}`);
     assert.equal(s[0].fc, `Page 1 of ${n}`);
     assert.equal(s[n - 1].fc, `Page ${n} of ${n}`);
-    assert.equal(s[0].hl, '', 'no header on the first page (the built-in first_page: no_header)');
-    assert.equal(s[1].hl, 'Hollowmere Review', 'the site\'s header (documentDefaults) from page 2');
+    assert.equal(s[0].hl, BRAND, 'the masthead on the first page too (the site\'s first_page: same)');
+    assert.equal(s[1].hl, BRAND, 'the masthead block, before the first section break, holds in every section');
     assert.equal(s[1].hr, 'How the town crossed its river', '{section}: the first section\'s title');
+    // Section 2's break says first_page:no_header: its first page has no header, its footer stays; later pages do.
+    const two = s.findIndex(x => /Keeping them standing/.test(x.text));
+    assert.deepEqual([s[two].hl, s[two].hr], ['', ''], 'no header on section 2\'s first page');
+    assert.equal(s[two].fc, `Page ${two + 1} of ${n}`, 'its footer stays');
+    assert.equal(s[two + 1].hr, 'Part two: Keeping them standing');
     assert.ok(s.some(x => x.hr === 'Part two: Keeping them standing'), 'section 2\'s own {header right} block');
     assert.ok(s.some(x => x.hr === 'Part three: Appendix: the survey form' && x.fl === 'Hollowmere · appendix'), 'section 3\'s header and footer blocks');
     assert.equal(s.filter(x => x.fl).length, s.filter(x => x.hr.startsWith('Part three')).length, 'a section\'s footer block holds where its header does');
@@ -83,7 +93,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     await page.waitForFunction(() => !document.querySelector('.di-read article.di-article').hidden);
     const text = await page.locator('.di-read article.di-article').innerText();
     assert.match(text, /Keeping them standing/);
-    assert.doesNotMatch(text, /Part two|Hollowmere · appendix|\{header/, 'blocks are never part of the text');
+    assert.doesNotMatch(text, /Part two|Hollowmere · appendix|\{header|Notes from the river towns|first_page/, 'blocks are never part of the text');
     assert.ok(await page.locator('.di-pages').isHidden());
     assert.match(await page.locator('.di-status').innerText(), /\b1,\d{3} words\b/);
     assert.equal(await page.evaluate(() => window.draftEditor.pageView), 'web');
@@ -105,7 +115,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     await dialog.getByRole('button', { name: 'Apply' }).click();
     await waitPages(page, true);
     const s = await sheets(page);
-    const firstOf2 = s.findIndex(x => x.hr.startsWith('Part two'));
+    const firstOf2 = s.findIndex(x => /Keeping them standing/.test(x.text));
     assert.equal(s[firstOf2].fc, `Page 1 of ${s.length}`, 'restarted');
     assert.equal(s[firstOf2 + 1].fc, `Page 2 of ${s.length}`);
     assert.equal(s.length, before.length);
@@ -124,6 +134,79 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     assert.match(await page.locator('.di-doc-dialog [data-path="page.footer.left"] input').inputValue(), /^Draft \{date\}$/);
     assert.match(await page.locator('.di-page-thumb').getAttribute('aria-label'), /Lower left: “Draft \d{1,2} \w+ 20\d\d”/, 'the little page shows it filled in');
     await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+  await check('A masthead block: the icon on the left, vertically centred, as tall as the title and the line under it; an SVG under the CSP', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    await page.waitForFunction(() => { const i = document.querySelector('.di-pages').shadowRoot.querySelector('.di-sheet .di-brand-icon'); return i && i.complete && i.naturalWidth > 0; });
+    const m = await page.locator('.di-pages').evaluate(h => {
+      const s = h.shadowRoot.querySelectorAll('.di-sheet')[1], box = x => x.getBoundingClientRect();
+      const icon = s.querySelector('.di-brand-icon'), text = s.querySelector('.di-brand-text'), title = s.querySelector('.di-brand-title'), sub = s.querySelector('.di-brand-sub');
+      const i = box(icon), t = box(text);
+      return { i: { top: i.top, h: i.height, right: i.right, w: i.width }, t: { top: t.top, h: t.height, left: t.left }, src: icon.getAttribute('src'),
+        titleSize: parseFloat(getComputedStyle(title).fontSize), subSize: parseFloat(getComputedStyle(sub).fontSize), alt: icon.alt, title: title.textContent, sub: sub.textContent };
+    });
+    assert.ok(Math.abs(m.i.h - m.t.h) <= Math.max(1.5, m.t.h * 0.05), `icon ${m.i.h}px tall, text block ${m.t.h}px`);
+    assert.ok(Math.abs((m.i.top + m.i.h / 2) - (m.t.top + m.t.h / 2)) <= 1, 'centred on the text block');
+    assert.ok(m.i.right <= m.t.left, 'the icon on the left');
+    assert.ok(m.titleSize > m.subSize * 1.5, `the title large (${m.titleSize}px), the line under it small (${m.subSize}px)`);
+    assert.deepEqual([m.alt, m.title, m.sub], ['Example Press', 'Example Press', 'Notes from the river towns']);
+    assert.match(m.src, /^http:\/\/[^/]+\/demo\/editor\/example-press-mark\.svg$/, 'the image by an absolute address (for the print frame)');
+    assert.deepEqual(page.errors, [], 'no errors, nothing refused by the CSP (img-src)');
+    if (SHOTS) {
+      await page.setViewportSize({ width: 1400, height: 1300 });
+      await page.locator('.di-pages').evaluate(h => h.shadowRoot.querySelectorAll('.di-sheet')[1].scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(300);
+      const sheet = await page.locator('.di-pages').evaluateHandle(h => h.shadowRoot.querySelectorAll('.di-sheet')[1]);
+      await sheet.asElement().screenshot({ path: path.join(SHOTS, 'paged-brand.png') });
+    }
+    await context.close();
+  });
+
+  await check('Document settings: the slot being edited opens out, full width and larger; leaving the slots closes it; a token click keeps it open', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    await page.click('.di-pages-bar button');
+    const dialog = page.locator('.di-doc-dialog[open]');
+    await dialog.waitFor();
+    const grid = dialog.locator('.di-page-grid');
+    const width = sel => dialog.locator(sel).evaluate(n => n.getBoundingClientRect().width);
+    assert.equal(await grid.getAttribute('data-expanded'), 'header.left', 'opened at the upper left, focused, so open');
+    await dialog.locator('[data-path="page.footer.center"] input').click();
+    assert.equal(await grid.getAttribute('data-expanded'), 'footer.center');
+    const full = await width('.di-page-grid'), wide = await width('[data-path="page.footer.center"]'), small = await width('[data-path="page.header.left"]');
+    assert.ok(wide >= full - 2, `full width: ${wide} of ${full}`);
+    assert.ok(small < full / 4, `the others small: ${small}`);
+    assert.ok(await dialog.locator('[data-path="page.footer.center"] input').evaluate(n => parseFloat(getComputedStyle(n).fontSize)) >= 15, 'larger type');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Page {page} · ');
+    await page.getByRole('button', { name: 'Insert {title}, title' }).click();
+    assert.equal(await grid.getAttribute('data-expanded'), 'footer.center', 'a token button clicked leaves it open');
+    assert.match(await dialog.locator('[data-path="page.footer.center"] input').inputValue(), /^Page \{page\} · \{title\}$/);
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, 'page-grid-expanded.png') });
+    await dialog.getByLabel('Paper size', { exact: true }).focus();
+    await page.waitForTimeout(50);
+    assert.equal(await grid.getAttribute('data-expanded'), '', 'closed on leaving the slots');
+    assert.equal(await grid.evaluate(n => n.classList.contains('di-page-grid-expanded')), false);
+    // Section first pages, a document setting beside the first page's.
+    assert.equal(await dialog.getByRole('group', { name: 'Section first pages' }).count(), 1);
+    await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+  await check('Insert → Header or footer → Upper right writes a block at the cursor, the cursor on its empty line', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    await page.evaluate(() => { window.draftEditor.text = '# T\n\nOne.\n'; });
+    await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.getByRole('menuitem', { name: 'Insert' }).click();
+    await page.getByRole('menuitem', { name: 'Header or footer' }).press('ArrowRight');
+    await page.getByRole('menuitem', { name: 'Upper right' }).press('Enter');
+    await page.keyboard.type('Running head');
+    assert.match(await page.evaluate(() => window.draftEditor.text), /One\.\n\n\{header right\}\nRunning head\n\{header end\}\n/);
     await context.close();
   });
 
@@ -167,9 +250,12 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     const { page, context } = await open(browser);
     await waitPages(page);
     await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
-    await page.keyboard.press('ControlOrMeta+End');   // the lines drawn are the ones in view: section 3's blocks, near the end
-    for (let i = 0; i < 3 && !(await page.locator('.di-tidy-host >> .cm-line', { hasText: 'Part three: {section}' }).count()); i++) { await page.keyboard.press('PageUp'); await page.waitForTimeout(200); }
-    await page.waitForTimeout(300);
+    // The lines drawn are the ones in view: section 3's blocks, near the end. Scrolled to by CodeMirror's own view.
+    await page.evaluate(() => {
+      const view = document.querySelector('.di-tidy-host').tidyView, at = view.state.doc.toString().indexOf('Part three: {section}');
+      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+    });
+    await page.waitForTimeout(400);
     await page.locator('.di-tidy-host >> .di-tidy-slot-end').first().waitFor();
     const words = sel => page.locator('.di-tidy-host >> ' + sel).evaluateAll(cs => cs.map(c => c.dataset.words || c.textContent));
     const chips = [...await words('.di-tidy-slot'), ...await words('.di-tidy-slot-end')];

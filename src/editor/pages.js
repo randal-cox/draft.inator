@@ -32,6 +32,9 @@
 import { DEFAULTS, getPath } from './document.js';
 import { fenceMarks } from './code.js';
 
+/** What a first page carries: `same` (as every page), `no_header` (the footer stays), or `blank` (nothing). */
+export const FIRST_PAGES = Object.freeze(['same', 'no_header', 'blank']);
+
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const cssString = v => '"' + String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/["\\]/g, c => '\\' + c) + '"';
 
@@ -96,10 +99,11 @@ function pageGroup(settings) {
   return {
     header: Object.fromEntries(['left', 'center', 'right'].map(c => [c, String(get('header.' + c) ?? '')])),
     footer: Object.fromEntries(['left', 'center', 'right'].map(c => [c, String(get('footer.' + c) ?? '')])),
-    first: ['same', 'no_header', 'blank'].includes(get('first_page')) ? get('first_page') : 'no_header',
+    first: FIRST_PAGES.includes(get('first_page')) ? get('first_page') : 'no_header',
     start: Number.isInteger(get('numbering.start')) && get('numbering.start') >= 1 ? get('numbering.start') : 1,
     from: Number.isInteger(get('numbering.from_section')) && get('numbering.from_section') >= 1 ? get('numbering.from_section') : 1,
-    restart: get('numbering.restart_at_sections') === true
+    restart: get('numbering.restart_at_sections') === true,
+    sectionFirst: FIRST_PAGES.includes(get('section_first_page')) ? get('section_first_page') : 'same'
   };
 }
 
@@ -110,8 +114,10 @@ function pageGroup(settings) {
  *   further down the page (after a continuous section break). A page that only makes the next section start on an odd
  *   or even page belongs to the section before.
  * @param {object} [settings]  The document's settings (page.numbering: start, from_section, restart_at_sections).
- * @returns {Array<{ page: number|null, pages: number|null, section: number, sectionPage: number, sectionPages: number }>}
- *   `section` is the section at the page's top: a section that begins part way down a page (continuous) takes over
+ * @returns {Array<{ page: number|null, pages: number|null, section: number, sectionPage: number, sectionPages: number,
+ *   sectionStart: boolean }>}
+ *   `sectionStart` is true on the first page whose top is in a section other than the page before's (a section's first
+ *   page, for page.section_first_page and a break's first_page:; never the document's first page). `section` is the section at the page's top: a section that begins part way down a page (continuous) takes over
  *   from the next page that begins within it, as in Word, so its headers, footers, and restarted numbers start there.
  *   `page` is null on pages before numbering starts (the first page that begins in the section from_section names);
  *   `pages` is the last page's number counted without restarts (start − 1 + the pages from where numbering starts),
@@ -134,7 +140,7 @@ export function pageNumbers(sectionOf, settings) {
     if (first < 0 || i < first) num = null;
     else if (i === first || (g.restart && s !== top[i - 1])) num = g.start;
     else num += 1;
-    out.push({ page: num, pages, section: s, sectionPage: seen.get(s), sectionPages: inSection.get(s) });
+    out.push({ page: num, pages, section: s, sectionPage: seen.get(s), sectionPages: inSection.get(s), sectionStart: i > 0 && s !== top[i - 1] });
   }
   return out;
 }
@@ -142,13 +148,24 @@ export function pageNumbers(sectionOf, settings) {
 /**
  * Each section's slots as they hold: the slots its own blocks set, over the ones the section before held (and so on
  * back), over nothing (the document's settings). A section with no block for a slot inherits it from the last section
- * that set it, not straight from the document's.
- * @param {Array<{ slots?: Record<string, string> }>} sections  In order, each with the slots its own blocks set.
- * @returns {Array<object>}  The same sections, each with `own` (its own blocks') and `slots` (as they hold).
+ * that set it, not straight from the document's. The same for the slots' laid-out HTML (`ownRich`: a block with an
+ * image or formatting, slotMarkup) and for what the section's first page carries (`ownFirstPage`, from its section
+ * break's first_page:).
+ * @param {Array<{ slots?: Record<string, string>, own?: Record<string, string>, ownRich?: Record<string, string>,
+ *   ownFirstPage?: string }>} sections  In order, each with the slots its own blocks set.
+ * @returns {Array<object>}  The same sections, each with `own` (its own blocks'), `slots` (as they hold), `rich` (the
+ *   laid-out HTML of the slots that have it, as they hold), and `firstPage` (as it holds; undefined for the document's).
  */
 export function inheritSlots(sections) {
-  let held = {};
-  return sections.map(x => { const own = { ...(x?.own || x?.slots || {}) }; held = { ...held, ...own }; return { ...x, own, slots: { ...held } }; });
+  let held = {}, heldRich = {}, heldFirst;
+  return sections.map(x => {
+    const own = { ...(x?.own || x?.slots || {}) }, ownRich = { ...(x?.ownRich || {}) };
+    held = { ...held, ...own };
+    heldRich = { ...heldRich };
+    for (const path of Object.keys(own)) { if (path in ownRich) heldRich[path] = ownRich[path]; else delete heldRich[path]; }
+    if (FIRST_PAGES.includes(x?.ownFirstPage)) heldFirst = x.ownFirstPage;
+    return { ...x, own, slots: { ...held }, rich: { ...heldRich }, firstPage: heldFirst };
+  });
 }
 
 /**
@@ -173,11 +190,21 @@ export function pageValues(n, ctx = {}) {
  */
 export function slotTexts(index, numbers, ctx, settings, { blank = false } = {}) {
   const g = pageGroup(settings), values = pageValues(numbers, ctx), own = ctx?.sections?.[numbers.section]?.slots || {};
-  const row = name => {
-    const off = blank || (index === 0 && (g.first === 'blank' || (g.first === 'no_header' && name === 'header')));
-    return Object.fromEntries(['left', 'center', 'right'].map(c => [c, off ? '' : fillTemplate(own[`${name}.${c}`] ?? g[name][c], values).trim()]));
-  };
+  const off = slotsOff(index, numbers, ctx, settings, { blank });
+  const row = name => Object.fromEntries(['left', 'center', 'right'].map(c => [c, off[name] ? '' : fillTemplate(own[`${name}.${c}`] ?? g[name][c], values).trim()]));
   return { header: row('header'), footer: row('footer') };
+}
+
+/**
+ * Whether a page's header and footer are left off: on a page left blank; on the document's first page by
+ * page.first_page; and on a section's first page (numbers.sectionStart) by its section break's first_page: (as it
+ * holds: a section without one has the section before's, inheritSlots), else page.section_first_page.
+ * @returns {{ header: boolean, footer: boolean, rule: string|null }}  `rule` is the first-page rule that applied.
+ */
+export function slotsOff(index, numbers, ctx, settings, { blank = false } = {}) {
+  const g = pageGroup(settings);
+  const rule = index === 0 ? g.first : numbers?.sectionStart ? (ctx?.sections?.[numbers.section]?.firstPage ?? g.sectionFirst) : null;
+  return { header: blank || rule === 'blank' || rule === 'no_header', footer: blank || rule === 'blank', rule };
 }
 
 /**
@@ -190,7 +217,8 @@ export function slotTexts(index, numbers, ctx, settings, { blank = false } = {})
  */
 export function customPages(settings, sections = []) {
   const g = pageGroup(settings), d = pageGroup(DEFAULTS);
-  return sections.some(x => x && Object.keys(x.own || x.slots || {}).length) ||
+  return sections.some(x => x && (Object.keys(x.own || x.slots || {}).length || (x.ownFirstPage && x.ownFirstPage !== 'same'))) ||
+    g.sectionFirst !== d.sectionFirst ||
     ['header', 'footer'].some(r => ['left', 'center', 'right'].some(c => g[r][c] !== d[r][c])) ||
     g.first !== d.first || g.start !== d.start || g.from !== d.from || g.restart !== d.restart;
 }
@@ -237,7 +265,7 @@ const SECTION_BREAK = /^ {0,3}\{break[ \t]+section\b[^\n]*\}[ \t]*$/;
  *   open: { start: number, end: number }, close: { start: number, end: number }, inner: { start: number, end: number },
  *   text: string, section: number, used: boolean }>, sections: Array<Record<string, string>>,
  *   own: Array<Record<string, string>>, problems: Array<{ start: number, end: number, message: string }> }}
- *   `text` is the lines between, joined by spaces; `used` is false for a second block of one slot in one section (the
+ *   `text` is the lines between, joined by spaces (`lines`, each trimmed, the empty ones left out); `used` is false for a second block of one slot in one section (the
  *   first wins); `own[i]` the slots section i's blocks set ({ 'header.right': 'Chapter 2' }), and `sections[i]` the
  *   ones that hold in it (its own over the section before's: inheritSlots).
  */
@@ -261,8 +289,9 @@ export function findSlotBlocks(text) {
       const used = !(path in sections[section]);
       if (used) sections[section][path] = body;
       else problems.push({ start: open.start, end, message: `This section already has a ${open.row} block for the ${open.col === 'center' ? 'centre' : open.col}: the first one is used, and this one is ignored.` });
+      const lines = String(text).slice(Math.min(open.end + 1, start), start).split('\n').map(l => l.trim()).filter(Boolean);
       blocks.push({ row: open.row, col: open.col, path, start: open.start, end, open: { start: open.start, end: open.end }, close: { start, end },
-        inner: { start: Math.min(open.end + 1, start), end: start }, text: body, section, used });
+        inner: { start: Math.min(open.end + 1, start), end: start }, text: body, lines, section, used });
       open = null;
     }
   }
@@ -270,8 +299,73 @@ export function findSlotBlocks(text) {
   return { blocks, sections: inheritSlots(sections.map(own => ({ own }))).map(x => x.slots), own: sections, problems };
 }
 
-/** The HTML a header or footer block leaves in the article: a <template>, never drawn, read by paginate.js and print. */
-export const slotHTML = b => `<template class="di-slot" data-di-slot="${b.path}"${b.used ? '' : ' data-di-unused=""'}>${String(b.text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</template>`;
+const escHTML = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const IMAGE = /!\[([^\]\n]*)\]\(\s*<?([^\s<>()]+)>?(?:\s+"[^"\n]*")?\s*\)/g;
+const LEADING_IMAGE = new RegExp('^' + IMAGE.source);
+// A slot image's address: by default a path on the site or an http(s) address; no other scheme (javascript:, data:).
+const safeImage = p => (/^(?:https?:\/\/|\/|\.{0,2}\/|[\w-][\w.~%-]*(?:\/|$|\.))/i.test(p) && !/^[a-z][a-z0-9+.-]*:(?!\/\/)/i.test(p) ? p : null);
+
+// One line's inline Markdown: **strong** and *emphasis*, and images (small, inline, a line high). Everything else text.
+function inlineMarkup(line, imageURL) {
+  let out = '', at = 0;
+  const text = t => escHTML(t).replace(/\*\*(?=\S)([^*]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
+  for (const m of line.matchAll(IMAGE)) {
+    out += text(line.slice(at, m.index));
+    const url = imageURL(m[2]);
+    out += url ? `<img class="di-slot-img" src="${escHTML(url)}" alt="${escHTML(m[1])}">` : escHTML(m[1]);
+    at = m.index + m[0].length;
+  }
+  return out + text(line.slice(at));
+}
+
+/**
+ * A header or footer block's lines laid out: plain text as it was (the lines joined by spaces), with **strong** and
+ * *emphasis* drawn; and a block whose first line starts with an image (`![Example Press](mark.svg)`) as a brand: the
+ * image on the left, vertically centred, as tall as the text beside it, and the other lines stacked beside it, the
+ * first as a title in large type and the rest as small lines under it (the icon, title, and subtitle of a masthead).
+ *
+ *   {header left}
+ *   ![Example Press](example-press-mark.svg)
+ *   **Example Press**
+ *   Notes from the river towns
+ *   {header end}
+ *
+ * The image is an <img> (the page's img-src rules apply; an SVG prints as vector). Tokens stay as written, for the
+ * page to fill in.
+ * @param {string[]} lines  The block's lines (findSlotBlocks's `lines`).
+ * @param {{ imageURL?: (path: string) => string|null }} [o]  Where an image loads from (the editor's imageURL); null
+ *   leaves it out, its alt text in its place. By default site paths and http(s) addresses, nothing else.
+ * @returns {{ html: string, text: string, rich: boolean, brand: boolean }}  `text` is what it says, as plain text
+ *   (images left out, formatting marks taken away); `rich` whether `html` has any markup.
+ */
+export function slotMarkup(lines, { imageURL = safeImage } = {}) {
+  const ls = (Array.isArray(lines) ? lines : [lines]).map(l => String(l ?? '').trim()).filter(Boolean);
+  const url = p => { try { return imageURL(p) || null; } catch { return null; } };
+  const plainLine = l => l.replace(IMAGE, '').replace(/\*\*(?=\S)([^*]*?\S)\*\*/g, '$1').replace(/(^|[^*\w])\*(?=[^\s*])([^*]*?[^\s*])\*(?![*\w])/g, '$1$2').replace(/\s+/g, ' ').trim();
+  const lead = ls.length ? LEADING_IMAGE.exec(ls[0]) : null;
+  if (lead) {
+    const rest = [ls[0].slice(lead[0].length).trim(), ...ls.slice(1)].filter(Boolean);
+    const src = url(lead[2]);
+    const icon = src ? `<img class="di-brand-icon" src="${escHTML(src)}" alt="${escHTML(lead[1])}">` : '';
+    const n = Math.min(rest.length, 4);
+    const body = rest.map((l, i) => `<span class="${i ? 'di-brand-sub' : 'di-brand-title'}">${inlineMarkup(l, url)}</span>`).join(' ');
+    return { html: `<span class="di-brand di-brand-lines-${n}">${icon}${n ? `<span class="di-brand-text">${body}</span>` : ''}</span>`,
+      text: rest.map(plainLine).filter(Boolean).join(' ') || lead[1].trim(), rich: true, brand: true };
+  }
+  const joined = ls.join(' '), html = inlineMarkup(joined, url);
+  return { html, text: plainLine(joined), rich: html !== escHTML(joined), brand: false };
+}
+
+/**
+ * The HTML a header or footer block leaves in the article: a <template>, never drawn, read by paginate.js and print.
+ * Its content is the block's text, escaped, or, when it has an image or formatting, slotMarkup's HTML.
+ * @param {{ path: string, text: string, lines?: string[], used?: boolean }} b  A block (findSlotBlocks).
+ * @param {{ imageURL?: (path: string) => string|null }} [o]  As slotMarkup.
+ */
+export function slotHTML(b, o = {}) {
+  const m = slotMarkup(b.lines || [b.text], o);
+  return `<template class="di-slot" data-di-slot="${b.path}"${b.used ? '' : ' data-di-unused=""'}>${m.rich ? m.html : escHTML(b.text)}</template>`;
+}
 const SLOT_TEMPLATE = /<template class="di-slot" data-di-slot="((?:header|footer)\.(?:left|center|right))"( data-di-unused="")?>([\s\S]*?)<\/template>/g;
 
 /** The marker a section break leaves in paper HTML (print.js's paperArticle, or breaks.js's breakHTML). */
@@ -280,22 +374,29 @@ const SECTION_MARK = /<div class="di-break di-break-section[^"]*"[^>]*>(?:<span>
 /**
  * The sections of an article's HTML, as text: each part up to and including its section break's marker, its title
  * (the first heading at `level`, else the first heading), the slots its own header and footer blocks set (`own`), and
- * the slots that hold in it (`slots`: its own over the section before's, inheritSlots).
+ * the slots that hold in it (`slots`: its own over the section before's, inheritSlots), with `ownRich` and `rich` for
+ * slots laid out as HTML (slotMarkup), and `ownFirstPage` and `firstPage` from section breaks' first_page:.
  * @param {string} html
  * @param {number} [level=2]
  * @returns {Array<{ html: string, title: string, own: Record<string, string>, slots: Record<string, string> }>}
  */
 export function htmlSections(html, level = 2) {
-  const s = String(html ?? ''), parts = [];
+  const s = String(html ?? ''), parts = [], firsts = [undefined];
   let at = 0;
-  for (const m of s.matchAll(SECTION_MARK)) { parts.push(s.slice(at, m.index + m[0].length)); at = m.index + m[0].length; }
+  for (const m of s.matchAll(SECTION_MARK)) {
+    parts.push(s.slice(at, m.index + m[0].length)); at = m.index + m[0].length;
+    firsts.push(/ data-di-first-page="([a-z_]+)"/.exec(m[0])?.[1]);
+  }
   parts.push(s.slice(at));
-  return inheritSlots(parts.map(part => {
+  return inheritSlots(parts.map((part, i) => {
     const heads = [...part.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g)];
     const h = heads.find(x => +x[1] === level) || heads[0];
     const own = {};
-    for (const m of part.matchAll(SLOT_TEMPLATE)) if (!m[2] && !(m[1] in own)) own[m[1]] = decode(m[3]);
-    return { html: part, title: h ? plain(h[2]) : '', own };
+    const ownRich = {};
+    for (const m of part.matchAll(SLOT_TEMPLATE)) if (!m[2] && !(m[1] in own)) {
+      if (/</.test(m[3])) { own[m[1]] = plain(m[3].replace(/<\/span>\s*<span/g, '</span> <span')); ownRich[m[1]] = m[3]; } else own[m[1]] = decode(m[3]);
+    }
+    return { html: part, title: h ? plain(h[2]) : '', own, ownRich, ...(firsts[i] && { ownFirstPage: firsts[i] }) };
   }));
 }
 
