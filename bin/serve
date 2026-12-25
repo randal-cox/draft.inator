@@ -4,7 +4,8 @@
 #   ./bin/serve                                      the branch you're on
 #   ./bin/serve feature/equation-dialog-2            fetch that branch, switch to it, and open its demos
 #   ./bin/serve feature/equation-dialog-2 '/demo/editor/?sample=equations'   ...and open that page (quote a ? for zsh)
-#   ./bin/serve 135                                  pull request #135, even after it was merged and its branch deleted
+#   ./bin/serve 135                                  pull request #135, even after it was merged and its branch deleted,
+#                                                    opening the page its description names ("Try page: /demo/…")
 #
 # A merged pull request's branch is deleted on GitHub. Asked for such a branch, this says so and shows main, which has
 # its changes; to see the pull request as it was, give its number instead.
@@ -43,7 +44,16 @@ trap 'exit 130' INT TERM
 cd "$DRAFT_ROOT"
 
 branch="${1:-}"
-page="${2:-/demo/}"
+page="${2:-}"
+# With a pull request number and no page, open the page its description names on a line "Try page: /demo/…"
+# (public repository, so no sign-in is needed; if GitHub can't be reached, the demos' index opens).
+pr_page() {
+  command -v curl >/dev/null || return 0
+  curl -fsSL --max-time 8 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/randal-cox/draft.inator/pulls/$1" 2>/dev/null \
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
+}
+if [[ -z "$page" && "${1:-}" =~ ^#?[0-9]+$ ]]; then page="$(pr_page "${1#\#}")"; if [[ -n "$page" ]]; then say "Opening the page pull request ${1#\#} names: $page"; fi; fi
+page="${page:-/demo/}"
 [[ "$page" == /* ]] || page="/$page"
 port="${PORT:-4321}"
 

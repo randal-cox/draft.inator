@@ -6,8 +6,8 @@
 //                    Show resolved (toggle buttons), and the list; Copy report.
 // And drawCommentMarks, which highlights the commented words in the preview between the empty anchor spans
 // renderArticle({ comments: 'mark' }) leaves. Every dialog is a <dialog> named by its <h2>, built whole before
-// showModal() (the shape watchDialogs, PR #106, makes movable); until that lands, the heading moves it here too:
-// drag it, or focus it and use the arrow keys (Shift for bigger steps). Nothing here changes the text: the editor's
+// showModal(), which the editor's watchDialogs (floating.js) makes movable by that heading, as every dialog is: drag
+// it, or focus it and use the arrow keys (Shift for bigger steps). Nothing here changes the text: the editor's
 // bridge does, through comments.js. Plain browser JavaScript, no inline handlers, no style attributes (positions are
 // set through the CSSOM, which a strict security policy allows).
 
@@ -88,44 +88,6 @@ function toggle(bridge, { label, icon, pressed = false, cls = '', show = true })
   return b;
 }
 
-/** Make a dialog movable by its heading: drag it, or arrow keys on the focused heading. */
-export function movableDialog(dialog, heading, { announce = () => {} } = {}) {
-  if (dialog.dataset.diMovable) return;
-  dialog.dataset.diMovable = 'comments';
-  heading.tabIndex = 0;
-  heading.classList.add('di-move-handle');
-  heading.title = 'Drag to move, or use the arrow keys';
-  const place = (left, top) => {
-    const w = dialog.offsetWidth, h = dialog.offsetHeight;
-    const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
-    left = Math.round(Math.max(8, Math.min(left, vw - Math.min(w, vw - 16) - 8)));
-    top = Math.round(Math.max(8, Math.min(top, h + 16 <= vh ? vh - h - 8 : vh - 48)));   // whole, where it fits
-    dialog.classList.add('di-moved');
-    dialog.style.setProperty('left', left + 'px');
-    dialog.style.setProperty('top', top + 'px');
-  };
-  let drag = null;
-  heading.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
-    const r = dialog.getBoundingClientRect();
-    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-    heading.setPointerCapture?.(e.pointerId);
-    e.preventDefault();
-  });
-  heading.addEventListener('pointermove', e => { if (drag) place(e.clientX - drag.dx, e.clientY - drag.dy); });
-  const stop = () => { drag = null; };
-  heading.addEventListener('pointerup', stop);
-  heading.addEventListener('pointercancel', stop);
-  heading.addEventListener('keydown', e => {
-    const d = e.shiftKey ? 50 : 10, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
-    if (!m) return;
-    e.preventDefault();
-    const r = dialog.getBoundingClientRect();
-    place(r.left + m[0], r.top + m[1]);
-    announce('Moved.');
-  });
-}
-
 // A dialog shell: <dialog> named by its <h2>, closed and removed on Escape or close().
 function shell(bridge, cls, title) {
   const { el } = bridge, n = ++uid;
@@ -140,7 +102,7 @@ function shell(bridge, cls, title) {
     if (focus) (opener && opener.isConnected && opener !== document.body ? opener : null)?.focus?.() ?? bridge.focus();
   };
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  return { dialog, h2, n, close, show: (focusOn) => { bridge.root.append(dialog); movableDialog(dialog, h2, bridge); dialog.showModal(); (focusOn || h2).focus(); } };
+  return { dialog, h2, n, close, show: (focusOn) => { bridge.root.append(dialog); dialog.showModal(); (focusOn || h2).focus(); } };   // watchDialogs (floating.js) makes it movable as it opens
 }
 
 // The name field, when the host hasn't said who is writing (no actor): remembered in this browser.

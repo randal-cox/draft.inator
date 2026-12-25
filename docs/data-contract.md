@@ -129,9 +129,12 @@ cite.inator's marker grammar (0.6), shown with the default keyword:
 - Several works are separated by `;`, options by `|`; cite.inator 0.5.1 also reads options separated by whitespace
   alone (`{cite bell-1992-ritual locator:12}`). The block keeps the separators a marker was written with, and writes
   pipes in a new marker. Values with `;|"{}\:` or edge spaces are quoted; `\` escapes.
-- `cue:` is always written and always quoted; it is refreshed from `DRAFT_WORKS[].note` on every save. A work
-  `DRAFT_WORKS` doesn't describe (an import placeholder) keeps the cue it has. Readers see a cue only while its work
-  is unresolved, flagged as such; once the work is resolved, the formatted citation replaces it (cite.inator 0.6).
+- `cue:` is always written and always quoted. A marker with no cue, a newly chosen work, and a changed work get
+  `DRAFT_WORKS[].note` (or the work's id, when `DRAFT_WORKS` doesn't describe it). A cue the marker already has is
+  kept as written (unreleased, #122): equal to the note, it is the generated cue; different, it is the writer's own,
+  and draft.inator's editor suggests the note for the writer to Use or keep. No option in the marker records which
+  is which. Readers see a cue only while its work is unresolved, flagged as such; once the work is resolved, the
+  formatted citation replaces it (cite.inator 0.6).
 - `note:` is what cite.inator called the cue before 0.6, and a marker with `note:` is malformed in 0.6. The block reads
   it as the cue and writes it back as `cue:`, in the same place; `draft-inator cues --write` (or `migrate --write`)
   moves a whole site at once. If a marker has both, its `cue:` wins and the old `note:` is dropped.
@@ -665,7 +668,13 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+- Unreleased (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
+  `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
+  host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
 
+- Unreleased (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
+  without them works as before.
 - Unreleased (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
   `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
   gain `box`). A page with no boxes is drawn as before.

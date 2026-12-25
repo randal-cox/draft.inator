@@ -140,6 +140,12 @@ const SECRET = 'This sentence is for the referee';
     assert.ok(r[1].model && r[1].round !== '50%', 'a model is square-cornered');
     assert.equal(r[1].sr, ' (model)');
     assert.ok(!r.some(x => x.style), 'no style attributes');
+    // Movable like every dialog (watchDialogs): the heading moves it with the arrow keys.
+    assert.equal(await td.getAttribute('data-di-movable'), 'true');
+    const before = await td.boundingBox();
+    await td.locator('h2').focus();
+    await page.keyboard.press('Shift+ArrowLeft');
+    assert.ok((await td.boundingBox()).x < before.x - 20, 'moved left');
     await page.keyboard.press('Escape');
     await page.locator('.di-comment-count-button').click();
     const ld = page.locator('dialog.di-comment-list');

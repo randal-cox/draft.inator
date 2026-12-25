@@ -103,7 +103,10 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
-  the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
+  the rows can be customised).
+- **Edit** (done, Randal, 24 Dec 2026, PR #106): Undo, Redo, Cut, Copy, Paste (where the browser allows), Select
+  all, Find… (⌘F: find and replace, match case, whole word, regular expressions, in this text or all versions; markers
+  never broken), and Find in versions…, as the host's `edit` option allows.
 - **Document settings with tabs down the left** (Randal, 24 Dec): as the groups grow (citations, language, headings,
   page setup, …), the dialog becomes tabbed sections at the left. Fine as one scrolling form for now.
 - **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
@@ -212,7 +215,8 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       Randal's call.
 - [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
       switch in #66 is the first step).
-- [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
+- [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
+      (#122, pending Randal's review).
 - [x] Superscript, subscript, and strikethrough in prose (#68).
 
 ## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)
