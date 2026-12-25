@@ -39,6 +39,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `save` | `(text) => Promise<string \| void>` | Adds Save. The returned string is shown; a throw is shown (`code: 'conflict'` merges; `'forbidden'`, `'not-found'` say it can't be saved here) |
 | `done` | `(text) => void` | Adds Done |
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
+| `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
+| `tools` | `{ count, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), then the host's own items; `false` for no menu |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
@@ -59,6 +61,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
+| `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }` | Import citations. `process` is cite.inator's `processImportRequest`; `handTyped`: `'require'`, `'block'` (default), `'warn'`, `'off'`; `siteWorks`: `'offer'` (default), `'prefer'`, `'require'` |
@@ -171,7 +174,7 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 | `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
-`DRAFT_DOCUMENT`) are in [the data contract](data-contract.md).
+`DRAFT_DOCUMENT`, `DRAFT_BOXES`) are in [the data contract](data-contract.md).
 
 ## Pure helpers
 
@@ -197,17 +200,19 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | `readDocumentSettings(frontMatter)` | `{ value, readable, kept }`: the `document:` key |
 | `writeDocumentSettings(frontMatter, before, after)` | Front matter with only the changed settings written |
 | `sectionStarts(text, level, inCode)` | Where each section heading starts |
-| `documentNames(settings)` | `{ eq, fig, tab }`: number → words |
+| `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
+| `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
 
 ### numbering.js
 
 | Export | |
 |---|---|
-| `numberDocument(body, settings, { figure, cite, names })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, unlabelled, refs }` |
+| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
+| `figureOptions(body)` | A figure tag's options, read the way numbering reads them |
 | `codeFinder`, `codeRanges` | Re-exported from `code.js` |
 | `CODE` | The old code pattern, kept for hosts that imported it (use `codeFinder`) |
 
@@ -216,7 +221,8 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | Export | |
 |---|---|
 | `LABEL` | The label pattern source (`kind:name`) |
-| `REF_NAMES` | Default words: `Eq. n`, `Figure n`, `Table n` |
+| `REF_NAMES` | Default words: `Eq. n`, `Figure n`, `Table n`, and a box's title in quotes |
+| `boxName(title)` | How `{ref box:…}` reads: `“Title”`, or `the box` |
 | `findMath(text, inCode)` | Maths, labels, and `{ref …}` in order, outside code |
 | `numberLabels(items, settings, { sections })` | `{ numbers, byStart }` |
 | `refText(label, numbers, names)` | How a reference reads, or null |
@@ -252,6 +258,36 @@ Prose-aware three-way merge and comparison. Design: [merging](merging.md).
 `wordDelta(before, after)` (`{ added, removed }`), `similarity(x, y)`, `similar(x, y)`, `budgetOf(max)`, and
 `myers(a, b, budget)` (a bounded alignment).
 
+### wordcount.js
+
+Counting for Tools → Count… and the status line, with no DOM, for servers and builds too.
+
+| Export | |
+|---|---|
+| `wordCount(text, settings)` | Words, characters, and paragraphs, by part, plus `things` (figures, tables, equations, citations, footnotes, cross-references) |
+| `wordCountLine(text, settings)` | The status line's words text, with the limit ("4,212 / 4,000 words") |
+| `wordsIn(text)` | Words in a plain stretch of text, by Count's rules |
+| `citationWords(cue)`, `citationWorks(text)` | A citation's words when citations count; the distinct works cited |
+| `formatCount(n)` | A number as the dialog shows it |
+| `PARTS`, `THINGS` | The parts and the things counted, in order |
+
+### limits.js
+
+Limits in words, characters, characters without spaces, paragraphs, and pages (an estimate), for the limit meter and
+Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
+
+| Export | |
+|---|---|
+| `limitStatus(result, settings, from)` | `{ limits, closest, percent, level }`: each limit set (`{ unit, one, many, limit, count, ratio, percent, level, from, estimate, wordsPerPage? }`), the fullest, its percent, and `'none'`, `'ok'`, `'near'`, or `'over'`. `from` is `describeDocument`'s |
+| `documentLimits(settings, from)` | The limits set (above 0): `[{ unit, limit, from }]` |
+| `meterText(status)`, `meterLines(status)` | The meter's words ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."), whole or as the tooltip's lines |
+| `limitPhrase(limit, { from })` | One limit in words; pages read "about 6.5 of 10 pages" |
+| `limitsNote(status)` | Count's line: "Limits: 4,000 words, set by the site; 10 pages (estimated)." or "No limits." |
+| `limitCrossing(state, status, slack)` | What to say as the fullest limit passes 90% and 100%: `{ state, say }`, `say` `'near'`, `'over'`, or `null`, once each until the text drops back by `slack` (0.02) |
+| `limitLevel(ratio)`, `limitPercent(ratio)` | `'ok'`, `'near'` (90% or more), or `'over'` (past 100%); a whole percent that never rounds across the limit |
+| `pagesEstimate(words, wordsPerPage)` | Pages, to one decimal place, at `wordsPerPage` (default `WORDS_PER_PAGE`, 500) |
+| `LIMIT_UNITS`, `LIMIT_FROM`, `WORDS_PER_PAGE`, `NEAR` | The units in order; how each layer reads ("set by the site"); 500; 0.9 |
+
 ### tables.js
 
 | Export | |
@@ -273,6 +309,27 @@ Prose-aware three-way merge and comparison. Design: [merging](merging.md).
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
 | `openBreak(editor, found)` | The Break dialog (internal) |
+
+### box.js
+
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+the browser alike.
+
+| Export | |
+|---|---|
+| `TAG`, `BOX_LABEL`, `BOX_OPTIONS`, `BOX_END`, `BOX_CLOSE` | The tag word, the label pattern (`box:name`), the options a box reads, the end line, and the HTML that closes a box |
+| `FILLS`, `COLOURS`, `BORDERS`, `STYLES`, `SIZES`, `FLOATS`, `ALIGNS` | The words each option accepts (`FILLS` and `COLOURS` are `{ id, label }`) |
+| `PRESETS`, `boxPresets(...extras)` | The built-in presets (sidebar, note, warning, read-aloud), and those in force with a site's added (`window.DRAFT_BOXES`, the `boxes` option), each value checked: `{ presets, problems }` |
+| `safeColour(v)`, `checkBoxOption(key, value)` | The checks: a CSS colour this lets through (hex, `rgb()`, `hsl()`, named), or null; one option's `{ ok, value, css?, message? }` |
+| `splitSegments(body)`, `decodeValue(raw)`, `encodeValue(v)` | The tag language's pieces, quoting, and escaping, as a box reads and writes them |
+| `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
+| `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
+| `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
+| `boxInsert(value, start, end, opener)`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines) and Remove the box (its text stays) make |
+| `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
+| `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
+| `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
+| `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
 
 ### frontmatter.js and yaml.js
 
@@ -310,6 +367,7 @@ takes footnote definitions out of the text (used by it). Imports `code.js`: copy
 | `textHash(str)`, `pack(text)`, `unpack(stored)` | Storage |
 | `whenLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
 | `countWords`, `wordDelta` | Re-exported from `words.js` |
+| `ACTOR_KINDS`, `normalizeActor(a)`, `normalizeSources(list, length)` | Who made a version (a person, a model, or the system), and the stretches others composed |
 
 ### github.js
 
@@ -321,6 +379,24 @@ Saving where Sveltia's editorial workflow would:
 
 `resolveFileMenu(options)` (what File holds), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
 `standaloneHTML({ title, article, lang, at, articleClass })` (Export ▸ HTML's file), and `EXPORT_CSS`.
+
+### tools-menu.js
+
+`resolveToolsMenu(options)` (what Tools holds, from the `tools` option) and `RESERVED_TOOLS` (the editor's own item ids).
+
+### report.js
+
+Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
+`{ title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }`.
+
+- `reportText(report)`: plain text, the labels padded and the values lined up on the right, ending in a newline.
+- `reportHTML(report)`: a simple HTML table per section (heading as caption, column headers, a header cell for each
+  row), everything escaped; the clipboard's second flavour, for mail programs that paste tables.
+- `reportDate(date?)`: "24 Dec 2026".
+- `copyReport(report, { announce, fallback, clipboard })`: puts both on the clipboard (`text/plain` and `text/html`,
+  or plain text alone where the browser takes only that) and calls `announce('Copied')`; where there is no clipboard
+  or it refuses, calls `fallback(text)` (show it selected, for ⌘C) and says how to copy it. Call it straight from a
+  click or a key. Resolves to `'copied'` or `'manual'`.
 
 ### host.js
 
@@ -345,14 +421,20 @@ Exported for tests; open them through the editor, not directly.
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
 | `document-dialog.js` | `openDocumentSettings(bridge)` |
+| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `box-dialog.js` | `openBox(editor, found, { presets })` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy })` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })` |
+| `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
+| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
+| `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |
+| `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
 
 ## CSS custom properties
 
@@ -372,10 +454,13 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-error` | `#b3261e` | Errors |
 | `--di-warn-bg`, `--di-warn-ink`, `--di-warn-line` | `#fff4d6`, `#6b3d00`, `#c27a00` | Banners and warnings |
 | `--di-del-bg`, `--di-del-ink`, `--di-ins-bg`, `--di-ins-ink` | `#fbe3df`, `#8a1c12`, `#dff1e3`, `#1d5a2c` | Deleted and inserted words in comparisons and merges |
+| `--di-meter`, `--di-meter-near`, `--di-meter-over`, `--di-meter-track` | `var(--di-focus)`, `var(--di-warn-line)`, `var(--di-error)`, `var(--di-line)` | The limit meter (and Count's limit bars): under 90%, from 90%, over the limit, and the empty track |
 | `--di-sans`, `--di-serif`, `--di-mono` | System stacks | Fonts (none are loaded) |
 | `--di-radius` | `12px` | The frame's corner radius |
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |
 | `--di-tidy-measure`, `--di-tidy-top`, `--di-tidy-font`, `--di-tidy-leading` | Set by Plain | Tidy view's column in Plain |
 | `--di-tab-w`, `--di-tab-h` | Set by the table dialog | Internal |
+| `--di-fill-<name>`, `--di-line-<name>` | The box palette (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`) | A named fill and its border colour, with light, dark, and print values (on `:root`, or any element with `data-di-theme`) |
+| `--di-box-border`, `--di-box-colour`, `--di-box-fill`, `--di-box-radius`, `--di-box-padding`, `--di-box-width` | Set by `applyBoxStyles` | One box's custom values |
 
-Attribute: `data-di-theme="light" | "dark"` on the editor's element fixes the theme.
+Attribute: `data-di-theme="light" | "dark"` on the editor's element fixes the theme (and, on any element, the box palette inside it).

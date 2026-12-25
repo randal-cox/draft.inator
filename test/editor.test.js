@@ -51,6 +51,12 @@ test('title and counts', () => {
   assert.equal(r.citations, 1);
 });
 
+test('counts: a citation in a figure\'s caption is counted, as Tools → Word count… counts it', () => {
+  const r = renderArticle('{figure /a.png | alt:"x" | caption:"Masks {cite bell-1992-ritual}"}\n\nText {cite bell-1992-ritual}.', { render: md });
+  assert.equal(r.citations, 2);
+  assert.equal(r.figures, 1);
+});
+
 test('a block that is not enabled is skipped: its tags stay as text', async () => {
   const r = renderArticle('A {cite bell-1992-ritual}.\n\n{figure /a.png | alt:"x"}', { render: md, blocks: ['citation'] });
   assert.equal(r.citations, 1);
