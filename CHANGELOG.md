@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
+  contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
+  `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went
+  to the first. The note used first keeps the readable id; the next ones add `-2`, `-3`, … in order of first use, and
+  every reference (`fnref:…`) and back-link uses the note's own id (markdown-extras.js). Labels that don't collide keep
+  the ids they had. Recorded in docs/data-contract.md, "The Markdown".
 - **Five small fixes reported by contamination** (25 Dec 2026; none changes what a block reads or writes).
   - **Backticks in different table cells no longer make a code span.** In ``| a ` | {ref eq:one} and $y$ | b ` |``,
     `codeRanges` (code.js) took the middle cell for code, so `numberDocument` missed the reference and `renderArticle`

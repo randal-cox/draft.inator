@@ -17,6 +17,16 @@ import { fenceMarks, codeFinder } from './code.js';
 
 const slug = s => String(s).replace(/[^\w-]/g, '-');
 
+/** A note's id in the page: its label made safe (slug), and, when another note in the same article already has that
+ * id ("[^a.b]" and "[^a-b]" are both a-b; so are "café" and "cafè"), -2, -3, … after it, in order of first use. */
+function uniqueId(label, taken) {
+  const base = slug(label);
+  let id = base;
+  for (let k = 2; taken.has(id); k++) id = `${base}-${k}`;
+  taken.add(id);
+  return id;
+}
+
 /**
  * Lift footnote definitions out of Markdown: a line "[^label]: text", and the lines after it that are indented (by
  * four spaces or a tab, as Python-Markdown wants), blank lines between them kept. Code is left alone.
@@ -138,7 +148,7 @@ export function footnoteChips(markdown) {
 
 /** The marked extension. `marked` is the instance it's used with (notes are drawn with it). */
 export function markdownExtras(marked) {
-  let notes = new Map(), order = [], uses = new Map(), depth = 0;
+  let notes = new Map(), order = [], uses = new Map(), ids = new Map(), taken = new Set(), depth = 0;
   // Superscript and subscript: no unescaped space inside, as Pandoc has it; "\ " is a space.
   const script = (name, mark, tag) => ({
     name, level: 'inline',
@@ -163,11 +173,10 @@ export function markdownExtras(marked) {
           return { type: 'footnoteRef', raw: m[0], label: m[1] };
         },
         renderer(t) {
-          if (!order.includes(t.label)) order.push(t.label);
-          const n = order.indexOf(t.label) + 1, k = (uses.get(t.label) || 0) + 1;
+          if (!order.includes(t.label)) { order.push(t.label); ids.set(t.label, uniqueId(t.label, taken)); }
+          const n = order.indexOf(t.label) + 1, k = (uses.get(t.label) || 0) + 1, note = ids.get(t.label);
           uses.set(t.label, k);
-          const id = `fnref${k > 1 ? k : ''}:${slug(t.label)}`;
-          return `<sup id="${id}"><a class="footnote-ref" href="#fn:${slug(t.label)}">${n}</a></sup>`;
+          return `<sup id="fnref${k > 1 ? k : ''}:${note}"><a class="footnote-ref" href="#fn:${note}">${n}</a></sup>`;
         }
       },
       script('superscript', '^', 'sup'),
@@ -177,7 +186,7 @@ export function markdownExtras(marked) {
       preprocess(markdown) {
         if (depth) return markdown;
         const lifted = liftFootnotes(markdown);
-        notes = lifted.notes; order = []; uses = new Map();
+        notes = lifted.notes; order = []; uses = new Map(); ids = new Map(); taken = new Set();
         return lifted.body;
       },
       postprocess(html) {
@@ -186,7 +195,7 @@ export function markdownExtras(marked) {
         try {
           const items = [];
           for (let i = 0; i < order.length; i++) {   // a note can refer to another: the list may grow as it's drawn
-            const label = order[i], id = slug(label), n = uses.get(label) || 1;
+            const label = order[i], id = ids.get(label), n = uses.get(label) || 1;
             let body = marked.parse(notes.get(label) || '').trim();
             const back = Array.from({ length: n }, (_, k) =>
               `<a class="footnote-backref" href="#fnref${k ? k + 1 : ''}:${id}" title="Back to the text">&#8617;</a>`).join(' ');
