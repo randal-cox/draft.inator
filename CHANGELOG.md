@@ -27,6 +27,127 @@
   strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
   `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
   header and footer blocks), recorded in the data contract.
+- **Live figures ("trusted JS figures")**, Randal's top priority, for contamination and then docs.inator. A figure's
+  source may be `js:<name>`, a renderer the host registered, with its typed settings as ordinary options in the same
+  tag: `{figure js:wave | label:fig:wave | alt:"…" | caption:"…" | amplitude:.60 | frequency:2 | colour:blue}`.
+  Alt text, caption, credit, licence, source, alignment, width, wrap, and `fig:` labels mean what they mean for an
+  image, and images and live figures share one numbering and `{ref fig:…}`. Only registered code runs; the text never
+  carries code (docs/editor.md, "Live figures", says where the boundary is).
+  - Hosts register renderers with mountEditor's `figures: { renderers }` or `window.DraftFigures.register(name, r)`
+    (forms.js). A renderer has a `label`, a typed `params` schema (number, integer, string, enum, boolean, with min,
+    max, step, choices, default, required, label, and help), `render(params, { el, theme, signal, width })`, and
+    optionally `toSVG`, `fingerprint`, and `validate`.
+  - Round trips: every option is kept in order with its exact text; numbers keep their spelling (`.60`, `1e-3`, `-0`);
+    editing one setting changes only that option, spacing included. Contamination's figure line round-trips byte for
+    byte. Unknown settings are reported as errors and never dropped. The Figure block now writes a `js:` source bare.
+  - The preview draws live figures asynchronously, keeps drawings by their settings, cancels drawings no longer
+    needed, and shows an accessible error for a renderer that fails or takes too long (`figures.timeout`, 10 seconds),
+    or for settings with problems (counted in the status line's "to fix"). Without the renderer: the host's saved SVG
+    (`figures.staticSVG`), else the alt text, caption, and "Needs js:name".
+  - **One Figure dialog for images and live figures** (Randal's review): once a renderer is registered, Insert →
+    Figure… and Edit open it with **Image** or **Live figure** at the top, a segmented control; switching keeps alt
+    text, caption, credit, licence, source, label, and layout, and switching back brings back the other kind's path or
+    settings. A live figure has a renderer picker, a form drawn from the schema (typed inputs with ranges and help,
+    selects for choices), and the figure drawn as settings change. There is no separate Insert → Live figure… (the
+    `live-figure` command stays, for a host's button). Built like the other dialogs, so the movable-dialogs hook (#106)
+    picks it up.
+  - **A dialog layout that holds up**: the drawing on top, or beside the form only when there is room (a container
+    query); the form in one column that scrolls; the buttons always in view (checked at 900 pixels tall). **Settings**
+    and **Layout** (align, width, wrap) are disclosures with a one-line summary when closed ("amplitude .60,
+    frequency 2, colour blue"): Layout closed by default, Settings open when inserting and closed when editing, their
+    state remembered for the session.
+  - **Every select in a dialog is drawn alike**: the edge and the drawn chevron of Compare's selects (#111), in one
+    rule in editor.css. The "What it draws" help line is gone.
+  - **Randal's third review of the dialog** ("looking a lot better"): **two panels**, for an image and a live figure
+    alike: the form on the left; How it looks (the drawing, or the image) above **What it writes** (the exact tag,
+    read-only, monospace, wrapping, updated as fields change) on the right; stacked when narrow (the look, the form,
+    then What it writes, folded), the buttons always in view (checked at 1400×900, 900×900, and 900×640).
+    **Disclosures for everything**: the image chooser (or the renderer) and the label stay at the top; **Description**
+    (alt text, caption) open, **Credit** (credit, licence, source) and **Layout** closed, and **Settings** for a live
+    figure, each with a one-line summary when closed and its state remembered for the session. A **licence quick
+    menu** beside the Licence field (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0,
+    Public domain, All rights reserved) fills the field, and free text still works; hosts add their own with
+    `figures: { licences: [...] }`. The **segmented control** is now one style in editor.css, shared with Compare's
+    Inline or Side by side: one border, the chosen segment filled with corners that meet the border, no underline,
+    and a focus ring on the focused segment alone, only from the keyboard (the dialog now opens on the first field,
+    not the choice). The renderer select sits with the image chooser and is drawn as every dialog select (a browser
+    check compares them). Every figure now opens this dialog, with or without a renderer (without one, Image alone).
+    New in `js-figure-dialog.js`: `GROUPS`, `LICENCES`, `licenceChoices`, and `creditSummary`;
+    `disclosureStates` covers every group. Nothing a block reads or writes changes.
+  - **Required fields always in view** (Randal, 25 Dec 2026: the disclosures could hide required fields): the top of
+    the form holds, in order, the image chooser (or the renderer), alt text, caption, and label (`TOP_FIELDS`);
+    Description is no longer a disclosure, leaving Settings, Credit (closed), and Layout (closed). Save's complaint
+    (such as missing alt text) is said beside the buttons, always in view, with the field marked; a disclosure with a
+    problem inside opens and its summary says "Needs a fix". `descriptionSummary` is gone. A new design rule in
+    docs/editor.md: a disclosure never hides a required field. Nothing a block reads or writes changes.
+  - **Settings changes said in words in the history**: Compare versions puts "Figure 2 (wave): frequency 2 → 3" above
+    a changed tag (inline and side by side), and its summary says "settings changed in 1 tag", not "only spacing
+    differs"; Who wrote what says "Brad Lee changed frequency 2 → 3 on 24 Dec" for the changed value, the rest of the
+    tag keeping its writer. For `{figure …}`, `{box …}`, and `{cite …}` options, from a new pure module,
+    `src/editor/tag-options.js` (`diffTagOptions`, `describeTagChange`, `tagChanges`). Nothing a block reads or
+    writes changes.
+  - Static output for print, PDF, export, and servers: drawings print as vector SVG with their numbers and captions,
+    and Print and Export wait for figures being drawn. Each drawing is stamped with its renderer, label, fingerprint,
+    and the whole tag (`<metadata>` and data attributes), so the SVG alone says how to make it again.
+    `editor.figureSVG(label)`, `editor.figureSVGs()`, and, with no editor, `renderStatic(text, renderers)`.
+  - One pure module for hosts: `src/editor/js-figures.js` (parse, serialize, set one option, read typed settings,
+    render, renderStatic, stamp). The data contract gains the `js:` source (additive).
+  - The demo: a synthetic `js:wave` renderer (`demo/editor/wave.mjs`) and `?sample=figures`. Tests:
+    `test/js-figures.test.js`, `test/tag-options.test.js`, `test/figure-dialog.test.js`, and a browser check,
+    `test/browser/js-figures.check.cjs` (Playwright; not part of `npm test`), which also checks the dialog in short
+    windows and Compare's wording.
+- **Stop wrapping, a Box button, and boxes kept out of quotes and lists** (Randal, 25 Dec 2026, from a screenshot in
+  which a heading and a block quote wrapped beside a floated figure, and a box split a quote's sentence). **This adds
+  syntax and changes what the preview draws**, so it is Randal's to merge.
+  - **`{break wrap}`** ("a curly plugin that says stop wrapping"): a new kind in the break family, on a line of its
+    own; what follows starts below any floated figure or box (`clear: both`), on screen and in print. In the preview and
+    on paper it is invisible, an empty `<div class="di-break-wrap" aria-hidden="true">` with no words, no
+    marker, and nothing for a screen reader (Randal: "that should be invisible"); the writer sees it as a chip in Tidy
+    view. Insert → Break →
+    Stop wrapping, the Break dialog, and a chip in Tidy view. Named `wrap` (not `float` or `clear`) because the break
+    names what breaks, "wrap" is already the writer's word (`wrap:yes`), and Word calls it a "text wrapping break".
+  - **Headings stop wrapping** ("stopping by header value"): a new document setting, `layout.clear_at` (File →
+    Document settings… → Layout), default 2: a `#` or `##` heading after a floated figure or box starts below it, with
+    an empty `<div class="di-clear" aria-hidden="true">` put before it (only when a float came before it); 0 for
+    never. Floated figures had no stop at all before; floated boxes stopped at `h1` to `h3` by a CSS sibling rule,
+    which is gone (`clear_at: 3` brings `###` back). New: `headingClears`, `CLEAR_HTML`, `WRAP_HTML` (`breaks.js`).
+  - **The Box button** in the insert row is now labelled "Box", like Equation and Figure (it was an unlabelled icon),
+    and a host can turn it and Insert → Box… off with `insert: { box: false }` (#135's option; `INSERT_ITEMS` gains
+    `box`, and Break's commands gain `break-wrap`).
+  - **Boxes only at the top level, as Markdown reads it** (a fix): a `{box …}` line indented under a list item, or
+    straight after a quote's or an item's text with no blank line between (a lazy continuation line), was drawn as a
+    box, splitting the quote or list and its sentence around it. It now stays text, with a note. **Insert → Box with
+    the cursor or a selection in a quote or a list goes around the whole quote or list**, and the dialog says so
+    (before, it split the line at the cursor). New: `containerMarks` (`code.js`), `containerAround` (`box.js`).
+  - Docs: writers.md ("Stopping the wrap"), editor.md ("Stopping text wrapping"), the data contract (Breaks, Boxes,
+    and the `document:` key), document-settings.md, integration.md, and api.md. The `?sample=boxes` demo shows both
+    stops. Tests: `test/clear-wrap.test.js`, and a browser check, `test/browser/clear-wrap.check.cjs`.
+- **"Open in another tab" goes when the other tab closes** (a fix; Randal: "The message does not go away when I close
+  the other tabs"). The bar was shown the first time another tab was heard and never updated: a tab's bye was noted
+  but nothing hid the bar, and a tab that died without a bye was kept as open for good (which also kept its recovery
+  copy from being offered). Now each tab says it's still here every 2 seconds, a tab not heard from for 6 seconds
+  (2½ minutes if hidden, as browsers slow background timers) is taken as closed, and the bar comes and goes with the
+  other tabs: it goes, with a word to screen readers, when the last one closes, and comes back when another opens.
+  New: `presenceBook` and `PRESENCE_TIMES`, and `tabPresence`'s `onChange`, `times`, `hidden`, and `beat()`
+  (`versions-extras.js`). Nothing a block reads or writes changes. Tests: `test/versions-extras.test.js`, and a
+  browser check, `test/browser/other-tab.check.cjs`.
+
+- **A context menu in the text** (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts
+  of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the
+  menubar's, with icons, holding only what fits. The few things used most are at the top and the rest in Format ▸
+  and Insert ▸, the menubar's own submenus (Randal's review: "Perhaps we have some frequently used things in the base
+  of the menu and some submenus"): on a selection, Cut, Copy, Paste, Bold, Italic, Link, then Format ▸
+  (Strikethrough, Superscript, Subscript, Code, Heading 1–3, Normal text, Quote, lists) and Insert ▸ (Citation…,
+  Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, Break ▸); on empty text, Paste, Insert ▸, and Format ▸;
+  on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow hint; on a footnote's chips Edit… is Go to note, or Go to where it’s used, and a note's fixed `[^1]:` has no Remove or Move); then Find… and Count…. It knows
+  the line: on a `##` heading, Format ▸ shows Heading 2 checked and changes the level by its `#` marks alone
+  (`lineFormat`); a list or a quote is checked likewise; what doesn't fit is left out (no Table in a table, no Box in a
+  box, no headings in a list, nothing in code). Submenus open with Right and close with Left, with `aria-haspopup`
+  and `aria-expanded`. Cut, Copy, Paste, and Find… are the Edit menu's; Paste only where the browser allows it. Alt (Option) with a right-click gives the browser's own menu, with its spelling suggestions. New option
+  `contextMenu` (`false` to turn it off; `{ items }` for a host's own), and an internal registry
+  (`createContextItems`) for other features, such as comments (`src/editor/context-menu.js`). Remove takes only the
+  chip and a space or blank line beside it, as one Undo step. Tests: `test/context-menu.test.js`, and a browser check,
+  `test/browser/context-menu.check.cjs`.
 - **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
   the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
   there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):

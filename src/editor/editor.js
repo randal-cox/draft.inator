@@ -28,7 +28,7 @@ import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './t
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { paginate, sheetCSS } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
-import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
@@ -44,7 +44,9 @@ import { wordCount, wordCountLine, formatCount } from './wordcount.js';
 import { openCount, choicesForDocument } from './wordcount-dialog.js';
 import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
+import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
+import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
 import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections } from './pages.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -120,6 +122,10 @@ export function bodyKind(body) {
  * @param {string[]} [options.blocks]  Only these blocks (ids, such as ['citation']); default: every block loaded.
  * @param {(path: string) => string | null} [options.imageURL]  Where to load an image from; null if it isn't
  *   available (shown as a note, not a broken image). Default: the path itself.
+ * @param {{ renderers?: object|Map, cache?: Map, staticSVG?: Function, mode?: string }} [options.figures]  Live figures:
+ *   the renderers (default window.DraftFigures's), drawings already made (by drawingKey), the host's saved SVG for a
+ *   figure whose renderer isn't here, and the theme's mode. A figure not drawn yet is a placeholder, listed in the
+ *   result's `jsFigures` for the caller to draw (renderFigure).
  * @param {object} [options.components]  The blocks, for a page or server with no window.DraftForms: { citation, figure }
  *   as the blocks register them (see printDocument). Default: the ones the page loaded.
  * @param {object[]} [options.works]  The works list (default window.DRAFT_WORKS), for the plain notes list.
@@ -174,13 +180,18 @@ export function renderArticle(text, options = {}) {
   const slotted = findSlotBlocks(text);
   const inSlot = (a, z) => slotted.blocks.some(b => a >= b.start && z <= b.end);
   const slots = slotted.blocks.map(b => ({ ...b, kind: 'slot' }));
-  const found = [...blocks, ...maths, ...tableFrames, ...breaks].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
+  // Where floats stop by themselves: headings of layout.clear_at's level and above (# and ## by default), outside
+  // boxes (a heading in a floated box mustn't end its own float). A clear goes in only where a float came before.
+  const clearAt = Number.isInteger(settings.layout?.clear_at) ? settings.layout.clear_at : 2;
+  const clears = headingClears(text, clearAt, blocks.inCode).filter(at => !inBlock(at, at + 1) && !inFrame(at, at + 1)
+    && !boxed.boxes.some(x => at > x.open.start && at < x.close.end)).map(at => ({ kind: 'clear', start: at, end: at }));
+  const found = [...blocks, ...maths, ...tableFrames, ...breaks, ...clears].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
   const crossref = [...numbered.diagnostics, ...boxed.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message }))];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
-  let out = '', last = 0, columns = false;
+  let out = '', last = 0, columns = false, floating = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
   const inline = s => {
     const marks = [];
@@ -193,6 +204,32 @@ export function renderArticle(text, options = {}) {
     for (const m of marks) { o += text(s.slice(at, m.start)) + draw(m); at = m.end; }
     return o + text(s.slice(at));
   };
+  // A live figure ({figure js:wave | …}): drawn by the host's registered renderer. The drawing comes from the cache
+  // when it has been drawn before; otherwise a placeholder the editor fills when the renderer is done (jsFigures). With
+  // no such renderer on this page: the host's saved static SVG, if it gives one, else the alt text and what it needs.
+  const FIG = options.figures || {};
+  const renderers = FIG.renderers instanceof Map ? FIG.renderers : resolveRenderers(FIG.renderers, W.DraftFigures?.renderers);
+  const jsFigures = [];
+  function liveFigure(js, d, b) {
+    const alt = esc(String(d.alt || '').replace(/\\([{}])/g, '$1')), r = renderers.get(js.name), need = esc('js:' + js.name);
+    if (!r) {
+      let saved = null;
+      try { saved = FIG.staticSVG ? FIG.staticSVG({ name: js.name, label: d.label || null, tag: b.match[0] }) : null; } catch { saved = null; }
+      if (typeof saved === 'string' && /<svg\b/i.test(saved)) return `<div class="di-jsfig di-jsfig-static" data-di-jsfig="${need}">${saved}</div>`;
+      return `<div class="di-jsfig di-jsfig-missing" role="img" aria-label="${alt}"><p>${alt}</p><p class="di-jsfig-note">Needs ${need}, which isn't on this page.</p></div>`;
+    }
+    const p = readParams(js, r);
+    if (p.errors.length) {
+      for (const e of p.errors) crossref.push({ code: 'figure-' + e.code, at: b.start, label: d.label || null, message: `${d.label || need}: ${e.message}.` });
+      return `<div class="di-jsfig di-jsfig-error" role="group" aria-label="${esc((d.label || need) + ' can\'t be drawn')}"><p>${alt}</p>`
+        + `<p class="di-jsfig-note"><strong>${need} can't draw this figure.</strong></p><ul class="di-jsfig-errors">${p.errors.map(e => `<li>${esc(e.message)}.</li>`).join('')}</ul></div>`;
+    }
+    const key = drawingKey(js.name, r, p.values, FIG.mode || 'light'), hit = FIG.cache?.get(key);
+    if (hit?.markup) return `<div class="di-jsfig" data-di-jsfig-key="${esc(key)}">${hit.markup}</div>`;
+    if (hit?.error) return `<div class="di-jsfig di-jsfig-error" role="group" aria-label="${esc((d.label || need) + ' can\'t be drawn')}"><p>${alt}</p><p class="di-jsfig-note">${need} couldn't draw this figure: ${esc(hit.error)}.</p></div>`;
+    jsFigures.push({ key, name: js.name, renderer: r, values: p.values, label: d.label || null, alt: d.alt || '', tag: b.match[0] });
+    return `<div class="di-jsfig di-jsfig-pending" data-di-jsfig-key="${esc(key)}" role="img" aria-label="${alt}" aria-busy="true"><p class="di-jsfig-note">Drawing ${need}…</p></div>`;
+  }
   function draw(b) {
     if (b.kind === 'math') {
       const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : b.display ? eqNumbers.get(b.start) : undefined, macros: options.mathMacros });
@@ -214,15 +251,18 @@ export function renderArticle(text, options = {}) {
     out += text.slice(last, b.start);
     if (b.kind === 'figure') {
       const d = b.data, n = d.label && numbers.get(d.label);
-      const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean).join(' ');
+      const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
       const credit = [d.credit, d.licence].filter(Boolean).join(', ');
       const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, names) + after)}</span> ` : '';
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
-      const url = d.src ? imageURL(d.src) : null;
-      const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
+      const js = parseFigure(b.match[0]);
+      const url = d.src && !js.name ? imageURL(d.src) : null;
+      const img = js.name ? liveFigure(js, d, b) : !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
-      out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (js.name) cls.push('js-figure');
+      out += hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (d.wrap && (d.align === 'left' || d.align === 'right')) floating = true;
     } else if (b.kind === 'table-open') {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
       // under it. Numbered on its own (Table 1, apart from figures).
@@ -235,6 +275,7 @@ export function renderArticle(text, options = {}) {
       out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
     } else if (b.kind === 'box-open') {
       out += '\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n';
+      if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
       out += '\n\n' + hold(BOX_CLOSE) + '\n\n';
     } else if (b.kind === 'slot') {
@@ -245,6 +286,11 @@ export function renderArticle(text, options = {}) {
       const section = b.type === 'section', ends = section && columns, starts = section && b.columns > 1;
       out += '\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : '');
       if (section) columns = starts;
+      if (b.type === 'wrap') floating = false;
+    } else if (b.kind === 'clear') {
+      // A heading that stops the wrapping: an empty block with clear: both just before it.
+      if (floating) out += '\n\n' + hold(CLEAR_HTML) + '\n\n';
+      floating = false;
     }
     else out += hold(draw(b));
     last = b.end;
@@ -280,7 +326,7 @@ export function renderArticle(text, options = {}) {
   const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
   return { html, title: h1 ? h1[1] : '', words: wc.words,
     citations: wc.things.citations.count, figures: wc.things.figures.count,
-    equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics };
+    equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics, jsFigures };
 }
 
 /** Citation styles whose references are a numbered list (the rest get hanging indents and no numbers in print). */
@@ -360,6 +406,12 @@ export function recoveryChoice(given, kept) {
  * @param {(name: string) => string} [options.zoneLabel]  A zone's readers in words, for the merge view ("members only").
  * @param {{ fetch?: Function, accepted?: Function, extraItems?: Function, onExtraItem?: Function }} [options.merge]
  *   Merging when a Save is refused with `conflict`, or a newer version arrives (docs/editor.md, "Merging").
+ * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number, licences?: Array<string|{ value: string, label?: string }> }} [options.figures]
+ *   Figures. Live figures ({figure js:<name> | …}): the host's renderers by name (with window.DraftFigures's, which
+ *   these win over), `staticSVG({ name, label, tag })` → a saved SVG string to show when a figure's renderer isn't
+ *   here, the time a renderer may take (default 10 s), and the width static drawings are made at (default 640).
+ *   docs/editor.md, "Live figures". Only registered code runs; the text never carries code. `licences`: more choices
+ *   for the Figure dialog's licence menu, after the standard ones (LICENCES, js-figure-dialog.js).
  * @param {object} [options.importer]  Turns on Import citations: { process, describe?, siteCache?, recordId?,
  *   onRecords? } (see src/editor/importer.js). `process` is citation.inator's processImportRequest.
  * @param {{ lookup?: Function, cache?: object, describe?: Function, kept?: object }} [options.cues]  Suggested cues
@@ -438,6 +490,8 @@ export function mountEditor(root, options = {}) {
     'break-page': 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-column': 'M5 4h5v16H5zM14 4h5v16h-5zM12 3v2M12 8v2M12 14v2M12 19v2',
     'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
+    // Stop wrapping: a float on the left, lines beside it, and a full-width line below it.
+    'break-wrap': 'M4 4h6v7H4zM13 5h7M13 8h7M13 11h7M4 15h16M4 19h16',
     // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
     count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
     // The Edit menu (and its keys): undo and redo arrows, scissors, two sheets, a clipboard, a dashed frame, a lens.
@@ -456,12 +510,18 @@ export function mountEditor(root, options = {}) {
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
-    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z'
+    'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z',
+    // The context menu's own (it shares the Edit menu's for Cut, Copy, Paste, and Find): a cross, and four arrows.
+    remove: 'M6 6l12 12M18 6 6 18',
+    // Its submenus: Insert ▸ a plus, Format ▸ a letter T.
+    insert: 'M12 5v14M5 12h14',
+    format: 'M5 7V4h14v3M12 4v16M9 20h6',
+    move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
   // A menu item, with the same icon (or letter) as its button, where it has one: the menus and the buttons look alike.
-  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
+  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', normal: '¶', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
   const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
     : ICONS[cmd] ? (i => (i.setAttribute('class', 'di-icon di-mi-icon'), i))(icon(cmd)) : null;
   const mi = (cmd, label, { key, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
@@ -490,14 +550,15 @@ export function mountEditor(root, options = {}) {
   let pageView = 'web';   // set to PAGE_VIEW.start once the pages are built (below)
   const viewItems = PAGE_VIEW.offer.map(v => mi('view-' + v, v === 'web' ? 'Web: flowing, as a site shows it' : 'Pages: as it prints', { kind: 'menuitemradio', extra: { 'data-view': v } }));
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
+  // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
-  const submenu = (label, items, iconName) => {
-    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub' },
+  const makeSub = (label, items, iconName, extra = {}) => {
+    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub', ...extra },
       [iconName && mark(iconName), el('span', { text: label }), el('span', { class: 'di-key', 'aria-hidden': 'true', text: '▸' })].filter(Boolean));
     const menu = el('div', { class: 'di-menu di-submenu', role: 'menu', 'aria-label': label, hidden: true }, items);
-    subs.push({ item, menu, items });
-    return el('div', { class: 'di-subwrap' }, [item, menu]);
+    return { item, menu, items, wrap: el('div', { class: 'di-subwrap' }, [item, menu]) };
   };
+  const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
   // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
@@ -584,13 +645,14 @@ export function mountEditor(root, options = {}) {
   ]);
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
     // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
-    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column and section breaks).
+    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column, section, and stop-wrapping
+    // breaks; and a box, labelled like the other insert buttons, around the selected lines).
     el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
-      ib('box', 'Box: a border around text (wraps the selected lines)')]),
+      ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
     el('div', { class: 'di-group' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
@@ -986,6 +1048,9 @@ export function mountEditor(root, options = {}) {
       + (caption ? `<div class="di-card-caption">${esc(caption)}</div>` : '');
   }
   function figureCard(d, name, what) {
+    const live = /^js:[a-z][a-z0-9_-]*$/.test(d.src || '');
+    if (live) return `<span class="di-card-thumb di-card-nothumb di-card-live">Live</span><div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
+      + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(d.src)}</div></div>`;
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
       : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
@@ -1102,6 +1167,55 @@ export function mountEditor(root, options = {}) {
   const blockAt = (text, at) => blocks(text).find(b => at >= b.start && at <= b.end);
   // An upload lives only in the browser it was made in; elsewhere renderArticle says so instead of a broken image.
   const imageURL = p => notImageFile(p) ? null : F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
+  // ---------- Live figures ({figure js:<name> | …}) ----------
+  // Only renderers the host registered draw (o.figures.renderers, then window.DraftFigures); the text never carries
+  // code. Drawings are kept by what made them (drawingKey), so the preview, redrawn at every pause in typing, shows a
+  // drawing at once once it has been made; a renderer still working when its figure leaves the text is cancelled.
+  const FIGS = { timeout: DEFAULT_TIMEOUT, width: 640, ...(o.figures || {}) };
+  const drawings = new Map(), drawing = new Map(), warnedRenderers = new Set();
+  function figureRenderers() {
+    const all = resolveRenderers(FIGS.renderers, window.DraftFigures?.renderers);
+    for (const p of all.problems) if (!warnedRenderers.has(p.name)) { warnedRenderers.add(p.name); console.warn(`draft.inator: the renderer js:${p.name} is left out: ${p.problems.join('; ')}.`); }
+    return all;
+  }
+  // The preview's colours, for a renderer that wants them; renderers should draw ink with currentColor, so dark mode
+  // and print follow by themselves.
+  function figureTheme() {
+    const cs = getComputedStyle(preview), v = k => cs.getPropertyValue(k).trim();
+    return { mode: /dark/.test(cs.colorScheme || '') ? 'dark' : 'light', ink: v('--di-ink') || cs.color, background: v('--di-bg'), accent: v('--di-accent'), muted: v('--di-muted') };
+  }
+  const figureOptions = () => ({ renderers: figureRenderers(), cache: drawings, staticSVG: FIGS.staticSVG, mode: figureTheme().mode });
+  const keep = (key, value) => { drawings.set(key, value); if (drawings.size > 60) drawings.delete(drawings.keys().next().value); };
+  function fillFigure(key) {
+    const hit = drawings.get(key);
+    for (const slot of preview.querySelectorAll('.di-jsfig-pending')) {
+      if (slot.dataset.diJsfigKey !== key) continue;
+      slot.classList.remove('di-jsfig-pending'); slot.removeAttribute('aria-busy');
+      if (hit.markup) { slot.removeAttribute('role'); slot.removeAttribute('aria-label'); slot.innerHTML = hit.markup; }
+      else { slot.classList.add('di-jsfig-error'); slot.setAttribute('role', 'group'); slot.innerHTML = ''; slot.append(el('p', { text: slot.getAttribute('aria-label') || '' }), el('p', { class: 'di-jsfig-note', text: `This figure couldn't be drawn: ${hit.error}.` })); }
+    }
+  }
+  // An SVG drawing is marked with what made it (stampSVG); a renderer that draws HTML (a canvas, say) is shown as it is.
+  const stampFigure = (markup, j) => (/<svg\b/i.test(markup) ? stampSVG(markup, { name: j.name, label: j.label, fingerprint: j.renderer.fingerprint, tag: j.tag, params: j.values, alt: j.alt }) : markup);
+  function drawFigures(jobs = []) {
+    const wanted = new Set(jobs.map(j => j.key));
+    for (const [key, job] of drawing) if (!wanted.has(key)) { job.controller.abort(); drawing.delete(key); }
+    const theme = figureTheme();
+    for (const j of jobs) {
+      if (drawing.has(j.key)) continue;
+      const controller = new AbortController();
+      const slot = [...preview.querySelectorAll('.di-jsfig-pending')].find(x => x.dataset.diJsfigKey === j.key);
+      const width = Math.round(slot?.getBoundingClientRect().width || FIGS.width);
+      const promise = renderFigure(j.renderer, j.values, { el: el('div'), theme, signal: controller.signal, width, timeout: FIGS.timeout })
+        .then(markup => keep(j.key, { markup: stampFigure(markup, j) }))
+        .catch(e => { if (e.name !== 'AbortError') keep(j.key, { error: e.message }); })
+        .finally(() => { if (drawing.get(j.key)?.controller === controller) { drawing.delete(j.key); if (drawings.has(j.key)) fillFigure(j.key); } });
+      drawing.set(j.key, { controller, promise });
+    }
+  }
+  // Waits for the figures being drawn (before printing or exporting), up to the time limit.
+  const figuresDrawn = () => Promise.race([Promise.all([...drawing.values()].map(j => j.promise)), new Promise(r => setTimeout(r, FIGS.timeout))]);
+
   // A long paper takes a while to draw (a 30,000-character article with citations and equations, about a second or
   // two), so the preview catches up just after typing pauses, with a quiet cue; a short one is drawn at once.
   let renderTimer = null, renderCost = 0;
@@ -1141,7 +1255,7 @@ export function mountEditor(root, options = {}) {
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes });
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions() });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
       for (const [k, v] of Object.entries({ 'panel-title': 'Citation details', 'panel-icon': 'none', 'access-settings': 'off', 'access-layout': 'flat', activation: 'hover', ...(o.citations.inspectorAttributes || {}) })) panel.setAttribute(k, v);
@@ -1149,6 +1263,7 @@ export function mountEditor(root, options = {}) {
       preview.replaceChildren(panel);
       try { panel.cache = o.citations.cache; } catch { /* the panel is a nicety: the formatted citations stand without it */ }
     } else preview.innerHTML = r.html;
+    drawFigures(r.jsFigures);
     // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
     note.hidden = r.formatted;
@@ -1287,6 +1402,7 @@ export function mountEditor(root, options = {}) {
     quote: () => prefixLines('> '),
     citation: () => openBlock('citation'),
     figure: () => openBlock('figure'),
+    'live-figure': () => openLive(null, { kind: 'live' }),   // the Figure dialog, starting as a live figure
     equation: async () => {
       const { openEquation } = await import('./equation.js');
       openEquation({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
@@ -1427,6 +1543,9 @@ export function mountEditor(root, options = {}) {
   // ---------- The block dialog ----------
   let editing = null;
   function openBlock(kind, range = null) {
+    // Every figure opens the one Figure dialog (js-figure-dialog.js): an image, or, once the host has registered a
+    // renderer, a live figure, with its disclosures, its licence menu, and what it writes beside the form.
+    if (kind === 'figure') { openLive(range); return; }
     const component = kind === 'citation' ? cite : figure;
     const data = range ? component.fromBlock(range.match) : kind === 'citation' ? { items: [{}] } : {};
     editing = { kind, range: range && { start: range.start, end: range.end, raw: range.match[0] }, data };
@@ -1452,6 +1571,14 @@ export function mountEditor(root, options = {}) {
     dialog.showModal();
     const first = dFields.querySelector('select, input:not([type=hidden]):not(.visually-hidden)');
     if (first) first.focus();
+  }
+  async function openLive(range, opts = {}) {
+    if (!range && opts.kind === 'live' && !figureRenderers().size) { announce('There are no live figures on this page: the site hasn\'t registered a renderer.'); return; }
+    const { openJsFigure } = await import('./js-figure-dialog.js');
+    openJsFigure({ el, root, figure, forms: F, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
+      replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'figure' }), announce, focus: () => source.focus(),
+      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL, licences: FIGS.licences,
+      labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {
     if (kind === 'citation' && d.items?.some(it => F.pendingChecks(it, cite.bound).length)) return 'Some things are marked to check: choose Keep or Clear for each.';
@@ -1571,14 +1698,19 @@ export function mountEditor(root, options = {}) {
     });
   });
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
-  function openSub(sub, focus) {
-    for (const x of subs) if (x !== sub) closeSub(x, false);
+  // `group`: the submenus it's among (the menubar's, or a context menu's), so opening one closes the others, but not
+  // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
+  const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  function openSub(sub, focus, group = subs) {
+    for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
-    if (focus) (sub.items.find(x => x.getAttribute('aria-checked') === 'true') || sub.items[0]).focus();
+    const list = subItemsOf(sub.menu);
+    if (focus) (list.find(x => x.getAttribute('aria-checked') === 'true') || list[0])?.focus();
   }
-  function closeSub(sub, refocus) {
-    if (!sub) { for (const x of subs) closeSub(x, false); return; }
+  function closeSub(sub, refocus, group = subs) {
+    if (!sub) { for (const x of group) closeSub(x, false, group); return; }
     if (sub.menu.hidden) return;
+    for (const x of group) if (x !== sub && sub.menu.contains(x.item)) closeSub(x, false, group);
     sub.menu.hidden = true; sub.item.setAttribute('aria-expanded', 'false');
     if (refocus) sub.item.focus();
   }
@@ -1717,6 +1849,7 @@ export function mountEditor(root, options = {}) {
   // dropped, and images that only this page can see (uploads not yet saved, the site's sample images) put in the file.
   async function articleForExport() {
     if (preview.classList.contains('di-updating')) render();   // a long article's preview may be waiting for typing to pause
+    await figuresDrawn();
     const copy = preview.cloneNode(true);
     const inspector = copy.querySelector(':scope > citation-inspector');
     if (inspector) inspector.replaceWith(...inspector.childNodes);
@@ -1922,6 +2055,200 @@ export function mountEditor(root, options = {}) {
   }
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
+
+  // ---------- The text's context menu (context-menu.js) ----------
+  // Right-click in the text, or Shift+F10 or the menu key, opens a small menu at the pointer or the caret, drawn as the
+  // menubar's menus are. What it holds depends on where: a selection, a chip, or empty text. Alt (Option) with the
+  // right-click gives the browser's own menu, for its spelling suggestions; `contextMenu: false` turns ours off.
+  // Other features add items to `contextItems` (comments: Comment…); hosts through the option's `items`.
+  const CTX = resolveContextMenu(o);
+  for (const p of CTX.problems) console.warn('draft.inator: ' + p);
+  const contextItems = createContextItems();
+  const canWrite = !!(globalThis.navigator?.clipboard?.writeText && window.isSecureContext);
+  let ctxMenu = null, ctxKeyHeld = false;
+  const keyText = k => (k && k.length === 1 ? keyName(k) : k);
+  // Where the caret is on the screen: Tidy view asks CodeMirror; a text box is measured with a hidden copy of it.
+  function caretPoint() {
+    if (source.tidy) { const c = source.caretRect(); if (c) return { x: c.left, y: c.bottom + 2 }; }
+    const ta = source.tidy ? sourceBox : source, r = ta.getBoundingClientRect();
+    if (source.tidy) return { x: r.left + 24, y: r.top + 24 };
+    const cs = getComputedStyle(ta), m = document.createElement('div'), probe = document.createElement('span');
+    for (const k of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+      'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight',
+      'textTransform', 'wordSpacing', 'textIndent', 'tabSize']) m.style[k] = cs[k];
+    Object.assign(m.style, { position: 'fixed', left: '0', top: '0', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', overflow: 'hidden' });
+    m.textContent = ta.value.slice(0, ta.selectionEnd); probe.textContent = '\u200b'; m.append(probe);
+    document.body.append(m);
+    const mr = probe.getBoundingClientRect(); m.remove();
+    const x = r.left + mr.left - ta.scrollLeft, y = r.top + mr.bottom - ta.scrollTop + 2;
+    return { x: Math.min(Math.max(x, r.left), r.right), y: Math.min(Math.max(y, r.top), r.bottom) };
+  }
+  function closeContextMenu(refocus) {
+    if (!ctxMenu) return;
+    ctxMenu.remove(); ctxMenu = null;
+    document.removeEventListener('pointerdown', outsideContext, true);
+    window.removeEventListener('resize', dropContext); window.removeEventListener('blur', dropContext);
+    if (refocus) source.focus();
+  }
+  const dropContext = () => closeContextMenu(false);
+  const outsideContext = e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeContextMenu(false); };
+  // What the menu is opened on, and what it can offer there.
+  function contextNow(hit) {
+    const a = source.selectionStart, z = source.selectionEnd, off = frontMatter.length, v = source.value;
+    const chips = chipsIn(v);
+    const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
+    const tidyOn = !!source.tidyOn;
+    // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
+    const line = lineContext(v, a, { tables: findTables(v), boxes: findBoxes(v, { presets: BOX_PRESETS }).boxes, inCode: codeFinder(v) });
+    return {
+      kind, line, at: off + z, text: whole(),
+      selection: { start: off + a, end: off + z, text: v.slice(a, z) },
+      chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
+      body: { chip, chips },
+      has: { cut: !!COMMANDS.cut, copy: !!COMMANDS.copy, paste: canPaste && !!COMMANDS.paste, copyTag: canWrite, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
+        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        table: !INSERT_OFF.has('table'), move: tidyOn && !!chip && !chip.fixed, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
+    };
+  }
+  // The editor's own items, run: Cut, Copy, Paste, and Find are the Edit menu's (as configured there). A citation or
+  // cross-reference on a selection goes after it, never in its place.
+  const after = () => source.setSelectionRange(source.selectionEnd, source.selectionEnd);
+  // Format ▸'s heading levels, Normal text, Quote, and lists change the line's marks only (lineFormat): Heading 3 on a
+  // ## line makes it ###, not ### ##.
+  const NAMES = { 0: 'Normal text', 1: 'Heading 1', 2: 'Heading 2', 3: 'Heading 3', quote: 'Quote', ul: 'Bulleted list', ol: 'Numbered list' };
+  const formatLines = (what, ctx) => {
+    const r = lineFormat(source.value, source.selectionStart, source.selectionEnd, what);
+    if (r.text === source.value.slice(r.start, r.end)) return;
+    replace(r.start, r.end, r.text, r.select);
+    const was = ctx.line || {};
+    announce(typeof what === 'number' ? `${NAMES[what]}.` : `${NAMES[what]} ${(what === 'quote' ? was.quote : was.list === what) ? 'off' : 'on'}.`);
+  };
+  const CONTEXT_RUN = {
+    citation: () => { after(); COMMANDS.citation(); },
+    reference: () => { after(); COMMANDS.reference(); },
+    figure: () => { after(); COMMANDS.figure(); },
+    h1: ctx => formatLines(1, ctx), h2: ctx => formatLines(2, ctx), h3: ctx => formatLines(3, ctx), normal: ctx => formatLines(0, ctx),
+    quote: ctx => formatLines('quote', ctx), ul: ctx => formatLines('ul', ctx), ol: ctx => formatLines('ol', ctx),
+    'chip-edit': ctx => openChip(ctx.body.chip.from),
+    'chip-remove': ctx => {
+      const c = ctx.body.chip, v = source.value;
+      const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
+        findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
+      const r = removeChip(v, c, { pair });
+      replaceAs('block', r.start, r.end, r.text, [r.text.length, r.text.length], null);
+      announce(`${String(c.title || c.kind).split(/[.:] /)[0]} removed. Undo puts it back.`);
+    },
+    'chip-copy': async ctx => { try { await navigator.clipboard.writeText(ctx.chip.text); announce('Tag copied.'); } catch { announce('The browser didn’t allow copying here.'); } },
+    'chip-move': ctx => source.moveHint(ctx.body.chip.from)
+  };
+  function runContext(it, ctx) {
+    if (it.section === 'more') { feed.flush(); return it.run(); }
+    if (CONTEXT_RUN[it.id]) return CONTEXT_RUN[it.id](ctx);
+    if (COMMANDS[it.id]) return COMMANDS[it.id]();
+  }
+  function openContextMenu(point, hit, byKeys) {
+    closeContextMenu(false);
+    const ctx = contextNow(hit);
+    const publicCtx = { kind: ctx.kind, at: ctx.at, text: ctx.text, selection: ctx.selection, chip: ctx.chip };
+    const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
+      ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
+    if (!list.length) return false;
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    // Items and submenus (Format ▸, Insert ▸, Break ▸), drawn as the menubar's are: a submenu with makeSub, an item
+    // with a check (Heading 2 ✓) as a menuitemradio or menuitemcheckbox, its check where the icon would be.
+    const ctxSubs = [], byId = new Map();
+    const draw = l => l.map(it => {
+      if (it === 'separator') return sep();
+      byId.set(it.id, it);
+      if (it.submenu) { const sub = makeSub(it.label, draw(it.submenu), it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) ? it.icon : null, { 'data-ctx-sub': it.id, tabindex: '-1' }); ctxSubs.push(sub); return sub.wrap; }
+      const checkable = it.role === 'menuitemradio' || it.role === 'menuitemcheckbox';
+      return el('button', { type: 'button', role: it.role || 'menuitem', 'data-ctx': it.id, tabindex: '-1', ...(checkable && { 'aria-checked': String(!!it.checked) }) },
+        [!(checkable && it.checked) && it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) && mark(it.icon), el('span', { text: it.label }),
+          it.key && !(it.id === 'find' && typeof EDIT.find === 'function') && el('kbd', { class: 'di-key', text: keyText(it.key), 'aria-hidden': 'true' })].filter(Boolean));
+    });
+    const menu = el('div', { class: 'di-menu di-context-menu', role: 'menu', tabindex: '-1', 'aria-label': `Actions for ${what}` }, draw(list));
+    root.append(menu); ctxMenu = menu;
+    // Kept inside the window: shifted left, or opened upwards, where it would run off.
+    const w = menu.offsetWidth, h = menu.offsetHeight, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(point.x, W - w - 4)) + 'px';
+    menu.style.top = Math.max(4, point.y + h > H - 4 ? Math.max(4, point.y - h) : point.y) + 'px';
+    // A submenu opens to the right, or to the left where the window ends, and moves up where it would run off below.
+    const openCtxSub = (sub, focus) => {
+      sub.menu.classList.remove('di-sub-left'); sub.menu.style.top = '';
+      openSub(sub, focus, ctxSubs);
+      const r = sub.menu.getBoundingClientRect();
+      if (r.right > W - 4) sub.menu.classList.add('di-sub-left');
+      if (r.bottom > H - 4) sub.menu.style.top = `calc(-.4rem - ${Math.ceil(r.bottom - H + 8)}px)`;
+    };
+    for (const sub of ctxSubs) {
+      sub.wrap.addEventListener('mouseenter', () => openCtxSub(sub, false));
+      sub.wrap.addEventListener('mouseleave', () => closeSub(sub, false, ctxSubs));
+    }
+    const subOf = item => ctxSubs.find(x => x.item === item);
+    const items = (m = menu) => subItemsOf(m);
+    // From the keyboard the first item has focus; from the pointer the menu itself does (nothing highlighted, as in the
+    // system's own menus), and Down or Up then goes to the first or last item.
+    (byKeys ? items()[0] : menu).focus();
+    // The keys work in whichever menu has focus (the top, or a submenu): Up, Down, Home, End, and a letter move in it;
+    // Right (or Enter) opens a submenu, Left or Escape goes back out of one, as in the menubar; Escape at the top, or
+    // Tab, closes the menu.
+    menu.addEventListener('keydown', e => {
+      const here = document.activeElement?.closest?.('[role=menu]') || menu;
+      const inSub = ctxSubs.find(x => x.menu === here);
+      const l = items(here), i = l.indexOf(document.activeElement), sub = subOf(document.activeElement);
+      if (sub && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openCtxSub(sub, true); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? (e.key === 'ArrowDown' ? 0 : l.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length]?.focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1]?.focus(); }
+      else if (inSub && (e.key === 'ArrowLeft' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); closeSub(inSub, true, ctxSubs); }
+      else if (e.key === 'Escape' || e.key === 'Tab' || (e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); e.stopPropagation(); closeContextMenu(true); }
+      else if (e.key.length === 1 && /\S/.test(e.key)) {   // a letter: the next item starting with it
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const sb = e.target.closest('[data-ctx-sub]');
+      // A click opens it (the pointer on its way has usually opened it already: a click doesn't close it again).
+      if (sb) { openCtxSub(subOf(sb), true); return; }
+      const b = e.target.closest('[data-ctx]'); if (!b) return;
+      const it = byId.get(b.dataset.ctx);
+      closeContextMenu(true);
+      try { const r = runContext(it, ctx); if (r && r.catch) r.catch(err => console.error(err)); } catch (err) { console.error(err); }
+    });
+    // The right-click's own pointerdown has been and gone: the next one outside closes it.
+    document.addEventListener('pointerdown', outsideContext, true);
+    window.addEventListener('resize', dropContext); window.addEventListener('blur', dropContext);
+    return true;
+  }
+  if (CTX.on) {
+    source.addEventListener('contextmenu', e => {
+      if (e.altKey || dialog.open) return;   // Alt (Option): the browser's own menu, with spelling suggestions
+      if (ctxKeyHeld) { e.preventDefault(); return; }   // already opened from the keyboard (some systems send this on the key's release)
+      let hit = null;
+      if (source.tidy) {
+        hit = source.chipFor(e.target);
+        // A right-click outside the selection puts the caret there first (CodeMirror leaves it where it was).
+        const pos = !hit && source.posAtPoint(e.clientX, e.clientY);
+        if (pos != null && (pos < source.selectionStart || pos > source.selectionEnd)) source.setSelectionRange(pos, pos);
+        if (hit) source.setSelectionRange(hit.from, hit.from);
+      }
+      const fromKeys = !e.clientX && !e.clientY;
+      if (openContextMenu(fromKeys ? caretPoint() : { x: e.clientX, y: e.clientY }, hit, fromKeys)) e.preventDefault();
+    });
+    source.addEventListener('keydown', e => {
+      if (!((e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) || e.key === 'ContextMenu')) return;
+      e.preventDefault();
+      ctxKeyHeld = true;
+      // Until the key is let go, or the pointer is pressed (a right-click is the pointer's), or a second has passed.
+      const done = () => { ctxKeyHeld = false; document.removeEventListener('keyup', up, true); document.removeEventListener('pointerdown', done, true); };
+      const up = () => setTimeout(done, 50);
+      document.addEventListener('keyup', up, true); document.addEventListener('pointerdown', done, true);
+      setTimeout(done, 1000);
+      openContextMenu(caretPoint(), null, true);
+    });
+    source.addEventListener('scroll', dropContext);
+  }
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
   // everything on the way from <html> to the preview is marked, and in print everything beside that path is hidden
   // (editor.css, "Print"). ⌘P stays the browser's; this works for it too, and for print previews that fire no event.
@@ -2254,16 +2581,27 @@ export function mountEditor(root, options = {}) {
     announce(recoverText.textContent);
   }
 
-  // Another tab of this document: said once, in a small bar (and to screen readers).
+  // Another tab of this document: a small bar (and a word to screen readers) while one is open. It goes when the
+  // other tabs close (their bye, or their silence: tabPresence), and comes back when another opens. OK hides it for
+  // the tabs open now; a tab opened after that shows it again.
   const tabNoteText = el('span', { text: otherTabText({ versions: VERS.on }) });
   const tabNoteOk = el('button', { type: 'button', class: 'di-quiet', text: 'OK' });
   const tabNote = el('div', { class: 'di-recover di-tab-note', role: 'region', 'aria-label': 'Open in another tab', hidden: true }, [tabNoteText, el('span', { class: 'di-recover-actions' }, [tabNoteOk])]);
   recover.after(tabNote);
-  tabNoteOk.addEventListener('click', () => { tabNote.hidden = true; source.focus(); });
-  let toldOtherTab = false;
+  let otherTabs = new Set(), tabNoteSeen = new Set();   // the other tabs open now; those open when OK was pressed
+  tabNoteOk.addEventListener('click', () => { tabNoteSeen = new Set(otherTabs); tabNote.hidden = true; source.focus(); });
+  const showTabNote = tabs => {
+    const wasShown = !tabNote.hidden, fresh = [...tabs].some(t => !otherTabs.has(t) && !tabNoteSeen.has(t));
+    otherTabs = new Set(tabs);
+    if (!tabs.size) {
+      tabNoteSeen = new Set();
+      tabNote.hidden = true;
+      if (wasShown) announce('This page is no longer open in another tab.');
+    } else if (fresh && !wasShown) { tabNote.hidden = false; announce(tabNoteText.textContent); }
+  };
   const presence = docName ? tabPresence({
     name: docName, tab: thisTab,
-    onOther() { if (toldOtherTab) return; toldOtherTab = true; tabNote.hidden = false; announce(tabNoteText.textContent); },
+    onChange: showTabNote,
     onClash() {   // a duplicated tab shares sessionStorage: this one takes a new id, keeping its copy under it
       const mine = store.get(tabDraftName(thisTab));
       thisTab = tabId(undefined, { renew: true });
@@ -2274,6 +2612,7 @@ export function mountEditor(root, options = {}) {
   if (presence) {
     window.addEventListener('pagehide', () => presence.bye());
     window.addEventListener('pageshow', e => { if (e.persisted) presence.hello(); });
+    document.addEventListener('visibilitychange', () => presence.beat());
   }
 
   // ---------- Citations typed by hand ----------
@@ -2977,6 +3316,22 @@ export function mountEditor(root, options = {}) {
       const r = replaceAs('insert', a, b, String(value ?? ''), null, {});
       return { start: off + r.start, end: off + r.end };
     },
+    /**
+     * A live figure's static drawing, for print, export, or to save beside the text: the SVG its renderer makes (toSVG,
+     * else render), stamped with the renderer, its fingerprint, and the figure's tag and settings (js-figures.js,
+     * stampSVG). Resolves to null when no live figure has that label; rejects when it can't be drawn.
+     */
+    async figureSVG(label) {
+      const f = findJsFigures(source.value).find(x => x.label === label);
+      if (!f) return null;
+      const [r] = await renderStatic(f.tag, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width });
+      if (r.status !== 'ok') throw new Error(r.errors.map(e => e.message).join('; '));
+      return r.svg;
+    },
+    /** Every live figure's static drawing: renderStatic's result for the article (each with its label, status, and svg). */
+    figureSVGs() { return renderStatic(source.value, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width }); },
+    /** The live-figure renderers this editor can use, by name. */
+    get figureRenderers() { return [...figureRenderers().keys()]; },
     /**
      * The site's description of works changed while the page is open (its build ran again): `works` in
      * DRAFT_WORKS's shape. Cues that were the generated ones are refreshed in the text, as one undoable step; cues

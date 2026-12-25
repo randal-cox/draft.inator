@@ -152,6 +152,16 @@ statements are written in the document (or its page details). A later docs.inato
 standard parts for a kind of paper; the settings here only say how such parts are set (for example, a title page in
 print), never what they say.
 
+### Layout (built)
+
+| Setting | Values | Default | Where |
+|---|---|---|---|
+| `layout.clear_at` | `0` to `6`: a heading written with `#`s, of this level or above, starts below any floated figure or box before it; `0` for never | `2` (`#` and `##`) | both |
+
+Randal (25 Dec 2026): "stopping by header value is interesting too". The renderer puts an empty
+`<div class="di-clear">` before such a heading, only when a float came before it; `{break wrap}` stops the wrapping
+anywhere ([data contract, Breaks](data-contract.md#breaks-050)). In the dialog it is the Layout group.
+
 ### Word count (built)
 
 | Setting | Values | Default | Where |

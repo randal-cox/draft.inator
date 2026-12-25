@@ -213,6 +213,36 @@ second pass changes nothing.
 - `label:fig:depth` (0.5.0) names the figure for cross-references. It's read only when it's a valid label
   (`kind:name`, lowercase letters, digits, and hyphens); anything else is kept as another option, as before.
 
+#### Live figures: `js:` sources (unreleased, next 0.x)
+
+A figure's first part may name a renderer instead of an image: `js:` and a name (lowercase letters, digits, `-`, and
+`_`, starting with a letter), written bare. Its settings are ordinary options in the same tag, after or among the
+Figure's own:
+
+```
+{figure js:contamination | label:fig:contrast | alt:"Group difference across infiltration levels." |
+ caption:"With and without screening." | align:centre | width:full | wrap:no | chart:difference | b0:.60 | … | seed:1992}
+```
+
+- Everything above holds unchanged: `alt`, `caption`, `credit`, `licence`, `source`, `align`, `width`, `wrap`, and
+  `label` mean what they mean for an image, js figures and images share one numbering, and `{ref fig:…}` reads the
+  same for both. A renderer can't declare a setting by one of those nine names.
+- A setting is `name:value`, the name letters, digits, `-`, and `_` (case kept: `N:202`). Values follow the notation
+  above. Every option is kept in its place with its exact text; a number keeps its spelling (`.60` stays `.60`,
+  `1e-3` and `-0` too), and an option changes only when an author changes it.
+- The text never carries code: only a renderer the host registered draws (docs/editor.md, "Live figures"). Where the
+  renderer isn't registered (another site, a server, a build without it), a host shows the figure's saved static SVG
+  if it has one, else its alt text and caption, and keeps the tag as written.
+- For a registered renderer, a setting it doesn't know, one written twice, or a value its type doesn't allow is an
+  error, shown, never dropped or corrected; a setting not written uses the renderer's default (or is an error if the
+  renderer marks it required). A new figure is written with every setting, so a later default can't change it.
+- Static output: a drawing is an SVG stamped with what made it: `data-draft-figure` (the renderer),
+  `data-draft-label`, `data-draft-fingerprint`, `role="img"`, `aria-label` (the alt text), a `<title>`, and a
+  `<metadata>` holding JSON `{ "draft-figure": 1, renderer, label, fingerprint, tag, params }`, `tag` being the whole
+  `{figure …}` line. Where a host keeps these files is the host's choice; the label names each one.
+- Reading, writing, checking, and drawing are one pure module hosts import: `src/editor/js-figures.js`
+  (`parseFigure`, `serializeFigure`, `setOption`, `readParams`, `renderStatic`, `stampSVG`, `readStamp`).
+
 ### Equations and cross-references (0.5.0)
 
 The article's own Markdown, not a block, so Sveltia leaves it as text and nothing round-trips through a form:
@@ -260,6 +290,9 @@ document:
     tab: Table                  # default Table
     eq: Equation                # default Eq.; empty for a bare (3)
     separator: ":"              # after a caption's number; default "."
+  layout:
+    clear_at: 2                 # 0–6: a # heading of this level or above starts below a floated figure or box
+                                # (default 2, # and ##); 0 for never (only {break wrap} stops the wrapping)
   word_count:                   # what the editor's word count includes (Tools → Count…; the status line)
     body: true                  # paragraphs and lists (default true)
     headings: true              # default true
@@ -410,6 +443,7 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+| `{break wrap}` (unreleased) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
 - Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
   blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
@@ -429,6 +463,8 @@ One column again, on a new page.
   ```
   The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
   `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  `{break wrap}` is the exception: it is never seen or heard, only its effect is, so it renders as an empty block,
+  `<div class="di-break-wrap" aria-hidden="true"></div>`, with no `di-break` class, words, or role.
 - A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
   article, in `<div class="di-columns di-columns-N">…</div>`, after its marker. Each section break closes the wrapper
   before it, so wrappers never nest. A class, not a `style` attribute, so a strict Content Security Policy is no
@@ -445,11 +481,24 @@ One column again, on a new page.
     .di-break-start-even { break-after: left; page-break-after: left; }
     .di-break-column { break-after: column; }
   }
+  .di-break-wrap, .di-clear { clear: both; }   /* on screen and in print */
   ```
   (Not `display: none`: a box that isn't drawn can't break a page.) `right` and `left` are for left-to-right pages;
   Chromium (Chrome, Edge, and Playwright's PDFs) treats them as a plain page break and adds no blank page, so in those
   `odd` and `even` start a new page, not necessarily the right one. On screen, a site may show the markers (the editor
   draws a labelled rule: dashed for a page, dotted for a column, double for a section) or hide them.
+- **Stopping text wrapping** (unreleased). Text wraps beside a floated figure (`align:left` or `right` with
+  `wrap:yes`) or box (`float:left` or `right`) until one of these:
+  - a `{break wrap}` line, anywhere at the top level;
+  - a heading written with `#`s, at the top level, of the document's `layout.clear_at` level or above (2 by default:
+    `#` and `##`; 0 for never). Headings inside a box don't count (they would end the box's own float). Setext
+    headings (underlined with `===` or `---`) aren't counted;
+  - the notes, and the end of the article (as before).
+
+  Before such a heading, and only when a float has come before it since the last stop, a host writes an empty
+  `<div class="di-clear" aria-hidden="true"></div>`, between blocks; nothing is added to a page without floats. The
+  editor's `renderArticle` does this, so the preview, print, and the HTML export agree; `headingClears(text, level)`
+  in `breaks.js` gives the headings, and `CLEAR_HTML` the element.
 - A host that doesn't know a kind keeps the line in the file, may leave it out of screen output, and breaks nothing
   in print (a kind it doesn't know might not be a page-level break). A host that knows the kinds but not the options
   draws a `{break section …}` as a page break.
@@ -479,6 +528,13 @@ The bell tolls once, and the water stills.
   (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other text it's text;
   the editor notes a box line found inside a line, a list, or a quote. One line each: the opening line doesn't span
   lines.
+- **At the top level, as Markdown reads it** (unreleased, a fix). An opening line that Markdown reads as part of a
+  quote or a list item is text, with a note: one indented under a list item, or one straight after a quote's or an
+  item's text with no blank line between (a lazy continuation line: `> The quote begins` then `{box note}` is one
+  paragraph of the quote). Its `{box end}` is text too. Before, such a box was drawn, splitting the quote or list,
+  and the sentence, around it. An end line straight after a quote or list closes its box as before, so a box may
+  hold a whole quote or list (`{box}`, `> A quote.`, `{box end}`), which is what Insert → Box writes when the cursor
+  is in one.
 - **Head:** optional, the name of a preset (lowercase letters, digits, and hyphens; a host's may be namespaced,
   `kr:aside`). Built in: `sidebar`, `note`, `warning`, and `read-aloud`; a site adds or changes them in
   `window.DRAFT_BOXES`. A name with no preset is kept and noted, and the box is drawn by its own options. `end` (and
@@ -530,8 +586,9 @@ The bell tolls once, and the water stills.
   caption.
 - **The look** is `BOX_CSS` in `box.js` (the same rules as `editor.css`): the palette as `--di-fill-<name>` and
   `--di-line-<name>` variables with light, dark, and print values (a site may set its own); a custom fill mixed with
-  the page in a dark scheme and with white on paper, so text stays readable; floats clear at the next `h1` to `h3`,
-  the notes, or a section break, and the article ends below them; below 36rem a floated box is full width; in print
+  the page in a dark scheme and with white on paper, so text stays readable; floats clear at the notes or a break, and
+  the article ends below them (headings clear them through `.di-clear`, by `layout.clear_at`, above; until
+  unreleased, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
   a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
 ## The Markdown (0.5.0)
@@ -651,6 +708,18 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
   gain `box`). A page with no boxes is drawn as before.
 
+- Unreleased (additive, next 0.x): live figures. A figure's first part may be `js:<name>`, a renderer the host
+  registered, with its typed settings as options in the same tag; static drawings are stamped SVGs (above). The Figure
+  block writes a `js:` source bare (before, a typed `js:name` would have been quoted, which no page relied on). Hosts
+  register renderers with mountEditor's `figures.renderers` or `window.DraftFigures.register(name, renderer)`.
+- Unreleased (additive): `{break wrap}`, stop wrapping, and the document setting `layout.clear_at` (default 2): a
+  heading of that level or above after a floated figure or box gets `<div class="di-clear" aria-hidden="true"></div>`
+  before it, and `{break wrap}` renders as the empty `<div class="di-break-wrap" aria-hidden="true"></div>`
+  (no words or marker); hosts add `.di-break-wrap, .di-clear { clear: both; }`. A page without floats is drawn as before; one
+  with a floated figure now stops wrapping at `#` and `##` headings, and one with a floated box no longer stops at
+  `###` (set `clear_at: 3` for that).
+- Unreleased (a fix): a `{box …}` opening line that Markdown reads as part of a quote or a list item (indented under
+  an item, or a lazy continuation line) is text, with a note, instead of a box that splits the quote or list.
 - Unreleased (additive, pull request "Paged preview"): the `page` group of document settings (paper size, margins,
   six header and footer templates, the first page, and page numbering), in the `document:` key, `DRAFT_DOCUMENT`, and
   the `document` option; and header and footer blocks in the text (`{header left|center|right}` … `{header end}`,

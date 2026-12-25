@@ -5,7 +5,12 @@
 // (the older text on the left, the newer on the right). Plain browser JavaScript; no inline handlers.
 //
 // It draws blocks, not texts: compareVersions's (versions.js) or compare's (merge.js, through fromCompare), each
-// { type: 'same' | 'changed' | 'del' | 'ins' | 'moved' | 'moved-from', text?, parts?, spacing? }.
+// { type: 'same' | 'changed' | 'del' | 'ins' | 'moved' | 'moved-from', text?, parts?, spacing?, notes? }.
+// `notes`: a changed tag said in words ("Figure 2 (wave): frequency 2 → 3"), from tag-options.js, shown above the
+// paragraph's word-by-word change, since a marker is compared whole and its raw text says little on its own.
+
+import { tagChanges, describeTagChange } from './tag-options.js';
+import { numberDocument } from './numbering.js';
 
 function el(tag, attrs = {}, kids = []) {
   const n = document.createElement(tag);
@@ -27,17 +32,48 @@ export const VERSION_LABELS = Object.freeze({
 });
 
 /**
- * compare()'s result (merge.js) as blocks this module draws: the text of each block filled in from `a` and `b`.
+ * A changed marker's option changes in words, for a block's parts (a marker is one part, removed whole and added whole):
+ * "Figure 2 (wave): frequency 2 → 3". `numberOf(parsed)` gives a figure's number, when known.
+ * @param {Array<{ type: string, text: string }>} parts
+ * @param {{ numberOf?: Function }} [o]
+ * @returns {string[]}
+ */
+export function partNotes(parts, { numberOf } = {}) {
+  const notes = [];
+  for (let n = 0; n + 1 < parts.length; n++) {
+    if (parts[n].type !== 'del' || parts[n + 1].type !== 'ins') continue;
+    for (const c of tagChanges(parts[n].text, parts[n + 1].text)) notes.push(describeTagChange(c.diff, { number: numberOf ? numberOf(c.diff.after) : null }));
+  }
+  return notes;
+}
+
+/**
+ * compare()'s result (merge.js) as blocks this module draws: the text of each block filled in from `a` and `b`, and a
+ * changed tag's options said in words (`notes`), its figure numbered as in `b`.
  * @param {object} r  compare(a, b)
  */
 export function fromCompare(r, a, b) {
+  let numbers = null;
+  const numberOf = parsed => {
+    const label = parsed.items[0]?.options.find(o => o.key === 'label')?.value;
+    if (!label) return null;
+    if (!numbers) { try { numbers = numberDocument(b).numbers; } catch { numbers = new Map(); } }
+    return numbers.get(label) ?? null;
+  };
+  const withNotes = (block, parts) => {
+    const notes = partNotes(parts, { numberOf });
+    return notes.length ? { ...block, notes } : block;
+  };
   return r.blocks.map(x => {
     if (x.type === 'same') return { type: 'same', text: b.slice(x.b[0], x.b[1]), ...(x.spacing ? { spacing: true } : {}) };
-    if (x.type === 'changed') return { type: 'changed', parts: x.parts.map(p => ({ type: p.type, text: p.text })) };
-    if (x.type === 'moved') return { type: 'moved', text: x.text, ...(x.parts ? { parts: x.parts.map(p => ({ type: p.type, text: p.text })) } : {}), ...(x.spacing ? { spacing: true } : {}) };
+    if (x.type === 'changed') return withNotes({ type: 'changed', parts: x.parts.map(p => ({ type: p.type, text: p.text })) }, x.parts);
+    if (x.type === 'moved') return withNotes({ type: 'moved', text: x.text, ...(x.parts ? { parts: x.parts.map(p => ({ type: p.type, text: p.text })) } : {}), ...(x.spacing ? { spacing: true } : {}) }, x.parts || []);
     return { type: x.type, text: x.text };
   });
 }
+
+// A changed tag's options in words, above its paragraph's word-by-word change.
+const notesOf = b => (b.notes || []).map(t => el('span', { class: 'di-v-flag di-v-opts', text: t }));
 
 const partsInto = (node, parts, keep = ['same', 'del', 'ins']) => {
   for (const part of parts) {
@@ -50,11 +86,15 @@ const partsInto = (node, parts, keep = ['same', 'del', 'ins']) => {
 /** One block, inline. */
 function para(b, L) {
   if (b.type === 'same') return el('p', { class: 'di-v-same' + (b.spacing ? ' di-v-spacing' : '') }, [document.createTextNode(b.text), b.spacing && el('span', { class: 'di-v-flag', text: ' (spacing changed)' })]);
-  if (b.type === 'changed') return partsInto(el('p', { class: 'di-v-changed', 'data-change': '', tabindex: '-1' }), b.parts);
+  if (b.type === 'changed') {
+    const p = partsInto(el('p', { class: 'di-v-changed', 'data-change': '', tabindex: '-1' }), b.parts);
+    p.prepend(...notesOf(b));
+    return p;
+  }
   if (b.type === 'del') return el('div', { class: 'di-v-para di-v-del', 'data-change': '', tabindex: '-1' }, [el('span', { class: 'di-v-flag', text: L.del }), el('del', { text: b.text })]);
   if (b.type === 'ins') return el('div', { class: 'di-v-para di-v-ins', 'data-change': '', tabindex: '-1' }, [el('span', { class: 'di-v-flag', text: L.ins }), el('ins', { text: b.text })]);
   if (b.type === 'moved') return el('div', { class: 'di-v-para di-v-moved', 'data-change': '', tabindex: '-1' }, [
-    el('span', { class: 'di-v-flag', text: L.moved + (b.parts ? ' (and changed)' : b.spacing ? ' (spacing changed)' : '') }),
+    el('span', { class: 'di-v-flag', text: L.moved + (b.parts ? ' (and changed)' : b.spacing ? ' (spacing changed)' : '') }), ...notesOf(b),
     b.parts ? partsInto(el('p'), b.parts) : el('p', { text: b.text })]);
   return el('div', { class: 'di-v-para di-v-moved-from' }, [el('span', { class: 'di-v-flag', text: L.movedFrom }), el('p', { text: b.text })]);
 }
@@ -122,10 +162,10 @@ export function renderSideBySide(container, blocks, labels = VERSION_LABELS) {
   for (const b of blocks) {
     if (b.type === 'same') { same.push(b); continue; }
     foldSame();
-    if (b.type === 'changed') row(cell([partsInto(el('p'), b.parts, ['same', 'del'])]), cell([partsInto(el('p'), b.parts, ['same', 'ins'])], true), 'di-diff-changed');
+    if (b.type === 'changed') row(cell([partsInto(el('p'), b.parts, ['same', 'del'])]), cell([...notesOf(b), partsInto(el('p'), b.parts, ['same', 'ins'])], true), 'di-diff-changed');
     else if (b.type === 'del') row(cell([el('del', { class: 'di-diff-block', text: b.text })], true), cell([none(L.del)]), 'di-diff-del');
     else if (b.type === 'ins') row(cell([none(L.ins)]), cell([el('ins', { class: 'di-diff-block', text: b.text })], true), 'di-diff-ins');
-    else if (b.type === 'moved') row(cell([none(L.moved)]), cell([none(L.moved + (b.parts ? ' (and changed)' : '')), b.parts ? partsInto(el('p'), b.parts, ['same', 'ins']) : el('p', { text: b.text })], true), 'di-diff-moved');
+    else if (b.type === 'moved') row(cell([none(L.moved)]), cell([none(L.moved + (b.parts ? ' (and changed)' : '')), ...notesOf(b), b.parts ? partsInto(el('p'), b.parts, ['same', 'ins']) : el('p', { text: b.text })], true), 'di-diff-moved');
     else row(cell([none(L.movedFrom), el('p', { text: b.text })]), cell([]), 'di-diff-moved-from');
   }
   foldSame();
