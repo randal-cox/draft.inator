@@ -215,8 +215,10 @@ test('front matter: the word_count group written changing only what changed, and
 
 test('the Tools menu: Count on by default; false takes it out; a host function wins; host items checked', () => {
   const fn = () => {};
-  assert.deepEqual(resolveToolsMenu({}), { count: true, compare: true, authorship: true, items: [], problems: [] });
-  assert.deepEqual(resolveToolsMenu({ tools: false }), { count: false, compare: false, authorship: false, items: [], problems: [] });
+  assert.deepEqual(resolveToolsMenu({}), { count: true, compare: true, authorship: true, cues: true, items: [], problems: [] });
+  assert.deepEqual(resolveToolsMenu({ tools: false }), { count: false, compare: false, authorship: false, cues: false, items: [], problems: [] });
+  assert.equal(resolveToolsMenu({}).cues, true, 'Check cues… is on by default');
+  assert.equal(resolveToolsMenu({ tools: { cues: false } }).cues, false);
   assert.equal(resolveToolsMenu({ tools: { compare: false } }).compare, false);
   assert.equal(resolveToolsMenu({ tools: { authorship: fn } }).authorship, fn);
   assert.equal(resolveToolsMenu({ tools: { count: false } }).count, false);
@@ -232,7 +234,7 @@ test('the Tools menu: Count on by default; false takes it out; a host function w
   assert.deepEqual(r.items, [{ id: 'readability', label: 'Readability…', run }]);
   assert.equal(r.problems.length, 7);
   assert.match(r.problems.join('\n'), /used twice[\s\S]*editor’s own[\s\S]*editor’s own[\s\S]*lowercase[\s\S]*label[\s\S]*run\(editor\)/);
-  assert.deepEqual(RESERVED_TOOLS, ['count', 'word-count', 'compare-versions', 'who-wrote-what']);
+  assert.deepEqual(RESERVED_TOOLS, ['count', 'word-count', 'compare-versions', 'who-wrote-what', 'check-cues']);
   assert.match(resolveToolsMenu({ tools: { items: 'x' } }).problems[0], /a list/);
 });
 

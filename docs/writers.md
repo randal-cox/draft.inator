@@ -127,6 +127,20 @@ The preview shows the citation as it will read; the text holds a short marker, w
 `cue:` tells anyone reading the file which work it is. Older pages say `note:`, which becomes `cue:` when you save.
 You can add your own `comment:"…"`: it stays in the file and readers never see it.
 
+**Setting your own cue.** The form's **Cue** field, under the work, shows the cue the citation will have. Draft fills
+it from how the site describes the work, and says "generated". To use your own, type it there and save: it is written
+exactly as you typed it (`cue:"Smith on tides"`), and draft never changes it on its own. **Use generated** puts the
+site's wording back. Leave the field empty and the generated cue is used: a citation always has a cue. Readers never
+see the cue (they see the formatted citation); it is for anyone reading the text file.
+
+When the site describes the work differently from your cue, the form says **Suggested cue: Smith & Lee 2024**, with
+**Use suggestion** (which fills the Cue field) and **Keep mine** (which leaves it alone). **Tools → Check cues…** goes
+through the whole page, with **Use** and **Keep mine** for each, or **Use all** and **Keep all**; it shows how many
+there are, such as "Check cues… (2)". A bar above the text appears only when something while you work gives a better
+cue: the site's description of a work changes, or a DOI you typed is found. Keep mine isn't asked again for that cue
+in this browser. A cue draft wrote itself follows the site's description. Typing a DOI (`{cite doi:10.5555/12345678}`)
+works too: when the site can find it, a readable cue is suggested the same way.
+
 **Changing one.** Open it (click its chip, or put the cursor in it and choose Edit). Nothing you didn't touch changes.
 **Other settings in this citation** appears only when there are some; leave it alone unless asked. Choosing a
 different work marks the page, words before it, and topics, which were written for the old work: choose **Keep** or
@@ -382,6 +396,8 @@ Try it in the [demo in Sveltia CMS](https://randal-cox.github.io/draft.inator/de
 | A work shows its cue instead of a title | The site hasn't found the full reference yet | Cite it as usual; it fills in when the reference is found |
 | "2 to fix" in the status line | Maths with a mistake, or a reference to a missing label | Hover it for the list; each is marked in the preview |
 | Save waits for typed citations | The site asks for real citations | Import citations, or Save without importing where allowed |
-| A pull request check says a cue is stale | A work's details changed after you cited it | A maintainer refreshes it; your text is unaffected |
+| A pull request check says a cue is stale | A work's details changed after you cited it, or the cue is one you wrote | Choose Use or Keep mine in **Tools → Check cues…**; a maintainer can refresh all cues |
+| A bar says citations have a suggested cue | A work's description changed, or a DOI you typed was found, while you worked | **Review cues**: Use the suggestion, or Keep mine; × puts it aside (Tools → Check cues… still has it) |
+| You want a different cue | The Cue field holds the generated one | Type yours in the form's **Cue** field; **Use generated** brings the site's back |
 | Sveltia won't save: "This field is required" | A figure has no image or no alt text | Fill them in |
 | `{cite endnote}` or `{cite list …}` in a page | These place the endnotes or a reading list | Leave them |
