@@ -29,6 +29,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). See [Printing and PDF](editor.md#printing-and-pdf) |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
+| `notImageFile(src)` | Whether a figure source has a scheme of its own that isn't an image address (`js:chart`): such a source is never put in an `<img>` (the preview, the Figure form, Tidy view's card, and the caption review show a note instead). Paths and `http(s):`, `data:`, and `blob:` addresses are images |
 
 ## mountEditor options
 
@@ -39,10 +40,15 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `save` | `(text) => Promise<string \| void>` | Adds Save. The returned string is shown; a throw is shown (`code: 'conflict'` merges; `'forbidden'`, `'not-found'` say it can't be saved here) |
 | `done` | `(text) => void` | Adds Done |
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
+| `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
+| `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
+| `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them. Default: all four |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
 | `storageKey` | `string` | `localStorage` prefix for the recovery copy, uploads, and View choices. Off by default |
@@ -56,9 +62,11 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
+| `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }` | Import citations. `process` is cite.inator's `processImportRequest`; `handTyped`: `'require'`, `'block'` (default), `'warn'`, `'off'`; `siteWorks`: `'offer'` (default), `'prefer'`, `'require'` |
+| `cues` | `{ lookup?, cache?, describe?, kept? }` | Suggested cues ([cues.js](#cuesjs)). `lookup(id)` → a cite.inator record or `null`: turns on network lookups for DOIs typed in the text (off without it; `lookupWith(createBrowserEnrichment())` uses cite.inator's Crossref lookup). `cache`: where DOIs are found offline (default: `citations.cache`, then `importer.siteCache`). `describe(id, cache)`: a cue's words (default: `importer.describe`). `kept`: `{ has(key), add(key) }` for Keep mine (default: `keptCues()`, this browser's storage) |
 | `showImport` | `boolean` | Import citations shown greyed when there's no importer |
 | `document` | object | The article's own document settings (body-only hosts) |
 | `documentDefaults` | object | Site settings over `window.DRAFT_DOCUMENT` |
@@ -76,7 +84,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `text` | Get: the whole text now. Set: replace it (a `'change'` with `source: 'api'`; with versions, a version before and after) |
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
-| `setLayout(id)` | Change the arrangement |
+| `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
 | `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function) |
 | `printHTML()` | Resolves to the paper document File → Print… prints, with its stylesheet inlined: for a host that makes PDFs |
 | `on(type, fn)` | Listen; returns an unsubscribe function. Unknown `type` throws a `TypeError` |
@@ -91,13 +99,24 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `updateWorks(works)` | The site's description of works changed while the page is open (`DRAFT_WORKS`'s shape). Generated cues are refreshed in the text, one undo step (a `'change'` with `source: 'block'`, provenance `{ block: 'citation', cues: 'refreshed' }`); the writer's own cues are kept and the new wording suggested. Resolves `{ refreshed, suggested }` |
+| `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
 
 ## Events
 
-`'change'`, `'provenance'`, `'version'`, and `'document'` (`HOST_EVENTS`).
+`'change'`, `'provenance'`, `'version'`, `'document'`, `'input'`, and `'selection'` (`HOST_EVENTS`).
 
-**`'change'`** `{ text, source }`. Typing and the Details panel are reported after a 300 ms pause (`DEBOUNCED`);
-everything else at once, with typing still waiting reported first.
+**`'change'`** `{ text, source }`. Typing and the Details panel are reported after a pause (`DEBOUNCED`; 300 ms, or
+`changeDelay`); everything else at once, with typing still waiting reported first.
+
+**`'input'`** `{ text, source }`, the same payload as `'change'`, at every change, at once (every keystroke, no pause):
+for a Save button that lights up as soon as the writer types, or a host's own preview that follows each keystroke.
+Not sent when the text is the same as last sent, or on loading. It works the same in Tidy view.
+
+**`'selection'`** `{ start, end, line }`: the caret or selection moved (keys, clicks, typing, a selection made, Tidy
+view's own moves). `start` and `end` are offsets in `editor.text` (`start === end` for a caret); `line` counts from 1,
+for the caret's end (`selectionInfo`). Sent once per place, only while something listens. Moves the editor makes
+itself without a key or click (Go to it in the Cross-reference dialog) aren't reported until the next key or click.
 
 | `source` | |
 |---|---|
@@ -124,7 +143,7 @@ everything else at once, with typing still waiting reported first.
 | `drop` | `{ types }` |
 | `open-file` | `{ name, how: 'insert' \| 'replace' }` |
 | `import` | `{ citations: 'converted' \| 'unresolved' }` |
-| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }` |
+| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }`; cues changed in Check cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
@@ -156,12 +175,12 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 
 | Script | Sets | |
 |---|---|---|
-| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `assets`, `imageSources`, `publicFolder`, `citeExample`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia. Load first |
-| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD` |
+| `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `imageLoadable`, `assets`, `imageSources`, `publicFolder`, `citeExample`, `kept`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia, with a block's `suggest` offer (Use suggestion / Keep mine). Load first. A `string` field with `rows` is drawn as a `<textarea>` (the Figure block's `alt` and `caption`), not an `<input>`. A string field may have `hint` (help under it), `value(item)` (what to show), `generated(item)` (a worked-out value: a "generated" note, or Use generated), and `touched` (a name set on the item when the writer types) |
+| `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `updateWorks(works)` → `[{ id, was, now }]`, `suggestion(item)` → `{ work, own, suggested }` or `null`, `note(id)`, `cue(item)` (the cue it will write), `generated(item)` (the work's note, or its id), `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD`. It writes each work's `cue:` itself, exactly one: a `cue:` among an item's other options (`extra`) is replaced by the block's, never written as a second; a marker read with two `cue:` keeps the first, and its form says so and can save the repair (the component's `repairs(data)`). The form's Cue field (`cueText`) is the one way a writer sets it |
 | `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
-`DRAFT_DOCUMENT`) are in [the data contract](data-contract.md).
+`DRAFT_DOCUMENT`, `DRAFT_BOXES`) are in [the data contract](data-contract.md).
 
 ## Pure helpers
 
@@ -187,8 +206,9 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | `readDocumentSettings(frontMatter)` | `{ value, readable, kept }`: the `document:` key |
 | `writeDocumentSettings(frontMatter, before, after)` | Front matter with only the changed settings written |
 | `sectionStarts(text, level, inCode)` | Where each section heading starts |
-| `documentNames(settings)` | `{ eq, fig, tab }`: number → words |
+| `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
+| `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
 
 ### print.js
 
@@ -208,10 +228,11 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 
 | Export | |
 |---|---|
-| `numberDocument(body, settings, { figure, cite, names })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, unlabelled, refs }` |
+| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
+| `figureOptions(body)` | A figure tag's options, read the way numbering reads them |
 | `codeFinder`, `codeRanges` | Re-exported from `code.js` |
 | `CODE` | The old code pattern, kept for hosts that imported it (use `codeFinder`) |
 
@@ -220,7 +241,8 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 | Export | |
 |---|---|
 | `LABEL` | The label pattern source (`kind:name`) |
-| `REF_NAMES` | Default words: `Eq. n`, `Figure n`, `Table n` |
+| `REF_NAMES` | Default words: `Eq. n`, `Figure n`, `Table n`, and a box's title in quotes |
+| `boxName(title)` | How `{ref box:…}` reads: `“Title”`, or `the box` |
 | `findMath(text, inCode)` | Maths, labels, and `{ref …}` in order, outside code |
 | `numberLabels(items, settings, { sections })` | `{ numbers, byStart }` |
 | `refText(label, numbers, names)` | How a reference reads, or null |
@@ -256,6 +278,36 @@ Prose-aware three-way merge and comparison. Design: [merging](merging.md).
 `wordDelta(before, after)` (`{ added, removed }`), `similarity(x, y)`, `similar(x, y)`, `budgetOf(max)`, and
 `myers(a, b, budget)` (a bounded alignment).
 
+### wordcount.js
+
+Counting for Tools → Count… and the status line, with no DOM, for servers and builds too.
+
+| Export | |
+|---|---|
+| `wordCount(text, settings)` | Words, characters, and paragraphs, by part, plus `things` (figures, tables, equations, citations, footnotes, cross-references) |
+| `wordCountLine(text, settings)` | The status line's words text, with the limit ("4,212 / 4,000 words") |
+| `wordsIn(text)` | Words in a plain stretch of text, by Count's rules |
+| `citationWords(cue)`, `citationWorks(text)` | A citation's words when citations count; the distinct works cited |
+| `formatCount(n)` | A number as the dialog shows it |
+| `PARTS`, `THINGS` | The parts and the things counted, in order |
+
+### limits.js
+
+Limits in words, characters, characters without spaces, paragraphs, and pages (an estimate), for the limit meter and
+Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
+
+| Export | |
+|---|---|
+| `limitStatus(result, settings, from)` | `{ limits, closest, percent, level }`: each limit set (`{ unit, one, many, limit, count, ratio, percent, level, from, estimate, wordsPerPage? }`), the fullest, its percent, and `'none'`, `'ok'`, `'near'`, or `'over'`. `from` is `describeDocument`'s |
+| `documentLimits(settings, from)` | The limits set (above 0): `[{ unit, limit, from }]` |
+| `meterText(status)`, `meterLines(status)` | The meter's words ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."), whole or as the tooltip's lines |
+| `limitPhrase(limit, { from })` | One limit in words; pages read "about 6.5 of 10 pages" |
+| `limitsNote(status)` | Count's line: "Limits: 4,000 words, set by the site; 10 pages (estimated)." or "No limits." |
+| `limitCrossing(state, status, slack)` | What to say as the fullest limit passes 90% and 100%: `{ state, say }`, `say` `'near'`, `'over'`, or `null`, once each until the text drops back by `slack` (0.02) |
+| `limitLevel(ratio)`, `limitPercent(ratio)` | `'ok'`, `'near'` (90% or more), or `'over'` (past 100%); a whole percent that never rounds across the limit |
+| `pagesEstimate(words, wordsPerPage)` | Pages, to one decimal place, at `wordsPerPage` (default `WORDS_PER_PAGE`, 500) |
+| `LIMIT_UNITS`, `LIMIT_FROM`, `WORDS_PER_PAGE`, `NEAR` | The units in order; how each layer reads ("set by the site"); 500; 0.9 |
+
 ### tables.js
 
 | Export | |
@@ -277,6 +329,27 @@ Prose-aware three-way merge and comparison. Design: [merging](merging.md).
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
 | `openBreak(editor, found)` | The Break dialog (internal) |
+
+### box.js
+
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+the browser alike.
+
+| Export | |
+|---|---|
+| `TAG`, `BOX_LABEL`, `BOX_OPTIONS`, `BOX_END`, `BOX_CLOSE` | The tag word, the label pattern (`box:name`), the options a box reads, the end line, and the HTML that closes a box |
+| `FILLS`, `COLOURS`, `BORDERS`, `STYLES`, `SIZES`, `FLOATS`, `ALIGNS` | The words each option accepts (`FILLS` and `COLOURS` are `{ id, label }`) |
+| `PRESETS`, `boxPresets(...extras)` | The built-in presets (sidebar, note, warning, read-aloud), and those in force with a site's added (`window.DRAFT_BOXES`, the `boxes` option), each value checked: `{ presets, problems }` |
+| `safeColour(v)`, `checkBoxOption(key, value)` | The checks: a CSS colour this lets through (hex, `rgb()`, `hsl()`, named), or null; one option's `{ ok, value, css?, message? }` |
+| `splitSegments(body)`, `decodeValue(raw)`, `encodeValue(v)` | The tag language's pieces, quoting, and escaping, as a box reads and writes them |
+| `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
+| `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
+| `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
+| `boxInsert(value, start, end, opener)`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines) and Remove the box (its text stays) make |
+| `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
+| `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
+| `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
+| `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
 
 ### frontmatter.js and yaml.js
 
@@ -314,6 +387,7 @@ takes footnote definitions out of the text (used by it). Imports `code.js`: copy
 | `textHash(str)`, `pack(text)`, `unpack(stored)` | Storage |
 | `whenLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
 | `countWords`, `wordDelta` | Re-exported from `words.js` |
+| `ACTOR_KINDS`, `normalizeActor(a)`, `normalizeSources(list, length)` | Who made a version (a person, a model, or the system), and the stretches others composed |
 
 ### github.js
 
@@ -326,11 +400,37 @@ Saving where Sveltia's editorial workflow would:
 `resolveFileMenu(options)` (what File holds), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
 `standaloneHTML({ title, article, lang, at, articleClass })` (Export ▸ HTML's file), and `EXPORT_CSS`.
 
+### tools-menu.js
+
+`resolveToolsMenu(options)` (what Tools holds, from the `tools` option) and `RESERVED_TOOLS` (the editor's own item ids).
+
+### report.js
+
+Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
+`{ title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }`.
+
+- `reportText(report)`: plain text, the labels padded and the values lined up on the right, ending in a newline.
+- `reportHTML(report)`: a simple HTML table per section (heading as caption, column headers, a header cell for each
+  row), everything escaped; the clipboard's second flavour, for mail programs that paste tables.
+- `reportDate(date?)`: "24 Dec 2026".
+- `copyReport(report, { announce, fallback, clipboard })`: puts both on the clipboard (`text/plain` and `text/html`,
+  or plain text alone where the browser takes only that) and calls `announce('Copied')`; where there is no clipboard
+  or it refuses, calls `fallback(text)` (show it selected, for ⌘C) and says how to copy it. Call it straight from a
+  click or a key. Resolves to `'copied'` or `'manual'`.
+
 ### host.js
 
-`createEmitter()`, `HOST_EVENTS`, `DEBOUNCED`, `changeFeed(emit, options)`, `inputSource(inputType)`,
-`insertedRange(before, after, hint)`, `provenance(kind, text, range, detail)`, and
+`createEmitter()`, `HOST_EVENTS`, `DEBOUNCED`, `changeFeed(emit, { read, wait, input, wantsInput })` (`wait` 0: no
+pause; `input` hears every change at once), `selectionInfo(text, start, end)` (`{ start, end, line }`),
+`inputSource(inputType)`, `insertedRange(before, after, hint)`, `provenance(kind, text, range, detail)`, and
 `detailsFields(options, collections)`: the event plumbing behind `on()`.
+
+### offered.js
+
+What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
+`reference`, `rule`, `break`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
+`pickLayout(offered, wanted)` (the first wanted arrangement that is offered).
 
 ## Internal modules
 
@@ -341,14 +441,46 @@ Exported for tests; open them through the editor, not directly.
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
 | `document-dialog.js` | `openDocumentSettings(bridge)` |
+| `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `box-dialog.js` | `openBox(editor, found, { presets })` |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy })` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })` |
+| `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
+| `edit-menu.js` | `EDIT_ITEMS`, `resolveEditMenu`, `riskyPattern`, `compileFind`, `findRegExp`, `searchText`, `findAll`, `expandReplacement`, `RANGE_NAMES`, `placeMatches`, `nextMatch`, `findStatus`, `matchLines`, `replaceMatches`, `replaceSummary`, `findShortcut` |
+| `find-dialog.js` | `createFindDialog` |
+| `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
+| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
+| `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
+| `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
+| `versions-tools.js` | `createVersionsTools` |
+| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
+| `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |
+| `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
+
+### cues.js
+
+Cues the writer confirms ([the editor in depth](editor.md#suggested-cues)). Internal, apart from `lookupWith` and
+`keptCues`, which a host may pass in `cues`.
+
+| Export | |
+|---|---|
+| `cueSuggestions(text, { cite, block, kept? })` | Each citation outside code whose work's note differs from its cue: `[{ key, work, own, suggested, start, end, raw, item }]` (`own` `''`: no cue) |
+| `applyCues(text, list, { cite })` | Use: those cues become the suggested ones, nothing else changes; `{ text, start, end, insert, count }` or `null` (a marker changed since is skipped) |
+| `refreshCues(text, changes, { cite })` | Generated cues (equal to `was`) become `now`; the same shape, or `null` |
+| `keptCues(storage?, name?)` | Keep mine, remembered in `storage` (default `localStorage`, key `draft-inator:cues-kept`): `{ has, add, clear }` |
+| `cueKey(s)` | A suggestion's name: its work, its cue, and the suggested cue |
+| `newsworthy(list, news)` | The suggestions whose work is in `news` (a set of work ids with news this session: a changed description, a work described for the first time, a resolved DOI); the bar above the text shows only these |
+| `doiOf(id)`, `undescribedDois(text, { cite, block })`, `recordForDoi(cache, id)` | DOIs in markers, those `DRAFT_WORKS` doesn't describe, and a cache's record for one |
+| `resolveDoi(id, { cache?, describe?, lookup? })` | `{ id, note, title, record, from: 'cache' \| 'lookup' }` or `null`; the network only through `lookup` |
+| `lookupWith(enrichment)` | A `lookup` from cite.inator's `createBrowserEnrichment()` (Crossref; allow `api.crossref.org` in `connect-src`) |
+| `noteFor(record)` | "Doe 2021", "Doe & Roe 2021", "Doe et al. 2021" |
+| `openCueReview(editor)` | The Check cues dialog (`editor.always`: open even with nothing to check) |
 
 ## CSS custom properties
 
@@ -368,10 +500,13 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-error` | `#b3261e` | Errors |
 | `--di-warn-bg`, `--di-warn-ink`, `--di-warn-line` | `#fff4d6`, `#6b3d00`, `#c27a00` | Banners and warnings |
 | `--di-del-bg`, `--di-del-ink`, `--di-ins-bg`, `--di-ins-ink` | `#fbe3df`, `#8a1c12`, `#dff1e3`, `#1d5a2c` | Deleted and inserted words in comparisons and merges |
+| `--di-meter`, `--di-meter-near`, `--di-meter-over`, `--di-meter-track` | `var(--di-focus)`, `var(--di-warn-line)`, `var(--di-error)`, `var(--di-line)` | The limit meter (and Count's limit bars): under 90%, from 90%, over the limit, and the empty track |
 | `--di-sans`, `--di-serif`, `--di-mono` | System stacks | Fonts (none are loaded) |
 | `--di-radius` | `12px` | The frame's corner radius |
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |
 | `--di-tidy-measure`, `--di-tidy-top`, `--di-tidy-font`, `--di-tidy-leading` | Set by Plain | Tidy view's column in Plain |
 | `--di-tab-w`, `--di-tab-h` | Set by the table dialog | Internal |
+| `--di-fill-<name>`, `--di-line-<name>` | The box palette (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`) | A named fill and its border colour, with light, dark, and print values (on `:root`, or any element with `data-di-theme`) |
+| `--di-box-border`, `--di-box-colour`, `--di-box-fill`, `--di-box-radius`, `--di-box-padding`, `--di-box-width` | Set by `applyBoxStyles` | One box's custom values |
 
-Attribute: `data-di-theme="light" | "dark"` on the editor's element fixes the theme.
+Attribute: `data-di-theme="light" | "dark"` on the editor's element fixes the theme (and, on any element, the box palette inside it).
