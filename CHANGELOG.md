@@ -57,6 +57,84 @@
     focus, inside the fill.
   - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
     the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
+- **The Figure dialog's selects look clean in Safari** (a fix; Randal, 25 Dec 2026, from a screenshot of "What it
+  draws" in Safari, its menu open over a select that looked doubled). Safari and Chromium both match `:focus-visible`
+  when a select is clicked, so every dialog select drew a thick focus ring a pixel outside its border as the browser's
+  own menu opened over it. A dialog select now has one border, no ring after a click, and from the keyboard one ring
+  laid over its border (editor.js marks a select focused from the keyboard, as it does the text pane). With only one
+  renderer on the page, a live figure names it in plain text, "Draws: Wave", its `js:` name small and muted beside it,
+  in place of a select with one choice; two or more are still a select (`rendererChoice`). The Figure dialog's labels
+  are short ("Alt text", "Credit", "Licence", "Source", "Label"), each explanation now the field's placeholder and
+  hover title (`shortLabels`); the Figure block's own labels in Sveltia are unchanged. Checked in WebKit and Chromium.
+- **Live figures ("trusted JS figures")**, Randal's top priority, for contamination and then docs.inator. A figure's
+  source may be `js:<name>`, a renderer the host registered, with its typed settings as ordinary options in the same
+  tag: `{figure js:wave | label:fig:wave | alt:"…" | caption:"…" | amplitude:.60 | frequency:2 | colour:blue}`.
+  Alt text, caption, credit, licence, source, alignment, width, wrap, and `fig:` labels mean what they mean for an
+  image, and images and live figures share one numbering and `{ref fig:…}`. Only registered code runs; the text never
+  carries code (docs/editor.md, "Live figures", says where the boundary is).
+  - Hosts register renderers with mountEditor's `figures: { renderers }` or `window.DraftFigures.register(name, r)`
+    (forms.js). A renderer has a `label`, a typed `params` schema (number, integer, string, enum, boolean, with min,
+    max, step, choices, default, required, label, and help), `render(params, { el, theme, signal, width })`, and
+    optionally `toSVG`, `fingerprint`, and `validate`.
+  - Round trips: every option is kept in order with its exact text; numbers keep their spelling (`.60`, `1e-3`, `-0`);
+    editing one setting changes only that option, spacing included. Contamination's figure line round-trips byte for
+    byte. Unknown settings are reported as errors and never dropped. The Figure block now writes a `js:` source bare.
+  - The preview draws live figures asynchronously, keeps drawings by their settings, cancels drawings no longer
+    needed, and shows an accessible error for a renderer that fails or takes too long (`figures.timeout`, 10 seconds),
+    or for settings with problems (counted in the status line's "to fix"). Without the renderer: the host's saved SVG
+    (`figures.staticSVG`), else the alt text, caption, and "Needs js:name".
+  - **One Figure dialog for images and live figures** (Randal's review): once a renderer is registered, Insert →
+    Figure… and Edit open it with **Image** or **Live figure** at the top, a segmented control; switching keeps alt
+    text, caption, credit, licence, source, label, and layout, and switching back brings back the other kind's path or
+    settings. A live figure has a renderer picker, a form drawn from the schema (typed inputs with ranges and help,
+    selects for choices), and the figure drawn as settings change. There is no separate Insert → Live figure… (the
+    `live-figure` command stays, for a host's button). Built like the other dialogs, so the movable-dialogs hook (#106)
+    picks it up.
+  - **A dialog layout that holds up**: the drawing on top, or beside the form only when there is room (a container
+    query); the form in one column that scrolls; the buttons always in view (checked at 900 pixels tall). **Settings**
+    and **Layout** (align, width, wrap) are disclosures with a one-line summary when closed ("amplitude .60,
+    frequency 2, colour blue"): Layout closed by default, Settings open when inserting and closed when editing, their
+    state remembered for the session.
+  - **Every select in a dialog is drawn alike**: the edge and the drawn chevron of Compare's selects (#111), in one
+    rule in editor.css. The "What it draws" help line is gone.
+  - **Randal's third review of the dialog** ("looking a lot better"): **two panels**, for an image and a live figure
+    alike: the form on the left; How it looks (the drawing, or the image) above **What it writes** (the exact tag,
+    read-only, monospace, wrapping, updated as fields change) on the right; stacked when narrow (the look, the form,
+    then What it writes, folded), the buttons always in view (checked at 1400×900, 900×900, and 900×640).
+    **Disclosures for everything**: the image chooser (or the renderer) and the label stay at the top; **Description**
+    (alt text, caption) open, **Credit** (credit, licence, source) and **Layout** closed, and **Settings** for a live
+    figure, each with a one-line summary when closed and its state remembered for the session. A **licence quick
+    menu** beside the Licence field (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0,
+    Public domain, All rights reserved) fills the field, and free text still works; hosts add their own with
+    `figures: { licences: [...] }`. The **segmented control** is now one style in editor.css, shared with Compare's
+    Inline or Side by side: one border, the chosen segment filled with corners that meet the border, no underline,
+    and a focus ring on the focused segment alone, only from the keyboard (the dialog now opens on the first field,
+    not the choice). The renderer select sits with the image chooser and is drawn as every dialog select (a browser
+    check compares them). Every figure now opens this dialog, with or without a renderer (without one, Image alone).
+    New in `js-figure-dialog.js`: `GROUPS`, `LICENCES`, `licenceChoices`, and `creditSummary`;
+    `disclosureStates` covers every group. Nothing a block reads or writes changes.
+  - **Required fields always in view** (Randal, 25 Dec 2026: the disclosures could hide required fields): the top of
+    the form holds, in order, the image chooser (or the renderer), alt text, caption, and label (`TOP_FIELDS`);
+    Description is no longer a disclosure, leaving Settings, Credit (closed), and Layout (closed). Save's complaint
+    (such as missing alt text) is said beside the buttons, always in view, with the field marked; a disclosure with a
+    problem inside opens and its summary says "Needs a fix". `descriptionSummary` is gone. A new design rule in
+    docs/editor.md: a disclosure never hides a required field. Nothing a block reads or writes changes.
+  - **Settings changes said in words in the history**: Compare versions puts "Figure 2 (wave): frequency 2 → 3" above
+    a changed tag (inline and side by side), and its summary says "settings changed in 1 tag", not "only spacing
+    differs"; Who wrote what says "Brad Lee changed frequency 2 → 3 on 24 Dec" for the changed value, the rest of the
+    tag keeping its writer. For `{figure …}`, `{box …}`, and `{cite …}` options, from a new pure module,
+    `src/editor/tag-options.js` (`diffTagOptions`, `describeTagChange`, `tagChanges`). Nothing a block reads or
+    writes changes.
+  - Static output for print, PDF, export, and servers: drawings print as vector SVG with their numbers and captions,
+    and Print and Export wait for figures being drawn. Each drawing is stamped with its renderer, label, fingerprint,
+    and the whole tag (`<metadata>` and data attributes), so the SVG alone says how to make it again.
+    `editor.figureSVG(label)`, `editor.figureSVGs()`, and, with no editor, `renderStatic(text, renderers)`.
+  - One pure module for hosts: `src/editor/js-figures.js` (parse, serialize, set one option, read typed settings,
+    render, renderStatic, stamp). The data contract gains the `js:` source (additive).
+  - The demo: a synthetic `js:wave` renderer (`demo/editor/wave.mjs`) and `?sample=figures`. Tests:
+    `test/js-figures.test.js`, `test/tag-options.test.js`, `test/figure-dialog.test.js`, and a browser check,
+    `test/browser/js-figures.check.cjs` (Playwright; not part of `npm test`), which also checks the dialog in short
+    windows and Compare's wording.
 - **Stop wrapping, a Box button, and boxes kept out of quotes and lists** (Randal, 25 Dec 2026, from a screenshot in
   which a heading and a block quote wrapped beside a floated figure, and a box split a quote's sentence). **This adds
   syntax and changes what the preview draws**, so it is Randal's to merge.

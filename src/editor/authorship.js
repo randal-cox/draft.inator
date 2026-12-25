@@ -18,6 +18,7 @@
 import { compare } from './merge.js';
 import { WORD, myers, budgetOf } from './words.js';
 import { changeLabel } from './versions.js';
+import { tagChanges, describeTagChange } from './tag-options.js';
 
 /** Reasons whose new words came from somewhere the editor can't see: their composer is unknown. */
 export const ENTRY_REASONS = Object.freeze(['paste', 'open-file', 'replace']);
@@ -67,7 +68,12 @@ export function carry(a, aAttr, b, fresh, { maxWork } = {}) {
     }
     return [...seen.values()];
   };
-  const fill = (rb, replaced) => { const f = fresh(replaced); for (let i = rb[0]; i < rb[1]; i++) out[i] = f; };
+  const fill = (rb, replaced, change) => { const f = fresh(replaced, null, change); for (let i = rb[0]; i < rb[1]; i++) out[i] = f; };
+  // A changed tag's options in words ("frequency 2 → 3"), for the new words inside it: tag-options.js.
+  const tagChange = (ranges, rb) => {
+    const said = ranges.flatMap(ra => tagChanges(a.slice(ra[0], ra[1]), b.slice(rb[0], rb[1]))).map(c => describeTagChange(c.diff, { title: false }));
+    return said.length ? said.join('; ') : null;
+  };
   // Inside a changed marker or table (compare keeps them whole), the words that stayed keep their author: a row added
   // to a table is the adder's, the rest of the table its writer's.
   // Returns the deleted ranges no word of which stayed (what was truly replaced).
@@ -83,7 +89,7 @@ export function carry(a, aAttr, b, fresh, { maxWork } = {}) {
     else if (p.type === 'ins') {
       const near = [list[n - 1], list[n + 1]].filter(q => q && q.type === 'del').map(q => q.a);
       const kept = near.filter(ra => b.slice(p.b[0], p.b[1]).length && /[{$`<|]/.test(a.slice(ra[0], ra[1])));
-      fill(p.b, kept.length ? [] : deleted(near));
+      fill(p.b, kept.length ? [] : deleted(near), kept.length ? tagChange(kept, p.b) : null);
       if (kept.length && !kept.some(ra => refine(ra, p.b))) fill(p.b, deleted(near));
     }
   });
@@ -151,7 +157,8 @@ function salvage(r, a, aAttr, b, out) {
  * @returns {{ get(id): { text, attr, simplified } | null, ids: string[] }}
  *
  * An attribution: { who (actor or null), version, at, reason, kind?, acceptedBy?, enteredBy?, via?, replaced?,
- * resolved?, unknown? } where `unknown` says why `who` is null: 'no-actor', 'entry', 'missing', 'earlier', or
+ * resolved?, change?, unknown? } where `change` says, for new words inside a changed tag, which of its options they
+ * changed ("frequency 2 → 3"), and `unknown` says why `who` is null: 'no-actor', 'entry', 'missing', 'earlier', or
  * 'too-long'.
  */
 export function blame(versions, { maxWork, truncated = false } = {}) {
@@ -160,8 +167,8 @@ export function blame(versions, { maxWork, truncated = false } = {}) {
   function freshFor(v, sources) {
     const cache = new Map();
     const base = { version: v.id, at: v.at, reason: v.reason, kind: v.kind };
-    return (replaced = [], how = null) => {
-      const key = (how || '') + '|' + replaced.map(x => personKey(x.who)).join(',');
+    return (replaced = [], how = null, change = null) => {
+      const key = (how || '') + '|' + replaced.map(x => personKey(x.who)).join(',') + '|' + (change || '');
       if (cache.has(key)) return cache.get(key);
       let f;
       if (how === 'missing' || how === 'earlier' || how === 'too-long') f = { ...base, who: null, unknown: how };
@@ -169,6 +176,7 @@ export function blame(versions, { maxWork, truncated = false } = {}) {
       else if (!v.actor) f = { ...base, who: null, unknown: 'no-actor' };
       else f = { ...base, who: v.actor, ...(v.reason === 'merge' && v.sources?.length ? { resolved: true } : {}) };
       if (replaced.length) f.replaced = replaced;
+      if (change && f.who) f.change = change;
       cache.set(key, f);
       return f;
     };
@@ -183,7 +191,7 @@ export function blame(versions, { maxWork, truncated = false } = {}) {
     const parentId = v.kind === 'restored' && v.restoredFrom != null ? String(v.restoredFrom) : v.base != null ? String(v.base) : null;
     let res;
     if (parentId == null) {
-      const c = carry('', [], v.text, r => fresh(r), { maxWork });
+      const c = carry('', [], v.text, (r, _h, ch) => fresh(r, null, ch), { maxWork });
       res = { text: v.text, attr: c.attr, simplified: c.simplified };
     } else {
       const parent = compute(parentId);
@@ -192,7 +200,7 @@ export function blame(versions, { maxWork, truncated = false } = {}) {
         const f = fresh([], why);
         res = { text: v.text, attr: Array.from(v.text, ch => (isSpace(ch) ? undefined : f)), simplified: false };
       } else {
-        const c = carry(parent.text, parent.attr, v.text, r => fresh(r), { maxWork });
+        const c = carry(parent.text, parent.attr, v.text, (r, _h, ch) => fresh(r, null, ch), { maxWork });
         res = { text: v.text, attr: c.attr, simplified: c.simplified };
         if (c.simplified) { const f = fresh([], 'too-long'); res.attr = res.attr.map(x => (x && x.version === v.id && x.who !== null ? f : x)); }
       }
@@ -236,10 +244,10 @@ export function blame(versions, { maxWork, truncated = false } = {}) {
 export function blameText(from, text, { actor = null, maxWork } = {}) {
   const f = { who: actor || null, pending: true, version: null, ...(actor ? {} : { unknown: 'no-actor' }) };
   const cache = new Map();
-  const fresh = replaced => {
-    if (!replaced.length) return f;
-    const k = replaced.map(x => personKey(x.who)).join(',');
-    if (!cache.has(k)) cache.set(k, { ...f, replaced });
+  const fresh = (replaced, _how, change) => {
+    if (!replaced.length && !change) return f;
+    const k = replaced.map(x => personKey(x.who)).join(',') + '|' + (change || '');
+    if (!cache.has(k)) cache.set(k, { ...f, ...(replaced.length ? { replaced } : {}), ...(change && f.who ? { change } : {}) });
     return cache.get(k);
   };
   const c = carry(from ? from.text : '', from ? from.attr : [], text, fresh, { maxWork });
@@ -310,6 +318,11 @@ export function describe(x, { now } = {}) {
     if (x.unknown === 'entry') return `Unknown origin: came in by ${VIA[x.via] || x.via}` + (x.enteredBy ? `, in a version by ${actorLabel(x.enteredBy)}` : '') + (day ? `, ${day}` : '');
     return `Unknown: ${UNKNOWN_WHY[x.unknown] || 'not recorded'}` + (day ? ` (${day})` : '');
   }
+  // A setting changed in a tag (a figure's frequency): "Brad Lee changed frequency 2 → 3 on 24 Dec".
+  if (x.change) {
+    const extra = [x.acceptedBy && `suggested; accepted by ${actorLabel(x.acceptedBy)}`, x.resolved && 'resolving a conflict in a merge'].filter(Boolean);
+    return `${actorLabel(x.who)} changed ${x.change}` + (x.pending ? ' (not yet in a version)' : day ? ` on ${day}` : '') + (extra.length ? ', ' + extra.join(', ') : '');
+  }
   const bits = [actorLabel(x.who)];
   if (x.pending) bits.push('not yet in a version');
   else if (day) bits.push(day);
@@ -323,12 +336,18 @@ export function describe(x, { now } = {}) {
 
 // ---------- Comparing two versions: the summary ----------
 
-/** compare()'s result in a line: "+120 words, −45, 3 paragraphs moved". */
-export function compareSummary(r) {
+/**
+ * compare()'s result in a line: "+120 words, −45, 3 paragraphs moved"; with `tags`, how many tags had settings changed
+ * (diff-view.js's notes: "settings changed in 1 tag"), so a change only of settings isn't said as spacing.
+ * @param {object} r  compare(a, b)
+ * @param {{ tags?: number }} [o]
+ */
+export function compareSummary(r, { tags = 0 } = {}) {
   if (r.identical) return { added: 0, removed: 0, moved: 0, text: 'No differences.' };
   const moved = r.blocks.filter(b => b.type === 'moved').length;
   const words = changeLabel(r);
-  const bits = [words === 'no change in words' ? (moved ? '' : 'only spacing differs') : words];
+  const bits = [words === 'no change in words' ? (moved || tags ? '' : 'only spacing differs') : words];
+  if (tags) bits.push(`settings changed in ${tags} tag${tags === 1 ? '' : 's'}`);
   if (moved) bits.push(`${moved} paragraph${moved === 1 ? '' : 's'} moved`);
   return { added: r.added, removed: r.removed, moved, text: bits.filter(Boolean).join(', ') + (r.simplified ? ' (simplified: too long to compare word by word)' : '') };
 }

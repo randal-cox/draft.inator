@@ -2,7 +2,8 @@
 // as a CMS mounts it; ?sample=details adds its front matter in a Details panel), images, marked (vendored) as the
 // preview's Markdown renderer, and cite.inator's importer and compiler (vendored). ?sample=import opens an essay
 // with citations written out by hand, to try Import citations; ?sample=equations, numbered equations; ?sample=limit,
-// the sample essay with small limits set by the site, to see the limit meter fill as you type.
+// the sample essay with small limits set by the site, to see the limit meter fill as you type; ?sample=figures, live
+// figures drawn by the demo's js:wave renderer (wave.mjs; Insert → Figure… offers them in every sample).
 import { mountEditor } from '../../src/editor/editor.js';
 import { splitFrontMatter } from '../../src/editor/frontmatter.js';
 import { render, SAMPLE_IMAGES, sampleArticle } from './setup.mjs';
@@ -12,6 +13,7 @@ import { describeCitation } from '../../vendor/citation-inator/citation-tools.mj
 import { compileHTML } from '../../vendor/citation-inator/citation-compiler.mjs';
 import katex from '../../vendor/katex/katex.mjs';
 import * as codemirror from '../../vendor/codemirror/codemirror.mjs';
+import { wave } from './wave.mjs';
 import { createBrowserVersions } from '../../src/editor/versions.js';
 import { buildHistory, seedHistory, PEOPLE } from './history.js';
 
@@ -25,7 +27,7 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md' };
 const fetchSample = async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
 
 // ?sample=history: the essay with a made-up history (history.js): versions by Mara Ellison, Jun Park, Ada Quinn, and
@@ -108,6 +110,7 @@ function demoSave(text) {
 const SAMPLES = [
   { href: './', label: 'Masks in ritual (the sample essay)' },
   { href: '?sample=equations', label: 'Numbered equations and cross-references' },
+  { href: '?sample=figures', label: 'Live figures, drawn by the site\'s own code from settings in the text' },
   { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
   { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
@@ -214,7 +217,10 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
   contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
   images: SAMPLE_IMAGES,
-  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
+  // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.
+  figures: { renderers: { wave }, licences: ['Used with permission'] },
+  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes
