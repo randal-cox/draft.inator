@@ -155,7 +155,9 @@ and equations are numbered and worded, per site and per article. See [document s
 - [x] The Citations group (style and the list's heading, through citation.inator) and bundles: APA 7 and Chicago
       (author–date), each a starting point; the dialog as tabs down the left.
 - [ ] Waiting on citation.inator: note-style citations (for "Chicago (notes)") and a sort order separate from the style.
-- [ ] Previews on hover, caption positions, `page_foot`, `figure_per_page`, `caption_sheet` (docs.inator's PDF),
+- [x] Footnotes at the foot of each page (`placement.footnotes: page_foot`), for a typesetter; browsers draw and print
+      them at the end of their section.
+- [ ] Previews on hover, caption positions, `page_foot` in docs.inator's PDF, `figure_per_page`, `caption_sheet`,
       `draft-inator numbers` and KR's build, locking, and site-defined bundles.
 
 ## On the list (Randal, 24 Dec 2026; not started)

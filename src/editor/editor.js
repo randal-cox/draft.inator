@@ -181,7 +181,9 @@ export function renderArticle(text, options = {}) {
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
   // end. With the built-in settings nothing moves and the HTML is exactly as before.
-  const plan = numbered.placement, fnMode = settings.placement.footnotes;
+  // Footnotes at the foot of each page: browsers can't do that, on screen or in print, so they're drawn at the end of
+  // their section, marked as such (placement.js, pageFoot).
+  const plan = numbered.placement, pageFoot = settings.placement.footnotes === 'page_foot', fnMode = pageFoot ? 'section' : settings.placement.footnotes;
   const figPlace = new Map(plan.figures.map(f => [f.start, f])), tabPlace = new Map(plan.tables.map(t => [t.start, t]));
   const endOf = part => plan.end.find(e => e.part === part);
   const pageBefore = part => (endOf(part)?.newPage ? hold(newPageHTML()) + '\n\n' : '');
@@ -323,7 +325,7 @@ export function renderArticle(text, options = {}) {
   let html = md(out)
     .replace(/<p>DRAFTENDNOTES<\/p>|DRAFTENDNOTES/g, endnotes)
     .replace(/<p>DRAFTPH(\d+)X<\/p>/g, (m, n) => parts[n]).replace(/DRAFTPH(\d+)X/g, (m, n) => parts[n]);
-  if (fnMode !== 'end' || fnSlot) html = placeFootnotesHTML(html, plan.footnotes, { mode: fnMode, newPage: endOf('footnotes').newPage ? newPageHTML() : '' });
+  if (fnMode !== 'end' || fnSlot) html = placeFootnotesHTML(html, plan.footnotes, { mode: fnMode, pageFoot, newPage: endOf('footnotes').newPage ? newPageHTML() : '' });
   let formatted = false, diagnostics = [];
   if (compiler) {
     try {
@@ -876,16 +878,34 @@ export function mountEditor(root, options = {}) {
     const kept = fields ? readDocumentSettings(frontMatter).value : hostDoc;
     events.emit('document', { changes: nulls(changes), paths, document: kept === undefined ? {} : structuredClone(kept), settings: docSettings() });
   }
+  // The Citations tab's example: one work this page cites (else the site's first), as citation.inator formats it in
+  // these settings' style, in the text and in the list. Null without the compiler, or when it can't.
+  function citeSample(settings) {
+    const c = o.citations;
+    if (!c?.compileHTML || !c.cache) return null;
+    const records = (c.cache.records || []).filter(r => r && r.state !== 'unresolved' && r.id);
+    if (!records.length) return null;
+    const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
+    const ids = new Set(records.map(r => r.id));
+    const cited = [...source.value.matchAll(new RegExp(`\\{${kw}\\s+(?:local:)?([^\\s|}]+)`, 'g'))].map(m => m[1]).find(id => ids.has(id));
+    try {
+      const r = c.compileHTML(`<p>{${kw} ${cited || records[0].id}}</p>\n{${kw} endnote}`, c.cache, { ...citationOptions(settings, c), citationKeyword: kw, namespace: 'di-sample' });
+      const t = document.createElement('template'); t.innerHTML = r.html;
+      const inText = t.content.querySelector('.citation-cluster')?.textContent.trim();
+      const entry = t.content.querySelector('.citation-endnotes li > span')?.textContent.trim();
+      const heading = t.content.querySelector('.citation-endnotes h2')?.textContent.trim();
+      return inText && entry ? { inText, entry, heading: heading || '' } : null;
+    } catch { return null; }
+  }
   function openDocDialog() {
     if (docDraft) return;
     const listening = events.has('document');
     // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
     // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, wordCount: countSentence,
-      where: fields ? `${applyLabel} keeps them in this page’s front matter, under document:, with the page.`
-        : listening ? `${applyLabel} gives them to the site, which keeps them with this page when the page is saved.`
-          : 'This site doesn’t keep document settings yet: they last until the page is closed.',
+    // Only what the buttons can't show: a body-only host keeps them when the page is saved, or not at all.
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence,
+      where: fields ? '' : listening ? 'Kept when the page is saved.' : 'This site doesn’t keep document settings yet: they last until the page is closed.',
       state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
       preview: value => { docDraft = { value }; settingsShown(false); },
       save: value => saveDocument(value),
@@ -904,7 +924,8 @@ export function mountEditor(root, options = {}) {
     return wordCount(source.value, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
   }
   const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
-  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `Word count: ${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}.`; };
+  // The What counts tab's example: "4,212 / 4,000 words, 212 over".
+  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}`; };
   // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
   // it matches the document's settings.
   let countViewing = null;

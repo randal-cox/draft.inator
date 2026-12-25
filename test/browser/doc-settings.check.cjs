@@ -5,8 +5,11 @@
 // It needs Playwright (require('playwright')) with its Chromium. It checks the tabs on the left (seven, a tab list
 // with the arrow keys, Home, and End, only the selected one in the Tab order, the last one remembered for the
 // session), the disclosures (closed by default, a summary while closed, the state remembered), the badges (none for
-// built-in values; "Set in this document" and Reset after a change), the bundle's line at the top, the footer in view
-// at 900×640 with only the settings scrolling, and the tabs across the top in a narrow window.
+// built-in values; "Set in this document" and Reset after a change), the bundle's line at the top (none without a
+// bundle), no sentence narrating what the dialog shows, the tabs' live examples, a bundle reading "APA 7 (customized)"
+// after a change and put back by choosing it again after a confirm (and the saved front matter keeping `bundle:` with
+// the changes), the selected tab filled with no outline unless the keyboard brought focus, the footer in view at
+// 900×640 with only the settings scrolling, and the tabs across the top in a narrow window.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -59,7 +62,7 @@ const inView = async (page, loc) => {
     assert.equal(await dialog.getByRole('tabpanel', { name: 'Numbering' }).isVisible(), true);
     await page.keyboard.press('End');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Page');
-    assert.match(await dialog.getByRole('tabpanel', { name: 'Page' }).innerText(), /Nothing to set here yet/);
+    assert.equal((await dialog.getByRole('tabpanel', { name: 'Page' }).innerText()).replace(/\s+/g, ' ').trim(), 'Page Nothing to set here yet.');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'General', 'wraps');
     await page.keyboard.press('ArrowUp');
@@ -94,18 +97,117 @@ const inView = async (page, loc) => {
     await context.close();
   });
 
-  await check('the bundle stays in view at the top: "APA 7, changed: figures inline"', async () => {
+  await check('no narration: no line without a bundle, no "where it is kept" footer, no "Reads as" box', async () => {
+    const { page, context } = await open(browser, '?sample=details&look=inator');
+    const dialog = await openDialog(page);
+    assert.equal(await dialog.locator('.di-doc-bundle-line').isVisible(), false, 'no line under the title without a bundle');
+    const all = async () => (await dialog.evaluate(d => d.textContent)).replace(/\s+/g, ' ');
+    for (const tab of ['General', 'Numbering', 'Placement', 'Citations', 'What counts', 'Layout', 'Page']) await dialog.getByRole('tab', { name: tab }).click();
+    const text = await all();
+    for (const said of ['each setting on its own', 'keeps them in this page', 'under document:', 'Reads as', 'Word count:', 'wait on citation.inator', 'formats every citation', 'Use the bundle’s values again', 'comes here'])
+      assert.ok(!text.includes(said), `no “${said}”`);
+    assert.equal(await dialog.locator('.di-doc-example, .di-doc-where').count(), 0);
+    await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+  await check('each tab\'s live example follows its settings: Numbering, Placement, Citations, What counts', async () => {
+    const { page, context } = await open(browser, '?sample=details&look=inator');
+    const dialog = await openDialog(page);
+    const sample = tab => dialog.locator(`.di-doc-sample[data-tab="${tab}"] dl`);
+    const lines = async tab => (await sample(tab).innerText()).replace(/\s+/g, ' ').trim();
+    await dialog.getByRole('tab', { name: 'Numbering' }).click();
+    assert.equal(await lines('numbering'), 'In the text see Eq. 1 Equation (1) Figure Figure 1. Table Table 1.');
+    // Beside the settings, not under them.
+    const ex = await dialog.locator('.di-doc-sample[data-tab="numbering"]').boundingBox(), first = await dialog.locator('[data-path="numbering.equations"]').boundingBox();
+    assert.ok(ex.x > first.x + first.width - 1 && Math.abs(ex.y - first.y) < 40, 'beside the settings');
+    await dialog.getByLabel('By section: (2.1), restarting at each section').check();
+    await dialog.getByLabel('A figure is called', { exact: true }).fill('Fig.');
+    assert.equal(await lines('numbering'), 'In the text see Eq. 2.1 Equation (2.1) Figure Fig. 1. Table Table 1.');
+    await dialog.getByRole('tab', { name: 'Placement' }).click();
+    assert.equal(await lines('placement'), 'Each section Text with figures and tables At the end References → Notes');
+    await dialog.getByLabel('Figures go', { exact: true }).selectOption('end_placeholder');
+    await dialog.getByLabel('Footnotes go', { exact: true }).selectOption('section');
+    assert.equal(await lines('placement'), 'Each section Text with “[Fig. 1 about here]” and tables, then notes At the end References → Figures');
+    await dialog.getByRole('tab', { name: 'Citations' }).click();
+    assert.match(await lines('citations'), /^In the text \(.+\) .+$/);
+    const before = await lines('citations');
+    await dialog.getByLabel('Citation style', { exact: true }).selectOption('apa');
+    assert.match(await lines('citations'), /^In the text \(Bell, 1992\) Endnotes Bell, C\. \(1992\)\. Ritual Theory, Ritual Practice\.$/, 'the list under citation.inator’s own heading');
+    await dialog.locator('details[data-key="document-settings:citations"] summary').click();
+    await dialog.getByLabel('The list of works is called', { exact: true }).fill('References');
+    assert.match(await lines('citations'), /^In the text \(Bell, 1992\) References Bell, C\. \(1992\)\./);
+    assert.notEqual(await lines('citations'), before);
+    assert.equal(await dialog.locator('.di-doc-intext').isVisible(), false, 'citation.inator\'s example replaces the in-text line');
+    await dialog.getByRole('tab', { name: 'What counts' }).click();
+    assert.match(await lines('counts'), /^This page [\d,]+ words$/);
+    assert.deepEqual(page.errors, []);
+    await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+  await check('a changed bundle reads "APA 7 (customized)", never None; choosing APA 7 again restores after a confirm', async () => {
     const { page, context } = await open(browser, '?sample=details&look=inator');
     const dialog = await openDialog(page);
     const line = dialog.locator('.di-doc-bundle-line');
-    assert.equal(await line.innerText(), 'No bundle: each setting on its own.');
-    await dialog.getByLabel('Start from', { exact: true }).selectOption({ label: 'APA 7' });
+    const start = dialog.getByLabel('Start from', { exact: true });
+    const chosen = () => start.evaluate(s => s.selectedOptions[0].text);
+    await start.selectOption({ label: 'APA 7' });
     assert.equal(await line.innerText(), 'APA 7');
+    assert.equal(await chosen(), 'APA 7');
     assert.equal(await dialog.locator('[data-path="placement.figures"] .di-doc-badge').innerText(), 'From APA 7');
     await dialog.getByRole('tab', { name: 'Placement' }).click();
     await dialog.getByLabel('Figures go', { exact: true }).selectOption({ label: 'Inline: where each is written' });
-    assert.equal(await line.innerText(), 'APA 7, changed: figures inline');
+    await dialog.getByLabel('Tables go', { exact: true }).selectOption({ label: 'Inline: where each is written' });
+    assert.equal(await line.innerText(), 'APA 7 (customized) · figures inline; tables inline');
     assert.ok(await inView(page, line), 'the line is in view on another tab');
+    await dialog.getByRole('tab', { name: 'General' }).click();
+    assert.equal(await chosen(), 'APA 7 (customized)');
+    assert.deepEqual(await start.locator('option').allInnerTexts(), ['None', 'APA 7 (customized)', 'APA 7', 'Chicago (author–date)']);
+    // Declined: nothing changes.
+    let asked = null;
+    page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+    await start.selectOption({ index: 2 });
+    assert.equal(asked, 'Use APA 7’s values again? This undoes 2 changes.');
+    assert.equal(await chosen(), 'APA 7 (customized)');
+    // Accepted: the bundle's values are back.
+    page.once('dialog', d => d.accept());
+    await start.selectOption({ index: 2 });
+    assert.equal(await chosen(), 'APA 7');
+    assert.equal(await line.innerText(), 'APA 7');
+    assert.equal(await dialog.locator('[data-path="placement.figures"] select').inputValue(), 'end');
+    // Saved: bundle: apa-7 with the change beside it.
+    await dialog.getByRole('tab', { name: 'Placement' }).click();
+    await dialog.getByLabel('Figures go', { exact: true }).selectOption({ label: 'Inline: where each is written' });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert.deepEqual(await page.evaluate(() => window.draftEditor.document), { bundle: 'apa-7', placement: { figures: 'inline' } });
+    assert.match(await page.evaluate(() => window.draftEditor.text), /\ndocument:\n  bundle: apa-7\n  placement:\n    figures: inline\n/);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('the selected tab is filled across its row, with no outline; a focus ring only for keyboard focus', async () => {
+    const { page, context } = await open(browser, '?sample=details&look=inator');
+    const dialog = await openDialog(page);
+    const numbering = dialog.getByRole('tab', { name: 'Numbering' });
+    await numbering.click();
+    const style = loc => loc.evaluate(t => { const c = getComputedStyle(t); return { bg: c.backgroundColor, outline: c.outlineStyle, shadow: c.boxShadow, width: t.getBoundingClientRect().width, list: t.parentElement.getBoundingClientRect().width }; });
+    const sel = await style(numbering), other = await style(dialog.getByRole('tab', { name: 'Placement' }));
+    assert.notEqual(sel.bg, other.bg, 'filled');
+    assert.notEqual(sel.bg, 'rgba(0, 0, 0, 0)');
+    assert.equal(sel.shadow, 'none', 'no stripe or box');
+    assert.equal(sel.outline, 'none', 'no ring after a click');
+    assert.ok(sel.width > sel.list * 0.8, 'the whole row');
+    await page.keyboard.press('ArrowDown');
+    const kb = await style(dialog.getByRole('tab', { name: 'Placement' }));
+    assert.equal(kb.outline, 'solid', 'a ring for keyboard focus');
+    assert.equal(await dialog.getByRole('tab', { name: 'Placement' }).evaluate(t => getComputedStyle(t).outlineOffset), '-2px', 'inside the fill: one shape');
+    for (const mode of ['dark']) {
+      await page.evaluate(m => document.documentElement.setAttribute('data-mode', m), mode);
+      const d = await style(dialog.getByRole('tab', { name: 'Placement' })), o = await style(dialog.getByRole('tab', { name: 'General' }));
+      assert.notEqual(d.bg, o.bg, 'filled in dark mode too');
+    }
     await page.keyboard.press('Escape');
     await context.close();
   });
@@ -134,6 +236,8 @@ const inView = async (page, loc) => {
   await check('at 900×640 the heading, the bundle, Cancel, and Save stay in view; only the settings scroll', async () => {
     const { page, context } = await open(browser, '?sample=details&look=inator', { width: 900, height: 640 });
     const dialog = await openDialog(page);
+    await dialog.getByRole('tab', { name: 'General' }).click();
+    await dialog.getByLabel('Start from', { exact: true }).selectOption({ label: 'APA 7' });
     await dialog.getByRole('tab', { name: 'What counts' }).click();
     await dialog.locator('details[data-key="document-settings:limits"] summary').click();
     const panels = dialog.locator('.di-doc-panels');
@@ -160,7 +264,7 @@ const inView = async (page, loc) => {
   });
 
   if (SHOTS) {
-    await check('pictures: two tabs, one with a disclosure open (Inator look, scale 2)', async () => {
+    await check('pictures: two tabs, one with a disclosure open, APA 7 (customized) (Inator look, scale 2)', async () => {
       const context = await browser.newContext({ viewport: { width: 1400, height: 860 }, deviceScaleFactor: 2 });
       const { page } = await open(browser, '?sample=details&look=inator&mode=light', { context });
       let dialog = await openDialog(page);
@@ -173,6 +277,7 @@ const inView = async (page, loc) => {
       await dialog.getByRole('tab', { name: 'Numbering' }).click();
       const more = dialog.locator('details[data-key="document-settings:numbering"]');
       if (!(await more.evaluate(d => d.open))) await more.locator('summary').click();
+      await dialog.getByLabel('A reference to an equation says', { exact: true }).fill('Eq.');
       await page.mouse.move(0, 0);
       await page.screenshot({ path: SHOTS + '/doc-settings-numbering.png' });
       await context.close();

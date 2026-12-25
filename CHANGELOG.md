@@ -7,18 +7,22 @@
   contract); with no settings every page looks exactly as before.
   - **Placement**: figures and tables inline, at the end of their section, or at the end (with "[Figure 2 about here]"
     or a thumbnail where each was); footnotes at the end, at the end of the section that first refers to each, or
-    inline after the paragraph that does, keeping one numbering. **The order at the end** (references, notes, tables,
+    inline after the paragraph that does, keeping one numbering, or **at the foot of each page** (`page_foot`, Randal's
+    answer: one footnote setting), which a typesetter can do from `numberDocument(…).placement`; browsers can't (no
+    `float: footnote`), so the preview and print draw them at the end of their section, with a screen-only line saying
+    so (`di-notes-page-foot`, `.di-notes-said`, `PAGE_FOOT_WORDS`). **The order at the end** (references, notes, tables,
     figures, and appendices: the text from its first "Appendix" heading) and **a new page before** any of them, shown
     in the preview as the dashed marker `{break page}` draws. Numbers never change with placement.
   - **For servers**: `numberDocument(body, settings)` now also returns `footnotes` and `placement` (sections,
     appendices, each figure, table, and footnote's place, and the end in order); `placeFootnotesHTML` (new pure
     `src/editor/placement.js`) moves a renderer's footnote list (Python-Markdown's, marked's, or markdown-it's).
   - **Citations**: the style (any citation.inator 0.6.2 formats: APA, Chicago author–date, Harvard, MLA, Vancouver,
-    its default, or the site's) and what the list is called, passed to its compiler (`citationOptions`); the dialog
-    says how the style cites in the text. Note-style citations and a sort order of one's own wait on citation.inator.
+    its default, or the site's) and what the list is called, passed to its compiler (`citationOptions`). Note-style
+    citations and a sort order of one's own wait on citation.inator.
   - **Bundles**: "APA 7" and "Chicago (author–date)" (`bundle: apa-7`) set a group of settings at once, as a starting
-    point, never a claim of compliance. Anything written beside a bundle wins and is listed ("APA 7, changed: figures
-    inline"); a bundle at a stronger layer, or `none`, replaces a weaker one.
+    point, never a claim of compliance. Anything written beside a bundle wins; a bundle at a stronger layer, or `none`,
+    replaces a weaker one. The first version's `web`, `manuscript`, and `letter` profiles are dropped in favour of
+    bundles (Randal).
   - **The dialog: tabs on the left, settings on the right** (Randal, 25 Dec 2026: "The document settings are now
     getting complicated and need disclosures. And possibly more breathing room. Perhaps a set of tabs on the left and
     the settings on the right."). Wider (`min(56rem, 100vw − 32px)`), with seven tabs: General, Numbering,
@@ -31,13 +35,26 @@
     `src/editor/disclosure.js` (`makeDisclosure`), styled like #130's Figure dialog disclosures. No more "From:
     built-in" under every setting: a quiet badge only when a value isn't built in ("Set by the site", "Set in this
     document", "From APA 7"; `sourceBadge`), with **Reset**, whose name and hover say what it goes back to. Help is
-    shorter, and long help is on hover (still read as the control's description). The bundle's line ("APA 7, changed:
-    figures inline") stays at the top, and the example, Cancel, and Save at the foot; only the settings scroll. The end
+    shorter, and long help is on hover (still read as the control's description). Cancel and Save stay at the foot;
+    only the settings scroll. The end
     order has Move up and Move down buttons, and new pages are checkboxes. Still a plain `<dialog>` with an
     `aria-labelledby` heading, so `watchDialogs` makes it movable. Fixed on the way: the bundle's line and the bundle
     select shared an id, which left the select without a name. A browser check,
     `test/browser/doc-settings.check.cjs` (tabs, keys, disclosure state, badges, the footer in view at 900×640, and
-    the narrow layout).
+    the narrow layout; and now no narration, the examples, the customized bundle and its restore and save, and the
+    filled tab).
+  - **After Randal's review of the dialog** ("you talking out loud"): no line under the title without a bundle; with
+    one, a compact "APA 7" or "APA 7 (customized) · figures inline" (`bundleLineText`), kept because Start from is
+    only on General. No footer saying where Save keeps the settings (only a body-only host's "Kept when the page is
+    saved.", or that a site doesn't keep them), and the other sentences that narrated the dialog are gone. The "Reads
+    as" box at the foot is replaced by **a live example beside the settings** on Numbering ("see Eq. 1", "(1)",
+    "Figure 1."), Placement (what each section holds and what collects at the end; `tabExample`), Citations (one
+    citation and its entry as citation.inator formats them in the chosen style; `bridge.citeSample`), and What counts
+    (the count). **A changed bundle reads "APA 7 (customized)"** in Start from (`bundleChoiceLabel`), never None; the
+    front matter keeps `bundle: apa-7` with the changes. Choosing "APA 7" again puts its values back after a confirm
+    that names how many changes it undoes, replacing "Use the bundle's values again". **The selected tab** is filled
+    across its row with a tint of the look's accent, with no stripe or box; the focus ring shows only for keyboard
+    focus, inside the fill.
   - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
     the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
 - **Stop wrapping, a Box button, and boxes kept out of quotes and lists** (Randal, 25 Dec 2026, from a screenshot in

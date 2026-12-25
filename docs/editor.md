@@ -202,8 +202,10 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
 
 **What CSS can't do** (Chromium, Dec 2026), and what happens instead:
 
-- **Notes at the foot of their page** (`notes.footnotes: page_foot` in the settings' design): there's no `float:
-  footnote` in any browser, so footnotes print as endnotes. A real typesetter (docs.inator) can do it.
+- **Notes at the foot of their page** (`placement.footnotes: page_foot`): there's no `float: footnote` in any browser,
+  so footnotes print where the preview draws them: at the end of the section that first refers to each (the
+  preview's line saying so, `.di-notes-said`, doesn't print). A real typesetter (docs.inator) can do it, from
+  `numberDocument(…).placement` (each footnote's `place` is `page_foot`).
 - **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
   don't add a blank page to reach the right side, so they act as a plain page break.
 - **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be

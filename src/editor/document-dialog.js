@@ -2,13 +2,16 @@
 // What counts, Layout, and Page) and the settings on the right, the common ones first and the rarely changed ones in
 // a disclosure ("More numbering options") with a one-line summary. A setting says where its value comes from only
 // when that isn't the built-in default ("Set by the site", "Set in this document"), as a quiet badge, with Reset
-// beside it. The bundle's summary ("APA 7, changed: figures inline") and the buttons stay in view; only the settings
-// scroll. The preview follows each change as it's made; Cancel (or Escape) puts it back; Save writes only what
-// changed. A real form: labels, fieldset names, a tab list with the arrow keys, and a polite live example of how
-// things now read. It's a plain <dialog> with aria-labelledby naming its <h2>, built whole before showModal(), so
+// beside it. A bundle, when there is one, stays in view as one compact line ("APA 7 (customized) · figures inline"), and
+// the buttons stay in view; only the settings scroll. Each tab that has one shows a small live example beside its
+// settings (Numbering: "Eq. 1", "(1)", "Figure 1."; Placement: where things go; Citations: one citation and its entry,
+// as citation.inator formats it; What counts: the count). A bundle changed afterwards reads "APA 7 (customized)" in
+// Start from, and choosing "APA 7" again puts its values back after a confirm. The preview follows each change as it's
+// made; Cancel (or Escape) puts it back; Save writes only what changed. A real form: labels, fieldset names, and a tab
+// list with the arrow keys. It's a plain <dialog> with aria-labelledby naming its <h2>, built whole before showModal(), so
 // floating.js's watchDialogs makes it movable by that heading. No inline handlers, no inline styles: the host's
 // Content Security Policy is strict.
-import { SETTINGS, LAYER_NAMES, BUNDLES, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue, sameValue, shortValue, inTextKind, endOrder } from './document.js';
+import { SETTINGS, LAYER_NAMES, BUNDLES, END_PARTS, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue, sameValue, shortValue, inTextKind, endOrder, appendicesMove } from './document.js';
 import { makeDisclosure } from './disclosure.js';
 
 /**
@@ -27,9 +30,70 @@ export const DOCUMENT_TABS = Object.freeze([
     more: [{ key: 'citations', label: 'More citation options', paths: ['citations.heading'] }] },
   { id: 'counts', label: 'What counts', groups: ['word_count'],
     more: [{ key: 'limits', label: 'Other limits', paths: ['word_count.limits.characters', 'word_count.limits.characters_no_spaces', 'word_count.limits.paragraphs', 'word_count.limits.pages', 'word_count.words_per_page'] }] },
-  { id: 'layout', label: 'Layout', groups: ['layout'], empty: 'Nothing to set here yet. Text wrapping beside figures and boxes comes here.' },
-  { id: 'page', label: 'Page', groups: ['page'], empty: 'Nothing to set here yet. Page size and margins come here with the paged preview.' }
+  { id: 'layout', label: 'Layout', groups: ['layout'] },
+  { id: 'page', label: 'Page', groups: ['page'] }
 ].map(t => Object.freeze(t)));
+
+/**
+ * What "Start from" says for the bundle in effect: its name, with "(customized)" once any setting it sets has been
+ * changed ("APA 7 (customized)"); '' for no bundle. The base is still the bundle (`bundle: apa-7` stays in the front
+ * matter, the changes beside it): never "None".
+ * @param {object} r  describeDocument()'s result.
+ */
+export function bundleChoiceLabel(r) {
+  if (!r?.bundle) return '';
+  return r.bundle.changed.length ? `${r.bundle.label} (customized)` : r.bundle.label;
+}
+
+/**
+ * The compact line under the title while a bundle is in effect: "APA 7", or "APA 7 (customized) · figures inline"; ''
+ * with no bundle (nothing is shown).
+ */
+export function bundleLineText(r) {
+  if (!r?.bundle) return '';
+  const said = r.bundle.changed.map(p => { const s = SETTINGS.find(x => x.path === p); return `${s.short || s.label.toLowerCase()} ${shortValue(s, getPath(r.settings, p))}`; });
+  return said.length ? `${bundleChoiceLabel(r)} · ${said.join('; ')}` : r.bundle.label;
+}
+
+/**
+ * The small live examples beside a tab's settings, as lines of [what, how it reads], from resolved settings.
+ * Numbering: a reference, an equation's number, and the captions. Placement: what each section holds and what
+ * collects at the end. Pure, so tests read it without a dialog.
+ * @param {string} tab  'numbering' or 'placement'.
+ * @param {object} settings  Resolved settings.
+ * @param {object} [refNames]  The host's refNames, which win over the words.
+ * @returns {Array<[string, string]>}
+ */
+export function tabExample(tab, settings, refNames = {}) {
+  if (tab === 'numbering') {
+    const names = { ...documentNames(settings), ...refNames }, sep = captionSeparator(settings);
+    const n = settings.numbering.equation_style === 'by_section' ? '2.1' : '1';
+    return [['In the text', `see ${names.eq(n)}`], ['Equation', `(${n})`], ['Figure', `${names.fig(1)}${sep}`], ['Table', `${names.tab(1)}${sep}`]];
+  }
+  if (tab === 'placement') {
+    const names = { ...documentNames(settings), ...refNames }, p = settings.placement;
+    const inText = [], after = [];
+    if (p.figures === 'inline') inText.push('figures');
+    else if (p.figures === 'section') after.push('figures');
+    else if (p.figures === 'end_placeholder') inText.push(`“[${names.fig(1)} about here]”`);
+    else if (p.figures === 'end_thumbnail') inText.push('small copies of figures');
+    if (p.tables === 'inline') inText.push('tables');
+    else if (p.tables === 'section') after.push('tables');
+    else if (p.tables === 'end_placeholder') inText.push(`“[${names.tab(1)} about here]”`);
+    if (p.footnotes === 'inline') inText.push('notes after each paragraph');
+    else if (p.footnotes === 'section') after.push('notes');
+    else if (p.footnotes === 'page_foot') after.push('notes (in a typeset PDF, at each page’s foot)');
+    const list = a => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')}, and ${a[a.length - 1]}`);
+    const section = `Text${inText.length ? ` with ${list(inText)}` : ''}${after.length ? `, then ${list(after)}` : ''}`;
+    const atEnd = { references: true, footnotes: p.footnotes === 'end', tables: String(p.tables).startsWith('end'), figures: String(p.figures).startsWith('end'), appendices: appendicesMove(settings) };
+    const pages = settings.print?.new_page_before || [];
+    const parts = endOrder(settings).filter(part => atEnd[part]);
+    const each = parts.length > 1 && parts.every(part => pages.includes(part));
+    const end = parts.map(part => END_PARTS.find(x => x.value === part).label + (!each && pages.includes(part) ? ' (new page)' : ''));
+    return [['Each section', section], ['At the end', end.join(' → ') + (each ? ', each on a new page' : '')]];
+  }
+  return [];
+}
 
 /** Where the last tab shown is kept for the session (sessionStorage). */
 export const TAB_KEY = 'draft.inator:document-settings:tab';
@@ -86,7 +150,8 @@ const LONG_HINT = 70;
  * @param {HTMLElement} bridge.root  Where the dialog goes.
  * @param {() => { layers: object, article: { readable: boolean, kept: string[] } }} bridge.state  The layers now.
  * @param {'article'|'host'} bridge.target  The layer the writer's settings go in (the front matter, or the host's).
- * @param {string} bridge.where  One sentence on where the dialog's button keeps them.
+ * @param {string} [bridge.where]  Only when the buttons can't say it: where the settings are kept ("Kept when the page
+ *   is saved."), or that they aren't. Empty for none.
  * @param {string} [bridge.applyLabel='Save']  The button's words ("Save" when the editor stores them itself; "Apply",
  *   or the host's own, when they go to the host, which stores them with its own Save).
  * @param {(value: object|undefined) => void} bridge.preview  Draw the preview with this as the target layer.
@@ -94,8 +159,13 @@ const LONG_HINT = 70;
  * @param {() => void} bridge.cancel  Put the preview back.
  * @param {(message: string) => void} bridge.announce
  * @param {object} [bridge.refNames]  The host's refNames, which win over the words.
- * @param {(settings: object) => string} [bridge.wordCount]  One sentence on the word count with these settings, for
- *   the example line ("Word count: 4,212 of 4,000, 212 over.").
+ * @param {(settings: object) => string} [bridge.wordCount]  The word count with these settings, for What counts'
+ *   example ("4,212 / 4,000 words, 212 over").
+ * @param {(settings: object) => ({ inText: string, entry: string, heading?: string }|null)} [bridge.citeSample]  One
+ *   citation and its list entry as citation.inator formats them with these settings, for the Citations tab's example;
+ *   null (or none given) leaves the example out.
+ * @param {(message: string) => boolean} [bridge.confirm]  Asks before choosing a bundle again undoes changes
+ *   (default: the browser's confirm).
  * @param {string} [bridge.tab]  The tab to open on (a DOCUMENT_TABS id); else the session's last, else General.
  * @param {Storage|null} [bridge.store]  Where the last tab and the disclosures are remembered (sessionStorage).
  */
@@ -113,20 +183,20 @@ export function openDocumentSettings(bridge) {
   const resolved = () => describeDocument({ ...start.layers, [target]: draft });
 
   const title = el('h2', { id: id + '-t', text: 'Document settings' });
-  // The bundle, always in view: "APA 7, changed: figures inline", or no bundle.
-  const bundleLine = el('p', { class: 'di-doc-bundle-line', role: 'status', 'aria-live': 'polite', id: id + '-bundle-line' });
-  const example = el('p', { class: 'di-doc-example', role: 'status', 'aria-live': 'polite', id: id + '-ex' });
+  // The bundle, in view on every tab while there is one: "APA 7 (customized) · figures inline". Nothing without one.
+  const bundleLine = el('p', { class: 'di-doc-bundle-line', role: 'status', 'aria-live': 'polite', id: id + '-bundle-line', hidden: true });
   const error = el('p', { class: 'di-error', role: 'alert' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const applyLabel = String(bridge.applyLabel || 'Save').trim() || 'Save';
   const saves = applyLabel === 'Save';
   const save = el('button', { type: 'submit', class: 'di-primary', text: applyLabel });
-  const where = el('p', { class: 'di-hint di-doc-where', id: id + '-where', text: bridge.where || '' });
-  const form = el('form', { method: 'dialog', class: 'di-doc-form', 'aria-describedby': where.id });
+  // Only what the buttons can't say (a host that keeps the settings when the page is saved, or not at all).
+  const where = bridge.where ? el('p', { class: 'di-hint di-doc-where', id: id + '-where', text: bridge.where }) : null;
+  const form = el('form', { method: 'dialog', class: 'di-doc-form', ...(where && { 'aria-describedby': where.id }) });
   const dialog = el('dialog', { class: 'di-dialog di-doc-dialog', 'aria-labelledby': title.id }, [form]);
 
   const top = el('div', { class: 'di-doc-top' }, [title, bundleLine]);
-  if (!readable) top.append(el('p', { class: 'di-doc-warn', role: 'note', text: 'This page’s document: key is written in a form the editor keeps as is (on one line, or as a single value), so these settings come from the site and can’t be changed here. Change them in the file itself.' }));
+  if (!readable) top.append(el('p', { class: 'di-doc-warn', role: 'note', text: 'This page’s document: key is written on one line or as a single value, which the editor keeps as is. Change these settings in the file itself.' }));
 
   const rows = new Map();
   const row = s => {
@@ -169,6 +239,24 @@ export function openDocumentSettings(bridge) {
       });
       read = () => (control.value.trim() === '' ? (s.min ? s.default : 0) : Number(control.value));
       write = v => { if (read() !== v) control.value = v ? String(v) : ''; };
+      kids = [head(el('label', { for: rid, text: s.label })), control, hint, note];
+    } else if (s.path === 'bundle') {
+      // Start from: the bundles, and, once a setting a bundle set is changed, "APA 7 (customized)" (selected) with
+      // "APA 7" beside it, which puts the bundle's values back after a confirm. The options are redrawn by sync().
+      control = el('select', { id: rid, 'aria-describedby': describedBy, disabled: !readable });
+      let shown = [];
+      const draw = r => {
+        const now = r.settings.bundle, custom = bundleChoiceLabel(r) !== (r.bundle?.label || '');
+        shown = s.choices.flatMap(c => (custom && c.value === now ? [{ value: c.value, label: bundleChoiceLabel(r), kind: 'custom' }, { value: c.value, label: c.label, kind: 'restore' }] : [{ value: c.value, label: c.label, kind: '' }]));
+        control.replaceChildren(...shown.map(c => el('option', { value: c.value, text: c.label, 'data-kind': c.kind })));
+        control.selectedIndex = Math.max(0, shown.findIndex(c => c.value === now && c.kind !== 'restore'));
+      };
+      control.addEventListener('change', () => {
+        const c = shown[control.selectedIndex];
+        if (c?.kind === 'restore') restoreBundle(); else if (c) changed(s, c.value);
+      });
+      read = () => shown[control.selectedIndex]?.value;
+      write = () => draw(resolved());
       kids = [head(el('label', { for: rid, text: s.label })), control, hint, note];
     } else if (s.type === 'choice') {
       control = el('select', { id: rid, 'aria-describedby': describedBy, disabled: !readable }, s.choices.map(c => el('option', { value: String(c.value), text: c.label })));
@@ -247,25 +335,50 @@ export function openDocumentSettings(bridge) {
     return div;
   };
 
-  // The bundle in the General tab: what it is, what it sets, and what was changed since.
-  const bundleBox = el('div', { class: 'di-doc-bundle' });
-  const bundleAbout = el('p', { class: 'di-hint' });
+  // The bundle in the General tab: what it sets, and what was changed since.
   const bundleList = el('ul', { class: 'di-doc-bundle-list', 'aria-label': 'What the bundle sets' });
-  const bundleClear = el('button', { type: 'button', class: 'di-link-button', text: 'Use the bundle’s values again' });
-  bundleBox.append(bundleAbout, bundleList, bundleClear);
-  bundleClear.addEventListener('click', () => {
+  const bundleBox = el('div', { class: 'di-doc-bundle' }, [bundleList]);
+  // Choosing the bundle again ("APA 7" beside "APA 7 (customized)"): this document's changes to what it sets go,
+  // after a confirm that says how many. A change made by the site or collection isn't this document's to undo.
+  const ask = typeof bridge.confirm === 'function' ? bridge.confirm : m => globalThis.confirm?.(m) ?? false;
+  function restoreBundle() {
     const r = resolved();
     if (!r.bundle) return;
-    for (const p of r.bundle.changed) if (getPath(draft, p) !== undefined) draft = withSetting(draft, p, undefined);
+    const mine = r.bundle.changed.filter(p => getPath(draft, p) !== undefined);
+    if (!mine.length) { bridge.announce(`The changes to ${r.bundle.label} come from the site, not this document.`); sync(); return; }
+    if (!ask(`Use ${r.bundle.label}’s values again? This undoes ${mine.length} change${mine.length === 1 ? '' : 's'}.`)) { sync(); return; }
+    for (const p of mine) draft = withSetting(draft, p, undefined);
     sync();
-    bridge.announce(`Back to the ${r.bundle.label} bundle’s values for this document’s changes.`);
-    (rows.get('bundle').focusable() || save).focus();
-  });
+    bridge.announce(`${r.bundle.label}: ${mine.length} change${mine.length === 1 ? '' : 's'} undone.`);
+  }
 
   // Tabs on the left (across the top in a narrow window): a tab list (arrow keys move and show; Home and End).
   const tablist = el('div', { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Settings', class: 'di-doc-tabs' });
   const panels = el('div', { class: 'di-doc-panels' });
-  const disclosures = [];
+  const disclosures = [], samples = [];
+  // A tab's example: a small box of [what, how it reads] lines, redrawn by sync(); hidden when it has nothing to show
+  // (Citations without citation.inator's compiler, What counts without a count).
+  const SAMPLE_TABS = ['numbering', 'placement', 'citations', 'counts'];
+  function makeSample(tab) {
+    const titleId = `${id}-ex-${tab}`;
+    const lines = el('dl', { class: 'di-doc-sample-lines', 'aria-live': 'polite' });
+    const box = el('aside', { class: 'di-doc-sample', 'aria-labelledby': titleId, 'data-tab': tab }, [el('p', { class: 'di-doc-sample-title', id: titleId, text: 'Example' }), lines]);
+    const draw = r => {
+      let said = [];
+      if (tab === 'citations') {
+        const c = typeof bridge.citeSample === 'function' ? bridge.citeSample(r.settings) : null;
+        if (c) said = [['In the text', c.inText], [r.settings.citations.heading || c.heading || 'References', c.entry]];
+      } else if (tab === 'counts') {
+        if (typeof bridge.wordCount === 'function') said = [['This page', bridge.wordCount(r.settings)]];
+      } else said = tabExample(tab, r.settings, bridge.refNames || {});
+      box.hidden = !said.length;
+      const text = said.map(x => x.join(': ')).join('\n');
+      if (lines.dataset.said === text) return;
+      lines.dataset.said = text;
+      lines.replaceChildren(...said.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
+    };
+    return { box, draw, tab };
+  }
   const tabs = DOCUMENT_TABS.map(t => {
     const tab = el('button', { type: 'button', role: 'tab', id: `${id}-tab-${t.id}`, 'aria-controls': `${id}-panel-${t.id}`, 'aria-selected': 'false', tabindex: '-1', text: t.label, class: 'di-doc-tab', 'data-tab': t.id });
     const panel = el('div', { role: 'tabpanel', id: `${id}-panel-${t.id}`, 'aria-labelledby': tab.id, class: 'di-doc-panel', hidden: true, 'data-tab': t.id });
@@ -273,23 +386,27 @@ export function openDocumentSettings(bridge) {
     const tucked = new Set((t.more || []).flatMap(m => m.paths));
     const common = mine.filter(s => !tucked.has(s.path));
     panel.append(el('h3', { class: 'di-doc-panel-title', text: t.label }));
-    if (!mine.length) panel.append(el('p', { class: 'di-hint di-doc-empty', text: t.empty || 'Nothing to set here yet.' }));
+    // The settings, and beside them (above them in a narrow dialog) the tab's live example, if it has one.
+    const body = el('div', { class: 'di-doc-settings' });
+    if (!mine.length) body.append(el('p', { class: 'di-hint di-doc-empty', text: t.empty || 'Nothing to set here yet.' }));
     if (t.id === 'counts') {
       // Which parts count: a compact grid of checkboxes, then the word limit and the rest.
       const parts = common.filter(s => s.type === 'flag');
-      if (parts.length) panel.append(el('fieldset', { class: 'di-doc-group di-doc-parts' }, [el('legend', { text: 'Counted in the word count' }), ...parts.map(row)]));
-      for (const s of common.filter(s => s.type !== 'flag')) panel.append(row(s));
-    } else for (const s of common) panel.append(row(s));
-    if (t.id === 'general') panel.append(bundleBox);
+      if (parts.length) body.append(el('fieldset', { class: 'di-doc-group di-doc-parts' }, [el('legend', { text: 'Counted in the word count' }), ...parts.map(row)]));
+      for (const s of common.filter(s => s.type !== 'flag')) body.append(row(s));
+    } else for (const s of common) body.append(row(s));
+    if (t.id === 'general') body.append(bundleBox);
     for (const m of t.more || []) {
       const held = mine.filter(s => m.paths.includes(s.path));
       if (!held.length) continue;
       const d = makeDisclosure(el, { key: 'document-settings:' + m.key, label: m.label, store, kids: held.map(row) });
       d.paths = held.map(s => s.path);
       disclosures.push(d);
-      panel.append(d);
+      body.append(d);
     }
-    if (t.id === 'citations') panel.append(el('p', { class: 'di-hint', text: 'Notes style and a sort order of your own wait on citation.inator.' }));
+    const sample = SAMPLE_TABS.includes(t.id) ? makeSample(t.id) : null;
+    if (sample) { samples.push(sample); panel.append(el('div', { class: 'di-doc-split' }, [body, sample.box])); }
+    else panel.append(body);
     tablist.append(tab); panels.append(panel);
     return { tab, panel, t };
   });
@@ -311,9 +428,9 @@ export function openDocumentSettings(bridge) {
   orient(); narrow?.addEventListener?.('change', orient);
 
   const unknown = start.article.kept.concat(describeDocument({ [target]: original }).notes.filter(n => n.layer === target && n.problem === 'unknown').map(n => n.path));
-  const foot = el('div', { class: 'di-doc-foot' }, [example, error,
+  const foot = el('div', { class: 'di-doc-foot' }, [error,
     unknown.length ? el('p', { class: 'di-hint di-doc-kept', text: `Also in this document’s settings, kept as written: ${unknown.join(', ')}.` }) : null,
-    el('div', { class: 'di-actions' }, [where, cancel, save])].filter(Boolean));
+    el('div', { class: 'di-actions' }, [where, cancel, save].filter(Boolean))].filter(Boolean));
   form.append(top, el('div', { class: 'di-doc-body' }, [tablist, panels]), foot);
 
   function changed(s, v) {
@@ -324,13 +441,16 @@ export function openDocumentSettings(bridge) {
   // Bring every row, the bundle, the summaries, the example, Save, and the preview up to date with the draft.
   function sync() {
     const r = resolved();
+    for (const x of samples) x.draw(r);
+    // With citation.inator's own example on the Citations tab, the line on the in-text form isn't needed.
+    const citeShown = samples.some(x => x.tab === 'citations' && !x.box.hidden);
     for (const [path, row] of rows) {
       // What removing this one setting would give: the layers below and, here, the document's bundle.
       const mine = getPath(draft, path), v = getPath(r.settings, path);
       const set = mine !== undefined && validValue(row.s, mine);
       const upHere = set ? describeDocument({ ...start.layers, [target]: withSetting(draft, path, undefined) }) : r;
       const was = getPath(upHere.settings, path);
-      if (row.extra) { const k = inTextKind(v); row.extra.textContent = k ? `Cites in the text: ${k}.` : 'Cites in the text as the site’s style does.'; }
+      if (row.extra) { const k = inTextKind(v); row.extra.textContent = k ? `Cites in the text: ${k}.` : 'Cites in the text as the site’s style does.'; row.extra.hidden = !!citeShown; }
       row.write(v);
       if (row.control.getAttribute('aria-invalid') === 'true' && validValue(row.s, row.read())) row.control.removeAttribute('aria-invalid');
       // The badge: only when the value isn't the built-in default.
@@ -349,12 +469,11 @@ export function openDocumentSettings(bridge) {
     }
     for (const d of disclosures) d.setSummary(peekOf(d.paths, r.settings));
     // The bundle, and what has been changed since it was chosen.
+    bundleLine.textContent = bundleLineText(r);
+    bundleLine.hidden = !r.bundle;
     if (r.bundle) {
       const def = BUNDLES[r.bundle.id];
-      bundleLine.textContent = r.bundle.summary;
       bundleLine.dataset.bundle = r.bundle.id;
-      bundleLine.title = 'A starting point, not a check that the page follows the style.';
-      bundleAbout.textContent = def.about;
       bundleList.replaceChildren(...r.bundle.sets.map(p => {
         const s = SETTINGS.find(x => x.path === p), own = getPath(def.settings, p), now = getPath(r.settings, p);
         const changedHere = !sameValue(own, now, s);
@@ -362,17 +481,10 @@ export function openDocumentSettings(bridge) {
           changedHere ? el('strong', { text: ` (changed: ${show(now, s)})` }) : null].filter(Boolean));
       }));
       bundleBox.hidden = false;
-      bundleClear.hidden = !readable || !r.bundle.changed.some(p => getPath(draft, p) !== undefined);
     } else {
-      bundleLine.textContent = 'No bundle: each setting on its own.';
       delete bundleLine.dataset.bundle;
-      bundleLine.removeAttribute('title');
       bundleList.replaceChildren(); bundleBox.hidden = true;
     }
-    const names = { ...documentNames(r.settings), ...(bridge.refNames || {}) }, sep = captionSeparator(r.settings);
-    const eqN = r.settings.numbering.equation_style === 'by_section' ? '2.1' : '1';
-    const counted = bridge.wordCount ? ' ' + bridge.wordCount(r.settings) : '';
-    example.textContent = `Reads as: equation (${eqN}), “${names.eq(eqN)}” in the text; “${names.fig(1)}${sep}” and “${names.tab(1)}${sep}” before captions.${counted}`;
     const dirty = readable && documentChanges(original, draft).paths.length > 0;
     if (dirty) { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     else { save.setAttribute('aria-disabled', 'true'); save.title = readable ? 'Nothing has changed yet' : 'These settings can’t be changed here'; }

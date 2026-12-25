@@ -180,17 +180,34 @@
 .di-doc-dialog .di-doc-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px - 2px); min-height: 0; }
 .di-doc-dialog .di-doc-top { flex: none; padding: 1rem 1.5rem .75rem; border-bottom: 1px solid var(--di-line); display: grid; gap: .35rem; }
 .di-editor .di-doc-dialog .di-doc-top h2 { margin: 0; }
-.di-doc-dialog .di-doc-bundle-line { margin: 0; font-size: .9rem; color: var(--di-muted); }
-.di-doc-dialog .di-doc-bundle-line[data-bundle] { color: var(--di-ink); font-weight: 600; }
+.di-doc-dialog .di-doc-bundle-line { margin: 0; font-size: .9rem; color: var(--di-ink); font-weight: 600; }
+.di-doc-dialog .di-doc-bundle-line[hidden] { display: none; }
 .di-doc-dialog .di-doc-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 11rem minmax(0, 1fr); }
 .di-doc-dialog .di-doc-tabs { display: flex; flex-direction: column; gap: .15rem; padding: .9rem .6rem; border-right: 1px solid var(--di-line); background: var(--di-surface); overflow: auto; }
 .di-editor .di-doc-dialog .di-doc-tab { text-align: left; background: none; border: 0; border-radius: 6px; padding: .5rem .75rem; font: inherit; font-size: .95rem; color: inherit; cursor: pointer; min-height: 0; white-space: nowrap; }
 .di-editor .di-doc-dialog .di-doc-tab:hover { background: color-mix(in srgb, var(--di-line) 35%, transparent); }
-.di-editor .di-doc-dialog .di-doc-tab[aria-selected="true"] { background: var(--di-bg); font-weight: 600; box-shadow: inset 3px 0 0 var(--di-accent); }
-.di-editor .di-doc-dialog .di-doc-tab:focus-visible { outline: 2px solid var(--di-focus); outline-offset: 1px; }
-.di-doc-dialog .di-doc-panels { min-width: 0; min-height: 0; overflow: auto; padding: 1.1rem 1.75rem 1.5rem; }
-.di-doc-dialog .di-doc-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.35rem; max-width: 38rem; }
-.di-doc-dialog .di-doc-panel > * { min-width: 0; }
+/* The selected tab: its whole row filled with a tint of the look's accent (light and dark alike), no outline or stripe.
+   The focus ring shows only for keyboard focus, inside the row's own edge, so the two read as one shape. */
+.di-editor .di-doc-dialog .di-doc-tab[aria-selected="true"] { background: color-mix(in srgb, var(--di-accent) 22%, var(--di-bg)); color: var(--di-ink); font-weight: 600; }
+.di-editor .di-doc-dialog .di-doc-tab[aria-selected="true"]:hover { background: color-mix(in srgb, var(--di-accent) 28%, var(--di-bg)); }
+.di-editor .di-doc-dialog .di-doc-tab:focus { outline: none; }
+.di-editor .di-doc-dialog .di-doc-tab:focus-visible { outline: 2px solid var(--di-focus); outline-offset: -2px; }
+.di-doc-dialog .di-doc-panels { min-width: 0; min-height: 0; overflow: auto; padding: 1.1rem 1.75rem 1.5rem; container-type: inline-size; }
+.di-doc-dialog .di-doc-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
+.di-doc-dialog .di-doc-panel > *, .di-doc-dialog .di-doc-settings > * { min-width: 0; }
+.di-doc-dialog .di-doc-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.35rem; max-width: 38rem; align-content: start; }
+/* A tab's live example, beside its settings (above them when the dialog is narrow). */
+.di-doc-dialog .di-doc-split { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1.5rem; align-items: start; }
+.di-doc-dialog .di-doc-sample { position: sticky; top: 0; padding: .55rem .75rem .65rem; background: var(--di-surface); border: 1px solid var(--di-line); border-radius: 6px; font-size: .85rem; }
+.di-doc-dialog .di-doc-sample[hidden] { display: none; }
+.di-editor .di-doc-dialog .di-doc-sample-title { margin: 0 0 .35rem; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--di-muted); }
+.di-doc-dialog .di-doc-sample-lines { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3rem .75rem; align-items: baseline; }
+.di-doc-dialog .di-doc-sample-lines dt { color: var(--di-muted); font-size: .78rem; }
+.di-doc-dialog .di-doc-sample-lines dd { margin: 0; font-family: var(--di-serif, Georgia, serif); overflow-wrap: anywhere; }
+@container (max-width: 36rem) {
+  .di-doc-dialog .di-doc-split { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .di-doc-dialog .di-doc-sample { position: static; order: -1; }
+}
 .di-doc-dialog .di-doc-panel[hidden] { display: none; }
 .di-editor .di-doc-dialog .di-doc-panel-title { margin: 0; font-size: 1.05rem; }
 .di-doc-dialog .di-doc-empty { margin: 0; }
@@ -232,7 +249,6 @@
 .di-doc-dialog .di-doc-bundle-list { margin: 0; padding-left: 1.2rem; font-size: .85rem; }
 .di-doc-dialog .di-doc-bundle-list .di-doc-changed strong { color: var(--di-warn-ink); font-weight: 600; }
 .di-doc-dialog .di-doc-foot { flex: none; padding: .6rem 1.5rem .9rem; border-top: 1px solid var(--di-line); background: var(--di-bg); }
-.di-doc-dialog .di-doc-example { margin: 0; padding: .4rem .7rem; background: var(--di-surface); border: 1px solid var(--di-line); border-radius: 6px; font-size: .85rem; }
 .di-doc-dialog .di-doc-foot .di-error:empty, .di-doc-dialog .di-doc-foot .di-error:empty + .di-doc-kept:empty { display: none; }
 .di-doc-dialog .di-doc-kept { margin: .4rem 0 0; font-size: .8rem; }
 .di-editor .di-doc-dialog .di-doc-foot .di-actions { margin-top: .6rem; align-items: center; }
@@ -240,7 +256,6 @@
 @media (max-width: 40rem) {
   .di-doc-dialog .di-doc-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .di-doc-dialog .di-doc-tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--di-line); padding: .35rem .5rem; }
-  .di-editor .di-doc-dialog .di-doc-tab[aria-selected="true"] { box-shadow: inset 0 -3px 0 var(--di-accent); }
   .di-doc-dialog .di-doc-panels { padding: 1rem; }
   .di-doc-dialog .di-doc-top, .di-doc-dialog .di-doc-foot { padding-left: 1rem; padding-right: 1rem; }
 }
@@ -264,6 +279,7 @@
 .di-end-figures, .di-end-tables, .di-section-end { margin-top: 1.5rem; }
 .di-notes-inline, .di-notes-section { font-size: .88em; border-left: 3px solid var(--di-line, #ccc); padding-left: .75rem; margin: .5rem 0 1rem; }
 .di-notes-inline ol, .di-notes-section ol { margin: 0; }
+.di-notes-said { margin: 0 0 .25rem; font-size: .85em; color: var(--di-muted, #666); font-style: italic; }
 /* Tools → Count… */
 /* The dialog itself never scrolls: its heading and its buttons stay in view, and only the middle scrolls (Safari left a
    tall dialog that opened scrolled to its foot unpainted). Its numbers are text a writer can select and copy. */

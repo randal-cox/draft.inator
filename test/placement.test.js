@@ -10,7 +10,8 @@ import { markdownExtras } from '../src/editor/markdown-extras.js';
 import { SETTINGS, DEFAULTS, BUNDLES, resolveDocument, describeDocument, bundleSummary, validValue, endOrder, appendicesMove,
   citationOptions, inTextKind, documentChanges, withSetting, readDocumentSettings, writeDocumentSettings, sameValue } from '../src/editor/document.js';
 import { numberDocument, findFootnotes, appendixStart } from '../src/editor/numbering.js';
-import { placeFootnotesHTML, footnoteList, newPageHTML } from '../src/editor/placement.js';
+import { placeFootnotesHTML, footnoteList, newPageHTML, PAGE_FOOT_WORDS } from '../src/editor/placement.js';
+import { printHTML } from '../src/editor/print.js';
 import { splitFrontMatter } from '../src/editor/frontmatter.js';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -188,6 +189,29 @@ test('the preview: things at the end of their section, and footnotes inline or b
   assert.match(thumb, /<a class="di-thumb" href="#fig:mask" aria-label="Figure 1, at the end"><img src="\/mask.png" alt=""><\/a>/);
 });
 
+test('footnotes at the foot of each page (page_foot): one setting; on screen and in a browser\'s print, at the end of their section, said so on screen only', async () => {
+  assert.ok(validValue('placement.footnotes', 'page_foot'));
+  const plan = numberDocument(PAPER, resolveDocument({ article: { placement: { footnotes: 'page_foot' } } })).placement;
+  assert.deepEqual(plan.footnotes.map(f => [f.label, f.number, f.place, f.section]), [['a', 1, 'page_foot', 0], ['b', 2, 'page_foot', 1]]);
+  const render = await renderer();
+  const html = render(PAPER, { render: marked(), document: { placement: { footnotes: 'page_foot' } } }).html;
+  assert.match(html, new RegExp(`<div class="footnote di-notes-section di-notes-page-foot"><p class="di-notes-said">${PAGE_FOOT_WORDS.replace(/[.;]/g, '\\$&')}</p><ol><li value="1" id="fn:a">`));
+  assert.match(html, /di-notes-page-foot"><p class="di-notes-said">[^<]*<\/p><ol><li value="2" id="fn:b">/);
+  assert.equal((html.match(/<div class="footnote">/g) || []).length, 0, 'no list left at the end');
+  const paper = printHTML({ article: html, title: 'T' });
+  assert.match(paper, /\.di-notes-said/, 'print hides the on-screen line');
+  // A round trip: the value is written and read back unchanged.
+  const fm = '---\ntitle: T\ndocument:\n  placement:\n    footnotes: page_foot\n---\n';
+  const { readDocumentSettings, writeDocumentSettings } = await import('../src/editor/document.js');
+  const read = readDocumentSettings(splitFrontMatter(fm).frontMatter);
+  assert.equal(read.value.placement.footnotes, 'page_foot');
+  const front = splitFrontMatter(fm).frontMatter;
+  assert.equal(writeDocumentSettings(front, read.value, read.value), front, 'no change, byte for byte');
+  const once = writeDocumentSettings(front.replace('page_foot', 'end'), { placement: { footnotes: 'end' } }, { placement: { footnotes: 'page_foot' } });
+  assert.equal(once, front);
+  assert.equal(writeDocumentSettings(once, read.value, read.value), once, 'a second pass changes nothing');
+});
+
 test('with the built-in settings (or a bundle-free page) the preview is exactly as before', async () => {
   const render = await renderer();
   const md = marked();
@@ -275,6 +299,40 @@ test('the dialog\'s tabs: seven, in order, every setting on one, with arrow keys
     const src = fs.readFileSync(root + 'src/editor/' + file, 'utf8');
     assert.doesNotMatch(src, /\son[a-z]+\s*=|setAttribute\(['"]on|style=/, `no inline handlers or styles in ${file}`);
   }
+});
+
+test('a changed bundle reads "APA 7 (customized)", never None, and its base stays in the front matter', async () => {
+  const { bundleChoiceLabel, bundleLineText } = await import('../src/editor/document-dialog.js');
+  assert.equal(bundleChoiceLabel(describeDocument({})), '');
+  assert.equal(bundleLineText(describeDocument({})), '', 'no line without a bundle');
+  const plain = describeDocument({ article: { bundle: 'apa-7' } });
+  assert.equal(bundleChoiceLabel(plain), 'APA 7');
+  assert.equal(bundleLineText(plain), 'APA 7');
+  const changed = describeDocument({ article: { bundle: 'apa-7', placement: { figures: 'inline' } } });
+  assert.equal(changed.settings.bundle, 'apa-7', 'still APA 7 underneath');
+  assert.equal(bundleChoiceLabel(changed), 'APA 7 (customized)');
+  assert.equal(bundleLineText(changed), 'APA 7 (customized) · figures inline');
+  // The same value as the bundle's isn't a change.
+  assert.equal(bundleChoiceLabel(describeDocument({ article: { bundle: 'apa-7', placement: { figures: 'end' } } })), 'APA 7');
+  // Saved: bundle: apa-7 with the change beside it; putting the bundle back removes only the change.
+  const front = '---\ntitle: T\n---\n';
+  const saved = writeDocumentSettings(front, undefined, { bundle: 'apa-7', placement: { figures: 'inline' } });
+  assert.equal(saved, '---\ntitle: T\ndocument:\n  bundle: apa-7\n  placement:\n    figures: inline\n---\n');
+  assert.equal(writeDocumentSettings(saved, { bundle: 'apa-7', placement: { figures: 'inline' } }, { bundle: 'apa-7' }), '---\ntitle: T\ndocument:\n  bundle: apa-7\n---\n');
+});
+
+test('the tabs\' live examples follow the settings: Numbering\'s words and numbers, Placement\'s order', async () => {
+  const { tabExample } = await import('../src/editor/document-dialog.js');
+  assert.deepEqual(tabExample('numbering', DEFAULTS), [['In the text', 'see Eq. 1'], ['Equation', '(1)'], ['Figure', 'Figure 1.'], ['Table', 'Table 1.']]);
+  const s = resolveDocument({ article: { numbering: { equation_style: 'by_section' }, words: { eq: '', fig: 'Fig.', separator: ':' } } });
+  assert.deepEqual(tabExample('numbering', s), [['In the text', 'see (2.1)'], ['Equation', '(2.1)'], ['Figure', 'Fig. 1:'], ['Table', 'Table 1:']]);
+  assert.deepEqual(tabExample('numbering', DEFAULTS, { fig: n => `Plate ${n}` })[2], ['Figure', 'Plate 1.'], 'the host\'s refNames win');
+  assert.deepEqual(tabExample('placement', DEFAULTS), [['Each section', 'Text with figures and tables'], ['At the end', 'References → Notes']]);
+  assert.deepEqual(tabExample('placement', resolveDocument({ article: { bundle: 'apa-7' } })),
+    [['Each section', 'Text'], ['At the end', 'References → Notes → Tables → Figures → Appendices, each on a new page']]);
+  assert.deepEqual(tabExample('placement', resolveDocument({ article: { placement: { figures: 'end_placeholder', tables: 'section', footnotes: 'page_foot' }, print: { new_page_before: ['figures'] } } })),
+    [['Each section', 'Text with “[Figure 1 about here]”, then tables and notes (in a typeset PDF, at each page’s foot)'], ['At the end', 'References → Figures (new page)']]);
+  assert.deepEqual(tabExample('general', DEFAULTS), []);
 });
 
 test('a setting says where it comes from only when that isn\'t the built-in default', async () => {

@@ -261,7 +261,7 @@ document:
   placement:
     figures: end                # inline (default) | section | end | end_placeholder | end_thumbnail
     tables: end                 # inline (default) | section | end | end_placeholder
-    footnotes: section          # end (default) | section | inline
+    footnotes: section          # end (default) | section | inline | page_foot
     end_order: [references, footnotes, tables, figures, appendices]   # default [appendices, references, footnotes, tables, figures]
   print:
     new_page_before: [references, tables]   # any of the five; default none
@@ -334,7 +334,9 @@ document:
   - A section is cut at each ATX heading of exactly `numbering.section_level`, outside code, and at the appendices.
     `section` places a figure or table just before the end of the section it's written in; footnotes at the end of
     the section that first refers to each; `inline` footnotes after the block (paragraph, list item, table cell,
-    caption, or heading) that first refers to each. Moved notes keep their numbers (`<li value="3">`).
+    caption, or heading) that first refers to each. Moved notes keep their numbers (`<li value="3">`). `page_foot`
+    means the foot of the page each is referred on: a typesetter that can do it (docs.inator's PDF) does; a browser
+    can't, on screen or in print, so it draws them as `section` does, marked as below.
   - **Appendices** are the text from the first ATX heading of `section_level` or higher, outside code, whose words begin
     "Appendix" or "Appendices" (any case), to the end. They stay where they are when `end_order` puts them first.
   - `end_order` is read as written, then any part it leaves out: appendices first, the others after in the default
@@ -346,6 +348,9 @@ document:
     `end_thumbnail` draws `<p class="di-thumb-wrap"><a class="di-thumb" href="#fig:x" aria-label="Figure 2, at the end"><img src="…" alt=""></a></p>`
     for a labelled figure with an image, else the placeholder. Footnotes at a section's end are
     `<div class="footnote di-notes-section"><ol>…`; inline, `<aside class="footnote di-notes-inline" aria-label="Notes"><ol>…`.
+    With `page_foot`, `<div class="footnote di-notes-section di-notes-page-foot"><p class="di-notes-said">At the foot
+    of each page in a typeset PDF; in a browser, here.</p><ol>…`; the `.di-notes-said` line is for the screen, and print
+    hides it.
   - A new page from `print.new_page_before`: `<div class="di-break di-break-page di-break-settings page-break"
     role="separator" aria-label="New page (from the document settings)">…</div>` before the part, the same print rule
     as `{break page}` (below).
@@ -648,7 +653,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `placement.figures`, `placement.tables`, `placement.footnotes`, `placement.end_order` (with appendices),
   `print.new_page_before`, `citations.style`, `citations.heading`, and `bundle` (`apa-7`, `chicago-author-date`,
   `none`); the placement rules and markers above, and `numberDocument(…).placement` and `.footnotes`. With no
-  settings, everything is as before.
+  settings, everything is as before. Then (Randal, 25 Dec 2026): `page_foot`, a fourth value of
+  `placement.footnotes`, with `di-notes-page-foot` and `di-notes-said` (above).
 - Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.

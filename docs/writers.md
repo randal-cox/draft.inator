@@ -52,12 +52,14 @@ wrote. Its tabs run down the left (across the top in a narrow window; the arrow 
 opens on the tab you last used:
 
 - **General:** start from a bundle, such as **APA 7** or **Chicago (author–date)**, a group of settings at once. It's
-  a starting point, not a check that the page follows the style; anything you change afterwards wins, and the top of
-  the dialog says so ("APA 7, changed: figures inline").
+  a starting point, not a check that the page follows the style. Change anything it set and it reads **APA 7
+  (customized)**, here and at the top of the dialog ("APA 7 (customized) · figures inline"); choose **APA 7** again to
+  put its values back (the editor asks first, saying how many changes that undoes).
 - **Numbering:** which equations are numbered (only labelled ones, the usual, or every one on its own line), plain
   numbers or by section, and what a figure and a table are called.
 - **Placement:** where figures, tables, and footnotes go (where they're written, at the end of their section, or at
-  the end of the document).
+  the end of the document; footnotes also at the foot of each page, which a browser can't print, so on screen and in
+  a browser's print they go at the end of their section).
 - **Citations:** the citation style.
 - **What counts:** what the word count includes, and a word limit.
 - **Layout:** the heading level at which text stops wrapping beside a floated figure or box (`##` and above by
@@ -66,7 +68,9 @@ opens on the tab you last used:
 
 Settings you rarely change are tucked into a closed box at the foot of each tab, such as **More numbering options**
 (where a section starts, the equation word, and what follows the number in a caption), with a one-line summary of
-what's in it; open it with a click, or Enter or Space. The editor remembers which boxes you opened until you close the
+what's in it; open it with a click, or Enter or Space. Numbering, Placement, Citations, and What counts each show a
+small **Example** beside their settings ("see Eq. 1", "Figure 1.", where things go, a citation in the chosen style,
+the word count), which changes as you do. The editor remembers which boxes you opened until you close the
 page. A small label says where a value comes from when it isn't the built-in one: "Set by the site", "Set in this
 document", or "From APA 7". **Reset** puts one of yours back. The preview follows every change at once; **Save** (or
 **Apply**, on some sites) keeps your changes, and **Cancel** forgets them. Both stay at the foot of the dialog while

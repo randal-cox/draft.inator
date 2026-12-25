@@ -262,11 +262,13 @@ const PLACES = { inline: ['inline', 'none'], section: ['section', 'none'], end: 
  *   appendices: number|null,
  *   figures: Array<{ start, end, label, number, place: 'inline'|'section'|'end', marker: 'none'|'placeholder'|'thumbnail', section: number }>,
  *   tables: Array<{ start, end, label, number, place, marker, section }>,
- *   footnotes: Array<{ label, number, ref, definition, place: 'inline'|'section'|'end', section: number }>,
+ *   footnotes: Array<{ label, number, ref, definition, place: 'inline'|'section'|'end'|'page_foot', section: number }>,
  *   end: Array<{ part: string, newPage: boolean, moves: boolean }> }}
  *   `sections` are cut at each heading of `numbering.section_level` and at the appendices; section i runs from
  *   sections[i].start to sections[i].end, and things placed at a section's end go just before its `end`. `end` is every
- *   part in order; `moves` is false for appendices left first (they stay where they're written).
+ *   part in order; `moves` is false for appendices left first (they stay where they're written). A footnote placed
+ *   `page_foot` belongs at the foot of the page it's referred on: a typesetter that can do that uses `section` only as
+ *   a fallback; a browser (the preview, and print) draws it at the end of that section.
  */
 export function placeDocument(text, settings, inCode = () => false, { figures = [], tables = [], footnotes = [] } = {}) {
   text = String(text ?? '');
@@ -283,7 +285,7 @@ export function placeDocument(text, settings, inCode = () => false, { figures = 
     sections, appendices,
     figures: where(figures, s.placement.figures),
     tables: where(tables, s.placement.tables === 'end_thumbnail' ? 'end_placeholder' : s.placement.tables),
-    footnotes: footnotes.map(f => ({ ...f, place: fn === 'inline' || fn === 'section' ? fn : 'end', section: sectionOf(f.ref) })),
+    footnotes: footnotes.map(f => ({ ...f, place: fn === 'inline' || fn === 'section' || fn === 'page_foot' ? fn : 'end', section: sectionOf(f.ref) })),
     end: order.map((part, i) => ({ part, newPage: pages.includes(part), moves: part !== 'appendices' || i > 0 }))
   };
 }

@@ -49,8 +49,11 @@ export function footnoteList(html) {
   return { at, block, items };
 }
 
+/** What a section's notes say when they belong at the foot of each page (`page_foot`), on screen only (print hides it). */
+export const PAGE_FOOT_WORDS = 'At the foot of each page in a typeset PDF; in a browser, here.';
+
 // A group of notes, each keeping its number.
-const group = (tag, cls, list) => `<${tag} class="footnote ${cls}"${tag === 'aside' ? ' aria-label="Notes"' : ''}><ol>${list.map(i => i.html.replace(/^<li\b/, `<li value="${i.number}"`)).join('')}</ol></${tag}>`;
+const group = (tag, cls, list, said = '') => `<${tag} class="footnote ${cls}"${tag === 'aside' ? ' aria-label="Notes"' : ''}>${said}<ol>${list.map(i => i.html.replace(/^<li\b/, `<li value="${i.number}"`)).join('')}</ol></${tag}>`;
 const marker = name => new RegExp(`<p>${name}<\\/p>\\n?|${name}`, 'g');
 
 /**
@@ -60,10 +63,13 @@ const marker = name => new RegExp(`<p>${name}<\\/p>\\n?|${name}`, 'g');
  * moved note keeps its number (`<li value="3">`). With no footnotes, the markers are removed.
  * @param {string} html
  * @param {Array<{ label: string, section: number }>} footnotes  placeDocument's footnotes.
- * @param {{ mode: 'end'|'section'|'inline', newPage?: string }} options  `newPage`: HTML put before the notes at the end.
+ * @param {{ mode: 'end'|'section'|'inline', newPage?: string, pageFoot?: boolean }} options  `newPage`: HTML put
+ *   before the notes at the end. `pageFoot` (with mode 'section'): the notes belong at the foot of each page
+ *   (`placement.footnotes: page_foot`), which browsers can't do; each section's group says so (`di-notes-page-foot`,
+ *   with a `.di-notes-said` line that print hides).
  * @returns {string}
  */
-export function placeFootnotesHTML(html, footnotes, { mode = 'end', newPage = '' } = {}) {
+export function placeFootnotesHTML(html, footnotes, { mode = 'end', newPage = '', pageFoot = false } = {}) {
   const list = footnoteList(html);
   const strip = h => h.replace(marker('DRAFTFNSLOTX'), '').replace(marker('DRAFTFNSEC\\d+X'), '');
   if (list.at === null) return strip(html);
@@ -77,7 +83,7 @@ export function placeFootnotesHTML(html, footnotes, { mode = 'end', newPage = ''
     body = body.replace(marker('DRAFTFNSEC(\\d+)X'), (m, i) => {
       const mine = footnotes.filter(f => f.section === Number(i)).map(f => slug(f.label)).filter(id => left.has(id));
       const items = mine.map(id => left.get(id)); mine.forEach(id => left.delete(id));
-      return items.length ? group('div', 'di-notes-section', items) + '\n' : '';
+      return items.length ? (pageFoot ? group('div', 'di-notes-section di-notes-page-foot', items, `<p class="di-notes-said">${PAGE_FOOT_WORDS}</p>`) : group('div', 'di-notes-section', items)) + '\n' : '';
     });
   } else {
     body = strip(body);
