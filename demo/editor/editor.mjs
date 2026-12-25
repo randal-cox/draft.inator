@@ -217,7 +217,8 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
   images: SAMPLE_IMAGES,
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
-  figures: { renderers: { wave } },
+  // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.
+  figures: { renderers: { wave }, licences: ['Used with permission'] },
   storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)

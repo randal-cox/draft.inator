@@ -426,33 +426,54 @@
   .di-article .fig .di-jsfig-pending, .di-article .fig .di-jsfig-missing { border: 0; padding: 0; min-height: 0; }
 }
 
-/* The Figure dialog for images and live figures (js-figure-dialog.js). Robust to however many settings a renderer
-   has: the dialog never scrolls as a whole, so its heading and buttons stay in view; only the body scrolls, the form
-   in one column. The drawing sits on top, or beside the form only when the body is wide enough for both (a container
-   query, so it follows the dialog's own width, not the window's). */
+/* The segmented control (.di-seg), the one style for every one: Compare's Inline or Side by side (#111) and the Figure
+   dialog's Image or Live figure. Real radios, each just before its label (arrow keys move between them, as radios
+   do), drawn as one bordered group: the chosen segment filled, no underline, and a focus ring around the focused
+   segment alone, only when the keyboard is used (:focus-visible). The labels round their own outer corners to the
+   group's inner radius, so the fill meets the border exactly and nothing needs clipping (which would cut the ring).
+   :is() gives it the dialogs' weight, over their label defaults and a host's. */
+.di-editor .di-seg { --di-h-edge: color-mix(in srgb, var(--di-ink) 55%, var(--di-bg)); display: inline-flex; margin: 0; padding: 0;
+  border: 1px solid var(--di-h-edge); border-radius: 6px; background: var(--di-bg); }
+.di-editor .di-seg > input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > label { position: relative; display: block; margin: 0; padding: .35rem .9rem;
+  border: 0; border-radius: 0; background: transparent; color: var(--di-ink); font: 600 .85rem/1.3 var(--di-sans);
+  text-decoration: none; text-transform: none; letter-spacing: normal; cursor: pointer; outline: none; }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > label:first-of-type { border-radius: 5px 0 0 5px; }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > label:last-of-type { border-radius: 0 5px 5px 0; }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > label + input + label { border-left: 1px solid var(--di-h-edge); }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > label:hover { background: var(--di-surface); }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > input:checked + label { background: var(--di-accent); color: var(--di-accent-ink); }
+:is(.di-editor, .di-editor dialog.di-dialog) .di-seg > input:focus-visible + label { z-index: 1; outline: 3px solid var(--di-focus); outline-offset: 2px; }
+
+/* The Figure dialog for images and live figures (js-figure-dialog.js). Two panels: the form on the left; on the right
+   How it looks above What it writes. Robust to however many settings a renderer has: the dialog never scrolls as a
+   whole, so its heading and buttons stay in view; only the body scrolls. When the body is narrow (a container query,
+   so it follows the dialog's own width, not the window's) the panels stack: the look on top, the form, then What it
+   writes, folded by default (the side panel becomes display: contents, so its parts are placed in the one column). */
 .di-editor .di-jsfig-dialog { width: min(60rem, calc(100vw - 32px)); overflow: hidden; }
-.di-editor .di-jsfig-dialog.di-jsfig-is-image { width: min(40rem, calc(100vw - 32px)); }
 .di-jsfig-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px - 2rem - 2px); min-height: 0; }
 .di-jsfig-form > h2, .di-jsfig-form > .di-actions { flex: none; }
 .di-jsfig-form > .di-actions { margin-top: 0; padding-top: .75rem; border-top: 1px solid var(--di-line); }
 .di-jsfig-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 4px .75rem; margin: 0 -4px; container-type: inline-size; }
 .di-jsfig-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem 1.25rem; align-items: start; }
-.di-jsfig-look { min-width: 0; }
-.di-jsfig-fields { min-width: 0; }
+.di-jsfig-fields, .di-jsfig-look, .di-jsfig-side { min-width: 0; }
+.di-jsfig-side { display: contents; }
+.di-jsfig-look { order: -1; }
+.di-jsfig-side > .di-jsfig-writes { order: 1; margin: 0; }
 @container (min-width: 52rem) {
   .di-jsfig-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .di-jsfig-look { grid-column: 2; grid-row: 1; position: sticky; top: 0; }
   .di-jsfig-fields { grid-column: 1; grid-row: 1; }
+  .di-jsfig-side { display: flex; flex-direction: column; gap: .75rem; grid-column: 2; grid-row: 1; position: sticky; top: 0; }
+  .di-jsfig-look, .di-jsfig-side > .di-jsfig-writes { order: 0; }
 }
+.di-editor dialog.di-dialog h3.di-jsfig-side-title { margin: 0 0 .3rem; font: 600 .95rem/1.3 var(--di-sans); }
 .di-editor dialog.di-dialog fieldset.di-jsfig-kind { border: 0; margin: 0 0 .75rem; padding: 0; }
-/* The segmented control (.di-seg, as Compare's Inline or side by side), restated over the dialog's label defaults. */
-.di-editor dialog.di-dialog .di-seg { --di-h-edge: color-mix(in srgb, var(--di-ink) 55%, var(--di-bg)); }
-.di-editor dialog.di-dialog .di-seg label { display: block; margin: 0; padding: .35rem .95rem; font: 600 .9rem/1.3 var(--di-sans); color: var(--di-ink); cursor: pointer; }
-.di-editor dialog.di-dialog .di-seg label + input + label { border-left: 1px solid var(--di-h-edge); }
-.di-editor dialog.di-dialog .di-seg input:checked + label { background: var(--di-accent); color: var(--di-accent-ink); }
+.di-jsfig-top { margin-bottom: .25rem; }
 .di-jsfig-pick { margin-bottom: .5rem; }
 .di-editor dialog.di-dialog .di-jsfig-pick label { margin-top: 0; }
-/* The settings and the layout: disclosures, each with what it holds in a line when closed. */
+.di-editor dialog.di-dialog .di-jsfig-top > :first-child:not([hidden]) label:first-child,
+.di-editor dialog.di-dialog .di-jsfig-top > [hidden] + :not([hidden]) label:first-child { margin-top: 0; }
+/* Settings, Description, Credit, Layout, and What it writes: disclosures, each with what it holds in a line when closed. */
 .di-jsfig-disclosure { border: 1px solid var(--di-line); border-radius: 8px; margin: .6rem 0; background: var(--di-bg); }
 .di-jsfig-disclosure > summary { display: flex; align-items: baseline; gap: .6rem; padding: .5rem .75rem; cursor: pointer; list-style: none; min-width: 0; }
 .di-jsfig-disclosure > summary::-webkit-details-marker { display: none; }
@@ -475,10 +496,38 @@
 .di-jsfig-field-error:empty { display: none; }
 .di-editor dialog.di-dialog .di-jsfig-param [aria-invalid=true] { border-color: var(--di-error); }
 .di-jsfig-shown { min-height: 8rem; border: 1px solid var(--di-line); border-radius: 8px; padding: .5rem; background: var(--di-bg); }
-.di-jsfig-shown > svg { display: block; width: 100%; height: auto; max-height: 40vh; }
+/* Stacked, the look stays short enough to leave room for the form; beside the form it may be taller. */
+.di-jsfig-shown > svg, .di-jsfig-shown > img { display: block; width: 100%; height: auto; max-height: 28vh; }
+@container (min-width: 52rem) { .di-jsfig-shown > svg, .di-jsfig-shown > img { max-height: 40vh; } }
+.di-jsfig-shown > img { object-fit: contain; }
+.di-jsfig-shown > .di-jsfig-note { margin: 2.5rem .5rem; text-align: center; color: var(--di-muted); }
+.di-jsfig-look-caption { margin: .35rem 0 0; font: 400 .88rem/1.4 var(--di-sans); color: var(--di-muted); }
+.di-jsfig-look-caption:empty { display: none; }
 .di-jsfig-shown[aria-busy=true] { opacity: .6; }
 .di-jsfig-status { min-height: 1.3em; margin: .3rem 0 0; }
+.di-jsfig-is-image .di-jsfig-status { display: none; }
 .di-editor dialog.di-dialog .di-jsfig-fields .di-code { display: block; overflow-wrap: anywhere; }
+/* What it writes: the exact tag, read-only, in the code face, wrapping anywhere (a tag is one long line). */
+.di-editor dialog.di-dialog output.di-jsfig-tag { display: block; margin: 0; padding: .5rem .6rem; border: 1px solid var(--di-line); border-radius: 6px;
+  background: var(--di-surface); color: var(--di-ink); font: 400 .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.di-jsfig-writes .di-jsfig-sum { font-family: var(--di-mono); font-size: .78rem; }
+/* The licence's quick menu: a small chevron button at the field's end, and the standard licences below it. */
+.di-licence-row { position: relative; display: flex; gap: .35rem; align-items: stretch; }
+.di-editor dialog.di-dialog .di-licence-row > input { flex: 1 1 auto; }
+.di-editor dialog.di-dialog .di-licence-button { flex: none; width: 2.25rem; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--di-h-edge);
+  border-radius: 6px; background: var(--di-bg); color: var(--di-muted); cursor: pointer; display: grid; place-items: center; }
+.di-editor dialog.di-dialog .di-licence-button::before { content: ""; width: .42rem; height: .42rem; border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor; transform: translateY(-.12rem) rotate(45deg); }
+.di-editor dialog.di-dialog .di-licence-button:hover, .di-editor dialog.di-dialog .di-licence-button[aria-expanded=true] { border-color: var(--di-accent); color: var(--di-ink); }
+.di-editor dialog.di-dialog .di-licence-button:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+.di-licence-menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; min-width: 14rem; max-height: 16rem; overflow: auto; padding: .25rem;
+  border: 1px solid var(--di-h-edge); border-radius: 8px; background: var(--di-bg); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+.di-licence-menu[hidden] { display: none; }
+.di-editor dialog.di-dialog .di-licence-menu > button { display: block; width: 100%; margin: 0; padding: .35rem .6rem .35rem 1.6rem; border: 0; border-radius: 5px;
+  background: transparent; color: var(--di-ink); font: 400 .9rem/1.3 var(--di-sans); text-align: left; cursor: pointer; position: relative; }
+.di-editor dialog.di-dialog .di-licence-menu > button:hover, .di-editor dialog.di-dialog .di-licence-menu > button:focus { background: var(--di-surface); outline: none; }
+.di-editor dialog.di-dialog .di-licence-menu > button:focus-visible { box-shadow: inset 0 0 0 2px var(--di-focus); }
+.di-editor dialog.di-dialog .di-licence-menu > button[aria-checked=true]::before { content: "✓"; position: absolute; left: .5rem; color: var(--di-accent); }
 .di-card-live { font: 600 .75rem/1 var(--di-sans); letter-spacing: .04em; text-transform: uppercase; }
 
 /* Import citations: the review dialog. */
@@ -1179,14 +1228,6 @@
 /* Inline or side by side: a segmented control over two real radios (arrow keys move between them, as radios do). */
 .di-editor .di-cmp-view { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border: 0; padding: 0; margin: .5rem 0; }
 .di-editor .di-cmp-view legend { float: left; padding: 0; margin: 0 .25rem 0 0; font-size: .82rem; font-weight: 600; }
-.di-seg { display: inline-flex; border: 1px solid var(--di-h-edge); border-radius: 6px; overflow: hidden; background: var(--di-bg); }
-.di-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
-.di-editor .di-seg label { display: block; margin: 0; padding: .35rem .85rem; font: 600 .85rem/1.3 var(--di-sans); color: var(--di-ink); cursor: pointer; }
-.di-editor .di-seg label + input + label { border-left: 1px solid var(--di-h-edge); }
-.di-editor .di-seg label:hover { background: var(--di-surface); }
-.di-editor .di-seg input:checked + label { background: var(--di-accent); color: var(--di-accent-ink); }
-.di-seg:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
-.di-editor .di-seg input:focus-visible + label { text-decoration: underline; text-underline-offset: .2em; }
 .di-diff-sbs { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .di-diff-sbs > thead th { position: sticky; top: 0; background: var(--di-bg); text-align: left; font: 600 .8rem/1.3 var(--di-sans); padding: .3rem .4rem; border-bottom: 1px solid var(--di-line); }
 .di-diff-sbs td { vertical-align: top; padding: .3rem .5rem; border-bottom: 1px solid var(--di-line); width: 50%; }

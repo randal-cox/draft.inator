@@ -383,11 +383,12 @@ export function recoveryChoice(given, kept) {
  * @param {(name: string) => string} [options.zoneLabel]  A zone's readers in words, for the merge view ("members only").
  * @param {{ fetch?: Function, accepted?: Function, extraItems?: Function, onExtraItem?: Function }} [options.merge]
  *   Merging when a Save is refused with `conflict`, or a newer version arrives (docs/editor.md, "Merging").
- * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number }} [options.figures]
- *   Live figures ({figure js:<name> | …}): the host's renderers by name (with window.DraftFigures's, which these win
- *   over), `staticSVG({ name, label, tag })` → a saved SVG string to show when a figure's renderer isn't here, the time
- *   a renderer may take (default 10 s), and the width static drawings are made at (default 640). docs/editor.md,
- *   "Live figures". Only registered code runs; the text never carries code.
+ * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number, licences?: Array<string|{ value: string, label?: string }> }} [options.figures]
+ *   Figures. Live figures ({figure js:<name> | …}): the host's renderers by name (with window.DraftFigures's, which
+ *   these win over), `staticSVG({ name, label, tag })` → a saved SVG string to show when a figure's renderer isn't
+ *   here, the time a renderer may take (default 10 s), and the width static drawings are made at (default 640).
+ *   docs/editor.md, "Live figures". Only registered code runs; the text never carries code. `licences`: more choices
+ *   for the Figure dialog's licence menu, after the standard ones (LICENCES, js-figure-dialog.js).
  * @param {object} [options.importer]  Turns on Import citations: { process, describe?, siteCache?, recordId?,
  *   onRecords? } (see src/editor/importer.js). `process` is citation.inator's processImportRequest.
  * @param {{ lookup?: Function, cache?: object, describe?: Function, kept?: object }} [options.cues]  Suggested cues
@@ -1474,9 +1475,9 @@ export function mountEditor(root, options = {}) {
   // ---------- The block dialog ----------
   let editing = null;
   function openBlock(kind, range = null) {
-    // Once the host has registered a renderer, every figure opens the one Figure dialog for images and live figures
-    // (js-figure-dialog.js); a live figure opens it anyway, to show its renderer's settings.
-    if (kind === 'figure' && (figureRenderers().size || (range && parseFigure(range.match[0]).name))) { openLive(range); return; }
+    // Every figure opens the one Figure dialog (js-figure-dialog.js): an image, or, once the host has registered a
+    // renderer, a live figure, with its disclosures, its licence menu, and what it writes beside the form.
+    if (kind === 'figure') { openLive(range); return; }
     const component = kind === 'citation' ? cite : figure;
     const data = range ? component.fromBlock(range.match) : kind === 'citation' ? { items: [{}] } : {};
     editing = { kind, range: range && { start: range.start, end: range.end, raw: range.match[0] }, data };
@@ -1504,11 +1505,11 @@ export function mountEditor(root, options = {}) {
     if (first) first.focus();
   }
   async function openLive(range, opts = {}) {
-    if (!range && !figureRenderers().size) { announce('There are no live figures on this page: the site hasn\'t registered a renderer.'); return; }
+    if (!range && opts.kind === 'live' && !figureRenderers().size) { announce('There are no live figures on this page: the site hasn\'t registered a renderer.'); return; }
     const { openJsFigure } = await import('./js-figure-dialog.js');
     openJsFigure({ el, root, figure, forms: F, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
       replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'figure' }), announce, focus: () => source.focus(),
-      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout,
+      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL, licences: FIGS.licences,
       labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {

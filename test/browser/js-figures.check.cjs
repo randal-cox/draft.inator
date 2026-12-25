@@ -9,11 +9,17 @@
 // shared fields; editing an existing figure opens with its settings closed and summed up in a line, and changes only
 // the setting changed (.60 stays .60 elsewhere); in a short window the buttons stay in view; Compare says a changed
 // setting in words; the preview draws live figures in light and dark, numbered with images; a figure whose renderer
-// isn't on the page shows its alt text; no errors.
+// isn't on the page shows its alt text; no errors. Randal's third review: the segmented control is the editor's one
+// style (one border, the chosen segment filled, no underline, a focus ring on the focused segment alone, only from
+// the keyboard); the renderer select is drawn as every dialog select; Description, Credit, Layout, and Settings are
+// disclosures with summaries, their state remembered; the licence menu fills the field; and the dialog has two
+// panels (the form; How it looks and What it writes, which is the tag exactly), stacked when narrow, for an image and
+// for a live figure. SHOT_IMAGE and SHOT_LIVE save the two at 1400×900, scale 2, in the Inator look.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8822/demo/editor/';
+const LOOK = '&look=inator&mode=light';
 const results = [];
 async function check(name, fn) {
   try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
@@ -25,7 +31,7 @@ async function open(browser, query, { scheme = 'light', scale = 1, width = 1400,
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(BASE + query, { waitUntil: 'networkidle' });
+  await page.goto(BASE + query + LOOK, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.draftEditor);
   await page.evaluate(() => window.draftEditor.ready);
   page.errors = errors;
@@ -89,7 +95,7 @@ const footerInView = page => page.evaluate(() => {
     assert.match(await page.locator('#di-jsfig-p-frequency-err').textContent(), /largest it can be is 8/);
     await page.locator('#di-jsfig-p-frequency').fill('3');
     await page.locator('#di-jsfig-p-colour').selectOption('green');
-    const alt = dialog.locator('.di-jsfig-shared textarea').first();
+    const alt = dialog.locator('.di-jsfig-description textarea').first();
     await alt.fill('A green wave');
     const out = await dialog.locator('output.di-code').textContent();
     assert.equal(out, '{figure js:wave | alt:"A green wave" | label:fig:wave | amplitude:.3 | frequency:3 | colour:green | style:line | bars:24}');
@@ -111,15 +117,15 @@ const footerInView = page => page.evaluate(() => {
     const dialog = await insertFigure(page);
     await dialog.locator('.di-jsfig-image select').selectOption({ index: 1 });
     const src = await dialog.locator('.di-jsfig-image select').inputValue();
-    await dialog.locator('.di-jsfig-shared textarea').nth(0).fill('Kept alt');
-    await dialog.locator('.di-jsfig-shared textarea').nth(1).fill('Kept caption');
+    await dialog.locator('.di-jsfig-description textarea').nth(0).fill('Kept alt');
+    await dialog.locator('.di-jsfig-description textarea').nth(1).fill('Kept caption');
     await dialog.locator('details.di-jsfig-layout > summary').click();
     await dialog.locator('.di-jsfig-layout select').first().selectOption('right');
     assert.match(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), /Right/);
     await dialog.locator('label[for=di-jsfig-kind-live]').click();
     let out = await dialog.locator('output.di-code').textContent();
     assert.match(out, /^\{figure js:wave \| alt:"Kept alt" \| caption:"Kept caption" \| align:right \| label:fig:wave \| amplitude:0\.8/, out);
-    assert.equal(await dialog.locator('.di-jsfig-shared textarea').nth(0).inputValue(), 'Kept alt');
+    assert.equal(await dialog.locator('.di-jsfig-description textarea').nth(0).inputValue(), 'Kept alt');
     await page.locator('#di-jsfig-p-frequency').fill('4');
     await dialog.locator('label[for=di-jsfig-kind-image]').click();
     out = await dialog.locator('output.di-code').textContent();
@@ -155,6 +161,151 @@ const footerInView = page => page.evaluate(() => {
     assert.deepEqual(page.errors, []);
     await context.close();
   });
+
+  await check('The segmented control: one border, the chosen segment filled, no underline, a focus ring on the focused segment only from the keyboard', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
+    const dialog = await insertFigure(page);
+    const seg = () => page.evaluate(() => {
+      const g = document.querySelector('.di-jsfig-kind .di-seg'), [a, b] = g.querySelectorAll('label'), cs = e => getComputedStyle(e);
+      return { group: { outline: cs(g).outlineStyle, border: cs(g).borderTopWidth, radius: cs(g).borderTopLeftRadius, overflow: cs(g).overflow },
+        image: { deco: cs(a).textDecorationLine, bg: cs(a).backgroundColor, outline: cs(a).outlineStyle, rl: cs(a).borderTopLeftRadius, rr: cs(a).borderTopRightRadius, border: cs(a).borderTopWidth },
+        live: { deco: cs(b).textDecorationLine, bg: cs(b).backgroundColor, outline: cs(b).outlineStyle, rr: cs(b).borderTopRightRadius }, active: document.activeElement.id };
+    });
+    let s = await seg();
+    assert.notEqual(s.active, 'di-jsfig-kind-image', 'the dialog opens on the image chooser, not the choice');
+    assert.equal(s.group.border, '1px'); assert.equal(s.group.radius, '6px'); assert.equal(s.group.outline, 'none');
+    assert.equal(s.image.deco, 'none'); assert.equal(s.image.outline, 'none'); assert.equal(s.image.border, '0px');
+    assert.equal(s.image.rl, '5px', 'the filled segment rounds to the group\'s inner corner'); assert.equal(s.image.rr, '0px'); assert.equal(s.live.rr, '5px');
+    assert.notEqual(s.image.bg, s.live.bg, 'the chosen segment is filled');
+    await dialog.locator('label[for=di-jsfig-kind-live]').click();
+    s = await seg();
+    assert.equal(s.live.outline, 'none', 'no ring after a click');
+    assert.equal(s.live.deco, 'none');
+    // From the keyboard: the ring on the focused segment, never on the group, and no underline.
+    await page.locator('#di-jsfig-kind-live').focus();
+    await page.keyboard.press('ArrowLeft');
+    s = await seg();
+    assert.equal(s.active, 'di-jsfig-kind-image');
+    assert.equal(s.image.outline, 'solid'); assert.equal(s.live.outline, 'none'); assert.equal(s.group.outline, 'none'); assert.equal(s.image.deco, 'none');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('The renderer select is drawn as every dialog select; Description, Credit, Layout, and Settings are disclosures with summaries, remembered', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
+    let dialog = await insertFigure(page);
+    // An image: the chooser and the label at the top, then the groups.
+    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-image select').isVisible(), 'the image chooser at the top');
+    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-label input').isVisible(), 'the label at the top');
+    const opens = () => page.evaluate(() => Object.fromEntries(['settings', 'description', 'credit', 'layout', 'writes'].map(k => { const d = document.querySelector('dialog[open] details.di-jsfig-' + k); return [k, d.hidden ? 'hidden' : d.open]; })));
+    assert.deepEqual(await opens(), { settings: 'hidden', description: true, credit: false, layout: false, writes: true });
+    assert.equal(await dialog.locator('details.di-jsfig-credit .di-jsfig-sum').textContent(), 'None given');
+    await dialog.locator('.di-jsfig-description textarea').nth(0).fill('A red mask');
+    await dialog.locator('details.di-jsfig-description > summary').click();
+    assert.equal(await dialog.locator('details.di-jsfig-description .di-jsfig-sum').textContent(), 'Alt: A red mask');
+    await dialog.locator('details.di-jsfig-credit > summary').click();
+    // The renderer select, as the dialog's other selects (the colour setting's).
+    await dialog.locator('label[for=di-jsfig-kind-live]').click();
+    const style = await page.evaluate(() => {
+      const keys = ['appearance', 'backgroundImage', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'minHeight', 'paddingLeft', 'paddingRight', 'fontSize', 'fontWeight', 'color'];
+      const of = id => { const cs = getComputedStyle(document.getElementById(id)); return Object.fromEntries(keys.map(k => [k, cs[k]])); };
+      return [of('di-jsfig-renderer'), of('di-jsfig-p-colour')];
+    });
+    assert.deepEqual(style[0], style[1]);
+    assert.match(style[0].backgroundImage, /linear-gradient/);
+    assert.deepEqual(await opens(), { settings: true, description: false, credit: true, layout: false, writes: true });
+    await page.keyboard.press('Escape');
+    // Opened again this session: each group as the writer left it.
+    dialog = await insertFigure(page);
+    const o = await opens();
+    assert.equal(o.description, false, 'Description stays closed'); assert.equal(o.credit, true, 'Credit stays open');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('The licence menu fills the field (the standard licences and the host\'s), free text still works, and What it writes is the tag exactly', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
+    const dialog = await insertFigure(page);
+    await dialog.locator('.di-jsfig-image select').selectOption('/uploads/red-mask.png');
+    await dialog.locator('.di-jsfig-description textarea').nth(0).fill('A red mask');
+    await dialog.locator('details.di-jsfig-credit > summary').click();
+    const button = dialog.locator('.di-licence-button');
+    assert.equal(await button.getAttribute('aria-haspopup'), 'menu');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-expanded'), 'true');
+    const items = await dialog.locator('.di-licence-menu [role=menuitemradio]').allTextContents();
+    assert.deepEqual(items, ['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC0 1.0', 'Public domain', 'All rights reserved', 'Used with permission']);
+    await dialog.locator('.di-licence-menu [role=menuitemradio]', { hasText: 'CC BY-SA 4.0' }).click();
+    const licence = dialog.locator('.di-licence-row input');
+    assert.equal(await licence.inputValue(), 'CC BY-SA 4.0');
+    assert.equal(await dialog.locator('.di-licence-menu').isHidden(), true, 'the menu closes');
+    let out = await dialog.locator('output.di-jsfig-tag').textContent();
+    assert.match(out, /\| licence:"CC BY-SA 4\.0"/, out);
+    // From the keyboard: Down opens it on the current one, Down again and Enter picks the next; Escape closes it.
+    await button.focus();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'CC BY-SA 4.0');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await licence.inputValue(), 'CC BY-NC 4.0');
+    await button.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
+    assert.equal(await dialog.locator('.di-licence-menu').isHidden(), true);
+    assert.ok(await page.locator('dialog.di-jsfig-dialog[open]').count(), 'Escape closed the menu, not the dialog');
+    // Free text still works.
+    await licence.fill('Used by kind permission of the Pitt Rivers Museum');
+    out = await dialog.locator('output.di-jsfig-tag').textContent();
+    assert.match(out, /licence:"Used by kind permission of the Pitt Rivers Museum"/);
+    assert.match(await dialog.locator('details.di-jsfig-credit .di-jsfig-sum').textContent(), /Pitt Rivers/);
+    // What it writes is exactly the line Insert writes: monospace, wrapping, read-only.
+    const look = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('output.di-jsfig-tag')); return [cs.whiteSpace, cs.overflowWrap, /mono|courier|menlo|consolas/i.test(cs.fontFamily)]; });
+    assert.deepEqual(look, ['pre-wrap', 'anywhere', true]);
+    assert.equal(await page.locator('.di-jsfig-shown img').count(), 1, 'How it looks shows the image');
+    await dialog.locator('button[type=submit]').click();
+    await page.waitForTimeout(300);
+    const text = await page.evaluate(() => window.draftEditor.text);
+    assert.ok(text.includes('\n' + out + '\n'), 'inserted exactly as shown: ' + out);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  for (const kind of ['image', 'live']) {
+    for (const [width, height] of [[1400, 900], [900, 900], [900, 640]]) {
+      await check(`${kind === 'image' ? 'An image' : 'A live figure'} at ${width}×${height}: ${width >= 1400 ? 'two panels' : 'stacked, What it writes folded'}, the buttons in view`, async () => {
+        const { page, context } = await open(browser, '?sample=figures&versions=off&tidy=off', { width, height, scale: 2 });
+        await page.evaluate(() => sessionStorage.removeItem('draft-inator:figure-dialog'));
+        const dialog = await insertFigure(page);
+        if (kind === 'live') { await dialog.locator('label[for=di-jsfig-kind-live]').click(); await page.waitForSelector('.di-jsfig-shown svg'); }
+        else { await dialog.locator('.di-jsfig-image select').selectOption('/uploads/red-mask.png'); await page.waitForSelector('.di-jsfig-shown img'); }
+        await dialog.locator('.di-jsfig-description textarea').nth(0).fill(kind === 'live' ? 'A blue wave, twice across' : 'A red mask on a dark background');
+        await dialog.locator('.di-jsfig-description textarea').nth(1).fill(kind === 'live' ? 'A wave, drawn live' : 'A mask');
+        const r = await page.evaluate(() => {
+          const box = s => document.querySelector(s).getBoundingClientRect();
+          const f = box('.di-jsfig-fields'), l = box('.di-jsfig-look'), w = box('details.di-jsfig-writes');
+          return { beside: l.left >= f.right - 1 && w.left >= f.right - 1 && w.top >= l.bottom - 1, stacked: l.bottom <= f.top + 1 && w.top >= f.bottom - 1,
+            writesOpen: document.querySelector('details.di-jsfig-writes').open };
+        });
+        if (width >= 1400) { assert.ok(r.beside, 'the form on the left; How it looks above What it writes on the right'); assert.equal(r.writesOpen, true); }
+        else { assert.ok(r.stacked, 'the look on top, then the form, then What it writes'); assert.equal(r.writesOpen, false, 'folded when narrow'); }
+        assert.ok(await footerInView(page), 'buttons in view');
+        await page.locator('.di-jsfig-body').evaluate(b => { b.scrollTop = b.scrollHeight; });
+        assert.ok(await footerInView(page), 'buttons in view scrolled to the end');
+        if (await dialog.locator('details.di-jsfig-writes').getAttribute('open') === null) await dialog.locator('details.di-jsfig-writes > summary').click();
+        // What it writes follows the fields as they change, and holds only the figure tag.
+        const out = await dialog.locator('output.di-jsfig-tag').textContent();
+        assert.match(out, /^\{figure [^\n]*\}$/);
+        assert.match(out, kind === 'live' ? /alt:"A blue wave, twice across"/ : /alt:"A red mask on a dark background"/);
+        await page.locator('.di-jsfig-body').evaluate(b => { b.scrollTop = 0; });
+        const shot = kind === 'image' ? process.env.SHOT_IMAGE : process.env.SHOT_LIVE;
+        if (shot && width === 1400) { await page.waitForTimeout(300); await page.screenshot({ path: shot }); }
+        assert.deepEqual(page.errors, []);
+        await context.close();
+      });
+    }
+  }
 
   for (const [width, height] of [[1400, 900], [900, 900], [900, 640]]) {
     await check(`In a ${width}×${height} window the dialog's buttons stay in view, with everything open`, async () => {

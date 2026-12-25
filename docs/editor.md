@@ -1220,27 +1220,42 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
 
 ### In the editor
 
-- **One Figure dialog for images and live figures.** Once a renderer is registered, Insert → Figure… (and Edit on any
-  figure: Ctrl+E, or its card in Tidy view) opens one dialog with a segmented choice at the top, **Image** or **Live
-  figure** (two radios, so arrow keys move between them). Switching keeps what the two share (alt text, caption,
+- **One Figure dialog for images and live figures.** Insert → Figure… (and Edit on any figure: Ctrl+E, or its card in
+  Tidy view) opens one dialog; once a renderer is registered it has a segmented choice at the top, **Image** or **Live
+  figure** (two radios, so arrow keys move between them; the editor's one segmented control, `.di-seg` in editor.css,
+  shared with Compare's Inline or Side by side: one border, the chosen segment filled, and a focus ring on the focused
+  segment alone, from the keyboard). Switching keeps what the two share (alt text, caption,
   credit, licence, source, label, align, width, wrap: `SHARED_FIELDS`), and switching back brings back what the other
   kind had (an image's path, a live figure's settings). A new figure starts as an image, or as the kind last chosen
-  this session. Without a renderer the choice isn't shown and Figure… is the image form it always was. There is no
+  this session. Without a renderer the choice isn't shown and the dialog is for an image alone. There is no
   separate Insert → Live figure…: one entry is easier to find, and the choice is the first thing in the dialog. The
   command `live-figure` stays, for a host's own button, and opens the same dialog starting as a live figure.
-- **A layout that holds up** however many settings a renderer has: the dialog never scrolls as a whole, so its heading
-  and its buttons stay in view; the body scrolls, the form in one column. The drawing is on top, or beside the form
-  only when the dialog is wide enough for both (a container query on the body, 52rem). Checked in a 900-pixel-tall
-  window, and 900 by 640 (`test/browser/js-figures.check.cjs`).
+- **Two panels** (Randal's review), for an image and a live figure alike: the form on the left; on the right, **How it
+  looks** (the drawing, or the image as the preview loads it, with its caption) above **What it writes** (the exact
+  `{figure …}` tag, read-only, in the code face, wrapping, updated as each field changes, and nothing but the tag).
+  When the dialog is narrow (a container query on the body, 52rem, so it follows the dialog's width, not the
+  window's) they stack: How it looks on top, then the form, then What it writes, folded by default. The dialog never
+  scrolls as a whole, so its heading and its buttons stay in view; only the body scrolls. Checked at 1400 by 900, 900
+  by 900, and 900 by 640 (`test/browser/js-figures.check.cjs`).
+- **At the top of the form**, always in view: the image chooser (or, when inserting a live figure, the renderer, a
+  select drawn like every other dialog select), and the label. Everything else is in a disclosure.
+- **Licence quick menu.** Beside the Licence field, a small chevron button (`aria-haspopup="menu"`) lists standard
+  licences (`LICENCES`: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public domain,
+  All rights reserved), then the host's own from `figures: { licences: [...] }` (strings, or `{ value, label }`; each
+  listed once). Choosing one fills the field as typing would; the field still takes any text. Arrow keys, Home, and End
+  move in the menu, Enter chooses, and Escape closes it (not the dialog).
 - **Settings** are a form drawn from `params`: number inputs with their `min`, `max`, and `step`, choices as selects
   (drawn like the editor's other selects: every dialog select has the same edge and chevron), yes or no as a checkbox,
   each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
-- **Two disclosures**, each summed up in one line when closed: **Settings** ("amplitude .60, frequency 2, colour blue";
-  a setting not written shows its default, marked) and **Layout** ("Centre, full width", or "The site's defaults").
-  Layout starts closed, since the defaults are usually right. Settings start open when inserting and closed when
-  editing (Randal: "don't mess with it"), and open anyway when the figure's settings have a problem, or Save finds
-  one. Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`), for
-  inserting and editing apart. It's movable like the editor's other dialogs.
+- **Disclosures for everything** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
+  ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Description** (alt
+  text and caption: "Alt: A carved mask; caption: Mask, 1910", or "No alt text yet"), **Credit** (credit, licence, and
+  source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Centre, full width", or "The site's
+  defaults"), and **What it writes** (the tag). Description starts open; Credit and Layout closed, since they are
+  usually left alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"), and
+  open anyway when the figure's settings have a problem, or Save finds one (as Description does for missing alt
+  text). Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`;
+  Settings for inserting and editing apart). It's movable like the editor's other dialogs.
 - **Missing and unknown settings** (Randal's answers, 24 Dec 2026): a setting not written uses its default, and the
   field says so ("Not written in the figure: it uses the default, 2"); a setting the renderer doesn't know is kept as
   written and shown as an error, never dropped.

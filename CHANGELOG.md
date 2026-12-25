@@ -33,6 +33,22 @@
     state remembered for the session.
   - **Every select in a dialog is drawn alike**: the edge and the drawn chevron of Compare's selects (#111), in one
     rule in editor.css. The "What it draws" help line is gone.
+  - **Randal's third review of the dialog** ("looking a lot better"): **two panels**, for an image and a live figure
+    alike: the form on the left; How it looks (the drawing, or the image) above **What it writes** (the exact tag,
+    read-only, monospace, wrapping, updated as fields change) on the right; stacked when narrow (the look, the form,
+    then What it writes, folded), the buttons always in view (checked at 1400×900, 900×900, and 900×640).
+    **Disclosures for everything**: the image chooser (or the renderer) and the label stay at the top; **Description**
+    (alt text, caption) open, **Credit** (credit, licence, source) and **Layout** closed, and **Settings** for a live
+    figure, each with a one-line summary when closed and its state remembered for the session. A **licence quick
+    menu** beside the Licence field (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0,
+    Public domain, All rights reserved) fills the field, and free text still works; hosts add their own with
+    `figures: { licences: [...] }`. The **segmented control** is now one style in editor.css, shared with Compare's
+    Inline or Side by side: one border, the chosen segment filled with corners that meet the border, no underline,
+    and a focus ring on the focused segment alone, only from the keyboard (the dialog now opens on the first field,
+    not the choice). The renderer select sits with the image chooser and is drawn as every dialog select (a browser
+    check compares them). Every figure now opens this dialog, with or without a renderer (without one, Image alone).
+    New in `js-figure-dialog.js`: `GROUPS`, `LICENCES`, `licenceChoices`, `descriptionSummary`, and `creditSummary`;
+    `disclosureStates` covers every group. Nothing a block reads or writes changes.
   - **Settings changes said in words in the history**: Compare versions puts "Figure 2 (wave): frequency 2 → 3" above
     a changed tag (inline and side by side), and its summary says "settings changed in 1 tag", not "only spacing
     differs"; Who wrote what says "Brad Lee changed frequency 2 → 3 on 24 Dec" for the changed value, the rest of the
