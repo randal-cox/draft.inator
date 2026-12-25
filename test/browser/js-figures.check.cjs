@@ -11,7 +11,7 @@
 // setting in words; the preview draws live figures in light and dark, numbered with images; a figure whose renderer
 // isn't on the page shows its alt text; no errors. Randal's third review: the segmented control is the editor's one
 // style (one border, the chosen segment filled, no underline, a focus ring on the focused segment alone, only from
-// the keyboard); the renderer select is drawn as every dialog select; alt text, caption, and label always in view
+// the keyboard); a single renderer is named in plain text ("Draws: Wave"), not a select, and a dialog select has one border and a ring only from the keyboard (Randal, Safari, 25 Dec 2026); short labels ("Alt text"), each explanation a placeholder and hover title; alt text, caption, and label always in view
 // (Randal: a disclosure never hides a required field), and Save's complaint beside the buttons; Credit, Layout, and
 // Settings are disclosures with summaries, their state remembered, opened and marked "Needs a fix" for a problem
 // inside; the licence menu fills the field; and the dialog has two panels (the form; How it looks and What it writes, which is the tag exactly), stacked when narrow, for an image and
@@ -76,12 +76,26 @@ const footerInView = page => page.evaluate(() => {
     assert.equal(await dialog.locator('.di-jsfig-kind').isVisible(), true, 'Image or Live figure, since the page has a renderer');
     assert.equal(await page.locator('#di-jsfig-kind-image').isChecked(), true, 'a new figure starts as an image');
     await dialog.locator('label[for=di-jsfig-kind-live]').click();
-    assert.equal(await page.locator('#di-jsfig-renderer option').count(), 1, 'one renderer listed: js:wave');
-    // The select is drawn like the editor's others: no browser arrow, a firmer edge, a drawn chevron.
-    const look = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById('di-jsfig-renderer')); return { appearance: cs.appearance, image: cs.backgroundImage }; });
+    // One renderer: named in plain text, "Draws: Wave", with js:wave small beside it; no select to choose from.
+    assert.equal(await page.locator('#di-jsfig-renderer').count(), 0, 'no select for a single renderer');
+    assert.equal(await dialog.locator('.di-jsfig-pick .di-jsfig-draws').textContent(), 'Draws: Wave');
+    assert.equal(await dialog.locator('.di-jsfig-pick .di-jsfig-key').textContent(), 'js:wave');
+    // The alt text's label is short; its explanation is the placeholder and the hover title.
+    const altLabel = await dialog.locator('.di-jsfig-describe label').first().textContent();
+    assert.equal(altLabel, 'Alt text (required)');
+    assert.match(await dialog.locator('.di-jsfig-describe textarea').first().getAttribute('placeholder'), /what the figure shows/i);
+    assert.match(await dialog.locator('.di-jsfig-describe textarea').first().getAttribute('title'), /can't see it/);
+    // A dialog select (the colour setting): drawn like the editor's others (no browser arrow, a firmer edge, a drawn
+    // chevron), with no ring after a click (Safari and Chromium match :focus-visible on one, Randal saw it doubled)
+    // and one ring over its border from the keyboard.
+    const look = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById('di-jsfig-p-colour')); return { appearance: cs.appearance, image: cs.backgroundImage }; });
     assert.equal(look.appearance, 'none');
     assert.match(look.image, /linear-gradient/);
-    assert.equal(await dialog.locator('.di-jsfig-pick .hint').count(), 0, 'no help line under What it draws');
+    const ring = () => page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return { id: document.activeElement.id, outline: cs.outlineStyle, offset: cs.outlineOffset, border: cs.borderTopWidth }; });
+    await page.locator('#di-jsfig-p-colour').click();
+    assert.deepEqual(await ring(), { id: 'di-jsfig-p-colour', outline: 'none', offset: '2px', border: '1px' }, 'no ring after a click');
+    await page.locator('#di-jsfig-p-frequency').focus(); await page.keyboard.press('Tab');
+    assert.deepEqual(await ring(), { id: 'di-jsfig-p-colour', outline: 'solid', offset: '-1px', border: '1px' }, 'one ring, over the border, from the keyboard');
     assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), '', 'settings open when inserting');
     assert.equal(await dialog.locator('details.di-jsfig-layout').getAttribute('open'), null, 'layout closed by default');
     await page.waitForSelector('.di-jsfig-shown svg');
@@ -193,7 +207,7 @@ const footerInView = page => page.evaluate(() => {
     await context.close();
   });
 
-  await check('Alt text, caption, and label always in view at the top, in order; Credit, Layout, and Settings are disclosures with summaries, remembered; the renderer select is drawn as every dialog select', async () => {
+  await check('Alt text, caption, and label always in view at the top, in order; Credit, Layout, and Settings are disclosures with summaries, remembered; a single renderer is named in plain text', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
     await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; sessionStorage.removeItem('draft-inator:figure-dialog'); });
     let dialog = await insertFigure(page);
@@ -225,18 +239,12 @@ const footerInView = page => page.evaluate(() => {
     assert.equal(await problem.textContent(), '', 'the complaint goes once fixed');
     assert.equal(await alt.getAttribute('aria-invalid'), null);
     await dialog.locator('details.di-jsfig-credit > summary').click();
-    // The renderer select, as the dialog's other selects (the colour setting's).
+    // The live figure's one renderer is named, not a select.
     await dialog.locator('label[for=di-jsfig-kind-live]').click();
-    const style = await page.evaluate(() => {
-      const keys = ['appearance', 'backgroundImage', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'minHeight', 'paddingLeft', 'paddingRight', 'fontSize', 'fontWeight', 'color'];
-      const of = id => { const cs = getComputedStyle(document.getElementById(id)); return Object.fromEntries(keys.map(k => [k, cs[k]])); };
-      return [of('di-jsfig-renderer'), of('di-jsfig-p-colour')];
-    });
-    assert.deepEqual(style[0], style[1]);
-    assert.match(style[0].backgroundImage, /linear-gradient/);
+    assert.equal(await page.locator('#di-jsfig-renderer').count(), 0);
     assert.deepEqual(await opens(), { settings: true, credit: true, layout: false, writes: true });
     // The live figure's top: the renderer, then alt text, caption, and label.
-    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-pick select').isVisible());
+    assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-pick .di-jsfig-draws').isVisible());
     assert.ok(await dialog.locator('.di-jsfig-top .di-jsfig-describe textarea').first().isVisible());
     await page.keyboard.press('Escape');
     // Opened again this session: each group as the writer left it.
