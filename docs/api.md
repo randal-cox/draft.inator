@@ -42,6 +42,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
 | `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
+| `contextMenu` | `{ items: [{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }] }` or `false` | The text's context menu ([editor.md](editor.md#the-context-menu)): your items after the editor's; `false` leaves the browser's own menu. Alt (Option) with a right-click always gives the browser's |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
@@ -121,11 +122,11 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `source` | |
 |---|---|
 | `typing` | Typing, deleting, cutting, a formatting button |
-| `paste`, `drop` | Pasted, or dropped from outside |
+| `paste`, `drop` | Pasted (or the context menu's Paste), or dropped from outside |
 | `undo`, `redo` | Undo or Redo |
 | `api` | `editor.text = …` |
 | `insert` | `editor.insert()` |
-| `block` | A block form saved (citation, figure, equation, cross-reference, table, break), a break inserted, captions attached |
+| `block` | A block form saved (citation, figure, equation, cross-reference, table, break), a break inserted, captions attached, a chip removed from the context menu |
 | `proofread` | Proofread view's Done |
 | `open-file` | File → Import a file… |
 | `import` | Import citations, or Save without importing |
@@ -408,6 +409,22 @@ Saving where Sveltia's editorial workflow would:
 
 `resolveToolsMenu(options)` (what Tools holds, from the `tools` option) and `RESERVED_TOOLS` (the editor's own item ids).
 
+### context-menu.js
+
+The text's context menu, pure: `CONTEXT_ITEMS` (the editor's own, each `{ id, menu, section, label, labels?, icon, key?, role,
+checked?(ctx), when(ctx) }`; `labels` names an item by the kind of chip it's opened on, as Go to note on a footnote; `menu` is null for the top or the submenu it's in), `CONTEXT_SUBMENUS` (Format ▸, Insert ▸,
+and Break ▸ inside Insert ▸: `{ id, label, icon, menu, section }`), `CONTEXT_KINDS` (`selection`, `chip`, `empty`),
+`RESERVED_CONTEXT` (their ids, and the submenus'), `contextOf({ start, end, chips, hit })` (what it was opened on:
+`{ kind, chip }`), `lineContext(text, at, { tables, boxes, inCode })` (the line it was opened on: `{ heading, list,
+quote, table, box, code }`), `contextMenuItems(ctx, added)` (the items for a context, with `'separator'` between
+sections, each submenu as `{ id, label, icon, submenu }`, and `checked` on items with a check; `ctx.has` says what the
+editor offers there, `ctx.line` the line, `ctx.chip` the chip, if any), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
+text, Quote, and lists, as one replacement `{ start, end, text, select }` that changes only the lines' marks),
+`createContextItems()` (the registry other features add to: `add(item)` returns a remover, `remove(id)`, `list()`),
+`resolveContextMenu(options)` (the `contextMenu` option, checked: `{ on, items, problems }`), and
+`removeChip(text, chip, { pair })` (Remove, as one replacement `{ start, end, text }`: the chip and a space beside it,
+a line chip's lines and one blank line, or both of a box's lines).
+
 ### report.js
 
 Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
@@ -452,7 +469,7 @@ Exported for tests; open them through the editor, not directly.
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |

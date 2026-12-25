@@ -12,6 +12,22 @@
   (`versions-extras.js`). Nothing a block reads or writes changes. Tests: `test/versions-extras.test.js`, and a
   browser check, `test/browser/other-tab.check.cjs`.
 
+- **A context menu in the text** (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts
+  of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the
+  menubar's, with icons, holding only what fits. The few things used most are at the top and the rest in Format ▸
+  and Insert ▸, the menubar's own submenus (Randal's review: "Perhaps we have some frequently used things in the base
+  of the menu and some submenus"): on a selection, Cut, Copy, Paste, Bold, Italic, Link, then Format ▸
+  (Strikethrough, Superscript, Subscript, Code, Heading 1–3, Normal text, Quote, lists) and Insert ▸ (Citation…,
+  Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, Break ▸); on empty text, Paste, Insert ▸, and Format ▸;
+  on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow hint; on a footnote's chips Edit… is Go to note, or Go to where it’s used, and a note's fixed `[^1]:` has no Remove or Move); then Find… and Count…. It knows
+  the line: on a `##` heading, Format ▸ shows Heading 2 checked and changes the level by its `#` marks alone
+  (`lineFormat`); a list or a quote is checked likewise; what doesn't fit is left out (no Table in a table, no Box in a
+  box, no headings in a list, nothing in code). Submenus open with Right and close with Left, with `aria-haspopup`
+  and `aria-expanded`. Cut, Copy, Paste, and Find… are the Edit menu's; Paste only where the browser allows it. Alt (Option) with a right-click gives the browser's own menu, with its spelling suggestions. New option
+  `contextMenu` (`false` to turn it off; `{ items }` for a host's own), and an internal registry
+  (`createContextItems`) for other features, such as comments (`src/editor/context-menu.js`). Remove takes only the
+  chip and a space or blank line beside it, as one Undo step. Tests: `test/context-menu.test.js`, and a browser check,
+  `test/browser/context-menu.check.cjs`.
 - **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
   the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
   there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):
