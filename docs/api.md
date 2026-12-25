@@ -25,7 +25,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips) |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans). The result's `comments` is how many threads the text has |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
 
@@ -57,6 +57,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
+| `comments` | `boolean` | `false` turns comments off: no Insert → Comment… or Tools → Comments…, and `{comment …}` tags stay in the text box as text. They are still never published (default `true`) |
+| `mode` | `'comment'` | Comment-only: the text is read only; Insert holds Comment… alone; comments can be added, answered, resolved, and deleted (for a reviewer's pass). The host's own changes (`text`, `insert()`, merges) still go through |
 | `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
@@ -91,6 +93,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, anchored, point }]` |
+| `openComments()` | Open the Comments list (Tools → Comments…) |
 
 ## Events
 
@@ -114,6 +118,7 @@ everything else at once, with typing still waiting reported first.
 | `document` | Document settings written into the front matter (Details panel only) |
 | `restore`, `reset` | Kept changes restored or a version restored; Start again |
 | `merge` | A merge accepted |
+| `comments` | A comment added, answered, resolved, reopened, or deleted (the comment dialogs) |
 
 **`'provenance'`** `{ kind, range: { start, end }, text, detail }`, just after its `'change'`;
 `editor.text.slice(range.start, range.end) === text`.
@@ -318,6 +323,29 @@ the browser alike.
 | `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
 | `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
 
+### comments.js
+
+Comments, `{comment id:…}` … `{comment end | id:…}` in the text and `{comment threads}` … `{comment end}` at its end
+([the data contract](data-contract.md#comments-unreleased)). Never published. Pure; Node, a Worker, and the browser
+alike.
+
+| Export | |
+|---|---|
+| `TAG`, `STORE`, `STORE_OPEN`, `STORE_CLOSE`, `COMMENT_ID` | The tag word, the store's head (`threads`), its opener and end lines, and the id pattern |
+| `readCommentTag(raw)`, `hasComments(text)` | Read one comment tag (`{ type: 'open' \| 'end' \| 'point' \| 'store' \| 'unknown', id, options, problems }`, every option kept); whether a text may have any |
+| `findComments(text)`, `threadOf(text, id)`, `commentsAt(text, pos)` | Every anchor (paired by id), thread, the store, and every problem (located); one thread; the anchors around an offset, innermost first |
+| `parseStore(json)`, `formatStore(data)` | The store's JSON read (`{ data, error }`) and written (one message per line, braces escaped, keys kept in order) |
+| `splitStore(text)` | `{ body, store }`: the store lifted off the end, byte for byte (the editor keeps it out of the text box) |
+| `stripComments(text)`, `blankComments(text)` | The text with every comment taken out (an unclosed store to the end: fails closed); the same with comments made spaces, offsets kept |
+| `commentLeaks(output, source)`, `assertNoComments(output, source)`, `CommentLeakError` | What of the comments shows in an output (a tag, the store, the editor's marks, a message); throw if anything does |
+| `commentPlaceholders(text)`, `commentMarkHTML(html, marks)` | The editor preview's anchors: placeholders through the Markdown renderer, then empty marker spans |
+| `newCommentId(text, random)`, `commentOpen(id)`, `commentClose(id)`, `commentPoint(id)`, `stamp(date)` | A new unique id (`k3x9`), the three anchor tags, and an instant as the store writes it |
+| `commentInsert(text, start, end, id)`, `applyEdits(text, edits)` | Where a new comment's anchors go (never inside a tag, code, or maths, never before a heading's `#`) |
+| `addComment(text, { start, end, by, text, at?, id? })`, `replyTo(text, id, { by, text, at? })`, `setResolved(text, id, resolved, { by, at? })`, `deleteThread(text, id)` | The changes the dialogs make: `{ text }` (and `id`), or `{ error }`. `by` is a name or an actor (`{ id, name }`) |
+| `writeStore(text, data)` | The store set to `data`, in place, or added at the end, or removed when empty; throws on a store that can't be read |
+| `mergeStores(base, mine, theirs)`, `separateStores(base, mine, theirs)` | Thread-by-thread, message-by-message merging (`merge3` uses it) |
+| `threadSummary(t, n)`, `quoteOf(text, anchor, n)`, `whenText(at)`, `countText(threads)`, `commentsReport(text, { title, date, resolved })` | Words for people, and the comments as a report.js report |
+
 ### frontmatter.js and yaml.js
 
 `splitFrontMatter(text)` → `{ frontMatter, body }`; `joinFrontMatter({ frontMatter, body })` is its exact inverse.
@@ -404,10 +432,11 @@ Exported for tests; open them through the editor, not directly.
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |
+| `comments-dialog.js` | `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export), `movableDialog(dialog, heading)` (drag the heading, or arrow keys on it) |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |

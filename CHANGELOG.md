@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
+  this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
+  reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or
+  `{comment point | id:…}`, paired by id so comments may cross, cover the same words, and run across paragraphs and
+  boxes; the threads as JSON (messages with author, time, and Markdown text; who resolved and when) in one
+  `{comment threads}` … `{comment end}` block at the end. The editor keeps that block out of the text box and Tidy
+  view (only the comment dialogs change it) and puts it back byte for byte. **Insert → Comment…** (⌘⌥M, Ctrl+Alt+M),
+  a thread dialog (Reply, Resolve or Reopen, Delete thread), and **Tools → Comments…** (also the status line's
+  "3 comments": filter, Show resolved, Copy report); dialogs move by their headings. Highlighted in the preview and in
+  Tidy view, in the editor only. `renderArticle` strips comments by default and throws `CommentLeakError` if anything
+  would leak; an HTML export is checked the same way. `merge3` merges the threads as data: concurrent replies are
+  both kept, in time order. `mode: 'comment'` opens the editor comment-only; `comments: false` turns comments off.
+  `editor.comments()`, `editor.openComments()`. New modules `src/editor/comments.js` (pure: `findComments`,
+  `stripComments`, `assertNoComments`, `addComment`, `replyTo`, `setResolved`, `deleteThread`, `mergeStores`, …) and
+  `src/editor/comments-dialog.js`; `tidySource` gains `marks` and `setReadOnly`. The demo's **`?sample=comments`**.
+  Additive to the data contract ("Comments"); it adds a tag to the tag-language proposal (#132), for Randal's
+  decision. Tests in `test/comments.test.js` and `test/browser/comments.check.cjs`.
+
 - **Who wrote what, and Compare versions** (Randal, 24 Dec: "highlighting who wrote what … either mark by person or
   compare two versions … All of this feels like Tools"). Versions can say who made them: a new `actor` option
   (`{ id, name, kind: 'human' | 'model' | 'system', basis }`, or a function), kept on every version this window makes,

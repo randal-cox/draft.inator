@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields } from '../src/editor/host.js';
 import { splitFrontMatter } from '../src/editor/frontmatter.js';
+import { splitStore } from '../src/editor/comments.js';
 
 test('on() returns an unsubscribe; off() removes; a listener that throws stops nothing', () => {
   const errors = [], heard = [];
@@ -127,7 +128,8 @@ const FRONT_MATTER_LIKE = [
   '\ufeff---\ntitle: B\n...\nBody after a YAML end marker.',
   '---\n---\n',
   '---\ntitle: unterminated\n\nNo closing line, so it is all body.',
-  'Body first.\n\n---\n\nA thematic break, then more.'
+  'Body first.\n\n---\n\nA thematic break, then more.',
+  'A {comment id:a}word{comment end | id:a}.\n\n{comment threads}\n{ "a": { "messages": [] } }\n{comment end}\n'
 ];
 
 test('body-only mode: no Details panel without fields, or with bodyOnly whatever fields say', () => {
@@ -141,14 +143,19 @@ test('body-only mode: no Details panel without fields, or with bodyOnly whatever
 });
 
 test('body-only mode: front matter-like text reaches the text box byte for byte', async () => {
-  // load() in mountEditor, exactly: `if (!fields) return text;` before anything splits it.
+  // load() in mountEditor, exactly: `if (!fields) return liftStore(text);` before anything splits it. liftStore only
+  // keeps comment threads at the end beside the text box (comments.js), and whole() puts them back: byte for byte.
   const src = (await import('node:fs')).readFileSync(new URL('../src/editor/editor.js', import.meta.url), 'utf8');
-  assert.match(src, /function load\(text\) \{\n\s+if \(!fields\) return text;/, 'load() returns the text untouched without fields');
+  assert.match(src, /function load\(text\) \{\n\s+if \(!fields\) return liftStore\(text\);/, 'load() returns the text untouched without fields');
+  assert.match(src, /const whole = \(\) => frontMatter \+ full\(\);/);
+  assert.match(src, /const full = \(\) => source\.value \+ commentStore;/);
   assert.match(src, /const fields = detailsFields\(o, /, 'fields come from detailsFields (null in body-only mode)');
   for (const text of FRONT_MATTER_LIKE) {
     const fields = detailsFields({ bodyOnly: true, collection: 'essays' }, [{ name: 'essays', fields: [] }]);
     const load = t => (!fields ? t : splitFrontMatter(t).body);   // the same rule
     assert.equal(load(text), text);
     assert.equal(load(load(text)), text, 'a second pass changes nothing');
+    const lifted = splitStore(text);
+    assert.equal(lifted.body + lifted.store, text, 'the comment threads go back byte for byte');
   }
 });

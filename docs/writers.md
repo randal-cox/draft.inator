@@ -83,6 +83,7 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines. See [Boxes](#boxes) |
+| **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Format
@@ -233,6 +234,33 @@ In Tidy view the two lines are chips; click either to change the box, or to remo
 go inside another box, and one that isn't closed with `{box end}` is shown as written, with a note in the status
 line.
 
+## Comments
+
+A comment is a note on some words for the next person: a question, a doubt, a "check this". Others reply, and when
+it's settled someone resolves it. Comments stay with the page (in its versions too) and are **never published**:
+not in the preview a reader sees, not in print, not in an HTML export.
+
+- **To comment,** select the words and choose **Insert → Comment…** (⌘⌥M, or Ctrl+Alt+M). Write your note and
+  choose Comment. With nothing selected, the comment goes at the cursor, as a point. If the site doesn't know your
+  name, the dialog asks for it once (this browser remembers it).
+- **To read and reply,** click the highlighted words in the preview (or press Enter on them), or, in Tidy view, the
+  small Comment chip where they start. The dialog shows the words, every message with who wrote it and when, and a
+  Reply box. **Resolve** when it's settled (it says who resolved it, and when); **Reopen** brings it back;
+  **Delete thread…** removes the comment and its messages and leaves the words.
+- **To see them all,** choose **Tools → Comments…**, or the "3 comments" in the status line: a filter, **Show
+  resolved**, and the list in the order of the text. **Copy report** puts them on the clipboard, for an email.
+- Comments may overlap: two people can comment on words that cross, or on exactly the same words, and a comment can
+  run from one paragraph (or box) into another. Where they overlap, the highlight is deeper.
+- In the text, the commented words sit between two small tags, `{comment id:k3x9}` and `{comment end | id:k3x9}`
+  (in Tidy view, a Comment chip and an "end" chip). Leave them be: deleting one leaves the comment without its words,
+  and it shows in the list as "its words were deleted". The messages themselves are kept at the end of the page,
+  out of sight in the editor: change them only through the comment dialogs.
+- Some sites open the editor for **comments only** (for a reviewer): the text can't be changed, but you can select
+  words, comment, reply, and resolve.
+
+Not the same thing: `comment:"…"` inside another tag (`{figure … | comment:"check the licence"}`) is a private note
+on that one tag, with no replies. It is kept as written and never shown.
+
 ## Footnotes, breaks, and other marks
 
 - **Footnotes:** Insert → Footnote, or type `[^1]` where the mark goes and `[^1]: The note.` on a line of its own
@@ -316,6 +344,7 @@ that holds your words until it's given its work; the status line counts them ("1
 | ⌘B, ⌘I, ⌘K | Bold, italic, link |
 | ⌘E | Edit the block at the cursor |
 | ⌘M | Equation |
+| ⌘⌥M (Ctrl+Alt+M) | Comment on the selection |
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘P | Print (the article alone) |
 | Escape | Close a menu or dialog; leave Plain |

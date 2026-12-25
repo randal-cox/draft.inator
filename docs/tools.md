@@ -9,6 +9,7 @@ The Cite block runs in the writer's browser. Three jobs need the whole site inst
 | `draft-inator tags` | Totals the topics writers gave each work while citing it, plus a curator's additions and blocks | When you rebuild the citation records |
 | `draft-inator works` | Writes `works.js`, the list of works the Cite block offers (`docs/data-contract.md`) | Whenever the citation cache changes; `--check` in pull requests |
 | `draft-inator check` | Checks equations and cross-references: maths that parses, `{ref …}` to labels that exist, no label twice | In every pull request |
+| `draft-inator comments` | Lists comment threads in the content; fails if anything of a comment is in built HTML | After the site's build, in every pull request |
 
 All three need Node 22 and nothing else: cite.inator's tools are vendored in `vendor/citation-inator/`.
 
@@ -152,12 +153,24 @@ npx draft-inator check --config draft-inator.json
 Fails (exit 1) on maths that doesn't parse, a `{ref …}` to a label that doesn't exist, or a label used twice, naming
 the file, line, and column of each. Site macros can go in the settings as `mathMacros`.
 
+## Comments never published: `draft-inator comments`
+
+```sh
+npx draft-inator comments content/          # each file's threads ("3 comments, 1 resolved") and their problems
+npx draft-inator comments dist/             # built HTML: exit 1 if a comment tag, the threads, or the editor's marks are there
+npx draft-inator comments --strict content/ # also exit 1 on comment problems (an anchor with no end, a store that isn't JSON)
+```
+
+A site's build takes comments out with `stripComments` (`src/editor/comments.js`) before rendering, as `renderArticle`
+does; this checks that it did. From JavaScript, `assertNoComments(html, source)` also finds a message's words.
+
 ## In a pull-request check
 
 ```yaml
 - run: npx draft-inator works --config draft-inator.json --check
 - run: npx draft-inator cues --config draft-inator.json
 - run: npx draft-inator check --config draft-inator.json
+- run: npx draft-inator comments dist/     # after the build
 ```
 
 ## From JavaScript

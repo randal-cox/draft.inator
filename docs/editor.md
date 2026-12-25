@@ -160,6 +160,7 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
+| ⌘⌥M (Ctrl+Alt+M) | Insert → Comment… | Anywhere in the editor, outside its dialogs. ⌘⌥M is also Google Docs' comment key. On a Mac it can be "minimise all" in some apps, not in browsers; on Windows, Ctrl+Alt is AltGr on some keyboards, so a key press reported as AltGr is left alone (it types its character). `comments: false` frees it |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own |
 
@@ -829,6 +830,52 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
   leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
+
+## Comments
+
+Notes on a stretch of text for the next person, with replies and a resolved state, never published (the grammar and
+the store are in [the data contract](data-contract.md#comments-unreleased)). Why it is built the way it is:
+
+- **In the text, not the host** (Randal, 25 Dec 2026): comments travel with the file, its versions, and its merges,
+  and a host needs nothing new. Anchors in the prose, `{comment id:k3x9}` … `{comment end | id:k3x9}` (or
+  `{comment point | id:…}`); the threads as JSON in one `{comment threads}` … `{comment end}` block at the end, like a
+  references list. Not in the anchor tag (too heavy to read in the Markdown).
+- **Id-paired anchors.** An opener and its end match by id, never by nesting, so comments may cross, cover the same
+  words, and run across paragraphs, boxes, and audience blocks. (`{box}` and `{access}` are blocks that nest; these
+  are inline markers that don't.) Every broken pairing is reported, and nothing is dropped.
+- **The store is not edited by hand here.** The editor lifts it off the end of the text when it loads (`splitStore`),
+  so neither the text box nor Tidy view holds it, and puts it back byte for byte wherever the whole text is read
+  (`editor.text`, Save, versions, merges, Markdown export). The comment dialogs are the only way to change it; a
+  store moved elsewhere in the text by hand stays where it is and still works. A store that isn't valid JSON is
+  reported and left alone.
+- **Dialogs, not panels** (Randal: "dialogs, not panels; show less; every dialog movable"): Insert → Comment…
+  (⌘⌥M) for the first message; the thread dialog (from a highlight in the preview, a chip in Tidy view, or the list)
+  with the messages, Reply, Resolve or Reopen, Show in the text, and Delete thread; and Tools → Comments… (also the
+  status line's "3 comments") with a filter, Show resolved, and Copy report. Each dialog moves by its heading: drag it,
+  or focus the heading and use the arrow keys (Shift for bigger steps). When the movable-dialog hook (#106) lands, it
+  can take over (each dialog is marked `data-di-movable`).
+- **Who wrote it** comes from the `actor` option (as for versions): a message keeps its `name` as `by` and its `id`
+  as `actor.id`. Without an actor, the dialog asks for a name once and remembers it in this browser
+  (`draft.inator:commenter`); nothing is guessed.
+- **Highlighted in the editor only.** `renderArticle` strips comments by default; the editor asks for
+  `comments: 'mark'`, which leaves empty marker spans, and `drawCommentMarks` wraps the words between them in
+  `<mark>`s, nested where comments overlap (each adds a tint and a thicker underline). Resolved threads aren't
+  highlighted unless Show resolved is on. In Tidy view the anchors are chips and the words are tinted (the `marks`
+  option of `tidySource`). The text box alone can't highlight; the preview still does.
+- **Never published.** Print shows the words plainly (the marks have no colour in print). An HTML export takes the
+  marks out and is checked (`assertNoComments`); a Markdown export is the file, comments and all. The word count
+  leaves comments out.
+- **Merging** (`merge3`): the store is merged as data, thread by thread and message by message, so replies two people
+  added at once are both kept, in time order. Anchors are atoms in the prose merge, so a comment in a paragraph
+  someone else changed keeps its place.
+- **Comment-only mode** (`mode: 'comment'`): the text is read only (typing, pasting, block forms, Proofread, and
+  imports change nothing), the formatting and insert buttons go, and Insert holds Comment… alone. Commenting,
+  replying, resolving, and deleting threads work. The host's own changes (`editor.text`, `insert()`, merges) still go
+  through. For a reviewer such as an editor doing a light pass.
+- **Undo** in the text undoes anchors, not messages: a thread whose anchors are undone shows in the list as having
+  lost its words, to delete or keep.
+- Try it: `demo/editor/?sample=comments` (and `&mode=comment`); `test/browser/comments.check.cjs` checks it in
+  Chromium.
 
 ## Tidy view
 

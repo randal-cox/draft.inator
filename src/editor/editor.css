@@ -1038,3 +1038,61 @@
 /* The insert row's groups (numbered things, things that point elsewhere, layout) with a quiet divider between them. */
 .di-row-insert .di-group + .di-group { border-left: 1px solid var(--di-line); padding-left: .6rem; }
 .di-row-insert .di-group:not(:has(> :not([hidden]))) { display: none; }
+
+/* Comments ({comment id:…} … {comment end | id:…}, comments.js; dialogs in comments-dialog.js). The commented words
+   are tinted and underlined in the preview, in the editor only: each overlapping comment adds its own tint and a
+   thicker underline, so overlaps show. Never in print or an export (the export takes the marks out; print shows the
+   words plainly). */
+:root, [data-di-theme="light"] { --di-comment: rgb(234 179 8 / .22); --di-comment-line: #b7791f; }
+@media (prefers-color-scheme: dark) { :root:not([data-di-theme="light"]) { --di-comment: rgb(250 204 21 / .2); --di-comment-line: #e3b341; } }
+[data-di-theme="dark"] { --di-comment: rgb(250 204 21 / .2); --di-comment-line: #e3b341; }
+.di-article mark.di-comment-mark { background: var(--di-comment); color: inherit; border-bottom: 2px solid var(--di-comment-line); padding: 0; cursor: pointer; }
+.di-article mark.di-comment-mark mark.di-comment-mark { border-bottom-width: 4px; }
+.di-article mark.di-comment-mark mark.di-comment-mark mark.di-comment-mark { border-bottom-width: 6px; }
+.di-article mark.di-comment-mark.di-comment-quiet { background: none; border: 0; cursor: auto; }
+.di-article mark.di-comment-mark.di-comment-resolved:not(.di-comment-quiet) { background: none; border-bottom: 2px dotted var(--di-muted); }
+.di-article mark.di-comment-mark:focus-visible, .di-article .di-comment-point:focus-visible { outline: 2px solid var(--di-focus); outline-offset: 1px; }
+.di-article .di-comment-point:not(.di-comment-quiet) { display: inline-block; width: .7em; height: .7em; margin: 0 .1em; vertical-align: super; border-radius: 50% 50% 50% 0;
+  background: var(--di-comment-line); cursor: pointer; }
+@media print {
+  .di-article mark.di-comment-mark { background: none !important; border: 0 !important; }
+  .di-article .di-comment-point, .di-article .di-comment-anchor { display: none !important; }
+}
+.di-editor .di-dialog.di-comment-dialog { width: min(34rem, calc(100vw - 32px)); }
+.di-editor .di-dialog.di-comment-list { width: min(40rem, calc(100vw - 32px)); }
+.di-dialog.di-moved { position: fixed; margin: 0; }
+.di-dialog .di-move-handle { cursor: move; touch-action: none; }
+.di-dialog .di-move-handle:focus-visible { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 4px; }
+.di-comment-dialog .di-comment-quote { margin: 0 0 .6rem; padding: .35rem .7rem; border-left: 3px solid var(--di-comment-line); background: var(--di-comment);
+  font: italic 1rem/1.4 var(--di-serif); }
+.di-comment-dialog .di-comment-state { margin: 0 0 .5rem; color: var(--di-muted); font-size: .85rem; }
+.di-comment-dialog .di-comment-state.di-comment-resolved::before { content: "✓ "; }
+.di-comment-dialog .di-comment-messages { list-style: none; margin: 0 0 .75rem; padding: 0; max-height: 40vh; overflow: auto; }
+.di-comment-dialog .di-comment-message { padding: .5rem 0; border-top: 1px solid var(--di-line); }
+.di-comment-dialog .di-comment-message:first-child { border-top: 0; }
+.di-comment-dialog .di-comment-meta { margin: 0 0 .15rem; font-size: .8rem; color: var(--di-muted); }
+.di-comment-dialog .di-comment-meta strong { color: var(--di-ink); }
+.di-comment-dialog .di-comment-text { margin: 0; white-space: pre-wrap; }
+.di-comment-dialog textarea, .di-comment-dialog input[type="text"], .di-comment-dialog input[type="search"] { width: 100%; box-sizing: border-box; font: inherit; }
+.di-comment-dialog label { display: block; margin: .5rem 0 .2rem; font-size: .85rem; font-weight: 600; }
+.di-comment-dialog label.di-check { display: inline-flex; gap: .3rem; align-items: center; margin: 0; font-weight: 400; white-space: nowrap; }
+.di-comment-dialog .di-actions { flex-wrap: wrap; }
+.di-comment-dialog .di-actions .di-spacer { flex: 1; }
+.di-comment-dialog .di-comment-confirm { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; padding: .5rem; border: 1px solid var(--di-error); border-radius: 8px; }
+.di-comment-dialog .di-comment-confirm[hidden] { display: none; }
+.di-comment-list .di-comment-bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.di-comment-list .di-comment-bar input[type="search"] { flex: 1; }
+.di-comment-list .di-comment-count { margin: 0 0 .4rem; color: var(--di-muted); font-size: .85rem; }
+.di-comment-list .di-comment-rows { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: 1px solid var(--di-line); border-radius: 8px; }
+.di-comment-list .di-comment-rows li + li { border-top: 1px solid var(--di-line); }
+.di-comment-list .di-comment-row { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.di-comment-list .di-comment-row:hover { background: var(--di-comment); }
+.di-comment-list .di-comment-row-quote { font: italic .95rem/1.3 var(--di-serif); }
+.di-comment-list .di-comment-row-first { font-size: .9rem; }
+.di-comment-list .di-comment-row-meta { font-size: .78rem; color: var(--di-muted); }
+.di-comment-list .di-comment-row.di-comment-resolved { opacity: .75; }
+.di-status .di-comment-count-button[hidden] { display: none; }
+/* Comment-only (mode: 'comment'): no formatting or insert buttons; the text reads as read only. */
+.di-editor.di-comment-only .di-row-format, .di-editor.di-comment-only .di-row-insert { display: none; }
+.di-editor.di-comment-only .di-source { background: var(--di-bg); }
+.di-comment-dialog::backdrop { background: rgb(0 0 0 / .12); }
