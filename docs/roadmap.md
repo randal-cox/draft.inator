@@ -60,6 +60,7 @@ Making long documents easy to find your way around, and making the source calm.
 - [ ] `{toc}`, with page numbers in Pages view.
 - [ ] Source maps: click the preview and the text is selected (#118).
 - [ ] One Problems list, fed by every tool.
+- [ ] A consistency report (Randal, 26 Dec 2026, from book.inator's advice): competing forms side by side with their counts and passages (Marlow and Marlowe, "N = 142" and "N = 124", three spellings of a product), and the writer decides. Then Book's cheap rules as settings: repeated words (never across a chip), long sentences, and connector density. Plain JavaScript, local, and quiet; it feeds the Problems list. See [prose-tools-from-book.md](prose-tools-from-book.md).
 - [ ] A Styles tab: fonts, sizes, and spacing for body text, H1–H6, captions, and boxes, in layers like other settings: the site or app sets defaults, a document overrides them, and screen and print have separate values (print often differs).
 - [ ] A small-screen deep dive.
 
@@ -86,7 +87,7 @@ Stable promises and help, so other apps can rely on draft.
 
 ### Next phase (after 1.0)
 
-- [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional.
+- [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional. In order: an abbreviation ledger, numbers that agree across abstract, results, tables, and captions, claims that changed strength between versions, impossible statistics, and units; then optional extras (small retext rules, readability, Harper) behind a switch, with draft working the same without them ([prose-tools-from-book.md](prose-tools-from-book.md)).
 - [ ] LLM-assisted checks behind rules, optional, including accountable citation checking (with cite.inator).
 
 ### Someday
