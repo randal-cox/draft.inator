@@ -7,13 +7,13 @@ and the host taking it.
 
 The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a theme, so a release says something.
 Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
-only the toolbar (#163) had merged by then. The older sections further down hold the detail and history.
+the toolbar (#163) and Revert (#168) merged before 0.6.0 and are in it. The older sections further down hold the detail and history.
 
 ### 0.6.1 · "Smoothing"
 
 Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 
-- [ ] Revert to last save and to a named version (#168).
+- [x] Revert to last save and to a named version (#168).
 - [x] Toolbar and menus from one definition, with Customize toolbar (#163).
 - [ ] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
 - [ ] Status line options, with "kept in this browser" off where hosts save.

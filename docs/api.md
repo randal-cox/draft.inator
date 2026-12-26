@@ -421,7 +421,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 
 ### box.js
 
-Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
 the browser alike.
 
 | Export | |
@@ -444,7 +444,7 @@ the browser alike.
 ### comments.js
 
 Comments, `{comment id:…}` … `{comment end | id:…}` in the text and `{comment threads}` … `{comment end}` at its end
-([the data contract](data-contract.md#comments-unreleased)). Never published. Pure; Node, a Worker, and the browser
+([the data contract](data-contract.md#comments-060)). Never published. Pure; Node, a Worker, and the browser
 alike.
 
 | Export | |

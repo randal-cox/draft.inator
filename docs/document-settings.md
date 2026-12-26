@@ -572,7 +572,7 @@ and a third host event, `'document'`, with the article's settings when they chan
 6. **Table parts:** title above, caption below (decided in #73).
 7. **KR's numbers: the editor's own numbering code, run in Node,** with a shared test that fails if the two ever
    disagree.
-8. **Contract version:** yes, the next 0.x contract, once the open questions are settled.
+8. **Contract version:** yes, the next 0.x contract, once the open questions are settled (released in 0.6.0).
 
 ## Settings cascades: app, site, collection, document, viewing
 
