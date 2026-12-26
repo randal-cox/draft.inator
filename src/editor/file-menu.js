@@ -64,6 +64,10 @@ export function resolveFileMenu(o = {}) {
   const versionsOn = o.versions !== undefined && o.versions !== null && o.versions !== false;
   const save = (!!o.save || versionsOn) && (has('save') ? f.save !== false : true);
   const withVersions = k => (isFn(f[k]) ? f[k] : versionsOn && (!has(k) || f[k] !== false));
+  // Read-only history (versions: { store, readOnly: true }): nothing the editor would write, so no Save a named version
+  // and no Revert (each still the host's own function if it passes one).
+  const readOnly = isObj(o.versions) && o.versions.readOnly === true && isObj(o.versions.store);
+  const writesVersions = k => (isFn(f[k]) ? f[k] : !readOnly && withVersions(k));
   // An object is the editor's own Print, set up: { render, page, urls, justify, runningHead, pageNumbers, notesHeading, … }.
   const printOptions = isObj(f.print) ? f.print : {};
   const print = isObj(f.print) ? true : onOff('print', true);
@@ -79,7 +83,7 @@ export function resolveFileMenu(o = {}) {
   }).filter(Boolean);
   return {
     new: hostOnly('new'), open: hostOnly('open'), importFile, importCitations, save,
-    saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), revert: withVersions('revert'), settings: onOff('settings', true),
+    saveVersion: writesVersions('saveVersion'), versions: withVersions('versions'), revert: writesVersions('revert'), settings: onOff('settings', true),
     export: formats, print, printOptions, more
   };
 }

@@ -38,7 +38,7 @@ import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQue
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs } from './floating.js';
-import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
+import { resolveVersions, readOnlyStore, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -59,7 +59,8 @@ import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
 import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
-import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections, SLOTS } from './pages.js';
+import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
+import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
 const LAYOUTS = [
@@ -165,7 +166,15 @@ export function renderArticle(text, options = {}) {
   const WORKS = Object.fromEntries((options.works || W.DRAFT_WORKS || []).map(w => [w.id, w]));
   // A source that isn't an image address (a host's {figure js:…}) is never put in an <img> (the page's security
   // policy would refuse it): it is shown as a note.
-  const imageURL = p => (notImageFile(p) ? null : (options.imageURL || (q => q))(p));
+  // A source with a scheme of its own that the host retains (`asset:abc`, through `images`) is drawn from the address
+  // the host gives; one the host claims but can't give is missing (fail closed), never redrawn from a recipe.
+  const hostImages = options.images ? resolveImages(options.images) : null;
+  const missingImages = [];
+  const imageURL = p => {
+    const known = hostImages ? hostImageURL(p, hostImages) : undefined;
+    if (known !== undefined) { if (known === null) missingImages.push(p); return known; }
+    return notImageFile(p) ? null : (options.imageURL || (q => q))(p);
+  };
   const compiler = options.citations?.compileHTML && options.citations.cache ? options.citations : null;
   // Citations inside a figure's caption belong to the figure: they're drawn with its caption, not again after it.
   const all = findBlocks(text, cite, figure), cited = [], parts = [];
@@ -315,6 +324,7 @@ export function renderArticle(text, options = {}) {
       const js = parseFigure(b.match[0]);
       const url = d.src && !js.name ? imageURL(d.src) : null;
       const img = js.name ? liveFigure(js, d, b) : !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
+        : missingImages.includes(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't available from the app.</div>`
         : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       if (js.name) cls.push('js-figure');
@@ -420,7 +430,8 @@ export function renderArticle(text, options = {}) {
   const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
   return { html, title: h1 ? h1[1] : '', words: wc.words,
     citations: wc.things.citations.count, figures: wc.things.figures.count,
-    equations: wc.things.equations.count, boxes: boxed.boxes.length, comments: commentCount, crossref, formatted, diagnostics, jsFigures };
+    equations: wc.things.equations.count, boxes: boxed.boxes.length, comments: commentCount, crossref, formatted, diagnostics, jsFigures,
+    missingImages: [...new Set(missingImages)] };
 }
 
 /** Citation styles whose references are a numbered list (the rest get hanging indents and no numbers in print). */
@@ -535,14 +546,32 @@ export function mountEditor(root, options = {}) {
       return p.textContent.trim() || null;
     } catch { return null; }
   } : null;
-  for (const img of o.images || []) {
+  // The host's images (images.js): the list a figure chooses from, and, where the host keeps uploads, its import (an
+  // upload is the host's before it is written) and its resolver for images it retains (asset:abc).
+  const IMAGES = resolveImages(o.images);
+  for (const p of IMAGES.problems) console.warn('draft.inator: ' + p);
+  for (const img of IMAGES.items) {
     if (!F.imageSources.some(s => s.path === img.path)) F.imageSources.push({ label: img.label, path: img.path });
     if (img.url) F.assets[img.path] = img.url;
   }
+  // What the editor knows of each upload this page made: { state: 'pending' | 'failed' | 'ready', message? } by path.
+  const uploads = new Map();
+  // With an import or a resolver, the host keeps the images, so Save refuses a figure whose image isn't the host's.
+  const IMAGES_GUARDED = !!(IMAGES.import || IMAGES.resolve);
+  async function importImage(file) {
+    const img = importedImage(await IMAGES.import(file), file);
+    if (img.url) F.assets[img.path] = img.url;
+    if (!IMAGES.items.some(i => i.path === img.path)) IMAGES.items.push(img);
+    SAMPLES.add(img.path);
+    uploads.set(img.path, { state: 'ready' });
+    if (!F.imageSources.some(s => s.path === img.path)) F.imageSources.push({ label: img.label, path: img.path });
+    return img;
+  }
+  if (IMAGES.import) F.importImage = importImage;
   const fields = detailsFields(o, window.DRAFT_COLLECTIONS || []);   // null: body-only mode
   const collection = fields && o.collection && (window.DRAFT_COLLECTIONS || []).find(c => c.name === o.collection);
   const entries = o.entries || window.DRAFT_ENTRIES || {};
-  const SAMPLES = new Set((o.images || []).map(i => i.path));
+  const SAMPLES = new Set(IMAGES.items.map(i => i.path));
   // Box presets: the built-in ones, the site's (window.DRAFT_BOXES), then the host's (the boxes option).
   const BOX_PRESETS = boxPresets(window.DRAFT_BOXES, o.boxes).presets;
 
@@ -702,6 +731,10 @@ export function mountEditor(root, options = {}) {
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
   const VERS = resolveVersions(o);
   const vstore = !VERS.on ? null : VERS.store || createBrowserVersions(VERS.browser);
+  // Whether the editor writes versions: not with read-only history (versions: { store, readOnly: true }), where the
+  // panels read the host's history and every version is the host's own.
+  const WRITES = VERS.on && !VERS.readOnly;
+  const panelStore = VERS.readOnly ? readOnlyStore(vstore) : vstore;   // what the Versions, Compare, and Who panels see
   const versionsKey = !VERS.on ? null : VERS.browser?.key || VERS.key || null;
   // Two tabs of one document (the storageKey, else the versions key): each tab keeps its own recovery copy, under its
   // own id, and the first time another tab of the document is heard, the writer is told once (versions-extras.js).
@@ -1309,7 +1342,7 @@ export function mountEditor(root, options = {}) {
       + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(d.src)}</div></div>`;
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
-      : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
+      : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : hostImageURL(d.src, IMAGES) === null ? 'Not available' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
     return `${thumb}<div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
       + `<div class="di-card-figcap">${esc(what)}</div>${d.src ? `<div class="di-card-path">${esc(d.src)}</div>` : ''}</div>`;
   }
@@ -1428,7 +1461,23 @@ export function mountEditor(root, options = {}) {
   }
   const blockAt = (text, at) => blocks(text).find(b => at >= b.start && at <= b.end);
   // An upload lives only in the browser it was made in; elsewhere renderArticle says so instead of a broken image.
-  const imageURL = p => notImageFile(p) ? null : F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
+  // An image the host knows (images: its list, what it imported, or its resolver for asset:abc) is drawn from its address.
+  const imageURL = p => {
+    const known = hostImageURL(p, IMAGES);
+    if (known !== undefined) return known;
+    return notImageFile(p) ? null : F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
+  };
+  // What a Save shouldn't carry (images.js, imageProblems): an import under way or failed, an upload only in this
+  // browser (when the host keeps images), or a reference the host doesn't know.
+  function imageState(src) {
+    const u = uploads.get(src);
+    if (u) return u.state === 'ready' ? null : u;
+    const known = hostImageURL(src, IMAGES);
+    if (known === null) return { state: 'missing' };
+    if (known !== undefined) return null;
+    return IMAGES_GUARDED && /^(blob|data):/i.test(F.assets[src] || '') ? { state: 'local' } : null;
+  }
+  const imageProblems = () => imageProblemsIn(whole(), imageState);
   // ---------- Live figures ({figure js:<name> | …}) ----------
   // Only renderers the host registered draw (o.figures.renderers, then window.DraftFigures); the text never carries
   // code. Drawings are kept by what made them (drawingKey), so the preview, redrawn at every pause in typing, shows a
@@ -1516,7 +1565,7 @@ export function mountEditor(root, options = {}) {
     // cite.inator's citation panel, as on the site, when the host has loaded it (citation-inspector.mjs and .css);
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
-    const r = renderArticle(full(), { comments: COMMENTS_ON ? 'mark' : 'strip', render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
+    const r = renderArticle(full(), { comments: COMMENTS_ON ? 'mark' : 'strip', render: o.render, imageURL, images: IMAGES, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
       math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions() });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
@@ -1720,11 +1769,24 @@ export function mountEditor(root, options = {}) {
         if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
         if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
         markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
-        for (const m of media) {
-          const picture = new File([m.bytes], m.path.split('/').pop(), { type: m.type });
+        // With the host's import, each picture is the host's before the text is put in (its path written in the
+        // figures); one it couldn't take stays shown from this browser, marked failed, so Save refuses it.
+        const pictures = media.map(m => ({ m, picture: new File([m.bytes], m.path.split('/').pop(), { type: m.type }) }));
+        const failedPictures = [];
+        if (IMAGES.import && pictures.length) {
+          doneText.textContent = `Importing ${pictures.length === 1 ? 'its picture' : `its ${pictures.length} pictures`}…`; announce(doneText.textContent);
+          const got = await Promise.allSettled(pictures.map(({ picture }) => importImage(picture)));
+          got.forEach((r, i) => {
+            const { m } = pictures[i];
+            if (r.status === 'fulfilled') { if (r.value.path !== m.path) markdown = markdown.split(m.path).join(r.value.path); m.imported = true; }
+            else { const why = String(r.reason?.message || r.reason || 'no reason given').replace(/[.!?]$/, ''); uploads.set(m.path, { state: 'failed', message: why }); failedPictures.push(`${m.name} (${why})`); }
+          });
+        }
+        for (const { m, picture } of pictures) {
+          if (m.imported) continue;
           F.assets[m.path] = URL.createObjectURL(picture);
           if (!F.imageSources.some(s => s.path === m.path)) F.imageSources.push({ label: `${m.name} (from ${file.name})`, path: m.path });
-          F.onUpload?.(m.path, picture);
+          if (!IMAGES.import) F.onUpload?.(m.path, picture);
         }
         replaceAs('open-file', at, end, markdown, [0, 0], { name: file.name, how });
         // The work isn't done until the preview shows it; and long enough to be seen either way (a sign that flashes for
@@ -1738,7 +1800,8 @@ export function mountEditor(root, options = {}) {
           carried.figures && count(carried.figures, 'figure') + (carried.captions ? ` (${carried.captions} with ${carried.captions === 1 ? 'its caption' : 'captions'})` : ''),
           carried.references && count(carried.references, 'cross-reference')].filter(Boolean);
         doneText.textContent = `${file.name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` +
-          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') + ' Undo takes it out again.';
+          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') +
+          (failedPictures.length ? ` Not imported, so Save will refuse ${failedPictures.length === 1 ? 'it' : 'them'} until each is uploaded again or removed: ${failedPictures.join('; ')}.` : '') + ' Undo takes it out again.';
         doneBar.hidden = false; announce(doneText.textContent); checkTyped();
         // Captions only guessed at: a person confirms each one (nothing is attached without a click).
         captions = probable.length ? { seed: (await import('./caption-review.js')).seedFrom(probable), left: new Set() } : null;
@@ -2412,7 +2475,7 @@ export function mountEditor(root, options = {}) {
   // Save: the host's save (o.save), if any, and, with versions on, a saved version (after the host's save succeeds).
   // Without o.save, Save makes a saved version only. A refused or failed Save still leaves an automatic version.
   async function doSave() {
-    if ((!o.save && !VERS.on) || saving) return;
+    if ((!o.save && !WRITES) || saving) return;
     let refused = null;   // a conflict: the newer version is merged once Save has finished
     feed.flush();   // a host hears the last typing before the save
     const text = whole();
@@ -2440,11 +2503,14 @@ export function mountEditor(root, options = {}) {
           throw new Error(problems.length === 1 ? problems[0].message : `${problems.length} details need attention: ${problems.map(p => p.label).join(', ')}.`);
         }
       }
+      // An image the host doesn't have (an import under way or failed, an upload only in this browser, an asset the
+      // app doesn't know) is never saved as a reference: said, and the Save refused.
+      if (IMAGES_GUARDED) { const bad = imageProblemsIn(text, imageState); if (bad.length) throw new Error(imageProblemsText(bad)); }
       const msg = o.save ? await o.save(text) : null;
       if (o.save) { base = text; forgetDraft(); }   // saved: the kept copy has done its job
       showSaveBlocked();
       let words = msg || 'Saved';
-      if (VERS.on) {
+      if (WRITES) {
         try {
           const r = await makeVersion({ text, kind: 'saved', reason: 'save' });
           const here = vstore.where === 'this browser' ? ' in this browser' : '';
@@ -2540,15 +2606,25 @@ export function mountEditor(root, options = {}) {
       notesHeading: PRINT.notesHeading, referencesNumbered: PRINT.referencesNumbered ?? NUMERIC_STYLES.test(style), articleClass: o.previewClass,
       ...frontMatterDate() };
   };
-  // {date} and {author} for the CSS print: the front matter's, when the editor has it.
+  // The host's context (the `context` option): who {author} names when the front matter names no one. Read each time
+  // (a function may follow the host's roster); never written into the front matter, and nothing to do with `actor`.
+  function contextAuthor() {
+    let c = o.context;
+    try { if (typeof c === 'function') c = c(); } catch { return null; }
+    let a = c && typeof c === 'object' ? c.author : null;
+    try { if (typeof a === 'function') a = a(); } catch { return null; }
+    return typeof a === 'string' || Array.isArray(a) ? a : null;
+  }
+  // {date} and {author} for the CSS print: the front matter's, when the editor has it (the host's context.author when
+  // it names no one).
   function frontMatterDate() {
     const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter;
-    try { const v = fm ? readFrontMatter(fm).values : {}; const c = frontMatterValues(v); return { date: typeof v.date === 'string' ? v.date : undefined, author: c.author }; } catch { return {}; }
+    try { const v = fm ? readFrontMatter(fm).values : {}; const c = frontMatterValues(v, { author: contextAuthor() }); return { date: typeof v.date === 'string' ? v.date : undefined, author: c.author }; } catch { return { author: joinNames(contextAuthor() ?? []) }; }
   }
   async function paperArticle() {
     if (typeof PRINT.render !== 'function') return articleForExport();
     feed.flush();
-    const r = renderArticle(source.value, { render: PRINT.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: false,
+    const r = renderArticle(source.value, { render: PRINT.render, imageURL, images: IMAGES, blocks: o.blocks, citations: o.citations, hoverTitles: false,
       math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
     return r.html;
   }
@@ -2992,7 +3068,7 @@ export function mountEditor(root, options = {}) {
     const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter;
     let values = {};
     try { values = fm ? readFrontMatter(fm).values : {}; } catch { /* front matter it can't read: none */ }
-    return frontMatterValues(values, { title: runningTitle({ ...printSettings(), title: docTitle() }) || docTitle(), locale: navigator.language });
+    return frontMatterValues(values, { title: runningTitle({ ...printSettings(), title: docTitle() }) || docTitle(), locale: navigator.language, author: contextAuthor() });
   }
   // The preview's article, made ready for paper (no images inlined: they're on this page already).
   function pagesArticle() {
@@ -3242,13 +3318,17 @@ export function mountEditor(root, options = {}) {
   });
 
   // ---------- Uploads kept in this browser ----------
+  // A host's own DraftForms.onUpload, set before the editor mounted, is kept and called first (never replaced).
+  const hostOnUpload = typeof F.onUpload === 'function' && !F.onUpload.draftOwn ? F.onUpload : null;
   F.onUpload = (path, file) => {
+    try { hostOnUpload?.(path, file); } catch (e) { console.warn('draft.inator: the host’s onUpload failed:', e); }
     if (!o.storageKey) return;
     if (file.size > 1_500_000) { announce('Uploaded. This image is too big to keep after you reload.'); return; }
     const reader = new FileReader();
     reader.onload = () => { if (!store.set('asset:' + path, reader.result)) announce('Uploaded, but it won\'t be kept after you reload.'); };
     reader.readAsDataURL(file);
   };
+  F.onUpload.draftOwn = true;
   function restoreUploads(text) {
     for (const m of text.matchAll(/\{figure "?([^"|}\s]+)/g)) {
       const kept = store.get('asset:' + m[1]);
@@ -3297,10 +3377,10 @@ export function mountEditor(root, options = {}) {
     const forgetCopy = () => { if (item.name !== tabDraftName(thisTab)) store.remove(item.name); };
     recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); replaceAs('restore', 0, source.value.length, load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
     // With versions on, Discard becomes Set aside: the kept copy becomes a version instead of vanishing.
-    discardButton.textContent = VERS.on ? 'Set aside' : 'Discard';
+    discardButton.textContent = WRITES ? 'Set aside' : 'Discard';
     let asked = false;
     discardButton.onclick = () => {
-      if (!VERS.on) { store.remove(item.name); done('Kept changes discarded.'); return; }
+      if (!WRITES) { store.remove(item.name); done('Kept changes discarded.'); return; }
       if (asked) return;   // already asked: the banner says so
       asked = true;
       // It answers at once and never waits silently behind an earlier version (setAsideKept, versions.js).
@@ -3329,7 +3409,7 @@ export function mountEditor(root, options = {}) {
   // Another tab of this document: a small bar (and a word to screen readers) while one is open. It goes when the
   // other tabs close (their bye, or their silence: tabPresence), and comes back when another opens. OK hides it for
   // the tabs open now; a tab opened after that shows it again.
-  const tabNoteText = el('span', { text: otherTabText({ versions: VERS.on }) });
+  const tabNoteText = el('span', { text: otherTabText({ versions: WRITES }) });
   const tabNoteOk = el('button', { type: 'button', class: 'di-quiet', text: 'OK' });
   const tabNote = el('div', { class: 'di-recover di-tab-note', role: 'region', 'aria-label': 'Open in another tab', hidden: true }, [tabNoteText, el('span', { class: 'di-recover-actions' }, [tabNoteOk])]);
   recover.after(tabNote);
@@ -3484,9 +3564,9 @@ export function mountEditor(root, options = {}) {
     if (!saveButton) return;
     const blocked = typedHolds && typed.count > 0 && !typed.override;
     let sinceVersion = false;   // (latest is set up further down; before then there is no version to compare with)
-    try { sinceVersion = !o.save && VERS.on && latest.text === whole() && !!latest.info && latest.info.kind !== 'auto'; } catch { sinceVersion = false; }
+    try { sinceVersion = !o.save && WRITES && latest.text === whole() && !!latest.info && latest.info.kind !== 'auto'; } catch { sinceVersion = false; }
     // Nothing to save: unchanged since it was opened (or the host's last save), or since the last saved version.
-    if (((o.save || VERS.on) && whole() === base) || sinceVersion) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
+    if (((o.save || WRITES) && whole() === base) || sinceVersion) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
     else if (blocked) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'Import the citations typed by hand first'; }
     else {
       saveButton.removeAttribute('aria-disabled'); saveButton.removeAttribute('title');
@@ -3640,7 +3720,8 @@ export function mountEditor(root, options = {}) {
   });
   const latest = sender ? sender.latest : { id: null, text: null, info: null };   // the newest version this window knows
   /** Add a version (fields as the store's add takes them). Resolves to the store's answer. */
-  const makeVersion = fields => sender.add(fields);
+  // With read-only history nothing is sent: every caller treats it as skipped (as after `forbidden`).
+  const makeVersion = fields => (WRITES ? sender.add(fields) : Promise.resolve({ skipped: 'read-only' }));
   /** An automatic version, quietly: the status line says so; trouble is said, never thrown. */
   function autoVersion(reason, text = whole()) {
     return makeVersion({ text, kind: 'auto', reason }).then(r => {
@@ -3687,6 +3768,16 @@ export function mountEditor(root, options = {}) {
     if (typeof vstore.restore === 'function') {
       await vstore.restore(info.id, { text: whole() });
       saved.textContent = `Restored the version of ${whenLabel(info.at)}`; announce(saved.textContent);
+      return;
+    }
+    // Read-only history with no restore of the host's: the text is replaced as one Undo step, and nothing is written
+    // (the host's Save keeps it, as any other change).
+    if (!WRITES) {
+      const chosen = await vstore.read(info.id);
+      restoreUploads(chosen.text);
+      replaceAs('restore', 0, source.value.length, load(chosen.text));
+      saved.textContent = `Restored the version of ${whenLabel(info.at)} · Undo puts back what you had · not saved yet`;
+      announce(saved.textContent);
       return;
     }
     const chosen = await vstore.read(info.id);
@@ -3864,7 +3955,7 @@ export function mountEditor(root, options = {}) {
   async function openHistoryPanel(which) {
     closeSidePanels(which);
     if (!historyPanels[which]) {
-      const common = { store: vstore, getText: whole, announce, icon: () => icon(which === 'compare' ? 'compare-versions' : 'who-wrote-what'), onClose: () => { if (!versionsPanel?.isOpen && !Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); } };
+      const common = { store: panelStore, getText: whole, announce, icon: () => icon(which === 'compare' ? 'compare-versions' : 'who-wrote-what'), onClose: () => { if (!versionsPanel?.isOpen && !Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); } };
       historyPanels[which] = which === 'compare' ? createComparePanel(common) : createAuthorshipPanel({ ...common, actor: actorNow });
       panes.append(historyPanels[which].element);
     }
@@ -3877,7 +3968,7 @@ export function mountEditor(root, options = {}) {
     closeSidePanels('versions');
     if (!versionsPanel) {
       versionsPanel = createVersionsPanel({
-        store: vstore, getText: whole, restore: restoreVersion, announce, undoChanges: undoVersionChanges,
+        store: panelStore, getText: whole, restore: restoreVersion, announce, undoChanges: undoVersionChanges,
         tools: {
           fileName: () => exportName({ slug: o.slug, title: docTitle() }, 'versions.json'), title: docTitle, docKey: versionsKey,
           download: (name, content, type) => download(name, content, type, { quiet: true }),
@@ -3923,7 +4014,7 @@ export function mountEditor(root, options = {}) {
   // version just before and just after, reason `merge`). A clean merge is shown too, collapsed, for one click.
   let mergeView = null, mergeCtx = null, lastMerge = null, remergeTimer = null, offered = null;
   const isConflict = e => e?.code === 'conflict' || e?.name === 'SaveConflict';
-  const keptWhere = () => (VERS.on ? ` A version of it is kept ${inWhere(where())}.` : o.storageKey ? ' The recovery copy in this browser has it.' : '');
+  const keptWhere = () => (WRITES ? ` A version of it is kept ${inWhere(where())}.` : o.storageKey ? ' The recovery copy in this browser has it.' : '');
   function noMergeWords(code, message) {
     if (code === 'forbidden') return 'This entry can’t be saved here any more: you no longer have access. Your text is kept.' + keptWhere();
     if (code === 'not-found') return 'This entry can’t be saved here any more: it was deleted or moved. Your text is kept.' + keptWhere();
@@ -4236,6 +4327,13 @@ export function mountEditor(root, options = {}) {
     /** Send typing still waiting for its pause as a 'change' now (before a host's own save). */
     flush() { feed.flush(); },
     /**
+     * The figures whose image a Save shouldn't carry (images.js): `[{ src, state, message, start, end }]`, `state`
+     * 'pending' (an import still under way), 'failed' (an import that failed), 'local' (an upload only in this browser,
+     * when the host keeps images), or 'missing' (a reference the host's images.resolve doesn't know). Empty: fine.
+     * A host with its own Save calls it after flush() and refuses while it isn't empty.
+     */
+    imageProblems() { feed.flush(); return imageProblems(); },
+    /**
      * Make a saved version now (before publishing, say), with a name if given: saveVersion('sent out') or
      * saveVersion({ name, actor, sources, reason }): `actor` for this version only (else the `actor` option); `sources`
      * where stretches came from (a merge's sides, a suggestion's composer; docs/editor.md); `reason` 'merge' or
@@ -4243,6 +4341,7 @@ export function mountEditor(root, options = {}) {
      */
     async saveVersion(arg) {
       if (!VERS.on) throw new Error('Versions are off: pass the versions option to mountEditor.');
+      if (!WRITES) throw new Error('Versions are read only here (versions: { readOnly: true }): the app keeps them.');
       await ready;
       feed.flush();
       const name = typeof arg === 'string' ? arg : arg?.name;

@@ -487,6 +487,11 @@ Part two: {section}
   block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
 - One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
   (pure).
+- **Where they appear** (confirmed, next version): Pages layout, File → Print, and `printHTML` / `printDocument`
+  carry the six slots and the section blocks. File → Export ▸ HTML (`standaloneHTML`) is the Web layout's article and
+  carries no running headers or footers, by design: a web page has no pages to run them on. A host that wants them in
+  a file exports Print's document (`editor.printHTML()`), not Web HTML. `{author}` there reads the front matter, else
+  the host's `context.author` (below, "Byline context").
 
 ## References
 
@@ -859,6 +864,61 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
   there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
   is the `id`).
 
+## Host images (next version)
+
+Additive (docs.inator's 0014 and 0015; proposed, Randal's to approve). The `images` option of `mountEditor` (and of
+`renderArticle` and `printDocument`) may be an object instead of the list it was:
+
+```js
+images: {
+  items: [{ label, path, url? }],                     // what a figure can choose (the list, as before)
+  import: async file => ({ label, path, url? }),     // the host keeps an upload, and says what to write
+  resolve: src => url | { url } | null               // an image the host retains: asset:abc
+}
+```
+
+- **Import.** With `import`, an upload (the Figure dialog's Upload an image, and a Word file's pictures) is the host's
+  before anything is written: the Figure dialog says "Importing photo.png…" and holds Insert until the host answers,
+  then writes the host's `path` (drawn from its `url`). If `import` rejects, the dialog stays open with the reason and
+  writes nothing; a Word file's picture the host refused stays shown from this browser, marked failed. No `blob:` or
+  browser-only address is ever the written path, and the editor keeps nothing in `localStorage` for an imported image.
+- **A path** (or id) is written bare in the tag's first part and may not hold spaces, quotes, braces, pipes, or
+  backslashes, or start with `js:`; an answer that breaks this is refused as a failed import. The Figure block writes a
+  value holding a colon quoted (`{figure "asset:up-1" | …}`), as it writes an `https:` address; the source read is the
+  same either way.
+- **Retained references.** A figure source with a scheme of its own (`asset:abc`, not `js:`) is the host's when
+  `images` lists it (a temporary id with a `url` bridges without a resolver) or `resolve` answers for it. Draft draws
+  the address the host gives and nothing else: it never recomputes a saved rendition, runs a recipe, or falls back to
+  another image. `resolve` returning `null`, an address that isn't an image, or throwing means **missing**: the
+  preview, Pages, and Print show "asset:abc isn't available from the app." (`renderArticle`'s `missingImages` lists
+  it), and Save refuses. With a resolver, every such scheme other than `js:` is the resolver's to answer. Without
+  `images`, nothing changes: such a source is "not an image file", as before.
+- **Save.** `editor.imageProblems()` lists every figure whose image a Save shouldn't carry: an import still under way
+  (`pending`), one that failed (`failed`), an upload kept only in this browser (`local`), and a reference the host
+  doesn't know (`missing`). With `import` or `resolve`, the editor's own Save refuses while the list isn't empty and
+  says which; a host with its own Save (`file: { save: false }`) calls it after `flush()` and refuses the same way.
+- A host's `window.DraftForms.onUpload(path, file)`, set before mounting, is kept and called first; `mountEditor` no
+  longer replaces it.
+- **Not decided** (for Randal): the spelling of a retained reference. Draft reads any `scheme:id` the host resolves;
+  `asset:<id>@<revision>`, bare or quoted, with `from:` and `fingerprint:` options for a frozen figure's recipe
+  (draft-0007), is the proposal, and the asset picker and resolver of roadmap 0.10 is where it settles.
+
+## Byline context (next version)
+
+Additive (docs.inator's 0015; proposed, Randal's to approve). `mountEditor`'s `context: { author }` (a name, a list,
+or a function returning either; `context` may itself be a function) is what `{author}` in headers and footers reads
+when the front matter names no one (no `author` or `authors`, or an empty one). The front matter always wins, the
+value is read each time (a host's roster may change), and nothing is written into the YAML. It is not `actor` (who is
+editing now, kept on versions and comment messages) and not `people` (avatars for comments). On a server, pass
+`author` to `printDocument` or `printHTML` as before.
+
+## Read-only history (next version)
+
+Additive (docs.inator's 0015; proposed, Randal's to approve): `versions: { store, readOnly: true }`. The Versions
+panel, Compare versions…, and Who wrote what read the host's store; the editor never calls its `add`, so the host's
+revisions stay the one history. Restore calls the store's `restore(id, { text })` when it has one, else replaces the
+text as one Undo step for the host's Save to keep. See [versions and Save](versions-and-save.md#read-only-history-next-version).
+
 ## What the host keeps at save (0.5.0)
 
 An import, the Zotero picker, or a Word file can stage new things for the page before the text refers to them: new
@@ -976,5 +1036,13 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   draft doesn't know: a box's `align:centre` is reported and not drawn, a figure keeps it as an option it doesn't
   know, `{align centre}` is a block with a side it doesn't know, and `{header centre}` is reported and kept as text.
   Nothing maps it to `center`. The classes are `di-box-align-center` and `fig align-center`.
+
+- Next version (additive, proposed in the host seams pull request, Randal's to approve): host images
+  (`images: { items, import, resolve }`, `editor.imageProblems()`, retained references such as `asset:abc` drawn only
+  from the host's address, missing ones failing closed), the byline context (`context: { author }` for `{author}`
+  when the front matter names no one), and read-only history (`versions: { store, readOnly: true }`). Above, "Host
+  images", "Byline context", and "Read-only history". Web HTML export carrying no running headers or footers is
+  stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
+  passes none of them sees no change.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

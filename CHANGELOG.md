@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive, Randal's to merge**: "Host
+  images", "Byline context", and "Read-only history (next version)"). New pure `src/editor/images.js`.
+  - **Host images.** `images` may be `{ items, import, resolve }` (the list as before is `items`). With
+    `import(file)` → `{ label, path, url? }`, every upload (the Figure dialog's, a Word file's pictures) is the
+    host's before it is written: the field says "Importing…", Insert waits, and a rejection keeps the dialog open with
+    the reason and writes nothing; no browser-only address is written or kept. `resolve(src)` draws a retained
+    reference (`asset:abc`) from the host's address only (a saved rendition is never recomputed); one it doesn't know
+    fails closed, "not available from the app", listed in `renderArticle`'s `missingImages`. `editor.imageProblems()`
+    lists images a Save shouldn't carry (`pending`, `failed`, `local`, `missing`), and with `import` or `resolve` the
+    editor's own Save refuses while there are any. `renderArticle` and `printDocument` take `images` too.
+    `mountEditor` no longer replaces a host's own `DraftForms.onUpload`: it keeps it and calls it first.
+  - **Byline context.** `context: { author }` is what `{author}` reads in headers and footers (Pages, Print) when the
+    front matter names no one; the front matter always wins, and nothing is written into it. Distinct from `actor`
+    and `people`. `frontMatterValues` takes the fallback as `author`.
+  - **Read-only history.** `versions: { store, readOnly: true }`: Versions…, Compare, and Who wrote what read the
+    host's store; the editor writes no version (no Save a named version…, no Revert, `saveVersion()` throws), the
+    panels offer nothing that writes (`readOnlyStore`), and Restore uses the store's `restore(id, { text })` or else
+    replaces the text as one Undo step. Replaces mounting the internal panels behind `versions: false`.
+  - Web HTML export leaving out running headers and footers is documented as intended (Pages and Print carry them).
+  - The demo's `?host=seams` (and `?sample=history&host=seams`) tries all three. Tests: `test/host-seams.test.js`
+    and `test/browser/host-seams.check.cjs`.
+
 - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
   `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
   `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
