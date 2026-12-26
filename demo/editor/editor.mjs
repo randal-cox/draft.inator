@@ -27,7 +27,7 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', comments: 'sample-comments.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', comments: 'sample-comments.md' };
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
 // stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
 // sample comment-only: the text is read only, and comments can still be added, answered, and resolved.
@@ -122,7 +122,8 @@ const SAMPLES = [
   { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
   { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' },
   { href: '?sample=comments', label: 'The same room with comments from Mara, Jun, and Ada (Tools → Comments…; ?mode=comment for comment-only)' },
-  { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' }
+  { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' },
+  { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -233,6 +234,9 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // ?sample=pages: a paper app's choice (as docs.inator would make it): Pages layout first, Web still offered. Its
   // headers and footers start from the site's (DRAFT_DOCUMENT or documentDefaults: here a running title as branding,
   // which the sample's masthead block, a synthetic mark and name, lays out with its icon).
+  // ?sample=columns: the same, for a section in two columns that holds a box too tall for its first column.
+  ...(sample === 'columns' && { pageView: { default: 'pages', offer: ['web', 'pages'] },
+    documentDefaults: { page: { size: 'a5', footer: { center: 'Page {page} of {pages}' } } } }),
   ...(sample === 'pages' && { pageView: { default: 'pages', offer: ['web', 'pages'] },
     documentDefaults: { page: { size: 'a5', margin: { top: '22mm' }, first_page: 'same', header: { left: 'Example Press', right: '{section}' }, footer: { center: 'Page {page} of {pages}' } } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
@@ -244,7 +248,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.
   figures: { renderers: { wave }, licences: ['Used with permission'] },
-  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes
