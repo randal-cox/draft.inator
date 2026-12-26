@@ -69,6 +69,8 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 | **Import citations…** | Turn citations typed as "(Bell, 1992, p. 94)" into real citations. See [Importing typed citations](#importing-typed-citations) |
 | **Save** (⌘S) | Does what the Save button does: on most sites, sends your changes to be reviewed. Where versions are kept, it also keeps a *saved* version |
 | **Save a named version…** | Keeps a version with a name you give ("sent to the editor") |
+| **Revert to last save** | Goes back to the text as you last saved it. Asks first; what you had is kept as a version. Also the **Revert** button beside Save. See [Going back to a save](#going-back-to-a-save) |
+| **Revert to a named version ▸** | Goes back to one of your five newest named versions (**More…** opens Versions…) |
 | **Versions…** | The list of versions beside your text: compare, restore, or undo one. See [Saving and versions](#saving-and-versions) |
 | **Start again from the sample** | In the demo: puts the sample text back |
 | **Document settings…** | How this text is numbered and worded. See below |
@@ -520,6 +522,7 @@ paste, Restore).
   **Show the exact source** shows the Markdown line by line; **Previous change** and **Next change** move between
   changes.
 - **Restore this version** puts its text back; what you had is kept as a version first, and Undo puts it back.
+  **Revert** does the same for your last save in one step (below).
 - **Undo this version's changes** takes out only what that version changed, keeping everything written since.
 - **Compare**, with two versions ticked, compares them in a window of its own, where you can pick others (or your
   text now). **Rename…** and **Delete** do what they say.
@@ -549,6 +552,18 @@ paste, Restore).
 Versions kept in your browser stay in that browser only: clearing the site's data removes them, and anyone using the
 same browser can see them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub
 Pages project of that account shares and can read: don't keep confidential writing there.
+
+### Going back to a save
+
+**Revert** (the button beside Save, or **File → Revert to last save**) takes your text back to the version you last
+saved, with Save or Save a named version…. It asks first ("Revert to the version saved at 14:32? Your changes since
+then are kept as a version you can go back to."), with **Revert** and **Cancel**. Nothing is lost: what you had is
+kept first as a version marked *before revert*, which is never removed to make room, and **Undo** (⌘Z) puts it back
+in one step. The button is dimmed when there is nothing to go back to: nothing saved yet, or your text is already the
+saved text.
+
+**File → Revert to a named version ▸** lists your five newest named versions; choose one to go back to it the same
+way. **More…** opens Versions…, where Restore brings back any version at all.
 
 ## When someone else saved too
 

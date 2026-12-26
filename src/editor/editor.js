@@ -31,10 +31,11 @@ import { paginate, sheetCSS } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
+import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs } from './floating.js';
-import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -690,6 +691,12 @@ export function mountEditor(root, options = {}) {
   const docName = o.storageKey || versionsKey;
   let thisTab = docName ? tabId() : null;
   const EXPORT_LABELS = { markdown: 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
+  // Revert (revert.js): File → Revert to last save, and Revert to a named version ▸, whose items are drawn from the
+  // store's named versions (refreshRevert, below); a host function is one item, Revert…, called instead.
+  const revertItem = FILE.revert && mi('revert', FILE.revert === true ? 'Revert to last save' : 'Revert…', { extra: FILE.revert === true ? { disabled: true } : {} });
+  const revertNamedItems = [];
+  const revertNamed = FILE.revert === true ? makeSub('Revert to a named version', revertNamedItems, null, { disabled: true }) : null;
+  if (revertNamed) subs.push(revertNamed);
   const exportSub = FILE.export.length && submenu('Export', FILE.export.map(x => mi('export-' + x, EXPORT_LABELS[x])), 'export');
   // Tools, decided by the host (the `tools` option; tools-menu.js): Count…, then the host's own items.
   const TOOLS = resolveToolsMenu(o);
@@ -705,7 +712,7 @@ export function mountEditor(root, options = {}) {
       FILE.importFile && mi('open', 'Import a file…'),
       FILE.importCitations && mi('import', 'Import citations…', { extra: { disabled: FILE.importCitations === 'disabled' } }), sep(),
       FILE.save && mi('save', 'Save', { key: 'S' }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
-      FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
+      revertItem, revertNamed?.wrap, FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
       exportSub, FILE.print && mi('print', 'Print…', { key: 'P' })]],
@@ -742,7 +749,14 @@ export function mountEditor(root, options = {}) {
   // The head's Save follows File → Save: a host with its own Save (covering its fields too) passes file: { save: false },
   // and gets neither the button nor the menu item nor ⌘S; it can call editor.saveVersion() after its own save.
   const saveButton = FILE.save && el('button', { type: 'button', class: 'di-primary', text: 'Save' });
-  head.append(...[resetButton, doneButton, saveButton].filter(Boolean));
+  // Revert, beside Save and quieter than it: back to the last saved version, asked first (File → Revert to last save).
+  // Dimmed (aria-disabled, so it can still be reached and says why) when there is nothing to go back to.
+  const revertButton = FILE.revert && el('button', { type: 'button', class: 'di-quiet di-revert', text: 'Revert',
+    ...(FILE.revert === true ? { 'aria-disabled': 'true', title: 'Nothing saved yet to go back to' } : { title: 'Go back to a saved version' }) });
+  head.append(...[resetButton, doneButton, revertButton, saveButton].filter(Boolean));
+  // What Revert can go back to (refreshRevert), and the texts of those versions, read once (a version's text never changes).
+  const revertCache = { targets: { last: null, named: [], more: false }, texts: new Map() };
+  let revertSeq = 0, revertTimer = null, reverting = false;
 
   // The rows of buttons, drawn from the same layout as the menus (commands.js): the format row, then the insert row,
   // each in groups with a divider between them. The tooltip (title) may say more; the spoken name is the visible text,
@@ -813,11 +827,14 @@ export function mountEditor(root, options = {}) {
   // :focus-visible when a select is clicked, so a click drew a thick ring outside its border while the browser's own
   // menu opened over it: the select looked doubled (Randal, 25 Dec 2026). The ring now comes only from the keyboard:
   // Tab to it, or a key pressed in it (not Escape, which only closes its menu).
-  const dialogSelect = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog select');
-  document.addEventListener('focusin', e => { if (dialogSelect(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
-  document.addEventListener('pointerdown', e => { if (dialogSelect(e.target)) e.target.classList.remove('di-ring'); }, true);
+  // A dialog's buttons too: a dialog opened with the mouse puts focus on one by script (Revert's Cancel), and Safari
+  // matches :focus-visible on any focus by script when nothing had focus (it never focuses a clicked button), so a thick
+  // ring stood a gap outside the button's border, doubled, where no ring should be (Randal, 26 Dec 2026).
+  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button)');
+  document.addEventListener('focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
+  document.addEventListener('pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
   document.addEventListener('keydown', e => {
-    if (dialogSelect(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
+    if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
@@ -865,6 +882,11 @@ export function mountEditor(root, options = {}) {
   const nForm = el('form', { method: 'dialog' }, [nTitle, el('label', { for: nInput.id, text: 'Name' }), nInput, nHint, nError, el('div', { class: 'di-actions' }, [nCancel, nSave])]);
   const nameDialog = VERS.on && el('dialog', { class: 'di-dialog di-name-dialog', 'aria-labelledby': '' }, [nForm]);
   if (nameDialog) { nTitle.id = nInput.id + '-t'; nameDialog.setAttribute('aria-labelledby', nTitle.id); }
+  // Revert's confirm: the question, the note that nothing is lost, and Revert or Cancel (Cancel has the focus).
+  const rQuestion = el('h2', { id: nInput.id + '-rq' }), rNote = el('p', { class: 'di-hint', id: nInput.id + '-rn' });
+  const rCancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' }), rGo = el('button', { type: 'submit', class: 'di-primary', text: 'Revert' });
+  const rForm = el('form', { method: 'dialog' }, [rQuestion, rNote, el('div', { class: 'di-actions' }, [rCancel, rGo])]);
+  const revertDialog = FILE.revert === true && el('dialog', { class: 'di-dialog di-revert-dialog', 'aria-labelledby': rQuestion.id, 'aria-describedby': rNote.id }, [rForm]);
   const counts = el('span'), saved = el('span'), live = el('span', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   // A small working sign: the preview catching up with a long article, or a file being brought in.
   const updating = el('span', { class: 'di-busy-note', hidden: true }, [el('span', { class: 'di-spinner', 'aria-hidden': 'true' }), document.createTextNode('Updating the preview…')]);
@@ -935,7 +957,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, findBar?.element].filter(Boolean));
+  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   watchDialogs(root, { announce: msg => announce(msg) });
 
@@ -2041,6 +2063,7 @@ export function mountEditor(root, options = {}) {
   function openMenu(k, focusLast) {
     closeMenu(false);
     const m = menus[k]; openIndex = k;
+    if (revertItem && m.panel.contains(revertItem)) { updateRevert(); refreshRevert(); }
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
@@ -2088,6 +2111,7 @@ export function mountEditor(root, options = {}) {
   // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
   const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
   function openSub(sub, focus, group = subs) {
+    if (sub.item.disabled) return;   // Revert to a named version ▸ with none yet
     for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
     const list = subItemsOf(sub.menu);
@@ -2421,6 +2445,9 @@ export function mountEditor(root, options = {}) {
   }
   if (FILE.saveVersion === true) COMMANDS['save-version'] = () => askName({ title: 'Save a named version', action: 'Save' });
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
+  if (FILE.revert === true) { COMMANDS.revert = () => askRevert(revertCache.targets.last); COMMANDS['revert-more'] = () => openVersions(); }
+  else if (typeof FILE.revert === 'function') COMMANDS.revert = hostItem(FILE.revert);
+  if (revertButton) revertButton.addEventListener('click', () => COMMANDS.revert());
   FILE.more.forEach((x, i) => { if (x.items) x.items.forEach((y, j) => { COMMANDS[`more-${i}-${j}`] = hostItem(y.run); }); else COMMANDS['more-' + i] = hostItem(x.run); });
   if (FILE.settings === true) COMMANDS.settings = () => openDocDialog();
   if (TOOLS.count === true) COMMANDS.count = () => openCountDialog();
@@ -3276,7 +3303,7 @@ export function mountEditor(root, options = {}) {
   // Automatic versions after a pause, every few minutes while typing, on leaving, and around big changes; Save makes a
   // saved one; Restore keeps the current text first and is one Undo step. One add at a time, in order.
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace', merge: 'merge' };
-  const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const hhmm = iso => timeLabel(iso);
   let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null, revived = 0;
   const historyPanels = { compare: null, authorship: null };   // Tools → Compare versions… and Who wrote what
   const where = () => vstore?.where || 'the store';
@@ -3300,6 +3327,7 @@ export function mountEditor(root, options = {}) {
       if (entry.fields.kind === 'set-aside') settingAside.forEach(a => a.sent());
       if (r.moved) auto?.made(entry.fields.text);
       if (!r.unchanged) events.emit('version', r.version);
+      if (FILE.revert === true && r.version?.id != null) { revertCache.texts.set(r.version.id, entry.fields.text); refreshRevert(); }
       if (r.newer && r.moved) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
       if (r.full) saved.textContent = `Versions are near the room allowed ${inWhere(where())}: older automatic ones are being removed.`;
       if (versionsPanel?.isOpen) versionsPanel.refresh();
@@ -3353,6 +3381,7 @@ export function mountEditor(root, options = {}) {
       panelTimer = setTimeout(() => { versionsPanel?.textChanged(); for (const p of Object.values(historyPanels)) p?.textChanged(); }, 600);
     }
     if (!nameIt.hidden && !saving) nameIt.hidden = true;
+    if (FILE.revert === true) { clearTimeout(revertTimer); revertTimer = setTimeout(updateRevert, 150); }
   }
   // Leaving: the recovery copy is written at once (localStorage finishes while a tab closes); a version is tried too.
   function leaving() {
@@ -3384,6 +3413,127 @@ export function mountEditor(root, options = {}) {
     saved.textContent = `Restored the version of ${whenLabel(info.at)} · ` + (fields ? 'the version made just before has what you had' : 'Undo puts back what you had');
     announce(saved.textContent);
   }
+  // ---------- Revert (revert.js; docs/versions-and-save.md, "Revert") ----------
+  // What Revert can go back to: the newest saved version, and the newest named ones, read from the store (a host's
+  // too), a page at a time until both are found; then their texts, once each, so the dimmed state is a string compare.
+  async function refreshRevert() {
+    if (FILE.revert !== true || !vstore) return;
+    const seq = ++revertSeq;
+    try {
+      const all = [];
+      let before;
+      for (let page = 0; page < 20; page++) {
+        const r = await vstore.list({ ...(before ? { before } : {}), limit: 50 });
+        const items = r?.items || [];
+        all.push(...items);
+        const t = revertTargets(all);
+        if (!r?.more || !items.length || (t.last && t.more)) break;
+        before = items[items.length - 1].id;
+      }
+      if (seq !== revertSeq) return;
+      const targets = revertTargets(all);
+      for (const v of [targets.last, ...targets.named]) {
+        if (!v || revertCache.texts.has(v.id)) continue;
+        try { revertCache.texts.set(v.id, (await vstore.read(v.id)).text); } catch { /* unread: that one stays dimmed */ }
+      }
+      if (seq !== revertSeq) return;
+      revertCache.targets = targets;
+      drawRevertNamed();
+      updateRevert();
+    } catch { /* the store couldn't be listed now: Revert stays as it was */ }
+  }
+  const revertLabel = v => (v.name ? `“${v.name}”, ` : 'the version ') + `${v.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(v.at)}`;
+  function drawRevertNamed() {
+    if (!revertNamed) return;
+    const { named, more } = revertCache.targets;
+    const items = named.map((v, i) => {
+      const b = mi('revert-named-' + i, `${v.name} · ${revertWhen(v.at)}`);
+      COMMANDS['revert-named-' + i] = () => askRevert(v);
+      return b;
+    });
+    if (more) items.push(mi('revert-more', 'More…'));
+    revertNamedItems.splice(0, revertNamedItems.length, ...items);
+    revertNamed.menu.replaceChildren(...items);
+  }
+  // Dimmed when there is nothing to go back to, or the text already matches it.
+  function revertStateOf(v, current) { return revertState({ target: v, targetText: v ? revertCache.texts.get(v.id) : null, current }); }
+  function updateRevert() {
+    if (FILE.revert !== true) return;
+    const current = whole(), { last, named } = revertCache.targets;
+    const st = revertStateOf(last, current);
+    revertItem.disabled = !st.enabled;
+    if (revertButton) {
+      revertButton.setAttribute('aria-disabled', String(!st.enabled));
+      revertButton.title = !last ? 'Nothing saved yet to go back to'
+        : st.why === 'same' ? `The text is the version ${last.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(last.at)}: nothing to revert`
+          : `Go back to ${revertLabel(last)}`;
+    }
+    named.forEach((v, i) => { const b = revertNamedItems[i]; if (b) b.disabled = !revertStateOf(v, current).enabled; });
+    if (revertNamed) {
+      revertNamed.item.disabled = !named.length;
+      if (!named.length) { revertNamed.menu.hidden = true; revertNamed.item.setAttribute('aria-expanded', 'false'); }
+    }
+  }
+  // Asked first: "Revert to the version saved at 14:32? Your changes since then are kept as a version you can go back to."
+  let revertJob = null;
+  function askRevert(v) {
+    if (reverting) return;
+    const st = revertStateOf(v, whole());
+    if (!st.enabled) {
+      saved.textContent = st.why === 'none' ? 'Nothing to revert to: no version has been saved yet.'
+        : st.why === 'same' ? `Nothing to revert: the text is already ${revertLabel(v)}.` : 'Still reading the saved version: try again in a moment.';
+      announce(saved.textContent); return;
+    }
+    const q = revertQuestion(v);
+    rQuestion.textContent = q.question; rNote.textContent = q.note;
+    revertJob = v;
+    if (!revertDialog.open) revertDialog.showModal();
+    rCancel.focus();
+  }
+  if (revertDialog) {
+    rCancel.addEventListener('click', () => revertDialog.close());
+    revertDialog.addEventListener('close', () => { if (!reverting) source.focus(); });
+    rForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = revertJob; revertJob = null;
+      revertDialog.close();
+      if (v) doRevert(v);
+    });
+  }
+  // Keep what is there as a version (reason before-revert), then restore the target as Restore does: the whole text
+  // replaced as one Undo step, and a restored version (reason revert). A host's own restore(id) replaces the last two.
+  async function doRevert(v) {
+    if (reverting) return;
+    reverting = true;
+    try {
+      feed.flush();
+      await sender.settled();
+      const text = revertCache.texts.has(v.id) ? revertCache.texts.get(v.id) : (await vstore.read(v.id)).text;
+      const current = whole();
+      if (text === current) { saved.textContent = `Nothing to revert: the text is already ${revertLabel(v)}.`; announce(saved.textContent); return; }
+      const [keep, put, mark] = planRevert({ current, target: { id: v.id, text } });
+      try { await makeVersion(keep.add); }
+      catch (e) { saved.textContent = 'Not reverted: your changes couldn’t be kept as a version first. ' + versionTrouble(e); announce(saved.textContent); return; }
+      if (typeof vstore.restore === 'function') {
+        await vstore.restore(v.id, { text: whole() });
+        saved.textContent = `Reverted to ${revertLabel(v)} · what you had is the version “before revert”`;
+      } else {
+        restoreUploads(text);
+        replaceAs('restore', 0, source.value.length, load(put.replace.text));
+        try { await makeVersion(mark.add); } catch (e) { /* the text is back; the restored version will follow with the next */ }
+        saved.textContent = `Reverted to ${revertLabel(v)} · ` + (fields ? 'Undo: File → Versions (the version “before revert” has what you had)' : 'Undo puts back what you had');
+      }
+      announce(saved.textContent);
+      versionsPanel?.isOpen && versionsPanel.refresh();
+    } catch (e) {
+      saved.textContent = 'Not reverted: ' + (e?.code ? versionTrouble(e) : e?.message || e);
+      announce(saved.textContent);
+    } finally {
+      reverting = false;
+      source.focus();
+      refreshRevert();
+    }
+  }
   // The name dialog: Save a named version…, Rename (in the panel), and Name it (after Save).
   let nameJob = null;
   function askName({ title: heading, action, value = '', job = null }) {
@@ -3404,7 +3554,7 @@ export function mountEditor(root, options = {}) {
         if (nameJob) {
           const v = await vstore.rename(nameJob.id, name);
           if (nameJob.fromPanel) versionsPanel?.renamed(nameJob.id, nameJob.old || '', name);
-          versionsPanel?.refresh();
+          versionsPanel?.refresh(); refreshRevert();
           saved.textContent = name ? `Named “${v.name}”.` : 'Name removed.'; nameIt.hidden = true;
         } else {
           feed.flush();
@@ -3444,7 +3594,7 @@ export function mountEditor(root, options = {}) {
         tools: {
           fileName: () => exportName({ slug: o.slug, title: docTitle() }, 'versions.json'), title: docTitle, docKey: versionsKey,
           download: (name, content, type) => download(name, content, type, { quiet: true }),
-          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); }
+          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); refreshRevert(); }
         },
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id, old: v.name || '', fromPanel: true } }),
         onClose: () => { if (!Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); }
@@ -3468,13 +3618,14 @@ export function mountEditor(root, options = {}) {
     auto.baseline(given);
     lastWhole = whole();
     sender.start().then(() => {
+      refreshRevert();
       if (revived && !sender.outbox.length) { saved.textContent = `Sent the version${revived === 1 ? '' : 's'} from your last visit to ${where()}.`; announce(saved.textContent); }
     }, e => { saved.textContent = versionTrouble(e); });
     // A version added elsewhere (another tab; a body-only host's own, for its details): the newest this window knows
     // moves to it when it holds this window's text, and the panel shows it.
     // (The browser store also tells of this window's own adds, marked `local` with their key: the editor's own, sent by
     // its sender, aren't from elsewhere; a host's add through editor.versions is.)
-    vstore.subscribe?.((info, meta) => { if (!(meta?.local && sender.own(meta.key))) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
+    vstore.subscribe?.((info, meta) => { if (!(meta?.local && sender.own(meta.key))) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); refreshRevert(); });
     if (kept && kept.text !== given) autoVersion('recovered', kept.text);
   }
 
