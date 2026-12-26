@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Pages layout: a box in columns goes on in the next column** (Randal, 26 Dec 2026: in a two-column section, a
+  `{box …}` that didn't fit went on to the next page, leaving the next column empty). A box that doesn't fit in a
+  section with columns is now split there (`overflowPlan`), and may break between columns (`di-flow`, which only the
+  drawn pages add), so it goes on in the next column and only from the last column on to the next page; elsewhere a
+  box still moves whole to the next page when it fits there, and on paper printed the CSS way boxes still don't split.
+  A box's title left alone at the foot goes on with the rest. **Following the cursor in Pages**: the preview follows
+  the cursor to the line holding it, so the right column, and the right part of a paragraph split between columns or
+  pages (`partAt`); the mark is brief and one at a time (before, Pages' outline stayed on every paragraph followed),
+  and is shown even when the line is already in view, as a whole page often is. Scrolling the pages to a paragraph's
+  part on a later page brings its start to the top of the text. Demo: `demo/editor/?sample=columns`. Tests:
+  `test/pages.test.js`, and `test/browser/pages.check.cjs` (Playwright). Nothing a block reads or writes in a page
+  changes.
 - **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
   **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
   plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then

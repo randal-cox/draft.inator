@@ -5,7 +5,8 @@
 //   - each block goes on the page while it fits; a paragraph or list item that doesn't is split at a line (never
 //     inside a word, at least two lines left behind); lists, quotes, boxes, columns, notes, and tables (by rows, the
 //     header repeated) are split between their parts; headings, figures, equations, and code are kept whole, and a
-//     heading is kept with what follows it;
+//     heading is kept with what follows it; in columns, a box that doesn't fit goes on in the next column, and only
+//     from the last column on to the next page (overflowPlan);
 //   - page breaks, section breaks (on a new page, or continuous), and odd and even starts (with a blank page between
 //     when needed, which CSS can't do) are honoured;
 //   - each page gets its six header and footer slots (pages.js): the document's settings, or a section's own blocks.
@@ -54,7 +55,10 @@ export function sheetCSS(setup) {
 .di-paper .di-cont { text-indent: 0 !important; }
 .di-paper li.di-cont { list-style: none; counter-increment: none; }
 .di-paper:not(.di-ragged) p.di-split { text-align-last: justify; }
-.di-paper .di-here { outline: 2px solid #c9a227; outline-offset: 2px; }
+.di-paper .di-columns .di-box.di-flow { break-inside: auto; page-break-inside: auto; }
+.di-paper .di-here { animation: di-here-page 1.6s ease-out; outline: 2px solid transparent; outline-offset: 2px; }
+@keyframes di-here-page { from { outline-color: #c9a227; background: rgba(201, 162, 39, .18); } 70% { outline-color: #c9a227; } to { outline-color: transparent; background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .di-paper .di-here { animation: none; outline-color: #c9a227; } }
 @media print {
   .di-sheets { display: block; padding: 0; gap: 0; transform: none !important; }
   .di-sheet { box-shadow: none; break-after: page; page-break-after: always; }
@@ -68,6 +72,39 @@ const AVOID = 'h1, h2, h3, h4, h5, h6, figure, pre, .di-equation, aside, table, 
 const CONTAINER = 'ul, ol, blockquote, section, div:not(.di-equation):not(.di-missing):not(.di-break), aside, figure.di-table, table, tbody, li, dl';
 const BLOCK_CHILD = 'p, ul, ol, div, blockquote, table, figure, pre, section, aside, h1, h2, h3, h4, h5, h6, dl, hr';
 const isHeading = n => n?.nodeType === 1 && /^H[1-6]$/.test(n.tagName);
+
+/**
+ * What to do with a block that doesn't fit in the room left where it was put.
+ * @param {{ whole: boolean, placed: number, columns: boolean, box: boolean }} b  `whole`: kept whole if it can be
+ *   (a heading, figure, table, box, …); `placed`: blocks already on this page; `columns`: inside a section with
+ *   columns; `box`: a {box …}.
+ * @returns {'next-page'|'split'}  'next-page': moved whole to the next page (and split there only if it is taller than
+ *   a page); 'split': split here between its parts or lines, what doesn't fit going on in the next column, or from the
+ *   last column on the next page. A box in columns is split rather than moved: the room left in this column and the
+ *   columns after it on this page are used before the next page.
+ */
+export function overflowPlan({ whole, placed, columns, box }) {
+  if (whole && placed > 0 && !(columns && box)) return 'next-page';
+  return 'split';
+}
+/**
+ * Which part of a block split across columns or pages holds its k-th word (counted from 0): the preview follows the
+ * cursor to that part, not only to where the block starts.
+ * @param {number[]} counts  The words in each part, in order.
+ * @param {number} k
+ * @returns {{ part: number, word: number }}  The part, and the word's place in it (the last word when k is past them).
+ */
+export function partAt(counts, k) {
+  let left = Math.max(0, Math.floor(k) || 0);
+  for (let i = 0; i < counts.length; i++) {
+    if (left < counts[i]) return { part: i, word: left };
+    left -= counts[i];
+  }
+  const last = counts.length - 1;
+  return last < 0 ? { part: 0, word: 0 } : { part: last, word: Math.max(0, counts[last] - 1) };
+}
+/** Whether a box split in columns may break between them (the `di-flow` class; boxes otherwise never break inside). */
+export const flowsAcrossColumns = ({ columns, box }) => columns && box;
 
 /**
  * Lay an article out as pages.
@@ -163,7 +200,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   function newPage() {
     // A heading left at the foot of the page goes on with what follows it.
     const was = target(), tail = was.lastElementChild;
-    const carry = isHeading(tail) && page.placed > 1 ? tail : null;
+    const carry = (isHeading(tail) || tail?.matches?.('.di-box-title')) && page.placed > 1 ? tail : null;
     if (carry) carry.remove();
     // Shells left empty at the foot (a list whose first item didn't fit) go.
     for (let n = was; n && n !== page.body && empty(n);) { const up = n.parentElement; n.remove(); n = up; }
@@ -174,6 +211,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
       const c = s.src.cloneNode(false);
       c.removeAttribute('id');
       c.classList.add('di-cont');
+      if (s.flow) c.classList.add('di-flow');
       if (c.tagName === 'OL') c.setAttribute('start', String((parseInt(s.src.getAttribute('start'), 10) || 1) + s.count - (s.splitLi ? 1 : 0)));
       if (c.tagName === 'TABLE') { const th = s.src.querySelector(':scope > thead'); if (th) c.append(th.cloneNode(true)); }
       parent.append(c);
@@ -295,16 +333,18 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     if (node.matches('.di-new-page') && page.placed > 0) newPage();
     target().append(node);
     if (!overflows()) { page.placed++; return after(node); }
-    if (node.matches(AVOID) && page.placed > 0) {
+    const box = node.matches('.di-box');
+    if (overflowPlan({ whole: node.matches(AVOID), placed: page.placed, columns: inColumns(), box }) === 'next-page') {
       node.remove(); newPage(); target().append(node);
       if (!overflows()) { page.placed++; return after(node); }
     }
     const blocks = node.matches(CONTAINER) && [...node.children].some(c => c.matches(BLOCK_CHILD) || c.matches('li, tr, thead, tbody, dt, dd, figcaption'));
     if (blocks) {
       node.remove();
-      const shell = node.cloneNode(false);
+      const shell = node.cloneNode(false), flow = flowsAcrossColumns({ columns: inColumns(), box });
+      if (flow) shell.classList.add('di-flow');
       target().append(shell);
-      stack.push({ src: node, out: shell, count: 0, splitLi: false });
+      stack.push({ src: node, out: shell, count: 0, splitLi: false, flow });
       for (const k of [...node.childNodes]) await place(k);
       stack.pop();
       page.placed++;

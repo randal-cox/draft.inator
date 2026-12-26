@@ -308,11 +308,15 @@ itself, measuring as it goes. Each block goes on the page while it fits; a parag
 at a line (never inside a word, leaving at least two lines); lists, quotes, boxes, columns, notes, and tables (by rows,
 their header repeated) are split between their parts; headings, figures, equations, and code are kept whole, and a
 heading is kept with what follows. In a section with columns, the columns are balanced on each page and go on across
-the page break. Each page then gets its slots (`src/editor/pages.js`). It runs once typing pauses and the browser is
+the page break; a box that doesn't fit goes on in the next column, and only from the last column on to the next page
+(a box elsewhere moves whole to the next page if it fits there). Each page then gets its slots (`src/editor/pages.js`). It runs once typing pauses and the browser is
 idle, in steps that give way to typing, and a newer run stops an older one; the pages are built off screen and then
 swapped in, so a long document doesn't lag typing. The pages sit in a shadow root with the print stylesheet adopted
 (allowed under a strict CSP; no inline styles or handlers), scaled to the pane's width as a picture is, so their lines
-break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web.
+break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web. Moving the cursor
+follows it to the line that holds it, so to the right column and, for a paragraph split between columns or pages, the
+right part, which is marked briefly; when that line is already in view (a whole page can be), it is marked without
+scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
 A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
 Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
