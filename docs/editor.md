@@ -1460,7 +1460,7 @@ images in one sequence.
   or list (`containerAround`; the dialog says so first, and the announcement after), so it never writes a box that
   would be refused or split one.
 - **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
-  dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
+  dialog's fields are labelled, a field's problem is tied to it (`aria-describedby`), an invalid value is marked `aria-invalid` and said in an
   alert, and the preview is a named group whose summary is announced politely.
 - **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
   print light (`print-color-adjust: exact` with the print palette).
@@ -1468,6 +1468,21 @@ images in one sequence.
 - **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
   line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
   leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+  **Its layout follows the Figure dialog's** (Randal's review, 26 Dec 2026): two panels, the form on the left and the
+  Preview above What it writes on the right, stacked when the dialog is narrow (a container query: the preview, the
+  form, then What it writes), with only the body scrolling so the heading and buttons stay in view. Preset, Title,
+  and Label are always in view at the top; Border & fill (border, style, colour, fill) and Layout (width, float,
+  align, padding) are the editor's shared disclosures (`disclosure.js`), closed by default and remembered for the
+  session, each with a one-line summary of the resolved box (`boxBorderSummary`, `boxLayoutSummary`: "thin solid
+  sky, fill sky"; "Floats right, 40% wide, normal padding"). A disclosure holding a field with a problem opens on
+  Save, and the problem is said beside the buttons. Labels name their fields and don't narrate: hints are hover
+  titles or placeholders, and a preset's value is the muted "Default: the preset's …" in the field. **Padding**
+  offers `padding:`'s existing words under friendlier names (`none`, `small`, `medium`, `large` as None, Tight,
+  Normal, and Roomy) and a custom length; nothing new is written.
+- **Spacing.** A box's padding is in `em` (default `1em 1.25em`, the same as `padding:medium`; `small` `.55em .8em`,
+  `large` `1.5em 1.85em`), so the room inside follows the text's size. A floated box keeps 1.25rem from the text
+  beside and below it, the same as a box that doesn't float keeps above and below (before: 1.5rem beside, 1rem
+  below). The dialog's preview no longer narrows those margins, and draws the title as the page does.
 - **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure. A host
   turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
