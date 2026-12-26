@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Keys for View → Arrangement** (Randal, 25 Dec 2026: "I want some keystroke shortcuts to switch between
+  side-by-side and edit-only… mostly in Tidy view with the preview at the side"). ⌘\ (Ctrl+\) goes to Write only
+  and back to the last two-pane arrangement (from Stacked, back to Stacked; from Preview only, to Write only, then the
+  two panes used before), also in View → Arrangement as **Show or hide the preview**; ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4)
+  choose Side by side, Stacked, Write only, or Preview only. The menu shows each key. They keep to `layouts`, leave
+  AltGr alone, announce the change ("Write only."), and are remembered as before; the new `layoutKeys: false` turns
+  them off. Pure parts in `src/editor/offered.js` (`layoutShortcut`, `toggleLayout`, `toggleLabel`,
+  `layoutKeyNames`); `test/browser/arrangement-keys.check.cjs`; the demo takes `?layouts=` and `?layoutkeys=off`.
+  The layout announcement no longer starts with "Layout:".
+
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
   contract); with no settings every page looks exactly as before.

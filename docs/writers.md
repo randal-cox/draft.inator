@@ -96,7 +96,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 
 | Item | What it does |
 |---|---|
-| **Arrangement ▸** | Side by side, stacked, write only, or preview only |
+| **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
@@ -469,6 +469,10 @@ right-click. A site can also turn this menu off, leaving the browser's.
 
 ## Keys
 
+On Windows and Linux, Ctrl takes the place of ⌘, and Alt of ⌥ (Ctrl+\, Ctrl+Alt+1). Where Ctrl+Alt is AltGr on your
+keyboard and types a character (Ctrl+Alt+2 is ² on a German one), it still types it: choose from View → Arrangement
+instead. A site can turn the arrangement keys off.
+
 | Keys | |
 |---|---|
 | ⌘S | Save |
@@ -478,6 +482,8 @@ right-click. A site can also turn this menu off, leaving the browser's.
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
 | ⌘P | Print (the article alone) |
+| ⌘\ | Write only, and back to the preview beside it (or below it, if you were using Stacked) |
+| ⌥⌘1, ⌥⌘2, ⌥⌘3, ⌥⌘4 | Side by side, Stacked, Write only, Preview only |
 | Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |
