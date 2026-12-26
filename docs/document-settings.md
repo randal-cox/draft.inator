@@ -385,8 +385,8 @@ header or footer reveals its editor beside the page: its text, the tokens, how i
 section being written in has its own block, and **Edit for this section in the text**, which goes to that block (its
 text selected) or writes one at the section's start from the setting's text, keeping what was changed in the dialog.
 Simple text and tokens stay settings, the document's defaults; anything richer is written in the text, where the full
-editor and Grammarly work. Choosing a margin (the strips at the page's sides, or the marks on its dashed lines)
-reveals the margins in the same place: four sides with units, or one value with **Same on all sides**. Clicking a
+editor and Grammarly work. Choosing a margin (an arrow in each: ↔ in the strips at the page's sides, ↕ on its top and bottom dashed
+lines) reveals the margins in the same place: four sides with units, or one value with **Same on all sides**. Clicking a
 header or footer in Pages layout opens this tab on that slot, for that page's section. Insert → Header or footer
 writes a block at the cursor.
 

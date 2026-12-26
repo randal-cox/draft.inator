@@ -39,6 +39,11 @@
       side strips, or the marks on the top and bottom lines) reveals them in the same place: four sides with units,
       the paper's own as placeholders, and **Same on all sides**; the small page follows as they're typed. No margins
       disclosure (Randal: "real estate is expensive").
+    - **Cosmetic fixes** (Randal, 26 Dec 2026). Each margin control shows an arrow for the direction it sets, visible at
+      rest and stronger on hover and focus: ↔ in the side strips (which had been invisible), ↕ on the top and bottom
+      dashed lines (the small empty squares at the left beside the header and footer rows). The long help text
+      beside the small page is now "Choose a place on the page." The caption under the small page stays on one line,
+      cut short with an ellipsis, the whole of it on hover.
     - **Section first pages.** `{break section | first_page:same|no_header|blank}`, a short option on the break (the
       Break dialog has it too), and the document setting `page.section_first_page` ("Section first pages": same or no
       header). Later sections keep a break's rule, as they keep slots, until another sets one. A document that uses

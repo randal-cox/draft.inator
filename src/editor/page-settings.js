@@ -60,7 +60,10 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
   const miniCaption = el('p', { class: 'di-hint di-mini-caption', id: id + '-mini-cap' });
   // The margins: the text's area drawn to scale inside dashed lines, and a way in from each side.
   const marginButtons = new Map(SIDES.map(side => {
-    const b = el('button', { type: 'button', class: `di-mini-margin di-mini-margin-${side}`, 'data-side': side, 'aria-pressed': 'false', title: `${side[0].toUpperCase()}${side.slice(1)} margin` });
+    // Each shows the direction it sets: ↔ for the sides, ↕ for the top and bottom (on the dashed lines, in the left margin).
+    const name = `${side[0].toUpperCase()}${side.slice(1)} margin`;
+    const b = el('button', { type: 'button', class: `di-mini-margin di-mini-margin-${side}`, 'data-side': side, 'aria-pressed': 'false', 'aria-label': name, title: name },
+      [el('span', { class: 'di-mini-arrow', 'aria-hidden': 'true', text: side === 'left' || side === 'right' ? '↔' : '↕' })]);
     b.addEventListener('click', () => { select('margins'); control('page.margin.' + (same() ? 'top' : side))?.focus(); });
     return [side, b];
   }));
@@ -123,7 +126,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
   sameBox.addEventListener('change', () => { showSame(); copyTop(); announce(same() ? 'Margins: the same on all sides.' : 'Margins: each side its own.'); control('page.margin.top')?.focus(); });
   let sameSet = false;   // set once from the values the dialog opens with, then the writer's
 
-  const none = el('p', { class: 'di-hint di-slot-none', text: 'Choose a header or footer on the page to edit what it says, or a margin (the strips at its sides, or the marks on its dashed lines) to change it.' });
+  const none = el('p', { class: 'di-hint di-slot-none', text: 'Choose a place on the page.' });
   const split = el('div', { class: 'di-page-slots' }, [el('div', { class: 'di-mini-wrap' }, [mini, miniCaption]), el('div', { class: 'di-slot-side' }, [none, editor, marginEditor])]);
 
   // Page numbering, behind a disclosure: set once, rarely changed.
@@ -165,7 +168,9 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
       b.classList.toggle('di-mini-filled', !!text);
       b.setAttribute('aria-label', `${x.label}: ${text ? `“${text}”` : 'empty'}`);
     }
-    miniCaption.textContent = `Page 2 of ${s.pages || 'the document'}${sections[0]?.title ? `, in “${sections[0].title}”` : ''}, as the settings fill it in.`;
+    // One line, cut short with an ellipsis when the section's title is long; the whole of it on hover (and read out).
+    miniCaption.textContent = `Page 2 of ${s.pages || 'the document'}${sections[0]?.title ? `, in “${sections[0].title}”` : ''}`;
+    miniCaption.title = miniCaption.textContent;
     drawMargins(settings);
     if (!selected || selected === 'margins') return;
     const p = selected.replace(/^page\./, ''), [row, col] = p.split('.');

@@ -214,6 +214,27 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     assert.ok(Math.abs(a.ratio - 148 / 210) < 0.01, `A5's shape: ${a.ratio}`);
     assert.ok(Math.abs(a.top - 22 / 210) < 0.01, `the site's 22 mm top margin, to scale: ${a.top}`);
     assert.ok(Math.abs(a.left - 18 / 148) < 0.01, `A5's own 18 mm at the side: ${a.left}`);
+    // All four margin controls show, each with its arrow, and can be reached and named; the help beside the page is short.
+    const controls = await mini.locator('.di-mini-margin').evaluateAll(bs => bs.map(b => {
+      const r = b.getBoundingClientRect(), a = b.querySelector('.di-mini-arrow'), cs = a && getComputedStyle(a);
+      return { side: b.dataset.side, w: r.width, h: r.height, arrow: a?.textContent, shown: !!a && cs.visibility === 'visible' && Number(cs.opacity) > 0.5,
+        label: b.getAttribute('aria-label'), tab: b.tabIndex };
+    }));
+    assert.deepEqual(controls.map(c => c.side).sort(), ['bottom', 'left', 'right', 'top']);
+    for (const c of controls) {
+      assert.ok(c.w >= 12 && c.h >= 12 && c.shown, `the ${c.side} margin control is visible: ${JSON.stringify(c)}`);
+      assert.equal(c.arrow, c.side === 'left' || c.side === 'right' ? '↔' : '↕', `the ${c.side} margin's arrow`);
+      assert.match(c.label, new RegExp(`^${c.side[0].toUpperCase()}${c.side.slice(1)} margin: \\d`), 'named with its value');
+      assert.equal(c.tab, 0, `the ${c.side} margin control is in the tab order`);
+    }
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      await mini.locator(`.di-mini-margin-${side}`).focus();
+      assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), new RegExp(`^${side[0].toUpperCase()}${side.slice(1)} margin`));
+    }
+    assert.equal(await dialog.locator('.di-slot-none').textContent(), 'Choose a place on the page.');
+    const cap = await dialog.locator('.di-mini-caption').evaluate(c => ({ fits: c.scrollHeight <= c.clientHeight + 1, title: c.title, text: c.textContent }));
+    assert.ok(cap.fits && cap.title === cap.text && /^Page 2 of \d+, in “/.test(cap.text), `the caption is one line, whole on hover: ${JSON.stringify(cap)}`);
+    if (SHOTS) await mini.screenshot({ path: path.join(SHOTS, 'page-tab-mini.png') });
     assert.equal(await dialog.locator('.di-margin-editor').isVisible(), false, 'closed until a margin is chosen');
     await mini.locator('.di-mini-margin-left').click();
     const editor = dialog.locator('.di-margin-editor');

@@ -1696,17 +1696,22 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-doc-dialog .di-mini-line { display: block; flex: none; height: .28rem; background: #e2ded7; border-radius: 1px; }
 .di-doc-dialog .di-mini-line:nth-child(4n) { width: 70%; }
 .di-doc-dialog .di-mini-heading { width: 45%; height: .42rem; background: #c4beb4; margin-bottom: .15rem; }
-/* The margins as ways in: the strips at the sides, and a mark on the top and bottom lines. */
-.di-editor .di-doc-dialog .di-mini-margin { position: absolute; z-index: 2; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 2px; }
-.di-editor .di-doc-dialog .di-mini-margin:hover, .di-editor .di-doc-dialog .di-mini-margin.di-mini-current { background: color-mix(in srgb, var(--di-accent) 14%, transparent); }
-.di-editor .di-doc-dialog .di-mini-margin-left { left: 0; width: var(--di-mini-ml); top: calc(var(--di-mini-mt) + .6rem); bottom: calc(var(--di-mini-mb) + .6rem); }
-.di-editor .di-doc-dialog .di-mini-margin-right { right: 0; width: var(--di-mini-mr); top: calc(var(--di-mini-mt) + .6rem); bottom: calc(var(--di-mini-mb) + .6rem); }
-.di-editor .di-doc-dialog :is(.di-mini-margin-top, .di-mini-margin-bottom) { left: calc(var(--di-mini-ml) / 2); width: .9rem; height: .6rem; margin-left: -.45rem;
-  background: #fff; border: 1px solid #8f897e; }
-.di-editor .di-doc-dialog .di-mini-margin-top { top: calc(var(--di-mini-mt) - .3rem); }
-.di-editor .di-doc-dialog .di-mini-margin-bottom { bottom: calc(var(--di-mini-mb) - .3rem); }
-.di-editor .di-doc-dialog :is(.di-mini-margin-top, .di-mini-margin-bottom):is(:hover, .di-mini-current) { background: var(--di-accent); border-color: var(--di-accent); }
-.di-doc-dialog .di-mini-caption { margin: 0; text-align: center; font-size: .78rem; }
+/* The margins as ways in: the strips at the sides (↔), and a mark on the top and bottom dashed lines (↕), in the left
+   margin. Each arrow shows at rest, and stronger on hover and focus. */
+.di-editor .di-doc-dialog .di-mini-margin { position: absolute; z-index: 2; display: grid; place-items: center; margin: 0; padding: 0; border: 0; background: transparent;
+  color: #8f897e; cursor: pointer; border-radius: 3px; min-height: 0; }
+.di-doc-dialog .di-mini-arrow { font: 600 11px/1 var(--di-sans, system-ui, sans-serif); opacity: .8; pointer-events: none; }
+.di-editor .di-doc-dialog .di-mini-margin:is(:hover, :focus-visible, .di-mini-current) { color: var(--di-accent); }
+.di-editor .di-doc-dialog .di-mini-margin:is(:hover, :focus-visible, .di-mini-current) .di-mini-arrow { opacity: 1; font-weight: 800; }
+.di-editor .di-doc-dialog .di-mini-margin:is(.di-mini-margin-left, .di-mini-margin-right):is(:hover, :focus-visible, .di-mini-current) { background: color-mix(in srgb, var(--di-accent) 12%, transparent); }
+.di-editor .di-doc-dialog .di-mini-margin-left { left: 0; width: var(--di-mini-ml); top: calc(var(--di-mini-mt) + .7rem); bottom: calc(var(--di-mini-mb) + .7rem); }
+.di-editor .di-doc-dialog .di-mini-margin-right { right: 0; width: var(--di-mini-mr); top: calc(var(--di-mini-mt) + .7rem); bottom: calc(var(--di-mini-mb) + .7rem); }
+.di-editor .di-doc-dialog :is(.di-mini-margin-top, .di-mini-margin-bottom) { left: calc(var(--di-mini-ml) / 2); width: .95rem; height: .95rem; margin-left: -.475rem;
+  background: #fff; border: 1px solid #b5afa4; border-radius: 50%; }
+.di-editor .di-doc-dialog .di-mini-margin-top { top: calc(var(--di-mini-mt) - .475rem); }
+.di-editor .di-doc-dialog .di-mini-margin-bottom { bottom: calc(var(--di-mini-mb) - .475rem); }
+.di-editor .di-doc-dialog :is(.di-mini-margin-top, .di-mini-margin-bottom):is(:hover, :focus-visible, .di-mini-current) { border-color: var(--di-accent); background: color-mix(in srgb, var(--di-accent) 10%, #fff); }
+.di-doc-dialog .di-mini-caption { margin: 0; max-width: 14rem; text-align: center; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .di-doc-dialog .di-slot-side { min-width: 0; }
 .di-doc-dialog .di-slot-none { margin: .5rem 0 0; }
 .di-doc-dialog .di-slot-editor { display: grid; gap: .7rem; padding: .9rem 1rem; border: 1px solid var(--di-line); border-radius: 8px; background: var(--di-bg); min-width: 0; }
