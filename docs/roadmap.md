@@ -22,8 +22,8 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 - [ ] Page orientation per section.
 - [ ] Column gap, divider line, and balancing.
 - [ ] The `{heading}` running-head token.
-- [ ] "Explain this chip" on hover.
-- [ ] The command palette.
+- [x] "Explain this chip" on hover.
+- [x] The command palette.
 - [ ] Google Docs import, round two, if it merges soon; it is also the seed of 0.8 (#162, #167).
 
 ### 0.7 · "Who sees what"

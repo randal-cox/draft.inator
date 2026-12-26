@@ -638,7 +638,32 @@ as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `r
 (a row as shown: the default, or the writer's list split at its dividers), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
 })`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
-`isChecked`).
+`isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
+"divider"; `count` is also "word", "words"; the menubar's own commands too).
+
+### palette.js
+
+The command palette's logic ([editor.md](editor.md#the-command-palette)), pure: `fold(text)` (lowercase, accents and
+punctuation off), `fuzzyScore(query, text)` (0 to 100: the whole text 100, its start 90, a word's start 80 less the
+word's place, inside a word 60, initials 55, three or more letters in order up to 50), `matchCommand(query, entry)`
+(best over the label, its synonyms ×0.9, and its menu path ×0.5; every word of a longer query must match),
+`paletteEntries(menus, { hidden, synonyms })` (the commands of the menus as drawn, `[{ name, items: [{ id, label, key?,
+icon?, disabled?, reason?, submenu?: { label, items } }] }]`, each once, with `path`, `pathText` ("Insert ▸ Break ▸ Page
+break"), `synonyms`, and `order`), `rankCommands(entries, query, recent)` (matches best first, a lift for recently used
+ones; with no query, recent first, then menu order), `useRecent(list, id, max)`, `createRecentStore({ storage, key, max })` (`get()`, `use(id)`; `localStorage` under `draft-inator:palette-recent`, else memory), `paletteShortcut(event, mac)` (⌘/ or Ctrl+/), `PATH_SEPARATOR` (`' ▸ '`), and `RECENT_MAX` (8).
+
+### explain.js
+
+"Explain this chip" ([editor.md](editor.md#explain-this-chip)): one plain sentence per kind of Tidy view chip, from
+the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's items; "Cites Bell 1992, page 94, shown as
+“Bell 1992, 94”."), `explainBreak(b)` (findBreaks' break), `explainBox(box)` and `explainBoxEnd(box)`,
+`explainAccess({ audience })` (for the `{access …}` passages of #134; "Only reviewers see this passage."),
+`explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
+`explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
+`explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."), and the
+small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(locator)` ("page 94", "pages 4–6"), and
+`countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, footnoteChips, and the editor's
+own chips).
 
 ### offered.js
 
@@ -672,7 +697,8 @@ Exported for tests; open them through the editor, not directly.
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
+| `palette-dialog.js` | `openPalette(editor)` (the command palette: `editor` is `{ el, root, entries(), face(entry), run(id), recent, keyName(entry), announce, focus }`; a combobox and listbox, made movable by `watchDialogs`) |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |

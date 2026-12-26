@@ -1730,6 +1730,57 @@ drawn the same in the preview, `renderArticle`, print, and the HTML export (the 
 - Try it: `demo/editor/?sample=boxes`; `test/browser/clear-wrap.check.cjs` checks it in Chromium, on screen and
   with print media.
 
+## The command palette
+
+View → **Command palette…**, or ⌘/ (Ctrl+/ elsewhere) from anywhere in the editor, opens a small movable dialog near the
+top (`palette-dialog.js`): a search field and, under it, every command the menus hold, filtered as you type. Each line
+shows the command's icon (the menu item's own), its name, its menu path ("Insert ▸ Break"), and its key; Up and Down
+(Page Up, Page Down, Ctrl+Home, Ctrl+End) move, Enter runs it, Escape closes. It is the WAI-ARIA combobox pattern: focus
+stays in the field, which owns the list (`aria-controls`) and names the line chosen (`aria-activedescendant`).
+
+- **What it lists is what the menus hold.** The editor reads its menus as drawn (`paletteEntries`, palette.js), so
+  every command is there, menu-only ones (Heading 1, Code block, Header or footer ▸ places) and Tools items (a host's
+  own included), and what a host turned off (`insert`, `layouts`, `file`, `edit`, `tools`, a block not loaded) was never
+  drawn and so is never listed. Format and Insert commands run through the registry (`commands.js`); the rest run as
+  their menu items do. Nothing new to keep in step: a command added to a menu is in the palette.
+- **Matching** is plain scoring, no model (`fuzzyScore`, `matchCommand`): the whole name scores 100, its start 90, a
+  word's start 80, inside a word 60, the words' initials 55 ("cv", Compare versions), three or more letters in order up
+  to 50. Synonyms count a little less (×0.9), the menu path less again (×0.5); every word of a longer query must match
+  something. The other words are `SYNONYMS` in commands.js, by command id: "hr", "line", and "divider" for Horizontal
+  rule, "word" for Count…, and so on; add to it there.
+- **Recently used first.** The last eight commands run from the palette are kept in this browser
+  (`localStorage`, `draft-inator:palette-recent`; memory where storage is off). With nothing typed they lead the list,
+  marked "recent"; with a query they get a lift, never enough to beat a much better match.
+- **Disabled commands** are listed, dimmed, with the reason (Edit the block at the cursor away from a block; Revert with
+  nothing to go back to; Import citations… where the site turned it off). Enter on one says the reason instead.
+- **The key.** ⌘/ (Ctrl+/). ⇧⌘P, the code editors' key, was the first idea, but Firefox (and Edge) open a private
+  window on it before a page hears it. ⌘/ is free in Chrome, Firefox, and Edge, and Safari lets a page take it (its
+  Show Status Bar); it is heard on the window before the text pane, since CodeMirror's own ⌘/ comments a line out,
+  which Markdown has no use for. Not while one of the editor's modal dialogs is open, nor from another field on the
+  page, nor in comment-only mode (where the palette is left out).
+
+## Explain this chip
+
+Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
+tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
+one: citation, figure, cross-reference, box (start and end), break, comment (start and end), footnote (reference and
+note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
+#134, which have no chip yet. Examples:
+
+- “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
+- “Starts a new section on the same page, in two columns.”
+- “Stops text wrapping beside the floated figure or box above.”
+- “Comment by Mara Ellison, two replies, urgent.”
+- “Figure 2 (live: Wave), amplitude .60, frequency 2.”
+
+The sentences are built from the parsed tag by pure functions, one per kind, in `src/editor/explain.js`
+(`test/explain.test.js` has one test per kind, on synthetic tags). The rule is **no narration**: one sentence, what the
+tag does, factual; no "Click to…" (the chip's name already says how to open it) and nothing guessed (a value it
+doesn't know is named as written). A chip carries its sentence as `explain`; Tidy view sets it as the chip's
+`aria-description`, and while the tooltip shows, the chip is `aria-describedby` it (`role="tooltip"`), so a screen
+reader hears the same words. The pointer may move onto the tooltip to read it; Escape, a click, or scrolling hides it.
+A chip with a sentence no longer has the browser's own `title` tooltip, so there is never two.
+
 ## Tidy view
 
 Markers are hard to read past: `{cite turner-1969-ritual | cue:"Turner 1969" | prefix:"see" | tags:ritual-theory}`

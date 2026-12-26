@@ -32,6 +32,7 @@
 // window, no document (applyBoxStyles takes the elements it's given); Node, a Worker, and the browser alike.
 
 import { codeFinder, fenceMarks, containerMarks } from './code.js';
+import { explainBox, explainBoxEnd } from './explain.js';
 
 export const TAG = 'box';
 export const BOX_LABEL = /^box:[a-z0-9][a-z0-9_-]*$/;
@@ -718,9 +719,9 @@ export function boxChips(b, plain = s => s) {
   const box = { ...b.box, title: plain(b.box.title || '') };
   const label = boxLabel(box);
   return [
-    { from: b.open.start + (/^ */.exec(b.open.line.raw)[0].length), to: b.open.end - (/[ \t]*$/.exec(b.open.line.raw)[0].length), kind: 'box', text: label,
+    { from: b.open.start + (/^ */.exec(b.open.line.raw)[0].length), to: b.open.end - (/[ \t]*$/.exec(b.open.line.raw)[0].length), kind: 'box', text: label, explain: explainBox(box),
       title: `${boxLabel(box, ', ')}: the start of a box. Click, or press Enter just before it, to change it.` },
-    { from: b.close.start + (/^ */.exec(b.close.raw)[0].length), to: b.close.end - (/[ \t]*$/.exec(b.close.raw)[0].length), kind: 'box-end', text: 'End of box',
+    { from: b.close.start + (/^ */.exec(b.close.raw)[0].length), to: b.close.end - (/[ \t]*$/.exec(b.close.raw)[0].length), kind: 'box-end', text: 'End of box', explain: explainBoxEnd(box),
       title: `The end of ${box.title ? `the box “${box.title}”` : 'a box'}. Click, or press Enter just before it, to change the box.` }
   ];
 }
