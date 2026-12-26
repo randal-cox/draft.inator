@@ -9,8 +9,8 @@ is missing from this page (`tools/docs-check.js`).
 
 - **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
-- **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `crossref.js`, `code.js`, `merge.js`,
-  `words.js`, `tables.js`, `breaks.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
+- **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
+  `words.js`, `tables.js`, `breaks.js`, `print.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
   but expect it to change; ask for a host API instead (see [AGENTS.md](../AGENTS.md)).
@@ -25,7 +25,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans). The result's `comments` is how many threads the text has |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans). The result's `comments` is how many threads the text has |
+| `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). See [Printing and PDF](editor.md#printing-and-pdf) |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
 | `notImageFile(src)` | Whether a figure source has a scheme of its own that isn't an image address (`js:chart`): such a source is never put in an `<img>` (the preview, the Figure form, Tidy view's card, and the caption review show a note instead). Paths and `http(s):`, `data:`, and `blob:` addresses are images |
@@ -41,12 +42,13 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
 | `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
+| `contextMenu` | `{ items: [{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }] }` or `false` | The text's context menu ([editor.md](editor.md#the-context-menu)): your items after the editor's; `false` leaves the browser's own menu. Alt (Option) with a right-click always gives the browser's |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them. Default: all four |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
@@ -55,10 +57,11 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
 | `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
-| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
+| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered? }`, the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
+| `figures` | `{ renderers?, staticSVG?, timeout?, width?, licences? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licences`: more choices for the Figure dialog's licence menu (strings, or `{ value, label }`), listed after the standard ones (`LICENCES`); a choice only fills the field, which still takes any text |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
 | `comments` | `boolean` | `false` turns comments off: no Insert → Comment… or Tools → Comments…, and `{comment …}` tags stay in the text box as text. They are still never published (default `true`) |
@@ -87,6 +90,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
 | `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
+| `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function) |
+| `printHTML()` | Resolves to the paper document File → Print… prints, with its stylesheet inlined: for a host that makes PDFs |
 | `on(type, fn)` | Listen; returns an unsubscribe function. Unknown `type` throws a `TypeError` |
 | `off(type, fn)` | Stop listening |
 | `insert(value, { at })` | Insert at the cursor (replacing the selection) or at offset `at`, one undo step; returns `{ start, end }` in `text`. With Details, `at` inside the front matter throws a `RangeError` |
@@ -101,6 +106,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
 | `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
 | `openComments()` | Open the Comments list (Tools → Comments…) |
+| `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
+| `figureSVGs()` | Every live figure's: `renderStatic`'s result for the article |
+| `figureRenderers` | The names of the renderers the editor can use |
 | `updateWorks(works)` | The site's description of works changed while the page is open (`DRAFT_WORKS`'s shape). Generated cues are refreshed in the text, one undo step (a `'change'` with `source: 'block'`, provenance `{ block: 'citation', cues: 'refreshed' }`); the writer's own cues are kept and the new wording suggested. Resolves `{ refreshed, suggested }` |
 | `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
 
@@ -123,11 +131,11 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `source` | |
 |---|---|
 | `typing` | Typing, deleting, cutting, a formatting button |
-| `paste`, `drop` | Pasted, or dropped from outside |
+| `paste`, `drop` | Pasted (or the context menu's Paste), or dropped from outside |
 | `undo`, `redo` | Undo or Redo |
 | `api` | `editor.text = …` |
 | `insert` | `editor.insert()` |
-| `block` | A block form saved (citation, figure, equation, cross-reference, table, break), a break inserted, captions attached |
+| `block` | A block form saved (citation, figure, equation, cross-reference, table, break), a break inserted, captions attached, a chip removed from the context menu |
 | `proofread` | Proofread view's Done |
 | `open-file` | File → Import a file… |
 | `import` | Import citations, or Save without importing |
@@ -180,7 +188,10 @@ extra)`. Details: [the editor in depth](editor.md#versions).
 |---|---|---|
 | `src/editor/forms.js` | `window.DraftForms` (`components`, `drawForm`, `pendingChecks`, `el`, `imageLoadable`, `assets`, `imageSources`, `publicFolder`, `citeExample`, `kept`), and `window.CMS` when absent | Draws the blocks' forms outside Sveltia, with a block's `suggest` offer (Use suggestion / Keep mine). Load first. A `string` field with `rows` is drawn as a `<textarea>` (the Figure block's `alt` and `caption`), not an `<input>`. A string field may have `hint` (help under it), `value(item)` (what to show), `generated(item)` (a worked-out value: a "generated" note, or Use generated), and `touched` (a name set on the item when the writer types) |
 | `src/blocks/citation.js` | `window.DRAFT_CITATION` (`parse`, `build`, `addWorks`, `updateWorks(works)` → `[{ id, was, now }]`, `suggestion(item)` → `{ work, own, suggested }` or `null`, `note(id)`, `cue(item)` (the cue it will write), `generated(item)` (the work's note, or its id), `writeId`, `keyword`) | The Cite block; reads `DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_CITATION_KEYWORD`. It writes each work's `cue:` itself, exactly one: a `cue:` among an item's other options (`extra`) is replaced by the block's, never written as a second; a marker read with two `cue:` keeps the first, and its form says so and can save the repair (the component's `repairs(data)`). The form's Cue field (`cueText`) is the one way a writer sets it |
-| `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block |
+| `src/blocks/figure.js` | `window.DRAFT_FIGURE` (`parse`, `build`) | The Figure block (a `js:<name>` source is a live figure) |
+
+`forms.js` also sets `window.DraftFigures` (`renderers`, `register(name, renderer)`, `names()`): live-figure renderers
+registered for every editor on the page; a `window.DraftFigures` with `renderers` already there is kept.
 
 The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_ENTRIES`, `DRAFT_CITATION_KEYWORD`,
 `DRAFT_DOCUMENT`, `DRAFT_BOXES`) are in [the data contract](data-contract.md).
@@ -189,18 +200,29 @@ The host's globals (`DRAFT_WORKS`, `DRAFT_TOPICS`, `DRAFT_COLLECTIONS`, `DRAFT_E
 
 ### document.js
 
-Document settings: numbering and words, in layers (built-in, site, collection, host, article).
+Document settings: numbering, words, placement, citations, and bundles, in layers (built-in, site, collection, host,
+article).
 
 | Export | |
 |---|---|
 | `SETTINGS` | Every setting: `{ path, group, label, default, … }`, in dialog order |
-| `GROUPS` | `[{ id: 'numbering' }, { id: 'words' }]` with labels |
+| `GROUPS` | `general`, `numbering`, `words`, `placement`, `citations`, with labels |
+| `BUNDLES` | The bundles (`apa-7`, `chicago-author-date`): `{ label, about, settings }`, each a starting point |
+| `END_PARTS` | What can collect after the text: appendices, references, footnotes, tables, figures |
+| `CITATION_STYLES` | The citation styles citation.inator formats, with how each cites in the text |
 | `LAYERS`, `LAYER_NAMES` | Layer ids, lowest first, and their names |
 | `DEFAULTS` | The built-in settings (frozen) |
 | `getPath(obj, path)` | Read a dotted path |
 | `validValue(setting, v)` | Whether `v` is allowed for a setting |
 | `resolveDocument(layers)` | The settings a page ends up with |
-| `describeDocument(layers)` | `{ settings, from, ignored }`: where each value came from |
+| `describeDocument(layers)` | `{ settings, from, bundled, bundle, notes }`: where each value came from, and the bundle in effect with what changed since |
+| `bundleSummary(bundle, settings)` | "APA 7, changed: figures inline" |
+| `shortValue(setting, v)` | A value as a short phrase, for summaries |
+| `sameValue(a, b, setting)` | Whether two values are the same (lists by items; a set in any order) |
+| `endOrder(settings)` | Every end part, in order |
+| `appendicesMove(settings)` | Whether the appendices move from where they're written |
+| `inTextKind(style)` | `author–date`, `author–page`, `numeric`, or null |
+| `citationOptions(settings, site)` | `{ citationStyle, endnotesHeading? }` for citation.inator's compiler |
 | `asSettings(given)` | Full settings from a resolved or partial object |
 | `mergeLayers(a, b)` | Deep merge, `b` winning |
 | `siteLayers({ global, defaults, collection })` | `{ site, collection }` from `DRAFT_DOCUMENT` and `documentDefaults` |
@@ -213,17 +235,49 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 | `captionSeparator(settings)` | What follows a number in a caption |
 | `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
 
+### print.js
+
+The article on paper: one HTML document with its own print stylesheet. See [Printing and PDF](editor.md#printing-and-pdf).
+
+| Export | |
+|---|---|
+| `printHTML(options)` | The paper document: `{ article, title?, lang?, settings?, page?, locale?, urls?, justify?, referencesNumbered?, runningHead?, pageNumbers?, notesHeading?, css?, articleClass? }`. `css: false` leaves the stylesheet out (adopt `printCSS` yourself under a strict CSP) |
+| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS`, `BOX_CSS` and `PRINT_BOX_CSS`, the boxes' custom values (from `options.article`), then `@page` (size, margins, page number, running head) |
+| `PRINT_CSS` | Its fixed part: paper typography for an article as `renderArticle` draws it |
+| `PRINT_BOX_CSS` | Boxes on paper, after `BOX_CSS`: fills given back (light, box.js's print palette), titles spaced, floats kept floating on a page narrower than 36rem |
+| `boxValueCSS(html)` | The boxes' custom values (`data-di-box-*`) as checked stylesheet rules, so they reach paper with no style attribute or script |
+| `paperArticle(html, { notesHeading })` | An article's HTML made ready for paper, as text: break markers emptied, citation buttons made text, a box's style attribute dropped (its `data-di-box-*` values stay), footnotes headed "Notes" and put before the references |
+| `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `page`, then `settings.page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
+| `PAPER` | The paper sizes by name (`a4`, `letter`, `legal`, `a5`): `{ name, width, height, margin }` |
+| `SERIF` | The serif font stack (system fonts only) |
+
 ### numbering.js
 
 | Export | |
 |---|---|
-| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
+| `numberDocument(body, settings, { figure, cite, names, boxes })` | Every number, as the preview draws them: `{ labels, numbers, byStart, equations, figures, tables, boxes, unlabelled, refs, footnotes, placement }`. Boxes aren't numbered: a labelled box's entry in `numbers` is its title, and `boxes` (the site's box presets) supplies titles that come from a preset |
+| `placeDocument(text, settings, inCode, found)` | Where each figure, table, and footnote goes, the sections, the appendices, and the end in order |
+| `findFootnotes(text, inCode)` | Defined footnotes the text refers to, numbered in order of first reference |
+| `appendixStart(text, level, inCode)` | Where the appendices begin (the first "Appendix" heading), or null |
 | `citePattern(keyword)` | The Cite block's pattern for a keyword (linear time) |
 | `FIGURE_PATTERN` | The Figure block's tag pattern |
 | `figureLabel(body)` | A figure's label from its tag body |
 | `figureOptions(body)` | A figure tag's options, read the way numbering reads them |
 | `codeFinder`, `codeRanges` | Re-exported from `code.js` |
 | `CODE` | The old code pattern, kept for hosts that imported it (use `codeFinder`) |
+
+### placement.js
+
+Placement in HTML, after a Markdown renderer: markers, and moving its footnote list.
+
+| Export | |
+|---|---|
+| `placeFootnotesHTML(html, footnotes, { mode, newPage, pageFoot })` | Footnotes at the end slot, by section, or inline, keeping numbers; `pageFoot` marks section notes that belong at each page's foot (`page_foot`) |
+| `PAGE_FOOT_WORDS` | The screen-only line those notes carry (`.di-notes-said`, hidden in print) |
+| `footnoteList(html)` | The renderer's footnote list and its items |
+| `newPageHTML()`, `NEW_PAGE_WORDS` | The marker for a new page from the settings |
+| `placeholderHTML(words, id)` | "[Figure 2 about here]" |
+| `thumbnailHTML(words, id, src)` | A small copy linked to the figure at the end |
 
 ### crossref.js
 
@@ -244,6 +298,8 @@ Document settings: numbering and words, in layers (built-in, site, collection, h
 CommonMark's rules for code. `fenceOpen(line)`, `fenceLine(line, fence)` (whether a line closes a fence),
 `fenceMarks(lines)` (`'open' | 'code' | 'close' | null` per line), `fenceRanges(text)`, `codeRanges(text)` (fenced and
 inline code, `[start, end)` pairs), and `codeFinder(text)` (`offset => boolean`, the editor's test for "in code").
+`containerMarks(lines, fenced)` says, line by line, whether Markdown reads it inside a block quote or a list item
+(`'quote' | 'list' | null`, lazy continuation lines included): block lines (`{box …}`) count only at the top level.
 
 ### merge.js
 
@@ -317,6 +373,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
+| `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
 ### box.js
@@ -334,7 +391,8 @@ the browser alike.
 | `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
 | `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
 | `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
-| `boxInsert(value, start, end, opener)`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines) and Remove the box (its text stays) make |
+| `boxInsert(value, start, end, opener, { asIs })`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines; in a block quote or a list, around the whole of it, with `around` saying which) and Remove the box (its text stays) make |
+| `containerAround(value, start, end)` | The block quote or list a cursor or selection is in, `{ kind, start, end }`, or null at the top level |
 | `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
 | `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
 | `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
@@ -384,7 +442,9 @@ Who wrote a comment, for its avatar. Pure.
 ### markdown-extras.js
 
 `markdownExtras(marked)`: a marked extension for footnotes, `^superscript^`, and `~subscript~`. `liftFootnotes(markdown)`
-takes footnote definitions out of the text (used by it). Imports `code.js`: copy both.
+takes footnote definitions out of the text (used by it). `findFootnotes(markdown)` → `{ refs, defs }`: every footnote
+reference and definition marker, numbered as the preview numbers them (code, escapes, and link addresses left alone);
+`footnoteChips(markdown)`: Tidy view's chips for them. Imports `code.js`: copy both.
 
 ### docx.js and omml.js
 
@@ -428,6 +488,22 @@ Saving where Sveltia's editorial workflow would:
 
 `resolveToolsMenu(options)` (what Tools holds, from the `tools` option) and `RESERVED_TOOLS` (the editor's own item ids).
 
+### context-menu.js
+
+The text's context menu, pure: `CONTEXT_ITEMS` (the editor's own, each `{ id, menu, section, label, labels?, icon, key?, role,
+checked?(ctx), when(ctx) }`; `labels` names an item by the kind of chip it's opened on, as Go to note on a footnote; `menu` is null for the top or the submenu it's in), `CONTEXT_SUBMENUS` (Format ▸, Insert ▸,
+and Break ▸ inside Insert ▸: `{ id, label, icon, menu, section }`), `CONTEXT_KINDS` (`selection`, `chip`, `empty`),
+`RESERVED_CONTEXT` (their ids, and the submenus'), `contextOf({ start, end, chips, hit })` (what it was opened on:
+`{ kind, chip }`), `lineContext(text, at, { tables, boxes, inCode })` (the line it was opened on: `{ heading, list,
+quote, table, box, code }`), `contextMenuItems(ctx, added)` (the items for a context, with `'separator'` between
+sections, each submenu as `{ id, label, icon, submenu }`, and `checked` on items with a check; `ctx.has` says what the
+editor offers there, `ctx.line` the line, `ctx.chip` the chip, if any), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
+text, Quote, and lists, as one replacement `{ start, end, text, select }` that changes only the lines' marks),
+`createContextItems()` (the registry other features add to: `add(item)` returns a remover, `remove(id)`, `list()`),
+`resolveContextMenu(options)` (the `contextMenu` option, checked: `{ on, items, problems }`), and
+`removeChip(text, chip, { pair })` (Remove, as one replacement `{ start, end, text }`: the chip and a space beside it,
+a line chip's lines and one blank line, or both of a box's lines).
+
 ### report.js
 
 Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
@@ -449,10 +525,52 @@ pause; `input` hears every change at once), `selectionInfo(text, start, end)` (`
 `inputSource(inputType)`, `insertedRange(before, after, hint)`, `provenance(kind, text, range, detail)`, and
 `detailsFields(options, collections)`: the event plumbing behind `on()`.
 
+### js-figures.js
+
+Live figures ({figure js:<name> | …}), with no window or document: what the editor, a server, and a build share.
+
+| Export | |
+|---|---|
+| `parseFigure(tagOrBody)` | `{ src, name, pieces, options }`: `name` the renderer (null for an image), `pieces` every byte, `options` `[{ index, key, raw, value, quoted }]` |
+| `serializeFigure(fig)` | The tag again, byte for byte |
+| `setOption(fig, key, raw)`, `removeOption(fig, key)` | One option changed, added at the end, or taken out; nothing else changes |
+| `patchFigure(original, rewritten)` | The original with only differing options replaced (else `rewritten`) |
+| `findJsFigures(text)` | Every live figure outside code: `[{ start, end, tag, fig, name, label }]` |
+| `readValue(raw)`, `writeValue(text)`, `quoteValue(text)` | A value read as text; written bare when it can be, or always quoted |
+| `splitTop(body, sep?)` | A tag's body split at its top-level pipes (or at `sep`), every byte kept |
+| `parseNumber(text)` | A number as written (`.60`, `1e-3`, `-0`), or `NaN` |
+| `coerceParam(spec, text)` | `{ value }` or `{ error }` for one setting |
+| `formatParam(spec, value, was?)` | A setting written; the old spelling kept when the value is the same |
+| `readParams(fig, renderer)` | `{ values, written, errors, warnings, unknown, missing }` |
+| `newFigureTag(name, renderer, { label, alt, caption })` | A new figure with every setting written |
+| `checkRenderer(name, renderer)` | Problems with a renderer (empty when fine) |
+| `resolveRenderers(...sources)` | A `Map` of good renderers, first source winning, with `problems` |
+| `createFigureRegistry()` | `{ renderers, register, get, names }` |
+| `renderFigure(renderer, params, { el, theme, signal, width, timeout, prefer })` | The drawing's markup; rejects with `AbortError` when cancelled, an `Error` when it fails or times out |
+| `stampSVG(svg, { name, label, fingerprint, tag, params, alt })`, `readStamp(svg)` | Mark a drawing with what made it, and read that back |
+| `renderStatic(text, renderers, { document, timeout, width, signal })` | Static stamped SVGs: `[{ start, end, label, name, tag, status, svg, fingerprint, params, errors, warnings }]`; `status` `ok`, `missing`, `invalid`, or `failed` |
+| `drawingKey(name, renderer, values, mode)` | The preview's cache key for a drawing |
+| `JS_SOURCE`, `RENDERER_NAME`, `SHARED_OPTIONS`, `PARAM_TYPES`, `NUMBER`, `DEFAULT_TIMEOUT` | The patterns, names, and limits above |
+### tag-options.js
+
+What changed inside a tag, said by its options, with no window or document: Compare versions and Who wrote what use it
+to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marker swapped for another.
+
+| Export | |
+|---|---|
+| `parseTagOptions(tag)` | `{ word, items: [{ head, options: [{ key, raw, value }] }] }`, or `null`; a citation's works are items (split at `;`) |
+| `diffTagOptions(before, after)` | `{ word, before, after, changes: [{ item, key, from, to }] }` by key (`key` null: the head; `from` null: added; `to` null: removed), or `null` for different tags |
+| `changeText(change, word)` | One change in words: "frequency 2 → 3", "colour teal (added)" |
+| `tagTitle(parsed, { number })` | "Figure 2 (wave)", "Box (read-aloud)", "Citation (bell-1992)" |
+| `describeTagChange(diff, { number, title })` | The whole change in words; empty when nothing changed |
+| `tagsIn(text)` | The whole `{word …}` tags in a stretch: `[{ start, end, tag, word }]` |
+| `tagChanges(removed, added, { words })` | The option changes between the tags in a removed and an added stretch, paired by word: `[{ before, after, diff }]` |
+| `DESCRIBED_TAGS`, `VALUE_CHARS` | The tags described (`figure`, `box`, `cite`), and how long a value is shown before it is shortened (32) |
+
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
-`reference`, `rule`, `break`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+`reference`, `rule`, `break`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
 commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered).
 
@@ -464,16 +582,18 @@ Exported for tests; open them through the editor, not directly.
 |---|---|
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
-| `document-dialog.js` | `openDocumentSettings(bridge)` |
+| `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
+| `disclosure.js` | The editor's shared disclosure: `makeDisclosure(el, { key, label, summary, kids, store, open })` (a `<details class="di-disclosure">` with a one-line summary while closed, and `setSummary(text)`), `readDisclosures(store)`, `rememberDisclosure(key, open, store)`, `DISCLOSURE_KEY` (one `sessionStorage` entry for every disclosure's state) |
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |
 | `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
@@ -482,10 +602,10 @@ Exported for tests; open them through the editor, not directly.
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
 | `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
-| `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
+| `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |
-| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe`, `compareSummary`, `readHistory` |
-| `diff-view.js` | `VERSION_LABELS`, `fromCompare`, `renderInline`, `renderSideBySide`, `moveToChange` |
+| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe` ("Brad Lee changed frequency 2 → 3 on 24 Dec" for new words in a changed tag, from the attribution's `change`), `compareSummary(r, { tags })`, `readHistory` |
+| `diff-view.js` | `VERSION_LABELS`, `fromCompare` (each changed block with `notes`: a changed tag's options in words, "Figure 2 (wave): frequency 2 → 3"), `partNotes(parts, { numberOf })`, `renderInline`, `renderSideBySide`, `moveToChange` |
 | `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
 
 ### cues.js

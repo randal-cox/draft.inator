@@ -92,7 +92,7 @@
     // A longer one-line value (a caption): a box of `rows` lines that wraps and can be made taller. The value stays
     // one line, as the marker needs: a line break typed or pasted into it becomes a space.
     if (spec.rows) {
-      var area = el('textarea', { id: id, rows: spec.rows, class: 'di-wrap' });
+      var area = el('textarea', { id: id, rows: spec.rows, class: 'di-wrap', placeholder: spec.placeholder, title: spec.title });
       area.value = value || '';
       area.addEventListener('input', function () {
         if (/[\r\n]/.test(area.value)) { var at = area.selectionStart; area.value = area.value.replace(/\r?\n|\r/g, ' '); area.setSelectionRange(at, at); }
@@ -104,10 +104,11 @@
     // A one-line value. Optional, for a value draft can work out (the Cite block's cue): `value(item)`, what to show
     // (by default the stored value); `generated(item)`, the worked-out value, so the field says "generated" when it
     // holds it and offers Use generated when it doesn't; `touched`, a name set on the item once the writer types, so
-    // the block knows the value is theirs. `hint` is shown under the field (Sveltia shows it too).
+    // the block knows the value is theirs. `hint` is shown under the field (Sveltia shows it too). `placeholder` and
+    // `title` (a short label's explanation, as the Figure dialog's) go on the box, here and on a `rows` box.
     var shown = typeof spec.value === 'function' ? spec.value(item || {}) : value;
     var hintId = spec.hint ? 'f' + (++uid) : null;
-    var input = el('input', { type: 'text', id: id, value: shown || '', 'aria-describedby': hintId });
+    var input = el('input', { type: 'text', id: id, value: shown || '', 'aria-describedby': hintId, placeholder: spec.placeholder, title: spec.title });
     var kids = [label, input];
     if (spec.hint) kids.push(el('p', { class: 'hint', id: hintId, text: spec.hint }));
     var touch = function () { if (spec.touched && item) item[spec.touched] = true; };
@@ -296,6 +297,21 @@
     }
     function redraw(message) { drawForm(component, host, data, onChange); onChange(data, message); }
   }
+
+  // Live figures ({figure js:<name> | …}): renderers registered here by name, as blocks are, for every editor on the
+  // page (mountEditor's figures.renderers wins over these). Only registered code ever draws a figure; the text names a
+  // renderer and gives it values, never code. The editor checks each one (src/editor/js-figures.js, checkRenderer).
+  var figures = window.DraftFigures && window.DraftFigures.renderers ? window.DraftFigures.renderers : {};
+  window.DraftFigures = {
+    renderers: figures,
+    register: function (name, renderer) {
+      if (!/^[a-z][a-z0-9_-]*$/.test(String(name))) throw new TypeError('DraftFigures.register: "' + name + '" isn\'t a renderer name (lowercase letters, digits, - and _).');
+      if (!renderer || (typeof renderer.render !== 'function' && typeof renderer.toSVG !== 'function')) throw new TypeError('DraftFigures.register: a renderer needs render(params, ctx) or toSVG(params).');
+      figures[name] = renderer;
+      return renderer;
+    },
+    names: function () { return Object.keys(figures); }
+  };
 
   // kept: offers the writer declined (Keep mine), by key. In memory here; the editor replaces it with one kept in this
   // browser (src/editor/cues.js, keptCues).

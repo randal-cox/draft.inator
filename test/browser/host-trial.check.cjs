@@ -100,15 +100,15 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     await context.close();
   });
 
-  await check('the Figure form on a js: source shows a placeholder, never an image load (no CSP report)', async () => {
+  await check('the Figure dialog on a js: source with no renderer shows a note, never an image load (no CSP report)', async () => {
     const { page, context } = await open(browser, '?blocks=both');
     await caretAt(page, '{figure js', 2);
     await page.keyboard.press('Control+e');
-    const dlg = page.locator('dialog.di-dialog[open]');
+    const dlg = page.locator('dialog.di-jsfig-dialog[open]');
     await dlg.waitFor();
     await page.waitForTimeout(300);
-    assert.equal(await dlg.locator('.di-thumb-drawn').isVisible(), true);
-    assert.match(await dlg.locator('.di-thumb-drawn').innerText(), /js:demo-chart/);
+    assert.match(await dlg.locator('.di-jsfig-shown').innerText(), /js:demo-chart/);
+    assert.match(await dlg.locator('.di-jsfig-params').textContent(), /kept exactly as written/);
     assert.equal(await page.locator('img[src^="js:"]').count(), 0);
     assert.equal(await dlg.locator('button[type=submit]').getAttribute('aria-disabled'), 'true', 'opening changes nothing');
     assert.deepEqual(page.errors, [], 'no CSP violation');

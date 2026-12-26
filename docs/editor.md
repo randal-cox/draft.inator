@@ -23,6 +23,10 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
+- **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
+  view outside any disclosure (the Figure dialog's alt text, caption, and label). If a field inside a closed
+  disclosure has a problem, the disclosure opens and its summary is marked, and what's wrong is said where it is seen
+  without opening anything.
 
 ## What to load
 
@@ -136,7 +140,7 @@ mountEditor(el, {
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
-| `print` | Print… (⌘P) | On | `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet is off too. A function of yours replaces it |
+| `print` | Print… (⌘P) | On | The article on paper (see Printing and PDF). `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet and ⌘P are off too. A function of yours replaces it. An object is the editor's own Print, set up: `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` |
 | `more` | Your own items, after Versions… | None | `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }` for a submenu. The demo's File → Simulate someone else's save is one |
 
 **Export ▸ Markdown** downloads the text exactly as it stands, front matter included when the editor holds it, as
@@ -152,17 +156,111 @@ newest version: the HTML in `<meta name="draft-inator-version">` (and `draft-ina
 Markdown in an HTML comment added as its last line (`<!-- Exported from draft.inator, …: … (version <id>). -->`),
 which Markdown renderers don't show. With versions off, the Markdown is the text exactly, as before. **Export ▸ PDF (by printing)…** is
 Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
-editor doesn't make PDFs itself (the browser's are better than any made in a page, and breaks already print).
+editor doesn't make PDFs itself in the browser (the browser's are better than any made in a page). A host or server
+that wants PDFs without a dialog uses `printDocument` with headless Chrome (see Printing and PDF).
 
 Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
 
-**Print** (File, or ⌘P) prints the article alone, as the preview draws it, even in Write only: the editor's menus,
-text, and status line, and everything else on your page, are left out, and page, column, and section breaks are
-honoured. It works by marking the elements from `<html>` down to the preview (`di-print-path`) and hiding everything
-beside them in print (`editor.css`, "Print"), so it works for ⌘P and for print previews too. While the editor is
-hidden (the `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose
-own layout clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that
-in its print styles.
+**Print** (File, or ⌘P in the editor) prints the article on paper, as a paper (see Printing and PDF, below). The
+browser's own Print (its menu, or ⌘P with focus outside the editor) still prints the article alone, as the preview
+draws it, even in Write only: the editor's menus, text, and status line, and everything else on your page, are left
+out, and breaks are honoured. That fallback works by marking the elements from `<html>` down to the preview
+(`di-print-path`) and hiding everything beside them in print (`editor.css`, "Print"). While the editor is hidden (the
+`hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose own layout
+clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that in its
+print styles.
+
+## Printing and PDF
+
+File → Print… (and ⌘P inside the editor) prints the formatted document itself, set as a paper, never the editor.
+The editor builds one HTML document for paper (`src/editor/print.js`), writes it into a hidden `<iframe>` of its own,
+and prints that frame: the editor's chrome, your page, its styles, and dark mode never reach the paper, and your page
+is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyleSheets`), not inlined, so a strict
+`style-src 'self'` policy doesn't block it. What it prints is the preview as drawn (formatted citations, MathML,
+pictures put in as `data:` addresses when only this page can see them), or, with `file: { print: { render } }`, the
+text rendered again through your renderer (for a host whose preview `render` draws nothing, `render: () => ''`).
+
+What prints, and how:
+
+| | On paper |
+|---|---|
+| Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
+| Page | `@page` size and margins: `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then a `page` group in the settings if one is ever added, then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Page numbers | Centred in the footer, from an `@page` margin box (Chromium 131 and later). The title, shortened, as a running head from page 2. `pageNumbers: false`, `runningHead: false` or a string |
+| Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honours), never split |
+| Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centred, the title above and the caption below at the table's width; a long table repeats its header on each page |
+| Equations | Centred, their numbers flush right |
+| Cross-references | As their numbers and words ("Figure 2", "Eq. 3"), as plain text |
+| Links | As their words. `urls: true` adds each web address after it |
+| Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
+| References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
+| Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom colour); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
+| Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
+| Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
+
+**JS figures.** A figure drawn live (the computed figures coming with host-registered figure renderers) puts its
+static copy, an SVG or an image, in an element marked `data-print-static`, and its live version in one marked
+`data-print-live`. On screen the static copy is hidden (`editor.css`); in print, and in the paper document, the live
+one is hidden and the static one shown. That's the whole hook: a renderer that gives both prints correctly.
+
+**What CSS can't do** (Chromium, Dec 2026), and what happens instead:
+
+- **Notes at the foot of their page** (`placement.footnotes: page_foot`): there's no `float: footnote` in any browser,
+  so footnotes print where the preview draws them: at the end of the section that first refers to each (the
+  preview's line saying so, `.di-notes-said`, doesn't print). A real typesetter (docs.inator) can do it, from
+  `numberDocument(…).placement` (each footnote's `place` is `page_foot`).
+- **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
+  don't add a blank page to reach the right side, so they act as a plain page break.
+- **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be
+  started from a break in the text without a named page per section; not done yet.
+- **Running heads that follow the sections** (`string-set`): not in Chromium. The running head is the title throughout.
+- **A column break in Firefox** (`{break column}`): Firefox doesn't support `break-before: column`, so it ignores the
+  break and the column fills as usual. Column breaks work in Chromium and Safari, and will in the drawn pages once
+  #149 lands.
+- **Page numbers in Firefox and Safari**, which don't draw `@page` margin boxes: the browser's own "Headers and
+  footers" option is the fallback, and so is headless Chrome's footer template (below).
+- **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may
+  leave the last page's columns uneven.
+- **Keeping a heading with its paragraph** is only nearly guaranteed: Chromium honours `break-after: avoid` within
+  limits, so the stylesheet also reserves a little room after each heading.
+
+**For hosts and servers: `printDocument`.** The same paper document without the editor, from the Markdown, pure (no
+window needed: Node 22, a Worker, a build), with the stylesheet inlined:
+
+```js
+import { printDocument } from './draft-inator/editor/editor.js';
+import { resolveDocument } from './draft-inator/editor/document.js';
+
+const html = printDocument(body, resolveDocument({ site, article }), {
+  render: md => marked.parse(md),           // the site's Markdown renderer
+  components: { citation, figure },         // the blocks, when there's no window.DraftForms (load them as the tests do)
+  citations: { compileHTML, cache },        // cite.inator's compiler, for formatted citations and references
+  math: katex,                              // MathML equations
+  page: { size: 'A4' }, locale: 'en-GB', urls: false
+});
+```
+
+`printHTML({ article, title, … })` (print.js) does the same from HTML you have already rendered, and `printCSS(…)`
+gives the stylesheet alone, for a page under a strict CSP that adopts it. In the editor, `editor.printHTML()` resolves
+to exactly what File → Print… prints.
+
+**A PDF with headless Chrome** (Playwright here; Puppeteer is the same):
+
+```js
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.setContent(html, { waitUntil: 'load' });           // pictures loaded first
+await page.pdf({ path: 'paper.pdf', preferCSSPageSize: true }); // the document's own @page size and margins
+await browser.close();
+```
+
+`preferCSSPageSize` keeps the paper's size and margins. Chromium before 131 (or a renderer without margin boxes) can
+number pages with its own footer instead: `page.pdf({ …, displayHeaderFooter: true, headerTemplate: '<span></span>',
+footerTemplate: '<div style="font: 9pt serif; width: 100%; text-align: center"><span class="pageNumber"></span></div>' })`
+with `printDocument(…, { pageNumbers: false })`. `test/browser/print.check.cjs` makes the demo's sample article into a
+PDF this way and checks its pages, captions, and equation numbers.
 
 ## The Edit menu
 
@@ -253,7 +351,7 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | Keys | Does | Notes |
 |---|---|---|
 | ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
-| ⌘P | The browser's Print | Left to the browser; the print stylesheet makes it print the article |
+| ⌘P | Print… (the article on paper) | Only when File has Print, and only inside the editor (the text, Tidy view, its dialogs); elsewhere the browser's, whose print the stylesheet limits to the preview |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
@@ -440,6 +538,66 @@ status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, lev
 meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
 ```
 
+## The context menu
+
+Right-click in the text (the plain text box or Tidy view), or Shift+F10 or the menu key, opens a small menu at the
+pointer or the caret (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts of things").
+It is drawn with the menubar's own menu, styles, and submenus, icons included, and holds less, not everything. The few
+things used most are at the top, and the rest in **Format ▸** and **Insert ▸** (Randal's review: "Perhaps we have some
+frequently used things in the base of the menu and some submenus for insertions and so on"):
+
+| Opened on | Top | Format ▸ | Insert ▸ |
+|---|---|---|---|
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Strikethrough, Superscript, Subscript, Code · Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | Citation…, Cross-reference…, Footnote · Equation…, Figure…, Box…, Table · Break ▸ (Page, Column, Section) |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | as on a selection |
+| A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
+| A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
+
+Then always a separator, Find…, and Count…. Other features' items (comments' Comment…, once #143 lands) go after the
+submenus, before Find…. Cut, Copy, Paste, and Find… are the Edit menu's own, configured by the `edit` option. An item
+the editor doesn't offer (the `insert` and `edit` options, the blocks, maths, `tools: { count: false }`) is left out,
+and so is Paste where the browser won't let a page read the clipboard (and Copy tag where it won't let it write),
+rather than shown broken; a submenu with nothing in it is left out too.
+
+**The line it's opened on** (`lineContext` in `context-menu.js`) decides the rest. On a heading, Format ▸'s heading
+levels are a `menuitemradio` group with the line's level checked (Heading 2 ✓), and choosing one changes only the `#`
+marks (`lineFormat`: Heading 3 on `## Words` gives `### Words`, Normal text gives `Words`, one Undo step); a list
+item's kind and a quote are `menuitemcheckbox`es, checked when the line is one, and choosing a checked one takes its
+marks off. What doesn't fit is left out: headings in a list item, a quote, or a table row; lists on a heading or in a
+table; Figure…, Box…, Table, and Break ▸ in a heading, a list, a quote, or a table; Box… inside a box (boxes don't
+nest); and everything to format or insert inside code.
+
+It is a `role="menu"`: Up, Down, Home, End, a letter to jump, Enter to choose, Escape or Tab to close with focus back
+in the text; a click outside closes it, and it is kept inside the window. A submenu's item has `aria-haspopup="menu"`
+and `aria-expanded`; Right, Enter, or a click opens it (focus on its checked item, or its first), Left or Escape closes
+it and goes back to its item, as in the menubar; the pointer opens one by passing over it. Near the window's right edge
+a submenu opens to the left.
+
+```js
+mountEditor(el, {
+  text, render,
+  contextMenu: {
+    items: [{ id: 'look-up', label: 'Look up…', icon: 'find',
+      when: ctx => ctx.kind === 'selection',                     // where it shows (default: everywhere)
+      run: (editor, ctx) => lookUp(ctx.selection.text) }]
+  }
+});
+```
+
+| | |
+|---|---|
+| `contextMenu: false` | No menu of the editor's: the browser's own, as before |
+| `contextMenu: { items }` | Your items, at the top after the editor's own and its submenus, before Find… and Count…. Each `{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }`, checked as Tools items are: `id` lowercase letters, numbers, and hyphens, unique, not one of the editor's (`RESERVED_CONTEXT`); `icon` one of the editor's icon names; `key` a shortcut to show beside it. One that breaks these rules is left out and the console says why |
+
+`ctx` is `{ kind, at, text, selection: { start, end, text }, chip }`: `kind` is `'selection'`, `'chip'`, or `'empty'`;
+offsets are in `editor.text`, as for `insert()`; `chip` is `{ kind, fixed, start, end, text }` on a chip, else `null` (`fixed`: it can't be moved or removed on its own, as a footnote's `[^1]:`).
+
+**Alt (Option) with a right-click always gives the browser's own menu**, which keeps its spelling suggestions within
+reach; the writer's guide says so. Inside the editor, other features add items through an internal registry
+(`createContextItems()`, held as `contextItems`): `contextItems.add({ id, label, icon, when(ctx), run(ctx) })` returns
+a function that takes the item away again. Comments will add Comment… (on a selection) and Open comment thread
+(inside a comment's highlight) this way.
+
 ## API for hosts
 
 For a host that embeds the editor in its own page, such as a CMS with an editor for each rich-text field
@@ -455,6 +613,7 @@ editor.on('provenance', ({ kind, range, text, detail }) => recordWhereWordsCameF
 editor.insert('{cite bell-1992-ritual}');                   // at the cursor, as one undoable step
 // before your own save: editor.flush(); then save editor.text
 stop();                                                     // or editor.off('change', fn)
+await editor.figureSVG('fig:wave');                         // a live figure's static SVG (see "Live figures")
 ```
 
 ### Events
@@ -549,10 +708,11 @@ editor.on('document', ({ changes }) => saveEntryData({ document: changes }));   
 ```
 
 **File → Document settings…** (on unless `file: { settings: false }`; a function of yours replaces it) opens a
-dialog over the text, beside the preview, with three groups, Numbering, Words, and What counts (which parts count,
-whether citations do, and a limit; see Count). Each setting says where its value
-comes from ("From: site", "From: built-in", or "Set for this article") and, when the article sets it, offers "Use the
-site setting (…)" to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
+dialog over the text, beside the preview, with tabs on the left (General, Numbering, Placement, Citations, What
+counts, Layout, and Page) and the settings on the right; rarely changed ones are in a closed disclosure at the foot
+of each tab (docs/document-settings.md, "The dialog"). A setting says where its value comes from only when it isn't
+built in, as a badge ("Set by the site", "Set in this document", "From APA 7"), and, when the document sets it, offers
+**Reset** to go back to the inherited value. The preview, Tidy view's chips, and the Cross-reference dialog
 change as each setting does; a line in the dialog says how things now read, and is announced. Cancel or Escape puts
 everything back. The button (unavailable, `aria-disabled`, until something changes) writes only what changed: with
 the Details panel it says **Save** and writes the front matter; in body-only mode it says **Apply** and sends a
@@ -723,9 +883,12 @@ selection's (`headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `page
 `versions-tools.js` has the panel's part.
 
 **Two tabs.** When the same document (the `storageKey`, else the versions key) is open in another tab of this browser,
-both tabs say once: "This page is also open in another tab; changes in both are kept as separate versions" (without
-versions: "each tab keeps its own copy of its changes in this browser"). Tabs find each other with a
-`BroadcastChannel` (`draft-inator-tabs:<key>`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
+both tabs show a bar: "This page is also open in another tab; changes in both are kept as separate versions" (without
+versions: "each tab keeps its own copy of its changes in this browser"). The bar goes when the other tabs close, and
+comes back when another opens; OK hides it for the tabs open now. Tabs find each other with a `BroadcastChannel`
+(`draft-inator-tabs:<key>`): each says hello as it opens, that it's still here every 2 seconds, and bye as it goes
+(`pagehide`); a tab not heard from for 6 seconds (2½ minutes if it was hidden, since browsers slow a background tab's
+timers) is taken as closed, for a tab that crashed or was killed (`tabPresence`, `presenceBook`, `PRESENCE_TIMES`); each tab has an id in `sessionStorage`, so a reload keeps it, and a
 duplicated tab (which copies `sessionStorage`) takes a new one. Each tab's recovery copy is its own
 (`<storageKey>:draft:<tab>`). On opening, the editor waits a moment to hear which tabs are open, then offers each kept
 copy in turn: this tab's own first (after a reload), then the newest; a copy that a tab open now is keeping is that
@@ -1053,6 +1216,191 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
 - Try it: `demo/editor/?sample=equations`.
 
+## Live figures
+
+A live figure is a figure drawn by the site's own JavaScript from settings written in the figure's tag. Its source is
+`js:` and the name of a renderer the host registered, in place of an image's path; everything else is the Figure you
+know (alt text, caption, credit, licence, source, alignment, width, wrap, and a `fig:` label, numbered with images):
+
+```text
+{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:centre | amplitude:.60 | frequency:2 | colour:blue}
+
+See {ref fig:wave}.
+```
+
+The syntax is in the [data contract](data-contract.md) ("Live figures"). Try it: `demo/editor/?sample=figures`, and
+Insert → Figure… → Live figure in any sample.
+
+### The security boundary: trusted JS figures
+
+- **Only code the host registered runs.** The text names a renderer and gives it typed values; it never carries code.
+  Nothing evaluates text: no `eval`, no `Function`, no script or module loaded from a URL in the text.
+- So a renderer is as trusted as the rest of the site's JavaScript, and is reviewed and deployed with it. A writer can
+  choose which registered renderer draws a figure and with what settings, nothing more.
+- Running an author's own code would need its own design (a sandboxed frame, what it may load, how results are
+  exported); this isn't that, and the roadmap keeps it apart.
+- Under a strict Content Security Policy, draw with SVG presentation attributes (`fill="…"`, `stroke="…"`), not `style`
+  attributes or `<style>` elements, which `style-src 'self'` blocks. Draw ink with `currentColor`, so dark mode and print
+  follow the page by themselves.
+
+### Registering a renderer
+
+Pass renderers when mounting, or register them on the page for every editor (as blocks register themselves); the
+mount option wins where both name one.
+
+```js
+mountEditor(el, { …, figures: { renderers: { wave } } });
+// or, in a classic script after forms.js:
+window.DraftFigures.register('wave', wave);
+```
+
+A renderer is an object:
+
+| Member | What it is |
+|---|---|
+| `label` | Its name in the Figure dialog ("Wave") |
+| `params` | name → `{ type, min, max, step, choices, default, required, label, help }`. `type` is `number`, `integer`, `string`, `enum`, or `boolean`; `choices` (for `enum`) are strings or `{ value, label }` |
+| `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
+| `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
+| `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
+| `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
+
+`theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colours, for a renderer that
+wants them. Renderers should be deterministic: a seed is a setting like any other, so the same settings draw the same
+figure. The editor checks each renderer when it uses it (a bad name, no drawing function, a setting named like a
+Figure option, a default its own type rejects) and leaves out one with problems, saying why in the console.
+
+A complete minimal renderer (the demo's, `demo/editor/wave.mjs`, adds bars, labels, and a check):
+
+```js
+const wave = {
+  label: 'Wave',
+  fingerprint: 'wave 1.0.0',
+  params: {
+    amplitude: { type: 'number', min: 0, max: 1, step: 0.05, default: 0.8, label: 'Amplitude', help: 'How high it rises.' },
+    frequency: { type: 'number', min: 0.5, max: 8, step: 0.5, default: 2, label: 'Frequency' },
+    colour: { type: 'enum', choices: ['blue', 'orange'], default: 'blue', label: 'Colour' }
+  },
+  toSVG({ amplitude, frequency, colour }) {
+    const d = Array.from({ length: 201 }, (_, i) => `${i ? 'L' : 'M'}${i * 3} ${100 - 90 * amplitude * Math.sin(2 * Math.PI * frequency * i / 200)}`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" width="600" height="200">`
+      + `<line x1="0" y1="100" x2="600" y2="100" stroke="currentColor" stroke-opacity=".4"/>`
+      + `<path d="${d}" fill="none" stroke="${colour === 'orange' ? '#d9822b' : '#3b7dd8'}" stroke-width="3"/></svg>`;
+  },
+  async render(params) { return this.toSVG(params); }
+};
+mountEditor(el, { text, render, figures: { renderers: { wave } } });
+```
+
+### In the editor
+
+- **One Figure dialog for images and live figures.** Insert → Figure… (and Edit on any figure: Ctrl+E, or its card in
+  Tidy view) opens one dialog; once a renderer is registered it has a segmented choice at the top, **Image** or **Live
+  figure** (two radios, so arrow keys move between them; the editor's one segmented control, `.di-seg` in editor.css,
+  shared with Compare's Inline or Side by side: one border, the chosen segment filled, and a focus ring on the focused
+  segment alone, from the keyboard). Switching keeps what the two share (alt text, caption,
+  credit, licence, source, label, align, width, wrap: `SHARED_FIELDS`), and switching back brings back what the other
+  kind had (an image's path, a live figure's settings). A new figure starts as an image, or as the kind last chosen
+  this session. Without a renderer the choice isn't shown and the dialog is for an image alone. There is no
+  separate Insert → Live figure…: one entry is easier to find, and the choice is the first thing in the dialog. The
+  command `live-figure` stays, for a host's own button, and opens the same dialog starting as a live figure.
+- **Two panels** (Randal's review), for an image and a live figure alike: the form on the left; on the right, **How it
+  looks** (the drawing, or the image as the preview loads it, with its caption) above **What it writes** (the exact
+  `{figure …}` tag, read-only, in the code face, wrapping, updated as each field changes, and nothing but the tag).
+  When the dialog is narrow (a container query on the body, 52rem, so it follows the dialog's width, not the
+  window's) they stack: How it looks on top, then the form, then What it writes, folded by default. The dialog never
+  scrolls as a whole, so its heading and its buttons stay in view; only the body scrolls. Checked at 1400 by 900, 900
+  by 900, and 900 by 640 (`test/browser/js-figures.check.cjs`).
+- **At the top of the form**, always in view, in order: the image chooser (or, when inserting a live figure, the
+  renderer, a select drawn like every other dialog select), the alt text, the caption, and the label (`TOP_FIELDS`).
+  Alt text and the label are required and the caption nearly so, so no disclosure holds them (Randal, 25 Dec 2026).
+  Everything else is in a disclosure.
+- **Licence quick menu.** Beside the Licence field, a small chevron button (`aria-haspopup="menu"`) lists standard
+  licences (`LICENCES`: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public domain,
+  All rights reserved), then the host's own from `figures: { licences: [...] }` (strings, or `{ value, label }`; each
+  listed once). Choosing one fills the field as typing would; the field still takes any text. Arrow keys, Home, and End
+  move in the menu, Enter chooses, and Escape closes it (not the dialog).
+- **Settings** are a form drawn from `params`: number inputs with their `min`, `max`, and `step`, choices as selects
+  (drawn like the editor's other selects: every dialog select has the same edge and chevron), yes or no as a checkbox,
+  each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
+- **Disclosures for the rest** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
+  ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Credit** (credit,
+  licence, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Centre, full width", or "The
+  site's defaults"), and **What it writes** (the tag). Credit and Layout start closed, since they are usually left
+  alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"). A disclosure with a
+  problem inside (a setting out of range, an unknown setting, any field marked) opens when the problem appears, and
+  its summary says **Needs a fix**, open or closed.
+- **Complaints are seen without opening anything.** What Save refuses ("Add alt text: …", a label already used, a
+  setting to fix) is said beside the buttons, which are always in view, and the field it is about is marked
+  (`aria-invalid`) and focused. The message follows the fields: it goes once they are fixed. Their open or closed state is remembered for the session (`sessionStorage`, `draft-inator:figure-dialog`;
+  Settings for inserting and editing apart). It's movable like the editor's other dialogs.
+- **Missing and unknown settings** (Randal's answers, 24 Dec 2026): a setting not written uses its default, and the
+  field says so ("Not written in the figure: it uses the default, 2"); a setting the renderer doesn't know is kept as
+  written and shown as an error, never dropped.
+- It writes the one `{figure …}` line and changes only what was changed: a setting not touched keeps its spelling
+  (`.60` stays `.60`); a number typed is written as typed. A new figure is written with every setting, so a later
+  change of default can't change it. Settings the renderer doesn't know are listed and kept as written.
+- **How a settings change shows in the history.** Compare versions and Who wrote what work on text, and compare a
+  marker whole, so on its own a changed frequency is one long `{figure …}` tag removed and another added.
+  `tag-options.js` compares the two tags' options by key, and both say the change in words: Compare puts
+  "Figure 2 (wave): frequency 2 → 3" above the change (numbered as in the newer text; inline and side by side), and
+  its summary line says "settings changed in 1 tag" rather than "only spacing differs"; Who wrote what attributes
+  only the changed value to its writer (the rest of the tag keeps its own) and says "Brad Lee changed frequency 2 → 3
+  on 24 Dec". The same works for `{box …}` and `{cite …}` options.
+- **The preview** draws each live figure as an SVG that scales with its width. Drawing is asynchronous and cancellable:
+  a placeholder ("Drawing js:wave…", its alt text for screen readers) until the renderer is done; a drawing is kept by
+  its settings, so typing elsewhere redraws nothing; a renderer still at work when its figure leaves the text is
+  cancelled (the `signal` aborts). A renderer that fails or takes longer than `figures.timeout` (default 10 seconds)
+  shows an error in the figure's place; the editor goes on.
+- Settings with problems (unknown, repeated, the wrong type, out of range, required and missing, or the renderer's own
+  `validate`) show in the figure's place, listed, and count among the status line's "to fix"; the text is untouched.
+- **A renderer that isn't on the page** (another site, a build without it): the host's saved static SVG, if
+  `figures.staticSVG({ name, label, tag })` returns one; otherwise the alt text and caption, with "Needs js:name". The
+  tag is kept exactly as written.
+
+### Static output: print, PDF, export, and keeping a drawing with the text
+
+For papers (docs.inator), the static drawing matters as much as the live one: a figure has to print as crisp vector
+SVG with its number and caption, and the drawing with its settings and fingerprint has to be enough to make it again.
+
+- **Print and PDF** print the preview: live figures are inline SVG, so they print as vectors, with their numbers and
+  captions, and a figure isn't split across pages. Placeholders and notes don't print, and the dialog's controls
+  aren't in the preview at all. File → Print (and Export as PDF) waits for figures still being drawn. Ink drawn with
+  `currentColor` prints black.
+- **Export as HTML** carries the drawings inline.
+- **Every drawing is stamped** with what made it (`stampSVG`): `data-draft-figure`, `data-draft-label`,
+  `data-draft-fingerprint`, `role="img"` and `aria-label` (the alt text), a `<title>`, and a `<metadata>` holding
+  `{ "draft-figure": 1, renderer, label, fingerprint, tag, params }`. `tag` is the whole `{figure …}` line, exactly as
+  written, so the SVG alone says which renderer, which version, and which settings (seed included) made it.
+  `readStamp(svg)` reads it back.
+- **From the editor:** `await editor.figureSVG('fig:wave')` is one figure's stamped SVG (from `toSVG`, else `render`),
+  and `await editor.figureSVGs()` every live figure's, each `{ label, name, tag, status, svg, fingerprint, params,
+  errors }`. `editor.figureRenderers` lists the renderers it can use.
+- **On a server or in a build:** `renderStatic(text, renderers)` from `src/editor/js-figures.js` does the same with no
+  editor (renderers need `toSVG` where there is no `document`). Status `missing`, `invalid`, or `failed` says why a
+  figure has no drawing.
+- **Keeping it next to the text** is the host's job (Randal, 24 Dec 2026: the host saves `<label>.svg`, "this is the
+  app"); draft.inator doesn't decide where. One way: at save, write each `ok` result's `svg` beside the page
+  (`figures/<page>/<label>.svg`, or in the same commit), and give the editor a
+  `staticSVG` that returns it, so the figure shows where the renderer isn't loaded, and a version keeps the picture
+  it had. The stamp lets a host check a kept drawing still matches the text (compare `tag` and `fingerprint`) and
+  redraw it when not.
+
+```js
+import { renderStatic } from '/admin/draft-inator/editor/js-figures.js';
+const drawings = await renderStatic(body, { wave });
+for (const d of drawings) if (d.status === 'ok') await store.put(`${slug}/${d.label || 'figure-' + d.start}.svg`, d.svg);
+```
+
+### For hosts: the pure module
+
+`src/editor/js-figures.js` has no window and no document, so a host's server reads and writes figures exactly as the
+editor does: `parseFigure(tag)` and `serializeFigure(fig)` (byte for byte), `setOption(fig, key, raw)` and
+`removeOption` (one option changes, nothing else), `patchFigure`, `findJsFigures(text)`, `readParams(fig, renderer)`
+(typed values, the values as written, errors, warnings, unknown and missing settings), `coerceParam`, `formatParam`,
+`checkRenderer`, `resolveRenderers`, `createFigureRegistry`, `renderFigure` (async, cancellable, timed), `renderStatic`,
+`stampSVG`, `readStamp`, and `newFigureTag`. Numbering (`numberDocument`, `numbering.js`) counts live figures and
+images in one sequence.
 ## Boxes
 
 `{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
@@ -1071,9 +1419,18 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   export carries `BOX_CSS` and the values (as properties on the exported elements).
 - **Light, dark, and paper.** The palette is `--di-fill-*` and `--di-line-*` variables with values for each; a custom
   fill is mixed with the page in a dark scheme (so light text stays readable) and with white on paper.
-- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the next
-  heading (h1 to h3), the notes, or a section break, and at the end of the article; full width below 36rem, and in
-  the editor's preview whenever the preview pane is narrower than 30rem.
+- **Floats** answer "can boxes support text wrapping around them?": `float:left` or `right`, cleared at the notes,
+  a break, and the end of the article; full width below 36rem, and in the editor's preview whenever the preview pane
+  is narrower than 30rem. See [Stopping text wrapping](#stopping-text-wrapping) for headings and `{break wrap}`.
+- **Top level only, as Markdown reads it** (the tag language's question 7). An opening line indented under a list
+  item, or straight after a quote's or an item's text with no blank line between (a lazy continuation line, which
+  Markdown puts in that paragraph), stays text with a note (`containerMarks` in `code.js` says where each line is).
+  Before, such a line was drawn as a box and split the quote, and its sentence, around it (Randal's screenshot, 25
+  Dec 2026). Refusing rather than supporting boxes in quotes and lists keeps one rule for every block line, matches
+  what other Markdown renderers do with the line, and can be lifted later without changing any page. **Insert → Box**
+  (the menu or the **Box** button) with the cursor or the selection in a quote or a list goes around the whole quote
+  or list (`containerAround`; the dialog says so first, and the announcement after), so it never writes a box that
+  would be refused or split one.
 - **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
   dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
   alert, and the preview is a named group whose summary is announced politely.
@@ -1083,6 +1440,8 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
 - **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
   line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
   leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+- **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure. A host
+  turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
 
 ## Comments
@@ -1144,6 +1503,30 @@ the store are in [the data contract](data-contract.md#comments-unreleased)). Why
   lost its words, to delete or keep.
 - Try it: `demo/editor/?sample=comments` (and `&mode=comment`); `test/browser/comments.check.cjs` checks it in
   Chromium.
+
+## Stopping text wrapping
+
+Randal (25 Dec 2026): a heading and a block quote below a floated figure wrapped beside it, and "I was actually
+thinking about a curly plugin that says stop wrapping … stopping by header value is interesting too". Two ways,
+drawn the same in the preview, `renderArticle`, print, and the HTML export (the data contract's
+[Breaks](data-contract.md#breaks-050)):
+
+- **`{break wrap}`**, a line of its own in the break family: Insert → Break → Stop wrapping, the Break dialog, and a
+  chip in Tidy view. It renders as an invisible, empty block with `clear: both`, on screen and in print: no words, no marker (unlike the
+  other breaks' labelled lines), and `aria-hidden`, so a screen reader doesn't hear it. Why `wrap`, not
+  `float` or `clear`: the break family names what breaks (`{break page}`, a new page), and here it is the wrapping;
+  "wrap" is the writer's word already (the figure's `wrap:yes`, the Box dialog's "text wraps on its right");
+  `clear` is CSS's jargon; `{break float}` reads as if a float starts there; and Word calls the same thing a "text
+  wrapping break", so a later Word export has a direct match (`<w:br w:clear="all"/>`).
+- **A heading**, written with `#`s at the top level, of the document setting `layout.clear_at`'s level or above (2:
+  `#` and `##`; 0 for never). `renderArticle` puts `<div class="di-clear" aria-hidden="true">` before it, only when a
+  floated figure or box came before it since the last stop, so a page without floats is unchanged. Headings inside a
+  box don't count. This replaced the box stylesheet's sibling rule (floated box `~ h1, h2, h3`), which didn't cover
+  figures, couldn't be configured, and also cleared at `###`, which a heading no longer does by default.
+- Not done: setext headings (underlined) don't count; `{break …}` lines in a quote or list are still read as before
+  (only boxes are refused there for now).
+- Try it: `demo/editor/?sample=boxes`; `test/browser/clear-wrap.check.cjs` checks it in Chromium, on screen and
+  with print media.
 
 ## Tidy view
 

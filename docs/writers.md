@@ -22,10 +22,12 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts: the first formats (heading, bold, italic, strikethrough,
   superscript, subscript, link, code, lists, quote); the second inserts (Equation, Figure, Table | Footnote, Citation,
-  Cross-ref | Horizontal rule, Page break), with **Edit** for the block at the cursor. On a phone each row scrolls
+  Cross-ref | Horizontal rule, Page break, Box), with **Edit** for the block at the cursor. On a phone each row scrolls
   sideways.
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
   readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
+- **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
+  [The context menu](#the-context-menu).
 - **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
 
 ## File
@@ -45,17 +47,34 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
 | **Print…** (⌘P) | Prints just the article, without the editor around it, honouring page, column, and section breaks |
 
-**Document settings…** says how this text is numbered and worded, without touching what you wrote:
+**Document settings…** says how this text is numbered, worded, placed, cited, and counted, without touching what you
+wrote. Its tabs run down the left (across the top in a narrow window; the arrow keys move between them), and it
+opens on the tab you last used:
 
-- **Which equations are numbered:** only those with a label (the usual), or every equation on its own line.
-- **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (or
-  another level you choose). Figures and tables keep plain numbers.
-- **Words:** what a figure is called ("Figure" or "Fig."), a table, an equation in a reference ("Eq. 3", "Equation
-  3", or just "(3)"), and what follows the number in a caption.
+- **General:** start from a bundle, such as **APA 7** or **Chicago (author–date)**, a group of settings at once. It's
+  a starting point, not a check that the page follows the style. Change anything it set and it reads **APA 7
+  (customized)**, here and at the top of the dialog ("APA 7 (customized) · figures inline"); choose **APA 7** again to
+  put its values back (the editor asks first, saying how many changes that undoes).
+- **Numbering:** which equations are numbered (only labelled ones, the usual, or every one on its own line), plain
+  numbers or by section, and what a figure and a table are called.
+- **Placement:** where figures, tables, and footnotes go (where they're written, at the end of their section, or at
+  the end of the document; footnotes also at the foot of each page, which a browser can't print, so on screen and in
+  a browser's print they go at the end of their section).
+- **Citations:** the citation style.
+- **What counts:** what the word count includes, and a word limit.
+- **Layout:** the heading level at which text stops wrapping beside a floated figure or box (`##` and above by
+  default; or never, leaving it to `{break wrap}`). See [Stopping the wrap](#stopping-the-wrap).
+- **Page:** nothing to set yet.
 
-Each setting says where its value comes from: built in, your site's house style, or set for this article. The
-preview follows every change at once; **Use the site setting** puts one back. **Save** (or **Apply**, on some sites)
-keeps your changes; **Cancel** forgets them.
+Settings you rarely change are tucked into a closed box at the foot of each tab, such as **More numbering options**
+(where a section starts, the equation word, and what follows the number in a caption), with a one-line summary of
+what's in it; open it with a click, or Enter or Space. Numbering, Placement, Citations, and What counts each show a
+small **Example** beside their settings ("see Eq. 1", "Figure 1.", where things go, a citation in the chosen style,
+the word count), which changes as you do. The editor remembers which boxes you opened until you close the
+page. A small label says where a value comes from when it isn't the built-in one: "Set by the site", "Set in this
+document", or "From APA 7". **Reset** puts one of yours back. The preview follows every change at once; **Save** (or
+**Apply**, on some sites) keeps your changes, and **Cancel** forgets them. Both stay at the foot of the dialog while
+the settings scroll.
 
 ## Edit
 
@@ -78,7 +97,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side, stacked, write only, or preview only |
-| **Tidy: markers as chips** | Shows each citation, piece of maths, and reference as a small chip, and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form; arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
@@ -91,14 +110,14 @@ The editor remembers your arrangement and these switches in your browser, where 
 | Item | What it does |
 |---|---|
 | **Equation…** (⌘M) | The Equation dialog. See [Equations and cross-references](#equations-and-cross-references) |
-| **Figure…** | The Figure form: an image with alt text, caption, credit, and placement. See [Figures](#figures) |
+| **Figure…** | The Figure form: an image with alt text, caption, credit, and placement, or, where the site has its own drawings, a live figure. See [Figures](#figures) |
 | **Table** | The table editor. See [Tables](#tables) |
 | **Footnote** | Puts a numbered mark after the cursor and a line for the note at the end of the article, and takes you there to type it |
 | **Citation…** | The Cite form. See [Citations](#citations) |
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
 | **Horizontal rule** | A line across the page |
-| **Break ▸** | A page, column, or section break. See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
-| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines. See [Boxes](#boxes) |
+| **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
 | **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
@@ -152,16 +171,44 @@ different work marks the page, words before it, and topics, which were written f
 
 ## Figures
 
+The Figure dialog has the form on the left and, on the right, **How it looks** (the image, or the drawing) above
+**What it writes** (the exact tag it will put in your text, updated as you type). In a narrow window they stack: how
+it looks on top, then the form, then What it writes, folded away (open it to check the tag).
+
 1. Put the cursor on an empty line where the image belongs, and choose **Figure**.
-2. Under **Image**, drop an image file, or choose **Browse** to upload one or pick one the site already has.
-3. Fill in **Alt text**: what the image shows, for someone who can't see it. It's required.
-4. Add a **Caption**, and the image's **Credit**, **Licence**, and **Source**.
-5. Give it a **Label** (`fig:depth`) to number it ("Figure 1") and refer to it with a cross-reference.
-6. Choose **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps** around it, or leave
-   them for the site's usual layout. Save.
+2. At the top, under **Image**, choose one the site already has, or **Upload an image**.
+3. Give it a **Label** (`fig:depth`), also at the top, to number it ("Figure 1") and refer to it with a
+   cross-reference.
+4. Under **Description** (open), fill in **Alt text**: what the image shows, for someone who can't see it. It's
+   required. Add a **Caption**.
+5. **Credit** (folded away) holds the image's **Credit**, **Licence**, and **Source**. Beside Licence, the small arrow
+   lists standard licences (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public
+   domain, and All rights reserved, plus any the site adds): pick one to fill the field, or type your own.
+6. **Layout** (folded away) holds **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps**
+   around it; leave them for the site's usual layout. Insert.
+
+A folded group says what it holds in one line ("None given", "Centre, full width"), and the dialog remembers, until
+you close the page, which groups you like open.
 
 The preview shows the image at once, before it's published. A caption can hold a citation, a cross-reference, and
 maths, written as in the article; citations in captions count as cited.
+
+### Live figures
+
+Where the site has its own drawings (a chart, a diagram drawn from numbers), the Figure dialog starts with a choice:
+**Image** or **Live figure**. A live figure is drawn by the site's code from a few settings you choose; only the
+settings are written in your text.
+
+1. Choose **Figure**, then **Live figure**, and under **What it draws** pick one of the site's drawings.
+2. Open **Settings** and change what you like (amplitude, frequency, colour, …). The figure is drawn as you type, and a
+   value that won't do is marked where you typed it.
+3. Fill in the label, description, and credit as for an image. **Layout** (alignment, width, wrap) is folded away,
+   since the site's usual layout is usually right; open it to change them. Insert.
+
+Switching between Image and Live figure keeps the alt text, caption, credit, licence, source, label, and layout. To
+change a live figure later, put the cursor on it and choose Edit (⌘E), or click its card in Tidy view. Its settings
+are folded away, summed up in a line ("amplitude .60, frequency 2, colour blue"); open them to change one. Only what
+you change is rewritten. The dialog remembers, until you close the page, which groups you like open.
 
 ## Equations and cross-references
 
@@ -225,10 +272,14 @@ Where the site keeps versions, Tools also has:
 
 - **Tools → Compare versions…** compares any two versions, or a version and your text now: choose an older and a newer
   one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
-  at the top says how much changed ("+120 words, −45, 3 paragraphs moved").
+  at the top says how much changed ("+120 words, −45, 3 paragraphs moved"). A changed setting in a figure, box, or
+  citation is said in words above the change ("Figure 2 (wave): frequency 2 → 3"), not left as one long tag swapped
+  for another.
 - **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
   brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
-  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). **Show** picks one
+  the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). A setting someone
+  changed in a figure, box, or citation says which ("Brad Lee changed frequency 2 → 3 on 24 Dec"), and the rest of the
+  tag keeps its writer. **Show** picks one
   person, people only, or models only. A model's suggestion shows the model as its writer and the person who accepted
   it. Where the site doesn't record who made a version, or words came in by a paste, they're marked **unknown**: the
   editor never guesses. Try it in the demo with the essay that has a history (File → Open…).
@@ -236,8 +287,10 @@ Where the site keeps versions, Tools also has:
 ## Boxes
 
 A box puts a border around some text, to set it apart: a sidebar beside the text, a note, a warning, or the
-read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the box button). The dialog
-shows the box as it will look, with text around it, and what it will write:
+read-aloud text of a game module. Select the lines, then choose **Insert → Box…** (or the **Box** button in the
+insert row). With the cursor in a block quote or a list, the box goes around the whole quote or list (the dialog says
+so): a box can't go inside one. The dialog shows the box as it will look, with text around it, and what it will
+write:
 
 - **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
   for this box only.
@@ -246,7 +299,8 @@ shows the box as it will look, with text around it, and what it will write:
   dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
   a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
 - **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
-- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading, and on a
+- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading of level 2 or
+  above (`#` or `##`; the document setting **Layout**, below), or where you put a `{break wrap}` line, and on a
   narrow screen the box is full width.
 - **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
   numbered.
@@ -261,8 +315,21 @@ Black water fills the chapel to the knees of the saints.
 ```
 
 In Tidy view the two lines are chips; click either to change the box, or to remove it (its text stays). A box can't
-go inside another box, and one that isn't closed with `{box end}` is shown as written, with a note in the status
-line.
+go inside another box, or inside a block quote or a list, and one that isn't closed with `{box end}` is shown as
+written, with a note in the status line. A `{box …}` line straight after a quote's line, with no blank line between,
+is part of the quote (that's how Markdown reads it), so it stays as written: put a blank line before it, or put the
+whole quote inside the box.
+
+### Stopping the wrap
+
+Text wraps beside a floated box, or a figure set to the left or right with **wrap**, until:
+
+- **a heading of level 2 or above** (`#` or `##`). To change the level, File → Document settings… → Layout: "Text
+  stops wrapping beside a floated figure or box at" (level 1 to 6, or never). In front matter, `document: { layout:
+  { clear_at: 3 } }`.
+- **a `{break wrap}` line**, anywhere: Insert → Break → Stop wrapping. What follows starts below the float, on screen
+  and in print. It is invisible in the preview and in print (only its effect is left); you see it as a chip in Tidy
+  view.
 
 ## Comments
 
@@ -300,12 +367,15 @@ on that one tag, with no replies. It is kept as written and never shown.
 
 - **Footnotes:** Insert → Footnote, or type `[^1]` where the mark goes and `[^1]: The note.` on a line of its own
   below. Notes are numbered in the order you use them, so the label can be any word (`[^method]`).
+  In Tidy view the mark shows as its number, raised, and the note's `[^1]:` as "Note 1": click either to go to the
+  other. A mark can be dragged like a citation; the note's marker stays with its note.
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O (or use Format).
 - **Breaks**, for a page that will be printed or saved as a PDF: Insert → Break puts one on a line of its own.
   `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
   (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
   `{break column}` starts the next column. On screen each is a labelled line; in print the break happens and the line
-  isn't printed. In Tidy view each is a chip: click it to change or delete it.
+  isn't printed. In Tidy view each is a chip: click it to change or delete it. `{break wrap}` (Stop wrapping) is the
+  one that works on screen too: see [Stopping the wrap](#stopping-the-wrap).
 
 ## Saving and versions
 
@@ -397,6 +467,39 @@ citations in one step, and can replace the typed reference list with the automat
 Some sites wait for typed citations before saving. **Save without importing** keeps each one as a flagged placeholder
 that holds your words until it's given its work; the status line counts them ("1 unresolved").
 
+## The context menu
+
+Right-click in the text, in Tidy view or in the plain text box, for a small menu at the pointer. From the keyboard,
+press **Shift+F10** or the **menu key**: it opens at the cursor. The few things you use most are at the top, and the
+rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
+
+- **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Strikethrough, Superscript, Subscript,
+  Code; Heading 1, 2, and 3, and Normal text; Quote, Bulleted list, and Numbered list) and **Insert ▸** (Citation…,
+  Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, and Break ▸). A citation, cross-reference, footnote,
+  or figure goes just after the selected words, never in their place.
+- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, Quote, and lists).
+- **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
+  Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
+  (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end
+  takes both its lines and keeps the text inside. Undo puts it back.
+- **Always at the end:** Find… and Count….
+
+**It knows the line you're on.** On a heading (`## …`), Format ▸ shows its level checked (Heading 2 ✓): choose
+another level to change it, or Normal text to make it a paragraph again. Only the `#` marks change, never your words.
+Words selected inside a heading still get Bold, Italic, and the rest. In a list, the list is checked (choose it again
+to take the marks off); in a quote, Quote is. What doesn't fit the line is left out: no headings in a list, a quote,
+or a table; no Table inside a table, no Box inside a box (or in a list or a quote); no figure, box, table, or break in
+the middle of a heading; and nothing to format or insert in code.
+
+Cut, Copy, and Paste work as the Edit menu's do. Paste is there only where the browser lets a page read the clipboard;
+⌘V always works.
+Up and Down move through the menu, Enter chooses, a letter jumps to the next item starting with it, Right (or Enter)
+opens a submenu and Left closes it again, and Escape (or a click anywhere else) closes the menu and puts you back in the
+text where you were.
+
+**The browser's own menu**, with its spelling suggestions, is still there: hold **Alt** (**Option** on a Mac) as you
+right-click. A site can also turn this menu off, leaving the browser's.
+
 ## Keys
 
 | Keys | |
@@ -409,6 +512,7 @@ that holds your words until it's given its work; the status line counts them ("1
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
 | ⌘P | Print (the article alone) |
+| Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |
 

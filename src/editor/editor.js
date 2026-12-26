@@ -21,11 +21,12 @@ import { findMath, refText, mathHTML } from './crossref.js';
 import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails } from './details.js';
 import { tidySource } from './tidy.js';
+import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
-import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS } from './breaks.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
@@ -35,18 +36,22 @@ import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
-import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
+import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions } from './document.js';
+import { newPageHTML, placeholderHTML, thumbnailHTML, placeFootnotesHTML } from './placement.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
 import { openCount, choicesForDocument } from './wordcount-dialog.js';
 import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
+import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
 import { openNewComment, openThread, openCommentsList, drawCommentMarks, unmarkComments } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
+import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
+import { printHTML, printCSS } from './print.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
 const LAYOUTS = [
@@ -88,8 +93,10 @@ function findBlocks(text, cite, figure) {
 }
 
 // The blocks the page loaded, limited to `allowed` (ids such as ['citation']) when given.
-function enabledBlocks(allowed) {
-  const all = (window.DraftForms && window.DraftForms.components) || {};
+// `given` (renderArticle's `components`) is for a server with no window: { citation, figure }, as the blocks register.
+function enabledBlocks(allowed, given) {
+  const W = globalThis.window || {};
+  const all = given || (W.DraftForms && W.DraftForms.components) || {};
   const on = id => all[id] && (!allowed || allowed.includes(id)) ? all[id] : null;
   return { cite: on('citation'), figure: on('figure') };
 }
@@ -118,6 +125,13 @@ export function bodyKind(body) {
  * @param {string[]} [options.blocks]  Only these blocks (ids, such as ['citation']); default: every block loaded.
  * @param {(path: string) => string | null} [options.imageURL]  Where to load an image from; null if it isn't
  *   available (shown as a note, not a broken image). Default: the path itself.
+ * @param {{ renderers?: object|Map, cache?: Map, staticSVG?: Function, mode?: string }} [options.figures]  Live figures:
+ *   the renderers (default window.DraftFigures's), drawings already made (by drawingKey), the host's saved SVG for a
+ *   figure whose renderer isn't here, and the theme's mode. A figure not drawn yet is a placeholder, listed in the
+ *   result's `jsFigures` for the caller to draw (renderFigure).
+ * @param {object} [options.components]  The blocks, for a page or server with no window.DraftForms: { citation, figure }
+ *   as the blocks register them (see printDocument). Default: the ones the page loaded.
+ * @param {object[]} [options.works]  The works list (default window.DRAFT_WORKS), for the plain notes list.
  * @param {object} [options.document]  The document's settings (resolveDocument's result, document.js): how equations
  *   are numbered and what figures, tables, and equations are called. Default: the built-in settings. `refNames`, when
  *   given, wins over its words.
@@ -138,8 +152,9 @@ export function renderArticle(text, options = {}) {
     if (options.comments === 'mark') { const p = commentPlaceholders(text); text = p.text; commentMarks = p.marks; }
     else text = stripComments(text);
   }
-  const { cite, figure } = enabledBlocks(options.blocks);
-  const WORKS = Object.fromEntries((window.DRAFT_WORKS || []).map(w => [w.id, w]));
+  const W = globalThis.window || {};   // none on a server: printDocument and renderArticle run in Node too
+  const { cite, figure } = enabledBlocks(options.blocks, options.components);
+  const WORKS = Object.fromEntries((options.works || W.DRAFT_WORKS || []).map(w => [w.id, w]));
   // A source that isn't an image address (a host's {figure js:…}) is never put in an <img> (the page's security
   // policy would refuse it): it is shown as a note.
   const imageURL = p => (notImageFile(p) ? null : (options.imageURL || (q => q))(p));
@@ -162,7 +177,7 @@ export function renderArticle(text, options = {}) {
   // Boxes ({box …} … {box end}): their opening and end lines frame Markdown that is drawn as the rest of the article
   // is, so citations, footnotes, and maths inside are numbered in their places. A citation in a box's title belongs to
   // its opening line. Boxes with a problem (never closed, inside another box) stay text, and the problem is listed.
-  const presets = boxPresets(window.DRAFT_BOXES, options.boxes).presets;
+  const presets = boxPresets(W.DRAFT_BOXES, options.boxes).presets;
   const boxed = findBoxes(text, { presets });
   const boxFrames = boxed.boxes.flatMap((b, i) => [{ kind: 'box-open', start: b.open.start, end: b.open.end, box: b.box, n: i + 1 },
     { kind: 'box-close', start: b.close.start, end: b.close.end }]);
@@ -175,13 +190,42 @@ export function renderArticle(text, options = {}) {
   const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
   // Breaks ({break page}, a line of its own) outside code and outside other blocks.
   const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end));
-  const found = [...blocks, ...maths, ...tableFrames, ...breaks].sort((x, y) => x.start - y.start);
+  // Where floats stop by themselves: headings of layout.clear_at's level and above (# and ## by default), outside
+  // boxes (a heading in a floated box mustn't end its own float). A clear goes in only where a float came before.
+  const clearAt = Number.isInteger(settings.layout?.clear_at) ? settings.layout.clear_at : 2;
+  const clears = headingClears(text, clearAt, blocks.inCode).filter(at => !inBlock(at, at + 1) && !inFrame(at, at + 1)
+    && !boxed.boxes.some(x => at > x.open.start && at < x.close.end)).map(at => ({ kind: 'clear', start: at, end: at }));
+  const found = [...blocks, ...maths, ...tableFrames, ...breaks, ...clears].sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
   const crossref = [...numbered.diagnostics, ...boxed.problems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
-  let out = '', last = 0, columns = false;
+  // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
+  // end. With the built-in settings nothing moves and the HTML is exactly as before.
+  // Footnotes at the foot of each page: browsers can't do that, on screen or in print, so they're drawn at the end of
+  // their section, marked as such (placement.js, pageFoot).
+  const plan = numbered.placement, pageFoot = settings.placement.footnotes === 'page_foot', fnMode = pageFoot ? 'section' : settings.placement.footnotes;
+  const figPlace = new Map(plan.figures.map(f => [f.start, f])), tabPlace = new Map(plan.tables.map(t => [t.start, t]));
+  const endOf = part => plan.end.find(e => e.part === part);
+  const pageBefore = part => (endOf(part)?.newPage ? hold(newPageHTML()) + '\n\n' : '');
+  const bySection = [...plan.figures, ...plan.tables].some(x => x.place === 'section') || (fnMode === 'section' && plan.footnotes.length > 0);
+  const moveAppendices = plan.appendices !== null && endOf('appendices').moves;
+  const steps = [...found];
+  if (bySection) plan.sections.slice(1).forEach((sec, i) => steps.push({ kind: 'section-end', start: sec.start, end: sec.start, index: i }));
+  if (plan.appendices !== null && (moveAppendices || endOf('appendices').newPage)) steps.push({ kind: 'appendix', start: plan.appendices, end: plan.appendices });
+  const rank = b => (b.kind === 'section-end' ? 0 : b.kind === 'appendix' ? 1 : 2);
+  steps.sort((x, y) => x.start - y.start || rank(x) - rank(y));
+  const main = { s: '' }, appendixText = { s: '' }, sectionEnds = new Map(), endFigures = [], endTables = [];
+  let cur = main, tableText = null, tableBack = null, tableAt = null;
+  const emit = t => { cur.s += t; };
+  const toSection = (i, t) => sectionEnds.set(i, (sectionEnds.get(i) || '') + '\n\n' + t);
+  const flushSection = i => {
+    const t = sectionEnds.get(i);
+    if (t) emit('\n\n' + hold('<div class="di-section-end">') + t + '\n\n' + hold('</div>') + '\n\n');
+    if (fnMode === 'section' && plan.footnotes.some(f => f.section === i)) emit(`\n\nDRAFTFNSEC${i}X\n\n`);
+  };
+  let last = 0, columns = false, floating = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
   const inline = s => {
     const marks = [];
@@ -194,6 +238,32 @@ export function renderArticle(text, options = {}) {
     for (const m of marks) { o += text(s.slice(at, m.start)) + draw(m); at = m.end; }
     return o + text(s.slice(at));
   };
+  // A live figure ({figure js:wave | …}): drawn by the host's registered renderer. The drawing comes from the cache
+  // when it has been drawn before; otherwise a placeholder the editor fills when the renderer is done (jsFigures). With
+  // no such renderer on this page: the host's saved static SVG, if it gives one, else the alt text and what it needs.
+  const FIG = options.figures || {};
+  const renderers = FIG.renderers instanceof Map ? FIG.renderers : resolveRenderers(FIG.renderers, W.DraftFigures?.renderers);
+  const jsFigures = [];
+  function liveFigure(js, d, b) {
+    const alt = esc(String(d.alt || '').replace(/\\([{}])/g, '$1')), r = renderers.get(js.name), need = esc('js:' + js.name);
+    if (!r) {
+      let saved = null;
+      try { saved = FIG.staticSVG ? FIG.staticSVG({ name: js.name, label: d.label || null, tag: b.match[0] }) : null; } catch { saved = null; }
+      if (typeof saved === 'string' && /<svg\b/i.test(saved)) return `<div class="di-jsfig di-jsfig-static" data-di-jsfig="${need}">${saved}</div>`;
+      return `<div class="di-jsfig di-jsfig-missing" role="img" aria-label="${alt}"><p>${alt}</p><p class="di-jsfig-note">Needs ${need}, which isn't on this page.</p></div>`;
+    }
+    const p = readParams(js, r);
+    if (p.errors.length) {
+      for (const e of p.errors) crossref.push({ code: 'figure-' + e.code, at: b.start, label: d.label || null, message: `${d.label || need}: ${e.message}.` });
+      return `<div class="di-jsfig di-jsfig-error" role="group" aria-label="${esc((d.label || need) + ' can\'t be drawn')}"><p>${alt}</p>`
+        + `<p class="di-jsfig-note"><strong>${need} can't draw this figure.</strong></p><ul class="di-jsfig-errors">${p.errors.map(e => `<li>${esc(e.message)}.</li>`).join('')}</ul></div>`;
+    }
+    const key = drawingKey(js.name, r, p.values, FIG.mode || 'light'), hit = FIG.cache?.get(key);
+    if (hit?.markup) return `<div class="di-jsfig" data-di-jsfig-key="${esc(key)}">${hit.markup}</div>`;
+    if (hit?.error) return `<div class="di-jsfig di-jsfig-error" role="group" aria-label="${esc((d.label || need) + ' can\'t be drawn')}"><p>${alt}</p><p class="di-jsfig-note">${need} couldn't draw this figure: ${esc(hit.error)}.</p></div>`;
+    jsFigures.push({ key, name: js.name, renderer: r, values: p.values, label: d.label || null, alt: d.alt || '', tag: b.match[0] });
+    return `<div class="di-jsfig di-jsfig-pending" data-di-jsfig-key="${esc(key)}" role="img" aria-label="${alt}" aria-busy="true"><p class="di-jsfig-note">Drawing ${need}…</p></div>`;
+  }
   function draw(b) {
     if (b.kind === 'math') {
       const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : b.display ? eqNumbers.get(b.start) : undefined, macros: options.mathMacros });
@@ -211,19 +281,35 @@ export function renderArticle(text, options = {}) {
     // With citation.inator's compiler, the marker itself is kept (safe from Markdown) for the compiler to format.
     return compiler ? esc(b.match[0]) : `<a class="cite" href="#di-ref-${esc(data.items[0]?.work)}">${esc(cite.toPreview(data))}</a>`;
   }
-  for (const b of found) {
-    out += text.slice(last, b.start);
-    if (b.kind === 'figure') {
-      const d = b.data, n = d.label && numbers.get(d.label);
-      const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean).join(' ');
+  for (const b of steps) {
+    emit(text.slice(last, b.start));
+    if (b.kind === 'section-end') flushSection(b.index);
+    else if (b.kind === 'appendix') {
+      if (moveAppendices) { if (!tableText) cur = appendixText; }
+      else emit('\n\n' + hold(newPageHTML()) + '\n\n');
+    } else if (b.kind === 'figure') {
+      const d = b.data, n = d.label && numbers.get(d.label), pl = figPlace.get(b.start);
+      const moved = pl && pl.place !== 'inline';
+      // Drawn on a page of their own, a figure's align, width, and wrap mean nothing.
+      const cls = moved ? ['fig'] : ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
       const credit = [d.credit, d.licence].filter(Boolean).join(', ');
       const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, names) + after)}</span> ` : '';
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
-      const url = d.src ? imageURL(d.src) : null;
-      const img = !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
+      const js = parseFigure(b.match[0]);
+      const url = d.src && !js.name ? imageURL(d.src) : null;
+      const img = js.name ? liveFigure(js, d, b) : !d.src ? '' : url ? `<img src="${esc(url)}" alt="${esc(d.alt)}">`
         : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
-      out += hold(`<figure class="${cls}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (js.name) cls.push('js-figure');
+      const drawn = hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (!moved) emit(drawn);
+      else {
+        if (pl.place === 'section') toSection(pl.section, drawn); else endFigures.push(drawn);
+        const said = n ? refText(d.label, numbers, names) : names.fig('').trim();
+        if (pl.marker === 'thumbnail' && n && url) emit(hold(thumbnailHTML(said, d.label, url)));
+        else if (pl.marker !== 'none') emit(hold(placeholderHTML(said, n ? d.label : null)));
+      }
+      if (d.wrap && (d.align === 'left' || d.align === 'right')) floating = true;
     } else if (b.kind === 'table-open') {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
       // under it. Numbered on its own (Table 1, apart from figures).
@@ -231,39 +317,69 @@ export function renderArticle(text, options = {}) {
       const name = n ? `<span class="di-fig-number">${esc(names.tab(n) + after)}</span>` : '';
       const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
       const head = d.title || name ? `<figcaption class="di-table-title">${name}${name && d.title ? ' ' : ''}${d.title ? inline(d.title) : ''}</figcaption>` : '';
-      out += '\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n';
+      const pl = tabPlace.get(b.start);
+      if (pl && pl.place !== 'inline' && !tableText) { tableBack = cur; cur = tableText = { s: '' }; tableAt = { pl, n, id }; }
+      emit('\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n');
     } else if (b.kind === 'table-close') {
-      out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
+      emit('\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n');
+      if (tableText && tableAt) {
+        const { pl, n, id } = tableAt, drawn = tableText.s;
+        cur = tableBack; tableText = tableBack = tableAt = null;
+        if (pl.place === 'section') toSection(pl.section, drawn); else endTables.push(drawn);
+        if (pl.marker !== 'none') emit('\n\n' + hold(placeholderHTML(n ? names.tab(n) : names.tab('').trim(), id || null)) + '\n\n');
+      }
     } else if (b.kind === 'box-open') {
-      out += '\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n';
+      emit('\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n');
+      if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
-      out += '\n\n' + hold(BOX_CLOSE) + '\n\n';
+      emit('\n\n' + hold(BOX_CLOSE) + '\n\n');
     } else if (b.kind === 'break') {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
       const section = b.type === 'section', ends = section && columns, starts = section && b.columns > 1;
-      out += '\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : '');
+      emit('\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : ''));
       if (section) columns = starts;
+      if (b.type === 'wrap') floating = false;
+    } else if (b.kind === 'clear') {
+      // A heading that stops the wrapping: an empty block with clear: both just before it.
+      if (floating) emit('\n\n' + hold(CLEAR_HTML) + '\n\n');
+      floating = false;
     }
-    else out += hold(draw(b));
+    else emit(hold(draw(b)));
     last = b.end;
   }
-  out += text.slice(last);
-  if (columns) out += '\n\n' + hold(COLUMNS_CLOSE);
+  emit(text.slice(last));
+  if (columns) emit('\n\n' + hold(COLUMNS_CLOSE));
+  if (bySection) flushSection(plan.sections.length - 1);
+  // What collects at the end, in the settings' order; each part only when it has something.
+  let out = main.s;
+  const endSection = (cls, label, list) => hold(`<section class="${cls}" aria-label="${label}">`) + list.join('') + '\n\n' + hold('</section>');
+  const filled = { appendices: moveAppendices && appendixText.s.trim() !== '', references: cited.length > 0, tables: endTables.length > 0, figures: endFigures.length > 0 };
+  const order = plan.end.map(e => e.part);
+  const fnSlot = fnMode === 'end' && plan.footnotes.length > 0 && (endOf('footnotes').newPage || order.slice(order.indexOf('footnotes') + 1).some(p => filled[p]));
+  for (const part of order) {
+    if (part === 'appendices' && filled.appendices) out += '\n\n' + pageBefore(part) + appendixText.s;
+    else if (part === 'references' && filled.references) out += '\n\nDRAFTREFSLOTX';
+    else if (part === 'footnotes' && fnSlot) out += '\n\nDRAFTFNSLOTX';
+    else if (part === 'tables' && filled.tables) out += '\n\n' + pageBefore(part) + endSection('di-end-tables', 'Tables', endTables);
+    else if (part === 'figures' && filled.figures) out += '\n\n' + pageBefore(part) + endSection('di-end-figures', 'Figures', endFigures);
+  }
   let placed = false;
-  const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
+  const kw = W.DRAFT_CITATION?.keyword || W.DRAFT_CITATION_KEYWORD || 'cite';
   out = out.replace(new RegExp(`\\{${kw} endnote(?:[\\s|][^}\\n]*)?\\}`, 'g'), (m, at) => (found.inCode(at) ? m : (placed = true, compiler ? hold(esc(m)) : 'DRAFTENDNOTES')));
-  const endnotes = cited.length ? `<section class="endnotes"><h2>Works cited</h2><ol>${cited.map(id => { const w = WORKS[id];
+  out = out.replace('\n\nDRAFTREFSLOTX', () => (placed ? '' : '\n\n' + pageBefore('references') + (compiler ? hold(`{${kw} endnote}`) : 'DRAFTENDNOTES')));
+  const listHeading = settings.citations.heading || 'Works cited';
+  const endnotes = cited.length ? `<section class="endnotes"><h2>${esc(listHeading)}</h2><ol>${cited.map(id => { const w = WORKS[id];
     return `<li id="di-ref-${esc(id)}">${esc(w?.note || id)}${w?.title ? `. <cite>${esc(w.title)}</cite>.` : ' <span class="unresolved">(not yet found)</span>'}</li>`; }).join('')}</ol></section>` : '';
   const md = options.render || (m => m.split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join(''));
-  if (compiler && !placed && cited.length) out += '\n\n' + hold(`{${kw} endnote}`);
-  let html = md(out + (compiler || placed || !cited.length ? '' : '\n\nDRAFTENDNOTES'))
+  let html = md(out)
     .replace(/<p>DRAFTENDNOTES<\/p>|DRAFTENDNOTES/g, endnotes)
     .replace(/<p>DRAFTPH(\d+)X<\/p>/g, (m, n) => parts[n]).replace(/DRAFTPH(\d+)X/g, (m, n) => parts[n]);
+  if (fnMode !== 'end' || fnSlot) html = placeFootnotesHTML(html, plan.footnotes, { mode: fnMode, pageFoot, newPage: endOf('footnotes').newPage ? newPageHTML() : '' });
   let formatted = false, diagnostics = [];
   if (compiler) {
     try {
-      const r = compiler.compileHTML(html, compiler.cache, { citationStyle: compiler.citationStyle || 'chicago-author-date', citationKeyword: kw, namespace: 'di-preview' });
+      const r = compiler.compileHTML(html, compiler.cache, { ...citationOptions(settings, compiler), citationKeyword: kw, namespace: 'di-preview' });
       // Each citation's reference on hover, as on the site (whose inspector panel isn't loaded in the preview).
       html = options.hoverTitles === false ? r.html
         : r.html.replace(/(<a class="citation-cite"[^>]*?) data-ci-bibliography="([^"]*)"/g, (m, a, bib) => (/ title="/.test(a) ? m : `${a} title="${bib}" data-ci-bibliography="${bib}"`));
@@ -281,7 +397,27 @@ export function renderArticle(text, options = {}) {
   const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
   return { html, title: h1 ? h1[1] : '', words: wc.words,
     citations: wc.things.citations.count, figures: wc.things.figures.count,
-    equations: wc.things.equations.count, boxes: boxed.boxes.length, comments: commentCount, crossref, formatted, diagnostics };
+    equations: wc.things.equations.count, boxes: boxed.boxes.length, comments: commentCount, crossref, formatted, diagnostics, jsFigures };
+}
+
+/** Citation styles whose references are a numbered list (the rest get hanging indents and no numbers in print). */
+const NUMERIC_STYLES = /^(?:vancouver|ieee|ama|nature|science|nlm|numeric)/i;
+
+/**
+ * The article as one HTML document for paper, from its Markdown: renderArticle, then printHTML (print.js), with the
+ * paper stylesheet inlined. No editor, no window needed: a host's page, or a server with headless Chrome, makes a PDF
+ * from it (docs/editor.md, "Printing and PDF", has the recipe).
+ * @param {string} text  The article's Markdown (the body, without front matter).
+ * @param {object} [settings]  The document's settings (resolveDocument's result, or a partial object).
+ * @param {object} [options]  renderArticle's options (render, components, works, citations, math, mathMacros,
+ *   imageURL, blocks, refNames) and printHTML's (title, lang, page, locale, urls, runningHead, pageNumbers,
+ *   notesHeading, referencesNumbered, css, articleClass). `title` defaults to the article's first # heading.
+ * @returns {string}
+ */
+export function printDocument(text, settings, options = {}) {
+  const r = renderArticle(String(text ?? ''), { hoverTitles: false, ...options, document: settings });
+  const style = options.citations?.citationStyle || '';
+  return printHTML({ referencesNumbered: NUMERIC_STYLES.test(style), ...options, settings, title: options.title || r.title, article: r.html });
 }
 
 /**
@@ -341,6 +477,12 @@ export function recoveryChoice(given, kept) {
  * @param {(name: string) => string} [options.zoneLabel]  A zone's readers in words, for the merge view ("members only").
  * @param {{ fetch?: Function, accepted?: Function, extraItems?: Function, onExtraItem?: Function }} [options.merge]
  *   Merging when a Save is refused with `conflict`, or a newer version arrives (docs/editor.md, "Merging").
+ * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number, licences?: Array<string|{ value: string, label?: string }> }} [options.figures]
+ *   Figures. Live figures ({figure js:<name> | …}): the host's renderers by name (with window.DraftFigures's, which
+ *   these win over), `staticSVG({ name, label, tag })` → a saved SVG string to show when a figure's renderer isn't
+ *   here, the time a renderer may take (default 10 s), and the width static drawings are made at (default 640).
+ *   docs/editor.md, "Live figures". Only registered code runs; the text never carries code. `licences`: more choices
+ *   for the Figure dialog's licence menu, after the standard ones (LICENCES, js-figure-dialog.js).
  * @param {object} [options.importer]  Turns on Import citations: { process, describe?, siteCache?, recordId?,
  *   onRecords? } (see src/editor/importer.js). `process` is citation.inator's processImportRequest.
  * @param {{ lookup?: Function, cache?: object, describe?: Function, kept?: object }} [options.cues]  Suggested cues
@@ -362,7 +504,7 @@ export function mountEditor(root, options = {}) {
   // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
   F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
     try {
-      const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: o.citations.citationStyle || 'chicago-author-date',
+      const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: citationOptions(docSettings(), o.citations).citationStyle,
         citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite', namespace: 'di-example' });
       const t = document.createElement('template'); t.innerHTML = r.html;
       const p = t.content.querySelector('p'); if (!p) return null;
@@ -423,6 +565,8 @@ export function mountEditor(root, options = {}) {
     'break-page': 'M5 4v5h14V4M5 20v-5h14v5M3 12h2M8 12h2M14 12h2M19 12h2',
     'break-column': 'M5 4h5v16H5zM14 4h5v16h-5zM12 3v2M12 8v2M12 14v2M12 19v2',
     'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
+    // Stop wrapping: a float on the left, lines beside it, and a full-width line below it.
+    'break-wrap': 'M4 4h6v7H4zM13 5h7M13 8h7M13 11h7M4 15h16M4 19h16',
     // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
     count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
     // The Edit menu (and its keys): undo and redo arrows, scissors, two sheets, a clipboard, a dashed frame, a lens.
@@ -445,12 +589,18 @@ export function mountEditor(root, options = {}) {
     // Insert → Comment… (a speech bubble), Tools → Comments… (two), and a thread's Mark urgent (a flag).
     comment: 'M4 5h16v11H10l-4 3.5V16H4zM8 9.5h8M8 12.5h5',
     comments: 'M3 4h12v8H8l-3 2.5V12H3zM18 8h3v9h-2v2.5L16 17H9v-2',
-    flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6'
+    flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6',
+    // The context menu's own (it shares the Edit menu's for Cut, Copy, Paste, and Find): a cross, and four arrows.
+    remove: 'M6 6l12 12M18 6 6 18',
+    // Its submenus: Insert ▸ a plus, Format ▸ a letter T.
+    insert: 'M12 5v14M5 12h14',
+    format: 'M5 7V4h14v3M12 4v16M9 20h6',
+    move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
   // A menu item, with the same icon (or letter) as its button, where it has one: the menus and the buttons look alike.
-  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
+  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', normal: '¶', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
   const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
     : ICONS[cmd] ? (i => (i.setAttribute('class', 'di-icon di-mi-icon'), i))(icon(cmd)) : null;
   const mi = (cmd, label, { key, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
@@ -469,14 +619,15 @@ export function mountEditor(root, options = {}) {
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
+  // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
-  const submenu = (label, items, iconName) => {
-    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub' },
+  const makeSub = (label, items, iconName, extra = {}) => {
+    const item = el('button', { type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'di-has-sub', ...extra },
       [iconName && mark(iconName), el('span', { text: label }), el('span', { class: 'di-key', 'aria-hidden': 'true', text: '▸' })].filter(Boolean));
     const menu = el('div', { class: 'di-menu di-submenu', role: 'menu', 'aria-label': label, hidden: true }, items);
-    subs.push({ item, menu, items });
-    return el('div', { class: 'di-subwrap' }, [item, menu]);
+    return { item, menu, items, wrap: el('div', { class: 'di-subwrap' }, [item, menu]) };
   };
+  const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
   // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
@@ -552,8 +703,13 @@ export function mountEditor(root, options = {}) {
 
   // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  const ib = (cmd, label, { glyph, key, show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
-    label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
+  // A glyph button's name starts with what it shows, as the Equation palette's keys do (keyName in equation.js), so
+  // speech input and a screen reader match the key (WCAG 2.5.3, Label in Name): "x², Superscript". A name that already
+  // holds its glyph ("Bold" for B, "Italic" for I, "Strikethrough" for S, "Heading" for H) is left as it is. `hint`
+  // goes in the tooltip only, never in the name.
+  const glyphName = (glyph, label) => (!glyph || label.includes(glyph) ? label : `${glyph}, ${label}`);
+  const ib = (cmd, label, { glyph, key, hint = '', show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
+    label + (hint ? ` (${hint})` : '') + (key ? ` (${keyName(key)})` : ''), { 'aria-label': glyphName(glyph, label), ...extra });
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
@@ -564,14 +720,15 @@ export function mountEditor(root, options = {}) {
   ]);
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
     // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
-    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column and section breaks).
+    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column, section, and stop-wrapping
+    // breaks; and a box, labelled like the other insert buttons, around the selected lines).
     el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
       COMMENTS_ON && ib('comment', 'Comment', { show: true, extra: { title: `Comment on the selected words (${MAC ? '⌘⌥M' : 'Ctrl+Alt+M'})` } })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
-      ib('box', 'Box: a border around text (wraps the selected lines)')]),
+    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
+      ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
     el('div', { class: 'di-group' }, [editButton])
   ]);
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
@@ -613,6 +770,16 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('mousedown', () => { keyed = false; }, true);
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
+  // A dialog's select gets the same treatment (editor.css: its ring only with di-ring). Safari and Chromium both match
+  // :focus-visible when a select is clicked, so a click drew a thick ring outside its border while the browser's own
+  // menu opened over it: the select looked doubled (Randal, 25 Dec 2026). The ring now comes only from the keyboard:
+  // Tab to it, or a key pressed in it (not Escape, which only closes its menu).
+  const dialogSelect = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog select');
+  document.addEventListener('focusin', e => { if (dialogSelect(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
+  document.addEventListener('pointerdown', e => { if (dialogSelect(e.target)) e.target.classList.remove('di-ring'); }, true);
+  document.addEventListener('keydown', e => {
+    if (dialogSelect(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
+  }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
@@ -812,16 +979,34 @@ export function mountEditor(root, options = {}) {
     const kept = fields ? readDocumentSettings(frontMatter).value : hostDoc;
     events.emit('document', { changes: nulls(changes), paths, document: kept === undefined ? {} : structuredClone(kept), settings: docSettings() });
   }
+  // The Citations tab's example: one work this page cites (else the site's first), as citation.inator formats it in
+  // these settings' style, in the text and in the list. Null without the compiler, or when it can't.
+  function citeSample(settings) {
+    const c = o.citations;
+    if (!c?.compileHTML || !c.cache) return null;
+    const records = (c.cache.records || []).filter(r => r && r.state !== 'unresolved' && r.id);
+    if (!records.length) return null;
+    const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
+    const ids = new Set(records.map(r => r.id));
+    const cited = [...source.value.matchAll(new RegExp(`\\{${kw}\\s+(?:local:)?([^\\s|}]+)`, 'g'))].map(m => m[1]).find(id => ids.has(id));
+    try {
+      const r = c.compileHTML(`<p>{${kw} ${cited || records[0].id}}</p>\n{${kw} endnote}`, c.cache, { ...citationOptions(settings, c), citationKeyword: kw, namespace: 'di-sample' });
+      const t = document.createElement('template'); t.innerHTML = r.html;
+      const inText = t.content.querySelector('.citation-cluster')?.textContent.trim();
+      const entry = t.content.querySelector('.citation-endnotes li > span')?.textContent.trim();
+      const heading = t.content.querySelector('.citation-endnotes h2')?.textContent.trim();
+      return inText && entry ? { inText, entry, heading: heading || '' } : null;
+    } catch { return null; }
+  }
   function openDocDialog() {
     if (docDraft) return;
     const listening = events.has('document');
     // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
     // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, wordCount: countSentence,
-      where: fields ? `${applyLabel} keeps them in this page’s front matter, under document:, with the page.`
-        : listening ? `${applyLabel} gives them to the site, which keeps them with this page when the page is saved.`
-          : 'This site doesn’t keep document settings yet: they last until the page is closed.',
+    // Only what the buttons can't show: a body-only host keeps them when the page is saved, or not at all.
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence,
+      where: fields ? '' : listening ? 'Kept when the page is saved.' : 'This site doesn’t keep document settings yet: they last until the page is closed.',
       state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
       preview: value => { docDraft = { value }; settingsShown(false); },
       save: value => saveDocument(value),
@@ -841,7 +1026,8 @@ export function mountEditor(root, options = {}) {
     return wordCount(counted, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
   }
   const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
-  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `Word count: ${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}.`; };
+  // The What counts tab's example: "4,212 / 4,000 words, 212 over".
+  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}`; };
   // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
   // it matches the document's settings.
   let countViewing = null;
@@ -935,6 +1121,9 @@ export function mountEditor(root, options = {}) {
       const words = refText(m.label, numbers, names);
       if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
     }
+    // Footnotes: a reference reads as the number the reader sees ("1", raised), a hint of its note on hover; a
+    // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
+    for (const f of footnoteChips(text)) if (!inBlock(f.from, f.to) && !found.inCode(f.from)) out.push(f);
     if (o.math?.katex) {
       for (const m of maths) {
         if (m.kind !== 'math') continue;
@@ -963,6 +1152,9 @@ export function mountEditor(root, options = {}) {
       + (caption ? `<div class="di-card-caption">${esc(caption)}</div>` : '');
   }
   function figureCard(d, name, what) {
+    const live = /^js:[a-z][a-z0-9_-]*$/.test(d.src || '');
+    if (live) return `<span class="di-card-thumb di-card-nothumb di-card-live">Live</span><div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
+      + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(d.src)}</div></div>`;
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
       : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
@@ -981,8 +1173,30 @@ export function mountEditor(root, options = {}) {
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
     if (findTables(source.value).some(t => t.start === at)) { source.setSelectionRange(at, at); COMMANDS.table(); return; }
+    if (openFootnote(at)) return;
     source.setSelectionRange(at + 1, at + 1);
     COMMANDS.edit();
+  }
+  // A footnote chip was chosen. A reference goes to its note: the cursor just after the note's "[^1]:" chip, where its
+  // text can be changed in place. A note's chip goes back to where the note is first used, the cursor just after it.
+  // Nothing in the text changes.
+  function openFootnote(at) {
+    const { refs, defs } = findFootnotes(source.value);
+    const ref = refs.find(r => r.start === at), def = !ref && defs.find(d => d.start === at);
+    if (!ref && !def) return false;
+    const v = source.value, label = (ref || def).label;
+    const note = defs.find(d => d.first && d.label === label);
+    if (ref || !def.first) {
+      const to = note.end + (v[note.end] === ' ' || v[note.end] === '\t' ? 1 : 0);
+      source.setSelectionRange(to, to); source.focus();
+      announce(`${note.n ? 'Footnote ' + note.n : 'The note ' + label}: ${note.note.trim() ? 'its text is at the cursor, to change in place.' : 'empty; type the note.'}`);
+      return true;
+    }
+    const first = refs.find(r => r.label === label);
+    if (!first) { source.setSelectionRange(def.end, def.end); source.focus(); announce(`The note [^${label}] isn’t used in the text, so readers won’t see it.`); return true; }
+    source.setSelectionRange(first.end, first.end); source.focus();
+    announce(`Footnote ${first.n}, where it’s first used.`);
+    return true;
   }
 
   // ---------- References: go to what one points at, or point it elsewhere ----------
@@ -1056,6 +1270,55 @@ export function mountEditor(root, options = {}) {
   const blockAt = (text, at) => blocks(text).find(b => at >= b.start && at <= b.end);
   // An upload lives only in the browser it was made in; elsewhere renderArticle says so instead of a broken image.
   const imageURL = p => notImageFile(p) ? null : F.assets[p] || (SAMPLES.has(p) || !p.startsWith(o.publicFolder + '/') || !o.storageKey ? p : null);
+  // ---------- Live figures ({figure js:<name> | …}) ----------
+  // Only renderers the host registered draw (o.figures.renderers, then window.DraftFigures); the text never carries
+  // code. Drawings are kept by what made them (drawingKey), so the preview, redrawn at every pause in typing, shows a
+  // drawing at once once it has been made; a renderer still working when its figure leaves the text is cancelled.
+  const FIGS = { timeout: DEFAULT_TIMEOUT, width: 640, ...(o.figures || {}) };
+  const drawings = new Map(), drawing = new Map(), warnedRenderers = new Set();
+  function figureRenderers() {
+    const all = resolveRenderers(FIGS.renderers, window.DraftFigures?.renderers);
+    for (const p of all.problems) if (!warnedRenderers.has(p.name)) { warnedRenderers.add(p.name); console.warn(`draft.inator: the renderer js:${p.name} is left out: ${p.problems.join('; ')}.`); }
+    return all;
+  }
+  // The preview's colours, for a renderer that wants them; renderers should draw ink with currentColor, so dark mode
+  // and print follow by themselves.
+  function figureTheme() {
+    const cs = getComputedStyle(preview), v = k => cs.getPropertyValue(k).trim();
+    return { mode: /dark/.test(cs.colorScheme || '') ? 'dark' : 'light', ink: v('--di-ink') || cs.color, background: v('--di-bg'), accent: v('--di-accent'), muted: v('--di-muted') };
+  }
+  const figureOptions = () => ({ renderers: figureRenderers(), cache: drawings, staticSVG: FIGS.staticSVG, mode: figureTheme().mode });
+  const keep = (key, value) => { drawings.set(key, value); if (drawings.size > 60) drawings.delete(drawings.keys().next().value); };
+  function fillFigure(key) {
+    const hit = drawings.get(key);
+    for (const slot of preview.querySelectorAll('.di-jsfig-pending')) {
+      if (slot.dataset.diJsfigKey !== key) continue;
+      slot.classList.remove('di-jsfig-pending'); slot.removeAttribute('aria-busy');
+      if (hit.markup) { slot.removeAttribute('role'); slot.removeAttribute('aria-label'); slot.innerHTML = hit.markup; }
+      else { slot.classList.add('di-jsfig-error'); slot.setAttribute('role', 'group'); slot.innerHTML = ''; slot.append(el('p', { text: slot.getAttribute('aria-label') || '' }), el('p', { class: 'di-jsfig-note', text: `This figure couldn't be drawn: ${hit.error}.` })); }
+    }
+  }
+  // An SVG drawing is marked with what made it (stampSVG); a renderer that draws HTML (a canvas, say) is shown as it is.
+  const stampFigure = (markup, j) => (/<svg\b/i.test(markup) ? stampSVG(markup, { name: j.name, label: j.label, fingerprint: j.renderer.fingerprint, tag: j.tag, params: j.values, alt: j.alt }) : markup);
+  function drawFigures(jobs = []) {
+    const wanted = new Set(jobs.map(j => j.key));
+    for (const [key, job] of drawing) if (!wanted.has(key)) { job.controller.abort(); drawing.delete(key); }
+    const theme = figureTheme();
+    for (const j of jobs) {
+      if (drawing.has(j.key)) continue;
+      const controller = new AbortController();
+      const slot = [...preview.querySelectorAll('.di-jsfig-pending')].find(x => x.dataset.diJsfigKey === j.key);
+      const width = Math.round(slot?.getBoundingClientRect().width || FIGS.width);
+      const promise = renderFigure(j.renderer, j.values, { el: el('div'), theme, signal: controller.signal, width, timeout: FIGS.timeout })
+        .then(markup => keep(j.key, { markup: stampFigure(markup, j) }))
+        .catch(e => { if (e.name !== 'AbortError') keep(j.key, { error: e.message }); })
+        .finally(() => { if (drawing.get(j.key)?.controller === controller) { drawing.delete(j.key); if (drawings.has(j.key)) fillFigure(j.key); } });
+      drawing.set(j.key, { controller, promise });
+    }
+  }
+  // Waits for the figures being drawn (before printing or exporting), up to the time limit.
+  const figuresDrawn = () => Promise.race([Promise.all([...drawing.values()].map(j => j.promise)), new Promise(r => setTimeout(r, FIGS.timeout))]);
+
   // A long paper takes a while to draw (a 30,000-character article with citations and equations, about a second or
   // two), so the preview catches up just after typing pauses, with a quiet cue; a short one is drawn at once.
   let renderTimer = null, renderCost = 0;
@@ -1095,7 +1358,7 @@ export function mountEditor(root, options = {}) {
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(full(), { comments: COMMENTS_ON ? 'mark' : 'strip', render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes });
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions() });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
       for (const [k, v] of Object.entries({ 'panel-title': 'Citation details', 'panel-icon': 'none', 'access-settings': 'off', 'access-layout': 'flat', activation: 'hover', ...(o.citations.inspectorAttributes || {}) })) panel.setAttribute(k, v);
@@ -1103,6 +1366,7 @@ export function mountEditor(root, options = {}) {
       preview.replaceChildren(panel);
       try { panel.cache = o.citations.cache; } catch { /* the panel is a nicety: the formatted citations stand without it */ }
     } else preview.innerHTML = r.html;
+    drawFigures(r.jsFigures);
     // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
     // Comments: the commented words highlighted (in the editor only), and their count in the status line.
@@ -1245,6 +1509,7 @@ export function mountEditor(root, options = {}) {
     quote: () => prefixLines('> '),
     citation: () => openBlock('citation'),
     figure: () => openBlock('figure'),
+    'live-figure': () => openLive(null, { kind: 'live' }),   // the Figure dialog, starting as a live figure
     equation: async () => {
       const { openEquation } = await import('./equation.js');
       openEquation({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
@@ -1516,6 +1781,9 @@ export function mountEditor(root, options = {}) {
   // ---------- The block dialog ----------
   let editing = null;
   function openBlock(kind, range = null) {
+    // Every figure opens the one Figure dialog (js-figure-dialog.js): an image, or, once the host has registered a
+    // renderer, a live figure, with its disclosures, its licence menu, and what it writes beside the form.
+    if (kind === 'figure') { openLive(range); return; }
     const component = kind === 'citation' ? cite : figure;
     const data = range ? component.fromBlock(range.match) : kind === 'citation' ? { items: [{}] } : {};
     editing = { kind, range: range && { start: range.start, end: range.end, raw: range.match[0] }, data };
@@ -1541,6 +1809,14 @@ export function mountEditor(root, options = {}) {
     dialog.showModal();
     const first = dFields.querySelector('select, input:not([type=hidden]):not(.visually-hidden)');
     if (first) first.focus();
+  }
+  async function openLive(range, opts = {}) {
+    if (!range && opts.kind === 'live' && !figureRenderers().size) { announce('There are no live figures on this page: the site hasn\'t registered a renderer.'); return; }
+    const { openJsFigure } = await import('./js-figure-dialog.js');
+    openJsFigure({ el, root, figure, forms: F, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
+      replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'figure' }), announce, focus: () => source.focus(),
+      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL, licences: FIGS.licences,
+      labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {
     if (kind === 'citation' && d.items?.some(it => F.pendingChecks(it, cite.bound).length)) return 'Some things are marked to check: choose Keep or Clear for each.';
@@ -1664,14 +1940,19 @@ export function mountEditor(root, options = {}) {
     });
   });
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
-  function openSub(sub, focus) {
-    for (const x of subs) if (x !== sub) closeSub(x, false);
+  // `group`: the submenus it's among (the menubar's, or a context menu's), so opening one closes the others, but not
+  // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
+  const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  function openSub(sub, focus, group = subs) {
+    for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
-    if (focus) (sub.items.find(x => x.getAttribute('aria-checked') === 'true') || sub.items[0]).focus();
+    const list = subItemsOf(sub.menu);
+    if (focus) (list.find(x => x.getAttribute('aria-checked') === 'true') || list[0])?.focus();
   }
-  function closeSub(sub, refocus) {
-    if (!sub) { for (const x of subs) closeSub(x, false); return; }
+  function closeSub(sub, refocus, group = subs) {
+    if (!sub) { for (const x of group) closeSub(x, false, group); return; }
     if (sub.menu.hidden) return;
+    for (const x of group) if (x !== sub && sub.menu.contains(x.item)) closeSub(x, false, group);
     sub.menu.hidden = true; sub.item.setAttribute('aria-expanded', 'false');
     if (refocus) sub.item.focus();
   }
@@ -1810,6 +2091,7 @@ export function mountEditor(root, options = {}) {
   // dropped, and images that only this page can see (uploads not yet saved, the site's sample images) put in the file.
   async function articleForExport() {
     if (preview.classList.contains('di-updating')) render();   // a long article's preview may be waiting for typing to pause
+    await figuresDrawn();
     const copy = preview.cloneNode(true);
     const inspector = copy.querySelector(':scope > citation-inspector');
     if (inspector) inspector.replaceWith(...inspector.childNodes);
@@ -1850,15 +2132,65 @@ export function mountEditor(root, options = {}) {
     },
     pdf: () => printArticle()
   };
-  function printArticle() {
+  // ---------- Print: the article on paper (print.js), in a frame of its own ----------
+  // File → Print… and ⌘P in the editor print a paper document made from the preview (or, with the print option's
+  // `render`, from the text through that renderer): its own serif type, page size, margins, page numbers, and breaks,
+  // in an iframe, so neither the editor's chrome nor the host's page and styles print, and dark mode never reaches it.
+  // The stylesheet is adopted (CSSOM), not inlined, so a strict style-src CSP doesn't block it.
+  const PRINT = FILE.printOptions || {};
+  const printSettings = () => {
+    const settings = docSettings(), style = o.citations?.citationStyle || '';
+    return { title: docTitle(), lang: document.documentElement.lang || 'en', settings, page: PRINT.page,
+      locale: navigator.language, urls: !!PRINT.urls, justify: PRINT.justify, runningHead: PRINT.runningHead, pageNumbers: PRINT.pageNumbers,
+      notesHeading: PRINT.notesHeading, referencesNumbered: PRINT.referencesNumbered ?? NUMERIC_STYLES.test(style), articleClass: o.previewClass };
+  };
+  async function paperArticle() {
+    if (typeof PRINT.render !== 'function') return articleForExport();
+    feed.flush();
+    const r = renderArticle(source.value, { render: PRINT.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: false,
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
+    return r.html;
+  }
+  /** The paper document, as printHTML makes it: `css: false` leaves the stylesheet out (printCSS gives it). */
+  async function paperHTML({ css = true, article } = {}) {
+    feed.flush();
+    return printHTML({ ...printSettings(), css, article: article ?? await paperArticle() });
+  }
+  let printFrame = null;
+  async function printArticle() {
     if (typeof FILE.print === 'function') { hostItem(FILE.print)(); return; }
-    if (preview.classList.contains('di-updating')) render();
-    markPrintPath();
-    window.print();
+    if (!FILE.print) return;
+    const opener = document.activeElement;
+    feed.flush();
+    const article = await paperArticle();
+    const html = await paperHTML({ css: false, article });
+    if (printFrame) printFrame.remove();
+    const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
+    root.append(frame);
+    const win = frame.contentWindow, doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    try {
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(printCSS({ ...printSettings(), article }));   // with the boxes' custom values as rules
+      doc.adoptedStyleSheets = [sheet];
+    } catch { /* a browser without constructable stylesheets prints the article unstyled rather than not at all */ }
+    // Pictures drawn before printing (each waits at most a few seconds).
+    await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
+      img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); setTimeout(ok, 4000); })));
+    await doc.fonts?.ready;
+    // Afterwards, focus goes back where it was (the text, or the menu's button), and the frame goes.
+    const done = () => {
+      if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
+      setTimeout(() => { if (printFrame === frame) { frame.remove(); printFrame = null; } }, 500);
+    };
+    win.addEventListener('afterprint', done, { once: true });
+    win.focus();
+    win.print();
+    announce('Printing the article.');
   }
   Object.assign(COMMANDS, {
     save: doSave,
-    print: printArticle,
+    print: () => { printArticle(); },
     ...Object.fromEntries(FILE.export.map(x => ['export-' + x, exportAs[x]])),
     ...Object.fromEntries([['file-new', FILE.new], ['file-open', FILE.open], ['save-version', FILE.saveVersion], ['versions', FILE.versions],
       ['settings', FILE.settings]].filter(([, fn]) => typeof fn === 'function').map(([k, fn]) => [k, hostItem(fn)]))
@@ -1922,6 +2254,200 @@ export function mountEditor(root, options = {}) {
   }
   if (typeof FILE.importFile === 'function') COMMANDS.open = hostItem(FILE.importFile);
   if (typeof FILE.importCitations === 'function') COMMANDS.import = hostItem(FILE.importCitations);
+
+  // ---------- The text's context menu (context-menu.js) ----------
+  // Right-click in the text, or Shift+F10 or the menu key, opens a small menu at the pointer or the caret, drawn as the
+  // menubar's menus are. What it holds depends on where: a selection, a chip, or empty text. Alt (Option) with the
+  // right-click gives the browser's own menu, for its spelling suggestions; `contextMenu: false` turns ours off.
+  // Other features add items to `contextItems` (comments: Comment…); hosts through the option's `items`.
+  const CTX = resolveContextMenu(o);
+  for (const p of CTX.problems) console.warn('draft.inator: ' + p);
+  const contextItems = createContextItems();
+  const canWrite = !!(globalThis.navigator?.clipboard?.writeText && window.isSecureContext);
+  let ctxMenu = null, ctxKeyHeld = false;
+  const keyText = k => (k && k.length === 1 ? keyName(k) : k);
+  // Where the caret is on the screen: Tidy view asks CodeMirror; a text box is measured with a hidden copy of it.
+  function caretPoint() {
+    if (source.tidy) { const c = source.caretRect(); if (c) return { x: c.left, y: c.bottom + 2 }; }
+    const ta = source.tidy ? sourceBox : source, r = ta.getBoundingClientRect();
+    if (source.tidy) return { x: r.left + 24, y: r.top + 24 };
+    const cs = getComputedStyle(ta), m = document.createElement('div'), probe = document.createElement('span');
+    for (const k of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+      'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight',
+      'textTransform', 'wordSpacing', 'textIndent', 'tabSize']) m.style[k] = cs[k];
+    Object.assign(m.style, { position: 'fixed', left: '0', top: '0', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', overflow: 'hidden' });
+    m.textContent = ta.value.slice(0, ta.selectionEnd); probe.textContent = '\u200b'; m.append(probe);
+    document.body.append(m);
+    const mr = probe.getBoundingClientRect(); m.remove();
+    const x = r.left + mr.left - ta.scrollLeft, y = r.top + mr.bottom - ta.scrollTop + 2;
+    return { x: Math.min(Math.max(x, r.left), r.right), y: Math.min(Math.max(y, r.top), r.bottom) };
+  }
+  function closeContextMenu(refocus) {
+    if (!ctxMenu) return;
+    ctxMenu.remove(); ctxMenu = null;
+    document.removeEventListener('pointerdown', outsideContext, true);
+    window.removeEventListener('resize', dropContext); window.removeEventListener('blur', dropContext);
+    if (refocus) source.focus();
+  }
+  const dropContext = () => closeContextMenu(false);
+  const outsideContext = e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeContextMenu(false); };
+  // What the menu is opened on, and what it can offer there.
+  function contextNow(hit) {
+    const a = source.selectionStart, z = source.selectionEnd, off = frontMatter.length, v = source.value;
+    const chips = chipsIn(v);
+    const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
+    const tidyOn = !!source.tidyOn;
+    // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
+    const line = lineContext(v, a, { tables: findTables(v), boxes: findBoxes(v, { presets: BOX_PRESETS }).boxes, inCode: codeFinder(v) });
+    return {
+      kind, line, at: off + z, text: whole(),
+      selection: { start: off + a, end: off + z, text: v.slice(a, z) },
+      chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
+      body: { chip, chips },
+      has: { cut: !!COMMANDS.cut, copy: !!COMMANDS.copy, paste: canPaste && !!COMMANDS.paste, copyTag: canWrite, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
+        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        table: !INSERT_OFF.has('table'), move: tidyOn && !!chip && !chip.fixed, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
+    };
+  }
+  // The editor's own items, run: Cut, Copy, Paste, and Find are the Edit menu's (as configured there). A citation or
+  // cross-reference on a selection goes after it, never in its place.
+  const after = () => source.setSelectionRange(source.selectionEnd, source.selectionEnd);
+  // Format ▸'s heading levels, Normal text, Quote, and lists change the line's marks only (lineFormat): Heading 3 on a
+  // ## line makes it ###, not ### ##.
+  const NAMES = { 0: 'Normal text', 1: 'Heading 1', 2: 'Heading 2', 3: 'Heading 3', quote: 'Quote', ul: 'Bulleted list', ol: 'Numbered list' };
+  const formatLines = (what, ctx) => {
+    const r = lineFormat(source.value, source.selectionStart, source.selectionEnd, what);
+    if (r.text === source.value.slice(r.start, r.end)) return;
+    replace(r.start, r.end, r.text, r.select);
+    const was = ctx.line || {};
+    announce(typeof what === 'number' ? `${NAMES[what]}.` : `${NAMES[what]} ${(what === 'quote' ? was.quote : was.list === what) ? 'off' : 'on'}.`);
+  };
+  const CONTEXT_RUN = {
+    citation: () => { after(); COMMANDS.citation(); },
+    reference: () => { after(); COMMANDS.reference(); },
+    figure: () => { after(); COMMANDS.figure(); },
+    h1: ctx => formatLines(1, ctx), h2: ctx => formatLines(2, ctx), h3: ctx => formatLines(3, ctx), normal: ctx => formatLines(0, ctx),
+    quote: ctx => formatLines('quote', ctx), ul: ctx => formatLines('ul', ctx), ol: ctx => formatLines('ol', ctx),
+    'chip-edit': ctx => openChip(ctx.body.chip.from),
+    'chip-remove': ctx => {
+      const c = ctx.body.chip, v = source.value;
+      const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
+        findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
+      const r = removeChip(v, c, { pair });
+      replaceAs('block', r.start, r.end, r.text, [r.text.length, r.text.length], null);
+      announce(`${String(c.title || c.kind).split(/[.:] /)[0]} removed. Undo puts it back.`);
+    },
+    'chip-copy': async ctx => { try { await navigator.clipboard.writeText(ctx.chip.text); announce('Tag copied.'); } catch { announce('The browser didn’t allow copying here.'); } },
+    'chip-move': ctx => source.moveHint(ctx.body.chip.from)
+  };
+  function runContext(it, ctx) {
+    if (it.section === 'more') { feed.flush(); return it.run(); }
+    if (CONTEXT_RUN[it.id]) return CONTEXT_RUN[it.id](ctx);
+    if (COMMANDS[it.id]) return COMMANDS[it.id]();
+  }
+  function openContextMenu(point, hit, byKeys) {
+    closeContextMenu(false);
+    const ctx = contextNow(hit);
+    const publicCtx = { kind: ctx.kind, at: ctx.at, text: ctx.text, selection: ctx.selection, chip: ctx.chip };
+    const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
+      ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
+    if (!list.length) return false;
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    // Items and submenus (Format ▸, Insert ▸, Break ▸), drawn as the menubar's are: a submenu with makeSub, an item
+    // with a check (Heading 2 ✓) as a menuitemradio or menuitemcheckbox, its check where the icon would be.
+    const ctxSubs = [], byId = new Map();
+    const draw = l => l.map(it => {
+      if (it === 'separator') return sep();
+      byId.set(it.id, it);
+      if (it.submenu) { const sub = makeSub(it.label, draw(it.submenu), it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) ? it.icon : null, { 'data-ctx-sub': it.id, tabindex: '-1' }); ctxSubs.push(sub); return sub.wrap; }
+      const checkable = it.role === 'menuitemradio' || it.role === 'menuitemcheckbox';
+      return el('button', { type: 'button', role: it.role || 'menuitem', 'data-ctx': it.id, tabindex: '-1', ...(checkable && { 'aria-checked': String(!!it.checked) }) },
+        [!(checkable && it.checked) && it.icon && (GLYPHS[it.icon] || ICONS[it.icon]) && mark(it.icon), el('span', { text: it.label }),
+          it.key && !(it.id === 'find' && typeof EDIT.find === 'function') && el('kbd', { class: 'di-key', text: keyText(it.key), 'aria-hidden': 'true' })].filter(Boolean));
+    });
+    const menu = el('div', { class: 'di-menu di-context-menu', role: 'menu', tabindex: '-1', 'aria-label': `Actions for ${what}` }, draw(list));
+    root.append(menu); ctxMenu = menu;
+    // Kept inside the window: shifted left, or opened upwards, where it would run off.
+    const w = menu.offsetWidth, h = menu.offsetHeight, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(point.x, W - w - 4)) + 'px';
+    menu.style.top = Math.max(4, point.y + h > H - 4 ? Math.max(4, point.y - h) : point.y) + 'px';
+    // A submenu opens to the right, or to the left where the window ends, and moves up where it would run off below.
+    const openCtxSub = (sub, focus) => {
+      sub.menu.classList.remove('di-sub-left'); sub.menu.style.top = '';
+      openSub(sub, focus, ctxSubs);
+      const r = sub.menu.getBoundingClientRect();
+      if (r.right > W - 4) sub.menu.classList.add('di-sub-left');
+      if (r.bottom > H - 4) sub.menu.style.top = `calc(-.4rem - ${Math.ceil(r.bottom - H + 8)}px)`;
+    };
+    for (const sub of ctxSubs) {
+      sub.wrap.addEventListener('mouseenter', () => openCtxSub(sub, false));
+      sub.wrap.addEventListener('mouseleave', () => closeSub(sub, false, ctxSubs));
+    }
+    const subOf = item => ctxSubs.find(x => x.item === item);
+    const items = (m = menu) => subItemsOf(m);
+    // From the keyboard the first item has focus; from the pointer the menu itself does (nothing highlighted, as in the
+    // system's own menus), and Down or Up then goes to the first or last item.
+    (byKeys ? items()[0] : menu).focus();
+    // The keys work in whichever menu has focus (the top, or a submenu): Up, Down, Home, End, and a letter move in it;
+    // Right (or Enter) opens a submenu, Left or Escape goes back out of one, as in the menubar; Escape at the top, or
+    // Tab, closes the menu.
+    menu.addEventListener('keydown', e => {
+      const here = document.activeElement?.closest?.('[role=menu]') || menu;
+      const inSub = ctxSubs.find(x => x.menu === here);
+      const l = items(here), i = l.indexOf(document.activeElement), sub = subOf(document.activeElement);
+      if (sub && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openCtxSub(sub, true); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? (e.key === 'ArrowDown' ? 0 : l.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length]?.focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1]?.focus(); }
+      else if (inSub && (e.key === 'ArrowLeft' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); closeSub(inSub, true, ctxSubs); }
+      else if (e.key === 'Escape' || e.key === 'Tab' || (e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); e.stopPropagation(); closeContextMenu(true); }
+      else if (e.key.length === 1 && /\S/.test(e.key)) {   // a letter: the next item starting with it
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const sb = e.target.closest('[data-ctx-sub]');
+      // A click opens it (the pointer on its way has usually opened it already: a click doesn't close it again).
+      if (sb) { openCtxSub(subOf(sb), true); return; }
+      const b = e.target.closest('[data-ctx]'); if (!b) return;
+      const it = byId.get(b.dataset.ctx);
+      closeContextMenu(true);
+      try { const r = runContext(it, ctx); if (r && r.catch) r.catch(err => console.error(err)); } catch (err) { console.error(err); }
+    });
+    // The right-click's own pointerdown has been and gone: the next one outside closes it.
+    document.addEventListener('pointerdown', outsideContext, true);
+    window.addEventListener('resize', dropContext); window.addEventListener('blur', dropContext);
+    return true;
+  }
+  if (CTX.on) {
+    source.addEventListener('contextmenu', e => {
+      if (e.altKey || dialog.open) return;   // Alt (Option): the browser's own menu, with spelling suggestions
+      if (ctxKeyHeld) { e.preventDefault(); return; }   // already opened from the keyboard (some systems send this on the key's release)
+      let hit = null;
+      if (source.tidy) {
+        hit = source.chipFor(e.target);
+        // A right-click outside the selection puts the caret there first (CodeMirror leaves it where it was).
+        const pos = !hit && source.posAtPoint(e.clientX, e.clientY);
+        if (pos != null && (pos < source.selectionStart || pos > source.selectionEnd)) source.setSelectionRange(pos, pos);
+        if (hit) source.setSelectionRange(hit.from, hit.from);
+      }
+      const fromKeys = !e.clientX && !e.clientY;
+      if (openContextMenu(fromKeys ? caretPoint() : { x: e.clientX, y: e.clientY }, hit, fromKeys)) e.preventDefault();
+    });
+    source.addEventListener('keydown', e => {
+      if (!((e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) || e.key === 'ContextMenu')) return;
+      e.preventDefault();
+      ctxKeyHeld = true;
+      // Until the key is let go, or the pointer is pressed (a right-click is the pointer's), or a second has passed.
+      const done = () => { ctxKeyHeld = false; document.removeEventListener('keyup', up, true); document.removeEventListener('pointerdown', done, true); };
+      const up = () => setTimeout(done, 50);
+      document.addEventListener('keyup', up, true); document.addEventListener('pointerdown', done, true);
+      setTimeout(done, 1000);
+      openContextMenu(caretPoint(), null, true);
+    });
+    source.addEventListener('scroll', dropContext);
+  }
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
   // everything on the way from <html> to the preview is marked, and in print everything beside that path is hidden
   // (editor.css, "Print"). ⌘P stays the browser's; this works for it too, and for print previews that fire no event.
@@ -1935,6 +2461,15 @@ export function mountEditor(root, options = {}) {
   }
   markPrintPath();
   if (FILE.print === true) window.addEventListener('beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
+  // ⌘P (Ctrl+P) in the editor, or in one of its dialogs: the editor's Print (the article on paper). Elsewhere on the
+  // page the key stays the browser's, whose print the stylesheet above limits to the preview.
+  if (FILE.print) document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
+    e.preventDefault();
+    printArticle();
+  });
   // ⌘S (Ctrl+S) anywhere in the editor: Save, when File has Save; otherwise the key is left to the page and browser.
   // Heard on the document, so it also works from the editor's dialogs and panels, and with nothing focused (after a
   // click on blank space); a press in another editor or field on the page is left to it.
@@ -2157,16 +2692,27 @@ export function mountEditor(root, options = {}) {
     announce(recoverText.textContent);
   }
 
-  // Another tab of this document: said once, in a small bar (and to screen readers).
+  // Another tab of this document: a small bar (and a word to screen readers) while one is open. It goes when the
+  // other tabs close (their bye, or their silence: tabPresence), and comes back when another opens. OK hides it for
+  // the tabs open now; a tab opened after that shows it again.
   const tabNoteText = el('span', { text: otherTabText({ versions: VERS.on }) });
   const tabNoteOk = el('button', { type: 'button', class: 'di-quiet', text: 'OK' });
   const tabNote = el('div', { class: 'di-recover di-tab-note', role: 'region', 'aria-label': 'Open in another tab', hidden: true }, [tabNoteText, el('span', { class: 'di-recover-actions' }, [tabNoteOk])]);
   recover.after(tabNote);
-  tabNoteOk.addEventListener('click', () => { tabNote.hidden = true; source.focus(); });
-  let toldOtherTab = false;
+  let otherTabs = new Set(), tabNoteSeen = new Set();   // the other tabs open now; those open when OK was pressed
+  tabNoteOk.addEventListener('click', () => { tabNoteSeen = new Set(otherTabs); tabNote.hidden = true; source.focus(); });
+  const showTabNote = tabs => {
+    const wasShown = !tabNote.hidden, fresh = [...tabs].some(t => !otherTabs.has(t) && !tabNoteSeen.has(t));
+    otherTabs = new Set(tabs);
+    if (!tabs.size) {
+      tabNoteSeen = new Set();
+      tabNote.hidden = true;
+      if (wasShown) announce('This page is no longer open in another tab.');
+    } else if (fresh && !wasShown) { tabNote.hidden = false; announce(tabNoteText.textContent); }
+  };
   const presence = docName ? tabPresence({
     name: docName, tab: thisTab,
-    onOther() { if (toldOtherTab) return; toldOtherTab = true; tabNote.hidden = false; announce(tabNoteText.textContent); },
+    onChange: showTabNote,
     onClash() {   // a duplicated tab shares sessionStorage: this one takes a new id, keeping its copy under it
       const mine = store.get(tabDraftName(thisTab));
       thisTab = tabId(undefined, { renew: true });
@@ -2177,6 +2723,7 @@ export function mountEditor(root, options = {}) {
   if (presence) {
     window.addEventListener('pagehide', () => presence.bye());
     window.addEventListener('pageshow', e => { if (e.persisted) presence.hello(); });
+    document.addEventListener('visibilitychange', () => presence.beat());
   }
 
   // ---------- Citations typed by hand ----------
@@ -2855,6 +3402,13 @@ export function mountEditor(root, options = {}) {
     focus() { source.focus(); },
     setLayout,
     /**
+     * The article on paper, as one HTML document with its print stylesheet inlined (what File → Print… prints): for
+     * a host that makes PDFs, or headless Chrome. Resolves to a string. See docs/editor.md, "Printing and PDF".
+     */
+    printHTML: () => paperHTML(),
+    /** File → Print… (the editor's own, or the host's function). */
+    print: () => printArticle(),
+    /**
      * Listen for 'change' ({ text, source }) or 'provenance' ({ kind, range, text, detail }). Returns a function that
      * stops listening. See docs/editor.md, "API for hosts".
      */
@@ -2877,6 +3431,22 @@ export function mountEditor(root, options = {}) {
       const r = replaceAs('insert', a, b, String(value ?? ''), null, {});
       return { start: off + r.start, end: off + r.end };
     },
+    /**
+     * A live figure's static drawing, for print, export, or to save beside the text: the SVG its renderer makes (toSVG,
+     * else render), stamped with the renderer, its fingerprint, and the figure's tag and settings (js-figures.js,
+     * stampSVG). Resolves to null when no live figure has that label; rejects when it can't be drawn.
+     */
+    async figureSVG(label) {
+      const f = findJsFigures(source.value).find(x => x.label === label);
+      if (!f) return null;
+      const [r] = await renderStatic(f.tag, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width });
+      if (r.status !== 'ok') throw new Error(r.errors.map(e => e.message).join('; '));
+      return r.svg;
+    },
+    /** Every live figure's static drawing: renderStatic's result for the article (each with its label, status, and svg). */
+    figureSVGs() { return renderStatic(source.value, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width }); },
+    /** The live-figure renderers this editor can use, by name. */
+    get figureRenderers() { return [...figureRenderers().keys()]; },
     /**
      * The site's description of works changed while the page is open (its build ran again): `works` in
      * DRAFT_WORKS's shape. Cues that were the generated ones are refreshed in the text, as one undoable step; cues

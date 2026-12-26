@@ -120,7 +120,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `fullWindow` | Fill the window (or the element's box) with no frame, instead of a framed box | `false` |
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
 | `layouts` | The arrangements View → Arrangement offers, such as `['write']` for a host with its own preview; with one, Arrangement is left out | All four |
-| `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
+| `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break, box }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
 | `changeDelay` | Milliseconds typing pauses before `'change'` reports it; `0` for every keystroke | `300` |
 | `bodyOnly` | The text box holds the whole text; nothing is split off as front matter | On unless `collection` or `fields` |
 | `header` | An element of yours, shown above the toolbar and text | None |
@@ -213,7 +213,7 @@ mountEditor(el, { text, render, save,
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
 | `settings` | Document settings… | On |
 | `export` | Export ▸ Markdown, HTML, PDF | `['markdown', 'html', 'pdf']` |
-| `print` | Print… | On (`false` also removes the editor's print stylesheet) |
+| `print` | Print… (⌘P in the editor) | On: the article on paper. `false` also removes the editor's print stylesheet and ⌘P; your function replaces it; `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` sets it up ([Printing and PDF](editor.md#printing-and-pdf)) |
 | `more` | Your items, after Versions… | None. `[{ label, run }]`, or `{ label, items: [{ label, run }] }` for a submenu |
 
 ## 5. Events
@@ -361,6 +361,18 @@ mountEditor(el, { text, render, save,
   markers after the writer reviews each. `handTyped` (`'require'`, `'block'`, `'warn'`, `'off'`) says how firmly Save
   waits for typed citations; `siteWorks` (`'offer'`, `'prefer'`, `'require'`) how strongly to reuse the site's works.
   See [the editor in depth](editor.md#importing-citations).
+- **Live figures** (`figures`): `{figure js:<name> | …}` drawn by renderers you register, from typed settings in the
+  tag; Insert → Figure… with Image or Live figure, a form drawn from the renderer's settings, and stamped static SVGs
+  for print, export, and your server (`editor.figureSVG(label)`, `renderStatic`). Only your registered code runs; the
+  text never carries code.
+
+  ```js
+  import { wave } from './my-renderers.js';   // { label, params, render, toSVG?, fingerprint?, validate? }
+  mountEditor(el, { text, render, figures: { renderers: { wave }, staticSVG: ({ label }) => savedSVGs[label] ?? null } });
+  ```
+
+  See [the editor in depth](editor.md#live-figures): the renderer's shape, a complete minimal example, the trust
+  model, and keeping static drawings next to the text.
 - **Word import** (File → Import a file…) needs nothing: it runs in the browser (`DecompressionStream`).
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
@@ -389,6 +401,8 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: da
   own API hosts as usual.
 - Downloads (Export) use a `Blob` and a temporary link: nothing extra.
 - Trusted Types (`require-trusted-types-for 'script'`) is not supported: the preview sets `innerHTML`.
+- Live figures: a renderer's SVG is put in the preview as it is, so under `style-src 'self'` it draws with
+  presentation attributes (`fill`, `stroke`), not `style` attributes or `<style>` elements.
 
 ## 10. Theming
 
@@ -450,7 +464,7 @@ on the element:
 | ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits maths already there) |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
 | Escape | Leave Plain; close a menu, dialog, or panel | The document while Plain is on; otherwise the editor | Not configurable |
-| ⌘P | The browser's Print (the editor's print stylesheet prints the article alone) | Not taken: the browser's own | `file: { print: false }` removes the print stylesheet |
+| ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
 | ⌘N, ⌘O | Not taken | | |
 | Arrows, Home, End, Enter, Space | The menu bar and menus (a real ARIA menu bar) | The menu bar | |
 | N, P (J, K), 1–4, E | Next and previous conflict, choose, edit | The merge view, outside its text boxes | |
@@ -472,7 +486,9 @@ app-wide rules to your own containers, or reset inside the editor. Watch especia
 
 **CSS leaking out.** `editor.css` touches only `.di-*` classes, with two deliberate exceptions inside `@media print`:
 while an editor is shown and Print is on, everything on the page outside the path from `<html>` to the preview is
-hidden in print (`.di-print-path`). Set `file: { print: false }` if your page prints its own way. The class
+hidden in print (`.di-print-path`). Set `file: { print: false }` if your page prints its own way. File → Print… itself
+prints from a hidden `<iframe class="di-print-frame">` the editor adds inside its own element and removes after
+printing; its stylesheet is adopted in that frame only, so nothing of it reaches your page. The class
 `di-article` is also what the editor's figure, table, and equation layout hangs on; give it to your own pages only if
 you want that layout.
 
@@ -521,7 +537,7 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 - [ ] A `render` that escapes raw HTML and unsafe addresses.
 - [ ] The element has a height (or `flex: 1; min-height: 0`).
 - [ ] `save` returns a message, throws `code: 'conflict'` on a stale save, and `merge.fetch` returns the newer text.
-- [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing.
+- [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing (or `file: { print: { render } }` if your preview `render` draws nothing). For PDFs on a server, `printDocument` ([Printing and PDF](editor.md#printing-and-pdf)).
 - [ ] One editor per page, reused across documents.
 - [ ] The security policy above, with no `'unsafe-inline'` needed.
 - [ ] Load the page with the console open: no errors, no 404s.
@@ -552,12 +568,12 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | File → Import a file… (Word, Markdown, text; read in the browser) | On | `file: { importFile: false }` if you don't want it |
 | File → Document settings… | On | `file: { settings: false }` |
 | File → Export ▸ Markdown, HTML, PDF | On | `file: { export: [] }` |
-| File → Print… and the editor's print stylesheet | On | **`file: { print: false }`** if your page prints its own way. Otherwise, while the editor is shown, printing prints the editor's preview alone and hides the rest of your page (with `render: () => ''`, a blank page) |
+| File → Print… and the editor's print stylesheet | On | **`file: { print: false }`** if your page prints its own way. Otherwise File → Print… and ⌘P in the editor print the article on paper, and the browser's own Print prints the editor's preview alone and hides the rest of your page. With `render: () => ''` both would be blank: pass **`file: { print: { render } }`**, a Markdown renderer for print ([Printing and PDF](editor.md#printing-and-pdf)) |
 | Save and ⌘S | Only with `save` or `versions` | Without either, ⌘S stays yours. With versions on, add `file: { save: false }` to keep ⌘S |
 | Versions (IndexedDB) | Off | Leave `versions` out |
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |
 | Tidy view | Off | Leave `tidy` out to keep the plain `.di-source` text box |
-| Insert → Table, Footnote, Horizontal rule, Break (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, and `{break page}` (`{break column}`, `{break section}`) |
+| Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Toolbar buttons | On | Not configurable yet |

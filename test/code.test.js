@@ -64,6 +64,37 @@ test('code ranges: fences from their first backtick, and code spans by CommonMar
   assert.equal([...t].map((_, i) => inCode(i) ? 1 : 0).join(''), '0011100011111111100');
 });
 
+test('code spans in a pipe table: found cell by cell, never across a cell border (GFM)', () => {
+  const s = t => codeRanges(t).map(([a, z]) => t.slice(a, z));
+  const row = '| a ` | {ref eq:one} and $y$ | b ` |';
+  const table = '| h1 | h2 | h3 |\n|---|---|---|\n' + row;
+  assert.deepEqual(s(table), [], 'a backtick in one cell can’t pair with one in another');
+  const n = numberDocument('$$x$$ {#eq:one}\n\n' + table);
+  assert.deepEqual(n.refs.map(r => r.words), ['Eq. 1'], 'so the reference between them is numbered');
+  assert.deepEqual(s('| `a` | b `c` |\n| - | - |\n| `x` | y |'), ['`a`', '`c`', '`x`'], 'spans inside a cell still count');
+  assert.deepEqual(s('| `a\\|b` | c |\n|-|-|'), ['`a\\|b`'], 'an escaped bar is part of the cell (and the span)');
+  assert.deepEqual(s('| `a | b` |\n|-|-|'), [], 'an unescaped bar ends the cell, even inside backticks');
+  assert.deepEqual(s('| `a\\\\|b` |\n|-|-|'), [], 'a bar after an escaped backslash is a border');
+  assert.deepEqual(s('`a\n| b | c |\n|-|-|\nd`'), [], 'nor does a span run from text above a table into it');
+  assert.deepEqual(s('| h |\n|-|\n| r |\n`a\nb`'), ['`a\nb`'], 'text after a table is read as before');
+});
+
+test('code spans over line breaks outside tables are found as before', () => {
+  const s = t => codeRanges(t).map(([a, z]) => t.slice(a, z));
+  assert.deepEqual(s('A `code\nspan` over two lines.'), ['`code\nspan`']);
+  assert.deepEqual(s('a | b `c\nd` e | f'), ['`c\nd`'], 'bars in a paragraph that isn’t a table change nothing');
+  assert.deepEqual(s('One `x\n- y` two'), ['`x\n- y`']);
+  assert.deepEqual(s('``a\n`b`\nc``'), ['``a\n`b`\nc``']);
+});
+
+test('code spans in tables stay linear: long rows and many rows of backticks and bars', () => {
+  for (const body of ['| `'.repeat(40000), '| \\'.repeat(40000) + '`', ('| ` |\n').repeat(20000), '`|'.repeat(40000)]) {
+    const text = '| a | b |\n|---|---|\n' + body, t0 = performance.now();
+    codeRanges(text);
+    assert.ok(performance.now() - t0 < 500, `${JSON.stringify(body.slice(0, 8))}…: ${Math.round(performance.now() - t0)} ms`);
+  }
+});
+
 test('nothing in ~~~ fences, long fences, or unclosed fences is numbered', () => {
   const text = [
     '## One', '', '$$a$$ {#eq:a}', '',

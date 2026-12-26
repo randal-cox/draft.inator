@@ -108,12 +108,12 @@ export function createComparePanel({ store, getText, announce, onClose, icon }) 
     let ta, tb;
     try { [ta, tb] = await Promise.all([textOf(a), textOf(b)]); }
     catch (e) { s.say('That version couldn’t be read: ' + (e?.message || e)); return; }
-    const r = compare(ta, tb);
-    const sum = compareSummary(r);
+    const r = compare(ta, tb), blocks = fromCompare(r, ta, tb);
+    const sum = compareSummary(r, { tags: blocks.reduce((n, x) => n + (x.notes?.length || 0), 0) });
     summary.textContent = a === b ? 'The same version on both sides.' : r.identical ? 'These two are the same.' : `From ${label(a)} to ${label(b)}: ${sum.text}.`;
     const labels = { del: 'Paragraph only in the older', ins: 'Paragraph only in the newer', moved: 'Moved here in the newer', movedFrom: 'Was here in the older (moved)',
       older: 'Older: ' + label(a), newer: 'Newer: ' + label(b) };
-    (sbs.checked ? renderSideBySide : renderInline)(diff, fromCompare(r, ta, tb), labels);
+    (sbs.checked ? renderSideBySide : renderInline)(diff, blocks, labels);
   }
   function fill() {
     const opts = sel => {

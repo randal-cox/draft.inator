@@ -66,6 +66,12 @@
 .di-tidy-math, .di-tidy-display { border-style: dashed; padding: 0 .35em; font-family: inherit; }
 .di-tidy-display { display: inline-block; padding: .2em .6em; }
 .di-tidy-ref { border-style: dotted; color: var(--di-accent); }
+/* A footnote: its mark as the raised number the reader sees; the note's own "[^1]:" as that number, on the line. */
+.di-tidy-footnote { font-size: .72em; line-height: 1; vertical-align: super; padding: .05em .4em; margin: 0 .05em 0 0;
+  color: var(--di-accent); font-variant-numeric: tabular-nums; }
+.di-tidy-footnote-def { font-size: .8em; padding: .05em .5em; margin: 0 .3em 0 0; color: var(--di-accent);
+  border-radius: 4px; font-variant-numeric: tabular-nums; }
+.di-tidy-footnote-def::before { content: "Note\00A0"; color: var(--di-muted); }
 /* A table: its grid icon, "Table 1", its title (or headings), and its size, on one line cut short with "…". */
 .di-tidy-table { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;
   border-radius: 8px; padding: .1em .6em .1em .45em; background: var(--di-surface, var(--di-bg)); }
