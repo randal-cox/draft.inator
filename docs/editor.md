@@ -1821,7 +1821,7 @@ paragraphs, headings, italics and bold, lists, and links' text, and turns **Word
 inline, `$$…$$` displayed; Google Docs exports its equations the same way). An equation set on a line of its own
 inside an ordinary paragraph, as Google Docs does it (tabs to centre it, part of it typed as text, "(Eq 3)" at the end),
 becomes one displayed equation, and its number a label (`{#eq:3}`). An equation typed as plain text with a number is
-named, since it can't become maths on its own. What it can't carry (a table inside a table, pictures set inside a
+named, since it can't become maths on its own. What it can't carry (a table inside a table, kept as text in its cell; pictures set inside a
 line of text or a table, text boxes, charts, and any maths it doesn't recognise) is named in the result line, never
 dropped silently.
 

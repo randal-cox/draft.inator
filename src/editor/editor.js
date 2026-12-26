@@ -53,7 +53,7 @@ import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, re
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
-import { openNewComment, openThread, openCommentsList, drawCommentMarks, unmarkComments } from './comments-dialog.js';
+import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
@@ -1638,13 +1638,14 @@ export function mountEditor(root, options = {}) {
         // Its pictures are kept like uploads, named after the file so two papers' image1.png can't meet.
         const stem = name.replace(/\.docx$/i, '').toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'word';
         const mediaPath = n => `${o.publicFolder}/${stem}-${n.replace(/[^\w.-]+/g, '-')}`;
-        result = await docxToMarkdown(got.docx, { mediaPath, comments });
+        const commenters = o.import?.commenters || null, people = peopleOption();
+        result = await docxToMarkdown(got.docx, { mediaPath, comments, commenters, people });
         if (result.suggestions.length) {
           doneBar.classList.remove('di-busy');
           const how = await askSuggestions(name, result.suggestions, comments === 'threads');
           if (!how) { doneText.textContent = `${name} wasn't brought in.`; announce(doneText.textContent); return; }
           doneBar.classList.add('di-busy');
-          if (how !== 'reject') result = await docxToMarkdown(got.docx, { mediaPath, comments, suggestions: how });
+          if (how !== 'reject') result = await docxToMarkdown(got.docx, { mediaPath, comments, suggestions: how, commenters, people });
         }
       } else if (got?.html != null) {
         const { googleDocsToMarkdown } = await import('./gdocs-html.js');
@@ -1729,9 +1730,9 @@ export function mountEditor(root, options = {}) {
     const offer = !titleSaid && titleField() && result.title && result.titleBlock ? { title: result.title, subtitle: result.subtitle || '', block: result.titleBlock } : null;
     if (offer) { listed.title = offer; listed.empty = false; }
     captions = probable.length || result.boxes?.length || !listed.empty
-      ? { seed: probable.length ? seedFrom(probable) : null, left: new Set(), boxes: result.boxes?.length ? { seed: result.boxes, left: new Set() } : null, notes: listed }
+      ? { seed: probable.length ? seedFrom(probable) : null, left: new Set(), boxes: result.boxes?.length ? { seed: result.boxes, left: new Set() } : null, notes: listed, message: doneText.textContent }
       : null;
-    if (await reviewCount() || listed.comments.length || listed.styles.length || listed.title) openReview();
+    if (await reviewCount() || listed.comments.length || listed.styles.length || listed.title || listed.page) openReview();
   }
   // The title field the Details panel shows, filled from the file's Title and Subtitle when it's empty: the Markdown
   // they were written as, so it can leave the text, or '' when they stay there.
@@ -1969,8 +1970,17 @@ export function mountEditor(root, options = {}) {
       announce(a.point ? 'At the comment.' : 'The commented words are selected.');
     },
     showResolved: { get: () => showResolved, set: v => { setShowResolved(v, true); render(); } },
-    copyReport: r => copyReport(r, { announce })
+    copyReport: r => copyReport(r, { announce }),
+    walk: (id, opts) => startWalk(id, opts)
   });
+  // The comments bar (openCommentWalk), above the text: one at a time, with Reply and Resolve, then the next.
+  let walkBar = null;
+  function startWalk(id, opts = {}) {
+    walkBar?.close();
+    walkBar = openCommentWalk({ ...commentBridge(), close: () => { walkBar?.element.remove(); walkBar = null; } }, id, opts);
+    panes.before(walkBar.element);
+    walkBar.focusFirst();
+  }
   function newComment() {
     if (!COMMENTS_ON) return;
     const a = source.selectionStart, z = source.selectionEnd;
@@ -3219,18 +3229,25 @@ export function mountEditor(root, options = {}) {
   // With boxes proposed, or notes from the import, the same dialog is the import review (Review the import).
   async function reviewCount() {
     const figure = window.DRAFT_FIGURE;
-    if (!captions) { doneReview.hidden = true; return 0; }
+    const cap = captions;
+    if (!cap) { doneReview.hidden = true; return 0; }
     const { proposeCaptions } = await import('./caption-review.js');
     const { proposeBoxes } = await import('./import-review.js');
-    const nc = captions.seed && figure ? proposeCaptions(source.value, { seed: captions.seed, figure, left: captions.left }).length : 0;
-    const boxes = captions.boxes ? proposeBoxes(source.value, captions.boxes) : [], nb = boxes.length, n = nc + nb;
-    const listed = captions.notes && !captions.notes.empty;
+    const nc = cap.seed && figure ? proposeCaptions(source.value, { seed: cap.seed, figure, left: cap.left }).length : 0;
+    const boxes = cap.boxes ? proposeBoxes(source.value, cap.boxes) : [], nb = boxes.length, n = nc + nb;
+    const listed = cap.notes && !cap.notes.empty;
     // Decisions, not items: a group of boxes alike is one (unless opened out one by one).
     const { groupBoxes } = await import('./import-review.js');
-    const open = captions.expanded || new Set();
+    const open = cap.expanded || new Set();
     const decisions = nc + groupBoxes(boxes).reduce((k, g) => k + (g.items.length > 1 && !open.has(g.key) ? 1 : g.items.length), 0);
     doneReview.textContent = !n ? 'Import notes' : nb || listed ? `Review the import (${decisions < n ? `${decisions} decision${decisions === 1 ? '' : 's'}, ${n} items` : `${n} to confirm`})` : `Review ${n} caption${n === 1 ? '' : 's'}`;
-    doneReview.hidden = !n && !listed;
+    // Notes read once are dealt with: with nothing left to decide, the button goes, and so does the bar it's on
+    // (Randal, round 3: the bars kept coming back with nothing to import). The notes stay a click away until then.
+    doneReview.hidden = !n && (!listed || cap.notesSeen);
+    if (!n && cap.notesSeen && captions === cap) {
+      if (doneText.textContent === cap.message) doneBar.hidden = true;
+      captions = null;
+    }
     return n;
   }
   async function openReview() {
@@ -3238,8 +3255,27 @@ export function mountEditor(root, options = {}) {
     const figure = window.DRAFT_FIGURE;
     if (!figure && !captions.boxes && (!captions.notes || captions.notes.empty)) return;
     const { openCaptionReview } = await import('./caption-review.js');
+    captions.notesSeen = true;
     openCaptionReview({ el, root, figure, seed: figure ? captions.seed : null, left: captions.left, boxes: captions.boxes, notes: captions.notes, imageURL, announce,
-      presets: BOX_PRESETS, expanded: captions.expanded || (captions.expanded = new Set()),
+      presets: BOX_PRESETS, expanded: captions.expanded || (captions.expanded = new Set()), madePresets: captions.madePresets || (captions.madePresets = new Set()),
+      // A box style named in the review becomes a preset: this editor's at once, and the host's to keep (boxes.save).
+      savesPresets: typeof o.boxes?.save === 'function',
+      savePreset: (name, preset) => {
+        const checked = boxPresets({ [name]: preset }).presets[name];
+        if (!checked) return;
+        BOX_PRESETS[name] = checked;
+        try { o.boxes?.save?.(name, { ...checked }); } catch { /* the host's to report */ }
+      },
+      // The file's page setup, offered in the review: merged over the page's own settings, as Document settings would.
+      usePage: page => {
+        const before = fields ? readDocumentSettings(frontMatter).value : hostDoc;
+        const next = structuredClone(before || {});
+        const into = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === 'object' && !Array.isArray(v)) into(a[k] && typeof a[k] === 'object' ? a[k] : (a[k] = {}), v); else a[k] = v; } return a; };
+        into(next, { page });
+        try { saveDocument(next); } catch { return ''; }
+        captions.notes.page = null;
+        return 'The file\'s page setup is now the page\'s: see Document settings, Page. Undo doesn\'t take settings back; change them there.';
+      },
       // The file's Title offered for a page whose title was already filled: it replaces the title (and subtitle) in
       // Details, and its lines leave the top of the text, as one step each. Returns what it said, or ''.
       useTitle: offer => {

@@ -67,3 +67,35 @@ export function personOf(who, people = null, actor = null) {
     : typeof given.color === 'string' && given.color.trim() ? given.color.trim() : colourIndex(shown);
   return { name: shown, initials, colour, avatar: avatarURL(given.avatar), kind, model: kind === 'model' };
 }
+
+/**
+ * Who an imported comment is from, in the app's own people (Randal, round 3): Word and Google write each commenter's
+ * display name, which may not be how the app knows them, and a team may sign comments left from a shared account
+ * ("XY: …"). The host's rules say; nothing is guessed. `aliases` maps a name as the file writes it to a person id;
+ * `prefixes` maps the start of a comment's words ("XY:") to a person id, and the prefix leaves the words. A prefix
+ * wins over an alias (it says who wrote the words, not whose account it was). The person's name comes from `people`
+ * (by id), else the id itself. Returns { by, text, actor } with actor { id, kind: 'human' } when a rule matched, or the
+ * message as it was.
+ * @param {{ by: string, text: string }} message
+ * @param {{ aliases?: Record<string, string>, prefixes?: Record<string, string> } | null} rules  The `import` option's
+ *   `commenters`.
+ * @param {object | Function | null} [people]  The `people` option (for names).
+ * @returns {{ by: string, text: string, actor?: { id: string, kind: 'human' } }}
+ */
+export function attributeComment(message, rules, people = null) {
+  const by = String(message?.by ?? ''), text = String(message?.text ?? '');
+  if (!rules || typeof rules !== 'object') return { by, text };
+  let id = null, words = text;
+  const prefixes = Object.keys(rules.prefixes && typeof rules.prefixes === 'object' ? rules.prefixes : {})
+    .filter(p => p.trim()).sort((a, b) => b.length - a.length);   // the longest first: "XYZ:" before "XY:"
+  const lead = text.replace(/^\s+/, '');
+  const hit = prefixes.find(p => lead.startsWith(p.trim()));
+  if (hit) { id = String(rules.prefixes[hit]); words = lead.slice(hit.trim().length).replace(/^\s+/, ''); }
+  else {
+    const aliases = rules.aliases && typeof rules.aliases === 'object' ? rules.aliases : {};
+    const key = Object.keys(aliases).find(k => k.trim().toLowerCase() === by.trim().toLowerCase());
+    if (key != null) id = String(aliases[key]);
+  }
+  if (!id) return { by, text };
+  return { by: personOf({ id, name: '' }, people).name, text: words || text, actor: { id, kind: 'human' } };
+}

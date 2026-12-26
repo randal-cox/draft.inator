@@ -73,7 +73,7 @@ function classStyles(tree) {
   return out;
 }
 const decl = (style, prop) => { let v = null; for (const m of String(style || '').matchAll(/(?:^|;)\s*([\w-]+)\s*:\s*([^;]*)/g)) if (m[1].toLowerCase() === prop) v = m[2].trim().toLowerCase(); return v; };
-const escapeMd = s => s.replace(/([\\*_`$[\]^~])/g, '\\$1').replace(/(^|[^\w+\\])\+\+(?=[^\s+])/g, '$1\\+\\+');   // "++" that could open underlining
+const escapeMd = s => s.replace(/([\\*_`$\]^~])/g, '\\$1').replace(/(^|[^\w+\\])\+\+(?=[^\s+])/g, '$1\\+\\+');   // "++" that could open underlining
 const script = (mark, core) => mark + core.replace(/ /g, '\\ ') + mark;
 const quote = v => '"' + String(v).replace(/["\\{}]/g, '\\$&') + '"';
 const plural = (n, one, many) => (n === 1 ? one : many);

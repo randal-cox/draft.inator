@@ -10,7 +10,8 @@
 // paragraphs leave the text and go into the figure's caption:, or the table's title: and caption:, every other option
 // in the tag kept as written. openCaptionReview(editor) draws the dialog. No inline handlers, no inline styles.
 import { findTables, parseTableOptions, writeTableOptions, isNumbered } from './tables.js';
-import { proposeBoxes, boxFor, applyBox, applyBoxes, groupBoxes, describeLook, presetName } from './import-review.js';
+import { proposeBoxes, boxFor, applyBox, applyBoxes, groupBoxes, describeLook, presetName, presetFrom, describePage } from './import-review.js';
+import { writeBoxOpen, readBoxLine, resolveBox, boxClasses, boxStyleVars } from './box.js';
 
 const LEAD = /^\s*([*_]{0,3})\s*(Figure|Fig\.|Fig|Table)\s+(\d+)\b/i;
 const FIGURE_LINE = /^\{figure\s[^\n]*\}$/;
@@ -389,6 +390,20 @@ export function openCaptionReview(editor) {
   const readBoxes = () => (editor.boxes ? proposeBoxes(editor.getText(), editor.boxes) : []);
   const boxChoiceOf = it => { if (!boxChoices.has(it.key)) boxChoices.set(it.key, { as: 'box', title: !!it.title }); return boxChoices.get(it.key); };
   const left = () => items.length + boxItems.length;
+  // What the file drew, drawn the same way (Randal, round 3: "the example shows only the text"): the box's border,
+  // colour, fill, and width as a share of the column, with its first paragraphs inside, so a person sees the table or
+  // the bordered paragraphs they're replacing. Drawn as a box is (box.js), custom values through the CSSOM.
+  function lookPreview(it, label) {
+    const width = it.width && it.width !== '100%' ? it.width : '';
+    const box = resolveBox(readBoxLine(writeBoxOpen(null, { ...(it.options || {}), ...(width ? { width } : {}) })), {});
+    const aside = el('aside', { class: boxClasses(box).join(' '), 'aria-label': label });
+    for (const [k, v] of Object.entries(boxStyleVars(box))) aside.style.setProperty(k, v);
+    const paras = it.text.split(/\n\n+/);
+    for (const t of paras.slice(0, 4)) aside.append(el('p', { text: t.length > 160 ? t.slice(0, 157) + '…' : t }));
+    if (paras.length > 4) aside.append(el('p', { text: `… and ${paras.length - 4} more` }));
+    const said = `As the file drew it: ${it.from === 'table' ? 'a table of one cell, ' : ''}${describeLook(it.options)}, ${width ? `${width} of the column` : 'the full width of the column'}.`;
+    return el('div', { class: 'di-review-look' }, [el('div', { class: 'di-article di-review-look-page' }, [aside]), el('p', { class: 'hint di-review-look-said', text: said })]);
+  }
 
   // The edit goes into the text box itself, so the dialog steps aside for it (a modal dialog makes the text inert),
   // and comes back with what is left.
@@ -440,10 +455,26 @@ export function openCaptionReview(editor) {
     return groupChoices.get(g.key);
   };
   // Where the group's choice says to put the boxes' look: a preset's name (and, for a new style, the file's look too).
+  // A box style named here becomes a site preset (Randal, round 3): handed to the host to keep (the `boxes` option's
+  // save), and known to this editor at once. Where the host keeps it, the boxes are written with its name alone
+  // ({box tip}), so changing the preset later changes them all; where it can't, with the file's look as well.
   const presetOf = c => (c.preset === 'new' ? presetName(c.named) : c.preset);
-  const lookOf = c => (c.preset && c.preset !== 'new' ? 'preset' : 'file');
+  const madeHere = editor.madePresets instanceof Set ? editor.madePresets : (editor.madePresets = new Set());
+  const known = name => !!name && Object.prototype.hasOwnProperty.call(presets, name) && !madeHere.has(name);
+  const lookOf = c => {
+    if (c.preset && c.preset !== 'new') return 'preset';
+    const name = presetName(c.named);
+    return c.preset === 'new' && (known(name) || editor.savesPresets) ? 'preset' : 'file';
+  };
+  function savePreset(g, c) {
+    const name = c.as === 'box' && c.preset === 'new' ? presetName(c.named) : '';
+    if (!name || known(name) || madeHere.has(name)) return;   // an existing preset's name means that preset, as it is
+    madeHere.add(name);
+    editor.savePreset?.(name, presetFrom(g.options, c.named));
+  }
   function applyGroup(g, c) {
     if (c.as === 'leave') { for (const it of g.items) editor.boxes.left.add(it.key); return 0; }
+    savePreset(g, c);
     const before = editor.getText();
     const r = applyBoxes(before, editor.boxes, g.items.map(it => it.key), { as: c.as, title: c.title, preset: presetOf(c), look: lookOf(c) });
     if (r.text !== before) replaceAll(before, r.text, c.as === 'table' ? 'table' : 'box');
@@ -461,11 +492,8 @@ export function openCaptionReview(editor) {
     const box = el('fieldset', { class: 'di-cap-item di-review-box di-review-group', 'data-key': g.key });
     const what = g.from === 'table' ? 'Tables of one cell' : 'Bordered paragraphs';
     box.append(el('legend', { text: `${what}, ${describeLook(g.options)}: ${k} like this` }));
-    const paras = ex.text.split(/\n\n+/);
     const preview = el('div', { class: 'di-cap-thumb di-review-example' }, [
-      el('p', { class: 'di-review-count', text: `Example (1 of ${k})` }),
-      el('blockquote', { class: 'di-review-preview', 'aria-label': 'The first of them, as the file has it' },
-        paras.slice(0, 4).map(t => el('p', { text: t.length > 160 ? t.slice(0, 157) + '…' : t })).concat(paras.length > 4 ? [el('p', { text: `… and ${paras.length - 4} more` })] : []))]);
+      el('p', { class: 'di-review-count', text: `Example (1 of ${k})` }), lookPreview(ex, 'The first of them, as the file drew it')]);
     const side = el('div', { class: 'di-cap-paras' });
     side.append(el('p', { class: 'di-cap-say', text: `The file drew ${k} stretches this way. Decide for all ${k} at once:` }));
     const g1 = el('div', { class: 'di-cap-which', role: 'radiogroup', 'aria-label': `What all ${k} become` });
@@ -484,7 +512,9 @@ export function openCaptionReview(editor) {
     sel.append(el('option', { value: 'new', text: 'A box style named…' }));
     sel.value = c.preset;
     const named = el('input', { type: 'text', id: `${id}-named`, value: c.named, autocomplete: 'off', placeholder: 'such as side-note', 'aria-describedby': `${id}-named-hint` });
-    const namedHint = el('p', { class: 'hint', id: `${id}-named-hint`, text: 'Written as the box\'s preset name with the file\'s look, so a site can define that style later and every box of this kind follows it.' });
+    const namedHint = el('p', { class: 'hint', id: `${id}-named-hint`, text: editor.savesPresets
+      ? 'Saved as one of the site\'s box styles, with the file\'s look, and the boxes written with its name alone: change the style later, and every box of this kind follows it.'
+      : 'Added to this page\'s box styles, with the file\'s look; the boxes are written with its name and the look, since this site can\'t keep new box styles.' });
     const namedRow = el('div', { class: 'di-review-named' }, [el('label', { for: `${id}-named`, text: 'Box style name' }), named, namedHint]);
     sel.addEventListener('change', () => { c.preset = sel.value; update(); });
     named.addEventListener('input', () => { c.named = named.value; update(); });
@@ -599,9 +629,7 @@ export function openCaptionReview(editor) {
     const c = boxChoiceOf(it), id = 'di-rbox-' + idx;
     const box = el('fieldset', { class: 'di-cap-item di-review-box', 'data-key': it.key });
     box.append(el('legend', { text: `${it.from === 'table' ? 'A table of one cell' : 'Bordered paragraphs'} (box ${idx + 1} of ${n})` }));
-    const paras = it.text.split(/\n\n+/);
-    const preview = el('blockquote', { class: 'di-cap-thumb di-review-preview', 'aria-label': 'The text the file drew a border round' },
-      paras.slice(0, 4).map(t => el('p', { text: t.length > 160 ? t.slice(0, 157) + '…' : t })).concat(paras.length > 4 ? [el('p', { text: `… and ${paras.length - 4} more` })] : []));
+    const preview = el('div', { class: 'di-cap-thumb di-review-example' }, [lookPreview(it, 'The text the file drew a border round, as it drew it')]);
     const side = el('div', { class: 'di-cap-paras' });
     side.append(el('p', { class: 'di-cap-say', text: it.from === 'table' ? 'The file drew this as a table of one cell: a box, perhaps.' : 'The file drew a border round these paragraphs: a box, perhaps.' }));
     if (it.from === 'table') {
@@ -668,6 +696,18 @@ export function openCaptionReview(editor) {
         draw();
         if (left() || (notes && !notes.empty)) { dlg.showModal(); focusItem(); } else { dlg.remove(); editor.changed?.(); editor.focus(); }
         say(said ? `“${t.title}” is now the page's title. Undo takes the text back.` : 'The title couldn\'t be set here.');
+      });
+    }
+    // The file's paper, margins, and first page: page settings, offered (a page's settings are never changed unasked).
+    if (notes.page && editor.usePage) {
+      const useB = el('button', { type: 'button', class: 'di-quiet di-review-use-page', text: 'Use the file\'s page setup' });
+      sec.append(el('h4', { text: 'The file\'s page setup' }), el('div', { class: 'di-review-page-offer' }, [
+        el('p', { text: `${describePage(notes.page)}. For Pages layout and printing; the page's own settings stay until you choose this.` }), useB]));
+      useB.addEventListener('click', () => {
+        const said = editor.usePage(notes.page);
+        notes.page = null;
+        draw(); focusItem();
+        say(said || 'The page setup couldn\'t be changed here.');
       });
     }
     if (notes.comments.length) {
@@ -786,6 +826,7 @@ export function openCaptionReview(editor) {
         const c = groupChoiceOf(g);
         if (c.as === 'leave') { for (const it of g.items) editor.boxes.left.add(it.key); continue; }
         if (c.as === 'box' && c.preset === 'new' && !presetOf(c)) continue;   // no name yet: left for the person
+        savePreset(g, c);
         const r = applyBoxes(text, editor.boxes, g.items.map(it => it.key), { as: c.as, title: c.title, preset: presetOf(c), look: lookOf(c) });
         text = r.text; count += r.done;
       } else for (const b0 of g.items) {

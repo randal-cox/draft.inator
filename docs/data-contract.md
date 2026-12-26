@@ -119,6 +119,14 @@ options below (and `label`, the name the dialog shows); a value is checked exact
 isn't valid is dropped with a note, so a site's preset can't put other CSS on a page either. A site's preset replaces
 a built-in one of the same name. `mountEditor`'s `boxes` option is merged over it.
 
+**A box style named in the import review** (added 26 Dec 2026, additive; Randal: "yes"): when a person names a style
+for a group of boxes ("A box style named… tip"), it becomes a preset in exactly this shape, `{ label, border?, style?,
+colour?, fill? }` (the file's look, the name as typed for its label, every value checked as above). The editor uses it at
+once and hands it to the host through `boxes.save(name, preset)`, for the host to keep in its `window.DRAFT_BOXES` (or
+wherever it builds that from), so the next page opened knows it too. With `save`, the boxes are written with the name
+alone, `{box tip}`, and follow the preset when the site changes it; a host without `save` gets the name and the look
+written out, `{box tip | style:dotted | fill:#efefef}`, which draws the same with or without the preset.
+
 ## What the blocks write
 
 ### Cite
@@ -775,6 +783,12 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
 not Markdown: they're held before it is read.
 
+**A bracket left as typed** (unreleased, additive): `\[6]` and `\(May 2025)` are ordinary Markdown escapes, drawn as
+`[6]` and `(May 2025)`; draft writes them when a writer chooses Leave as typed in Import citations, and its citation
+finder skips a bracket or parenthesis escaped that way, so the words aren't offered as a citation again. A host
+renders them as any CommonMark renderer does. (draft's Word import writes a bare `[` and an escaped `]`, `[6\]`, which
+draws the same and is still found.)
+
 A note's id (`fn:…`, `fnref:…`) is its label with everything but letters, digits, `_`, and `-` made `-`. Two labels
 that come out the same (`[^a.b]` and `[^a-b]`; `[^café]` and `[^cafè]`) no longer share one id (Dec 2026, approved by
 Randal): the note used first keeps it, and the next ones add `-2`, `-3`, … (`fn:a-b`, `fn:a-b-2`), in order of first
@@ -914,6 +928,12 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `pageSetup` (and so `printHTML`) now takes the document's `page.size` and margins over the host's `page` print
   option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
   it to the option.
+
+- Unreleased (additive, Google Docs import round 3): a box style named in the import review becomes a preset, in
+  `window.DRAFT_BOXES`'s shape, handed to the host by the `boxes` option's new `save(name, preset)`; with it, those
+  boxes are written `{box name}`. `\[` and `\(` (Markdown escapes) mark a bracket a writer left as typed, which the
+  citation finder skips. An import writes the file's headers and footers as header and footer blocks (no new syntax),
+  and offers its paper and margins as `page` settings. Nothing an existing page holds reads differently.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

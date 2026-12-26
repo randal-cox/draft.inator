@@ -181,8 +181,8 @@ test('suggestions: listed, and never applied unasked; reject (the default), acce
 test('boxes: a bordered paragraph run and a one-cell table are proposed, with the file\'s border, colour, and fill', async () => {
   const r0 = await load(fs.readFileSync(FIXTURE));
   assert.deepEqual(r0.boxes, [
-    { text: '**Before you start**\n\nThe bell tolls beneath the black water. Something answers.', from: 'border', options: { border: 'medium', colour: '#783f04', fill: '#fce5cd' }, title: 'Before you start', titleText: '**Before you start**' },
-    { text: '**Swarm rules**\n\nA swarm moves once per round. Light drives it back one square.', from: 'table', options: { border: 'medium', colour: '#38761d', fill: '#d9ead3' }, title: 'Swarm rules', titleText: '**Swarm rules**' }]);
+    { text: '**Before you start**\n\nThe bell tolls beneath the black water. Something answers.', from: 'border', options: { border: 'medium', colour: '#783f04', fill: '#fce5cd' }, title: 'Before you start', titleText: '**Before you start**', width: '100%' },
+    { text: '**Swarm rules**\n\nA swarm moves once per round. Light drives it back one square.', from: 'table', options: { border: 'medium', colour: '#38761d', fill: '#d9ead3' }, title: 'Swarm rules', titleText: '**Swarm rules**', width: '100%' }]);
   assert.match(r0.review.join(' | '), /2 bordered paragraphs or one-cell tables may be boxes: confirm each in the review/);
   assert.ok(!findBoxes(r0.markdown).boxes.length, 'nothing is boxed by the import itself');
   // A one-cell table beside a table caption is a table; one with only a picture is a table too.

@@ -18,6 +18,10 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 | Bulleted and numbered lists, nested | `-` and `1.` items, indented under their parent; a restarted list starts at 1 again |
 | Footnotes | `[^1]` in the text, `[^1]: …` at the end, numbered by first reference |
 | Tables | GFM tables, the first row the header; a merged cell's text in its first cell, the cells it covered empty (said in the review) |
+| A table inside a table's cell (a character sheet) | the outer table kept; the inner one flattened into its cell's text, row by row: a row of two cells as "Name: value", others joined with " · ", rows separated by "; " (named in the import notes). Nested tables are on the roadmap, under Someday |
+| Headers and footers | header and footer blocks in the text (`{header left}` … `{header end}`, [Pages layout](editor.md#pages-layout)): a paragraph's alignment says its slot (left, centre, right), and with tabs, its tab stops (Word's Header style: centre, then right); a header drawn as a table of three cells is read cell by cell. The page number and count (Word's PAGE and NUMPAGES fields) become `{page}` and `{pages}`. The first section's blocks go at the top (after the title); a later section's, where its header changes, just after its section break (an empty block clears a slot). Pictures in a header, different even-page headers, and a first page's own header are named |
+| The page: paper, margins, first page | offered in the review as page settings (**Use the file's page setup**): Letter, A4, Legal, or A5, the margins in inches, whether the first page has its header (Word's "different first page"), the first page number, and, when the file has headers or footers, the default ones (`{title}`, `{page}`) cleared, since the file's are in the text. Never put in unasked |
+| Centred and right-aligned paragraphs | their words, left-aligned, each listed in the import notes: draft has no way to centre text yet (see [Alignment](#alignment)) |
 | Images | `{figure …}` with the image's alt text (Google's Description, else its Title); kept in the browser like an upload. Its size in the file comes too, as `width:NN%` of the column it sits in (the section's page width less its margins, and one column of several): a half-inch icon in a three-inch column is `width:17%`, not its 1000 pixels. A floating picture with text wrapped round it gets `align:left` or `align:right` (the side it sat on) and `wrap:yes`. A crop is named, with how much came off each side (cropping is for later) |
 | A picture in a table of one cell (a frame) | the picture as a figure; the frame is named |
 | Page break | `{break page}` (a break inside a paragraph splits it there) |
@@ -36,7 +40,8 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 labelled caption (kept as their text), lettered and roman list numbers (written 1, 2, 3), the cropping of a picture
 (the whole picture comes in; each crop is listed), the frame round a picture, the indent at the start of a paragraph (a
 tab, which Markdown would read as code), pictures inside a line of text or a table, drawings, text boxes, charts, a
-table inside a table, a numbered list that restarts with nothing between it and the list before (Markdown would join
+table inside a table (flattened into its cell's text), the alignment of centred and right-aligned paragraphs,
+pictures in headers and footers, a numbered list that restarts with nothing between it and the list before (Markdown would join
 them), and paragraph styles the editor doesn't know (they come in as ordinary paragraphs, named with an example).
 
 ## Underlining
@@ -48,6 +53,13 @@ host renders it with markdown-it-ins (as `<ins>`), or its own small rule, or lea
 digit (`C++`), with a space just inside, or as `+++` is text; `\+\+` is two plus signs. Format → Underline (⌘U,
 Ctrl+U), the toolbar's U, and the context menu's Format ▸ Underline write it.
 
+## Alignment
+
+Markdown can't centre a paragraph, and draft has no tag for it, so a title page's centred lines come in with their
+words, left-aligned, and each is listed under **Not carried over** (its first words, and how it was aligned). Nothing is
+invented silently: a small block such as `{align center}` … `{align end}` (the shape of the other blocks) is a question
+for Randal, not something the importer writes.
+
 ## The import review
 
 After an import, everything inferred goes to one dialog, **Review the import** (it is still **Check the captions**
@@ -56,13 +68,19 @@ when captions are all there is):
 - **Captions** a paper set by hand (as before: [editor.md](editor.md#importing-a-word-file)).
 - **Boxes, one decision per look.** Paragraphs with a border round them (consecutive ones with the same border are one
   box, as Google and Word draw them), and tables of one cell (how Randal's event manuscripts draw a box). The text came
-  in as ordinary paragraphs. A long document draws the same kind of box many times (Randal, 26 Dec 2026: "It is a
+  in as ordinary paragraphs. Each example is drawn as the file drew it (Randal, round 3): its border, colour, and fill,
+  and its width as a share of the column (a table's `w:tblW`; a paragraph's indents), with its first paragraphs inside
+  and the look said in words under it, so a person sees what they're replacing. A long document draws the same kind of
+  box many times (Randal, 26 Dec 2026: "It is a
   little onerous to click Make a box a LOT of times"), so proposals with the same look (where they came from, the
   border's width, style, and colour, and the fill) are **one group**: its first example, "12 like this", and one
   choice for all of them: **Make boxes**, **Keep tables** (tables of one cell), or **Leave as paragraphs**; a **Box
   style**: as in the file (`{box | border:… | style:… | fill:…}`), a preset (the site's or the built-in ones: only
   its name is written, `{box note}`), or **a box style named…** here (`{box tip | style:dotted | fill:#efefef}`: the
-  name with the file's look, so a site can define `tip` later and every box of this kind follows it); and **Use the
+  name with the file's look). A style named here becomes **a site preset** (Randal: yes): the editor knows it at once,
+  and hands it to the host to keep (the `boxes` option's `save`, [data contract](data-contract.md#windowdraft_boxes-the-sites-box-presets-unreleased));
+  with that, the boxes are written with the name alone (`{box tip}`) and follow the preset when the site changes it.
+  A name that is already a preset's means that preset, as it is. **Use the
   bold first line as the title** where there is one ("1 of 4 have one"). **Choose one by one** opens the group into
   its items, for exceptions; a look with one proposal is shown on its own, as before. A one-cell table with a table
   caption beside it ("Table 3") is a table, not a box proposal.
@@ -96,6 +114,12 @@ Word and Google record that a thread is done, not who closed it or when, so nobo
 2026): `"resolved": { "by": "Unknown", "at": "", "actor": { "kind": "system" }, "imported": true }`. The thread
 shows "Resolved by Unknown (when isn't known)"; reopening and resolving it again records a real name and time. Google's export may leave resolved threads out, and may write a reply as a separate comment with no
 `commentsExtended` link; such a reply comes in as a thread of its own.
+
+**Who a comment is from.** A host whose people go by other names than the ones in the file (or who sign comments left
+from a shared account, "XY: …") passes rules in the `import` option: `commenters: { aliases: { 'Jo Writer': 'jo' },
+prefixes: { 'XY:': 'xy' } }`. An alias maps a name as the file writes it to a person id; a prefix maps the start of a
+comment's words to a person id, and leaves the words. The message keeps `actor: { id, kind: 'human' }`, and its name is
+the person's in `people`. Nothing is hard-coded, and with no rules the names are the file's.
 
 ## Paste
 

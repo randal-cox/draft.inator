@@ -28,7 +28,7 @@ function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^=
  * @param {string} text  The editor's text.
  * @param {{ seed?: Array<{ text, options, title, titleText, from }>, left?: Set<string> }} options  `seed`: the
  *   import's `boxes`; `left`: keys a person chose to leave as paragraphs.
- * @returns {Array<{ key, start, end, text, options, title, titleText, from }>}
+ * @returns {Array<{ key, start, end, text, options, title, titleText, from, width }>}
  */
 export function proposeBoxes(text, { seed = [], left = new Set() } = {}) {
   const boxes = findBoxes(text).boxes, out = [], used = [];
@@ -51,7 +51,7 @@ export function proposeBoxes(text, { seed = [], left = new Set() } = {}) {
     }
     if (at < 0) continue;
     used.push([at, at + s.text.length]);
-    out.push({ key, start: at, end: at + s.text.length, text: s.text, options: { ...(s.options || {}) }, title: s.title || '', titleText: s.titleText || '', from: s.from || 'border' });
+    out.push({ key, start: at, end: at + s.text.length, text: s.text, options: { ...(s.options || {}) }, title: s.title || '', titleText: s.titleText || '', from: s.from || 'border', width: s.width || '100%' });
   }
   return out.sort((a, b) => a.start - b.start);
 }
@@ -85,6 +85,18 @@ export function groupBoxes(items = []) {
 /** A box style's name as a preset name can be: lower case, letters, digits, and hyphens ("Side note" → "side-note"). */
 export function presetName(words) {
   return String(words || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '');
+}
+
+/**
+ * A box style named in the review, as a site preset (window.DRAFT_BOXES's shape, docs/data-contract.md): the file's
+ * look (border, style, colour, fill) and the name as typed for its label. { label, border?, style?, colour?, fill? }.
+ * @param {object} options  The proposals' look (a group's `options`).
+ * @param {string} words  The name as typed ("Side note").
+ */
+export function presetFrom(options = {}, words = '') {
+  const out = { label: String(words || '').trim() || presetName(words) };
+  for (const k of ['border', 'style', 'colour', 'fill']) if (options[k]) out[k] = String(options[k]);
+  return out;
 }
 
 /**
@@ -150,5 +162,26 @@ export function applyBoxes(text, boxes, keys, choice = {}) {
 export function importNotes(result = {}, { commentsInText = false } = {}) {
   const comments = commentsInText ? [] : (result.comments || []);
   const styles = result.styles || [], lost = result.notes || [];
-  return { comments, styles, lost, empty: !comments.length && !styles.length && !lost.length };
+  const page = result.page && typeof result.page === 'object' && Object.keys(result.page).length ? result.page : null;
+  return { comments, styles, lost, page, empty: !comments.length && !styles.length && !lost.length && !page };
+}
+
+/**
+ * The file's page setup (docx.js's `page`), in words, for the review's offer: "Letter paper; margins 1in all round; the
+ * header on the first page too; the default header and footer cleared (the file's are in the text)".
+ * @param {object} page  Document settings' `page` group, partial.
+ * @returns {string}
+ */
+export function describePage(page = {}) {
+  const out = [];
+  if (page.size) out.push(`${{ letter: 'Letter', a4: 'A4', legal: 'Legal', a5: 'A5' }[page.size] || page.size} paper`);
+  const m = page.margin;
+  if (m) {
+    const v = ['top', 'right', 'bottom', 'left'].map(k => m[k]);
+    out.push(v.every(x => x === v[0]) ? `margins ${v[0]} all round` : `margins ${v.join(', ')} (top, right, bottom, left)`);
+  }
+  if (page.first_page) out.push({ same: 'the header and footer on the first page too', no_header: 'no header on the first page', blank: 'nothing in the first page\'s margins' }[page.first_page]);
+  if (page.numbering?.start) out.push(`pages numbered from ${page.numbering.start}`);
+  if (page.header || page.footer) out.push('the default header and footer cleared (the file\'s are in the text, as header and footer blocks)');
+  return out.filter(Boolean).join('; ');
 }

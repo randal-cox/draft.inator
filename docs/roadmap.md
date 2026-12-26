@@ -96,6 +96,8 @@ Stable promises and help, so other apps can rely on draft.
 - Diagrams as live figures (Mermaid-style), and simple drawing.
 - A desktop draft: local files, and Christopher's launcher app.
 - Table cell merging, and spreadsheet-like table formulas.
+- Nested tables (a table inside a table's cell); for now an import keeps the outer table and flattens the inner one.
+- Interactive widgets for structured content (for example, character sheets) as plug-ins.
 - Full editing on phones.
 - Other languages for the UI (i18n).
 - Templates and building blocks shared across apps (letter, article, event packet).

@@ -71,7 +71,8 @@ export function r(text, o = {}) {
 export function p(runs, o = {}) {
   const pr = [o.style && `<w:pStyle w:val="${o.style}"/>`, o.num && `<w:numPr><w:ilvl w:val="${o.num[1] || 0}"/><w:numId w:val="${o.num[0]}"/></w:numPr>`,
     o.keep !== false && '<w:keepNext w:val="0"/><w:keepLines w:val="0"/>', o.border && border('pBdr', o.border), o.shd && `<w:shd w:fill="${o.shd}" w:val="clear"/>`,
-    '<w:spacing w:after="0" w:before="0" w:line="276" w:lineRule="auto"/>', o.sect, '<w:rPr/>'].filter(Boolean).join('');
+    o.tabs && `<w:tabs>${o.tabs.map(([val, pos]) => `<w:tab w:val="${val}" w:pos="${pos}"/>`).join('')}</w:tabs>`,
+    '<w:spacing w:after="0" w:before="0" w:line="276" w:lineRule="auto"/>', o.ind && `<w:ind w:left="${o.ind[0]}" w:right="${o.ind[1]}"/>`, o.jc && `<w:jc w:val="${o.jc}"/>`, o.sect, '<w:rPr/>'].filter(Boolean).join('');
   return `<w:p ${RSID.replace('w:rsidRPr', 'w:rsidRDefault')}><w:pPr>${pr}</w:pPr>${o.bookmark ? `<w:bookmarkStart w:colFirst="0" w:colLast="0" w:name="${o.bookmark}" w:id="0"/><w:bookmarkEnd w:id="0"/>` : ''}${Array.isArray(runs) ? runs.join('') : runs}</w:p>`;
 }
 const border = (tag, { sz = 8, color = '000000', val = 'single', sides = ['top', 'left', 'bottom', 'right'] } = {}) =>
@@ -109,17 +110,23 @@ export function tocBlock(entries) {
   return `<w:sdt><w:sdtPr><w:id w:val="1"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="1"/></w:docPartObj></w:sdtPr><w:sdtContent>${paras.join('')}</w:sdtContent></w:sdt>`;
 }
 /** A section's end (Google puts it in the pPr of the section's last paragraph): how it starts, and its columns. */
-export const sect = ({ type = 'nextPage', cols = 1, explicit = false } = {}) => `<w:sectPr>${type ? `<w:type w:val="${type}"/>` : ''}<w:pgSz w:h="15840" w:w="12240" w:orient="portrait"/>` +
+// `refs`: its header and footer references ([kind, type, rId], as ['header', 'default', 'rId40']); `titlePg`: a first
+// page of its own; `size`: [w, h] in twips (Letter by default).
+export const sect = ({ type = 'nextPage', cols = 1, explicit = false, refs = [], titlePg = false, size = [12240, 15840] } = {}) => `<w:sectPr>${refs.map(([kind, t, id]) => `<w:${kind}Reference r:id="${id}" w:type="${t}"/>`).join('')}${type ? `<w:type w:val="${type}"/>` : ''}<w:pgSz w:h="${size[1]}" w:w="${size[0]}" w:orient="portrait"/>` +
   `<w:pgMar w:bottom="1440" w:top="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/><w:pgNumType w:start="1"/>` +
   (explicit && cols > 1 ? `<w:cols w:equalWidth="0" w:num="${cols}">${Array.from({ length: cols }, (_, i) => `<w:col w:space="${i < cols - 1 ? 720 : 0}" w:w="${(9360 - 720 * (cols - 1)) / cols}"/>`).join('')}</w:cols>`
-    : `<w:cols w:equalWidth="${cols > 1 ? 1 : 0}" w:num="${cols}"${cols > 1 ? ' w:space="720"' : ''}>${cols > 1 ? '' : '<w:col w:space="720" w:w="9360"/>'}</w:cols>`) + '</w:sectPr>';
+    : `<w:cols w:equalWidth="${cols > 1 ? 1 : 0}" w:num="${cols}"${cols > 1 ? ' w:space="720"' : ''}>${cols > 1 ? '' : '<w:col w:space="720" w:w="9360"/>'}</w:cols>`) + (titlePg ? '<w:titlePg w:val="1"/>' : '') + '</w:sectPr>';
+/** A PAGE (or NUMPAGES) field, as Google writes it in a header: the field's code, and the number it last drew. */
+export const field = (code, shown = '1') => `<w:r ${RSID}><w:fldChar w:fldCharType="begin"/></w:r><w:r ${RSID}><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>` +
+  `<w:r ${RSID}><w:fldChar w:fldCharType="separate"/></w:r>${r(shown)}<w:r ${RSID}><w:fldChar w:fldCharType="end"/></w:r>`;
+export const tab = `<w:r ${RSID}><w:tab/></w:r>`;
 export const commentStart = id => `<w:commentRangeStart w:id="${id}"/>`;
 export const commentEnd = id => `<w:commentRangeEnd w:id="${id}"/><w:r ${RSID}><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="${id}"/></w:r>`;
 export const ins = (id, who, when, runs) => `<w:ins w:author="${esc(who)}" w:id="${id}" w:date="${when}">${runs}</w:ins>`;
 export const del = (id, who, when, text) => `<w:del w:author="${esc(who)}" w:id="${id}" w:date="${when}"><w:r ${RSID}><w:rPr><w:rtl w:val="0"/></w:rPr><w:delText xml:space="preserve">${esc(text)}</w:delText></w:r></w:del>`;
 
 /** A table: rows of cells; a cell is text, or { text, span, vmerge: 'restart'|'continue', paras, borders, shd }. */
-export function table(rows, { borders = null, cols } = {}) {
+export function table(rows, { borders = null, cols, tblW = '' } = {}) {
   const width = cols || Math.max(...rows.map(row => row.reduce((n, c) => n + ((typeof c === 'object' && c.span) || 1), 0)));
   const cell = c => {
     const o = typeof c === 'object' ? c : { text: c };
@@ -128,7 +135,7 @@ export function table(rows, { borders = null, cols } = {}) {
       '<w:tcMar><w:top w:w="100.0" w:type="dxa"/><w:left w:w="100.0" w:type="dxa"/><w:bottom w:w="100.0" w:type="dxa"/><w:right w:w="100.0" w:type="dxa"/></w:tcMar><w:vAlign w:val="top"/>'].filter(Boolean).join('');
     return `<w:tc><w:tcPr>${pr}</w:tcPr>${o.paras ? o.paras.join('') : p(r(o.text || ''), { keep: false })}</w:tc>`;
   };
-  return `<w:tbl><w:tblPr><w:tblStyle w:val="Table${width}"/><w:tblW w:w="9360.0" w:type="dxa"/><w:jc w:val="left"/>${borders ? border('tblBorders', borders) : ''}` +
+  return `<w:tbl><w:tblPr><w:tblStyle w:val="Table${width}"/><w:tblW w:w="${tblW || '9360.0'}" w:type="dxa"/><w:jc w:val="left"/>${borders ? border('tblBorders', borders) : ''}` +
     `<w:tblLayout w:type="fixed"/><w:tblLook w:val="0600"/></w:tblPr><w:tblGrid>${Array(width).fill(`<w:gridCol w:w="${Math.round(9360 / width)}"/>`).join('')}</w:tblGrid>` +
     rows.map(row => `<w:tr><w:trPr><w:cantSplit w:val="0"/><w:tblHeader w:val="0"/></w:trPr>${row.map(cell).join('')}</w:tr>`).join('') + '</w:tbl>';
 }
@@ -158,12 +165,14 @@ export function numbering(lists) {
  *   images?: Buffer[], links?: string[], lists?: string[][] }} parts  `images[k]` is rId{k + 10} (image{k + 1}.png),
  *   `links[k]` rId{k + 30}; footnote k is w:id k + 1.
  */
-export function gdocx({ body, footnotes = [], comments = [], images = [], links = [], lists = [], last = sect() }) {
+// `headers`: header and footer parts, { id: 'rId40', kind: 'header' | 'footer', xml } (xml: its paragraphs or table).
+export function gdocx({ body, footnotes = [], comments = [], images = [], links = [], lists = [], last = sect(), headers = [] }) {
   const rel = (id, type, target, ext) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${esc(target)}"${ext ? ' TargetMode="External"' : ''}/>`;
   const rels = [rel('rId1', 'theme', 'theme/theme1.xml'), rel('rId2', 'settings', 'settings.xml'), rel('rId3', 'fontTable', 'fontTable.xml'),
     rel('rId4', 'numbering', 'numbering.xml'), rel('rId5', 'styles', 'styles.xml'), footnotes.length && rel('rId6', 'footnotes', 'footnotes.xml'),
     comments.length && rel('rId7', 'comments', 'comments.xml'), comments.length && rel('rId8', 'commentsExtended', 'commentsExtended.xml'),
-    ...images.map((_, k) => rel(`rId${k + 10}`, 'image', `media/image${k + 1}.png`)), ...links.map((u, k) => rel(`rId${k + 30}`, 'hyperlink', u, true))].filter(Boolean);
+    ...images.map((_, k) => rel(`rId${k + 10}`, 'image', `media/image${k + 1}.png`)), ...links.map((u, k) => rel(`rId${k + 30}`, 'hyperlink', u, true)),
+    ...headers.map((h, k) => rel(h.id, h.kind, `${h.kind}${k + 1}.xml`))].filter(Boolean);
   const files = {
     '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default ContentType="image/png" Extension="png"/><Default ContentType="application/xml" Extension="xml"/><Default ContentType="application/vnd.openxmlformats-package.relationships+xml" Extension="rels"/><Override ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml" PartName="/word/document.xml"/></Types>',
     '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
@@ -190,6 +199,7 @@ export function gdocx({ body, footnotes = [], comments = [], images = [], links 
       `<w15:commentEx w15:paraId="${c.paraId}"${c.parent ? ` w15:paraIdParent="${c.parent}"` : ''} w15:done="${c.done ? 1 : 0}"/>`).join('') + '</w15:commentsEx>';
   }
   images.forEach((bytes, k) => { files[`word/media/image${k + 1}.png`] = bytes; });
+  headers.forEach((h, k) => { files[`word/${h.kind}${k + 1}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:${h.kind === 'header' ? 'hdr' : 'ftr'} ${NS}>${h.xml}</w:${h.kind === 'header' ? 'hdr' : 'ftr'}>`; });
   return zip(files);
 }
 
