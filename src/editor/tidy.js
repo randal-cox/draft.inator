@@ -175,6 +175,33 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     });
     return Decoration.set(ranges, true);
   }
+  // Focus mode (editor.js, View → Focus mode): every line outside the caret's paragraph dimmed (tidy.css), and the
+  // caret's line kept near the middle as the writer types or moves (typewriter scrolling).
+  const setFocusMode = StateEffect.define();
+  const focusOn = StateField.define({ create: () => false, update: (v, tr) => tr.effects.reduce((x, e) => (e.is(setFocusMode) ? e.value : x), v) });
+  const DIM = Decoration.line({ class: 'di-focus-dim' });
+  const focusDecorations = EditorView.decorations.compute([focusOn, 'doc', 'selection'], state => {
+    if (!state.field(focusOn)) return Decoration.none;
+    const doc = state.doc, here = doc.lineAt(state.selection.main.head), blank = l => !/\S/.test(l.text);
+    let first = here.number, last = here.number;
+    if (blank(here)) { first = here.number + 1; last = here.number - 1; }
+    else {
+      while (first > 1 && !blank(doc.line(first - 1))) first--;
+      while (last < doc.lines && !blank(doc.line(last + 1))) last++;
+    }
+    const ranges = [];
+    for (let n = 1; n <= doc.lines; n++) if (n < first || n > last) ranges.push(DIM.range(doc.line(n).from));
+    return Decoration.set(ranges);
+  });
+  let typewriterFrame = 0;
+  const typewriter = v => {
+    if (typewriterFrame) return;
+    typewriterFrame = requestAnimationFrame(() => {
+      typewriterFrame = 0;
+      if (v.state.field(focusOn)) v.dispatch({ effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'center' }) });
+    });
+  };
+  let tidyPointerDown = false;
   // A card (a table or figure drawn on lines of its own) can't hold a mark: a match inside one marks the card itself.
   let findState = null;
   function markCards(v) {
@@ -198,7 +225,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       extensions: [
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, readOnly.of([]),
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, focusOn, focusDecorations, readOnly.of([]),
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
         EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
@@ -215,6 +242,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
+          if ((u.selectionSet || u.docChanged) && u.state.field(focusOn) && u.view.hasFocus && !tidyPointerDown) typewriter(u.view);
           if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
         }),
         EditorView.domEventHandlers({
@@ -411,6 +439,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   });
   view.contentDOM.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(); });
 
+  // No typewriter jump while a selection is being dragged out; once the button is let go, the caret's line is centred.
+  view.contentDOM.addEventListener('mousedown', () => { tidyPointerDown = true; }, true);
+  document.addEventListener('mouseup', () => { if (tidyPointerDown) { tidyPointerDown = false; if (view.state.field(focusOn)) typewriter(view); } });
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
   for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend', 'contextmenu']) view.contentDOM.addEventListener(type, e => fire(type, e));
@@ -488,6 +519,13 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     },
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
     refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); },
+    /** Focus mode on or off: the caret's paragraph bright, the rest dimmed, its line kept near the middle. */
+    setFocus(on) {
+      host.classList.toggle('di-focus-on', !!on);
+      view.dispatch({ effects: setFocusMode.of(!!on) });
+      if (on) typewriter(view);
+    },
+    get focusMode() { return view.state.field(focusOn); },
     /** Read only, or not (comment-only mode). */
     setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); }
   };

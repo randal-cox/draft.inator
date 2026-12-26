@@ -24,7 +24,8 @@ export const ROWS = Object.freeze(['format', 'insert']);
  * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
  * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`), else it's absent everywhere;
- * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places).
+ * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places); `view`: a View
+ * command, whose key is read by view-modes.js rather than as a letter in the text; `check`: a menu checkbox.
  * Icons are the editor's, by the command's id (ICONS in editor.js).
  */
 export const COMMAND_DEFS = Object.freeze([
@@ -60,7 +61,13 @@ export const COMMAND_DEFS = Object.freeze([
   ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
   { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
-    title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }
+    title: 'Put the cursor in a citation, figure, equation, reference, break, or box' },
+  // View (menu only): Zoom ▸ for the pane with focus or under the pointer, and Focus mode. Their keys are read by
+  // view-modes.js (zoomKey, focusKey), not by the text pane's letter keys.
+  { id: 'zoom-in', label: 'Zoom in', key: '+', view: true },
+  { id: 'zoom-out', label: 'Zoom out', key: '−', view: true },
+  { id: 'zoom-reset', label: 'Actual size', key: '0', view: true },
+  { id: 'focus-mode', label: 'Focus mode', key: 'Shift+F', check: true, view: true }
 ].map(d => Object.freeze(d)));
 
 const R = 'row', M = 'menu', C = 'context';
@@ -93,8 +100,16 @@ export const LAYOUT = Object.freeze({
       at('box', [R, M, C])]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
     Object.freeze({ id: 'edit', items: Object.freeze([at('edit', [R, M])]) })
+  ]),
+  // View's own commands (menu only; the rest of View is the editor's settings): Zoom ▸, then Focus mode.
+  view: Object.freeze([
+    Object.freeze({ id: 'zoom', items: Object.freeze([at('zoom', [M], { label: 'Zoom', submenu: Object.freeze(['zoom-in', 'zoom-out', 'zoom-reset']) })]) }),
+    Object.freeze({ id: 'focus', items: Object.freeze([at('focus-mode', [M])]) })
   ])
 });
+
+/** The families of commands: the two rows' (format, insert), and View's, which is in its menu only. */
+export const FAMILIES = Object.freeze(Object.keys(LAYOUT));
 
 const DEFS = new Map(COMMAND_DEFS.map(d => [d.id, d]));
 
@@ -116,7 +131,7 @@ export function buttonText(def, keyName = k => k) {
 }
 
 const family = name => {
-  if (!LAYOUT[name]) throw new TypeError(`No such family: ${name} (format or insert).`);
+  if (!LAYOUT[name]) throw new TypeError(`No such family: ${name} (format, insert, or view).`);
   return LAYOUT[name];
 };
 
@@ -329,7 +344,7 @@ export function createToolbarStore(host, { storage = globalThis.localStorage, ke
 export function createCommandRegistry({ fallback = () => {} } = {}) {
   const cmds = new Map(COMMAND_DEFS.map(d => [d.id, { ...d, group: null }]));
   const extra = [];
-  for (const name of ROWS) for (const x of familyCommands(name)) cmds.get(x.id).group = x.group;
+  for (const name of FAMILIES) for (const x of familyCommands(name)) cmds.get(x.id).group = x.group;
   const api = {
     get: id => cmds.get(id) || null,
     list: () => [...cmds.values()],

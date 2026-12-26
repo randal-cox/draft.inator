@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Zoom, per pane** (View → Zoom ▸: Zoom in ⌘+ or ⌘=, Zoom out ⌘−, Actual size ⌘0; roadmap 0.6.1). The text pane and
+  the preview each have their own size, 80% to 200% in steps of 10%, set as CSS custom properties (`--di-text-zoom`,
+  `--di-preview-zoom`), never the browser's zoom; kept for the session. The keys zoom the pane with focus (a click
+  in the preview now focuses it, outside the Tab order), the menu the one with focus or under the pointer. The status
+  line shows the new size for a moment ("Preview 120%"), and a screen reader hears it. The keys are taken only while
+  focus is inside the editor: anywhere else on the page they stay the browser's page zoom, and a host can leave them
+  to the browser everywhere with `zoomKeys: false`. Not ⌥⌘+, which is macOS's own Zoom, and AltGr (`}`) on Windows
+  keyboards (docs/integration.md, §12). Pages layout keeps its own fit.
+- **Focus mode** (View → Focus mode, ⇧⌘F; ⌘F stays Find and ⇧⌘G the previous match). The paragraph with the caret
+  stays bright and the rest of the text dims; the caret's line is kept near the middle of the pane (typewriter
+  scrolling, not while a selection is being dragged); the toolbar fades until the pointer moves or focus goes into it.
+  Escape (or ⇧⌘F) leaves; in Plain, Escape leaves Plain first. In the plain text box a layer drawn over it shows the
+  caret's paragraph (textareaFocusLayer); in Tidy view CodeMirror's line decorations dim the rest. Announced to screen
+  readers both ways.
+- **Status line options** (the `status` host option): `false` hides the line (its announcements are still heard), or
+  `{ words, citations, figures, comments, problems, grammarly, kept }` turns items on or off. "Draft kept in this
+  browser" (`kept`) is off by default where the host owns saving (`file: { save: false }`, or a versions store of its
+  own); the draft is still kept, only not said. The demo keeps it. Under about 500 px wide the line collapses to the
+  word count, with the rest on hover or with its … button.
+- **Commands:** View's Zoom ▸ and Focus mode come from the command registry (`commands.js`: a `view` family, menu only,
+  `FAMILIES`), and the guard test checks the View menu draws them from it. New pure module `view-modes.js` (zoom
+  maths, the keys, the paragraph at the caret, status resolution), with `test/view-modes.test.js` and
+  `test/browser/view-modes.check.cjs`.
+
 - **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
   **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
   plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then

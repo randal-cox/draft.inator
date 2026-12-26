@@ -236,6 +236,11 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   ...(sample === 'pages' && { pageView: { default: 'pages', offer: ['web', 'pages'] },
     documentDefaults: { page: { size: 'a5', margin: { top: '22mm' }, first_page: 'same', header: { left: 'Example Press', right: '{section}' }, footer: { center: 'Page {page} of {pages}' } } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
+  // The status line: every item, "Draft kept in this browser" included (a host that saves would leave it off). Try
+  // ?status=off (none) or ?status=words,comments (only those), as a host's `status` option would; ?zoomkeys=off leaves
+  // ⌘+, ⌘−, and ⌘0 to the browser.
+  status: (q => (q === 'off' ? false : q ? Object.fromEntries(['words', 'citations', 'figures', 'comments', 'problems', 'grammarly', 'kept'].map(k => [k, q.split(',').includes(k)])) : { kept: true }))(new URLSearchParams(location.search).get('status')),
+  ...(new URLSearchParams(location.search).get('zoomkeys') === 'off' && { zoomKeys: false }),
   contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
   // ?layouts=split,write: only those arrangements, as a host's `layouts` would; ?layoutkeys=off: no arrangement keys.
   ...(new URLSearchParams(location.search).get('layouts') && { layouts: new URLSearchParams(location.search).get('layouts').split(',') }),

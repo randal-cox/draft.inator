@@ -112,12 +112,13 @@
 .di-pane { min-width: 0; min-height: 0; overflow: auto; }
 .di-write { border-right: 1px solid var(--di-line); background: var(--di-surface); }
 .di-editor .di-source { display: block; width: 100%; height: 100%; margin: 0 auto; resize: none; border: 0; border-radius: 0;
-  background: var(--di-surface); padding: 1.1rem 1.25rem; font: .92rem/1.65 var(--di-mono); tab-size: 2; }
+  background: var(--di-surface); padding: 1.1rem 1.25rem; font: calc(.92rem * var(--di-text-zoom, 1))/1.65 var(--di-mono); tab-size: 2; }
 /* The text pane's ring shows only when the keyboard brought focus there (di-ring, set by editor.js), never after a
    click or a menu chosen with the mouse: a text box matches :focus-visible on every focus, which flashed it. */
 .di-editor .di-source:focus-visible { outline: none; }
 .di-editor .di-source.di-ring:focus { box-shadow: inset 0 0 0 2px var(--di-focus); }
-.di-read { padding: 1.25rem 1.5rem 1.5rem; background: var(--di-bg); }
+.di-read { padding: 1.25rem 1.5rem 1.5rem; background: var(--di-bg); font-size: calc(1rem * var(--di-preview-zoom, 1)); }
+.di-read:focus { outline: none; }
 .di-editor[data-layout="stacked"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 .di-editor[data-layout="stacked"] .di-write { border-right: 0; border-bottom: 1px solid var(--di-line); }
 .di-editor[data-layout="write"] .di-panes, .di-editor[data-layout="preview"] .di-panes { grid-template-columns: 1fr; }
@@ -135,7 +136,7 @@
 .di-plain .di-head, .di-plain .di-toolbars, .di-plain .di-status, .di-plain .di-read { display: none; }
 .di-plain .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .di-plain .di-write { border: 0; background: var(--di-bg); }
-.di-editor.di-plain .di-source { background: var(--di-bg); max-width: 44rem; padding-top: 3.5rem; font-size: 1rem; line-height: 1.8; }
+.di-editor.di-plain .di-source { background: var(--di-bg); max-width: 44rem; padding-top: 3.5rem; font-size: calc(1rem * var(--di-text-zoom, 1)); line-height: 1.8; }
 .di-editor.di-plain .di-source.di-ring:focus { box-shadow: none; }
 .di-editor .di-exit-plain { position: fixed; z-index: 1001; top: calc(.6rem + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
   opacity: .4; background: transparent; color: var(--di-muted); font-size: .78rem; padding: .25rem .6rem; }
@@ -343,15 +344,15 @@
 .di-editor[data-di-theme="dark"] .di-error { color: #ffb4a9; }
 
 /* Preview defaults: a site's own article styles (previewClass) take over. */
-:where(.di-article) { font: 1.05rem/1.65 var(--di-serif); }
+:where(.di-article) { font: calc(1.05rem * var(--di-preview-zoom, 1))/1.65 var(--di-serif); }
 :where(.di-article)::after { content: ""; display: block; clear: both; }
-:where(.di-article) :where(h1) { font-size: 1.9rem; margin: 0 0 .75rem; line-height: 1.15; }
-:where(.di-article) :where(h2) { font-size: 1.3rem; margin: 1.6rem 0 .5rem; }
+:where(.di-article) :where(h1) { font-size: calc(1.9rem * var(--di-preview-zoom, 1)); margin: 0 0 .75rem; line-height: 1.15; }
+:where(.di-article) :where(h2) { font-size: calc(1.3rem * var(--di-preview-zoom, 1)); margin: 1.6rem 0 .5rem; }
 :where(.di-article) :where(p, ul, ol) { margin: 0 0 1rem; }
 :where(.di-article) :where(blockquote) { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--di-line); color: var(--di-muted); }
 :where(.di-article) :where(a.cite) { color: var(--di-accent); text-decoration: none; border-bottom: 1px dotted var(--di-accent); }
 :where(.di-article) :where(code) { font-size: .88em; background: var(--di-surface); padding: .05rem .25rem; border-radius: 3px; }
-:where(.di-article) :where(.endnotes) { clear: both; margin-top: 2rem; border-top: 1px solid var(--di-line); padding-top: .75rem; font-size: .92rem; }
+:where(.di-article) :where(.endnotes) { clear: both; margin-top: 2rem; border-top: 1px solid var(--di-line); padding-top: .75rem; font-size: calc(.92rem * var(--di-preview-zoom, 1)); }
 /* Breaks ({break page}, {break column}, {break section}): a labelled rule on screen (dashed for a page, dotted for a
    column, double for a section); in print, the break and no marker. A section with columns:N wraps what follows. */
 :where(.di-article) :where(.di-break) { clear: both; display: flex; align-items: center; gap: .6rem; margin: 1.5rem 0; break-inside: avoid;
@@ -402,7 +403,7 @@
     --di-bg: #fff !important; --di-surface: #fff !important; --di-ink: #000 !important; --di-muted: #444 !important; --di-line: #bbb !important;
     --di-accent: #000 !important; --di-mark: transparent !important; color: #000 !important; color-scheme: light !important; }
 }
-:where(.di-article) :where(.endnotes h2) { font: 600 1rem/1.3 var(--di-sans); }
+:where(.di-article) :where(.endnotes h2) { font: 600 calc(1rem * var(--di-preview-zoom, 1))/1.3 var(--di-sans); }
 :where(.di-article) :where(.endnotes li:target) { background: var(--di-mark); }
 :where(.di-article) :where(.unresolved) { color: var(--di-muted); font-style: italic; }
 
@@ -497,7 +498,7 @@
    di-article class, or copy them into its stylesheet. */
 .di-article .fig { margin: 1rem 0 1.25rem; }
 .di-article .fig img { display: block; width: 100%; height: auto; border-radius: 3px; }
-.di-article .fig figcaption { font: .85rem/1.4 var(--di-sans); color: var(--di-muted); margin-top: .35rem; }
+.di-article .fig figcaption { font: calc(.85rem * var(--di-preview-zoom, 1))/1.4 var(--di-sans); color: var(--di-muted); margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
 .di-article .fig.align-centre { margin-inline: auto; }
@@ -754,7 +755,7 @@
 .di-article .citation-cite { text-decoration: none; color: var(--di-accent); }
 .di-article .citation-cite:hover { text-decoration: underline; }
 .di-article .citation-endnotes { margin-top: 2rem; border-top: 1px solid var(--di-line); padding-top: .5rem; font-size: .92em; }
-.di-article .citation-endnotes h2 { font-size: 1.05rem; }
+.di-article .citation-endnotes h2 { font-size: calc(1.05rem * var(--di-preview-zoom, 1)); }
 .di-article .citation-endnotes li { margin: .3rem 0; }
 .di-article .citation-note-actions { display: inline; margin-left: .35rem; }
 .di-article .citation-icon { font-size: .75em; vertical-align: super; text-decoration: none; margin-right: .2rem; }
@@ -827,7 +828,7 @@
 .di-article .di-fig-number { font-weight: 600; color: var(--di-ink, inherit); }
 .di-article a.di-ref { text-decoration: none; border-bottom: 1px dotted currentColor; }
 .di-article .di-ref-missing, .di-article .di-math-error { background: var(--di-warn-bg); color: var(--di-warn-ink); outline: 1px solid var(--di-warn-line); border-radius: 2px; }
-.di-article .di-math-message { font: .85rem/1.4 var(--di-sans); color: var(--di-warn-ink); margin: -.5rem 0 1rem; }
+.di-article .di-math-message { font: calc(.85rem * var(--di-preview-zoom, 1))/1.4 var(--di-sans); color: var(--di-warn-ink); margin: -.5rem 0 1rem; }
 
 /* The Equation dialog: LaTeX beside how it reads, then the palette. */
 .di-equation-dialog { width: min(52rem, calc(100vw - 2rem)); }
@@ -1805,3 +1806,31 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor .di-resizable.di-sized { box-sizing: border-box; max-width: none; max-height: none; }
 .di-editor .di-resizable.di-sized.di-dlg-own-body > form { height: 100%; max-height: none; }
 .di-editor .di-dlg-resize > .di-sr { bottom: 0; }
+
+/* Zoom (view-modes.js): the text pane and the preview each scale their own type by --di-text-zoom and
+   --di-preview-zoom, set on the editor; the browser's page zoom is never touched. */
+
+/* Focus mode (View → Focus mode): the caret's paragraph at full strength, the rest dimmed; room below the last line so
+   it can sit in the middle too; the toolbar faded until the pointer moves or focus goes into it. */
+.di-editor { --di-focus-dim: color-mix(in srgb, var(--di-ink) 32%, transparent); }
+.di-editor.di-focus-mode .di-source { color: var(--di-focus-dim); caret-color: var(--di-ink); padding-bottom: 45vh; }
+.di-editor.di-focus-mode .di-source::selection { color: var(--di-ink); }
+.di-focus-layer { position: absolute; z-index: 2; overflow: hidden; box-sizing: border-box; pointer-events: none; color: transparent; margin: 0; background: transparent; }
+.di-focus-layer-text { min-height: 100%; }
+.di-focus-layer .di-focus-current { color: var(--di-ink); }
+.di-editor.di-focus-mode:not(.di-focus-reveal) .di-toolbars:not(:focus-within),
+.di-editor.di-focus-mode:not(.di-focus-reveal) .di-meter:not(:focus) { opacity: 0; transition: opacity .4s ease; }
+.di-editor.di-focus-mode .di-toolbars, .di-editor.di-focus-mode .di-meter { transition: opacity .2s ease; }
+@media (prefers-reduced-motion: reduce) { .di-editor.di-focus-mode .di-toolbars, .di-editor.di-focus-mode .di-meter { transition: none; } }
+
+/* The status line's items (the status option): off entirely (announcements still heard), or item by item. */
+.di-status.di-status-off > :not(.di-sr) { display: none; }
+.di-status.di-status-off { padding: 0; border: 0; min-height: 0; }
+.di-status.di-status-no-comments .di-comment-count-button, .di-status.di-status-no-grammarly .di-note-on { display: none; }
+.di-editor .di-status-more { display: none; }
+.di-zoom-note { color: var(--di-ink); font-weight: 600; }
+/* Narrow (under about 500px): the word count, and the rest on hover or with the … button. */
+.di-editor .di-status.di-status-narrow .di-status-more { display: inline; padding: 0 .3rem; min-height: 0; }
+.di-status.di-status-narrow:not(.di-status-open):not(:hover) > :not(.di-counts):not(.di-status-more):not(.di-sr):not(.di-zoom-note) { display: none; }
+.di-status.di-status-narrow:not(.di-status-open):not(:hover) .di-counts > :not(:first-child) { display: none; }
+.di-status.di-status-narrow { justify-content: flex-start; gap: .5rem; }

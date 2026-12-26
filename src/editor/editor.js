@@ -26,6 +26,7 @@ import { createEmitter, changeFeed, inputSource, insertedRange, provenance, deta
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
+import { readZoom, zoomStep, zoomScale, zoomLabel, zoomKey, focusKey, paragraphAt, typewriterTop, resolveStatus, hostOwnsSaving, statusCounts, textareaFocusLayer } from './view-modes.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { paginate, sheetCSS } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
@@ -550,7 +551,9 @@ export function mountEditor(root, options = {}) {
   // The menu bar: File, Edit, View, Format, Insert, and Tools hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
-  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : k.startsWith('Alt+') ? '⌘⌥' + k.slice(4) : '⌘' + k) : 'Ctrl+' + k);
+  // + and − (the zoom keys) are said as Plus and Minus after Ctrl, where "Ctrl++" would be unreadable.
+  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : k.startsWith('Alt+') ? '⌘⌥' + k.slice(4) : '⌘' + k)
+    : 'Ctrl+' + ({ '+': 'Plus', '−': 'Minus' }[k] || k));
   // Small line icons (no fonts, no images; drawn with currentColor so they follow the theme).
   const SVG = 'http://www.w3.org/2000/svg';
   const ICONS = {
@@ -674,9 +677,11 @@ export function mountEditor(root, options = {}) {
   // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
   // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
   const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
-    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label))), it.icon)
-      : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key }))))]).filter(Boolean);
+    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label, { key: REG.get(id).key }))), it.icon)
+      : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key, kind: REG.get(it.id).check ? 'menuitemcheckbox' : 'menuitem' }))))]).filter(Boolean);
   const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
+  // View's own commands (commands.js, the view family): Zoom ▸ (in, out, actual size) and Focus mode.
+  const viewMenu = menuFrom('view');
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = menuItems.edit || null;
@@ -720,7 +725,7 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, viewSub, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
+    ['View', [arrangeSub, viewSub, sep(), ...viewMenu, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
       mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Format', formatMenu],
     ['Insert', insertMenu],
@@ -837,7 +842,8 @@ export function mountEditor(root, options = {}) {
     if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
-  const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
+  // Focusable by a click (not in the Tab order), so the zoom keys know the preview is the pane meant.
+  const readPane = el('div', { class: 'di-pane di-read', tabindex: '-1' }, [preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
   // Pages layout (paginate.js): the pages in a shadow root, so the print stylesheet styles them and nothing of the
@@ -887,7 +893,15 @@ export function mountEditor(root, options = {}) {
   const rCancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' }), rGo = el('button', { type: 'submit', class: 'di-primary', text: 'Revert' });
   const rForm = el('form', { method: 'dialog' }, [rQuestion, rNote, el('div', { class: 'di-actions' }, [rCancel, rGo])]);
   const revertDialog = FILE.revert === true && el('dialog', { class: 'di-dialog di-revert-dialog', 'aria-labelledby': rQuestion.id, 'aria-describedby': rNote.id }, [rForm]);
-  const counts = el('span'), saved = el('span'), live = el('span', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
+  const counts = el('span', { class: 'di-counts' }), saved = el('span', { class: 'di-saved' }), live = el('span', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
+  // The status line's items (the host's `status` option; view-modes.js, resolveStatus): false hides it all but its
+  // announcements; "Draft kept in this browser" is off by default where the host owns saving.
+  const STATUS = resolveStatus(o.status, { hostSaves: hostOwnsSaving(o, resolveVersions(o)) });
+  for (const p of STATUS.problems) console.warn('draft.inator: ' + p);
+  // The zoom just chosen ("Text 120%"), for a moment.
+  const zoomNote = el('span', { class: 'di-zoom-note', hidden: true });
+  // On a narrow screen the line shows the word count; the rest on hover, or with this button (a tap, or the keyboard).
+  const statusMore = el('button', { type: 'button', class: 'di-link-button di-status-more', 'aria-expanded': 'false', 'aria-label': 'More of the status line', text: '…' });
   // A small working sign: the preview catching up with a long article, or a file being brought in.
   const updating = el('span', { class: 'di-busy-note', hidden: true }, [el('span', { class: 'di-spinner', 'aria-hidden': 'true' }), document.createTextNode('Updating the preview…')]);
   // A setting that changes what you see is never silent: Grammarly on shows here (it's off by default).
@@ -896,7 +910,10 @@ export function mountEditor(root, options = {}) {
   const nameIt = el('button', { type: 'button', class: 'di-link-button', text: 'Name it', hidden: true });
   // "3 comments": opens the Comments list; hidden while there are none.
   const commentCount = el('button', { type: 'button', class: 'di-link-button di-comment-count-button', hidden: true });
-  const status = el('div', { class: 'di-status' }, [counts, commentCount, updating, grammarlyNote, saved, nameIt, live]);
+  const status = el('div', { class: 'di-status' + (STATUS.on ? '' : ' di-status-off') }, [counts, statusMore, commentCount, updating, grammarlyNote, zoomNote, saved, nameIt, live]);
+  for (const k of ['comments', 'grammarly']) if (!STATUS.items[k]) status.classList.add('di-status-no-' + k);
+  statusMore.addEventListener('click', () => { const open = !status.classList.contains('di-status-open'); status.classList.toggle('di-status-open', open); statusMore.setAttribute('aria-expanded', String(open)); });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { const narrow = root.clientWidth > 0 && root.clientWidth < 500; status.classList.toggle('di-status-narrow', narrow); if (!narrow) { status.classList.remove('di-status-open'); statusMore.setAttribute('aria-expanded', 'false'); } }).observe(root);
   const exitPlain = el('button', { type: 'button', class: 'di-exit-plain', text: 'Leave plain (Esc)', hidden: true });
   const recoverText = el('span'), recoverButton = el('button', { type: 'button', class: 'di-primary', text: 'Restore them' });
   const discardButton = el('button', { type: 'button', class: 'di-quiet', text: 'Discard' });
@@ -1500,8 +1517,11 @@ export function mountEditor(root, options = {}) {
     overLimit = line.over;
     // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too).
     const th = wc.things;
-    counts.textContent = `${line.text} · ${n(th.citations.count, 'citation')} · ${n(th.figures.count, 'figure')}` + (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : '') +
-      (unresolved ? ` · ${unresolved} unresolved` : '') + (fix.length ? ` · ${fix.length} to fix` : '');
+    // Each item its own span (the `status` option turns them on or off), joined by " · ".
+    const parts = statusCounts({ words: line.text, citations: n(th.citations.count, 'citation'),
+      figures: n(th.figures.count, 'figure') + (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : ''),
+      problems: [unresolved && `${unresolved} unresolved`, fix.length && `${fix.length} to fix`].filter(Boolean).join(' · ') }, STATUS.items);
+    counts.replaceChildren(...parts.map((x, i) => el('span', { class: 'di-c-' + x.item, text: (i ? ' · ' : '') + x.text })));
     counts.title = [line.over && `${line.said}.`, ...fix.map(d => d.message)].filter(Boolean).join('\n');
     counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0 || line.over);
     preview.classList.remove('di-updating'); preview.removeAttribute('aria-busy'); updating.hidden = true;
@@ -1717,6 +1737,10 @@ export function mountEditor(root, options = {}) {
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
     'toolbar-customize': () => openCustomize(),
     plain: () => setPlain(true),
+    'zoom-in': () => zoomBy(1),
+    'zoom-out': () => zoomBy(-1),
+    'zoom-reset': () => zoomBy(0),
+    'focus-mode': () => setFocusMode(!focusMode),
     // Prose only, for Grammarly: markers, maths, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
       const { openProofread } = await import('./proofread.js');
@@ -2056,6 +2080,117 @@ export function mountEditor(root, options = {}) {
     source.focus();
     announce(on ? 'Plain: just the text. Press Escape to leave.' : 'Left plain.');
   }
+
+  // ---------- Zoom and focus mode (view-modes.js): how the text is shown, never what it says ----------
+  // Zoom: the text pane and the preview each their own size (80–200%), as CSS custom properties on the editor, never
+  // the browser's zoom; kept for the session. The pane meant is the one with focus, else the one under the pointer.
+  const ZOOM_KEPT = 'draft.inator:zoom' + (docName ? ':' + docName : '');
+  let zoom = (() => { try { return readZoom(sessionStorage.getItem(ZOOM_KEPT)); } catch { return readZoom(null); } })();
+  let pointerPane = null, zoomNoteTimer = null;
+  writePane.addEventListener('pointerenter', () => { pointerPane = 'text'; });
+  readPane.addEventListener('pointerenter', () => { pointerPane = 'preview'; });
+  for (const p of [writePane, readPane]) p.addEventListener('pointerleave', () => { pointerPane = null; });
+  function applyZoom() {
+    root.style.setProperty('--di-text-zoom', String(zoomScale(zoom.text)));
+    root.style.setProperty('--di-preview-zoom', String(zoomScale(zoom.preview)));
+    root.dataset.textZoom = String(zoom.text);
+    root.dataset.previewZoom = String(zoom.preview);
+  }
+  applyZoom();
+  function zoomPane() {
+    const layout = root.dataset.layout;
+    if (layout === 'write') return 'text';
+    if (layout === 'preview') return 'preview';
+    const a = document.activeElement;
+    if (sourceFocused() || writePane.contains(a)) return 'text';
+    if (readPane.contains(a)) return 'preview';
+    return pointerPane || 'text';
+  }
+  function zoomBy(dir, pane = zoomPane()) {
+    const was = zoom[pane], now = zoomStep(was, dir);
+    zoom = { ...zoom, [pane]: now };
+    applyZoom();
+    try { sessionStorage.setItem(ZOOM_KEPT, JSON.stringify(zoom)); } catch { /* kept for this page only */ }
+    source.view?.requestMeasure?.();
+    if (focusMode) drawFocusSoon();
+    const said = zoomLabel(pane, now) + (now === was && dir ? (dir > 0 ? ' (the largest)' : ' (the smallest)') : '');
+    zoomNote.textContent = said; zoomNote.hidden = !STATUS.on;
+    clearTimeout(zoomNoteTimer); zoomNoteTimer = setTimeout(() => { zoomNote.hidden = true; }, 1600);
+    announce(said);
+    return now;
+  }
+  const modalOpen = () => { try { return !!root.querySelector('dialog:modal'); } catch { return !!root.querySelector('dialog[open]:not(.di-v-dialog)'); } };
+  // ⌘+ (or ⌘=), ⌘−, and ⌘0 only while focus is inside the editor: anywhere else on the page they stay the browser's
+  // page zoom, and `zoomKeys: false` leaves them to the browser everywhere (View → Zoom ▸ still works).
+  if (o.zoomKeys !== false) addEventListener('keydown', e => {
+    if (e.defaultPrevented || !root.isConnected) return;
+    const act = zoomKey({ key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, altGraph: !!e.getModifierState?.('AltGraph') }, MAC);
+    if (!act) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(root) || modalOpen()) return;
+    e.preventDefault();
+    zoomBy(act === 'in' ? 1 : act === 'out' ? -1 : 0);
+  }, true);
+
+  // Focus mode: the caret's paragraph bright and the rest dimmed, the caret's line kept near the middle, and the
+  // toolbar faded until the pointer moves (or focus goes into it). Escape leaves. Plain text box: a layer over it
+  // (textareaFocusLayer); Tidy view: CodeMirror's own line decorations (tidy.js, setFocus).
+  let focusMode = false, focusFrame = 0, pointerDown = false, lastPointer = null;
+  const focusLayer = source.tidy ? null : textareaFocusLayer(source);
+  function drawFocus(scroll) {
+    focusFrame = 0;
+    if (!focusMode || source.tidy) return;   // Tidy view dims and scrolls itself (tidy.js)
+    const text = source.value, at = source.selectionEnd;
+    focusLayer.draw(text, paragraphAt(text, at), at);
+    const line = scroll && !pointerDown && focusLayer.caretLine();
+    if (line) source.scrollTop = typewriterTop(line.top, line.height, source.clientHeight);
+  }
+  let focusScroll = false;
+  function drawFocusSoon(scroll = false) {
+    focusScroll = focusScroll || scroll;
+    if (focusFrame) return;
+    focusFrame = requestAnimationFrame(() => { const sc = focusScroll; focusScroll = false; drawFocus(sc); });
+  }
+  function setFocusMode(on, quiet) {
+    focusMode = !!on;
+    root.classList.toggle('di-focus-mode', focusMode);
+    root.classList.remove('di-focus-reveal');
+    menuItems['focus-mode']?.setAttribute('aria-checked', String(focusMode));
+    if (source.tidy) source.setFocus?.(focusMode);
+    else if (focusMode) drawFocus(true); else focusLayer.clear();
+    if (focusMode) { source.focus(); drawFocusSoon(true); }
+    if (!quiet) announce(focusMode ? 'Focus mode: the paragraph you are in stays bright and the rest dims. Move the pointer to see the toolbar; Escape leaves.' : 'Left focus mode.');
+  }
+  source.addEventListener('input', () => { if (focusMode) drawFocusSoon(true); });
+  source.addEventListener('keyup', e => { if (focusMode && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) drawFocusSoon(true); });
+  source.addEventListener('keydown', e => { if (focusMode && !e.metaKey && !e.ctrlKey && e.key !== 'Escape') root.classList.remove('di-focus-reveal'); });
+  source.addEventListener('mousedown', () => { pointerDown = true; });
+  document.addEventListener('mouseup', () => { if (!pointerDown) return; pointerDown = false; if (focusMode) drawFocusSoon(false); });
+  document.addEventListener('selectionchange', () => { if (focusMode && !source.tidy && document.activeElement === source) drawFocusSoon(false); });
+  root.addEventListener('pointermove', e => {
+    if (!focusMode) return;
+    const moved = lastPointer && Math.hypot(e.clientX - lastPointer.x, e.clientY - lastPointer.y) > 3;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    if (moved) root.classList.add('di-focus-reveal');
+  });
+  // ⇧⌘F (Ctrl+Shift+F) anywhere in the editor, not while one of its modal dialogs is open; Escape leaves, unless
+  // something nearer took it (a menu, the Find window, a dialog, or Plain, which Escape leaves first).
+  addEventListener('keydown', e => {
+    if (e.defaultPrevented || !root.isConnected) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(root) || modalOpen()) return;
+    if (focusKey({ key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, altGraph: !!e.getModifierState?.('AltGraph') }, MAC)) {
+      e.preventDefault(); setFocusMode(!focusMode);
+    }
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (!focusMode || e.key !== 'Escape' || e.defaultPrevented || modalOpen() || openIndex >= 0 || root.classList.contains('di-plain')) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (findBar && path.includes(findBar.element)) return;
+    if (!path.includes(root) && e.target !== document.body) return;
+    e.preventDefault();
+    setFocusMode(false);
+  });
   // A menu bar as WAI-ARIA describes it: Left and Right move between menus (and keep one open), Down or Enter opens,
   // Up and Down move inside, Escape closes and returns to its name, Tab leaves.
   let openIndex = -1;
@@ -2177,7 +2312,8 @@ export function mountEditor(root, options = {}) {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
     const k = e.key.toLowerCase();
     // The keys are the commands' own (commands.js: Bold ⌘B, Italic ⌘I, Link ⌘K, Equation ⌘M, Edit ⌘E), where offered.
-    const cmd = REG.list().find(d => d.key && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
+    // View's keys (zoom, focus mode) are heard on the page instead, so they work from the preview too (view-modes.js).
+    const cmd = REG.list().find(d => d.key && !d.view && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -3805,7 +3941,9 @@ export function mountEditor(root, options = {}) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (whole() === base) { forgetDraft(); saved.textContent = ''; return; }
-      saved.textContent = keepDraft(whole()) ? 'Draft kept in this browser' : 'Draft not kept: browser storage is off';
+      const kept = keepDraft(whole());
+      // Said only where the status line has `kept` (off by default where the host saves): the draft is kept either way.
+      saved.textContent = !STATUS.items.kept ? '' : kept ? 'Draft kept in this browser' : 'Draft not kept: browser storage is off';
     }, 400);
   }
   source.addEventListener('input', changed);

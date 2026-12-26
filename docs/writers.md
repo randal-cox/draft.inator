@@ -51,8 +51,8 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 - **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
   [The context menu](#the-context-menu).
 - **The status line** at the bottom counts words, citations, comments ("3 comments": click for the list), and anything
-  to fix ("2 to fix": hover for the list). Where the page has a limit, a thin [meter](#count) above the text fills as
-  you write.
+  to fix ("2 to fix": hover for the list); see [The status line](#the-status-line). Where the page has a limit, a thin
+  [meter](#count) above the text fills as you write.
 - **Every dialog can be moved and resized.** Drag its title bar to move it (or Tab to the title bar and use the arrow
   keys). Drag the grip in its bottom-right corner, or its right or bottom edge, to make it bigger or smaller: on a large
   screen, give the Figure dialog more room and it spreads into two panels, or Document settings and a tab's example
@@ -131,6 +131,8 @@ form). **All versions** searches every version kept instead of your text. Escape
 |---|---|
 | **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
 | **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
+| **Zoom ▸** | **Zoom in** (⌘+ or ⌘=), **Zoom out** (⌘−), and **Actual size** (⌘0): makes the text, or the preview, bigger or smaller, from 80% to 200% in steps of 10%. Each has its own size: the keys zoom the pane you're in (click the preview to zoom it), and the menu the one you're in or were last pointing at. The status line shows the new size for a moment ("Preview 120%"). Kept while the tab is open. The keys work this way only while you're in the editor; anywhere else on the page they zoom the whole page, as usual. Pages layout keeps its own fit |
+| **Focus mode** | ⇧⌘F (Ctrl+Shift+F). The paragraph you're writing stays bright and the rest of the text fades; the line you're on stays near the middle of the pane as you type; the toolbar fades until you move the pointer (or Tab into it). Escape, or ⇧⌘F again, leaves. Works with Tidy on or off, and in Plain |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar ▸** | **Show buttons** hides or shows the two rows of buttons (the menus stay); **Customize…** chooses which buttons each row shows, and their order. See [Customize the toolbar](#customize-the-toolbar) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
@@ -140,6 +142,14 @@ form). **All versions** searches every version kept instead of your text. Escape
 | **Proofread: just the prose** | Only your paragraphs, headings, list items, quotes, and footnotes, one box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as grey words you can't change. **Done** (or Escape) puts your changes back into the article as one step that Undo takes back; **Discard changes** leaves without writing. If a grey word is deleted or moved, that paragraph is marked and left as it was, with **Restore this paragraph** |
 
 The editor remembers your arrangement and these switches in your browser, where the site allows it.
+
+### The status line
+
+Along the bottom: the words (against a limit, where there is one), citations, figures and equations, comments, anything
+to fix, a note when Grammarly is on, and what Save or the browser did ("Saved", "Draft kept in this browser"). A site
+may leave items out, or the whole line; where the site saves your work itself, "Draft kept in this browser" isn't
+shown (your draft is still kept, in case the tab closes). On a narrow screen the line shows only the word count: hover
+over it, or tap **…**, for the rest.
 
 ## Format
 
@@ -662,7 +672,9 @@ instead. A site can turn the arrangement keys off.
 | Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |
 | ⌥⇧ and an arrow (Alt+Shift+Arrow) | In Tidy view: move the chip just after the cursor (Left and Right a word, Up and Down a block) |
 | Arrows on a dialog's title bar or corner grip | Move it, or resize it (Shift for bigger steps); Enter on the grip puts back its size |
-| Escape | Close a menu or dialog; leave Plain |
+| ⌘+ (or ⌘=), ⌘−, ⌘0 | Zoom the pane you're in: in, out, actual size (only inside the editor) |
+| ⇧⌘F | Focus mode, on or off |
+| Escape | Close a menu or dialog; leave Plain, then focus mode |
 | Arrows in the menu bar | Move between menus and items |
 
 ## In Sveltia CMS

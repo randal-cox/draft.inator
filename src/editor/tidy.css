@@ -30,7 +30,7 @@
 /* The ring only when the keyboard brought focus here (editor.js sets di-ring on the host), not after a click or a
    menu chosen with the mouse, where it flashed on and off. */
 :host(.di-ring) .di-tidy.cm-focused { box-shadow: inset 0 0 0 2px var(--di-focus); }
-.di-tidy .cm-scroller { overflow: auto; font-family: var(--di-mono, ui-monospace, monospace); font-size: var(--di-tidy-font, .92rem);
+.di-tidy .cm-scroller { overflow: auto; font-family: var(--di-mono, ui-monospace, monospace); font-size: calc(var(--di-tidy-font, .92rem) * var(--di-text-zoom, 1));
   line-height: var(--di-tidy-leading, 1.65); }
 .di-tidy .cm-content { box-sizing: border-box; width: 100%; max-width: var(--di-tidy-measure, none); margin: 0 auto;
   padding: var(--di-tidy-top, 1.1rem) 1.25rem 1.1rem; caret-color: var(--di-ink); }
@@ -140,3 +140,7 @@
 .di-tidy-chip.di-tidy-comment-end { border-color: var(--di-comment-line, #b7791f); border-radius: 999px 2px 999px 999px; color: var(--di-muted); font-size: .75em; }
 /* A resolved thread's chips with View → Show resolved comments off: very muted, still whole tags. */
 .di-tidy-chip.di-tidy-comment-hidden { background: none; border-color: transparent; color: var(--di-muted); opacity: .45; font-size: .7em; padding: 0 .15em; }
+
+/* Focus mode (tidy.js, setFocus): lines outside the caret's paragraph dimmed; room below the last line to centre it. */
+.di-tidy .cm-line.di-focus-dim { opacity: .32; }
+:host(.di-focus-on) .di-tidy .cm-content { padding-bottom: 45vh; }

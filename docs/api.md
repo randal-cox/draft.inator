@@ -51,6 +51,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
 | `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
+| `status` | `false` or `{ words?, citations?, figures?, comments?, problems?, grammarly?, kept? }` (each `true` or `false`) | The status line (`resolveStatus`): `false` hides it (its announcements still reach screen readers); an object turns items on or off, the rest at their defaults. All are on by default except `kept` ("Draft kept in this browser"), which is off where the host owns saving (`file: { save: false }`, or a versions store of the host's own): the draft is still kept under `storageKey`, only not said. Under about 500 px wide the line shows the word count, with the rest on hover or with its … button ([writers.md](writers.md#the-status-line)) |
+| `zoomKeys` | `boolean` | `false` leaves ⌘+ (⌘=), ⌘−, and ⌘0 (Ctrl elsewhere) to the browser's page zoom everywhere; View → Zoom ▸ still zooms the panes. By default the editor takes them only while focus is inside it, for the pane with focus (or under the pointer); anywhere else on the page they stay the browser's. Default `true` |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
 | `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
@@ -624,9 +626,11 @@ to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marke
 
 The editor's commands, defined once, and the one layout the Format and Insert menus, the two rows of buttons, and the
 context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
-`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs? }`), `LAYOUT`
-(`{ format, insert }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
-`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`format`, `insert`), `MENUBAR_ORDER` (File, Edit,
+`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, view?, check? }`;
+`view`: a View command whose key view-modes.js reads; `check`: a menu checkbox), `LAYOUT`
+(`{ format, insert, view }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
+`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`format`, `insert`), `FAMILIES` (`format`,
+`insert`, `view`: View's Zoom ▸ and Focus mode, in its menu only), `MENUBAR_ORDER` (File, Edit,
 View, Format, Insert, Tools), `commandDef(id)`, `glyphName(glyph, label)` ("x², Superscript"),
 `buttonText(def, keyName)` (`{ label, name, tooltip }`), `layoutFor(family, surface, { has, ids, extra })` (a surface's groups: `[{
 group, items }]`, what isn't offered left out), `familyCommands(family, { has, extra })`, `groupOf(family, id, extra)`,
@@ -639,6 +643,19 @@ as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `r
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
 })`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
 `isChecked`).
+
+### view-modes.js
+
+How the editor is shown, never what it writes: zoom per pane, focus mode, and the status line's items. Pure, but for
+the focus layer. Zoom: `ZOOM_MIN`, `ZOOM_MAX`, `ZOOM_STEP` (80, 200, 10), `ZOOM_PANES` (`text`, `preview`),
+`clampZoom(pct)` (to a step, within range; not a number → 100), `zoomStep(pct, dir)` (`1` in, `-1` out, `0` actual
+size), `zoomScale(pct)` (the multiplier: 1.2), `readZoom(raw)` (`{ text, preview }` from the session's JSON),
+`zoomLabel(pane, pct)` ("Text 120%"), and `zoomKey(event, mac)` (`'in'`, `'out'`, `'reset'`, or `null`; never with Alt
+or AltGr). Focus mode: `focusKey(event, mac)` (⇧⌘F), `paragraphAt(text, pos)` (`{ from, to }`, the lines around it
+that aren't blank), `typewriterTop(caretTop, lineHeight, viewHeight)`, and `textareaFocusLayer(box)` (the plain text
+box's layer: `draw(text, paragraph, at)`, `caretLine()`, `refit()`, `clear()`). The status line: `STATUS_ITEMS`,
+`resolveStatus(status, { hostSaves })` (`{ on, items, problems }`), `hostOwnsSaving(options, versions)`, and
+`statusCounts(parts, items)` (the counts shown, item by item).
 
 ### offered.js
 
@@ -732,6 +749,8 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-radius` | `12px` | The frame's corner radius |
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |
 | `--di-tidy-measure`, `--di-tidy-top`, `--di-tidy-font`, `--di-tidy-leading` | Set by Plain | Tidy view's column in Plain |
+| `--di-text-zoom`, `--di-preview-zoom` | Set by View → Zoom ▸ (`1`) | The text pane's and the preview's type size, multiplied (0.8 to 2). A site's `previewClass` that sizes its text in `em` follows the preview's; one in `rem` or `px` doesn't. Pages layout isn't zoomed |
+| `--di-focus-dim` | `var(--di-ink)` at 32% | The dimmed paragraphs in focus mode (the plain text box; Tidy view uses opacity) |
 | `--di-tab-w`, `--di-tab-h` | Set by the table dialog | Internal |
 | `--di-fill-<name>`, `--di-line-<name>` | The box palette (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`) | A named fill and its border colour, with light, dark, and print values (on `:root`, or any element with `data-di-theme`) |
 | `--di-box-border`, `--di-box-colour`, `--di-box-fill`, `--di-box-radius`, `--di-box-padding`, `--di-box-width` | Set by `applyBoxStyles` | One box's custom values |

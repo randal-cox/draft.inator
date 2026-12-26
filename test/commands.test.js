@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { COMMAND_DEFS, LAYOUT, MENUBAR_ORDER, ROWS, layoutFor, compareSurfaces, rowChoices, rowLayout, normalizeToolbarLayout,
-  defaultToolbarLayout, createToolbarStore, createCommandRegistry, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
+  defaultToolbarLayout, createToolbarStore, createCommandRegistry, FAMILIES, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
 import { contextMenuItems } from '../src/editor/context-menu.js';
 
 const show = groups => groups.map(g => g.items.map(i => (i.submenu ? `${i.id}[${i.submenu.join(' ')}]` : i.id)).join(' ')).join(' | ');
@@ -35,7 +35,7 @@ test('what the editor doesn\'t offer is left out, with its group and submenu whe
 test('every command in the layout is defined once, with a label; every definition is placed', () => {
   const ids = COMMAND_DEFS.map(d => d.id);
   assert.equal(new Set(ids).size, ids.length, 'no id twice');
-  const placed = ROWS.flatMap(r => familyCommands(r).map(x => x.id));
+  const placed = FAMILIES.flatMap(r => familyCommands(r).map(x => x.id));
   assert.deepEqual([...placed].sort(), [...ids].sort());
   for (const d of COMMAND_DEFS) assert.ok(d.label && !/\s$/.test(d.label), d.id);
   for (const r of ROWS) for (const g of LAYOUT[r]) for (const it of g.items) assert.ok(it.on.length, `${it.id} is on some surface`);
@@ -69,6 +69,7 @@ test('guard: editor.js draws the Format and Insert menus and the rows from the l
   assert.match(src, /\['Format', formatMenu\]/);
   assert.match(src, /\['Insert', insertMenu\]/);
   assert.match(src, /const formatMenu = menuFrom\('format'\), insertMenu = menuFrom\('insert'\)/);
+  assert.match(src, /const viewMenu = menuFrom\('view'\)/, 'View\'s commands (zoom, focus mode) from the registry');
   assert.match(src, /rowLayout\(row, userToolbar/);
   const ids = COMMAND_DEFS.map(d => d.id.replace(/-/g, '\\-')).join('|');
   assert.doesNotMatch(src, new RegExp(`\\bmi\\('(${ids})'`), 'no Format or Insert menu item written by hand');
@@ -157,4 +158,19 @@ test('the toolbar store: this browser\'s storage, or the host\'s; Restore defaul
   await host.set(null); assert.equal(kept, null);
   const broken = createToolbarStore({ get() { throw new Error('down'); }, set() { throw new Error('down'); } });
   assert.equal(await broken.get(), null); assert.equal(await broken.set({ format: [] }), false);
+});
+
+test('View\'s own commands: Zoom ▸ and Focus mode, in the menu only, from the registry', () => {
+  assert.deepEqual(FAMILIES, ['format', 'insert', 'view']);
+  assert.equal(show(layoutFor('view', 'menu')), 'zoom[zoom-in zoom-out zoom-reset] | focus-mode');
+  assert.equal(show(layoutFor('view', 'row')), '', 'never a button');
+  assert.ok(commandDef('focus-mode').check);
+  assert.equal(commandDef('focus-mode').key, 'Shift+F');
+  for (const id of ['zoom-in', 'zoom-out', 'zoom-reset', 'focus-mode']) assert.ok(commandDef(id).view, id);
+  // Not offered in Customize…, nor kept in a toolbar layout.
+  for (const row of ROWS) assert.ok(!rowChoices(row).some(c => commandDef(c.id).view));
+  assert.equal(normalizeToolbarLayout({ insert: ['zoom-in', 'box'] }).insert.join(' '), 'box');
+  const reg = createCommandRegistry();
+  assert.equal(reg.get('focus-mode').group, 'focus');
+  assert.equal(reg.get('zoom-out').group, 'zoom');
 });
