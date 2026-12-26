@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Google Docs import** (Randal, 26 Dec 2026: bring in "Bug Wars" from Google Docs and try every feature on it; this
+- **Google Docs import** (Randal, 26 Dec 2026: bring in a long private manuscript from Google Docs and try every feature on it; this
   changes what Import a file writes into a page, so it's Randal's to merge). Built on the Word import (docx.js, #93),
   not beside it; docs/import-google-docs.md has the details, the quirks of Google's export, and a host's recipe.
   - **Google's Word export** (File → Download → Microsoft Word) now brings across: Title and Subtitle (a heading and an

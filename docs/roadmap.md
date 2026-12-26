@@ -42,7 +42,7 @@ Import and export.
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
 - [ ] DOCX import.
 - [ ] PDF import.
-- [ ] The Bug Wars test: Bug Wars imported, checked, and written back.
+- [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
 - [ ] Grouped review decisions for imports.
 - [ ] Clean Markdown export, with a list of what's lost.
 - [ ] DOCX export, the round trip with Google and Word, with a list of what's lost.
@@ -214,7 +214,7 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   never broken), and Find in versions…, as the host's `edit` option allows.
 - **Document settings with tabs down the left** (Randal, 24 Dec): done in 0.6.0 (#131): seven tabs, from General to
   Page.
-- **Google Docs import** (Randal, 24 Dec; in progress since 26 Dec 2026, for his "Bug Wars" writing): Google's Word
+- **Google Docs import** (Randal, 24 Dec; in progress since 26 Dec 2026, for his own long manuscripts): Google's Word
   export read with its quirks (title and subtitle, Google's lists, footnotes, merged cells, images' alt text, page and
   section breaks, horizontal lines, comments, suggestions, bordered paragraphs and one-cell tables as box proposals),
   paste from Google Docs as Markdown, and a host seam (`import.sources`) for opening a Doc straight from Drive with the
