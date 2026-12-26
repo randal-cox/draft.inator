@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
+  `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
+  `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
+  and HTML export draw it as `<div class="di-align di-align-center">` with the rules in `ALIGN_CSS` (also in
+  editor.css; classes only, no style attribute); on paper an aligned paragraph drops its indent and justification,
+  and one split between pages keeps its side. Options it doesn't know are kept; a side it doesn't know is kept,
+  reported, and drawn as usual; blocks don't nest and never cross a box's edge (a box may hold one, or sit in one).
+  **One Align control** (Randal's try: "align is ONLY center … you are making them totally separate entities"): an
+  Align menu button in the format row, its icon the side of the paragraph at the cursor, with Left, Center, Right, and
+  No alignment (the current one checked; Customize… offers it as one button); the same choice in Format → Align ▸, the
+  context menu's Format ▸ Align ▸, and the palette (`align`, `align-left`, `align-center`, `align-right`, `align-none`
+  in the command registry). A side wraps the selected paragraphs (or the cursor's; a whole quote or list), or changes
+  only the head word of the block the cursor is in; No alignment takes the block's two lines away, keeping its text
+  (`alignRemove`); Undo puts either back in one step. A host whose renderer doesn't draw blocks turns them off with
+  `insert: { align: false }`. Tidy view shows the two lines as chips ("Align: center", "End of align") with an explain
+  sentence (`explainAlign`); clicking one, or Enter just before it, opens the same choice, with Select the text inside.
+- **US spelling, and `center` the only one** (Randal, 26 Dec 2026: "use the US spellings not the British", then "No
+  one except us is using centre. … Kill it."): labels, chips, sentences, docs, and demos say Center and centered. The
+  align tag, a box's and a figure's `align:`, and header and footer blocks read and write `center` only; `centre` is
+  now a value draft doesn't know (reported, or kept as an unknown option, never mapped). Classes:
+  `di-box-align-center`, `fig align-center` (data contract, "Changes to this contract").
+  `boxInsert` takes a `close` option (the end line), which align.js uses. The demo has `?sample=align`. Split out of
+  #162 so it can land first; the Word and Google Docs import writing align blocks stays on #162. Tests:
+  `test/align.test.js` (round trip through the Cite and Figure blocks, a second pass unchanged, unknown options kept)
+  and `test/browser/align.check.cjs`. Roadmap, Someday: rulers and tab stops, `{rule …}`.
 - **Google Docs import** (Randal, 26 Dec 2026: bring in "Bug Wars" from Google Docs and try every feature on it; this
   changes what Import a file writes into a page, so it's Randal's to merge). Built on the Word import (docx.js, #93),
   not beside it; docs/import-google-docs.md has the details, the quirks of Google's export, and a host's recipe.
@@ -80,8 +105,11 @@
       three cells, says the slot; PAGE and NUMPAGES are `{page}` and `{pages}`; a later section's where it changes), and
       the file's paper, margins, first page, and first page number are offered in the review as page settings
       (**Use the file's page setup**; `page` in the import's result, `describePage`).
-    - **Centred and right-aligned paragraphs** keep their words and are listed in the import notes; no new syntax (a
-      `{align center}` block is a question for Randal). Since answered: they come in as align blocks (below).
+    - **Centered and right-aligned paragraphs** come in as align blocks (`{align center}` … `{align end}`, the tag from
+      #186, on main): one block for each run of the same side, never across a proposed box's edge; the Title and
+      Subtitle stay out, left and justified are never written, and centered list items stay a list and are listed in
+      the import notes. The line after the import counts the align blocks. Tests in `test/gdocs-round3.test.js`, which
+      read what the import writes back through main's `findAligns`.
     - **Citations left as typed:** Leave as typed (Import citations) puts a backslash before the bracket (`\[6]`,
       `\(May 2025)`), which readers never see and the citation finder skips (`maskEscaped`, `leaveEdit`), so it is
       never offered again; Apply works with only those chosen ("Leave 2 as typed"); the dialog reads the style as the
@@ -100,22 +128,6 @@
       second in headless Chromium; most of it is measuring each block as it is placed.
     - Tests: `test/gdocs-round3.test.js` (synthetic fixtures; `tools/gdocs-fixture.js` gains headers, fields, tab stops,
       alignment, indents, and table widths), and `test/browser/import-round3.check.cjs`.
-  - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
-    `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
-    `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
-    and HTML export draw it as `<div class="di-align di-align-center">` with the rules in `ALIGN_CSS` (also in
-    editor.css; classes only, no style attribute); on paper an aligned paragraph drops its indent and justification,
-    and one split between pages keeps its side. Options it doesn't know are kept; a side it doesn't know is kept,
-    reported, and drawn as usual; blocks don't nest and never cross a box's edge (a box may hold one, or sit in one).
-    **Format → Align ▸ Left, Centre, Right** (and the context menu's Format ▸ Align ▸), three entries in the command
-    registry (menus only), wrap the selected paragraphs (or the cursor's; a whole quote or list) or change the side of
-    the block the cursor is in; a host whose renderer doesn't draw blocks turns them off with `insert: { align: false }`. Tidy view shows the two lines as chips ("Align: centre", "End of align") with an
-    explain sentence (`explainAlign`). **The Word and Google Docs import** writes centred and right-aligned paragraphs
-    as align blocks, one for each run of the same side (never across a proposed box's edge; the Title and Subtitle
-    stay out; left and justified are never written); centred list items stay a list and are listed. Tests:
-    `test/align.test.js` (round trip through the Cite and Figure blocks, a second pass unchanged, unknown options
-    kept), new cases in `test/gdocs-round3.test.js`, and `test/browser/align.check.cjs`. Roadmap, Someday: rulers and
-    tab stops, `{rule …}`.
   - New: `src/editor/import-review.js` (`proposeBoxes`, `boxFor`, `applyBox`, `importNotes`), `src/editor/gdocs-html.js`
     (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
     `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),
@@ -270,7 +282,7 @@ switch**, and **bin/serve** by pull request number.
   odd and even starts with a blank page between, and columns balanced across a page break), on idle after typing, in
   steps that give way to typing; **Web** is the preview as before. The app chooses which it starts with and offers
   (`pageView: { default, offer }`; `editor.pageView`); never saved in the page. New document settings, the `page`
-  group: paper size, margins, six header and footer slots (upper and lower; left, centre, and right), each a template
+  group: paper size, margins, six header and footer slots (upper and lower; left, center, and right), each a template
   with `{page}`, `{pages}`, `{section}`, `{section-page}`, `{section-pages}`, `{title}`, `{date}`, and `{author}`; the
   first page (same, no header, or blank); and numbering (first number, from which section, restart at each section).
   The defaults are how printing was. A section sets its own slots with blocks in the text, `{header right}` … `{header
@@ -312,7 +324,7 @@ switch**, and **bin/serve** by pull request number.
     - **Mastheads, images, and formatting in header and footer blocks** (Randal's test: an icon, then the title in big
       type, then a small subtitle). A block's text draws `**strong**` and `*emphasis*`; a block whose first line starts
       with an image (`![Example Press](mark.svg)`, then `**Example Press**`, then a line) lays out as a masthead: the
-      image on the left, vertically centred, as tall as the title and lines beside it, the title large and the rest
+      image on the left, vertically centered, as tall as the title and lines beside it, the title large and the rest
       small (`slotMarkup`). An ordinary `<img>`, under the page's `img-src` policy, so an SVG prints as vector; by the
       host's `imageURL`, else site paths and http(s) only. Plain blocks are drawn exactly as before. The demo's
       `?sample=pages` has one, with a synthetic drawn mark (`demo/editor/example-press-mark.svg`), and its second
@@ -1156,8 +1168,8 @@ API for hosts such as cms.inator; and cite.inator 0.6.1.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
   essay with its front matter and Details panel (as KR's edit page has) is `?sample=details`, also in File → Open….
 - **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,
-  centred column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
-  text, for focus) keeps its centred column.
+  centered column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
+  text, for focus) keeps its centered column.
 - **Versions** (Randal, 24 Dec 2026: "moving towards a no-save model if we can roll back fluidly"; the design is
   `docs/versions-and-save.md`). A new `versions` option, off unless given (`storageKey` alone makes no IndexedDB copy):
   `true` or `{ key, limits, timing }` keeps versions in this browser (`createBrowserVersions`, IndexedDB, compressed;

@@ -15,7 +15,7 @@ export const LAYOUT_IDS = Object.freeze(['split', 'stacked', 'write', 'preview']
 const COMMANDS = { equation: ['equation'], figure: ['figure'], table: ['table'], footnote: ['footnote'], citation: ['citation'],
   reference: ['reference'], rule: ['rule'], break: ['break-page', 'break-column', 'break-section', 'break-wrap'], box: ['box'],
   // Format → Align ▸ ({align …} … {align end}): a Format command, turned off here too, since a host's renderer may not draw it.
-  align: ['align-left', 'align-center', 'align-right'] };
+  align: ['align', 'align-left', 'align-center', 'align-right', 'align-none'] };
 
 /**
  * Which Insert items are on. `insert` is `{ table: false, footnote: false, … }` (an item left out stays on), or `false`

@@ -108,7 +108,7 @@ function picture(d) {
     wrap = kids(holder).some(c => ['wrapSquare', 'wrapTight', 'wrapThrough'].includes(local(c)));
     const ph = kid(holder, 'positionH'), al = ph && kid(ph, 'align'), off = ph && kid(ph, 'posOffset');
     const a = al && al.textContent.trim();
-    if (a === 'left' || a === 'inside') side = 'left'; else if (a === 'right' || a === 'outside') side = 'right'; else if (a === 'center') side = 'centre';
+    if (a === 'left' || a === 'inside') side = 'left'; else if (a === 'right' || a === 'outside') side = 'right'; else if (a === 'center') side = 'center';
     else if (off) side = { offset: Number(off.textContent) || 0, from: attr(ph, 'relativeFrom') || 'column' };
   }
   // A crop (a:srcRect: thousandths of a percent off each side; Google writes zeros on every picture).
@@ -208,12 +208,12 @@ const href = u => String(u).trim().replace(/ /g, '%20').replace(/\(/g, '%28').re
  *   comments: Array<{ id: string, by: string, at: string, text: string, quote: string, resolved: boolean, replies: Array<{ by, at, text }> }>,
  *   suggestions: Array<{ kind: 'insert'|'delete'|'replace', by: string, at: string, text: string, was: string, context: string }>,
  *   styles: Array<{ name: string, count: number, example: string }>, title: string, subtitle: string, titleBlock: string,
- *   page: object | null, aligned: Array<{ how: 'centred'|'right-aligned', text: string }> }>}
+ *   page: object | null, aligned: Array<{ how: 'centered'|'right-aligned', text: string }> }>}
  *   `notes` is what wasn't carried over; `review` what a person should check (captions only guessed at, no alt text,
  *   merged cells); `boxes` bordered paragraphs and one-cell tables, which may be boxes ({box}), for a person to confirm
  *   (`width`: how wide the file drew it, as a share of its column); `page` the file's paper, margins, and first page, as
- *   document settings (`page.*`) to offer; `aligned` the centred and right-aligned list items, which came in left-aligned
- *   (other centred and right-aligned paragraphs come in as align blocks, counted in `carried.aligns`).
+ *   document settings (`page.*`) to offer; `aligned` the centered and right-aligned list items, which came in left-aligned
+ *   (other centered and right-aligned paragraphs come in as align blocks, counted in `carried.aligns`).
  */
 export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().parseFromString(s, 'application/xml'), mediaPath = name => 'media/' + name,
   comments: commentMode = 'notes', suggestions: suggestionMode = 'reject', commenters = null, people = null } = {}) {
@@ -225,7 +225,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const body = doc.getElementsByTagNameNS('*', 'body')[0] || (doc.documentElement && kid(doc.documentElement, 'body'));
   if (!body) throw new Error('This Word document has no body.');
   const threadsOn = commentMode === 'threads';
-  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set(), internalLinks: 0, lettered: new Set(), joinedLists: 0, cropped: [], toc: 0, sizes: 0, frames: 0, indents: 0, nested: 0, centred: [], headerPictures: 0 };
+  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set(), internalLinks: 0, lettered: new Set(), joinedLists: 0, cropped: [], toc: 0, sizes: 0, frames: 0, indents: 0, nested: 0, centered: [], headerPictures: 0 };
   // Where each picture and link goes (the relationships: rId7 → media/image1.png), and the paragraph styles by id.
   let rels = {};
   const relsXml = await readXml('word/_rels/document.xml.rels');
@@ -313,7 +313,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return display ? `$$ ${tex} $$` : `$${tex}$`;
   };
   // An equation set on a line of its own the way Google Docs (and many Word users) do it: maths inside an ordinary
-  // paragraph, perhaps with part of the formula typed as text ("C ≥ 1-"), tabs to centre it, and its number typed
+  // paragraph, perhaps with part of the formula typed as text ("C ≥ 1-"), tabs to center it, and its number typed
   // at the end ("(Eq 3)"). Such a paragraph becomes one displayed equation, its number a label ({#eq:3}). A paragraph
   // with words in it (three letters or more outside the maths) is prose, and its maths stays inline.
   function displayed(p) {
@@ -665,7 +665,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       for (const b of pendingMarks) headingAt[b] = slug;
     }
     pendingMarks = [];
-    // Centred (or right-aligned) text: an align block ({align center} … {align end}, align.js; Randal, 26 Dec 2026),
+    // Centered (or right-aligned) text: an align block ({align center} … {align end}, align.js; Randal, 26 Dec 2026),
     // consecutive paragraphs set the same way in one (below, where the Markdown is put together). Left, justified, and
     // start are the page's usual, never written; the Title and Subtitle are the page's own fields, so they stay out.
     const jc = attr(pr && kid(pr, 'jc'), 'val') || styleJc[(attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase()] || '';
@@ -690,7 +690,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     // and not a caption (its figure or table draws it).
     if (side && !role.title && !role.subtitle) {
       const mine = items.slice(before).filter(it => it.kind === 'text');
-      if (mine.some(it => it.list)) lost.centred.push({ how: side === 'center' ? 'centred' : 'right-aligned', text: plain(anchorsOff(text)).slice(0, 60) });
+      if (mine.some(it => it.list)) lost.centered.push({ how: side === 'center' ? 'centered' : 'right-aligned', text: plain(anchorsOff(text)).slice(0, 60) });
       else for (const it of mine) if (!it.cap) it.align = side;
     }
     // Boxes made of bordered paragraphs (outside a one-cell table, which is a box of its own).
@@ -830,8 +830,8 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
 
   // Headers and footers (word/header1.xml …, by each section's w:headerReference and w:footerReference): each becomes
   // the page's slots (pages.js), written as blocks in the text, {header left} … {header end}, where a section's own go.
-  // A paragraph's place: its alignment, or, with tabs, the tab stops (Word's Header style: centre, then right); a
-  // table of three cells (left, centre, right) is read cell by cell. PAGE and NUMPAGES fields are {page} and {pages}.
+  // A paragraph's place: its alignment, or, with tabs, the tab stops (Word's Header style: center, then right); a
+  // table of three cells (left, center, right) is read cell by cell. PAGE and NUMPAGES fields are {page} and {pages}.
   // The paper (size, margins, the first page's header) is offered as page settings, never put in unasked.
   const slotCache = new Map();
   const SLOT_COLS = ['left', 'center', 'right'];
@@ -1157,9 +1157,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const notes = [], review = [];
   if (missingNotes) notes.push(`${missingNotes} note${missingNotes === 1 ? "'s" : "s'"} text (not in the file)`);
   if (lost.tables) notes.push(`${lost.tables} table${lost.tables === 1 ? '' : 's'} inside another table`);
-  if (lost.centred.length) {
-    const c = lost.centred, k = c.filter(x => x.how === 'centred').length, rgt = c.length - k;
-    const what = andList([k && `${k} centred`, rgt && `${rgt} right-aligned`].filter(Boolean));
+  if (lost.centered.length) {
+    const c = lost.centered, k = c.filter(x => x.how === 'centered').length, rgt = c.length - k;
+    const what = andList([k && `${k} centered`, rgt && `${rgt} right-aligned`].filter(Boolean));
     notes.push(`the alignment of ${what} list item${plural(c.length, '', 's')} (the words came in, left-aligned; an align block can't go inside a list): ${c.slice(0, 8).map(x => `“${x.text}”${rgt && k ? ` (${x.how})` : ''}`).join(', ')}${c.length > 8 ? `, and ${c.length - 8} more` : ''}`);
   }
   if (lost.headerPictures) notes.push(`${lost.headerPictures} picture${plural(lost.headerPictures, '', 's')} in a header or footer (add ${plural(lost.headerPictures, 'it', 'them')} to the header block as an image: ![words](path))`);
@@ -1210,5 +1210,5 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   for (const [k, v] of Object.entries(made)) if (v) carried[k] = v;
   if (threadsOn && threads.length) carried.comments = threads.length;
   const comments = threads.map(({ messages, anchored, ...t }) => t);
-  return { markdown, equations, notes, review, carried, media, probable, boxes, comments, suggestions, styles, title, subtitle, titleBlock, page, aligned: lost.centred.slice() };
+  return { markdown, equations, notes, review, carried, media, probable, boxes, comments, suggestions, styles, title, subtitle, titleBlock, page, aligned: lost.centered.slice() };
 }

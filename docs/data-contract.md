@@ -192,7 +192,7 @@ One line of its own (a block, not inline):
 | `alt` | What the image shows, for people who can't see it. The form requires it |
 | `caption` | Shown under the image |
 | `credit`, `licence`, `source` | The image's provenance: who made it, on what terms, and where it came from |
-| `align` | `left`, `right`, `centre`, `wide`, or `full`. None: the site's default |
+| `align` | `left`, `right`, `center`, `wide`, or `full`. None: the site's default |
 | `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default. Unreleased (additive): also a percentage of the text column, `1%` to `100%` (`width:17%`), as an import from Word or Google Docs writes a picture's size in the file. The Figure form doesn't offer it: it keeps it as written, among the other settings |
 | `wrap` | `yes`: text wraps around the image. `no` or none: it doesn't |
 
@@ -229,7 +229,7 @@ Figure's own:
 
 ```
 {figure js:contamination | label:fig:contrast | alt:"Group difference across infiltration levels." |
- caption:"With and without screening." | align:centre | width:full | wrap:no | chart:difference | b0:.60 | … | seed:1992}
+ caption:"With and without screening." | align:center | width:full | wrap:no | chart:difference | b0:.60 | … | seed:1992}
 ```
 
 - Everything above holds unchanged: `alt`, `caption`, `credit`, `licence`, `source`, `align`, `width`, `wrap`, and
@@ -448,7 +448,7 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 
 A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
 language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
-`right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
+`right`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
 with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
 `**strong**` and `*emphasis*` are drawn):
 
@@ -476,7 +476,7 @@ Part two: {section}
   it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
   the text between is the writer's.
 - **A masthead** (0.6.0): a block whose first line starts with an image lays out as an icon with a title and a
-  line or two under it: the image on the left, vertically centred and as tall as the text beside it; the next line in
+  line or two under it: the image on the left, vertically centered and as tall as the text beside it; the next line in
   large type, the rest small.
 
   ```
@@ -630,7 +630,7 @@ The bell tolls once, and the water stills.
   | `radius` | `none`, `small`, `medium`, `large`, or pixels, `0` to `64` |
   | `padding` | `none`, `small`, `medium`, `large`, or a length in `em` or `rem` (to 6) or `px` (to 96) |
   | `width` | `fit` (shrinks to the text), `full` (the column), a percentage (10 to 100), or a length in `em` (5 to 80) or `ch` (10 to 160) |
-  | `align` | `left`, `centre` (or `center`), or `right`, for a box that doesn't float |
+  | `align` | `left`, `center`, or `right`, for a box that doesn't float |
   | `float` | `none`, `left`, or `right`: text wraps around the box |
 
 - **A CSS colour** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
@@ -671,7 +671,7 @@ The bell tolls once, and the water stills.
 
 ### Aligned text (next version)
 
-Lines set centred, flush right, or flush left: a title page, a dedication, an address, a signature (Randal, 26 Dec
+Lines set centered, flush right, or flush left: a title page, a dedication, an address, a signature (Randal, 26 Dec
 2026). Markdown has no way to say it, so it is a block in the shape of the other paired blocks (`{box …}` …
 `{box end}`, `{header right}` … `{header end}`): an opening line whose head word is the side, the article's own
 Markdown, and `{align end}`, each a line of its own.
@@ -691,13 +691,14 @@ Printed in the marsh, 1923
 - **Block lines** follow the box's rules: each alone on its line (up to three spaces before it), at the top level as
   Markdown reads it (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other
   text it's text; the editor notes one found inside a line, a list, or a quote.
-- **Head:** the side, `left`, `center` (`centre` is read too, and kept as written), or `right`. There is no `justify`.
+- **Head:** the side, `left`, `center`, or `right` (US spelling, the only one: `centre` is a side draft doesn't know).
+  There is no `justify`.
   Left is the page's usual side: it matters on paper, where paragraphs are justified, and an import never writes it.
   A head draft doesn't know (`{align justify}`), or none, is still a block, kept as written and reported, and its text
   is drawn as usual (no side class), so a page written for a later version reads sensibly.
 - **Options**, after `|`: none are read yet. Every option (`comment:`, positional flags, and any other) is kept as
-  written. Nothing rewrites a line except Format → Align when a writer changes a block's side, which changes only the
-  head word, in place.
+  written. Nothing rewrites a line except Align when a writer changes a block's side, which changes only the
+  head word, in place. No alignment takes both lines away, keeping the text between as written.
 - **No nesting.** A block opened inside an open block is a problem, and its lines stay text. A box may hold a block,
   and a block may hold a box, but a block that starts inside a box and ends outside it (or the other way round) is a
   problem, and stays text. A block never closed, and `{align end}` with none open, are problems too, located by line
@@ -712,13 +713,13 @@ Printed in the marsh, 1923
   `^ {0,3}\{[ \t]*align\b[^{}\n]*\}[ \t]*$`, outside code), so they don't show as text; the words inside then read
   left-aligned.
 - **The look** is `ALIGN_CSS` in `align.js` (the same rules as `editor.css`): `text-align` on the block; a table, a
-  figure, or a box that doesn't float, directly inside a centred or right-aligned block, goes to that side too; on paper
+  figure, or a box that doesn't float, directly inside a centered or right-aligned block, goes to that side too; on paper
   (`.di-paper`) aligned paragraphs, list items, and headings drop the first-line indent and justification, and a
   paragraph split between pages keeps its side. A site's stylesheet needs these rules (or its own) for the side to
   show.
 
-Guarantee (tested, `test/align.test.js`): a page with align blocks of every side, `centre`, an unknown side, and
-options draft doesn't know comes back byte for byte through the Cite and Figure blocks and Format → Align's writer;
+Guarantee (tested, `test/align.test.js`): a page with align blocks of every side, an unknown side, and
+options draft doesn't know comes back byte for byte through the Cite and Figure blocks and Align's writer;
 a second pass changes nothing.
 
 ### Comments (0.6.0)
@@ -986,11 +987,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   boxes are written `{box name}`. `\[` and `\(` (Markdown escapes) mark a bracket a writer left as typed, which the
   citation finder skips. An import writes the file's headers and footers as header and footer blocks (no new syntax),
   and offers its paper and margins as `page` settings. Nothing an existing page holds reads differently.
-
 - Next version (additive, Randal, 26 Dec 2026): aligned text, `{align left|center|right}` … `{align end}` (above,
-  "Aligned text"), drawn as `<div class="di-align di-align-<side>">` … `</div>`, with `ALIGN_CSS`. The Word and
-  Google Docs import writes centred and right-aligned paragraphs as these blocks. A page without them is drawn as
-  before; a host that doesn't know them should take the two lines out.
+  "Aligned text"), drawn as `<div class="di-align di-align-<side>">` … `</div>`, with `ALIGN_CSS`. A page without them
+  is drawn as before; a host that doesn't know them should take the two lines out.
 
 - 0.6.0 (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
   closed were code, so headings and equations in `~~~` fences, in fences of four or more backticks, and in a fence
@@ -998,5 +997,13 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   opening line, and the delimiter row run in linear time; they match exactly what they did.
 - 0.6.0 (a fix, approved by Randal): footnote ids are unique. Two labels that make the same id (`[^a.b]` and
   `[^a-b]`) no longer share it: the note used first keeps it, later ones add `-2`, `-3`, … (above, "The Markdown").
+- Next version (additive): aligned text, `{align left|center|right}` … `{align end}` (above, "Aligned text"); a
+  writer changes a block's side in place (only the head word) or takes the block away, keeping its text.
+- Next version (Randal, 26 Dec 2026: "No one except us is using centre. … Kill it."): `center` is the only spelling,
+  in the align tag, a box's and a figure's `align:`, and header and footer blocks. `centre` was removed: draft's own
+  docs, demos, and tests were its only users. A page that still says `centre` gets the usual handling of a value
+  draft doesn't know: a box's `align:centre` is reported and not drawn, a figure keeps it as an option it doesn't
+  know, `{align centre}` is a block with a side it doesn't know, and `{header centre}` is reported and kept as text.
+  Nothing maps it to `center`. The classes are `di-box-align-center` and `fig align-center`.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

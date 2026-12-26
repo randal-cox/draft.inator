@@ -310,8 +310,8 @@ its own margins, the title at the upper right from the second page, and the page
 | `page.numbering.from_section` | Pages before this section have no number; 1 or more | `1` | print, Pages |
 | `page.numbering.restart_at_sections` | `true` or `false`: each section's first page gets the first number again | `false` | print, Pages |
 
-**The six slots** are the cheap way to do headers and footers without rulers: upper left, centre, and right, and
-lower left, centre, and right. Each is a short template; its tokens:
+**The six slots** are the cheap way to do headers and footers without rulers: upper left, center, and right, and
+lower left, center, and right. Each is a short template; its tokens:
 
 | Token | Reads |
 |---|---|
@@ -362,7 +362,7 @@ margins. The rules:
   applies from the next page, where its headers take over. CSS print can't do it, so a document that uses it prints
   the drawn pages.
 - **Images and formatting.** A block's text may hold `**strong**` and `*emphasis*`, and a block whose first line
-  starts with an image is a masthead: the image on the left, vertically centred and as tall as the text beside it,
+  starts with an image is a masthead: the image on the left, vertically centered and as tall as the text beside it,
   the next line in large type and the rest small under it (Randal's test: an icon, then the title, then a small
   subtitle):
 

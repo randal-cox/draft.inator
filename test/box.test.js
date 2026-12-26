@@ -120,7 +120,12 @@ test('validation: unsafe fills and colours are refused, kept in the text, report
   assert.ok(checkBoxOption('border', '2').ok && checkBoxOption('border', '2px').ok && checkBoxOption('border', 'thick').ok);
   assert.ok(checkBoxOption('width', '66%').ok && checkBoxOption('width', '30em').ok && checkBoxOption('width', '60ch').ok && checkBoxOption('width', 'fit').ok);
   assert.ok(!checkBoxOption('width', '5%').ok && !checkBoxOption('width', '30px').ok);
-  assert.equal(checkBoxOption('align', 'center').value, 'centre');
+  assert.equal(checkBoxOption('align', 'center').value, 'center');
+  // center is the only spelling (Randal, 26 Dec 2026): centre is refused as any unknown word is, and never guessed.
+  assert.deepEqual(checkBoxOption('align', 'centre'), { ok: false, message: 'align: left, center, or right; not centre.' });
+  const old = resolveBox(readBoxLine('{box | align:centre}'));
+  assert.deepEqual(boxClasses(old), ['di-box'], 'not drawn as centered');
+  assert.deepEqual(boxClasses(resolveBox(readBoxLine('{box | align:center}'))), ['di-box', 'di-box-align-center']);
   // Presets from a site are checked the same way.
   const { presets, problems } = boxPresets({ presets: { spell: { title: 'Spell', fill: 'url(x)', border: 'thin', onclick: 'x' }, 'Bad Name': {} } });
   assert.deepEqual(presets.spell, { label: 'spell', title: 'Spell', border: 'thin' });
@@ -135,7 +140,7 @@ test('drawn HTML: an aside named by its title, classes for words, custom values 
     '<aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-colour-custom di-box-fill-parchment di-box-radius-small di-box-titled" id="box:bell" aria-labelledby="box:bell-title" data-di-box-colour="#7a2e1f"><p class="di-box-title" id="box:bell-title">Read aloud</p>');
   assert.deepEqual(boxStyleVars(boxes[1].box), { '--di-box-colour': '#7a2e1f' });
   assert.ok(!/style=/.test(boxOpenHTML(boxes[1].box)), 'never a style attribute (a strict security policy refuses them)');
-  const none = resolveBox(readBoxLine('{box | float:left | align:centre}'));
+  const none = resolveBox(readBoxLine('{box | float:left | align:center}'));
   assert.deepEqual(boxClasses(none), ['di-box', 'di-box-float-left'], 'align is for boxes that don\'t float');
   assert.equal(boxOpenHTML(resolveBox(readBoxLine('{box warning | title:""}'))).startsWith('<aside class="di-box di-box-preset-warning'), true);
   assert.match(boxOpenHTML(resolveBox(readBoxLine('{box warning | title:""}'))), /aria-label="Warning">$/, 'no title: named by its preset');

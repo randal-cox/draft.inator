@@ -34,6 +34,7 @@ The audience and grammar decisions that hosts are waiting on.
 - [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
+- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
 
 ### 0.8 · "In and out"
 
@@ -54,11 +55,13 @@ Making long documents easy to find your way around, and making the source calm.
 
 - [ ] Receding markers, and heading `##` as a badge.
 - [ ] Link URLs as chips.
+- [ ] Typographic chips (Randal, 26 Dec 2026): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
 - [ ] The optional `{list …}` opener for bullet and number styles.
 - [ ] The document map: a slim outline you can drag sections around in.
 - [ ] `{toc}`, with page numbers in Pages view.
 - [ ] Source maps: click the preview and the text is selected (#118).
 - [ ] One Problems list, fed by every tool.
+- [ ] A consistency report (Randal, 26 Dec 2026, from book.inator's advice): competing forms side by side with their counts and passages (Marlow and Marlowe, "N = 142" and "N = 124", three spellings of a product), and the writer decides. Then Book's cheap rules as settings: repeated words (never across a chip), long sentences, and connector density. Plain JavaScript, local, and quiet; it feeds the Problems list. See [prose-tools-from-book.md](prose-tools-from-book.md).
 - [ ] A Styles tab: fonts, sizes, and spacing for body text, H1–H6, captions, and boxes, in layers like other settings: the site or app sets defaults, a document overrides them, and screen and print have separate values (print often differs).
 - [ ] A small-screen deep dive.
 
@@ -85,7 +88,7 @@ Stable promises and help, so other apps can rely on draft.
 
 ### Next phase (after 1.0)
 
-- [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional.
+- [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional. In order: an abbreviation ledger, numbers that agree across abstract, results, tables, and captions, claims that changed strength between versions, impossible statistics, and units; then optional extras (small retext rules, readability, Harper) behind a switch, with draft working the same without them ([prose-tools-from-book.md](prose-tools-from-book.md)).
 - [ ] LLM-assisted checks behind rules, optional, including accountable citation checking (with cite.inator).
 
 ### Someday

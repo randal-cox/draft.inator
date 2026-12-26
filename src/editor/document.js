@@ -170,7 +170,7 @@ export const SETTINGS = [
     label: `${side[0].toUpperCase()}${side.slice(1)} margin`, placeholder: 'Paper’s own' })),
   ...['header', 'footer'].flatMap(row => ['left', 'center', 'right'].map(col => ({ path: `page.${row}.${col}`, group: 'page', type: 'template', max: 200,
     default: row === 'header' && col === 'right' ? '{title}' : row === 'footer' && col === 'center' ? '{page}' : '',
-    label: `${row === 'header' ? 'Upper' : 'Lower'} ${col === 'center' ? 'centre' : col}` }))),
+    label: `${row === 'header' ? 'Upper' : 'Lower'} ${col}` }))),
   { path: 'page.first_page', group: 'page', type: 'choice', default: 'no_header', label: 'On the first page',
     choices: [{ value: 'same', label: 'The same headers and footers' }, { value: 'no_header', label: 'No header (the footer stays)' },
       { value: 'blank', label: 'No header or footer' }] },

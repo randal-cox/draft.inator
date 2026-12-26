@@ -1,4 +1,4 @@
-// Google Docs import, round 3 (Randal's second try with a real export, 26 Dec 2026): headers and footers, centred
+// Google Docs import, round 3 (Randal's second try with a real export, 26 Dec 2026): headers and footers, centered
 // paragraphs, tables inside tables, how wide a box was drawn, a bracket left as typed in Import citations, underlining,
 // a figure's imported width in its form, who an imported comment is from, and a box style named in the review as a
 // preset. Every document here is made up by tools/gdocs-fixture.js in Google's XML style; none comes from a real one.
@@ -21,7 +21,7 @@ const here = new URL('.', import.meta.url).pathname;
 const load = (bytes, o = {}) => docxToMarkdown(bytes, { parseXML, mediaPath: n => '/uploads/r3-' + n, ...o });
 const one = (body, extra = {}, o = {}) => load(gdocx({ body, ...extra }), o);
 
-// A header as Google writes one: a paragraph with a centre and a right tab stop, the page number and count as fields.
+// A header as Google writes one: a paragraph with a center and a right tab stop, the page number and count as fields.
 const HEADER = p([r('Lantern Press'), tab, r('Page '), field('PAGE', '3'), r(' of '), field('NUMPAGES', '9'), tab, r('Draft two')],
   { tabs: [['center', 4680], ['right', 9360]] });
 const FOOTER = p(r('© 2026 The Lantern Guild'), { jc: 'center' });
@@ -35,7 +35,7 @@ test('headers and footers: their slots as header and footer blocks, the page num
   const res = await one(body, { headers: parts, last: sect({ refs: [['header', 'default', 'rId42']] }) });
   const md = res.markdown;
   assert.ok(md.startsWith('{header left}\nLantern Press\n{header end}\n\n{header center}\nPage {page} of {pages}\n{header end}\n\n{header right}\nDraft two\n{header end}\n\n{footer center}\n© 2026 The Lantern Guild\n{footer end}\n\n# The Fen Road'), md.slice(0, 300));
-  // The second section changes its header: a right-hand block just after its break, the left and centre cleared; the
+  // The second section changes its header: a right-hand block just after its break, the left and center cleared; the
   // footer it keeps isn't written again.
   assert.match(md, /\{break section\}\n\n\{header left\}\n\{header end\}\n\n\{header center\}\n\{header end\}\n\n\{header right\}\nPart two: the marsh\n\{header end\}\n\n# The Marsh/);
   assert.equal((md.match(/\{footer center\}/g) || []).length, 1);
@@ -70,7 +70,7 @@ test('a header drawn as a table of three cells, a first page without a header, a
   assert.equal(plain.markdown, 'Words.\n');
 });
 
-test('centred and right-aligned paragraphs: align blocks, a run of the same side in one (Randal, 26 Dec 2026)', async () => {
+test('centered and right-aligned paragraphs: align blocks, a run of the same side in one (Randal, 26 Dec 2026)', async () => {
   const body = p(r('The Fen Road'), { style: 'Title', jc: 'center' }) + p(r('A module for four players'), { jc: 'center' })
     + p(r('by the Lantern Guild'), { jc: 'center' }) + p(r('Printed in the marsh'), { jc: 'right' }) + p(r('Ordinary words.'))
     + p(r('Justified words.'), { jc: 'both' }) + p(r('Left words.'), { jc: 'left' }) + p(r('Credits'), { style: 'Heading2', jc: 'center' }) + p(r('Maps by Ada.'), { jc: 'end' });
@@ -86,14 +86,17 @@ test('centred and right-aligned paragraphs: align blocks, a run of the same side
   const found = findAligns(res.markdown);
   assert.deepEqual(found.aligns.map(a => a.side), ['center', 'right', 'center', 'right']);
   assert.deepEqual(found.problems, []);
+  // Main's align tag (#186): center is the only spelling, and every block's head is a side it knows.
+  assert.ok(!/centre/.test(res.markdown), 'the import writes center, never centre');
+  assert.deepEqual(found.aligns.map(a => a.open.line.head), ['center', 'right', 'center', 'right']);
 });
 
-test('alignment: a centred list item stays a list (listed); a run stops at a box; a box holds a whole block', async () => {
+test('alignment: a centered list item stays a list (listed); a run stops at a box; a box holds a whole block', async () => {
   const list = await one(p(r('Bring a lantern'), { num: [1, 0], jc: 'center' }) + p(r('After.')), { lists: [['bullet']] });
   assert.ok(!/\{align/.test(list.markdown), list.markdown);
-  assert.deepEqual(list.aligned, [{ how: 'centred', text: 'Bring a lantern' }]);
-  assert.match(list.notes.join(' | '), /the alignment of 1 centred list item \(the words came in, left-aligned; an align block can't go inside a list\)/);
-  // Centred paragraphs in a one-cell table and just after it: two blocks, one inside the proposed box, one after it.
+  assert.deepEqual(list.aligned, [{ how: 'centered', text: 'Bring a lantern' }]);
+  assert.match(list.notes.join(' | '), /the alignment of 1 centered list item \(the words came in, left-aligned; an align block can't go inside a list\)/);
+  // Centered paragraphs in a one-cell table and just after it: two blocks, one inside the proposed box, one after it.
   const boxed = await one(table([[{ paras: [p(r('Read this aloud.'), { jc: 'center', keep: false })] }]], { borders: {} }) + p(r('Then roll.'), { jc: 'center' }));
   assert.equal(boxed.markdown, '{align center}\nRead this aloud.\n{align end}\n\n{align center}\nThen roll.\n{align end}\n');
   assert.equal(boxed.boxes.length, 1);

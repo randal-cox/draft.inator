@@ -24,7 +24,8 @@ export const ROWS = Object.freeze(['format', 'insert']);
  * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
  * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`), else it's absent everywhere;
- * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places).
+ * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places); `radio`: a choice
+ * among its submenu's, drawn checked or not; `menuButton`: a row button that opens its layout entry's submenu (Align).
  * Icons are the editor's, by the command's id (ICONS in editor.js).
  */
 export const COMMAND_DEFS = Object.freeze([
@@ -45,10 +46,15 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'ul', label: 'Bulleted list' },
   { id: 'ol', label: 'Numbered list' },
   { id: 'quote', label: 'Quote' },
-  // Format → Align ▸ (align.js): {align left|center|right} … {align end} around the selected paragraphs. Menus only.
-  { id: 'align-left', label: 'Left', menuOnly: true, title: 'Align the selected paragraphs left' },
-  { id: 'align-center', label: 'Centre', menuOnly: true, title: 'Centre the selected paragraphs' },
-  { id: 'align-right', label: 'Right', menuOnly: true, title: 'Align the selected paragraphs right' },
+  // Align (align.js): one control, {align left|center|right} … {align end}. In a row it is a menu button showing the
+  // side of the paragraph at the cursor; in the menus, Format → Align ▸. Its four choices are radios (the current side
+  // checked; No alignment where there is no block), never buttons of their own (Randal, 26 Dec 2026: one control, not
+  // three separate things).
+  { id: 'align', label: 'Align', menuButton: true, title: 'Align: the paragraph at the cursor set left, center, or right' },
+  { id: 'align-left', label: 'Left', menuOnly: true, radio: true, title: 'Align the selected paragraphs left' },
+  { id: 'align-center', label: 'Center', menuOnly: true, radio: true, title: 'Center the selected paragraphs' },
+  { id: 'align-right', label: 'Right', menuOnly: true, radio: true, title: 'Align the selected paragraphs right' },
+  { id: 'align-none', label: 'No alignment', menuOnly: true, radio: true, title: 'Take the align block away, keeping its text' },
   // Insert
   { id: 'equation', label: 'Equation…', button: 'Equation', key: 'M', show: true, needs: 'math' },
   { id: 'figure', label: 'Figure…', button: 'Figure', show: true, needs: 'figure' },
@@ -80,8 +86,8 @@ export const SYNONYMS = Object.freeze({
   sup: ['superscript', 'raise', 'power'], sub: ['subscript', 'lower'], link: ['url', 'hyperlink', 'web address'],
   code: ['monospace', 'inline code'], codeblock: ['fenced code', 'pre', 'listing'], ul: ['bullets', 'unordered list'],
   ol: ['numbers', 'ordered list'], quote: ['blockquote', 'quotation'],
-  'align-left': ['align left', 'flush left', 'ragged right'], 'align-center': ['center', 'centre', 'align centre', 'align center', 'centred'],
-  'align-right': ['align right', 'flush right'],
+  'align-left': ['align left', 'flush left', 'ragged right'], 'align-center': ['center', 'align center', 'centered'],
+  'align-right': ['align right', 'flush right'], 'align-none': ['unalign', 'remove alignment', 'no align', 'plain alignment'],
   equation: ['maths', 'math', 'formula', 'latex', 'tex'], figure: ['image', 'picture', 'photo', 'chart', 'graphic'],
   table: ['grid', 'rows', 'columns', 'spreadsheet'], footnote: ['note', 'endnote'],
   citation: ['cite', 'reference', 'source', 'bibliography'], reference: ['cross-reference', 'xref', 'ref', 'see figure'],
@@ -119,7 +125,7 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'emphasis', items: Object.freeze([at('bold', [R, M]), at('italic', [R, M]), at('underline', [R, M, C]), at('strike', [R, M, C]), at('sup', [R, M, C]), at('sub', [R, M, C])]) }),
     Object.freeze({ id: 'code', items: Object.freeze([at('link', [R, M]), at('code', [R, M, C]), at('codeblock', [M])]) }),
     Object.freeze({ id: 'blocks', items: Object.freeze([at('ul', [R, M, C]), at('ol', [R, M, C]), at('quote', [R, M, C]),
-      at('align', [M, C], { label: 'Align', icon: 'align', submenu: Object.freeze(['align-left', 'align-center', 'align-right']) })]) }),
+      at('align', [R, M, C], { label: 'Align', icon: 'align', submenu: Object.freeze(['align-left', 'align-center', 'align-right', 'align-none']) })]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) })
   ]),
   insert: Object.freeze([
@@ -190,7 +196,8 @@ export function familyCommands(name, { has = () => true, extra = [] } = {}) {
   const seen = new Set(), out = [];
   for (const g of family(name)) {
     for (const it of [...g.items, ...extra.filter(x => x.group === g.id && x.family === name)]) {
-      for (const id of it.submenu || [it.id]) {
+      // A menu button (Align) is a command of its own, before its choices.
+      for (const id of it.submenu ? [...(DEFS.get(it.id)?.menuButton ? [it.id] : []), ...it.submenu] : [it.id]) {
         if (seen.has(id) || !DEFS.has(id) && !extra.some(x => x.id === id) || !has(id)) continue;
         seen.add(id); out.push({ id, group: g.id });
       }
@@ -326,8 +333,11 @@ export function rowLayout(row, user, { has = () => true, extra = [] } = {}) {
     if (!has(id)) continue;
     const group = groupOf(row, id, extra);
     if (!group) continue;
-    if (open) out[out.length - 1].items.push({ id });
-    else { out.push({ group, items: [{ id }] }); open = true; }
+    // A menu button (Align) carries its choices, as the default row has them.
+    const lay = family(row).flatMap(g => g.items).find(it => it.id === id && it.submenu);
+    const item = lay ? { id, label: lay.label, icon: lay.icon, submenu: lay.submenu.filter(x => has(x)) } : { id };
+    if (open) out[out.length - 1].items.push(item);
+    else { out.push({ group, items: [item] }); open = true; }
   }
   return out;
 }

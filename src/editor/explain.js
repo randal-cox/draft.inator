@@ -84,12 +84,12 @@ export function explainBoxEnd(box = {}) { return box.title ? `Ends the box ${quo
 /**
  * An align block's line (align.js, findAligns): `{ side, head, end }`, `side` left, center, right, or '' for a head
  * this doesn't know (`head`, as written).
- * "Centres the text down to its end line." / "Ends the centred text."
+ * "Centers the text down to its end line." / "Ends the centered text."
  */
 export function explainAlign({ side = '', head = '', end = false } = {}) {
-  const said = { left: 'left-aligned', center: 'centred', right: 'right-aligned' }[side];
+  const said = { left: 'left-aligned', center: 'centered', right: 'right-aligned' }[side];
   if (end) return said ? `Ends the ${said} text.` : 'Ends the aligned text opened above.';
-  if (side === 'center') return 'Centres the text down to its end line.';
+  if (side === 'center') return 'Centers the text down to its end line.';
   if (side === 'right') return 'Sets the text flush right, down to its end line.';
   if (side === 'left') return 'Sets the text flush left, down to its end line, as the page usually is.';
   return sentence(`${head ? `Aligns the text ${quoted(head)}, a side this editor doesn’t know` : 'Aligns the text, but names no side'}, kept as written; the text is drawn as usual`);
@@ -141,7 +141,7 @@ export function explainFootnote({ n = null, label = '', note = '', definition = 
  * "Sets this section’s header, on the left, on every page."
  */
 export function explainSlot({ row = 'header', col = 'left', used = true, end = false } = {}) {
-  const where = col === 'center' || col === 'centre' ? 'in the centre' : `on the ${col}`;
+  const where = col === 'center' ? 'in the center' : `on the ${col}`;
   if (end) return `Ends the text of this section’s ${row}, ${where}.`;
   if (!used) return `A second ${row} for the ${col} in this section, which is ignored.`;
   return `Sets this section’s ${row}, ${where}, on every page.`;

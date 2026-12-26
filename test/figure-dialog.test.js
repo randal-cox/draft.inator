@@ -84,7 +84,7 @@ test('the settings summary: each as written, defaults marked, settings the rende
 
 test('the layout summary', () => {
   assert.equal(layoutSummary({}), 'The site\'s defaults');
-  assert.equal(layoutSummary({ align: 'centre', width: 'full', wrap: false }), 'Centre, full width');
+  assert.equal(layoutSummary({ align: 'center', width: 'full', wrap: false }), 'Center, full width');
   assert.equal(layoutSummary({ align: 'right', width: 'third', wrap: true }), 'Right, a third of the width, text wraps');
 });
 

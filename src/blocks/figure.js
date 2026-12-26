@@ -7,7 +7,7 @@
    kept as it was, where it was. The grammar is citation.inator's marker notation, as in the Cite block. */
 (function () {
   if (!window.CMS) return;
-  var ALIGN = ['left', 'right', 'centre', 'wide', 'full'];
+  var ALIGN = ['left', 'right', 'center', 'wide', 'full'];
   var WIDTH = ['third', 'half', 'two-thirds', 'full'];
   // A width as a share of the column (width:17%), as an import writes the size a picture had in its file.
   var PERCENT = /^(100|[1-9][0-9]?)%$/;
@@ -237,7 +237,7 @@
       { name: 'licence', label: 'Licence (such as "CC BY 4.0", or "Used with permission")', widget: 'string', required: false },
       { name: 'source', label: 'Source (where it came from: a web address or a collection)', widget: 'string', required: false },
       { name: 'align', label: 'Alignment', widget: 'select', required: false,
-        options: [{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }, { label: 'Centre', value: 'centre' },
+        options: [{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }, { label: 'Center', value: 'center' },
                   { label: 'Wide (wider than the text)', value: 'wide' }, { label: 'Full width of the page', value: 'full' }] },
       // A percentage (from an import) isn't one of the choices: the form offers it as it is, "As imported (17%)".
       { name: 'width', label: 'Width', widget: 'select', required: false, unlisted: 'As imported ({value})',
