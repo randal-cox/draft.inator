@@ -210,6 +210,11 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
       { label: 'Opening the members’ part to everyone', run: editor => simulate(editor, 'open-part') }
     ] }]
   },
+  // A host's own place to import from (the `import` option): File → Google Docs (sample)… stands in for a host's
+  // Google Picker and Drive export (docs/import-google-docs.md), handing the editor a made-up Google Docs file
+  // (tools/gdocs-fixture.js) as Drive's .docx export would. draft never holds Google credentials.
+  import: { sources: [{ id: 'gdocs-sample', label: 'Google Docs (sample)…',
+    pick: async () => ({ name: 'The Beetle Crossing.docx', docx: await (await fetch(new URL('../../test/fixtures/gdocs-adventure.docx', import.meta.url))).arrayBuffer() }) }] },
   render,
   // ?sample=limit: limits the site sets (as window.DRAFT_DOCUMENT or documentDefaults would), small enough that the
   // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.

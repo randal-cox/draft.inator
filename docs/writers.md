@@ -408,6 +408,27 @@ beside the paragraphs proposed as its caption, ticked as the layout suggests. **
 across (text boxes, charts, pictures inside a line of text) is named in the result line, never dropped silently.
 Nothing is sent anywhere: the file is read in your browser.
 
+### From Google Docs
+
+Two ways, both kept as plain Markdown:
+
+- **Download it as Word:** in Google Docs, File › Download › Microsoft Word (.docx), then **File → Import a file…**
+  here. This brings the most across: the title and subtitle, headings, lists (nested and numbered), footnotes, tables,
+  pictures with their alt text, page and section breaks (two-column sections too), horizontal lines, links, and
+  bold, italic, strikethrough, superscript, and subscript.
+- **Copy and paste:** select in the Google Doc, copy, and paste here. Headings, lists, links, emphasis, and tables come
+  across as Markdown; pictures come in as figures that still need alt text and a copy uploaded with Figure (Google's
+  picture addresses stop working). A small box by the cursor offers **Text** if you wanted the words alone; Paste as
+  text (⌘⇧V) pastes them plain to begin with.
+
+If the Doc has **suggested edits**, you're asked first: **Accept all**, **Reject all**, or (where the editor keeps
+comments) **Keep as comments**. Nothing is accepted for you. Then **Review the import** shows what it could only
+guess at: a paragraph with a border round it, or a table of one cell, may be a **box** (Make the box, or Leave as
+paragraphs), and probable captions as above. It also lists the Doc's **comments**, with their replies, until the
+editor keeps comments in the text, and anything that couldn't come across (underlining, crops, links to a heading in
+the same Doc). Your site may also offer **File → Google Docs…** to choose a Doc straight from Google Drive.
+More detail: [Importing from Google Docs](import-google-docs.md).
+
 ## Importing typed citations
 
 If your text has citations typed as "(Bell, 1992, p. 94)" (pasted from a word processor, say), a banner says so.

@@ -137,7 +137,7 @@ test('a plain bold "Figure 1" line, a title, the picture, and a legend: nothing 
   const fig = (n, rid) => p(run(`Figure ${n}`, '<w:b/>')) + p(run(`Snorkel plot ${n}`, '<w:i/>')) + p(drawing(rid)) + p(run(`Legend for plot ${n}, with wibbles.`, '<w:i/>'));
   const r = await load(p(run('Figure 1 shows the plan.')) + p('<w:r><w:br w:type="page"/></w:r>') + fig(1, 'rId1') + fig(2, 'rId2'));
   assert.deepEqual(r.markdown.trim().split('\n\n'), [
-    'Figure 1 shows the plan.',
+    'Figure 1 shows the plan.', '{break page}',
     '**Figure 1**', '*Snorkel plot 1*', '{figure /uploads/paper-image1.png}', '*Legend for plot 1, with wibbles.*',
     '**Figure 2**', '*Snorkel plot 2*', '{figure /uploads/paper-image2.png}', '*Legend for plot 2, with wibbles.*']);
   assert.deepEqual(r.probable.map(x => [x.number, x.why]), [[1, 'it is plain text, not a Word caption'], [2, 'it is plain text, not a Word caption']]);

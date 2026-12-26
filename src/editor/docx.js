@@ -1,9 +1,12 @@
 // A Word file (.docx, as Word, Google Docs, and LibreOffice save it) to Markdown for the editor: paragraphs, headings,
-// italics and bold, lists, links' text, footnotes, tables, equations as LaTeX ($…$, $$…$$, from Word's maths;
-// src/editor/omml.js), and pictures as figures ({figure …}), with their captions where Word marks them as captions.
-// What it can't carry (images inside text, text boxes, comments) is counted and named, never dropped silently; a
-// caption it can only guess at is named for a person to check, never attached. Plain JavaScript: the browser's
-// DecompressionStream unzips, and DOMParser (or one passed in) reads the XML.
+// the title and subtitle, emphasis, lists (Word's and Google's numbering), links, footnotes, tables, page and section
+// breaks, horizontal lines, equations as LaTeX ($…$, $$…$$, from Word's maths; src/editor/omml.js), pictures as figures
+// ({figure …}) with their captions where Word marks them as captions, comments (as comment threads, or listed), and
+// suggestions (tracked changes: listed, and accepted, rejected, or kept as comments as asked). What it can't carry
+// (images inside text, text boxes, crops, underlining) is counted and named, never dropped silently; what it can only
+// guess at (a caption, a box drawn as a border or a one-cell table) is named for a person to check, never applied.
+// docs/import-google-docs.md has Google's quirks. Plain JavaScript: the browser's DecompressionStream unzips, and
+// DOMParser (or one passed in) reads the XML.
 import { ommlToLatex, tidyLatex, text as symbolsToLatex } from './omml.js';
 
 /** The files in a zip, by name, as bytes (stored or deflated entries; enough for Office files). */
@@ -84,6 +87,7 @@ const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', g
 
 // A drawing in a run: one picture ({ kind: 'image', id, alt, anchored }), or something else (a text box, a group of
 // shapes, a chart), which the editor can't carry as a figure.
+// (Its alt text: Word's and Google's Description, else their alt Title.)
 function picture(d) {
   const all = name => d.getElementsByTagNameNS('*', name);
   if (all('txbx').length || all('textbox').length) return { kind: 'other' };
@@ -91,7 +95,7 @@ function picture(d) {
   if (blips.length !== 1 || all('wgp').length || all('grpSp').length) return { kind: 'other' };
   const holder = kids(d).find(c => local(c) === 'inline' || local(c) === 'anchor');
   const pr = all('docPr')[0];
-  return { kind: 'image', id: attr(blips[0], 'embed'), link: attr(blips[0], 'link'), alt: (pr && attr(pr, 'descr') || '').trim(), anchored: !!holder && local(holder) === 'anchor' };
+  return { kind: 'image', id: attr(blips[0], 'embed'), link: attr(blips[0], 'link'), alt: (pr && (attr(pr, 'descr') || attr(pr, 'title')) || '').trim(), anchored: !!holder && local(holder) === 'anchor' };
 }
 // A paragraph's caption, if it is one: Word's Caption style, or a SEQ field (Insert Caption writes both) makes it sure;
 // a plain paragraph starting "Figure 3" or "Table 2" only probable. Its number, and its text after "Figure 3.".
@@ -110,53 +114,161 @@ function captionOf(md, { styled, seq }) {
   return null;
 }
 
+
+// Paragraph styles the editor knows by name, besides headings, Title, Subtitle, quotes, and Caption: these are ordinary
+// paragraphs, so they aren't named as styles it couldn't match. Names as styles.xml gives them (Word's English names,
+// which Google Docs uses too), lower case.
+const PLAIN_STYLES = new Set(['normal', 'default', 'default paragraph font', 'list paragraph', 'footnote text', 'endnote text', 'no spacing',
+  'body text', 'body text 2', 'body text 3', 'body text indent', 'body text first indent', 'first paragraph', 'compact', 'normal (web)',
+  'plain text', 'table paragraph', 'annotation text', 'comment text', 'header', 'footer', 'toc heading', 'list', 'list bullet', 'list number',
+  'list continue', 'balloon text', 'macro text', 'normal indent', 'bibliography', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => 'toc ' + n)]);
+const QUOTE_STYLES = new Set(['quote', 'intense quote', 'block text', 'block quote']);
+// A border on a paragraph or a cell, read from w:pBdr / w:tcBorders / w:tblBorders: the sides that show.
+const SIDES = ['top', 'left', 'bottom', 'right', 'start', 'end'];
+function bordersOf(holder) {
+  const out = {};
+  for (const c of holder ? kids(holder) : []) {
+    const side = local(c), val = attr(c, 'val');
+    if (!SIDES.includes(side) || !val || ['none', 'nil'].includes(val)) continue;
+    out[side === 'start' ? 'left' : side === 'end' ? 'right' : side] = { val, sz: Number(attr(c, 'sz')) || 4, color: attr(c, 'color') || 'auto' };
+  }
+  return out;
+}
+const hex = v => (v && /^[0-9a-f]{6}$/i.test(v) ? '#' + v.toLowerCase() : null);
+// A box's options, from a border and a shading, in the Box block's words (src/editor/box.js): only what differs from a
+// plain thin solid border. Sizes are in eighths of a point.
+function boxOptions(sides, shd) {
+  const s = sides.top || sides.left || sides.bottom || sides.right || {};
+  const o = {};
+  if (s.sz > 18) o.border = 'thick'; else if (s.sz > 6) o.border = 'medium';
+  const style = { double: 'double', dashed: 'dashed', dashSmallGap: 'dashed', dotted: 'dotted', dotDash: 'dashed' }[s.val];
+  if (style) o.style = style;
+  const colour = hex(s.color);
+  if (colour && colour !== '#000000') o.colour = colour;
+  const fill = shd && hex(attr(shd, 'fill'));
+  if (fill && fill !== '#ffffff') o.fill = fill;
+  return o;
+}
+const boxSides = b => ['top', 'left', 'bottom', 'right'].filter(k => b[k]).length;
+// An instant as comment threads write it (src/editor/comments.js, stamp): ISO 8601 in UTC, to the second.
+const stamp = v => { const d = new Date(v); return Number.isNaN(+d) ? String(v || '') : d.toISOString().replace(/\.\d{3}Z$/, 'Z'); };
+// The comment threads' JSON exactly as src/editor/comments.js writes it (formatStore): two-space indents, one message
+// per line, braces escaped so nothing in a message reads as a tag. Kept in step by test/gdocs.test.js.
+export function formatThreads(data) {
+  const j = v => JSON.stringify(v).replace(/[{}\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const ids = Object.keys(data || {});
+  if (!ids.length) return '{}';
+  const obj = m => (m && typeof m === 'object' && !Array.isArray(m) ? '{ ' + Object.keys(m).map(k => `${j(k)}: ${valueOf(m[k])}`).join(', ') + ' }' : j(m));
+  const valueOf = v => (v && typeof v === 'object' && !Array.isArray(v) ? obj(v)
+    : Array.isArray(v) && v.every(x => x === null || typeof x !== 'object') ? '[' + v.map(j).join(', ') + ']' : j(v));
+  const thread = t => '{\n' + Object.keys(t).map(k => (k === 'messages' && Array.isArray(t.messages)
+    ? `    "messages": [${t.messages.length ? '\n' + t.messages.map(m => '      ' + obj(m)).join(',\n') + '\n    ' : ''}]`
+    : `    ${j(k)}: ${valueOf(t[k])}`)).join(',\n') + '\n  }';
+  return '{\n' + ids.map(id => `  ${j(id)}: ${thread(data[id])}`).join(',\n') + '\n}';
+}
+// A link's address as Markdown can hold it: spaces and brackets percent-encoded (Python-Markdown and marked agree).
+const href = u => String(u).trim().replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+
 /**
- * Markdown from a .docx.
+ * Markdown from a .docx (Word's, Google Docs', or LibreOffice's).
  * @param {ArrayBuffer|Uint8Array} bytes
- * @param {{ parseXML?: (xml: string) => Document, mediaPath?: (name: string) => string }} [options]  `mediaPath` says
- *   where each picture will live ('image1.png' → '/uploads/paper-image1.png'); the figure tags name that path.
+ * @param {{ parseXML?: (xml: string) => Document, mediaPath?: (name: string) => string, comments?: 'notes'|'threads',
+ *   suggestions?: 'reject'|'accept'|'comments' }} [options]  `mediaPath` says where each picture will live ('image1.png'
+ *   → '/uploads/paper-image1.png'); the figure tags name that path. `comments`: 'threads' writes the file's comments as
+ *   comment anchors and threads (src/editor/comments.js); 'notes' (the default) only lists them in `comments`, for the
+ *   import review. `suggestions` (tracked changes; Google Docs' suggestions): 'reject' (the default: the text as it was
+ *   before them), 'accept', or 'comments' (as before them, each suggestion a comment thread; with `comments: 'threads'`
+ *   only). Whichever, every suggestion is listed in `suggestions`: the editor asks which before the text goes in.
  * @returns {Promise<{ markdown: string, equations: number, notes: string[], review: string[], carried: object,
  *   media: Array<{ path: string, name: string, type: string, bytes: Uint8Array }>,
- *   probable: Array<{ kind: 'figure'|'table', number: number, near?: number[], why: string }> }>}
- *   `notes` is what wasn't carried over; `review` what a person should check (captions only guessed at, no alt text).
+ *   probable: Array<{ kind: 'figure'|'table', number: number, near?: number[], why: string }>,
+ *   boxes: Array<{ text: string, from: 'border'|'table', options: object, title: string, titleText: string }>,
+ *   comments: Array<{ id: string, by: string, at: string, text: string, quote: string, resolved: boolean, replies: Array<{ by, at, text }> }>,
+ *   suggestions: Array<{ kind: 'insert'|'delete'|'replace', by: string, at: string, text: string, was: string, context: string }>,
+ *   styles: Array<{ name: string, count: number, example: string }>, title: string, subtitle: string, titleBlock: string }>}
+ *   `notes` is what wasn't carried over; `review` what a person should check (captions only guessed at, no alt text,
+ *   merged cells); `boxes` bordered paragraphs and one-cell tables, which may be boxes ({box}), for a person to confirm.
  */
-export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().parseFromString(s, 'application/xml'), mediaPath = name => 'media/' + name } = {}) {
+export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().parseFromString(s, 'application/xml'), mediaPath = name => 'media/' + name,
+  comments: commentMode = 'notes', suggestions: suggestionMode = 'reject' } = {}) {
   const zip = await unzip(bytes);
   const xml = await zip.read('word/document.xml');
   if (!xml) throw new Error('This isn\'t a Word document (no word/document.xml).');
+  const readXml = async name => { const x = await zip.read(name); return x ? parseXML(new TextDecoder().decode(x)) : null; };
   const doc = parseXML(new TextDecoder().decode(xml));
   const body = doc.getElementsByTagNameNS('*', 'body')[0] || (doc.documentElement && kid(doc.documentElement, 'body'));
   if (!body) throw new Error('This Word document has no body.');
-  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set() };
-  // Where each picture is (the relationships: rId7 → media/image1.png), and which styles are Word's Caption style.
+  const threadsOn = commentMode === 'threads';
+  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set(), underline: 0, internalLinks: 0, lettered: new Set(), joinedLists: 0, cropped: 0 };
+  // Where each picture and link goes (the relationships: rId7 → media/image1.png), and the paragraph styles by id.
   const rels = {};
-  const relsXml = await zip.read('word/_rels/document.xml.rels');
-  if (relsXml) for (const r of parseXML(new TextDecoder().decode(relsXml)).getElementsByTagNameNS('*', 'Relationship')) rels[attr(r, 'Id')] = { target: attr(r, 'Target'), external: attr(r, 'TargetMode') === 'External' };
-  const captionStyles = new Set(['caption']);
-  const stylesXml = await zip.read('word/styles.xml');
-  if (stylesXml) for (const st of parseXML(new TextDecoder().decode(stylesXml)).getElementsByTagNameNS('*', 'style')) {
-    const name = attr(kid(st, 'name'), 'val');
-    if (name && name.toLowerCase() === 'caption') captionStyles.add((attr(st, 'styleId') || '').toLowerCase());
+  const relsXml = await readXml('word/_rels/document.xml.rels');
+  if (relsXml) for (const r of relsXml.getElementsByTagNameNS('*', 'Relationship')) rels[attr(r, 'Id')] = { target: attr(r, 'Target'), external: attr(r, 'TargetMode') === 'External' };
+  const captionStyles = new Set(['caption']), styleName = {};
+  const stylesXml = await readXml('word/styles.xml');
+  if (stylesXml) for (const st of stylesXml.getElementsByTagNameNS('*', 'style')) {
+    const name = attr(kid(st, 'name'), 'val'), id = (attr(st, 'styleId') || '').toLowerCase();
+    if (name) styleName[id] = name;
+    if (name && name.toLowerCase() === 'caption') captionStyles.add(id);
   }
+  // Lists (word/numbering.xml): each w:num is one list, pointing at a w:abstractNum whose levels say bullet or number.
+  // Google Docs gives every list its own pair, and a list restarted at 1 a new one.
+  const nums = {}, abstracts = {};
+  const numXml = await readXml('word/numbering.xml');
+  if (numXml) {
+    for (const a of numXml.getElementsByTagNameNS('*', 'abstractNum')) {
+      const lv = {};
+      for (const l of kids(a).filter(x => local(x) === 'lvl')) lv[attr(l, 'ilvl')] = { fmt: attr(kid(l, 'numFmt'), 'val') || 'decimal', start: Number(attr(kid(l, 'start'), 'val') ?? 1) };
+      abstracts[attr(a, 'abstractNumId')] = lv;
+    }
+    for (const n of numXml.getElementsByTagNameNS('*', 'num')) {
+      const over = {};
+      for (const o of kids(n).filter(x => local(x) === 'lvlOverride')) { const s = kid(o, 'startOverride'); if (s) over[attr(o, 'ilvl')] = Number(attr(s, 'val')); }
+      nums[attr(n, 'numId')] = { abs: attr(kid(n, 'abstractNumId'), 'val'), over };
+    }
+  }
+  // Comments (word/comments.xml) and, in word/commentsExtended.xml, which is a reply to which and which are done.
+  const commentEls = {}, byPara = {}, ext = {};
+  const commentsXml = await readXml('word/comments.xml');
+  if (commentsXml) for (const c of commentsXml.getElementsByTagNameNS('*', 'comment')) {
+    const ps = kids(c).filter(p => local(p) === 'p'), id = attr(c, 'id');
+    commentEls[id] = { id, by: attr(c, 'author') || 'Someone', at: attr(c, 'date') || '', ps };
+    const para = ps.length ? attr(ps[ps.length - 1], 'paraId') : null;
+    if (para) byPara[para] = id;
+  }
+  const extXml = await readXml('word/commentsExtended.xml');
+  if (extXml) for (const e of extXml.getElementsByTagNameNS('*', 'commentEx')) ext[attr(e, 'paraId')] = { parent: attr(e, 'paraIdParent'), done: ['1', 'true'].includes(attr(e, 'done')) };
+  const paraOf = id => { const ps = commentEls[id]?.ps; return ps?.length ? attr(ps[ps.length - 1], 'paraId') : null; };
+  const rootOf = {};
+  for (const id of Object.keys(commentEls)) {
+    let r = id;
+    for (let hops = 0; hops < 50; hops++) { const parent = ext[paraOf(r)]?.parent, up = parent && byPara[parent]; if (!up || up === r) break; r = up; }
+    rootOf[id] = r;
+  }
+  const threadIds = new Map(), commentState = {}, quotes = {}, openQuotes = new Set();
+  const threadId = root => { if (!threadIds.has(root)) threadIds.set(root, `gc${threadIds.size + 1}`); return threadIds.get(root); };
   // Footnotes and endnotes become Markdown footnotes ([^1] in the text, "[^1]: …" at the end), numbered in the order
   // the text first refers to them.
   const noteXml = {};
   for (const kind of ['footnotes', 'endnotes']) {
-    const x = await zip.read(`word/${kind}.xml`);
+    const x = await readXml(`word/${kind}.xml`);
     if (!x) continue;
-    for (const n of parseXML(new TextDecoder().decode(x)).getElementsByTagNameNS('*', kind.slice(0, -1))) {
+    for (const n of x.getElementsByTagNameNS('*', kind.slice(0, -1))) {
       const type = attr(n, 'type');
       if (!type || type === 'normal') noteXml[kind + ':' + attr(n, 'id')] = n;
     }
   }
   const noteOrder = [];   // keys ('footnotes:2'), in the order referred to
-  let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0 };   // made: named only when there are any
+  let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0, links: 0, breaks: 0, rules: 0, lists: 0 };   // made: named only when there are any
   // Word's fields, as a paragraph is read: a SEQ field (a caption's number) is noted; a REF field (a cross-reference to
   // a bookmark, such as a caption's) keeps its text between markers, \u0001n\u0002 … \u0003, until the end, when it
-  // becomes {ref fig:n} if the bookmark turned out to be a labelled caption's, and its own text again if not.
+  // becomes {ref fig:n} if the bookmark turned out to be a labelled caption's, and its own text again if not. A page
+  // break is \u0004 until its paragraph is split there, a column break \u0005, and a horizontal line \u0006.
   const refs = [];   // { name, text }
   let fieldInfo = null;   // { seq: { id, n } | null } for the paragraph being read
   let equations = 0;
+  const suggestions = [];   // tracked changes, in order
+  const suggestionThreads = [];   // with suggestions: 'comments', each one's thread: { id, s }
 
   const maths = (m, display) => {
     const unknown = [];
@@ -196,37 +308,78 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return `$$ ${tex} $$` + (tag ? ` {#eq:${tag[1]}}` : '');
   }
   const labelled = [], asText = [];
+  // The words a tracked change holds (inserted text, or deleted text in w:delText).
+  const changeText = c => [...c.getElementsByTagNameNS('*', 't'), ...c.getElementsByTagNameNS('*', 'delText')].map(x => x.textContent).join('');
   // A run's text, with its emphasis. Adjacent runs with the same emphasis are joined first, so "*a**b*" can't happen.
   function inline(p, drawings = null) {
     const pieces = [];
-    const stack = [];   // complex fields open in this paragraph: { instr, result, ref, seq }
+    const stack = [];   // complex fields open in this paragraph: { instr, result, ref, seq, link }
     const info = fieldInfo = { seq: null };
+    let inLink = 0, inDeleted = 0, lastChange = null;
     const fieldText = t => { for (const f of stack) if (f.result) f.text += t; };
+    const linkOpen = () => pieces.push({ raw: '[' }) - 1;
+    const linkClose = (at, url) => {
+      if (!pieces.slice(at + 1).some(x => x.t && x.t.trim())) { pieces.splice(at, 1); return; }   // no words: no link
+      pieces.push({ raw: `](${href(url)})` }); made.links++;
+    };
     const opened = f => {
-      const ref = /^\s*REF\s+(\S+)/i.exec(f.instr), seq = /^\s*SEQ\s+(\S+)/i.exec(f.instr);
+      const ref = /^\s*REF\s+(\S+)/i.exec(f.instr), seq = /^\s*SEQ\s+(\S+)/i.exec(f.instr), link = /^\s*HYPERLINK\s+(\\l\s+)?"([^"]*)"/i.exec(f.instr);
       if (ref) { f.ref = refs.push({ name: ref[1], text: '' }) - 1; pieces.push({ raw: `\u0001${f.ref}\u0002` }); }
       if (seq && !info.seq) f.seq = info.seq = { id: seq[1], n: NaN };
+      if (link && !link[1] && link[2]) { f.link = link[2]; f.linkAt = linkOpen(); inLink++; }
+      else if (link) lost.internalLinks++;
     };
     const closed = f => {
       if (f.ref != null) { refs[f.ref].text = f.text; pieces.push({ raw: '\u0003' }); }
       if (f.seq) f.seq.n = parseInt(f.text.replace(/\D+/g, ''), 10);
+      if (f.link) { linkClose(f.linkAt, f.link); inLink--; }
     };
     const drawing = x => {
       if (drawings) { drawings.push(x); return; }
       if (picture(x).kind === 'image') lost.images++; else lost.drawings++;
     };
+    // A comment's anchors, where the file marks its range (only the thread's first comment's: replies share it).
+    const commentMark = (id, what) => {
+      const root = rootOf[id];
+      if (root == null || root !== id) return;
+      const st = commentState[id] ||= {};
+      const tag = t => { if (threadsOn) pieces.push({ raw: t }); };
+      if (what === 'start' && !st.started) { st.started = true; openQuotes.add(id); tag(`{comment id:${threadId(id)}}`); }
+      else if ((what === 'end' || what === 'ref') && st.started && !st.ended) { st.ended = true; openQuotes.delete(id); tag(`{comment end | id:${threadId(id)}}`); }
+      else if (what === 'ref' && !st.started) { st.started = st.ended = true; tag(`{comment point | id:${threadId(id)}}`); }
+    };
+    // A suggestion (tracked change): listed; its words in or out as `suggestions` says; with 'comments', anchored.
+    const change = (c, inserted, prevEl) => {
+      const by = attr(c, 'author') || 'Someone', at = attr(c, 'date') || '', words = changeText(c);
+      const context = pieces.filter(x => x.t).map(x => x.t).join('').slice(-60);
+      let s;
+      // A deletion straight followed by an insertion from the same person is one suggestion: a replacement.
+      if (inserted && lastChange && lastChange.el === prevEl && lastChange.s.kind === 'delete' && lastChange.s.by === by) { s = lastChange.s; s.kind = 'replace'; s.text = words; }
+      else { s = { kind: inserted ? 'insert' : 'delete', by, at, text: inserted ? words : '', was: inserted ? '' : words, context }; suggestions.push(s); }
+      lastChange = { el: c, s };
+      const asComments = suggestionMode === 'comments' && threadsOn;
+      const tid = () => { let t = suggestionThreads.find(x => x.s === s); if (!t) suggestionThreads.push(t = { id: `gs${suggestionThreads.length + 1}`, s }); return t.id; };
+      if (suggestionMode === 'accept') { if (inserted) walk(c); return; }
+      if (inserted) { if (asComments && s.kind === 'insert') pieces.push({ raw: `{comment point | id:${tid()}}` }); return; }
+      if (asComments) pieces.push({ raw: `{comment id:${tid()}}` });
+      inDeleted++; walk(c); inDeleted--;
+      if (asComments) pieces.push({ raw: `{comment end | id:${tid()}}` });
+    };
     const walk = n => {
+      let prevEl = null;
       for (const c of kids(n)) {
         const k = local(c);
         if (k === 'r') {
-          const pr = kid(c, 'rPr'), i = on(pr && kid(pr, 'i')), b = on(pr && kid(pr, 'b'));
+          const pr = kid(c, 'rPr'), i = on(pr && kid(pr, 'i')), b = on(pr && kid(pr, 'b')), s = on(pr && kid(pr, 'strike')) || on(pr && kid(pr, 'dstrike'));
           const va = attr(pr && kid(pr, 'vertAlign'), 'val'), sc = va === 'superscript' ? '^' : va === 'subscript' ? '~' : '';
+          const u = pr && kid(pr, 'u'), underlined = !!u && !['none', '0', 'false'].includes(attr(u, 'val') ?? 'single');
           let t = '';
           const parts = kids(c).flatMap(x => (local(x) === 'AlternateContent' ? kids(kid(x, 'Choice') || kid(x, 'Fallback') || x) : [x]));
+          const flush = () => { if (t) { pieces.push({ t, i, b, sc, s }); t = ''; } };
           for (const x of parts) {
             const kk = local(x);
             if (kk === 'fldChar') {
-              if (t) { pieces.push({ t, i, b, sc }); t = ''; }
+              flush();
               const type = attr(x, 'fldCharType');
               if (type === 'begin') stack.push({ instr: '', result: false, text: '' });
               else if (type === 'separate' && stack.length) { const f = stack[stack.length - 1]; f.result = true; opened(f); }
@@ -234,60 +387,92 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
               continue;
             }
             if (kk === 'instrText') { if (stack.length && !stack[stack.length - 1].result) stack[stack.length - 1].instr += x.textContent; continue; }
-            if (kk === 't') { t += x.textContent; fieldText(x.textContent); }
+            if (kk === 't' || (kk === 'delText' && inDeleted)) {
+              t += x.textContent; fieldText(x.textContent);
+              for (const id of openQuotes) quotes[id] = (quotes[id] || '') + x.textContent;
+              if (underlined && !inLink && x.textContent.trim()) lost.underline++;
+            }
             else if (kk === 'tab') t += '\t';
-            else if (kk === 'br' || kk === 'cr') t += '\n';
+            else if (kk === 'br' || kk === 'cr') {
+              const type = attr(x, 'type');
+              if (type === 'page' || type === 'column') { flush(); pieces.push({ raw: type === 'page' ? '\u0004' : '\u0005' }); }
+              else t += '\n';
+            }
             else if (kk === 'footnoteReference' || kk === 'endnoteReference') {
-              if (t) { pieces.push({ t, i, b, sc }); t = ''; }
+              flush();
               const key = (kk === 'footnoteReference' ? 'footnotes:' : 'endnotes:') + attr(x, 'id');
               if (!noteOrder.includes(key)) noteOrder.push(key);
               pieces.push({ raw: `[^${noteOrder.indexOf(key) + 1}]` });
             }
+            else if (kk === 'commentReference') { flush(); commentMark(attr(x, 'id'), 'ref'); }
             else if (kk === 'drawing') drawing(x);
-            else if (kk === 'pict' || kk === 'object') lost.images++;
+            else if (kk === 'pict' || kk === 'object') {
+              // Word's horizontal line (and Google's, in some exports) is a VML rectangle marked o:hr="t".
+              if ([...x.getElementsByTagNameNS('*', 'rect')].some(r => attr(r, 'hr') === 't')) { flush(); pieces.push({ raw: '\u0006' }); }
+              else lost.images++;
+            }
           }
-          if (t) pieces.push({ t, i, b, sc });
+          flush();
         } else if (k === 'oMath') pieces.push({ raw: maths(c, false) });
         else if (k === 'fldSimple') {
           const f = { instr: attr(c, 'instr') || '', result: true, text: '' };
           stack.push(f); opened(f); walk(c); stack.pop(); closed(f);
         }
-        else if (k === 'hyperlink' || k === 'smartTag' || k === 'ins' || k === 'sdt' || k === 'sdtContent') walk(c);
+        else if (k === 'hyperlink') {
+          // Google Docs writes a link as w:hyperlink with a relationship to the address (underlined and blue by hand,
+          // not Word's Hyperlink style); a link to a heading in the same document is w:anchor, kept as its text.
+          const rel = rels[attr(c, 'id')];
+          if (rel && rel.external && rel.target) { const at = linkOpen(); inLink++; walk(c); inLink--; linkClose(at, rel.target); }
+          else { if (attr(c, 'anchor')) lost.internalLinks++; walk(c); }
+        }
+        else if (k === 'commentRangeStart') commentMark(attr(c, 'id'), 'start');
+        else if (k === 'commentRangeEnd') commentMark(attr(c, 'id'), 'end');
+        else if (k === 'ins' || k === 'moveTo') change(c, true, prevEl);
+        else if (k === 'del' || k === 'moveFrom') change(c, false, prevEl);
+        else if (k === 'smartTag' || k === 'sdt' || k === 'sdtContent') walk(c);
+        prevEl = c;
       }
     };
     walk(p);
     const merged = [];
     for (const x of pieces) {
       const last = merged[merged.length - 1];
-      if (last && !x.raw && !last.raw && last.i === x.i && last.b === x.b && last.sc === x.sc) last.t += x.t; else merged.push({ ...x });
+      if (last && !x.raw && !last.raw && last.i === x.i && last.b === x.b && last.sc === x.sc && last.s === x.s) last.t += x.t; else merged.push({ ...x });
     }
     return merged.map(x => {
       if (x.raw) return x.raw;
       const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(x.t), core = escapeMd(m[2]);
       if (!core) return x.t;
-      const mark = x.b && x.i ? '***' : x.b ? '**' : x.i ? '*' : '';
+      const mark = x.b && x.i ? '***' : x.b ? '**' : x.i ? '*' : '', strike = x.s ? '~~' : '';
       if (x.sc) carried.scripts++;
       const inner = x.sc ? script(x.sc, core) : core;
-      return m[1] + mark + inner + mark + m[3];
+      return m[1] + strike + mark + inner + mark + strike + m[3];
     }).join('');
   }
+  const flat = s => s.replace(/[\u0004-\u0006]/g, ' ');
 
   // A table, as a Markdown (GFM) table: its first row the header, each cell's paragraphs on one line, a merged cell
   // repeated as empty cells. A table inside a table can't be written that way: it's counted instead.
-  function table(t) {
+  const merges = { cells: 0, tables: 0 }, joined = { cells: 0 };
+  function table(t, count = true) {
     if (t.getElementsByTagNameNS('*', 'tbl').length) return null;
+    let merged = 0;
     const rows = kids(t).filter(r => local(r) === 'tr').map(r => {
       const cells = [];
       for (const c of kids(r).filter(c => local(c) === 'tc')) {
         const pr = kid(c, 'tcPr'), span = Number(attr(pr && kid(pr, 'gridSpan'), 'val')) || 1;
         const vm = pr && kid(pr, 'vMerge'), cont = vm && attr(vm, 'val') !== 'restart';
-        const text = cont ? '' : kids(c).filter(p => local(p) === 'p').map(p => inline(p).replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
-        cells.push(text.replace(/\|/g, '\\|'));
+        if (span > 1 || cont) merged++;
+        const paras = kids(c).filter(p => local(p) === 'p');
+        const texts = cont ? [] : paras.map(p => flat(inline(p)).replace(/\s+/g, ' ').trim()).filter(Boolean);
+        if (count && (texts.length > 1 || paras.some(p => kid(kid(p, 'pPr') || p, 'numPr')))) joined.cells++;
+        cells.push(texts.join(' ').replace(/\|/g, '\\|'));
         for (let k = 1; k < span; k++) cells.push('');
       }
       return cells;
     }).filter(r => r.length);
     if (!rows.length) return null;
+    if (merged && count) { merges.cells += merged; merges.tables++; }
     const width = Math.max(...rows.map(r => r.length));
     const line = r => '| ' + [...r, ...Array(width - r.length).fill('')].map(c => c || ' ').join(' | ') + ' |';
     return [line(rows[0]), '|' + Array(width).fill(' --- ').join('|') + '|', ...rows.slice(1).map(line)].join('\n');
@@ -310,38 +495,191 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return { kind: 'figure', path, alt: pic.alt, n: made.figures, caption: null, label: null };
   }
   const media = [];
-  for (const n of kids(body)) {
-    const k = local(n);
-    if (k === 'tbl') { const t = table(n); if (t) { carried.tables++; items.push({ kind: 'table', md: t, n: carried.tables }); } else lost.tables++; continue; }
-    if (k !== 'p') continue;
+  // Where the body is, as it's read: lists (their counters and indents), boxes (bordered paragraphs, one-cell tables),
+  // styles the editor doesn't know, and the title.
+  const counters = {};
+  let indents = [0], lastList = null, inTableBox = 0, borderRun = null, carry = '';
+  const boxGroups = [], unknownStyles = new Map();
+  let title = '', subtitle = '', titleItems = [];
+  const push = it => { if (carry && it.kind === 'text') { it.md = carry + it.md; carry = ''; } items.push(it); return it; };
+  function listItem(pr, text) {
+    const np = kid(pr, 'numPr'), numId = attr(np && kid(np, 'numId'), 'val'), level = Math.min(8, Number(attr(np && kid(np, 'ilvl'), 'val')) || 0);
+    const num = nums[numId], lv = num && abstracts[num.abs]?.[level];
+    let marker = '-', ordered = false;
+    const c = counters[numId] ||= [];
+    if (lv && lv.fmt !== 'bullet' && lv.fmt !== 'none') {
+      if (c[level] == null) c[level] = (num.over[level] ?? lv.start) - 1;
+      c[level]++;
+      marker = c[level] + '.'; ordered = true;
+      if (!/^decimal/.test(lv.fmt)) lost.lettered.add(lv.fmt);
+    }
+    c.length = level + 1;
+    // A numbered list straight after another (a restart): Markdown would run them together.
+    if (lastList && lastList.numId !== numId && ordered && lastList.ordered && level === 0 && lastList.level === 0 && lastList.index === items.length - 1) lost.joinedLists++;
+    if (!lastList || lastList.index !== items.length - 1) { indents = [0]; made.lists++; }
+    for (let l = 1; l <= level; l++) if (indents[l] == null) indents[l] = indents[l - 1] + 2;
+    const pad = indents[level];
+    indents[level + 1] = pad + marker.length + 1; indents.length = level + 2;
+    const md = ' '.repeat(pad) + marker + ' ' + text.replace(/\n/g, '\n' + ' '.repeat(indents[level + 1]));
+    push({ kind: 'text', md, list: true });
+    lastList = { numId, ordered, level, index: items.length - 1 };
+  }
+  function roleOf(style) {
+    const id = style.toLowerCase(), name = (styleName[id] || style).toLowerCase();
+    const h = /^(heading|berschrift|titre)\s*([1-6])$/.exec(id) || /^(heading)\s*([1-6])$/.exec(name);
+    if (h) return { heading: +h[2] };
+    if (id === 'title' || name === 'title') return { title: true };
+    if (id === 'subtitle' || name === 'subtitle') return { subtitle: true };
+    if (QUOTE_STYLES.has(name) || QUOTE_STYLES.has(id.replace(/(quote|text)$/, ' $1'))) return { quote: true };
+    if (!id || captionStyles.has(id) || PLAIN_STYLES.has(name) || PLAIN_STYLES.has(id)) return {};
+    return { unknown: styleName[id] || style };
+  }
+  async function paragraph(n) {
     const para = kid(n, 'oMathPara');
-    if (para) { items.push({ kind: 'text', md: maths(para, true) }); continue; }
+    if (para) { push({ kind: 'text', md: maths(para, true) }); return; }
     const shown = displayed(n);
-    if (shown) { items.push({ kind: 'text', md: shown }); continue; }
-    const pr = kid(n, 'pPr'), style = (attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase();
+    if (shown) { push({ kind: 'text', md: shown }); return; }
+    const pr = kid(n, 'pPr'), style = attr(pr && kid(pr, 'pStyle'), 'val') || '';
+    const role = roleOf(style);
     const drawings = [];
-    const text = inline(n, drawings).replace(/\s+$/, '');
+    const raw = inline(n, drawings).replace(/\s+$/, '');
     const seq = fieldInfo.seq;
+    if (pr && on(kid(pr, 'pageBreakBefore'))) { push({ kind: 'text', md: '{break page}' }); made.breaks++; }
     // Pictures: a paragraph of nothing but pictures becomes figures; a picture floating beside text (anchored) becomes
     // a figure just before the text; one set inside a line of text can't be a figure, and is named.
-    const bare = text.replace(/\u0001\d+\u0002|\u0003/g, ''), alone = !bare.trim();
+    const anchorsOnly = s => s.replace(/\u0001\d+\u0002|\u0003|\{comment[^{}\n]*\}/g, '');
+    const bare = anchorsOnly(raw), alone = !bare.replace(/[\u0004-\u0006]/g, '').trim();
     for (const d of drawings) {
       const pic = picture(d);
       if (pic.kind !== 'image') { lost.drawings++; continue; }
       if (!alone && !pic.anchored) { lost.images++; continue; }
+      if ([...d.getElementsByTagNameNS('*', 'srcRect')].some(c => ['l', 't', 'r', 'b'].some(k => Number(attr(c, k)) > 0))) lost.cropped++;   // Google writes one of zeros on every picture
       const f = await figure(pic);
-      if (f) items.push(f);
+      if (f) push(f);
     }
+    // A paragraph with a border all round (or three sides) is a box, perhaps: consecutive ones with the same border
+    // are one, as Word and Google Docs draw them. A border on one side only, with no text, is a horizontal line.
+    const sides = bordersOf(pr && kid(pr, 'pBdr'));
+    if (alone) {
+      // Comment anchors on a paragraph that comes to nothing go with the next one.
+      carry += (raw.match(/\{comment[^{}\n]*\}/g) || []).join('');
+      if (/\u0006/.test(raw) || (boxSides(sides) === 1 && (sides.top || sides.bottom))) { push({ kind: 'text', md: '---' }); made.rules++; }
+      else for (const ch of raw) if (ch === '\u0004' || ch === '\u0005') { push({ kind: 'text', md: ch === '\u0004' ? '{break page}' : '{break column}' }); made.breaks++; }
+      return;
+    }
+    if (role.unknown) {
+      const u = unknownStyles.get(role.unknown) || { name: role.unknown, count: 0, example: '' };
+      u.count++; if (!u.example) u.example = anchorsOnly(raw).replace(/[*_\\~^]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      unknownStyles.set(role.unknown, u);
+    }
+    // Page and column breaks inside the paragraph split it there.
+    const segments = raw.split(/([\u0004\u0005])/);
+    segments.forEach((seg, si) => {
+      if (seg === '\u0004' || seg === '\u0005') { push({ kind: 'text', md: seg === '\u0004' ? '{break page}' : '{break column}' }); made.breaks++; return; }
+      const text = seg.replace(/\u0006/g, '').replace(/^\s+(?=\S)/, si ? '' : '$&').replace(/\s+$/, '');
+      if (!anchorsOnly(text).trim()) { carry += (text.match(/\{comment[^{}\n]*\}/g) || []).join(''); return; }
+      emit(text, n, pr, role, seq, sides);
+    });
+  }
+  function emit(text, n, pr, role, seq, sides) {
     // An equation typed as plain text, with its number: say so, since it can't become maths on its own.
     const typedEq = /\(\s*(?:Eq\.?|Equation)\s*(\d+)\s*\)\s*$/i.exec(text);
     if (typedEq && !/\$/.test(text) && !/[A-Za-z]{3,}/.test(text.slice(0, typedEq.index))) asText.push(typedEq[1]);   // no words: a formula
-    if (alone) continue;
-    const h = /^(heading|berschrift|titre)\s*([1-6])$/.exec(style) || (style === 'title' ? [0, 0, '1'] : null);
-    if (h) { items.push({ kind: 'text', md: '#'.repeat(+h[2]) + ' ' + text.replace(/^\*+|\*+$/g, '') }); continue; }
-    if (pr && kid(pr, 'numPr')) { items.push({ kind: 'text', md: '- ' + text }); continue; }
-    const cap = captionOf(text.replace(/^\s+/, ''), { styled: captionStyles.has(style), seq });
-    items.push({ kind: 'text', md: text, cap: cap && { ...cap, bookmarks: bookmarks(n) } });
+    const before = items.length;
+    if (role.heading) push({ kind: 'text', md: '#'.repeat(role.heading) + ' ' + text.replace(/^\*+|\*+$/g, '') });
+    else if (role.title) { push({ kind: 'text', md: '# ' + text.replace(/^\*+|\*+$/g, '') }); if (!title) { title = plain(text); titleItems.push(items.length - 1); } }
+    else if (role.subtitle) {
+      const inner = text.replace(/^\*+|\*+$/g, '');
+      push({ kind: 'text', md: `*${inner}*` });
+      if (!subtitle) { subtitle = plain(text); if (titleItems.length === 1 && titleItems[0] === items.length - 2) titleItems.push(items.length - 1); }
+    }
+    else if (pr && kid(pr, 'numPr') && attr(kid(kid(pr, 'numPr'), 'numId'), 'val') !== '0') listItem(pr, text);
+    else if (role.quote) push({ kind: 'text', md: '> ' + text.replace(/\n/g, '\n> ') });
+    else {
+      const cap = captionOf(text.replace(/^\s+/, ''), { styled: captionStyles.has((attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase()), seq });
+      push({ kind: 'text', md: text, cap: cap && { ...cap, bookmarks: bookmarks(n) } });
+    }
+    // Boxes made of bordered paragraphs (outside a one-cell table, which is a box of its own).
+    const key = boxSides(sides) >= 3 && !inTableBox ? JSON.stringify(sides) : null;
+    if (key && borderRun && borderRun.key === key && borderRun.last === before - 1) borderRun.last = items.length - 1;
+    else if (key) { borderRun = { key, from: 'border', options: boxOptions(sides, kid(pr, 'shd')), first: before, last: items.length - 1 }; boxGroups.push(borderRun); }
   }
+  const plain = s => s.replace(/\{comment[^{}\n]*\}/g, '').replace(/\\(.)/g, '$1').replace(/[*_]+/g, '').replace(/\s+/g, ' ').trim();
+  async function tableBlock(n) {
+    const rows = kids(n).filter(r => local(r) === 'tr'), cells = rows.flatMap(r => kids(r).filter(c => local(c) === 'tc'));
+    // A table of one cell is how many writers draw a box (Randal's event manuscripts do): its contents come in as text,
+    // and the box is proposed for a person to confirm.
+    const words = cells.length === 1 && cells[0].getElementsByTagNameNS('*', 't').length && [...cells[0].getElementsByTagNameNS('*', 't')].some(t => t.textContent.trim());
+    if (rows.length === 1 && cells.length === 1 && words && !n.getElementsByTagNameNS('*', 'tbl').length) {
+      const tcPr = kid(cells[0], 'tcPr'), tblPr = kid(n, 'tblPr');
+      let sides = bordersOf(tcPr && kid(tcPr, 'tcBorders'));
+      if (!boxSides(sides)) sides = bordersOf(tblPr && kid(tblPr, 'tblBorders'));
+      // Kept as it was, too: a table caption beside it makes it a table after all (see below).
+      const g = { from: 'table', options: boxOptions(sides, (tcPr && kid(tcPr, 'shd')) || (tblPr && kid(tblPr, 'shd'))), first: items.length, tableMd: table(n, false) };
+      inTableBox++;
+      for (const x of kids(cells[0])) await block(x);
+      inTableBox--;
+      g.last = items.length - 1;
+      if (g.last >= g.first) boxGroups.push(g);
+      lastList = null;
+      return;
+    }
+    const t = table(n);
+    if (t) { carried.tables++; push({ kind: 'table', md: t, n: carried.tables }); } else lost.tables++;
+  }
+  async function block(n) {
+    const k = local(n);
+    if (k === 'tbl') return tableBlock(n);
+    if (k === 'sdt') { const c = kid(n, 'sdtContent'); if (c) for (const x of kids(c)) await block(x); return; }
+    if (k === 'p') return paragraph(n);
+  }
+  // Sections: each ends at a paragraph holding a w:sectPr (the last section's is the body's own). A break between two
+  // says how the next one starts (w:type: a new page unless continuous, odd, or even) and its columns (w:cols).
+  const sectOf = n => { const pr = local(n) === 'p' && kid(n, 'pPr'); return pr ? kid(pr, 'sectPr') : null; };
+  const sects = [];
+  const collect = n => { for (const x of kids(n)) { if (local(x) === 'sdt') { const c = kid(x, 'sdtContent'); if (c) collect(c); } const s = sectOf(x); if (s) sects.push(s); } };
+  collect(body);
+  if (kid(body, 'sectPr')) sects.push(kid(body, 'sectPr'));
+  const colsOf = s => Math.max(1, Math.min(6, Number(attr(s && kid(s, 'cols'), 'num')) || 1));
+  const sectionBreak = (s, startAs) => {
+    const type = startAs || attr(kid(s, 'type'), 'val') || 'nextPage', cols = colsOf(s), opts = [];
+    const start = { continuous: 'continuous', oddPage: 'odd', evenPage: 'even' }[type];
+    if (start) opts.push('start:' + start);
+    if (cols > 1) opts.push('columns:' + cols);   // one column is what a section break goes back to by itself
+    made.breaks++;
+    return `{break section${opts.length ? ' | ' + opts.join(' | ') : ''}}`;
+  };
+  if (sects.length && colsOf(sects[0]) > 1) push({ kind: 'text', md: sectionBreak(sects[0], 'continuous') });   // it starts in columns
+  const walkBody = async n => {
+    for (const x of kids(n)) {
+      if (local(x) === 'sdt') { const c = kid(x, 'sdtContent'); if (c) await walkBody(c); continue; }
+      await block(x);
+      const s = sectOf(x), i = s ? sects.indexOf(s) : -1;
+      if (i >= 0 && sects[i + 1]) { push({ kind: 'text', md: sectionBreak(sects[i + 1]) }); lastList = null; }
+    }
+  };
+  await walkBody(body);
+  if (carry) {
+    const last = [...items].reverse().find(it => it.kind === 'text');
+    if (last) last.md += carry; else items.push({ kind: 'text', md: carry });
+    carry = '';
+  }
+
+  // A one-cell table with a table caption just before or after it ("Table 3", or Word's Caption style) is a table,
+  // not a box: its text goes back to being one.
+  for (const g of [...boxGroups].sort((a, b) => b.first - a.first)) {
+    if (g.from !== 'table' || !g.tableMd || !boxGroups.includes(g)) continue;
+    const capBy = it => it?.kind === 'text' && it.cap?.kind === 'table';
+    if (!capBy(items[g.first - 1]) && !capBy(items[g.last + 1])) continue;
+    const gone = g.last - g.first + 1;
+    items.splice(g.first, gone, { kind: 'table', md: g.tableMd, n: 0 });
+    const keep = boxGroups.filter(o => o !== g && !(o.first >= g.first && o.last <= g.last));   // one inside it goes with it
+    for (const o of keep) if (o.first > g.last) { o.first -= gone - 1; o.last -= gone - 1; }
+    boxGroups.length = 0; boxGroups.push(...keep);
+    titleItems = titleItems.filter(i => i < g.first).concat(titleItems.filter(i => i > g.last).map(i => i - gone + 1));
+  }
+  carried.tables = 0;
+  for (const it of items) if (it.kind === 'table') it.n = ++carried.tables;
 
   // The notes' own text, in the order the article refers to them; a note's paragraphs indented under it.
   const noteBlocks = [];
@@ -349,7 +687,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   for (let k = 0; k < noteOrder.length; k++) {   // a note can refer to another: the list may grow as it's read
     const n = noteXml[noteOrder[k]];
     if (!n) { missingNotes++; noteBlocks.push(`[^${k + 1}]: (This note's text wasn't in the file.)`); continue; }
-    const paras = kids(n).filter(p => local(p) === 'p').map(p => inline(p).replace(/^\s+|\s+$/g, '')).filter(Boolean);
+    const paras = kids(n).filter(p => local(p) === 'p').map(p => flat(inline(p)).replace(/^\s+|\s+$/g, '')).filter(Boolean);
     noteBlocks.push(`[^${k + 1}]: ` + (paras.join('\n\n    ') || ' '));
     carried.footnotes++;
   }
@@ -437,30 +775,79 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   for (const p of probable) if (p.tableItem) { p.table = resolve(p.tableItem.md); delete p.tableItem; }
   const oneLine = s => resolve(s).replace(/\s*\n\s*/g, ' ').replace(/\t/g, ' ').trim();
 
-  const blocks = [];
-  for (const it of items) {
-    if (it.kind === 'text') { if (!it.taken) blocks.push(resolve(it.md)); continue; }
+  const blocks = [];   // { md, item (its index in items, or -1), list }
+  items.forEach((it, idx) => {
+    if (it.kind === 'text') { if (!it.taken) blocks.push({ md: resolve(it.md), item: idx, list: !!it.list }); return; }
     if (it.kind === 'table') {
       const cap = it.captioned?.cap;
       if (cap) made.titles++;
-      blocks.push(cap ? `{table ${[it.label && 'label:' + it.label, 'title:' + tableQuote(oneLine(cap.rest))].filter(Boolean).join(' | ')}}\n${resolve(it.md)}\n{/table}` : resolve(it.md));
-      continue;
+      blocks.push({ md: cap ? `{table ${[it.label && 'label:' + it.label, 'title:' + tableQuote(oneLine(cap.rest))].filter(Boolean).join(' | ')}}\n${resolve(it.md)}\n{/table}` : resolve(it.md), item: idx });
+      return;
     }
     const cap = it.captioned?.cap;
     if (cap) made.captions++;
     // A labelled figure's number is drawn by the editor ("Figure 1."), so it leaves the caption; an unlabelled one keeps
     // its "Figure 1." as written, so nothing is lost.
     const caption = cap && oneLine(it.label ? cap.rest : it.captioned.md);
-    blocks.push(`{figure ${/[\s"|{}\\;:]/.test(it.path) ? quoteValue(it.path) : it.path}${it.alt ? ` | alt:${quoteValue(it.alt.replace(/\s+/g, ' '))}` : ''}${caption ? ` | caption:${quoteValue(caption)}` : ''}${it.label ? ` | label:${it.label}` : ''}}`);
+    blocks.push({ md: `{figure ${/[\s"|{}\\;:]/.test(it.path) ? quoteValue(it.path) : it.path}${it.alt ? ` | alt:${quoteValue(it.alt.replace(/\s+/g, ' '))}` : ''}${caption ? ` | caption:${quoteValue(caption)}` : ''}${it.label ? ` | label:${it.label}` : ''}}`, item: idx });
+  });
+  blocks.push(...noteBlocks.map(md => ({ md: resolve(md), item: -1 })));
+
+  // Comments, as threads: each root comment with its replies, in the order their anchors come.
+  const threads = [];
+  for (const id of Object.keys(commentEls)) if (rootOf[id] === id && !threadIds.has(id)) threadId(id);   // unanchored ones last
+  const commentText = c => c.ps.map(p => flat(inline(p)).trim()).filter(Boolean).join('\n\n');
+  for (const [root, tid] of threadIds) {
+    const all = Object.keys(commentEls).filter(id => rootOf[id] === root).map(id => commentEls[id]);
+    all.sort((a, b) => (a.id === root ? -1 : b.id === root ? 1 : (a.at || '').localeCompare(b.at || '')));
+    const msgs = all.map(c => ({ by: c.by, at: stamp(c.at), text: commentText(c) || '(no words)' }));
+    const done = all.some(c => ext[paraOf(c.id)]?.done);
+    threads.push({ id: tid, by: msgs[0].by, at: msgs[0].at, text: msgs[0].text, quote: (quotes[root] || '').replace(/\s+/g, ' ').trim(), resolved: done, replies: msgs.slice(1), anchored: !!commentState[root]?.started, messages: msgs });
   }
-  blocks.push(...noteBlocks.map(resolve));
-  // Consecutive list items stay one list.
-  const markdown = blocks.reduce((out, b, i) => out + (i ? (b.startsWith('- ') && blocks[i - 1].startsWith('- ') ? '\n' : '\n\n') : '') + b, '') + '\n';
+  if (threadsOn && (threads.length || suggestionThreads.length)) {
+    const data = {};
+    for (const t of threads) {
+      data[t.id] = { messages: t.messages };
+      // Word marks a thread done, not who closed it or when: the last message's author and time stand in.
+      if (t.resolved) data[t.id].resolved = { by: t.messages[t.messages.length - 1].by, at: t.messages[t.messages.length - 1].at };
+    }
+    const say = s => (s.kind === 'insert' ? `Suggested inserting “${s.text.trim()}”` : s.kind === 'delete' ? 'Suggested deleting this' : `Suggested replacing this with “${s.text.trim()}”`);
+    for (const { id, s } of suggestionThreads) data[id] = { messages: [{ by: s.by, at: stamp(s.at), text: say(s) }] };
+    blocks.push({ md: `{comment threads}\n${formatThreads(data)}\n{comment end}`, item: -1 });
+  }
+
+  // The Markdown, and where each block sits in it: consecutive list items stay one list.
+  let markdown = '';
+  const at = [];
+  blocks.forEach((b, i) => {
+    if (i) markdown += b.list && blocks[i - 1].list ? '\n' : '\n\n';
+    at.push(markdown.length); markdown += b.md;
+  });
+  markdown += '\n';
+  // Boxes to propose: the exact stretch of Markdown each covers, so the review can find it in the editor's text. One
+  // inside another (a one-cell table in a one-cell table) isn't proposed apart from the outer one.
+  const boxes = [];
+  for (const g of boxGroups) {
+    if (boxGroups.some(o => o !== g && o.first <= g.first && o.last >= g.last && (o.first < g.first || o.last > g.last))) continue;
+    const bs = blocks.map((b, i) => [b, i]).filter(([b]) => b.item >= g.first && b.item <= g.last);
+    if (!bs.length) continue;
+    const a = at[bs[0][1]], z = at[bs[bs.length - 1][1]] + bs[bs.length - 1][0].md.length;
+    const first = bs[0][0].md, tm = bs.length > 1 && /^\*\*([^*\n]{1,80})\*\*$/.exec(first);
+    boxes.push({ text: markdown.slice(a, z), from: g.from, options: g.options, title: tm ? tm[1] : '', titleText: tm ? first : '' });
+  }
+  // The title and subtitle, as the first lines of the Markdown, so a host with a title field can take them out.
+  const titleBlocks = titleItems.map(i => blocks.findIndex(b => b.item === i));
+  const titleBlock = title && titleBlocks[0] === 0 && titleBlocks.every((b, k) => b === k) ? markdown.slice(0, at[titleBlocks.length - 1] + blocks[titleBlocks.length - 1].md.length) : '';
+
   const notes = [], review = [];
   if (missingNotes) notes.push(`${missingNotes} note${missingNotes === 1 ? "'s" : "s'"} text (not in the file)`);
   if (lost.tables) notes.push(`${lost.tables} table${lost.tables === 1 ? '' : 's'} inside another table`);
   if (lost.images) notes.push(`${lost.images} image${plural(lost.images, '', 's')} set inside text or a table${lost.formats.size ? ` or in a format browsers can't show (${[...lost.formats].join(', ')})` : ''} (add ${plural(lost.images, 'it', 'them')} with Figure)`);
   if (lost.drawings) notes.push(`${lost.drawings} text box${plural(lost.drawings, '', 'es')}, chart${plural(lost.drawings, '', 's')}, or grouped drawing${plural(lost.drawings, '', 's')}`);
+  if (lost.underline) notes.push(`underlining (${lost.underline} stretch${plural(lost.underline, '', 'es')}; Markdown has none, so ${plural(lost.underline, 'it is', 'they are')} plain text)`);
+  if (lost.internalLinks) notes.push(`${lost.internalLinks} link${plural(lost.internalLinks, '', 's')} to a place in the same document (kept as text)`);
+  if (lost.lettered.size) notes.push(`lettered or roman list numbers (${[...lost.lettered].join(', ')}), written as 1, 2, 3`);
+  if (lost.cropped) notes.push(`the cropping of ${lost.cropped} picture${plural(lost.cropped, '', 's')} (the whole picture came in)`);
   if (labelled.length) notes.push(`equation numbers ${labelled.join(', ')} became labels (eq:${labelled[0]}…); where the text says "Eq. ${labelled[0]}", change it to {ref eq:${labelled[0]}} to keep it in step`);
   if (asText.length) notes.push(`equation${asText.length === 1 ? '' : 's'} ${asText.join(', ')} ${asText.length === 1 ? 'is' : 'are'} typed as text, not as Word maths: retype ${asText.length === 1 ? 'it' : 'them'} with Equation`);
   if (lost.unknownMaths.size) notes.push(`maths the editor doesn't know (${[...lost.unknownMaths].join(', ')}) kept as text: check those equations`);
@@ -476,6 +863,19 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   if (unlabelled.length || refsAsText) review.push(`cross-references to ${unlabelled.length ? andList(unlabelled.map(n => 'Figure ' + n)) : 'captions'} were kept as their text${unlabelled.length ? " (the editor would number those figures differently)" : ''}`);
   const noAlt = figures.filter(f => !f.alt).length;
   if (noAlt) review.push(`${noAlt} figure${plural(noAlt, ' has', 's have')} no alt text: describe ${plural(noAlt, 'it', 'them')} with Figure`);
+  if (merges.cells) review.push(`${merges.cells} merged cell${plural(merges.cells, '', 's')} in ${merges.tables} table${plural(merges.tables, '', 's')}: Markdown tables can't merge cells, so each merged cell's text is in its first cell and the cells it covered are empty`);
+  if (joined.cells) review.push(`${joined.cells} table cell${plural(joined.cells, '', 's')} held several paragraphs or a list, now joined on one line`);
+  if (lost.joinedLists) review.push(`${lost.joinedLists} numbered list${plural(lost.joinedLists, '', 's')} restart${plural(lost.joinedLists, 's', '')} straight after another: Markdown runs them together, so put a line of text between them`);
+  if (boxes.length) review.push(`${boxes.length} bordered paragraph${plural(boxes.length, '', 's')} or one-cell table${plural(boxes.length, '', 's')} may be ${plural(boxes.length, 'a box', 'boxes')}: confirm each in the review`);
+  const styles = [...unknownStyles.values()];
+  if (styles.length) review.push(`paragraph style${plural(styles.length, '', 's')} the editor doesn't know (${andList(styles.map(s => `“${s.name}”`))}) came in as ordinary paragraphs`);
+  if (suggestions.length) {
+    const how = suggestionMode === 'accept' ? 'accepted' : suggestionMode === 'comments' && threadsOn ? 'kept as comments' : 'left out (the text is as it was before them)';
+    review.push(`${suggestions.length} suggested change${plural(suggestions.length, '', 's')} ${how}`);
+  }
+  if (threads.length && !threadsOn) review.push(`${threads.length} comment${plural(threads.length, '', 's')} (listed in the review, not in the text)`);
   for (const [k, v] of Object.entries(made)) if (v) carried[k] = v;
-  return { markdown, equations, notes, review, carried, media, probable };
+  if (threadsOn && threads.length) carried.comments = threads.length;
+  const comments = threads.map(({ messages, anchored, ...t }) => t);
+  return { markdown, equations, notes, review, carried, media, probable, boxes, comments, suggestions, styles, title, subtitle, titleBlock };
 }

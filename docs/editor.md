@@ -92,6 +92,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | Which items the Tools menu has: `{ count, compare, authorship, cues, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
+| `import` | `{ sources: [{ id, label, pick(editor) }] }`: the host's own places to import from, such as Google Docs… with its own sign-in; each is a File item after Import a file…, and what `pick` returns (`{ name, docx }`, `{ name, html }`, `{ name, markdown }`, or `null`) is brought in as a file is. See [Importing from Google Docs](import-google-docs.md) |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
@@ -134,6 +135,7 @@ mountEditor(el, {
 | `new` | New | Absent; your function shows it | The editor has nowhere of its own to put a new document. `true` alone shows nothing. No shortcut: browsers keep ⌘N |
 | `open` | Open… | Absent; your function shows it | Opens *another* document from your list (cms.inator's entries). `true` alone shows nothing. ⌘O stays the browser's |
 | `importFile` | Import a file… | On | Brings a Word, Markdown, or text file into *this* article (replacing it or at the cursor). It was "Open a file…" until 24 Dec 2026; the command and its `'open-file'` events are unchanged. `openFiles: false` still turns it off; `file.importFile` wins when both are given |
+| `import.sources` (not under `file`) | The host's own (Google Docs…) | Off | After Import a file…: each source's `pick(editor)` gives a `.docx`, Google Docs' HTML, or Markdown, brought in as a file is ([Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source)) |
 | `importCitations` | Import citations… | On with `importer`; greyed with `showImport` alone | As before. `false` takes it out; `true` without an importer shows it greyed |
 | `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)`, or versions are on | Does exactly what the Save button does: your `save`, then (with versions) a saved version once yours succeeds; with versions and no `save`, a saved version only. `false` takes it out of File, takes the head's Save button away too, and leaves ⌘S to your page and the browser (for a host with its own Save that also covers its fields: call `editor.saveVersion()` after yours succeeds). `true` can't add it without one of them |
 | `saveVersion` | Save a named version… | On with versions | Asks for a name, then makes a saved version with it (it doesn't call your `save`). `false` takes it out; a function of yours replaces it |
@@ -1542,6 +1544,9 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
 - Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`).
 
 ## Importing a Word file
+
+From Google Docs (its Word export, a paste, or a host's own source), what converts, the import review, comments, and
+how a host adds File → Google Docs… with its own sign-in: [Importing from Google Docs](import-google-docs.md).
 
 **File → Import a file…** (called Open a file until 24 Dec 2026) brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
 Markdown or text file, as one undoable step. If the article already has text, it asks first: replace the article, or

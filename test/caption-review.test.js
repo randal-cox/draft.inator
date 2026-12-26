@@ -64,6 +64,7 @@ test('attaching moves the chosen paragraphs into the caption, keeps "Figure 1" (
   assert.deepEqual(out.text.trim().split('\n\n'), [
     'Glorp counts rose in every zibber we visited, as Figure 1 shows.',
     'The wibble rate held steady.',
+    '{break page}',
     '{figure /uploads/paper-image1.png | alt:"Dots rising left to right" | caption:"Figure 1. Snorkel plot 1. Legend for plot 1: each dot is one zibber, with wibbles shaded."}',
     '**Figure 2**', '*Snorkel plot 2*', '{figure /uploads/paper-image2.png}', '*Legend for plot 2: each dot is one zibber, with wibbles shaded.*']);
   // The edit is one stretch: the old text with `insert` in place of start…end.
@@ -199,7 +200,7 @@ test('attach all, as shown, gives every BEST-like figure its caption, and a seco
   assert.ok(!/\*\*Figure \d\*\*/.test(out), 'no number line is left as text');
   roundTrips(out);
   assert.equal(attachAll(out, seed), out);
-  assert.deepEqual(paragraphs(out).map(x => x.kind), ['text', 'text', 'figure', 'figure', 'figure', 'figure']);
+  assert.deepEqual(paragraphs(out).map(x => x.kind), ['text', 'text', 'block', 'figure', 'figure', 'figure', 'figure']);
 });
 
 test('a caption with a brace that doesn\'t close is shown but can\'t be attached here', () => {

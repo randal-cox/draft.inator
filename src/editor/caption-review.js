@@ -10,6 +10,7 @@
 // paragraphs leave the text and go into the figure's caption:, or the table's title: and caption:, every other option
 // in the tag kept as written. openCaptionReview(editor) draws the dialog. No inline handlers, no inline styles.
 import { findTables, parseTableOptions, writeTableOptions, isNumbered } from './tables.js';
+import { proposeBoxes, boxFor, applyBox } from './import-review.js';
 
 const LEAD = /^\s*([*_]{0,3})\s*(Figure|Fig\.|Fig|Table)\s+(\d+)\b/i;
 const FIGURE_LINE = /^\{figure\s[^\n]*\}$/;
@@ -325,13 +326,17 @@ export function seedFrom(probable = []) {
 // ---------- The dialog ----------
 
 /**
- * The To check dialog. `editor`: { el, root, getText, replace(start, end, text, detail), undo(), announce, focus,
- * imageURL(path), figure (parse, build), seed, left (a Set, kept between openings), changed() }.
+ * The import review (Check the captions, or Review the import when there is more than captions). `editor`: { el, root,
+ * getText, replace(start, end, text, detail), undo(), announce, focus, imageURL(path), figure (parse, build), seed, left
+ * (a Set, kept between openings), changed(), boxes ({ seed, left }: boxes to propose, src/editor/import-review.js),
+ * notes (importNotes(): comments, styles, and what wasn't carried over, listed) }.
  */
 export function openCaptionReview(editor) {
   const { el, root, figure } = editor;
-  let items = [], attached = 0;
+  let items = [], boxItems = [], attached = 0;
   const choices = new Map();   // key → { include, alt, label, number, target }, kept while the dialog is open
+  const boxChoices = new Map();   // key → { as: 'box' | 'table', title: boolean }
+  const notes = editor.notes && !editor.notes.empty ? editor.notes : null;
   const live = el('p', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   const say = m => { live.textContent = ''; setTimeout(() => { live.textContent = m; }, 30); };
   const heading = el('h2', { id: 'di-cap-title', text: 'Check the captions' });
@@ -354,7 +359,10 @@ export function openCaptionReview(editor) {
     c.label = c.number && !it.targets[c.target].labelled ? suggestFigureLabel(editor.getText(), it.written, figure) : '';
     return c;
   };
-  const read = () => proposeCaptions(editor.getText(), { seed: editor.seed, figure, left: editor.left });
+  const read = () => (editor.seed ? proposeCaptions(editor.getText(), { seed: editor.seed, figure, left: editor.left }) : []);
+  const readBoxes = () => (editor.boxes ? proposeBoxes(editor.getText(), editor.boxes) : []);
+  const boxChoiceOf = it => { if (!boxChoices.has(it.key)) boxChoices.set(it.key, { as: 'box', title: !!it.title }); return boxChoices.get(it.key); };
+  const left = () => items.length + boxItems.length;
 
   // The edit goes into the text box itself, so the dialog steps aside for it (a modal dialog makes the text inert),
   // and comes back with what is left.
@@ -362,7 +370,7 @@ export function openCaptionReview(editor) {
     dlg.close();
     fn();
     draw();
-    if (items.length) { dlg.showModal(); focusItem(focusKey); }
+    if (left() || notes) { dlg.showModal(); focusItem(focusKey); }
     else { dlg.remove(); editor.changed?.(); editor.focus(); }
   }
   function attach(it, quiet) {
@@ -380,14 +388,96 @@ export function openCaptionReview(editor) {
   }
 
   function draw() {
-    items = read();
-    const n = items.length;
-    intro.textContent = n
-      ? `The file set ${n === 1 ? 'this caption' : `these ${n} captions`} as ordinary paragraphs, so ${n === 1 ? "it wasn't" : "they weren't"} attached. Tick the paragraphs that belong to each caption, then Attach. Nothing moves until you click, and Undo takes it back.`
-      : 'Nothing left to check.';
-    allB.textContent = n > 1 ? `Attach all ${n} as shown` : 'Attach as shown';
-    allB.hidden = !n;
-    list.replaceChildren(...items.map((it, idx) => card(it, idx, n)));
+    items = read(); boxItems = readBoxes();
+    const n = items.length, nb = boxItems.length, mixed = !!(nb || notes);
+    heading.textContent = mixed ? 'Review the import' : 'Check the captions';
+    const caps = n ? `The file set ${n === 1 ? 'this caption' : `these ${n} captions`} as ordinary paragraphs, so ${n === 1 ? "it wasn't" : "they weren't"} attached. Tick the paragraphs that belong to each caption, then Attach.` : '';
+    const bx = nb ? `The file drew ${nb === 1 ? 'a border round one stretch' : `borders round ${nb} stretches`} (bordered paragraphs, or a table of one cell), which may be ${nb === 1 ? 'a box' : 'boxes'}: Make the box, or leave ${nb === 1 ? 'it' : 'them'} as paragraphs.` : '';
+    intro.textContent = n || nb ? [caps, bx, 'Nothing changes until you click, and Undo takes it back.'].filter(Boolean).join(' ')
+      : notes ? 'Nothing left to confirm. What the import couldn\'t carry, or carried only as a note, is below.' : 'Nothing left to check.';
+    const total = n + nb;
+    allB.textContent = nb ? (total > 1 ? `Accept all ${total} as shown` : 'Accept as shown') : n > 1 ? `Attach all ${n} as shown` : 'Attach as shown';
+    allB.hidden = !total;
+    list.replaceChildren(...items.map((it, idx) => card(it, idx, n)), ...boxItems.map((it, idx) => boxCard(it, idx, nb)), ...(notes ? [notesSection()] : []));
+  }
+
+  // A proposed box: the stretch, what it will be, and Make the box or Leave as paragraphs.
+  function boxCard(it, idx, n) {
+    const c = boxChoiceOf(it), id = 'di-rbox-' + idx;
+    const box = el('fieldset', { class: 'di-cap-item di-review-box', 'data-key': it.key });
+    box.append(el('legend', { text: `${it.from === 'table' ? 'A table of one cell' : 'Bordered paragraphs'} (box ${idx + 1} of ${n})` }));
+    const paras = it.text.split(/\n\n+/);
+    const preview = el('blockquote', { class: 'di-cap-thumb di-review-preview', 'aria-label': 'The text the file drew a border round' },
+      paras.slice(0, 4).map(t => el('p', { text: t.length > 160 ? t.slice(0, 157) + '…' : t })).concat(paras.length > 4 ? [el('p', { text: `… and ${paras.length - 4} more` })] : []));
+    const side = el('div', { class: 'di-cap-paras' });
+    side.append(el('p', { class: 'di-cap-say', text: it.from === 'table' ? 'The file drew this as a table of one cell: a box, perhaps.' : 'The file drew a border round these paragraphs: a box, perhaps.' }));
+    if (it.from === 'table') {
+      const g = el('div', { class: 'di-cap-which', role: 'radiogroup', 'aria-label': 'What it becomes' });
+      for (const [as, words] of [['box', 'A box'], ['table', 'A table of one cell, as in the file']]) {
+        const rid = `${id}-${as}`, r = el('input', { type: 'radio', name: `${id}-as`, id: rid });
+        r.checked = c.as === as;
+        r.addEventListener('change', () => { c.as = as; update(); });
+        g.append(el('label', { for: rid, class: 'di-cap-check' }, [r, el('span', { text: words })]));
+      }
+      side.append(g);
+    }
+    let titleBox = null;
+    if (it.title) {
+      titleBox = el('input', { type: 'checkbox', id: `${id}-title` });
+      titleBox.checked = c.title;
+      titleBox.addEventListener('change', () => { c.title = titleBox.checked; update(); });
+      side.append(el('div', { class: 'di-cap-check' }, [titleBox, el('label', { for: `${id}-title`, text: `Use “${it.title}” as its title (the bold line leaves the text)` })]));
+    }
+    const out = el('code', { class: 'di-cap-out di-review-opener', id: `${id}-out` });
+    const doB = el('button', { type: 'button', class: 'di-primary di-cap-attach', 'aria-describedby': `${id}-out` });
+    const leaveB = el('button', { type: 'button', class: 'di-quiet di-cap-leave', text: 'Leave as paragraphs' });
+    side.append(el('div', { class: 'di-cap-will' }, [el('strong', { text: 'It will read: ' }), out]), el('div', { class: 'di-actions di-cap-buttons' }, [leaveB, doB]));
+    box.append(el('div', { class: 'di-cap-body' }, [preview, side]));
+    function update() {
+      const w = boxFor(it, c);
+      out.textContent = c.as === 'table' ? 'a table of one cell' : `${w.opener} … {box end}`;
+      if (titleBox) titleBox.disabled = c.as === 'table';
+      doB.textContent = c.as === 'table' ? 'Keep the table' : 'Make the box';
+    }
+    update();
+    doB.addEventListener('click', () => {
+      const key = it.key, next = boxItems[idx + 1]?.key;
+      edit(() => {
+        const now = readBoxes().find(x => x.key === key) || it;
+        const r = applyBox(editor.getText(), now, c);
+        editor.replace(r.start, r.end, r.insert, { block: c.as === 'table' ? 'table' : 'box' });
+        attached++; undoB.hidden = false;
+        say(c.as === 'table' ? 'Kept as a table. Undo takes it back.' : 'Box made. Undo takes it back.');
+      }, next);
+    });
+    leaveB.addEventListener('click', () => {
+      editor.boxes.left.add(it.key);
+      const next = boxItems[idx + 1]?.key;
+      draw();
+      say('Left as paragraphs.');
+      if (left() || notes) focusItem(next); else { finish(); editor.announce('Import reviewed.'); }
+    });
+    return box;
+  }
+
+  // What the import lists without proposing anything: comments the editor can't keep yet, styles it doesn't know, and
+  // what wasn't carried over.
+  function notesSection() {
+    const sec = el('section', { class: 'di-review-notes', 'aria-labelledby': 'di-review-notes-h' }, [el('h3', { id: 'di-review-notes-h', text: 'Notes from the import' })]);
+    if (notes.comments.length) {
+      const k = notes.comments.length;
+      sec.append(el('h4', { text: `Comments (${k})` }),
+        el('p', { class: 'hint', text: `This editor doesn't keep comments in the text, so ${k === 1 ? "the file's comment is" : `the file's ${k} comments are`} listed here, with the words ${k === 1 ? 'it was' : 'each was'} on. Copy what you need before you close this.` }),
+        el('ul', { class: 'di-review-comments' }, notes.comments.map(cm => el('li', {}, [
+          el('p', {}, [el('strong', { text: cm.by || 'A comment' }), document.createTextNode(`${cm.quote ? ` on “${cm.quote}”` : ''}${cm.resolved ? ' (resolved)' : ''}: ${cm.text}`)]),
+          cm.replies?.length ? el('ul', {}, cm.replies.map(rp => el('li', {}, [el('strong', { text: rp.by }), document.createTextNode(': ' + rp.text)]))) : null]))));
+    }
+    if (notes.styles.length) {
+      sec.append(el('h4', { text: 'Styles the editor doesn\'t know' }),
+        el('ul', {}, notes.styles.map(st => el('li', { text: `“${st.name}”: ${st.count} paragraph${st.count === 1 ? '' : 's'}${st.example ? `, such as “${st.example}”` : ''}, came in as ordinary text.` }))));
+    }
+    if (notes.lost.length) sec.append(el('h4', { text: 'Not carried over' }), el('ul', {}, notes.lost.map(t => el('li', { text: t[0].toUpperCase() + t.slice(1) + '.' }))));
+    return sec;
   }
 
   function card(it, idx, n) {
@@ -468,14 +558,14 @@ export function openCaptionReview(editor) {
       const next = items[idx + 1]?.key;
       draw();
       say(`${name(it)}: left as text.`);
-      if (items.length) focusItem(next); else { finish(); editor.announce('Captions checked.'); }
+      if (left() || notes) focusItem(next); else { finish(); editor.announce('Captions checked.'); }
     });
     return box;
     function redraw() { const fresh = card(it, idx, n); box.replaceWith(fresh); fresh.querySelector('input[type=radio]:checked')?.focus(); }
   }
 
   allB.addEventListener('click', () => {
-    const count = items.filter(x => !x.blocked).length;
+    const count = items.filter(x => !x.blocked).length + boxItems.length;
     // One step for them all: each attached in turn on the text so far, then the whole stretch replaced at once.
     let text = editor.getText();
     const before = text;
@@ -486,10 +576,14 @@ export function openCaptionReview(editor) {
       const c = choiceOf(it0), same = c.include.length === it.paras.length;
       try { text = attachCaption(text, it, same ? c : { ...c, include: undefined }, figure).text; } catch { /* left for the person */ }
     }
+    for (const b0 of boxItems) {
+      const b = editor.boxes && proposeBoxes(text, editor.boxes).find(x => x.key === b0.key);
+      if (b) try { text = applyBox(text, b, boxChoiceOf(b0)).text; } catch { /* left for the person */ }
+    }
     let a = 0; while (a < before.length && before[a] === text[a]) a++;
     let b = 0; while (b < before.length - a && b < text.length - a && before[before.length - 1 - b] === text[text.length - 1 - b]) b++;
     edit(() => { if (text !== before) { editor.replace(a, before.length - b, text.slice(a, text.length - b), { block: items.some(x => x.kind === 'figure') ? 'figure' : 'table' }); attached++; undoB.hidden = false; } });
-    editor.announce(`${count} caption${count === 1 ? '' : 's'} attached. Undo takes ${count === 1 ? 'it' : 'them'} back.`);
+    editor.announce(boxItems.length ? `${count} change${count === 1 ? '' : 's'} made. Undo takes ${count === 1 ? 'it' : 'them'} back.` : `${count} caption${count === 1 ? '' : 's'} attached. Undo takes ${count === 1 ? 'it' : 'them'} back.`);
   });
 
   undoB.addEventListener('click', () => {
@@ -498,7 +592,7 @@ export function openCaptionReview(editor) {
   });
 
   draw();
-  if (!items.length) { editor.announce('No captions left to check.'); return null; }
+  if (!left() && !notes) { editor.announce(editor.boxes ? 'Nothing left to review.' : 'No captions left to check.'); return null; }
   root.append(dlg); dlg.showModal(); focusItem();
   return dlg;
 }

@@ -34,6 +34,10 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  *   an object is the editor's own Print with options (`printOptions`): `render` (a Markdown renderer for print, for a
  *   host whose preview renderer draws nothing), `page` ({ size, margin }), `urls`, `justify`, `runningHead`,
  *   `pageNumbers`, `notesHeading`, `referencesNumbered`.
+ * - `importSources`: the host's own places to import from, from the `import` option's `sources` (not `file`): each
+ *   `{ id, label, pick(editor) }`, shown after Import a file… as its label ("Google Docs…"). `pick` resolves to
+ *   `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or null (nothing chosen),
+ *   and the result goes through the same import as a file. Entries without a label and a function are left out.
  * - `more`: the host's own items, after Versions…: `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }`
  *   for a submenu. Entries without a label and a function are left out.
  *
@@ -41,7 +45,7 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  * @returns {{ new: false|Function, open: false|Function, importFile: boolean|Function,
  *   importCitations: boolean|'disabled'|Function, save: boolean, saveVersion: boolean|Function,
  *   versions: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function, printOptions: object,
- *   more: Array<{ label, run } | { label, items }> }}
+ *   more: Array<{ label, run } | { label, items }>, importSources: Array<{ id, label, pick }> }}
  */
 export function resolveFileMenu(o = {}) {
   const f = o.file && typeof o.file === 'object' ? o.file : {};
@@ -72,10 +76,13 @@ export function resolveFileMenu(o = {}) {
     const items = x && typeof x.label === 'string' && x.label && Array.isArray(x.items) ? x.items.filter(item).map(y => ({ label: y.label, run: y.run })) : [];
     return items.length ? { label: x.label, items } : null;
   }).filter(Boolean);
+  const sources = o.import && typeof o.import === 'object' && Array.isArray(o.import.sources) ? o.import.sources : [];
+  const importSources = sources.map((x, i) => (x && typeof x.label === 'string' && x.label && isFn(x.pick)
+    ? { id: typeof x.id === 'string' && x.id ? x.id : 'source-' + (i + 1), label: x.label, pick: x.pick } : null)).filter(Boolean);
   return {
     new: hostOnly('new'), open: hostOnly('open'), importFile, importCitations, save,
     saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), settings: onOff('settings', true),
-    export: formats, print, printOptions, more
+    export: formats, print, printOptions, more, importSources
   };
 }
 

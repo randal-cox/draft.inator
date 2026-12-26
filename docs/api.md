@@ -59,6 +59,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
 | `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered? }`, the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
+| `import` | `{ sources: Array<{ id?, label, pick(editor) }> }` | The host's own places to import from, each a File item after Import a file… (its `label`, such as `'Google Docs…'`). `pick(editor)` → a Promise of `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or `null` (nothing chosen); the result goes through the same import as a file (suggestions asked about, Replace or Insert, the import review). draft never holds the credentials: see [Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
 | `figures` | `{ renderers?, staticSVG?, timeout?, width?, licences? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licences`: more choices for the Figure dialog's licence menu (strings, or `{ value, label }`), listed after the standard ones (`LICENCES`); a choice only fills the field, which still takes any text |
@@ -380,8 +381,30 @@ reference and definition marker, numbered as the preview numbers them (code, esc
 
 ### docx.js and omml.js
 
-`docxToMarkdown(bytes, { parseXML, mediaPath })` → `{ markdown, review, probable, media, … }` from a `.docx`;
-`unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
+`docxToMarkdown(bytes, { parseXML, mediaPath, comments, suggestions })` → `{ markdown, review, probable, media, notes,
+carried, equations, boxes, comments, suggestions, styles, title, subtitle, titleBlock }` from a `.docx` (Word's, Google
+Docs', LibreOffice's). `comments`: `'notes'` (default; the file's comments listed in `comments`, nothing in the text) or
+`'threads'` (comment anchors and `{comment threads}`, as #143's `comments.js` writes them). `suggestions` (tracked
+changes): `'reject'` (default), `'accept'`, or `'comments'` (with `comments: 'threads'`); every one is listed in
+`suggestions` either way (`{ kind: 'insert'|'delete'|'replace', by, at, text, was, context }`). `boxes`: bordered
+paragraphs and one-cell tables, proposed (`{ text, from: 'border'|'table', options, title, titleText }`), never made.
+`styles`: paragraph styles it doesn't know (`{ name, count, example }`). `titleBlock`: the Title (and Subtitle) lines at
+the top of `markdown`, for a host to move to its title field. `formatThreads(data)`: the threads' JSON as `comments.js`
+writes it. `unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
+
+### gdocs-html.js
+
+Google Docs' HTML (the clipboard's, with `docs-internal-guid-`, or Drive's `text/html` export) to Markdown, with its
+own small HTML reader (no DOM, nothing run). `isGoogleDocsHTML(html)`: whether to convert (not Sheets, not other pages).
+`googleDocsToMarkdown(html)` → `{ markdown, images: [{ src, alt }], comments: string[], notes, review }`.
+`readHTML(html)` → a small tree (`{ tag, attrs, children }`, `{ text }`).
+
+### import-review.js
+
+What the import review proposes besides captions. `proposeBoxes(text, { seed, left })` → the proposed boxes still in
+the text, outside any box (`{ key, start, end, text, options, title, titleText, from }`); `boxFor(item, { as, title })`
+→ `{ insert, opener }`; `applyBox(text, item, choice)` → `{ text, start, end, insert }` (`as: 'box'` or `'table'`).
+`importNotes(result, { commentsInText })` → `{ comments, styles, lost, empty }`: what the review lists.
 
 ## Host helpers
 
@@ -520,7 +543,7 @@ Exported for tests; open them through the editor, not directly.
 | `table-dialog.js` | `openTable(editor)` |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `box-dialog.js` | `openBox(editor, found, { presets })` |
-| `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
+| `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
 | `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |

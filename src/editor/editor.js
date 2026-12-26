@@ -19,7 +19,8 @@
    browser JavaScript, no dependencies, no inline handlers, so it runs under a strict Content Security Policy. */
 import { findMath, refText, mathHTML } from './crossref.js';
 import { splitFrontMatter } from './frontmatter.js';
-import { drawDetails, checkDetails } from './details.js';
+import { drawDetails, checkDetails, applyDetail } from './details.js';
+import { isGoogleDocsHTML, googleDocsToMarkdown } from './gdocs-html.js';
 import { tidySource } from './tidy.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
@@ -546,6 +547,8 @@ export function mountEditor(root, options = {}) {
   const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not greyed.
   const FILE = resolveFileMenu(o);
+  // A host's own places to import from (the `import` option: Google Docs…, with its own sign-in), after Import a file.
+  const IMPORT_SOURCES = FILE.importSources;
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
   const VERS = resolveVersions(o);
   const vstore = !VERS.on ? null : VERS.store || createBrowserVersions(VERS.browser);
@@ -567,7 +570,7 @@ export function mountEditor(root, options = {}) {
   const cuesItem = TOOLS.cues && cite ? mi('check-cues', 'Check cues…') : null;
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
-      FILE.importFile && mi('open', 'Import a file…'),
+      FILE.importFile && mi('open', 'Import a file…'), ...IMPORT_SOURCES.map((x, i) => mi('import-source-' + i, x.label)),
       FILE.importCitations && mi('import', 'Import citations…', { extra: { disabled: FILE.importCitations === 'disabled' } }), sep(),
       FILE.save && mi('save', 'Save', { key: 'S' }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
       FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
@@ -1332,6 +1335,163 @@ export function mountEditor(root, options = {}) {
       root.append(ask); ask.showModal(); replaceB.focus();
     });
   }
+  // A file's suggested changes (Word's tracked changes, Google Docs' suggestions): asked about before the text goes in,
+  // all together, since putting the text in either way first would be applying them, or rejecting them, unasked.
+  function askSuggestions(name, list, canComment) {
+    return new Promise(resolve => {
+      const people = [...new Set(list.map(x => x.by))];
+      const q = t => `“${String(t).trim()}”`;
+      const said = x => (x.kind === 'insert' ? `inserts ${q(x.text)}${x.context.trim() ? ` after “…${x.context.trim().slice(-30)}”` : ''}`
+        : x.kind === 'delete' ? `deletes ${q(x.was)}` : `replaces ${q(x.was)} with ${q(x.text)}`);
+      const acceptB = el('button', { type: 'button', class: 'di-quiet', text: 'Accept all' });
+      const rejectB = el('button', { type: 'button', class: 'di-quiet', text: 'Reject all' });
+      const commentB = canComment ? el('button', { type: 'button', class: 'di-quiet', text: 'Keep as comments' }) : null;
+      const cancelB = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
+      const n = list.length;
+      const ask = el('dialog', { class: 'di-dialog di-ask di-suggest', 'aria-labelledby': 'di-suggest-title', 'aria-describedby': 'di-suggest-intro' }, [
+        el('h2', { id: 'di-suggest-title', text: `Suggested changes in ${name}` }),
+        el('p', { id: 'di-suggest-intro', text: `It has ${n} suggested change${n === 1 ? '' : 's'}, by ${people.join(', ')}, not yet accepted in the file. Accept all puts ${n === 1 ? 'it' : 'them'} in the text; Reject all brings in the text as it was before ${n === 1 ? 'it' : 'them'}${canComment ? `; Keep as comments brings in the text as it was, with each suggestion a comment on its place` : ''}.` }),
+        el('ul', { class: 'di-suggest-list' }, list.slice(0, 40).map(x => el('li', {}, [el('strong', { text: x.by }), document.createTextNode(' ' + said(x))]))),
+        n > 40 ? el('p', { class: 'hint', text: `… and ${n - 40} more.` }) : null,
+        canComment ? null : el('p', { class: 'hint', text: 'This editor doesn\'t keep comments in the text, so they can\'t be kept as comments here.' }),
+        el('div', { class: 'di-actions' }, [cancelB, commentB, rejectB, acceptB].filter(Boolean))]);
+      const done = v => { ask.close(); ask.remove(); resolve(v); };
+      acceptB.addEventListener('click', () => done('accept'));
+      rejectB.addEventListener('click', () => done('reject'));
+      commentB?.addEventListener('click', () => done('comments'));
+      cancelB.addEventListener('click', () => done(null));
+      ask.addEventListener('cancel', e => { e.preventDefault(); done(null); });
+      root.append(ask); ask.showModal(); (commentB || rejectB).focus();
+    });
+  }
+  // Comment threads ({comment …}, PR #143): written into the text only where the editor has them; otherwise the file's
+  // comments are listed in the import review.
+  const commentsHere = () => typeof COMMANDS.comment === 'function';
+  // Everything that brings a document in: Import a file, and a host's sources. `load` gives { docx } (a .docx's bytes),
+  // { html } (Google Docs' HTML), { markdown }, null (a file this can't read), or { cancelled }.
+  async function bringIn(name, load) {
+    doneMode(false); doneText.textContent = `Bringing in ${name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
+    const shownAt = performance.now();
+    await new Promise(r => setTimeout(r, 30));   // let the message show before the work starts
+    let result, got = null;
+    const comments = commentsHere() ? 'threads' : 'notes';
+    try {
+      got = await load();
+      if (got?.cancelled) { doneBar.classList.remove('di-busy'); doneBar.hidden = true; announce('Nothing brought in.'); return; }
+      if (got?.name) name = got.name;
+      if (got?.docx) {
+        const { docxToMarkdown } = await import('./docx.js');
+        // Its pictures are kept like uploads, named after the file so two papers' image1.png can't meet.
+        const stem = name.replace(/\.docx$/i, '').toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'word';
+        const mediaPath = n => `${o.publicFolder}/${stem}-${n.replace(/[^\w.-]+/g, '-')}`;
+        result = await docxToMarkdown(got.docx, { mediaPath, comments });
+        if (result.suggestions.length) {
+          doneBar.classList.remove('di-busy');
+          const how = await askSuggestions(name, result.suggestions, comments === 'threads');
+          if (!how) { doneText.textContent = `${name} wasn't brought in.`; announce(doneText.textContent); return; }
+          doneBar.classList.add('di-busy');
+          if (how !== 'reject') result = await docxToMarkdown(got.docx, { mediaPath, comments, suggestions: how });
+        }
+      } else if (got?.html != null) {
+        const { googleDocsToMarkdown } = await import('./gdocs-html.js');
+        const r = googleDocsToMarkdown(got.html);
+        result = { ...r, comments: r.comments.map(t => ({ by: 'A comment', text: t, quote: '', replies: [] })) };
+      } else if (got?.markdown != null) result = { markdown: String(got.markdown) };
+      else throw new Error('The editor opens Word (.docx), Markdown, and text files.');
+    } catch (e) { doneBar.classList.remove('di-busy'); doneMode(false); doneText.textContent = `${name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
+    let { markdown, notes = [], equations = 0, carried = {}, review = [], media = [], probable = [] } = result;
+    doneBar.classList.remove('di-busy');   // waiting on the writer's choice, not on work
+    const empty = !source.value.trim();
+    // An article with text in it: ask whether the file replaces it or goes in at the cursor.
+    const how = empty ? 'replace' : await askHow(name, equations);
+    if (!how) { doneText.textContent = `${name} wasn't brought in.`; announce(doneText.textContent); return; }
+    doneBar.classList.add('di-busy');
+    const all = how === 'replace';
+    const at = all ? 0 : source.selectionStart, end = all ? source.value.length : source.selectionEnd;
+    // Its own paragraphs: a blank line before and after, unless the article already has one there.
+    doneText.textContent = `Bringing in ${name}…`;
+    const before = source.value.slice(0, at), after = source.value.slice(end);
+    markdown = markdown.replace(/\n+$/, '');
+    // The file's Title (and Subtitle) go to the page's title field, when it has one that's empty and the file replaces
+    // the article; otherwise they stay at the top of the text.
+    const titleSaid = all ? takeTitle(result) : '';
+    if (titleSaid) markdown = markdown.slice(titleSaid.length).replace(/^\n+/, '');
+    // Its footnotes are numbered from 1: past the article's own, so two [^1]s can't meet; comment ids likewise.
+    const taken = Math.max(0, ...[...(before + after).matchAll(/\[\^(\d+)\]/g)].map(m => +m[1]));
+    if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
+    let store = '';
+    const storeAt = markdown.search(/(^|\n\n)\{comment threads\}\n/);
+    if (storeAt >= 0) {
+      const ids = [...(before + after).matchAll(/\bg([cs])(\d+)\b/g)];
+      const shift = Math.max(0, ...ids.map(m => +m[2]));
+      if (shift) markdown = markdown.replace(/\b(id:|")g([cs])(\d+)\b/g, (m, lead, k, n) => `${lead}g${k}${+n + shift}`);
+      const cut = markdown.search(/(^|\n\n)\{comment threads\}\n/);
+      store = markdown.slice(cut).replace(/^\n+/, ''); markdown = markdown.slice(0, cut);
+    }
+    if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
+    markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
+    for (const m of media) {
+      const picture = new File([m.bytes], m.path.split('/').pop(), { type: m.type });
+      F.assets[m.path] = URL.createObjectURL(picture);
+      if (!F.imageSources.some(s => s.path === m.path)) F.imageSources.push({ label: `${m.name} (from ${name})`, path: m.path });
+      F.onUpload?.(m.path, picture);
+    }
+    // Comment threads belong at the very end of the text: with the file put in mid-article, they go after the rest,
+    // in the same step (and join the article's own threads, if it has some).
+    if (store) {
+      const tail = after.replace(/\s+$/, '');
+      const own = /\n?\{comment threads\}\n([\s\S]*)\n\{comment end\}$/.exec(tail);
+      let joinedStore = store;
+      if (own) {
+        try {
+          const { formatThreads } = await import('./docx.js');
+          const mine = JSON.parse(own[1]), theirs = JSON.parse(/\{comment threads\}\n([\s\S]*)\n\{comment end\}/.exec(store)[1]);
+          joinedStore = `{comment threads}\n${formatThreads({ ...mine, ...theirs })}\n{comment end}`;
+        } catch { own.failed = true; }
+      }
+      const rest = own && !own.failed ? tail.slice(0, own.index).replace(/\s+$/, '') : tail;
+      replaceAs('open-file', at, source.value.length, markdown.replace(/\n+$/, '') + (rest ? '\n\n' + rest.replace(/^\n+/, '') : '') + '\n\n' + joinedStore + '\n', [0, 0], { name, how });
+    } else replaceAs('open-file', at, end, markdown, [0, 0], { name, how });
+    // The work isn't done until the preview shows it; and long enough to be seen either way (a sign that flashes for
+    // a few milliseconds reads as a glitch, not as work).
+    await caughtUp();
+    await new Promise(r => setTimeout(r, Math.max(0, 350 - (performance.now() - shownAt))));
+    doneBar.classList.remove('di-busy');
+    const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const came = [equations && count(equations, 'equation'), carried.footnotes && count(carried.footnotes, 'footnote'),
+      carried.tables && count(carried.tables, 'table') + (carried.titles ? ` (${carried.titles} with ${carried.titles === 1 ? 'its title' : 'titles'})` : ''),
+      carried.figures && count(carried.figures, 'figure') + (carried.captions ? ` (${carried.captions} with ${carried.captions === 1 ? 'its caption' : 'captions'})` : ''),
+      carried.references && count(carried.references, 'cross-reference'), carried.links && count(carried.links, 'link'),
+      carried.breaks && count(carried.breaks, 'break'), carried.comments && count(carried.comments, 'comment')].filter(Boolean);
+    doneText.textContent = `${name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` + (titleSaid ? ' Its title went to the page\'s title.' : '') +
+      (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') + ' Undo takes it out again.';
+    doneBar.hidden = false; announce(doneText.textContent); checkTyped();
+    // What it could only guess at (captions, boxes) a person confirms; what it couldn't carry is listed beside them.
+    const { seedFrom } = await import('./caption-review.js');
+    const { importNotes } = await import('./import-review.js');
+    const listed = importNotes(result, { commentsInText: comments === 'threads' });
+    captions = probable.length || result.boxes?.length || !listed.empty
+      ? { seed: probable.length ? seedFrom(probable) : null, left: new Set(), boxes: result.boxes?.length ? { seed: result.boxes, left: new Set() } : null, notes: listed }
+      : null;
+    if (await reviewCount() || listed.comments.length || listed.styles.length) openReview();
+  }
+  // The title field the Details panel shows, filled from the file's Title and Subtitle when it's empty: the Markdown
+  // they were written as, so it can leave the text, or '' when they stay there.
+  function takeTitle(r) {
+    if (!fields || !r.titleBlock || !r.title) return '';
+    const field = fields.find(f => f.name === 'title' && (!f.widget || f.widget === 'string'));
+    const subField = fields.find(f => /^(subtitle|sub_title|dek|standfirst)$/.test(f.name) && (!f.widget || f.widget === 'string'));
+    const values = panel?.values?.() || {};
+    if (!field || String(values.title ?? '').trim()) return '';
+    const v = { title: r.title };
+    const lines = r.titleBlock.split('\n\n');
+    let said = lines[0];
+    if (r.subtitle && subField && lines.length > 1 && !String(values[subField.name] ?? '').trim()) { v[subField.name] = r.subtitle; said = r.titleBlock; }
+    let fm = frontMatter || '---\n---\n';
+    for (const [k, val] of Object.entries(v)) fm = applyDetail(fm, k, val, Object.prototype.hasOwnProperty.call(values, k));
+    frontMatter = fm; drawPanel(); changed('details');
+    return said;
+  }
   const COMMANDS = {
     bold: () => wrap('**', '**', 'bold text'),
     italic: () => wrap('*', '*', 'italic text'),
@@ -1379,69 +1539,23 @@ export function mountEditor(root, options = {}) {
         replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'equation' }), announce, focus: () => source.focus() }, o.math);
     },
     // A Word file (or Markdown, or text) comes in at the cursor, as one undoable step; an empty article is replaced.
-    // Its typed citations then show in the banner, ready for Import citations.
+    // Its typed citations then show in the banner, ready for Import citations. A host's own sources (Google Docs…,
+    // the `import` option) come in the same way (bringIn).
     open: () => {
       const pick = el('input', { type: 'file', accept: '.docx,.md,.markdown,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain', hidden: true });
       pick.addEventListener('change', async () => {
         const file = pick.files[0]; pick.remove();
         if (!file) return;
-        doneMode(false); doneText.textContent = `Bringing in ${file.name}…`; doneBar.hidden = false; doneBar.classList.add('di-busy'); announce(doneText.textContent);
-        const shownAt = performance.now();
-        await new Promise(r => setTimeout(r, 30));   // let the message show before the work starts
-        let markdown, notes = [], equations = 0, carried = {}, review = [], media = [], probable = [];
-        try {
-          if (/\.docx$/i.test(file.name)) {
-            const { docxToMarkdown } = await import('./docx.js');
-            // Its pictures are kept like uploads, named after the file so two papers' image1.png can't meet.
-            const stem = file.name.replace(/\.docx$/i, '').toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'word';
-            const mediaPath = name => `${o.publicFolder}/${stem}-${name.replace(/[^\w.-]+/g, '-')}`;
-            ({ markdown, notes, equations, carried = {}, review = [], media = [], probable = [] } = await docxToMarkdown(await file.arrayBuffer(), { mediaPath }));
-          } else if (/\.(md|markdown|txt)$/i.test(file.name) || /^text\//.test(file.type)) markdown = await file.text();
-          else throw new Error('The editor opens Word (.docx), Markdown, and text files.');
-        } catch (e) { doneBar.classList.remove('di-busy'); doneMode(false); doneText.textContent = `${file.name} couldn't be opened: ${e.message}`; doneBar.hidden = false; announce(doneText.textContent); return; }
-        doneBar.classList.remove('di-busy');   // waiting on the writer's choice, not on work
-        const empty = !source.value.trim();
-        // An article with text in it: ask whether the file replaces it or goes in at the cursor.
-        const how = empty ? 'replace' : await askHow(file.name, equations);
-        if (!how) { doneText.textContent = `${file.name} wasn't brought in.`; announce(doneText.textContent); return; }
-        doneBar.classList.add('di-busy');
-        const all = how === 'replace';
-        const at = all ? 0 : source.selectionStart, end = all ? source.value.length : source.selectionEnd;
-        // Its own paragraphs: a blank line before and after, unless the article already has one there.
-        doneText.textContent = `Bringing in ${file.name}…`;
-        const before = source.value.slice(0, at), after = source.value.slice(end);
-        markdown = markdown.replace(/\n+$/, '');
-        // Its footnotes are numbered from 1: past the article's own, so two [^1]s can't meet.
-        const taken = Math.max(0, ...[...(before + after).matchAll(/\[\^(\d+)\]/g)].map(m => +m[1]));
-        if (taken) markdown = markdown.replace(/\[\^(\d+)\]/g, (m, n) => `[^${+n + taken}]`);
-        if (before && !/\n\n$/.test(before)) markdown = (/\n$/.test(before) ? '\n' : '\n\n') + markdown;
-        markdown += after ? (/^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n') : '\n';
-        for (const m of media) {
-          const picture = new File([m.bytes], m.path.split('/').pop(), { type: m.type });
-          F.assets[m.path] = URL.createObjectURL(picture);
-          if (!F.imageSources.some(s => s.path === m.path)) F.imageSources.push({ label: `${m.name} (from ${file.name})`, path: m.path });
-          F.onUpload?.(m.path, picture);
-        }
-        replaceAs('open-file', at, end, markdown, [0, 0], { name: file.name, how });
-        // The work isn't done until the preview shows it; and long enough to be seen either way (a sign that flashes for
-        // a few milliseconds reads as a glitch, not as work).
-        await caughtUp();
-        await new Promise(r => setTimeout(r, Math.max(0, 350 - (performance.now() - shownAt))));
-        doneBar.classList.remove('di-busy');
-        const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-        const came = [equations && count(equations, 'equation'), carried.footnotes && count(carried.footnotes, 'footnote'),
-          carried.tables && count(carried.tables, 'table') + (carried.titles ? ` (${carried.titles} with ${carried.titles === 1 ? 'its title' : 'titles'})` : ''),
-          carried.figures && count(carried.figures, 'figure') + (carried.captions ? ` (${carried.captions} with ${carried.captions === 1 ? 'its caption' : 'captions'})` : ''),
-          carried.references && count(carried.references, 'cross-reference')].filter(Boolean);
-        doneText.textContent = `${file.name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` +
-          (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') + ' Undo takes it out again.';
-        doneBar.hidden = false; announce(doneText.textContent); checkTyped();
-        // Captions only guessed at: a person confirms each one (nothing is attached without a click).
-        captions = probable.length ? { seed: (await import('./caption-review.js')).seedFrom(probable), left: new Set() } : null;
-        if (await reviewCount()) openReview();
+        bringIn(file.name, async () => (/\.docx$/i.test(file.name) ? { docx: await file.arrayBuffer() }
+          : /\.(md|markdown|txt)$/i.test(file.name) || /^text\//.test(file.type) ? { markdown: await file.text() } : null));
       });
       root.append(pick); pick.click();
     },
+    ...Object.fromEntries(IMPORT_SOURCES.map((src, i) => ['import-source-' + i, () => bringIn(src.label.replace(/…$/, ''), async () => {
+      const got = await src.pick(api);
+      if (got == null) return { cancelled: true };   // the host's picker was closed: nothing to bring in
+      return { ...got, name: got.name || src.label.replace(/…$/, '') };
+    })])),
     edit: () => {
       const at = source.selectionStart, b = blockAt(source.value, at);
       if (b) { openBlock(b.kind, b); return; }
@@ -2468,19 +2582,25 @@ export function mountEditor(root, options = {}) {
   let captions = null, captionStep = false, reviewTimer = null;   // captions: { seed, left } from the last Word import
   const undoStep = () => { source.focus(); if (source.tidy) source.undo(); else document.execCommand && document.execCommand('undo'); };
   // How many are still in the text; the bar's button says so, and goes once none are left.
+  // With boxes proposed, or notes from the import, the same dialog is the import review (Review the import).
   async function reviewCount() {
     const figure = window.DRAFT_FIGURE;
-    if (!captions || !figure) { doneReview.hidden = true; return 0; }
+    if (!captions) { doneReview.hidden = true; return 0; }
     const { proposeCaptions } = await import('./caption-review.js');
-    const n = proposeCaptions(source.value, { seed: captions.seed, figure, left: captions.left }).length;
-    doneReview.textContent = `Review ${n} caption${n === 1 ? '' : 's'}`;
-    doneReview.hidden = !n;
+    const { proposeBoxes } = await import('./import-review.js');
+    const nc = captions.seed && figure ? proposeCaptions(source.value, { seed: captions.seed, figure, left: captions.left }).length : 0;
+    const nb = captions.boxes ? proposeBoxes(source.value, captions.boxes).length : 0, n = nc + nb;
+    const listed = captions.notes && !captions.notes.empty;
+    doneReview.textContent = !n ? 'Import notes' : nb || listed ? `Review the import (${n} to confirm)` : `Review ${n} caption${n === 1 ? '' : 's'}`;
+    doneReview.hidden = !n && !listed;
     return n;
   }
   async function openReview() {
-    if (!captions || !window.DRAFT_FIGURE) return;
+    if (!captions) return;
+    const figure = window.DRAFT_FIGURE;
+    if (!figure && !captions.boxes && (!captions.notes || captions.notes.empty)) return;
     const { openCaptionReview } = await import('./caption-review.js');
-    openCaptionReview({ el, root, figure: window.DRAFT_FIGURE, seed: captions.seed, left: captions.left, imageURL, announce,
+    openCaptionReview({ el, root, figure, seed: figure ? captions.seed : null, left: captions.left, boxes: captions.boxes, notes: captions.notes, imageURL, announce,
       getText: () => source.value,
       replace: (a, b, t, detail) => { replaceAs('block', a, b, t, null, detail); captionStep = true; },
       undo: () => { undoStep(); captionStep = false; },
@@ -2616,12 +2736,34 @@ export function mountEditor(root, options = {}) {
   // Pasting is when hand-typed citations usually arrive: say so at once.
   // Cells pasted from a spreadsheet (Excel, Google Sheets, Numbers) become a Markdown table, as its own paragraph.
   // Not inside a code block. A small box by the cursor then asks: Table (the default) or Text, the cells as copied.
+  // Rich text copied from Google Docs (its HTML carries id="docs-internal-guid-…") becomes clean Markdown
+  // (gdocs-html.js): headings, lists, links, emphasis, tables, and pictures as figures still needing alt text. The same
+  // box asks Formatted (the default) or Text, the words as copied. Any other paste, and a plain one (Paste as text,
+  // ⌘⇧V, which carries no HTML), is the browser's own, as before.
   sourceBox.addEventListener('paste', e => {
     const original = e.clipboardData?.getData('text/plain');
+    const html = e.clipboardData?.getData?.('text/html');
+    const inFence = () => ((source.value.slice(0, source.selectionStart).match(/^(```|~~~)/gm) || []).length % 2) === 1;
+    if (html && isGoogleDocsHTML(html) && !inFence()) {
+      const r = googleDocsToMarkdown(html), md = r.markdown.replace(/\n+$/, '');
+      if (md && md !== (original || '').trim()) {
+        e.preventDefault(); e.stopPropagation();
+        const start = source.selectionStart, end = source.selectionEnd, v = source.value;
+        const before = v.slice(0, start), after = v.slice(end);
+        // One paragraph of words goes in where the cursor is; anything with blocks, as paragraphs of its own.
+        const blocky = /\n/.test(md) || /^(#|[-*] |\d+\. |\||\{figure|---$|> )/.test(md);
+        const pre = !blocky || !before || /\n\n$/.test(before) ? '' : /\n$/.test(before) ? '\n' : '\n\n';
+        const post = !blocky ? '' : !after ? '\n' : /^\n\n/.test(after) ? '' : /^\n/.test(after) ? '\n' : '\n\n';
+        replaceAs('paste', start, end, pre + md + post, null, { types: [...(e.clipboardData?.types || [])], as: 'google-docs' });
+        pastedAs = { at: start, inserted: pre + md + post, original: (original || '').replace(/\r\n?/g, '\n') };
+        askPaste(start, ['From Google Docs', ...r.review, ...r.notes].join('. ') + '.', 'formatted');
+        return;
+      }
+    }
     const md = INSERT.table && pastedTable(original);
     if (!md) return;
     const start = source.selectionStart, end = source.selectionEnd, v = source.value;
-    if (((v.slice(0, start).match(/^(```|~~~)/gm) || []).length % 2) === 1) return;
+    if (inFence()) return;
     e.preventDefault(); e.stopPropagation();
     const before = v.slice(0, start), after = v.slice(end);
     const pre = !before || /\n\n$/.test(before) ? '' : /\n$/.test(before) ? '\n' : '\n\n';
@@ -2639,7 +2781,9 @@ export function mountEditor(root, options = {}) {
   const pasteAsk = el('div', { class: 'di-paste-ask', role: 'dialog', 'aria-label': 'Paste as', hidden: true },
     [el('span', { text: 'Paste as' }), pasteTable, pasteText, pasteWhat]);
   root.append(pasteAsk);
-  function askPaste(at, size) {
+  function askPaste(at, size, kind = 'table') {
+    pasteKind = kind;
+    pasteTable.textContent = kind === 'formatted' ? 'Formatted' : 'Table';
     pasteWhat.textContent = size;
     pasteAsk.hidden = false;
     // Just under the cursor in Tidy view; in the plain text box (no position for the cursor), at its top left.
@@ -2651,10 +2795,12 @@ export function mountEditor(root, options = {}) {
     pasteAsk.style.left = Math.max(8, Math.min(x - box.left, box.width - pasteAsk.offsetWidth - 8)) + 'px';
     pasteAsk.style.top = Math.max(8, y - box.top) + 'px';
     pasteTable.focus();
-    announce(`Pasted as a table, ${size}. Press Enter to keep the table, or choose Text for the cells as copied.`);
+    announce(kind === 'formatted' ? `Pasted with its formatting as Markdown. ${size} Press Enter to keep it, or choose Text for the words as copied.`
+      : `Pasted as a table, ${size}. Press Enter to keep the table, or choose Text for the cells as copied.`);
   }
+  let pasteKind = 'table';
   function closePaste(focus = true) { if (pasteAsk.hidden) return; pasteAsk.hidden = true; if (focus) source.focus(); }
-  pasteTable.addEventListener('click', () => { closePaste(); announce(`Kept as a table. ${source.tidyOn ? 'Click it' : 'Edit (' + keyName('E') + ')'} adds a title, number, and caption.`); });
+  pasteTable.addEventListener('click', () => { closePaste(); if (pasteKind === 'formatted') { announce('Kept with its formatting.'); return; } announce(`Kept as a table. ${source.tidyOn ? 'Click it' : 'Edit (' + keyName('E') + ')'} adds a title, number, and caption.`); });
   pasteText.addEventListener('click', () => { closePaste(); keepAsText(); });
   pasteAsk.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePaste(); }
@@ -2669,10 +2815,11 @@ export function mountEditor(root, options = {}) {
     if (!p) return;
     let at = v.slice(p.at, p.at + p.inserted.length) === p.inserted ? p.at : v.indexOf(p.inserted);
     if (at >= 0 && v.indexOf(p.inserted, at + 1) >= 0 && at !== p.at) at = -1;   // two the same, and moved: unsure which
-    if (at < 0) { announce('The table has changed since it was pasted, so it stays a table.'); return; }
+    const what = pasteKind === 'formatted' ? 'paste' : 'table';
+    if (at < 0) { announce(`The ${what} has changed since it was pasted, so it stays as it is.`); return; }
     replaceAs('paste', at, at + p.inserted.length, p.original, null, { types: ['text/plain'], as: 'text' });
     pastedAs = null;
-    announce('Kept as text: the cells as copied, separated by tabs.');
+    announce(pasteKind === 'formatted' ? 'Kept as text: the words as copied, without formatting.' : 'Kept as text: the cells as copied, separated by tabs.');
   }
   source.addEventListener('paste', () => setTimeout(async () => { const before = typed.count; await checkTyped();
     if (typed.count > before) announce(`${typed.count - before} citation${typed.count - before === 1 ? '' : 's'} typed by hand pasted in. Review and import them.`); }, 0));

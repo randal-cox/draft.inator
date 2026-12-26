@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- **Google Docs import** (Randal, 26 Dec 2026: bring in "Bug Wars" from Google Docs and try every feature on it; this
+  changes what Import a file writes into a page, so it's Randal's to merge). Built on the Word import (docx.js, #93),
+  not beside it; docs/import-google-docs.md has the details, the quirks of Google's export, and a host's recipe.
+  - **Google's Word export** (File → Download → Microsoft Word) now brings across: Title and Subtitle (a heading and an
+    italic line, or the page's empty title and subtitle fields when the file replaces the article); headings by
+    Google's style ids; **Google's list numbering** (`numbering.xml`: bullets and numbers, nested levels indented under
+    their parent, restarted lists, lettered levels written 1, 2, 3 and said); **links** (`[text](address)`, and Word's
+    HYPERLINK field); **strikethrough**; **page breaks** (`{break page}`, splitting a paragraph where it falls) and
+    **section breaks** (`{break section | start:continuous | columns:2}` for a two-column section); **horizontal
+    lines** (`---`); alt text from the picture's Title when it has no Description. Merged table cells, cells joined
+    on one line, crops, underlining, links within the document, and styles it doesn't know are named, never dropped.
+    Quote styles become `> …`.
+  - **Comments** (`comments.xml`, with replies and done state from `commentsExtended.xml`): written as #143's comment
+    anchors and `{comment threads}` store (byte for byte as its `comments.js` writes it, checked against
+    `feature/comments`) only where the editor has comments, which it checks for, so this works as soon as #143 merges;
+    until then they are listed, with their words, replies, and resolved state, in the import review.
+  - **Suggestions** (tracked changes, `w:ins`/`w:del`) are never applied unasked: before the text goes in, a dialog
+    lists each (a deletion and an insertion by one person read as a replacement) and asks **Accept all**, **Reject
+    all**, or, with comments, **Keep as comments**. Word import used to accept insertions and drop deletions silently.
+  - **Boxes:** bordered paragraphs (one box for a run with the same border) and **tables of one cell** come in as text
+    and are proposed as `{box …}` with the file's border, colour, and fill, and the bold first line as the title. A
+    one-cell table beside a table caption stays a table. (A one-cell table used to come in as a one-cell Markdown table.)
+  - **Review the import:** the Check the captions dialog (caption-review.js) also shows the box proposals (Make the
+    box, keep the table, or Leave as paragraphs; Accept all as shown) and notes from the import (comments, unknown
+    styles, what wasn't carried over). It is still Check the captions when captions are all there is.
+  - **Paste from Google Docs:** rich text with Google's `docs-internal-guid-` marker becomes Markdown (headings,
+    emphasis from the spans' styles, links, lists by `aria-level`, tables, rules, pictures as figures needing alt text),
+    and the paste box offers **Formatted** or **Text**. Plain pastes, other pages' HTML, and Sheets cells are as before.
+    `src/editor/gdocs-html.js` reads the HTML itself (no DOM, nothing run), and Drive's HTML export too.
+  - **A host's own sources:** mountEditor's new `import: { sources: [{ id, label, pick(editor) }] }` adds File items
+    after Import a file… (Google Docs…); `pick` returns `{ name, docx }`, `{ name, html }`, or `{ name, markdown }`, and
+    it goes through the same import. draft holds no Google credentials; the docs say how a host uses the Picker and
+    Drive's export with its own OAuth. The demo has File → Google Docs (sample)….
+  - New: `src/editor/import-review.js` (`proposeBoxes`, `boxFor`, `applyBox`, `importNotes`), `src/editor/gdocs-html.js`
+    (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
+    `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),
+    tests in `test/gdocs.test.js`, and a browser check, `test/browser/gdocs-import.check.cjs`.
+
 - **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
   contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
   `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went
