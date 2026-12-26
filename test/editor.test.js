@@ -152,3 +152,30 @@ test('a figure source that isn\'t an image address (js:…) is never put in an <
   assert.equal(globalThis.window.DraftForms.imageLoadable('js:contamination'), false);
   assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
 });
+
+test('a backtick in one table cell and one in another make no code span: the reference and maths between them are drawn', () => {
+  const r = renderArticle('$$x$$ {#eq:one}\n\n| h1 | h2 | h3 |\n|---|---|---|\n| a ` | {ref eq:one} and $y$ | b ` |', { render: s => s });
+  assert.match(r.html, /\| a ` \| <a class="di-ref" href="#eq:one">Eq\. 1<\/a> and <span class="di-math">/);
+  assert.doesNotMatch(r.html, /\{ref eq:one\}/);
+});
+
+// The toolbar's buttons (editor.js, ib): a button that shows a glyph is named starting with it, as the Equation
+// palette's keys are (WCAG 2.5.3, Label in Name), and a hint goes in the tooltip, never in the name. The DOM itself is
+// checked in a browser: test/browser/toolbar-names.check.cjs.
+test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints stay out of names', () => {
+  const src = fs.readFileSync(root + 'src/editor/editor.js', 'utf8');
+  const def = /const glyphName = (\(glyph, label\) => [^;]+);/.exec(src);
+  assert.ok(def, 'glyphName is defined');
+  const glyphName = vm.runInNewContext(def[1]);
+  const calls = [...src.matchAll(/\bib\('([\w-]+)', '([^']*)'(?:, \{([^}]*)\})?/g)];
+  const glyphs = calls.map(m => [m[1], m[2], (/glyph: '([^']+)'/.exec(m[3] || '') || [])[1]]).filter(c => c[2]);
+  assert.deepEqual(glyphs.map(([cmd, label, g]) => [cmd, glyphName(g, label)]), [
+    ['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['strike', 'Strikethrough'],
+    ['sup', 'x², Superscript'], ['sub', 'x₂, Subscript']]);
+  for (const [, label, g] of glyphs) {
+    const name = glyphName(g, label);
+    assert.ok(name.startsWith(g) || name.includes(g), `${name} holds what the button shows, ${g}`);
+  }
+  for (const [, cmd, label] of calls) assert.doesNotMatch(label, /\(/, `${cmd}: a hint belongs in the tooltip, not the name`);
+  assert.match(src, /ib\('break-page', 'Page break', \{ hint: 'Insert, then Break, has column and section breaks' \}\)/);
+});

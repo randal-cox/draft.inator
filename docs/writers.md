@@ -31,8 +31,8 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 - **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
 - **Every dialog can be moved and resized.** Drag its title bar to move it (or Tab to the title bar and use the arrow
   keys). Drag the grip in its bottom-right corner, or its right or bottom edge, to make it bigger or smaller: on a large
-  screen, give the Figure dialog or Document settings more room and they spread into two columns. From the keyboard,
-  Tab to the grip and use the arrow keys (Shift for bigger steps). Double-click the grip, or press Enter on it, to put
+  screen, give the Figure dialog more room and it spreads into two panels, or Document settings and a tab's example
+  sits beside its settings. From the keyboard, Tab to the grip and use the arrow keys (Shift for bigger steps). Double-click the grip, or press Enter on it, to put
   back its usual size. Each kind of dialog opens again where you left it, at the size you left it, until you close the
   page. However small you make it, its heading and its buttons stay in view, and the middle scrolls.
 
@@ -53,19 +53,34 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
 | **Print…** (⌘P) | Prints just the article, without the editor around it, honouring page, column, and section breaks |
 
-**Document settings…** says how this text is numbered and worded, without touching what you wrote:
+**Document settings…** says how this text is numbered, worded, placed, cited, and counted, without touching what you
+wrote. Its tabs run down the left (across the top in a narrow window; the arrow keys move between them), and it
+opens on the tab you last used:
 
-- **Which equations are numbered:** only those with a label (the usual), or every equation on its own line.
-- **Equation numbers:** plain, (1), (2), or by section, (2.1), (2.2), starting again at each `##` heading (or
-  another level you choose). Figures and tables keep plain numbers.
-- **Words:** what a figure is called ("Figure" or "Fig."), a table, an equation in a reference ("Eq. 3", "Equation
-  3", or just "(3)"), and what follows the number in a caption.
+- **General:** start from a bundle, such as **APA 7** or **Chicago (author–date)**, a group of settings at once. It's
+  a starting point, not a check that the page follows the style. Change anything it set and it reads **APA 7
+  (customized)**, here and at the top of the dialog ("APA 7 (customized) · figures inline"); choose **APA 7** again to
+  put its values back (the editor asks first, saying how many changes that undoes).
+- **Numbering:** which equations are numbered (only labelled ones, the usual, or every one on its own line), plain
+  numbers or by section, and what a figure and a table are called.
+- **Placement:** where figures, tables, and footnotes go (where they're written, at the end of their section, or at
+  the end of the document; footnotes also at the foot of each page, which a browser can't print, so on screen and in
+  a browser's print they go at the end of their section).
+- **Citations:** the citation style.
+- **What counts:** what the word count includes, and a word limit.
 - **Layout:** the heading level at which text stops wrapping beside a floated figure or box (`##` and above by
   default; or never, leaving it to `{break wrap}`). See [Stopping the wrap](#stopping-the-wrap).
+- **Page:** nothing to set yet.
 
-Each setting says where its value comes from: built in, your site's house style, or set for this article. The
-preview follows every change at once; **Use the site setting** puts one back. **Save** (or **Apply**, on some sites)
-keeps your changes; **Cancel** forgets them.
+Settings you rarely change are tucked into a closed box at the foot of each tab, such as **More numbering options**
+(where a section starts, the equation word, and what follows the number in a caption), with a one-line summary of
+what's in it; open it with a click, or Enter or Space. Numbering, Placement, Citations, and What counts each show a
+small **Example** beside their settings ("see Eq. 1", "Figure 1.", where things go, a citation in the chosen style,
+the word count), which changes as you do. The editor remembers which boxes you opened until you close the
+page. A small label says where a value comes from when it isn't the built-in one: "Set by the site", "Set in this
+document", or "From APA 7". **Reset** puts one of yours back. The preview follows every change at once; **Save** (or
+**Apply**, on some sites) keeps your changes, and **Cancel** forgets them. Both stay at the foot of the dialog while
+the settings scroll.
 
 ## Edit
 

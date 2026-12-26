@@ -7,8 +7,10 @@
 // the Figure dialog, dragged by its grip, is stacked when narrow and two panels when wide (its container query follows
 // its own width), its heading and buttons always in view; it opens again at the size it was left; the grip's arrow keys
 // resize it and say the size; it never goes past the window or below the minimum; a double-click on the grip, or Enter,
-// puts back its usual size; Document settings, dragged by its right edge, sets its groups side by side, and resized
-// short its body scrolls between its heading and its buttons; no errors.
+// puts back its usual size; its right edge changes only its width; Document settings puts a tab's example above its
+// settings when narrow and beside them when wide, and resized short (by its bottom edge) its body scrolls between its
+// heading and its buttons; so does a dialog that scrolls as a whole (Citation), its grip staying in the corner; no
+// errors.
 const playwright = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -102,7 +104,7 @@ const said = page => page.evaluate(() => new Promise(ok => setTimeout(() => ok(d
     assert.equal(await panels(), 2, 'two panels when wide');
     assert.ok(await headAndFootInView(d), 'heading and buttons in view, wide');
     const shot = process.env.SHOT;
-    if (shot) await page.screenshot({ path: shot });
+    if (shot) { const n = page.errors.length; await page.screenshot({ path: shot }); page.errors.splice(n); }   // (WebKit refuses Playwright's own screenshot style under the page's CSP)
     // Never past the window (8 pixels short of its edges).
     await drag(page, d.locator('.di-dlg-grip'), 2000, 2000);
     now = await box(d);
@@ -149,36 +151,68 @@ const said = page => page.evaluate(() => new Promise(ok => setTimeout(() => ok(d
     await context.close();
   });
 
-  await check('Document settings: its right edge drags it wider and its groups sit side by side; resized short, its heading and buttons stay while the body scrolls', async () => {
+  await check('Figure: its right edge changes only its width', async () => {
+    const { page, context } = await open(browser);
+    const d = await command(page, 'Insert', 'figure', 'dialog.di-jsfig-dialog[open]');
+    const was = await box(d);
+    const edge = await d.evaluate(d => { const r = d.getBoundingClientRect(); return { x: r.right - 2, y: r.top + 300 }; });
+    await drag(page, edge, -200, 40);
+    const now = await box(d);
+    assert.deepEqual([now.left, now.width, now.height], [was.left, was.width - 200, was.height], 'narrower by 200, as tall as before');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Document settings: narrowed, a tab’s example goes above its settings, widened, beside them; resized short, its heading and buttons stay while the body scrolls', async () => {
     const { page, context } = await open(browser);
     const d = await command(page, 'File', 'settings', 'dialog.di-doc-dialog[open]');
-    const columns = () => d.locator('.di-doc-form').evaluate(f => getComputedStyle(f).gridTemplateColumns.split(' ').length);
+    await d.locator('.di-doc-tab', { hasText: 'Numbering' }).click();
+    const beside = () => d.evaluate(d => { const a = [...d.querySelectorAll('.di-doc-sample')].find(x => x.offsetParent); return a ? getComputedStyle(a).position === 'sticky' : null; });
     const was = await box(d);
-    assert.equal(await d.locator('.di-doc-form').evaluate(f => getComputedStyle(f).display), 'block', 'one column at its usual size');
-    // The right edge, just inside its scroll bar.
-    const edge = await d.evaluate(d => { const r = d.getBoundingClientRect(); return { x: r.left + d.clientLeft + d.clientWidth - 2, y: r.top + 300 }; });
-    await drag(page, edge, 1000 - was.width, 0);
+    assert.equal(await beside(), true, 'the example beside its settings at its usual size');
+    await drag(page, d.locator('.di-dlg-grip'), 560 - was.width, 0);
     let now = await box(d);
-    assert.ok(Math.abs(now.width - 1000) <= 2, 'wider: ' + now.width);
-    assert.equal(now.height, was.height, 'the right edge changes only the width');
-    assert.ok(await columns() >= 2, 'its groups side by side');
-    // Its bottom edge: shorter. The body scrolls; the heading and the buttons stay.
-    const bottom = await d.evaluate(d => { const r = d.getBoundingClientRect(); return { x: r.left + 200, y: r.bottom - 2 }; });
-    await drag(page, bottom, 0, 400 - now.height);
+    assert.ok(Math.abs(now.width - 560) <= 2, 'narrowed: ' + now.width);
+    assert.equal(await beside(), false, 'narrow: the example above its settings');
+    await drag(page, d.locator('.di-dlg-grip'), 1000 - now.width, 0);
+    assert.equal(await beside(), true, 'wide again: beside them');
+    // Its bottom edge: shorter. The body scrolls; the heading and the buttons stay, and the grip in the corner.
     now = await box(d);
-    assert.ok(Math.abs(now.height - 400) <= 2, 'shorter: ' + now.height);
-    for (const at of [0, 300, 1e6]) {
-      await d.evaluate((d, y) => { d.scrollTop = y; }, at);
-      await page.waitForTimeout(30);
-      assert.ok(await headAndFootInView(d), 'heading and buttons in view, scrolled to ' + at);
-      const g = await box(d.locator('.di-dlg-grip'));
-      assert.ok(now.right - g.right <= 2 && now.bottom - g.bottom <= 2, 'the grip stays in the corner, scrolled to ' + at);
-    }
+    const bottom = { x: now.left + now.width / 2, y: now.bottom - 2 };
+    await drag(page, bottom, 0, 360 - now.height);
+    now = await box(d);
+    assert.ok(Math.abs(now.height - 360) <= 2, 'shorter: ' + now.height);
+    assert.ok(await headAndFootInView(d), 'heading and buttons in view');
+    const panels = d.locator('.di-doc-panels');
+    assert.ok(await panels.evaluate(p => p.scrollHeight > p.clientHeight), 'the body scrolls');
+    await panels.evaluate(p => { p.scrollTop = 1e6; });
+    assert.ok(await headAndFootInView(d), 'heading and buttons in view, scrolled to the end');
+    const g = await box(d.locator('.di-dlg-grip'));
+    assert.ok(now.right - g.right <= 2 && now.bottom - g.bottom <= 2, 'the grip in the corner');
     // The heading is still the title bar: the arrow keys move it, at its new size.
     await d.locator('.di-dlg-handle').focus();
     await page.keyboard.press('ArrowRight');
     const moved = await box(d);
     assert.deepEqual([moved.left, moved.width, moved.height], [now.left + 10, now.width, now.height]);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Citation (a dialog that scrolls as a whole): resized short, its heading, buttons, and grip stay in view however far it is scrolled', async () => {
+    const { page, context } = await open(browser);
+    const d = await command(page, 'Insert', 'citation', '.di-editor dialog[open]');
+    await d.locator('.di-dlg-grip').focus();
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowUp');
+    const now = await box(d);
+    assert.ok(now.height < 400, 'shorter: ' + now.height);
+    for (const at of [0, 150, 1e6]) {
+      await d.evaluate((d, y) => { d.scrollTop = y; }, at);
+      await page.waitForTimeout(30);
+      assert.ok(await headAndFootInView(d), 'heading and buttons in view, scrolled to ' + at);
+      const g = await box(d.locator('.di-dlg-grip'));
+      assert.ok(now.right - g.right <= 2 && now.bottom - g.bottom <= 2, 'the grip in the corner, scrolled to ' + at);
+    }
+    assert.ok(await d.evaluate(d => d.scrollTop > 0), 'it scrolled');
     assert.deepEqual(page.errors, []);
     await context.close();
   });

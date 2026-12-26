@@ -36,7 +36,8 @@ import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
-import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator } from './document.js';
+import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions } from './document.js';
+import { newPageHTML, placeholderHTML, thumbnailHTML, placeFootnotesHTML } from './placement.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
 import { openCount, choicesForDocument } from './wordcount-dialog.js';
@@ -183,7 +184,31 @@ export function renderArticle(text, options = {}) {
   const { numbers, byStart: eqNumbers } = numbered;
   const crossref = [...numbered.diagnostics, ...boxed.problems];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
-  let out = '', last = 0, columns = false, floating = false;
+  // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
+  // end. With the built-in settings nothing moves and the HTML is exactly as before.
+  // Footnotes at the foot of each page: browsers can't do that, on screen or in print, so they're drawn at the end of
+  // their section, marked as such (placement.js, pageFoot).
+  const plan = numbered.placement, pageFoot = settings.placement.footnotes === 'page_foot', fnMode = pageFoot ? 'section' : settings.placement.footnotes;
+  const figPlace = new Map(plan.figures.map(f => [f.start, f])), tabPlace = new Map(plan.tables.map(t => [t.start, t]));
+  const endOf = part => plan.end.find(e => e.part === part);
+  const pageBefore = part => (endOf(part)?.newPage ? hold(newPageHTML()) + '\n\n' : '');
+  const bySection = [...plan.figures, ...plan.tables].some(x => x.place === 'section') || (fnMode === 'section' && plan.footnotes.length > 0);
+  const moveAppendices = plan.appendices !== null && endOf('appendices').moves;
+  const steps = [...found];
+  if (bySection) plan.sections.slice(1).forEach((sec, i) => steps.push({ kind: 'section-end', start: sec.start, end: sec.start, index: i }));
+  if (plan.appendices !== null && (moveAppendices || endOf('appendices').newPage)) steps.push({ kind: 'appendix', start: plan.appendices, end: plan.appendices });
+  const rank = b => (b.kind === 'section-end' ? 0 : b.kind === 'appendix' ? 1 : 2);
+  steps.sort((x, y) => x.start - y.start || rank(x) - rank(y));
+  const main = { s: '' }, appendixText = { s: '' }, sectionEnds = new Map(), endFigures = [], endTables = [];
+  let cur = main, tableText = null, tableBack = null, tableAt = null;
+  const emit = t => { cur.s += t; };
+  const toSection = (i, t) => sectionEnds.set(i, (sectionEnds.get(i) || '') + '\n\n' + t);
+  const flushSection = i => {
+    const t = sectionEnds.get(i);
+    if (t) emit('\n\n' + hold('<div class="di-section-end">') + t + '\n\n' + hold('</div>') + '\n\n');
+    if (fnMode === 'section' && plan.footnotes.some(f => f.section === i)) emit(`\n\nDRAFTFNSEC${i}X\n\n`);
+  };
+  let last = 0, columns = false, floating = false;
   // A caption's own citations, maths, and references, drawn the same way as the article's.
   const inline = s => {
     const marks = [];
@@ -239,11 +264,17 @@ export function renderArticle(text, options = {}) {
     // With citation.inator's compiler, the marker itself is kept (safe from Markdown) for the compiler to format.
     return compiler ? esc(b.match[0]) : `<a class="cite" href="#di-ref-${esc(data.items[0]?.work)}">${esc(cite.toPreview(data))}</a>`;
   }
-  for (const b of found) {
-    out += text.slice(last, b.start);
-    if (b.kind === 'figure') {
-      const d = b.data, n = d.label && numbers.get(d.label);
-      const cls = ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
+  for (const b of steps) {
+    emit(text.slice(last, b.start));
+    if (b.kind === 'section-end') flushSection(b.index);
+    else if (b.kind === 'appendix') {
+      if (moveAppendices) { if (!tableText) cur = appendixText; }
+      else emit('\n\n' + hold(newPageHTML()) + '\n\n');
+    } else if (b.kind === 'figure') {
+      const d = b.data, n = d.label && numbers.get(d.label), pl = figPlace.get(b.start);
+      const moved = pl && pl.place !== 'inline';
+      // Drawn on a page of their own, a figure's align, width, and wrap mean nothing.
+      const cls = moved ? ['fig'] : ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
       const credit = [d.credit, d.licence].filter(Boolean).join(', ');
       const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, names) + after)}</span> ` : '';
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
@@ -253,7 +284,14 @@ export function renderArticle(text, options = {}) {
         : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       if (js.name) cls.push('js-figure');
-      out += hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      const drawn = hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      if (!moved) emit(drawn);
+      else {
+        if (pl.place === 'section') toSection(pl.section, drawn); else endFigures.push(drawn);
+        const said = n ? refText(d.label, numbers, names) : names.fig('').trim();
+        if (pl.marker === 'thumbnail' && n && url) emit(hold(thumbnailHTML(said, d.label, url)));
+        else if (pl.marker !== 'none') emit(hold(placeholderHTML(said, n ? d.label : null)));
+      }
       if (d.wrap && (d.align === 'left' || d.align === 'right')) floating = true;
     } else if (b.kind === 'table-open') {
       // A table's number and title go above it, as papers set them ("Table 1. Themes"); its caption, the explanation,
@@ -262,45 +300,69 @@ export function renderArticle(text, options = {}) {
       const name = n ? `<span class="di-fig-number">${esc(names.tab(n) + after)}</span>` : '';
       const cls = ['di-table', d.style && 'style-' + d.style.replace(/[^a-z-]/g, '')].filter(Boolean).join(' ');
       const head = d.title || name ? `<figcaption class="di-table-title">${name}${name && d.title ? ' ' : ''}${d.title ? inline(d.title) : ''}</figcaption>` : '';
-      out += '\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n';
+      const pl = tabPlace.get(b.start);
+      if (pl && pl.place !== 'inline' && !tableText) { tableBack = cur; cur = tableText = { s: '' }; tableAt = { pl, n, id }; }
+      emit('\n\n' + hold(`<figure class="${cls}"${id ? ` id="${esc(id)}"` : ''}>${head}`) + '\n\n');
     } else if (b.kind === 'table-close') {
-      out += '\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n';
+      emit('\n\n' + hold(`${b.options.caption ? `<p class="di-table-caption">${inline(b.options.caption)}</p>` : ''}</figure>`) + '\n\n');
+      if (tableText && tableAt) {
+        const { pl, n, id } = tableAt, drawn = tableText.s;
+        cur = tableBack; tableText = tableBack = tableAt = null;
+        if (pl.place === 'section') toSection(pl.section, drawn); else endTables.push(drawn);
+        if (pl.marker !== 'none') emit('\n\n' + hold(placeholderHTML(n ? names.tab(n) : names.tab('').trim(), id || null)) + '\n\n');
+      }
     } else if (b.kind === 'box-open') {
-      out += '\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n';
+      emit('\n\n' + hold(boxOpenHTML(b.box, { id: `di-box-${b.n}`, titleHTML: b.box.title ? inline(b.box.title) : undefined })) + '\n\n');
       if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
-      out += '\n\n' + hold(BOX_CLOSE) + '\n\n';
+      emit('\n\n' + hold(BOX_CLOSE) + '\n\n');
     } else if (b.kind === 'break') {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
       const section = b.type === 'section', ends = section && columns, starts = section && b.columns > 1;
-      out += '\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : '');
+      emit('\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : ''));
       if (section) columns = starts;
       if (b.type === 'wrap') floating = false;
     } else if (b.kind === 'clear') {
       // A heading that stops the wrapping: an empty block with clear: both just before it.
-      if (floating) out += '\n\n' + hold(CLEAR_HTML) + '\n\n';
+      if (floating) emit('\n\n' + hold(CLEAR_HTML) + '\n\n');
       floating = false;
     }
-    else out += hold(draw(b));
+    else emit(hold(draw(b)));
     last = b.end;
   }
-  out += text.slice(last);
-  if (columns) out += '\n\n' + hold(COLUMNS_CLOSE);
+  emit(text.slice(last));
+  if (columns) emit('\n\n' + hold(COLUMNS_CLOSE));
+  if (bySection) flushSection(plan.sections.length - 1);
+  // What collects at the end, in the settings' order; each part only when it has something.
+  let out = main.s;
+  const endSection = (cls, label, list) => hold(`<section class="${cls}" aria-label="${label}">`) + list.join('') + '\n\n' + hold('</section>');
+  const filled = { appendices: moveAppendices && appendixText.s.trim() !== '', references: cited.length > 0, tables: endTables.length > 0, figures: endFigures.length > 0 };
+  const order = plan.end.map(e => e.part);
+  const fnSlot = fnMode === 'end' && plan.footnotes.length > 0 && (endOf('footnotes').newPage || order.slice(order.indexOf('footnotes') + 1).some(p => filled[p]));
+  for (const part of order) {
+    if (part === 'appendices' && filled.appendices) out += '\n\n' + pageBefore(part) + appendixText.s;
+    else if (part === 'references' && filled.references) out += '\n\nDRAFTREFSLOTX';
+    else if (part === 'footnotes' && fnSlot) out += '\n\nDRAFTFNSLOTX';
+    else if (part === 'tables' && filled.tables) out += '\n\n' + pageBefore(part) + endSection('di-end-tables', 'Tables', endTables);
+    else if (part === 'figures' && filled.figures) out += '\n\n' + pageBefore(part) + endSection('di-end-figures', 'Figures', endFigures);
+  }
   let placed = false;
   const kw = W.DRAFT_CITATION?.keyword || W.DRAFT_CITATION_KEYWORD || 'cite';
   out = out.replace(new RegExp(`\\{${kw} endnote(?:[\\s|][^}\\n]*)?\\}`, 'g'), (m, at) => (found.inCode(at) ? m : (placed = true, compiler ? hold(esc(m)) : 'DRAFTENDNOTES')));
-  const endnotes = cited.length ? `<section class="endnotes"><h2>Works cited</h2><ol>${cited.map(id => { const w = WORKS[id];
+  out = out.replace('\n\nDRAFTREFSLOTX', () => (placed ? '' : '\n\n' + pageBefore('references') + (compiler ? hold(`{${kw} endnote}`) : 'DRAFTENDNOTES')));
+  const listHeading = settings.citations.heading || 'Works cited';
+  const endnotes = cited.length ? `<section class="endnotes"><h2>${esc(listHeading)}</h2><ol>${cited.map(id => { const w = WORKS[id];
     return `<li id="di-ref-${esc(id)}">${esc(w?.note || id)}${w?.title ? `. <cite>${esc(w.title)}</cite>.` : ' <span class="unresolved">(not yet found)</span>'}</li>`; }).join('')}</ol></section>` : '';
   const md = options.render || (m => m.split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join(''));
-  if (compiler && !placed && cited.length) out += '\n\n' + hold(`{${kw} endnote}`);
-  let html = md(out + (compiler || placed || !cited.length ? '' : '\n\nDRAFTENDNOTES'))
+  let html = md(out)
     .replace(/<p>DRAFTENDNOTES<\/p>|DRAFTENDNOTES/g, endnotes)
     .replace(/<p>DRAFTPH(\d+)X<\/p>/g, (m, n) => parts[n]).replace(/DRAFTPH(\d+)X/g, (m, n) => parts[n]);
+  if (fnMode !== 'end' || fnSlot) html = placeFootnotesHTML(html, plan.footnotes, { mode: fnMode, pageFoot, newPage: endOf('footnotes').newPage ? newPageHTML() : '' });
   let formatted = false, diagnostics = [];
   if (compiler) {
     try {
-      const r = compiler.compileHTML(html, compiler.cache, { citationStyle: compiler.citationStyle || 'chicago-author-date', citationKeyword: kw, namespace: 'di-preview' });
+      const r = compiler.compileHTML(html, compiler.cache, { ...citationOptions(settings, compiler), citationKeyword: kw, namespace: 'di-preview' });
       // Each citation's reference on hover, as on the site (whose inspector panel isn't loaded in the preview).
       html = options.hoverTitles === false ? r.html
         : r.html.replace(/(<a class="citation-cite"[^>]*?) data-ci-bibliography="([^"]*)"/g, (m, a, bib) => (/ title="/.test(a) ? m : `${a} title="${bib}" data-ci-bibliography="${bib}"`));
@@ -419,7 +481,7 @@ export function mountEditor(root, options = {}) {
   // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
   F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
     try {
-      const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: o.citations.citationStyle || 'chicago-author-date',
+      const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: citationOptions(docSettings(), o.citations).citationStyle,
         citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite', namespace: 'di-example' });
       const t = document.createElement('template'); t.innerHTML = r.html;
       const p = t.content.querySelector('p'); if (!p) return null;
@@ -612,8 +674,13 @@ export function mountEditor(root, options = {}) {
 
   // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  const ib = (cmd, label, { glyph, key, show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
-    label + (key ? ` (${keyName(key)})` : ''), { 'aria-label': label, ...extra });
+  // A glyph button's name starts with what it shows, as the Equation palette's keys do (keyName in equation.js), so
+  // speech input and a screen reader match the key (WCAG 2.5.3, Label in Name): "x², Superscript". A name that already
+  // holds its glyph ("Bold" for B, "Italic" for I, "Strikethrough" for S, "Heading" for H) is left as it is. `hint`
+  // goes in the tooltip only, never in the name.
+  const glyphName = (glyph, label) => (!glyph || label.includes(glyph) ? label : `${glyph}, ${label}`);
+  const ib = (cmd, label, { glyph, key, hint = '', show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
+    label + (hint ? ` (${hint})` : '') + (key ? ` (${keyName(key)})` : ''), { 'aria-label': glyphName(glyph, label), ...extra });
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
@@ -630,7 +697,7 @@ export function mountEditor(root, options = {}) {
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
       o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break (Insert, then Break, has column and section breaks)'),
+    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
       ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
     el('div', { class: 'di-group' }, [editButton])
   ]);
@@ -865,16 +932,34 @@ export function mountEditor(root, options = {}) {
     const kept = fields ? readDocumentSettings(frontMatter).value : hostDoc;
     events.emit('document', { changes: nulls(changes), paths, document: kept === undefined ? {} : structuredClone(kept), settings: docSettings() });
   }
+  // The Citations tab's example: one work this page cites (else the site's first), as citation.inator formats it in
+  // these settings' style, in the text and in the list. Null without the compiler, or when it can't.
+  function citeSample(settings) {
+    const c = o.citations;
+    if (!c?.compileHTML || !c.cache) return null;
+    const records = (c.cache.records || []).filter(r => r && r.state !== 'unresolved' && r.id);
+    if (!records.length) return null;
+    const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
+    const ids = new Set(records.map(r => r.id));
+    const cited = [...source.value.matchAll(new RegExp(`\\{${kw}\\s+(?:local:)?([^\\s|}]+)`, 'g'))].map(m => m[1]).find(id => ids.has(id));
+    try {
+      const r = c.compileHTML(`<p>{${kw} ${cited || records[0].id}}</p>\n{${kw} endnote}`, c.cache, { ...citationOptions(settings, c), citationKeyword: kw, namespace: 'di-sample' });
+      const t = document.createElement('template'); t.innerHTML = r.html;
+      const inText = t.content.querySelector('.citation-cluster')?.textContent.trim();
+      const entry = t.content.querySelector('.citation-endnotes li > span')?.textContent.trim();
+      const heading = t.content.querySelector('.citation-endnotes h2')?.textContent.trim();
+      return inText && entry ? { inText, entry, heading: heading || '' } : null;
+    } catch { return null; }
+  }
   function openDocDialog() {
     if (docDraft) return;
     const listening = events.has('document');
     // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
     // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, wordCount: countSentence,
-      where: fields ? `${applyLabel} keeps them in this page’s front matter, under document:, with the page.`
-        : listening ? `${applyLabel} gives them to the site, which keeps them with this page when the page is saved.`
-          : 'This site doesn’t keep document settings yet: they last until the page is closed.',
+    // Only what the buttons can't show: a body-only host keeps them when the page is saved, or not at all.
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence,
+      where: fields ? '' : listening ? 'Kept when the page is saved.' : 'This site doesn’t keep document settings yet: they last until the page is closed.',
       state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
       preview: value => { docDraft = { value }; settingsShown(false); },
       save: value => saveDocument(value),
@@ -893,7 +978,8 @@ export function mountEditor(root, options = {}) {
     return wordCount(source.value, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
   }
   const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
-  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `Word count: ${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}.`; };
+  // The What counts tab's example: "4,212 / 4,000 words, 212 over".
+  const countSentence = settings => { const r = countWords(settings), l = wordCountLine(r); return `${l.text}${r.over ? `, ${formatCount(r.over)} over` : ''}`; };
   // What counts for this viewing (Count's switches): kept in memory while the page is open, never saved; null when
   // it matches the document's settings.
   let countViewing = null;

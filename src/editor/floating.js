@@ -299,8 +299,17 @@ export function resizable(panel, { key, handle = null, announce = () => {}, befo
   panel.addEventListener('pointerup', stop);
   panel.addEventListener('pointercancel', stop);
   // The edges: just inside the panel's border, or its scroll bars where it has them.
+  // Not on a control, nor on the scroll bar of something inside (a dialog with no padding, like Document settings,
+  // has its own parts at its edges).
+  const takenBy = e => {
+    const t = e.target;
+    if (t === panel || t === foot) return false;
+    if (!(t instanceof Element) || t.closest('button, input, select, textarea, a, summary, label, [tabindex], [contenteditable]')) return true;
+    const r = t.getBoundingClientRect();
+    return e.clientX > r.left + t.clientLeft + t.clientWidth || e.clientY > r.top + t.clientTop + t.clientHeight;
+  };
   const edgeOf = e => {
-    if (e.target !== panel && e.target !== foot) return '';
+    if (takenBy(e)) return '';
     const r = panel.getBoundingClientRect();
     const vbar = panel.offsetWidth - panel.clientWidth - panel.clientLeft * 2 > 1;
     const hbar = panel.offsetHeight - panel.clientHeight - panel.clientTop * 2 > 1;
