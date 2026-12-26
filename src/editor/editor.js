@@ -29,7 +29,7 @@ import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, 
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
 import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
-import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
+import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
@@ -605,11 +605,12 @@ export function mountEditor(root, options = {}) {
     characters: 'M6 19l6-14 6 14M8.3 14h7.4',
     paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3',
     box: 'M4 4h16v16H4zM7.5 8h9M7.5 12h9M7.5 16h5',
-    // Format → Align ▸: lines of text set left, centred, and right.
-    align: 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    // Align: lines of text set left, centered, and right; the button with no block, every line full.
+    align: 'M4 6h16M4 10h16M4 14h16M4 18h16',
     'align-left': 'M4 6h16M4 10h10M4 14h16M4 18h10',
     'align-center': 'M4 6h16M7 10h10M4 14h16M7 18h10',
     'align-right': 'M4 6h16M10 10h10M4 14h16M10 18h10',
+    'align-none': 'M4 6h16M4 10h16M4 14h16M4 18h16',
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
@@ -690,7 +691,7 @@ export function mountEditor(root, options = {}) {
   // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
   // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
   const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
-    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label))), it.icon)
+    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label, { kind: REG.get(id).radio ? 'menuitemradio' : 'menuitem' }))), it.icon)
       : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key }))))]).filter(Boolean);
   const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
@@ -784,8 +785,17 @@ export function mountEditor(root, options = {}) {
   // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
   const face = id => { const d = REG.get(id); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], buttonText(REG.get('edit'), keyName).tooltip, { disabled: true });
+  // Align: one menu button (commands.js `menuButton`), showing the side of the paragraph at the cursor; it opens the
+  // choice of Left, Center, Right, and No alignment (openAlignMenu). Drawn once, and kept when the rows are redrawn.
+  const alignButton = el('button', { type: 'button', class: 'di-align-button', 'data-cmd': 'align', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    'aria-label': 'Align', title: REG.get('align').title }, [icon('align'), el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
+  alignButton.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault(); openAlignMenu({ button: alignButton, last: e.key === 'ArrowUp' });
+  });
   const rowButton = id => {
     if (id === 'edit') return editButton;
+    if (id === 'align') return alignButton;
     const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
     return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
       { 'aria-label': t.name, ...(d.className && { class: d.className }) });
@@ -1226,7 +1236,7 @@ export function mountEditor(root, options = {}) {
     for (const a of findAligns(text, { boxes: chipBoxes }).aligns) out.push(...alignChips(a));
     // A header or footer block: its two lines are chips; the text between stays plain, to edit (and spell-check).
     for (const b of findSlotBlocks(text).blocks) {
-      const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col === 'center' ? 'centre' : b.col}`;
+      const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col}`;
       const trim = (a, z) => ({ from: a + /^ */.exec(text.slice(a, z))[0].length, to: z - /[ \t]*$/.exec(text.slice(a, z))[0].length });
       out.push({ ...trim(b.open.start, b.open.end), kind: 'slot', text: where, explain: explainSlot({ row: b.row, col: b.col, used: b.used }), title: `${where}: this section’s ${b.row} on every page${b.used ? '' : ' (a second one for this place in the section: ignored)'}. The text below, to the end line, is what it says; it is never part of the text.` },
         { ...trim(b.close.start, b.close.end), kind: 'slot-end', text: `End of ${b.row}`, explain: explainSlot({ row: b.row, col: b.col, end: true }), title: `The end of this section’s ${where.toLowerCase()} text.` });
@@ -1312,10 +1322,9 @@ export function mountEditor(root, options = {}) {
     if (bx) { source.setSelectionRange(at, at); editBox(bx); return; }
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
-    // An align block's line: its text is selected, for Format → Align to change, or to edit.
+    // An align block's line: the choice of its side (the row's Align button's), and Select the text inside.
     const al = findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(a => at >= a.open.start && at <= a.open.end || at >= a.close.start && at <= a.close.end);
-    if (al) { const to = al.inner.start; source.setSelectionRange(to, Math.max(to, al.inner.end - 1)); source.focus();
-      announce(`${ALIGN_SIDES.find(x => x.id === al.side)?.said.replace(/^./, c => c.toUpperCase()) || 'Aligned'} text, selected. Format, then Align, changes its side.`); return; }
+    if (al) { source.setSelectionRange(at, at); openAlignMenu({ chip: al }); return; }
     // A header or footer block's line: the cursor goes to its text, to change in place.
     const sb = findSlotBlocks(source.value).blocks.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
     if (sb) { const to = sb.inner.start; source.setSelectionRange(to, Math.max(to, sb.inner.end - 1)); source.focus();
@@ -1751,9 +1760,12 @@ export function mountEditor(root, options = {}) {
     },
     // A box around the selected lines, or an empty one at the cursor (box-dialog.js).
     box: () => editBox(null),
-    // Format → Align ▸ Left, Centre, Right: the block the cursor is in changes its side; otherwise the selected
-    // paragraphs (or the cursor's) are wrapped in one. Left is the usual side, except on paper, where text is justified.
+    // Align ▸ Left, Center, Right: the block the cursor is in changes its side; otherwise the selected paragraphs (or
+    // the cursor's) are wrapped in one. Left is the usual side, except on paper, where text is justified. No alignment
+    // takes the block away, keeping its text. Align (the row's button) opens the choice.
     ...Object.fromEntries(ALIGN_SIDES.map(sd => ['align-' + sd.id, () => alignCommand(sd.id)])),
+    'align-none': () => alignCommand('none'),
+    align: () => (alignPop ? closeAlignMenu(true) : openAlignMenu(alignButton.isConnected && alignButton.getClientRects().length ? { button: alignButton } : {})),
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
@@ -1796,8 +1808,15 @@ export function mountEditor(root, options = {}) {
   // Format → Align ▸ (align.js): change the side of the block the cursor is in, or wrap the selected paragraphs.
   const alignHere = (at, z = at) => findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(x => at >= x.start && z <= x.end) || null;
   function alignCommand(side) {
-    const said = ALIGN_SIDES.find(x => x.id === side).said;
     const [a, b] = [source.selectionStart, source.selectionEnd], here = alignHere(a, b);
+    if (side === 'none') {
+      if (!here) { announce('No aligned text here: nothing to take away.'); return; }
+      const r = alignRemove(source.value, here);
+      replaceAs('block', r.start, r.end, r.text, [r.map(a) - r.start, r.map(b) - r.start], { block: 'align' });
+      announce('No alignment: the block is gone, its text kept. Undo puts it back.');
+      return;
+    }
+    const said = ALIGN_SIDES.find(x => x.id === side).said;
     if (here) {
       const line = writeAlignOpen(here.open.line, side);
       if (line === here.open.line.raw) { announce(`Already ${said}.`); return; }
@@ -1810,6 +1829,86 @@ export function mountEditor(root, options = {}) {
     replaceAs('block', ins.start, ins.end, ins.text, ins.caret, { block: 'align' });
     announce(ins.around ? `The whole ${ins.around === 'quote' ? 'block quote' : 'list'} is ${said} (aligned text can’t go inside one).`
       : `${said.replace(/^./, c => c.toUpperCase())}: the text between {align ${side}} and {align end}.`);
+  }
+  // ---------- Align: one control ----------
+  // The row's Align button, an align block's chip (click, or Enter just before it), and the menus (Format → Align ▸,
+  // the context menu's) all offer the same choice: Left, Center, Right, and No alignment, the current one checked. The
+  // button and the chip open it as a menu (the WAI-ARIA menu button pattern): Up, Down, Home, End, and a letter move;
+  // Enter, Space, or a click chooses; Escape goes back to the button; Tab leaves.
+  const ALIGN_CHOICES = [...ALIGN_SIDES.map(s => ({ id: s.id, label: s.label })), { id: 'none', label: 'No alignment' }];
+  /** The side of the block the selection is in: left, center, right, unknown (a side align.js doesn't know), or none. */
+  const alignSideNow = () => { const b = alignHere(source.selectionStart, source.selectionEnd); return b ? b.side || 'unknown' : 'none'; };
+  function updateAlign() {
+    const side = alignSideNow(), choice = ALIGN_CHOICES.find(c => c.id === side);
+    const path = ICONS[side === 'none' || side === 'unknown' ? 'align' : 'align-' + side];
+    alignButton.querySelector('path')?.setAttribute('d', path);
+    const now = choice ? choice.label.toLowerCase() : 'a side this editor doesn’t know';
+    alignButton.setAttribute('aria-label', `Align: ${side === 'none' ? 'none' : now}`);
+    alignButton.title = `${REG.get('align').title} (now: ${side === 'none' ? 'no alignment' : now})`;
+    for (const c of ALIGN_CHOICES) menuItems['align-' + c.id]?.setAttribute('aria-checked', String(c.id === side));
+  }
+  let alignPop = null;
+  const outsideAlign = e => { if (alignPop && !alignPop.menu.contains(e.target) && !alignPop.button?.contains(e.target)) closeAlignMenu(false); };
+  const dropAlign = () => closeAlignMenu(false);
+  function closeAlignMenu(refocus) {
+    if (!alignPop) return;
+    const { menu, button } = alignPop; alignPop = null;
+    menu.remove();
+    document.removeEventListener('pointerdown', outsideAlign, true);
+    window.removeEventListener('resize', dropAlign); window.removeEventListener('blur', dropAlign);
+    alignButton.setAttribute('aria-expanded', 'false');
+    if (refocus) (button || source).focus();
+  }
+  /**
+   * Open the choice: below the row's button (`button`), or at the caret, for a chip (`chip`: findAligns' entry, the
+   * caret already on its line), which adds Select the text inside. `last`: focus the last item (Up on the button).
+   */
+  function openAlignMenu({ button = null, chip = null, last = false } = {}) {
+    closeAlignMenu(false); closeMenu(false); closeContextMenu(false);
+    const side = alignSideNow();
+    const items = ALIGN_CHOICES.map(c => el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'data-align': c.id, 'aria-checked': String(c.id === side) },
+      [el('span', { text: c.label })]));
+    const select = chip && el('button', { type: 'button', role: 'menuitem', tabindex: '-1', 'data-align': 'select' }, [el('span', { text: 'Select the text inside' })]);
+    const menu = el('div', { class: 'di-menu di-context-menu di-align-menu', role: 'menu', tabindex: '-1', 'aria-label': chip ? 'Aligned text' : 'Align' },
+      [...items, ...(select ? [sep(), select] : [])]);
+    root.append(menu);
+    alignPop = { menu, button };
+    if (button) button.setAttribute('aria-expanded', 'true');
+    const r = button ? button.getBoundingClientRect() : null, point = r ? { x: r.left, y: r.bottom + 2 } : caretPoint();
+    const w = menu.offsetWidth, h = menu.offsetHeight, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(point.x, W - w - 4)) + 'px';
+    menu.style.top = Math.max(4, point.y + h > H - 4 ? Math.max(4, (r ? r.top - 2 : point.y) - h) : point.y) + 'px';
+    const list = () => [...menu.querySelectorAll('[role^=menuitem]')];
+    (last ? list().at(-1) : list().find(x => x.getAttribute('aria-checked') === 'true') || list()[0]).focus();
+    menu.addEventListener('keydown', e => {
+      const l = list(), i = l.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAlignMenu(true); }
+      else if (e.key === 'Tab') closeAlignMenu(false);
+      else if (e.key.length === 1 && /\S/.test(e.key)) {
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const b = e.target.closest('[data-align]'); if (!b) return;
+      const what = b.dataset.align;
+      closeAlignMenu(false);
+      if (what === 'select') {
+        const al = alignHere(source.selectionStart);
+        if (al) { const to = al.inner.start; source.setSelectionRange(to, Math.max(to, al.inner.end - 1)); }
+        source.focus();
+        announce('The aligned text, selected.');
+        return;
+      }
+      alignCommand(what);
+      updateAlign();
+      (button || source).focus();
+    });
+    document.addEventListener('pointerdown', outsideAlign, true);
+    window.addEventListener('resize', dropAlign); window.addEventListener('blur', dropAlign);
   }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
   // ---------- Comments (comments.js, comments-dialog.js) ----------
@@ -1969,6 +2068,7 @@ export function mountEditor(root, options = {}) {
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
   function updateEditButton() {
+    updateAlign();
     const at = source.selectionStart, b = blockAt(source.value, at), m = !b && mathAt();
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
     const t = !b && !m && !r && tableAt(source.value, at);
@@ -2126,6 +2226,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false);
     const m = menus[k]; openIndex = k;
     if (revertItem && m.panel.contains(revertItem)) { updateRevert(); refreshRevert(); }
+    if (menuItems['align-left'] && m.panel.contains(menuItems['align-left'])) updateAlign();
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
@@ -2658,7 +2759,7 @@ export function mountEditor(root, options = {}) {
     const tidyOn = !!source.tidyOn;
     // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
     const boxes = findBoxes(v, { presets: BOX_PRESETS }).boxes;
-    const line = lineContext(v, a, { tables: findTables(v), boxes, inCode: codeFinder(v) });
+    const line = lineContext(v, a, { tables: findTables(v), boxes, aligns: findAligns(v, { boxes }).aligns, inCode: codeFinder(v) });
     // Just after a floated figure or box (its line, or its box's {box end}, then only blank lines): Stop wrapping here.
     const floatEnds = kind !== 'empty' ? [] : [
       ...(figure ? blocks(v).filter(b => b.kind === 'figure').filter(b => { try { const d = figure.fromBlock(b.match); return d.wrap && (d.align === 'left' || d.align === 'right'); } catch { return false; } }).map(b => b.end) : []),
@@ -2696,6 +2797,8 @@ export function mountEditor(root, options = {}) {
     'chip-edit': ctx => openChip(ctx.body.chip.from),
     'chip-remove': ctx => {
       const c = ctx.body.chip, v = source.value;
+      // An align block's line takes the other with it, keeping the text between (No alignment).
+      if (c.kind === 'align' || c.kind === 'align-end') { source.setSelectionRange(c.from, c.from); alignCommand('none'); return; }
       const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
         findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
       const r = removeChip(v, c, { pair });
@@ -2969,7 +3072,7 @@ export function mountEditor(root, options = {}) {
   setPageView(PAGE_VIEW.start, true);
 
   // ---------- Keep the preview with the writing ----------
-  // The preview shows the paragraph being written: where the cursor is (clicked, typed, or moved), centred, or, when
+  // The preview shows the paragraph being written: where the cursor is (clicked, typed, or moved), centered, or, when
   // the text is scrolled, the paragraph at the top of the text. Paragraphs are matched by their words, and equations
   // and figures by their order, so a long article with tall equations, figures, and endnotes stays in step.
   const words = t => (t.replace(/\{[^}]*\}|\$\$[\s\S]*?\$\$|\$[^$\n]*\$|<[^>]+>|\[([^\]]*)\]\([^)]*\)/g, ' $1 ')

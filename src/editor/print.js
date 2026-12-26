@@ -131,7 +131,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper :is(th, td)[align="right"] { text-align: right; } .di-paper :is(th, td)[align="center"] { text-align: center; }
 .di-paper caption { caption-side: top; font-size: 9pt; text-align: left; padding-bottom: .4em; }
 
-/* Displayed equations: centred, with the number flush right. */
+/* Displayed equations: centered, with the number flush right. */
 .di-paper .di-equation { display: grid; grid-template-columns: 3em minmax(0, 1fr) 3em; align-items: center; break-inside: avoid; padding: 0; margin: .8em 0; }
 .di-paper .di-equation > :first-child { grid-column: 2; text-align: center; display: block; overflow: visible; }
 .di-paper .di-equation math { display: inline-block; font-size: 1.05em; }

@@ -138,7 +138,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     await context.close();
   });
 
-  await check('A masthead block: the icon on the left, vertically centred, as tall as the title and the line under it; an SVG under the CSP', async () => {
+  await check('A masthead block: the icon on the left, vertically centered, as tall as the title and the line under it; an SVG under the CSP', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);
     await page.waitForFunction(() => { const i = document.querySelector('.di-pages').shadowRoot.querySelector('.di-sheet .di-brand-icon'); return i && i.complete && i.naturalWidth > 0; });
@@ -150,7 +150,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
         titleSize: parseFloat(getComputedStyle(title).fontSize), subSize: parseFloat(getComputedStyle(sub).fontSize), alt: icon.alt, title: title.textContent, sub: sub.textContent };
     });
     assert.ok(Math.abs(m.i.h - m.t.h) <= Math.max(1.5, m.t.h * 0.05), `icon ${m.i.h}px tall, text block ${m.t.h}px`);
-    assert.ok(Math.abs((m.i.top + m.i.h / 2) - (m.t.top + m.t.h / 2)) <= 1, 'centred on the text block');
+    assert.ok(Math.abs((m.i.top + m.i.h / 2) - (m.t.top + m.t.h / 2)) <= 1, 'centered on the text block');
     assert.ok(m.i.right <= m.t.left, 'the icon on the left');
     assert.ok(m.titleSize > m.subSize * 1.5, `the title large (${m.titleSize}px), the line under it small (${m.subSize}px)`);
     assert.deepEqual([m.alt, m.title, m.sub], ['Example Press', 'Example Press', 'Notes from the river towns']);
@@ -181,10 +181,10 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     assert.equal(await mini.locator('[data-slot="footer.center"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await mini.locator('[aria-pressed="true"]').count(), 1);
     const editor = dialog.locator('.di-slot-editor');
-    assert.equal(await editor.getByRole('heading').textContent(), 'Lower centre footer');
+    assert.equal(await editor.getByRole('heading').textContent(), 'Lower center footer');
     const input = dialog.locator('[data-path="page.footer.center"] input');
     assert.ok(await input.isVisible() && !(await dialog.locator('[data-path="page.header.left"] input').isVisible()), 'only the chosen slot\'s text shows');
-    assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Lower centre', 'its text focused');
+    assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Lower center', 'its text focused');
     const w = await input.evaluate(n => n.getBoundingClientRect().width), m = await mini.evaluate(n => n.getBoundingClientRect().width);
     assert.ok(w > m * 1.2, `room to work: the text ${Math.round(w)}px wide, beside a ${Math.round(m)}px page`);
     await page.keyboard.press('ControlOrMeta+a');

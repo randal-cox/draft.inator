@@ -3,8 +3,10 @@
 //   NO_OPEN=1 node scripts/serve.js 8895 &
 //   node test/browser/align.check.cjs       (DRAFT_URL=… for another address)
 // It needs Playwright (require('playwright')) with its Chromium. Under the demo's strict Content Security Policy: the
-// preview centres and right-aligns the text in a block; Format → Align ▸ Centre wraps the selected paragraphs and
-// Right changes the block's side; Tidy view's chips carry their sentence; Pages layout keeps the side (a centred
+// preview centers and right-aligns the text in a block; Format → Align ▸ Center wraps the selected paragraphs and
+// Right changes the block's side; one block switched center → right → left → none from the toolbar's Align button,
+// from its chip in Tidy view, and from the context menu's Format ▸ Align ▸ (each time only the head word changes, and
+// one Undo puts the block back); Tidy view's chips carry their sentence; Pages layout keeps the side (a centered
 // paragraph on paper isn't justified or indented), with nothing refused by the policy.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -33,7 +35,7 @@ const TEXT = '# The Fen Road\n\n{align center}\nA module for four players\n\nby 
 (async () => {
   const browser = await chromium.launch();
 
-  await check('the preview: centred and right-aligned paragraphs, by class, under the policy', async () => {
+  await check('the preview: centered and right-aligned paragraphs, by class, under the policy', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
     await page.evaluate(t => { window.draftEditor.text = t; }, TEXT);
     await page.waitForFunction(() => document.querySelectorAll('.di-article .di-align').length === 2);
@@ -44,19 +46,113 @@ const TEXT = '# The Fen Road\n\n{align center}\nA module for four players\n\nby 
     await context.close();
   });
 
-  await check('Format → Align ▸ Centre wraps the selected paragraphs; Right changes the block\'s side', async () => {
+  await check('Format → Align ▸ Center wraps the selected paragraphs; Right changes the block\'s side', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
     await page.evaluate(() => { window.draftEditor.text = 'Before.\n\nTitle\nSubtitle\n\nAfter.'; });
     await page.evaluate(() => { const s = document.querySelector('.di-source'); s.focus(); s.setSelectionRange(11, 11); });
     await menu(page, 'Format').click();
     await page.getByRole('menuitem', { name: 'Align' }).press('ArrowRight');
-    await page.getByRole('menuitem', { name: 'Centre' }).press('Enter');
+    assert.equal(await page.getByRole('menuitemradio', { name: 'No alignment' }).getAttribute('aria-checked'), 'true', 'no block yet: No alignment checked');
+    await page.getByRole('menuitemradio', { name: 'Center' }).press('Enter');
     assert.equal(await page.evaluate(() => window.draftEditor.text), 'Before.\n\n{align center}\nTitle\nSubtitle\n{align end}\n\nAfter.');
     await page.evaluate(() => { const s = document.querySelector('.di-source'); s.focus(); s.setSelectionRange(26, 26); });
     await menu(page, 'Format').click();
     await page.getByRole('menuitem', { name: 'Align' }).press('ArrowRight');
-    await page.getByRole('menuitem', { name: 'Right' }).press('Enter');
+    assert.equal(await page.getByRole('menuitemradio', { name: 'Center' }).getAttribute('aria-checked'), 'true', 'the current side checked');
+    await page.getByRole('menuitemradio', { name: 'Right' }).press('Enter');
     assert.equal(await page.evaluate(() => window.draftEditor.text), 'Before.\n\n{align right}\nTitle\nSubtitle\n{align end}\n\nAfter.');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  // One block, switched center → right → left → none from each entry point. Only the head word changes; options and
+  // comments stay; No alignment takes both lines away and keeps the text; one Undo puts the block back.
+  const ONE = 'Before.\n\n{align center | comment:"title page"}\nTitle\nSubtitle\n{align end}\n\nAfter.';
+  const as = side => ONE.replace('align center', 'align ' + side);
+  const NONE = 'Before.\n\nTitle\nSubtitle\n\nAfter.';
+  const textOf = page => page.evaluate(() => window.draftEditor.text);
+
+  await check('the toolbar\'s Align button: one menu button showing the side; center → right → left → none; Undo restores', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(t => { window.draftEditor.text = t; }, ONE);
+    const src = page.locator('.di-source');
+    const put = async at => { await src.evaluate((s, n) => { s.focus(); s.setSelectionRange(n, n); s.dispatchEvent(new Event('select')); }, at); await page.waitForTimeout(200); };
+    const button = page.getByRole('toolbar', { name: 'Formatting' }).locator('button.di-align-button');
+    assert.equal(await page.getByRole('toolbar', { name: 'Formatting' }).locator('[data-cmd^="align-"]').count(), 0, 'no separate Left, Center, Right buttons');
+    await put(ONE.indexOf('Subtitle'));
+    assert.equal(await button.getAttribute('aria-label'), 'Align: center');
+    assert.equal(await button.getAttribute('aria-haspopup'), 'menu');
+    for (const [side, label, want] of [['right', 'Right', as('right')], ['left', 'Left', as('left')], [null, 'No alignment', NONE]]) {
+      await button.click();
+      assert.equal(await button.getAttribute('aria-expanded'), 'true');
+      const menuEl = page.locator('.di-align-menu');
+      assert.deepEqual(await menuEl.locator('[role=menuitemradio]').allTextContents(), ['Left', 'Center', 'Right', 'No alignment']);
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-checked')), 'true', 'focus on the current side');
+      await menuEl.getByRole('menuitemradio', { name: label }).click();
+      assert.equal(await textOf(page), want, `${label}: only the head word changes`);
+      assert.equal(await page.evaluate(() => document.activeElement.classList.contains('di-align-button')), true, 'focus back on the button');
+      await put(want.indexOf('Subtitle'));
+      assert.equal(await button.getAttribute('aria-label'), `Align: ${side || 'none'}`);
+    }
+    // From the keyboard: Down opens it on the checked choice (No alignment), Up and Enter choose Right; Escape closes.
+    await button.focus(); await button.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'No alignment');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.di-align-menu').count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains('di-align-button')), true);
+    await src.evaluate(s => s.focus());
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    assert.equal(await textOf(page), as('left'), 'one Undo puts the block back');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('the chip in Tidy view: a click opens the same choice; center → right → left → none', async () => {
+    const { page, context } = await open(browser, '?versions=off');
+    await page.evaluate(t => { window.draftEditor.text = t; }, ONE);
+    const chip = () => page.locator('.di-tidy-align').first();
+    await chip().waitFor();
+    for (const [label, want] of [['Right', as('right')], ['Left', as('left')]]) {
+      await chip().click();
+      const menuEl = page.locator('.di-align-menu');
+      await menuEl.waitFor();
+      assert.deepEqual(await menuEl.locator('[role^=menuitem]').allTextContents(), ['Left', 'Center', 'Right', 'No alignment', 'Select the text inside']);
+      await page.keyboard.press(label[0].toLowerCase() === 'r' ? 'r' : 'l');
+      await page.keyboard.press('Enter');
+      assert.equal(await textOf(page), want);
+      await page.waitForTimeout(150);
+    }
+    // Select the text inside, still there.
+    await chip().click();
+    await page.locator('.di-align-menu').getByRole('menuitem', { name: 'Select the text inside' }).click();
+    await page.keyboard.type('X');
+    assert.equal(await textOf(page), as('left').replace('Title\nSubtitle', 'X'), 'the text inside was selected, and typing replaced it');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    assert.equal(await textOf(page), as('left'));
+    await chip().click();
+    await page.locator('.di-align-menu').getByRole('menuitemradio', { name: 'No alignment' }).click();
+    assert.equal(await textOf(page), NONE);
+    assert.equal(await page.locator('.di-tidy-align').count(), 0);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('the context menu inside a block: Format ▸ Align ▸ with the side checked, and No alignment; center → right → left → none', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(t => { window.draftEditor.text = t; }, ONE);
+    const src = page.locator('.di-source');
+    for (const [now, label, want] of [['Center', 'Right', as('right')], ['Right', 'Left', as('left')], ['Left', 'No alignment', NONE]]) {
+      await src.evaluate((s, n) => { s.focus(); s.setSelectionRange(n, n); }, (await textOf(page)).indexOf('Subtitle') + 2);
+      await page.keyboard.press('Shift+F10');
+      const ctx = page.locator('.di-context-menu');
+      await ctx.getByRole('menuitem', { name: 'Format' }).press('ArrowRight');
+      await ctx.getByRole('menuitem', { name: 'Align' }).press('ArrowRight');
+      const radios = ctx.locator('[data-ctx^="align-"]');
+      assert.deepEqual(await radios.allTextContents(), ['Left', 'Center', 'Right', 'No alignment']);
+      assert.deepEqual(await radios.evaluateAll(l => l.filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.textContent)), [now]);
+      await ctx.getByRole('menuitemradio', { name: label }).click();
+      assert.equal(await textOf(page), want);
+    }
     assert.deepEqual(page.errors, []);
     await context.close();
   });
@@ -67,7 +163,7 @@ const TEXT = '# The Fen Road\n\n{align center}\nA module for four players\n\nby 
     await page.waitForFunction(() => document.querySelector('.di-tidy-host')?.shadowRoot?.querySelectorAll('.di-tidy-align').length === 2);
     const chips = await page.evaluate(() => [...document.querySelector('.di-tidy-host').shadowRoot.querySelectorAll('.di-tidy-align, .di-tidy-align-end')]
       .map(c => [c.dataset.words, c.getAttribute('aria-description')]));
-    assert.deepEqual(chips, [['Align: centre', 'Centres the text down to its end line.'], ['End of align', 'Ends the centred text.'],
+    assert.deepEqual(chips, [['Align: center', 'Centers the text down to its end line.'], ['End of align', 'Ends the centered text.'],
       ['Align: right', 'Sets the text flush right, down to its end line.'], ['End of align', 'Ends the right-aligned text.']]);
     assert.deepEqual(page.errors, []);
     await context.close();

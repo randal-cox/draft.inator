@@ -1,4 +1,4 @@
-// draft.inator: aligned text. Lines set centred, flush right, or flush left: a title page, a dedication, an address,
+// draft.inator: aligned text. Lines set centered, flush right, or flush left: a title page, a dedication, an address,
 // a signature. Markdown has no way to say it, so it is a block in the shared tag language, in the shape of the other
 // paired blocks ({box …} … {box end}, {header right} … {header end}): an opening line with the side as its head word,
 // the article's own Markdown, and an end line, each line of its own, at the top level, outside code.
@@ -9,7 +9,7 @@
 //   A module for four players
 //   {align end}
 //
-// The head is left, center (centre is read too, and kept as written), or right; justify isn't one (Randal, 26 Dec
+// The head is left, center (US spelling, the only one), or right; justify isn't one (Randal, 26 Dec
 // 2026: not asked for). Left is the page's usual alignment: it says so inside a box or a section that isn't, and an
 // import never writes it. Options after `|` (none are read yet; `comment:` and any others) are kept as written.
 //
@@ -27,10 +27,10 @@ export const TAG = 'align';
 /** The sides, as written by draft (center, as CSS and HTML spell it), with how each is said. */
 export const SIDES = Object.freeze([
   { id: 'left', label: 'Left', said: 'left-aligned' },
-  { id: 'center', label: 'Centre', said: 'centred' },
+  { id: 'center', label: 'Center', said: 'centered' },
   { id: 'right', label: 'Right', said: 'right-aligned' }
 ]);
-const SIDE = { left: 'left', center: 'center', centre: 'center', right: 'right' };
+const SIDE = { left: 'left', center: 'center', right: 'right' };
 /** The end line. */
 export const ALIGN_END = '{align end}';
 
@@ -171,9 +171,8 @@ export function alignAt(text, pos, options) {
 }
 
 /**
- * The opening line with its side changed (`left`, `center`, or `right`), everything else as written: the head's own
- * spelling when it already means that side (`centre`), options, `comment:`, white space, and separators. Null `was`
- * gives a new line, `{align center}`.
+ * The opening line with its side changed (`left`, `center`, or `right`), everything else as written: options,
+ * `comment:`, white space, and separators. Null `was` gives a new line, `{align center}`.
  * @param {object|string|null} was  readAlignLine's result, or the line itself.
  * @param {string} side
  */
@@ -221,6 +220,21 @@ export function alignInsert(value, start, end, side = 'center') {
 /** What taking a block away keeps: the text inside, where it was (the two lines, later first: boxUnwrap's ranges). */
 export const alignUnwrap = (value, a) => boxUnwrap(value, a);
 
+/**
+ * "No alignment": a block's two lines taken away, its text kept as written, as one replacement (one Undo step):
+ * `{ start, end, text, map }`, `map(offset)` saying where an offset in the old text is in the new (a selection kept on
+ * the same words). `a` is findAligns' entry.
+ */
+export function alignRemove(value, a) {
+  const v = String(value ?? '');
+  const closeEnd = v[a.close.end] === '\n' ? a.close.end + 1 : a.close.end;
+  let text = v.slice(a.inner.start, a.inner.end);
+  if (closeEnd === a.close.end && text.endsWith('\n')) text = text.slice(0, -1);   // the block ended the text
+  const start = a.open.start, end = closeEnd, cut = a.inner.start - start;
+  const map = p => (p <= start ? p : p < a.inner.start ? start : p <= a.inner.start + text.length ? p - cut : p >= end ? p - (end - start - text.length) : start + text.length);
+  return { start, end, text, map };
+}
+
 // ---------- Drawing ----------
 /** A block's classes: `di-align`, and `di-align-<side>` for a side this knows. */
 export function alignClasses(a) { return ['di-align', ...(SIDE[a?.side] ? ['di-align-' + SIDE[a.side]] : [])]; }
@@ -244,7 +258,7 @@ export const ALIGN_CSS = `
 .di-paper:not(.di-ragged) .di-align p.di-split { text-align-last: auto; }
 `;
 
-/** What a block is called, for chips and speech: "Align: centre", "Align: justify (not known)". */
+/** What a block is called, for chips and speech: "Align: center", "Align: justify (not known)". */
 export function alignLabel(a) {
   const s = SIDES.find(x => x.id === a.side);
   return s ? `Align: ${s.label.toLowerCase()}` : `Align: ${a.open?.line?.head || 'no side'} (not known)`;
@@ -256,8 +270,8 @@ export function alignChips(a) {
   const label = alignLabel(a), head = a.open.line.head;
   return [
     { ...trim(a.open.start, a.open.end, a.open.line.raw), kind: 'align', text: label, explain: explainAlign({ side: a.side, head }),
-      title: `${label}: the start of aligned text. Click, or press Enter just before it, to select the text it holds.` },
+      title: `${label}: the start of aligned text. Click, or press Enter just before it, to change its side.` },
     { ...trim(a.close.start, a.close.end, a.close.raw), kind: 'align-end', text: 'End of align', explain: explainAlign({ side: a.side, head, end: true }),
-      title: 'The end of aligned text. Click, or press Enter just before it, to select the text it holds.' }
+      title: 'The end of aligned text. Click, or press Enter just before it, to change its side.' }
   ];
 }

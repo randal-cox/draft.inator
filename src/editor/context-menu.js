@@ -60,6 +60,7 @@ const radio = 'menuitemradio', check = 'menuitemcheckbox';
 // Format ▸, Insert ▸, and Break ▸ take their order and their sections (groups) from the editor's one layout
 // (commands.js), as the menubar's Format and Insert menus and the rows of buttons do: they can't drift apart (placed).
 const headingOK = and(on(...TEXT), not('list', 'quote', 'table', 'code'));
+const alignOK = and(ctx => !!ctx.has?.align && (TEXT.includes(ctx.kind) || /^align/.test(ctx.chip?.kind || '')), not('table', 'code'));
 export const CONTEXT_ITEMS = Object.freeze([
   // The clipboard: the Edit menu's Cut, Copy, and Paste, where the Edit menu has them (Paste only where the browser lets
   // a page read the clipboard); otherwise the items are left out.
@@ -82,11 +83,11 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'quote', menu: 'format', label: 'Quote', icon: 'quote', role: check, checked: ctx => !!line(ctx).quote, when: and(on(...TEXT), not('table', 'code')) },
   { id: 'ul', menu: 'format', label: 'Bulleted list', icon: 'ul', role: check, checked: ctx => line(ctx).list === 'ul', when: and(on(...TEXT), not('heading', 'table', 'code')) },
   { id: 'ol', menu: 'format', label: 'Numbered list', icon: 'ol', role: check, checked: ctx => line(ctx).list === 'ol', when: and(on(...TEXT), not('heading', 'table', 'code')) },
-  // Align ▸ (a submenu of Format ▸, as in the menubar): the selected paragraphs, or the cursor's, set left, centred,
-  // or right ({align …} … {align end}, align.js); not in a table or code.
-  { id: 'align-left', menu: 'align', label: 'Left', icon: 'align-left', when: and(has('align', ...TEXT), not('table', 'code')) },
-  { id: 'align-center', menu: 'align', label: 'Centre', icon: 'align-center', when: and(has('align', ...TEXT), not('table', 'code')) },
-  { id: 'align-right', menu: 'align', label: 'Right', icon: 'align-right', when: and(has('align', ...TEXT), not('table', 'code')) },
+  // Align ▸ (a submenu of Format ▸, as in the menubar, and the row's Align button): the side of the block the caret is
+  // in, checked (No alignment where there is none), or the selected paragraphs, or the caret's, set to one
+  // ({align …} … {align end}, align.js). On an align block's chip too; not in a table or code.
+  ...[['align-left', 'Left', 'left'], ['align-center', 'Center', 'center'], ['align-right', 'Right', 'right'], ['align-none', 'No alignment', null]]
+    .map(([id, label, side]) => ({ id, menu: 'align', label, icon: id, role: radio, checked: ctx => (line(ctx).align ?? null) === side, when: alignOK })),
   // Insert ▸: what points elsewhere (after a selection, never in place of it), then the numbered things and blocks, each
   // only where the editor offers it (the insert option, the blocks, maths) and where it fits the line: blocks of lines
   // (a figure, a box, a table, a break) not in a heading, a list, a quote, or a table; no Box inside a box.
@@ -230,13 +231,14 @@ const LIST = /^( {0,3})(?:([-*+])|\d{1,9}[.)])[ \t]+/;
 const QUOTE = /^( {0,3})>[ \t]?/;
 
 /**
- * The line an offset is on, as the context menu needs it: `{ heading, list, quote, table, box, code }`. `heading` is
+ * The line an offset is on, as the context menu needs it: `{ heading, list, quote, table, box, align, code }`. `heading` is
  * the level of a `## …` line (0 if it isn't one); `list` 'ul' or 'ol' for a list item; `quote` a `> …` line; `table` a
- * line of a table; `box` inside a box's lines (or on them); `code` in code (fenced, or a `code` span). What tables.js,
- * box.js, and code.js find is passed in (`tables`: findTables, `boxes`: findBoxes().boxes, `inCode`: codeFinder), so
- * this stays small; without them, tables, boxes, and code aren't seen.
+ * line of a table; `box` inside a box's lines (or on them); `align` the side of the align block it is in (left,
+ * center, right, or unknown for a side align.js doesn't know), or null; `code` in code (fenced, or a `code` span). What
+ * tables.js, box.js, align.js, and code.js find is passed in (`tables`: findTables, `boxes`: findBoxes().boxes,
+ * `aligns`: findAligns().aligns, `inCode`: codeFinder), so this stays small; without them, those aren't seen.
  */
-export function lineContext(text, at, { tables = null, boxes = null, inCode = null } = {}) {
+export function lineContext(text, at, { tables = null, boxes = null, aligns = null, inCode = null } = {}) {
   const t = String(text), a = lineStart(t, at), l = t.slice(a, lineEnd(t, at));
   const code = !!inCode?.(at);
   const h = !code && HEADING.exec(l), m = !code && LIST.exec(l);
@@ -246,6 +248,7 @@ export function lineContext(text, at, { tables = null, boxes = null, inCode = nu
     quote: !code && QUOTE.test(l),
     table: !code && !!tables?.some(x => at >= x.start && at <= x.end),
     box: !code && !!boxes?.some(x => at >= x.start && at <= x.end),
+    align: code ? null : (b => (b ? b.side || 'unknown' : null))(aligns?.find(x => at >= x.start && at <= x.end)),
     code
   };
 }

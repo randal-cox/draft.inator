@@ -43,12 +43,12 @@ export function boxBorderSummary(box) {
 
 /**
  * The Layout disclosure's summary, from a resolved box: "Floats right, 40% wide, normal padding", "Full width, roomy
- * padding", "Centred, fits the text, padding 2em". A floating box with no width is 40% wide (the stylesheet's).
+ * padding", "Centered, fits the text, padding 2em". A floating box with no width is 40% wide (the stylesheet's).
  * @param {object} box
  */
 export function boxLayoutSummary(box) {
   const floating = box.float === 'left' || box.float === 'right';
-  const place = floating ? `floats ${box.float}` : box.align === 'centre' ? 'centred' : box.align ? `at the ${box.align}` : '';
+  const place = floating ? `floats ${box.float}` : box.align === 'center' ? 'centered' : box.align ? `at the ${box.align}` : '';
   const width = box.width === 'fit' ? 'fits the text' : box.width === 'full' ? 'full width' : box.width ? `${said(box, 'width')} wide` : floating ? '40% wide' : 'full width';
   const named = PADDINGS.find(p => p.id === box.padding);
   const padding = !box.padding ? 'normal padding' : named ? (named.id === 'none' ? 'no padding' : `${named.label.toLowerCase()} padding`) : `padding ${said(box, 'padding')}`;
@@ -115,11 +115,11 @@ export function openBox(editor, found, { presets }) {
   const padding = withCustom('padding', PADDINGS.map(p => [p.id, p.label]), 'Other…', 'such as 1.5em', 'Space between the border and the text');
   const floatSel = select('float', [['', 'Default'], ['none', 'No: text above and below'], ['left', 'Left: text wraps on its right'], ['right', 'Right: text wraps on its left']],
     'Text wraps around a floating box; on a narrow screen it is full width');
-  const alignSel = select('align', [['', 'Default'], ['left', 'Left'], ['centre', 'Centre'], ['right', 'Right']], 'For a box that doesn’t float');
+  const alignSel = select('align', [['', 'Default'], ['left', 'Left'], ['center', 'Center'], ['right', 'Right']], 'For a box that doesn’t float');
   presetSel.value = start.head; titleIn.value = start.title; labelIn.value = start.label;
   style.value = STYLES.includes(start.style) ? start.style : '';
   floatSel.value = ['none', 'left', 'right'].includes(start.float) ? start.float : '';
-  alignSel.value = ['left', 'centre', 'right'].includes(start.align) ? start.align : start.align === 'center' ? 'centre' : '';
+  alignSel.value = ['left', 'center', 'right'].includes(start.align) ? start.align : '';
   presetSel.addEventListener('change', () => { state.head = presetSel.value; draw(); });
   titleIn.addEventListener('input', () => { state.title = titleIn.value; draw(); });
   labelIn.addEventListener('input', () => { state.label = labelIn.value.trim(); draw(); });

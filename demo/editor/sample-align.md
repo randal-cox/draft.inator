@@ -6,7 +6,7 @@
 by the Lantern Guild
 {align end}
 
-This short module is written to show aligned text: a block that sets the paragraphs inside it to one side. The title above is centred, the dedication below is set flush right, and the boxed letter is set flush left, so its lines stay ragged on paper, where the rest of the text is justified. In Tidy view the lines that open and close each block are chips ("Align: centre", "End of align"); click one to select the text inside. To change a block's side, put the cursor in it and choose Format, then Align, then Left, Centre, or Right. With the cursor in an ordinary paragraph, the same commands put a block round it.
+This short module is written to show aligned text: a block that sets the paragraphs inside it to one side. The title above is centered, the dedication below is set flush right, and the boxed letter is set flush left, so its lines stay ragged on paper, where the rest of the text is justified. In Tidy view the lines that open and close each block are chips ("Align: center", "End of align"); click one (or press Enter just before it) to change its side, or to select the text inside. The Align button in the format row shows the side of the paragraph the cursor is in, and offers Left, Center, Right, and No alignment; so do Format, then Align, and the right-click menu. With the cursor in an ordinary paragraph, choosing a side puts a block round it; No alignment takes a block away and keeps its text.
 
 {align right}
 *For everyone who has been lost in a marsh,*

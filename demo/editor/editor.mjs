@@ -124,7 +124,7 @@ const SAMPLES = [
   { href: '?sample=comments', label: 'The same room with comments from Mara, Jun, and Ada (Tools → Comments…; ?mode=comment for comment-only)' },
   { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' },
   { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' },
-  { href: '?sample=align', label: 'A module’s title page with centred, right-aligned, and left-aligned blocks (Format, then Align)' }
+  { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' }
 ];
 function openList() {
   const close = document.createElement('button');

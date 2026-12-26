@@ -22,7 +22,7 @@
 //   radius   none, small, medium, large, or pixels (0 to 64)
 //   padding  none, small, medium, large, or a length in em, rem, or px
 //   width    fit (shrinks to its content), full (the text column), a percentage, or a length in em or ch
-//   align    left, centre (center), or right, for a box that doesn't float
+//   align    left, center, or right, for a box that doesn't float
 //   float    none, left, or right: text wraps around a floated box; below a narrow width it is full width again
 //
 // Round-trip safety: every line is kept byte for byte; writeBoxOpen() changes only the options a dialog changed, in
@@ -49,7 +49,8 @@ export const BORDERS = Object.freeze(['thin', 'medium', 'thick']);
 export const STYLES = Object.freeze(['solid', 'dashed', 'dotted', 'double', 'none']);
 export const SIZES = Object.freeze(['none', 'small', 'medium', 'large']);
 export const FLOATS = Object.freeze(['none', 'left', 'right']);
-export const ALIGNS = Object.freeze(['left', 'centre', 'right']);
+/** A box's sides when it doesn't float (center: US spelling, the only one; Randal, 26 Dec 2026). */
+export const ALIGNS = Object.freeze(['left', 'center', 'right']);
 
 /** The built-in presets. A site adds its own (or changes these) with window.DRAFT_BOXES = { presets: { … } }. */
 export const PRESETS = Object.freeze({
@@ -136,7 +137,7 @@ const CHECKS = {
     return m && +m[1] >= min && +m[1] <= max ? { ok: true, value: v, css: `${+m[1]}${m[2]}` }
       : { ok: false, message: `width: fit, full, a percentage (10% to 100%), or a length in em (5 to 80) or ch (10 to 160); not ${v || 'empty'}.` };
   },
-  align: v => (v === 'center' ? { ok: true, value: 'centre' } : ALIGNS.includes(v) ? { ok: true, value: v } : { ok: false, message: `align: left, centre, or right; not ${v || 'empty'}.` }),
+  align: v => (ALIGNS.includes(v) ? { ok: true, value: v } : { ok: false, message: `align: left, center, or right; not ${v || 'empty'}.` }),
   float: v => (FLOATS.includes(v) ? { ok: true, value: v } : { ok: false, message: `float: none, left, or right; not ${v || 'empty'}.` })
 };
 
@@ -545,7 +546,7 @@ export const BOX_CSS = `
 :where(.di-article) .di-box-width-full { width: auto; }
 :where(.di-article) .di-box-width-custom { width: var(--di-box-width, auto); }
 :where(.di-article) .di-box-align-left { margin-right: auto; }
-:where(.di-article) .di-box-align-centre { margin-inline: auto; }
+:where(.di-article) .di-box-align-center { margin-inline: auto; }
 :where(.di-article) .di-box-align-right { margin-left: auto; margin-right: 0; }
 /* What follows a floated box starts below it at the notes or a break; and the article ends below it. Headings stop it
    by the document's layout.clear_at (# and ## by default), with a .di-clear before them, as {break wrap} does anywhere. */

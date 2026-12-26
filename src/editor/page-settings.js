@@ -1,6 +1,6 @@
 // draft.inator: the Page tab of File → Document settings… (document-dialog.js): paper size, the headers and footers,
 // what first pages carry, and margins and page numbering. The headers and footers are chosen on a small page: six
-// buttons where they print (upper and lower; left, centre, and right), each showing a hint of what it says, the one
+// buttons where they print (upper and lower; left, center, and right), each showing a hint of what it says, the one
 // being edited highlighted. Choosing one reveals its editor beside the page, with room to work: the slot's text (a
 // template, the document's default for every section), the tokens to put in it, a live preview of how it reads, and
 // "Edit for this section in the text", which goes to (or writes) that section's {header right} … {header end} block,
