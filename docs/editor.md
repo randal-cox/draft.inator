@@ -1660,10 +1660,18 @@ the store are in [the data contract](data-contract.md#comments-unreleased)). Why
   Show in the text, and Delete thread; and Tools → Comments… (also the status line's "3 comments") with a filter,
   Urgent only and Show resolved (toggle buttons, `aria-pressed`), and Copy report. No help text in the dialogs
   (Randal: it read as covering ourselves). Each dialog moves by its heading, as every dialog does (`watchDialogs`):
-  drag it, or focus the heading and use the arrow keys (Shift for bigger steps).
+  drag it, or focus the heading and use the arrow keys (Shift for bigger steps). Resolve closes the thread (Randal,
+  26 Dec 2026); Reopen keeps it open, to reply.
+- **Going through many** (Randal, 26 Dec 2026, after a Google Docs import with dozens): Tools → Comments… → **Go
+  through N open** (or Show in the text, from a thread) opens the comments bar above the text, not a dialog: "Comment 3
+  of 12 open · on “…”", the first message, and **Previous**, **Next**, **Reply…** (the thread), **Resolve** (and on to
+  the next, with the count left), and **Done** (Escape). Each comment's words are selected in the text as it comes up.
+  The list's filter (Urgent only, a search) limits which ones it goes through.
 - **Who wrote it** comes from the `actor` option (as for versions): a message keeps its `name` as `by` and its `id`
   as `actor.id`. Without an actor, the dialog asks for a name once and remembers it in this browser
-  (`draft.inator:commenter`); nothing is guessed.
+  (`draft.inator:commenter`), then says "As Ada · Change" instead of asking again; Resolve in the comments bar uses
+  it without a dialog. Nothing is guessed. Comments brought in from a file can be attributed to the app's people by the
+  `import` option's `commenters` ([Importing from Google Docs](import-google-docs.md#comments)).
 - **People's pictures** (`people`, `people.js`): beside each name in a thread and in the list, a small round avatar:
   the host's picture (an `<img>`, so the host's `img-src` must allow it), or initials on a colour worked out from the
   name. A model (`kind: 'model'`) is square-cornered with a small mark. Nothing about people is written into the page.

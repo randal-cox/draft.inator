@@ -66,6 +66,40 @@
     after Import a file… (Google Docs…); `pick` returns `{ name, docx }`, `{ name, html }`, or `{ name, markdown }`, and
     it goes through the same import. draft holds no Google credentials; the docs say how a host uses the Picker and
     Drive's export with its own OAuth. The demo has File → Google Docs (sample)….
+  - **Round 3, from Randal's second try with a real export (26 Dec 2026):**
+    - **The box as the file drew it:** each box group's example in the review is drawn with the file's fill, border,
+      and width as a share of the column (`width` on each proposal: a table's `w:tblW`, a paragraph's indents), and
+      said in words under it.
+    - **A named box style becomes a site preset** (Randal: yes): `presetFrom`, in `window.DRAFT_BOXES`'s shape, handed
+      to the host by the `boxes` option's new `save(name, preset)` (data contract, additive); with it, the boxes are
+      written `{box name}`; without it, with the name and the look as before.
+    - **Figure → Width** offers "As imported (17%)" for a percentage width, which is now the figure's width (not an
+      unknown option) and round-trips (`unlisted` on a select field, forms.js).
+    - **Underlines** confirmed: `++…++`.
+    - **Headers and footers** come in as header and footer blocks (a paragraph's alignment or tab stops, or a table of
+      three cells, says the slot; PAGE and NUMPAGES are `{page}` and `{pages}`; a later section's where it changes), and
+      the file's paper, margins, first page, and first page number are offered in the review as page settings
+      (**Use the file's page setup**; `page` in the import's result, `describePage`).
+    - **Centred and right-aligned paragraphs** keep their words and are listed in the import notes; no new syntax (a
+      `{align center}` block is a question for Randal).
+    - **Citations left as typed:** Leave as typed (Import citations) puts a backslash before the bracket (`\[6]`,
+      `\(May 2025)`), which readers never see and the citation finder skips (`maskEscaped`, `leaveEdit`), so it is
+      never offered again; Apply works with only those chosen ("Leave 2 as typed"); the dialog reads the style as the
+      banner does, so it never says "none" about what the banner counted. The Word import now writes `[6\]` (a bare
+      `[`, an escaped `]`), which draws the same and stays findable. The "Import notes" button and its bar go once the
+      notes are read and nothing is left to decide.
+    - **Comments:** no name asked once one is known ("As Ada · Change"); Resolve closes the thread; Show in the text and
+      Tools → Comments… → **Go through them** open the comments bar (`openCommentWalk`): Previous, Next, Reply…,
+      Resolve and on to the next, with the count left. The `import` option's `commenters` (`aliases`, name → person id;
+      `prefixes`, "XY:" → person id, the prefix stripped) attributes imported comments to the app's people
+      (`attributeComment`, people.js).
+    - **Tables inside tables:** the outer table kept, the inner one flattened into its cell ("Name: value; …") and
+      named; roadmap, Someday: nested tables, and interactive widgets for structured content as plug-ins.
+    - **Pages layout** drew imported pictures at their own size (the figures' `width:NN%` rules weren't in its
+      stylesheet, as they are in print's): fixed. Laying out a long imported document (about 50 pages) takes under a
+      second in headless Chromium; most of it is measuring each block as it is placed.
+    - Tests: `test/gdocs-round3.test.js` (synthetic fixtures; `tools/gdocs-fixture.js` gains headers, fields, tab stops,
+      alignment, indents, and table widths), and `test/browser/import-round3.check.cjs`.
   - New: `src/editor/import-review.js` (`proposeBoxes`, `boxFor`, `applyBox`, `importNotes`), `src/editor/gdocs-html.js`
     (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
     `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),

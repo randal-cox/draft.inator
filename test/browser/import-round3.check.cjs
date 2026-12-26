@@ -114,6 +114,19 @@ const real = errors => errors.filter(e => !/Failed to load resource|ERR_|net::|4
     assert.equal(await opt.evaluate(o => o.selected), true);
     await page.keyboard.press('Escape');
   });
+  await check('Pages layout draws a figure at its imported width, as the Web preview does', async () => {
+    await page.evaluate(() => { window.draftEditor.text = 'Words before.\n\n{figure /uploads/red-mask.png | alt:"A red mask" | width:17%}\n\nWords after.\n'; });
+    await page.evaluate(() => { window.draftEditor.pageView = 'pages'; });
+    await page.waitForFunction(() => /\d+ pages?/.test(document.querySelector('.di-pages-count')?.textContent || ''));
+    await page.waitForTimeout(500);
+    const share = await page.evaluate(() => {
+      const host = [...document.querySelectorAll('*')].find(e => e.shadowRoot && e.shadowRoot.querySelector('.di-sheet'));
+      const fig = host.shadowRoot.querySelector('.di-sheet-body figure');
+      return fig.getBoundingClientRect().width / fig.closest('.di-sheet-body').getBoundingClientRect().width;
+    });
+    assert.ok(Math.abs(share - 0.17) < 0.02, 'about 17% of the column: ' + share);
+    await page.evaluate(() => { window.draftEditor.pageView = 'web'; });
+  });
   await context.close();
 
   await check('Import citations: Leave as typed marks "[6]" so it isn\'t suggested again, and the banner goes', async () => {

@@ -23,7 +23,7 @@ import { drawDetails, checkDetails, applyDetail } from './details.js';
 import { isGoogleDocsHTML, googleDocsToMarkdown } from './gdocs-html.js';
 import { tidySource } from './tidy.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
-import { figureWidth, applyFigureWidths } from './figure-width.js';
+import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
@@ -2906,8 +2906,10 @@ export function mountEditor(root, options = {}) {
     copy.querySelectorAll('[aria-busy]').forEach(n => n.removeAttribute('aria-busy'));
     return paperHTMLOf(copy.innerHTML, { notesHeading: PRINT.notesHeading });
   }
-  // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS.
-  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), sheetCSS(setup)].filter(Boolean).join('\n');
+  // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS, with
+  // the article's own values as rules, as print has them: boxes' and figures' (a figure's width:17% would otherwise be
+  // lost in the copy, and the picture drawn at its own size: Randal, round 3, "resized the images").
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup)].filter(Boolean).join('\n');
   /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
   async function layPages(into) {
     const run = ++pagesRun;
