@@ -49,7 +49,7 @@ MIT licence.
 ## Coming
 
 Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); audience passages and anonymous
-reviewer copies (#134); Google Docs import (#162); and Revert, to the last save or a named version (#168).
+reviewer copies (#134); and Google Docs import (#162).
 
 ## Related
 

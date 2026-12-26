@@ -4,8 +4,12 @@
 //   node test/browser/focus-ring.check.cjs       (DRAFT_URL=… for another address)
 // It needs Playwright (require('playwright')) with its Chromium. In Tidy view and in the plain text box, File → Start
 // again and opening a menu with the mouse never show the ring, sampled every frame (Randal, 24 Dec 2026: Start again
-// "briefly highlights the editor window … then went away"), while the keyboard still shows it.
-const { chromium } = require('playwright');
+// "briefly highlights the editor window … then went away"), while the keyboard still shows it. And a dialog's buttons:
+// Revert's confirm, opened with the mouse, shows no ring on Cancel, which has the focus (Randal, 26 Dec 2026, Safari:
+// a doubled ring outside the border); opened from the keyboard, one ring lying over the border (offset -1px).
+// ENGINE=webkit runs it in WebKit.
+const playwright = require('playwright');
+const engine = playwright[process.env.ENGINE || process.env.BROWSER || 'chromium'];
 const assert = require('node:assert/strict');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8810/demo/editor/';
@@ -40,7 +44,7 @@ const ringNow = page => page.evaluate(pane => getComputedStyle(new Function('ret
 const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-button', { hasText: name });
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   for (const query of ['', '?tidy=off']) {
     const where = query ? 'the plain text box' : 'Tidy view';
     await check(`${where}: Start again and opening a menu never flash the focus ring; the keyboard still shows it`, async () => {
@@ -68,6 +72,59 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
       await menu(page, 'Format').click();
       await page.waitForTimeout(100);
       assert.equal(await ringNow(page), false, 'and goes when focus leaves');
+      assert.deepEqual(page.errors, []);
+      await context.close();
+    });
+  }
+  for (const query of ['', '?tidy=off']) {
+    const where = query ? 'the plain text box' : 'Tidy view';
+    await check(`${where}: a dialog's buttons show no ring after the mouse, and one ring over the border from the keyboard`, async () => {
+      const { page, context } = await open(browser, query);
+      const ring = () => page.evaluate(() => { const a = document.activeElement, s = getComputedStyle(a); return { text: a.textContent, style: s.outlineStyle, offset: s.outlineOffset }; });
+      const box = query ? page.locator('.di-source') : page.locator('.di-tidy-host .cm-content');
+      await box.focus(); await page.keyboard.press('Control+End'); await page.keyboard.type('\n\nSaved words.');
+      await page.locator('.di-head button', { hasText: /^Save$/ }).click();
+      await page.waitForFunction(() => /version saved/i.test(document.querySelector('.di-status').textContent));
+      await box.focus(); await page.keyboard.press('Control+End'); await page.keyboard.type(' Typed since.');
+      await page.waitForFunction(() => document.querySelector('.di-head .di-revert').getAttribute('aria-disabled') === 'false');
+      const revert = page.locator('.di-head .di-revert'), dialog = page.locator('.di-revert-dialog');
+      await revert.click();
+      await dialog.waitFor();
+      await page.waitForTimeout(100);
+      let r = await ring();
+      assert.equal(r.text, 'Cancel', 'Cancel has the focus');
+      assert.equal(r.style, 'none', 'opened with the mouse: no ring');
+      assert.match(await dialog.textContent(), /saved at \d{1,2}:\d\d/, 'a time in the question');
+      assert.doesNotMatch(await dialog.textContent(), /at 0\d:\d\d [AP]M/, 'no leading zero on a 12-hour clock');
+      // Tab to Revert: now from the keyboard, one ring over its border.
+      await page.keyboard.press('Tab');
+      r = await ring();
+      assert.equal(r.text, 'Revert');
+      assert.equal(r.style, 'solid', 'Tab shows the ring');
+      assert.equal(r.offset, '-1px', 'over the border, not outside it');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      // Opened from the keyboard: Enter on the head's Revert.
+      await revert.focus();
+      await page.keyboard.press('Enter');
+      await dialog.waitFor();
+      r = await ring();
+      assert.equal(r.text, 'Cancel');
+      assert.equal(r.style, 'solid', 'opened from the keyboard: the ring shows');
+      assert.equal(r.offset, '-1px');
+      await page.keyboard.press('Escape');
+      // Another dialog's buttons share the rule: Save a named version…, its Cancel clicked into focus, then Tab.
+      await menu(page, 'File').click();
+      await page.locator('[data-cmd=save-version]').click();
+      const name = page.locator('.di-name-dialog');
+      await name.waitFor();
+      const cancel = name.locator('button', { hasText: /^Cancel$/ });
+      await cancel.evaluate(b => b.focus());   // focus by script after the mouse chose the menu item
+      r = await ring();
+      assert.equal(r.style, 'none', 'Save a named version…: no ring on a button focused after the mouse');
+      await page.keyboard.press('Tab');
+      r = await ring();
+      assert.equal(r.style, 'solid'); assert.equal(r.offset, '-1px');
       assert.deepEqual(page.errors, []);
       await context.close();
     });

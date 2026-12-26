@@ -11,7 +11,7 @@ version, where the store knows), the Edit menu with its movable Find window, the
 recovery copies, the offline outbox kept in IndexedDB across a reload (for a host's store), every export naming its
 version, and the demo's note about the shared GitHub Pages origin. The bar's Compare and Tools → Compare versions…
 draw a comparison the same way (`src/editor/diff-view.js`), and undoing one version's changes opens the merge view.
-Not built yet: "Forget everything in this browser", New and Open for the standalone page, the KR and github.js side,
+Revert (File → Revert to last save, Revert to a named version ▸, and a Revert button beside Save) is built: section "Revert". Not built yet: "Forget everything in this browser", New and Open for the standalone page, the KR and github.js side,
 and the rest of section 11's later steps. The direction was agreed with Randal on 24 Dec
 2026; this writes it out, fills in the details, and names the pitfalls. Nothing in it changes what a block reads or
 writes in a page, and the data contract is untouched: the storage interface below is editor API (`docs/editor.md`),
@@ -123,6 +123,8 @@ such as the endnotes heading, as a Citations group). It is placed here, not desi
 | — | | | |
 | Save | ⌘S | Button exists; menu item and shortcut new | Makes a version; and the host's save, if any |
 | Save a named version… | none | New | |
+| Revert to last save | none | **Built** (26 Dec 2026) | Back to the newest saved version, asked first; also the head's Revert button. See "Revert" |
+| Revert to a named version ▸ | none | **Built** (26 Dec 2026) | The five newest named versions, then More… (Versions…) |
 | Versions… | none | New | Opens the Versions panel |
 | — | | | |
 | Document settings… | none | Proposed (#80) | See [document settings](document-settings.md) |
@@ -204,7 +206,7 @@ which version is its newest and for comparing versions it hears. A store with on
 | `id` | Opaque string |
 | `at` | ISO time it was made |
 | `kind` | `auto`, `saved`, `restored`, or `set-aside` |
-| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered` |
+| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`; since Revert, `before-revert` and `revert` |
 | `name` | The writer's name for it, or none |
 | `base` | The version the text was edited from (its parent) |
 | `restoredFrom` | For `restored`: the version whose text this is |
@@ -265,7 +267,7 @@ is a thin layer over a key-value store, so tests use an in-memory one.
 | Room per document | 20 MB compressed (a 10,000-word article is about 20 KB compressed, so this is hundreds of versions) |
 | Room in all | 200 MB, or half of what `navigator.storage.estimate()` says is free, whichever is less |
 | When over | Remove the oldest automatic versions first |
-| Never pruned | Named versions, saved versions, set-aside versions, and the newest version |
+| Never pruned | Named versions, saved versions, set-aside versions, what a Revert kept (`before-revert`), and the newest version |
 | Still over | Stop making automatic versions and say so; Save still tries and reports `full` |
 
 Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
@@ -339,6 +341,52 @@ saves don't duplicate), not for its file storage, which is a local server's.
 
 A restored version keeps its words' history: the person who restores becomes the version's actor, not the author of
 the restored words (section 7).
+
+## Revert
+
+Randal (26 Dec 2026): "We have a big Save. There should be Revert, as a button and in the File menu. I think this
+means revert to the last 'named' save." **Built** (pull request `feature/revert`; `src/editor/revert.js`, pure, with
+`test/revert.test.js` and `test/browser/revert.check.cjs`).
+
+**What "the last save" means.** A plain Save makes a *saved* version too, so "the last named save" and "the last save"
+differ. Built as recommended, and open to Randal's choice:
+
+- **File → Revert to last save**, and the head's **Revert** button: the newest version of kind `saved`, whether Save
+  made it, Save a named version… did, or a host's `editor.saveVersion()`. A named save counts. Automatic, restored, and
+  set-aside versions never do, so reverting twice goes back to the same save, not to what the first Revert made.
+- **File → Revert to a named version ▸**: the five newest named versions, of any kind (`REVERT_NAMED_LIMIT`), newest
+  first, each with its time; **More…**, when there are more, opens Versions…. Greyed when there are none.
+
+If Randal means named saves only, the change is one line (`revertTargets`: `last` from the named list) and the button
+would follow it.
+
+**Dimmed.** Revert to last save, the button, and each named item are dimmed when there is nothing to go back to (no
+saved version), while the target's text is still being read, or when the text already matches the target
+(`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
+pressing it says why in the status line. It is quiet (`di-quiet`), beside Save, never primary.
+
+**Safety.** Revert asks first, in a small dialog: "Revert to the version saved at 2:32 PM? Your changes since then
+are kept as a version you can go back to." (for a named one, "Revert to “sent out”, saved at 2:32 PM?"; another day,
+"saved yesterday at 9:05 AM" or "saved on Dec 24, 6:46 PM", in the reader's locale, as the Versions list writes it),
+with Revert and Cancel (Cancel has the focus, with its ring only when the dialog was opened from the keyboard; Escape
+cancels). Then, as Restore does (`planRevert`):
+
+1. The current text becomes a version: `kind: auto`, `reason: before-revert` ("before revert" in the list). Pruning
+   never removes it (`prunable`). Where the newest version already holds this exact text, the store keeps that one
+   instead of a copy (identical text never makes a second version), so the text is in the list either way.
+2. The whole text is replaced by the target's, as **one Undo step** (the `'change'` event's `source` is `restore`), so
+   ⌘Z puts back what was there. With the Details panel (whole files), Undo covers the body only, so the status line
+   says "Undo: File → Versions" instead.
+3. A version `kind: restored`, `reason: revert`, `restoredFrom` the target.
+
+If step 1 fails (the store refuses it), nothing is reverted, and the status line says why.
+
+**Hosts.** On whenever versions are on, a host's own store included: with `file: { save: false }` and its own store,
+Revert reads the store's versions, so it goes back to the versions the host saved with `editor.saveVersion()` after
+its own save. A store with its own `restore(id)` (cms.inator's whole files) gets step 1, then its `restore`. Without
+versions there is nothing to revert to, and the items and the button are absent. `file: { revert: false }` takes them
+out; a function shows File → Revert… and the button, and is called instead. New VersionInfo reasons, additive:
+`before-revert` and `revert`.
 
 ## 6. Hosts
 

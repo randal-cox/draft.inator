@@ -10,7 +10,7 @@
 // comparison looks. The store is the host's or the browser's (versions.js); the editor does Restore and naming (it
 // owns the text and the Undo history). Plain browser JavaScript; no inline handlers. See docs/versions-and-save.md,
 // section 5, and docs/editor.md, "Design rules".
-import { groupSittings, lineDiff, kindLabel, whenLabel, changeLabel } from './versions.js';
+import { groupSittings, lineDiff, kindLabel, whenLabel, timeLabel, changeLabel } from './versions.js';
 import { compare as compareTexts } from './merge.js';
 import { renderInline, moveToChange, renderThreadChanges } from './diff-view.js';
 import { storeless, threadChanges, threadChangesText } from './comments.js';
@@ -29,7 +29,7 @@ function el(tag, attrs = {}, kids = []) {
   for (const kid of [].concat(kids)) if (kid) n.append(kid);
   return n;
 }
-const time = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const time = iso => timeLabel(iso);
 let uid = 0;
 
 /**
@@ -220,7 +220,8 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   }
   const REASONS = { pause: 'made at a pause', timer: 'made while writing', leave: 'made on leaving the page', import: 'made around Import citations',
     'open-file': 'made around Import a file', paste: 'made around a large paste', replace: 'made around replacing the text', restore: 'made around a Restore',
-    save: 'made by Save', recovered: 'kept in this browser when a tab closed', sitting: 'the text at the start of a sitting', merge: 'a merge', suggestion: 'an accepted suggestion' };
+    save: 'made by Save', recovered: 'kept in this browser when a tab closed', sitting: 'the text at the start of a sitting', merge: 'a merge', suggestion: 'an accepted suggestion',
+    'before-revert': 'before revert: what you had just before a Revert', revert: 'made by Revert' };
 
   function compare() {
     if (selectedText == null) return;
