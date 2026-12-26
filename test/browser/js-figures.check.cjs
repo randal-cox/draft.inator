@@ -158,7 +158,7 @@ const footerInView = page => page.evaluate(() => {
     const dialog = page.locator('dialog.di-jsfig-dialog[open]');
     assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), null, 'settings closed when editing');
     assert.equal(await dialog.locator('details.di-jsfig-settings .di-jsfig-sum').textContent(), 'amplitude .60, frequency 2, colour blue, style line, bars 24');
-    assert.equal(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), 'Centre, full width');
+    assert.equal(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), 'Center, full width');
     await page.waitForSelector('.di-jsfig-shown svg');
     if (process.env.SHOT_CLOSED) await page.screenshot({ path: process.env.SHOT_CLOSED });
     await dialog.locator('details.di-jsfig-settings > summary').click();
