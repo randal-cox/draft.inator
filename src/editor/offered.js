@@ -57,3 +57,63 @@ export function resolveLayouts(o = {}) {
 export function pickLayout(offered, wanted) {
   return wanted.find(id => id && offered.includes(id)) || offered[0];
 }
+
+// ---------- Keys for the arrangements (Randal, 25 Dec 2026: "keystroke shortcuts to switch between side-by-side
+// and edit-only… mostly in Tidy view with the preview at the side") ----------
+
+/** The arrangements with both panes: where the toggle comes back to. */
+const TWO_PANES = ['split', 'stacked'];
+
+/**
+ * ⌘\ (Ctrl+\ elsewhere), the toggle, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4), one per arrangement in View → Arrangement's
+ * order: what a key press asks for, or null. Read from the physical key (`code`), since Option changes `key` on a Mac
+ * ("¡" for 1); the toggle also answers a `key` of "\" from a key elsewhere on the keyboard. Shift, or the other
+ * platform's modifier, means it isn't ours. AltGr (Ctrl+Alt on Windows layouts that have it, where Ctrl+Alt+2 types
+ * "²") is left alone, as ⌘⌥M is: `altGraph` is `e.getModifierState('AltGraph')`.
+ * @param {{ key?: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean, shiftKey?: boolean, altGraph?: boolean }} e
+ * @param {boolean} mac  ⌘ on a Mac, Ctrl elsewhere.
+ * @returns {{ toggle: true } | { layout: string } | null}
+ */
+export function layoutShortcut(e, mac) {
+  if (!e || e.shiftKey || e.altGraph) return null;
+  if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return null;
+  if (!e.altKey) return e.code === 'Backslash' || e.key === '\\' ? { toggle: true } : null;
+  const m = /^Digit([1-4])$/.exec(e.code || '');
+  return m ? { layout: LAYOUT_IDS[m[1] - 1] } : null;
+}
+
+/** The keys as View → Arrangement shows them: `{ split: '⌥⌘1', …, toggle: '⌘\' }`, or Ctrl+Alt+1 and Ctrl+\ elsewhere. */
+export function layoutKeyNames(mac) {
+  const out = {};
+  LAYOUT_IDS.forEach((id, i) => { out[id] = mac ? `⌥⌘${i + 1}` : `Ctrl+Alt+${i + 1}`; });
+  out.toggle = mac ? '⌘\\' : 'Ctrl+\\';
+  return out;
+}
+
+/**
+ * Where the toggle (⌘\) goes from `current`: to Write only from any other arrangement, and from Write only back to the
+ * last two-pane arrangement (`back`: Side by side or Stacked, Side by side if none yet), so Stacked → Write only →
+ * Stacked, and Preview only → Write only → the two panes used before. Only arrangements `offered`: without Write only,
+ * Preview only takes its place; without either two-pane arrangement, the other single pane; with only Side by side
+ * and Stacked, it flips between them. Null when there is nowhere else to go (one arrangement offered).
+ * @param {string} current
+ * @param {string[]} offered  resolveLayouts' result.
+ * @param {string} [back]  The last two-pane arrangement shown.
+ * @returns {string | null}
+ */
+export function toggleLayout(current, offered, back = 'split') {
+  if (!Array.isArray(offered) || offered.length < 2) return null;
+  const solo = ['write', 'preview'].find(id => offered.includes(id));
+  if (!solo) return current === 'split' ? 'stacked' : 'split';
+  const home = [back, ...TWO_PANES].find(id => TWO_PANES.includes(id) && offered.includes(id)) ||
+    ['write', 'preview'].find(id => id !== solo && offered.includes(id));
+  const to = current === solo ? home : solo;
+  return to && to !== current ? to : null;
+}
+
+/** The toggle's name in View → Arrangement, for the arrangements offered (null when it has nowhere to go). */
+export function toggleLabel(offered) {
+  if (!Array.isArray(offered) || offered.length < 2) return null;
+  const solo = ['write', 'preview'].find(id => offered.includes(id));
+  return !solo ? 'Side by side or stacked' : solo === 'write' ? 'Show or hide the preview' : 'Show or hide the text';
+}
