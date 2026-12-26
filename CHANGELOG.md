@@ -866,6 +866,18 @@
   any answer); `checkAudience` checks every copy of words that stand in the text more than once; and, by Randal's
   answer to question 4, both sides re-breaking a paragraph's lines differently keeps the writer's breaks, without
   asking. An answer to an `audience` conflict confirms a change only if the view showed each choice's audience first.
+- **Documentation brought up to date for 0.6** (Randal asked for it before the release). `docs/writers.md` opens with
+  "What's new in 0.6", gains a Tools section, Insert → Header or footer, the Page tab, mastheads, section first pages,
+  and the Find window's and chips' keys, and drops stale lines (an empty Page tab, Description as a disclosure).
+  `docs/integration.md` gains "Upgrading from 0.5" (matching the release's upgrade note), the options, editor members,
+  and keys that landed (`pageView`, `edit`, `tools`, `contextMenu`, `meter`, `figures`, `boxes`, `cues`; ⌘F, ⌘\,
+  ⌥⌘1–4, ⌘⌥M, Shift+F10), short examples for Pages and printing, Tools, the context menu, and boxes, and what the editor
+  keeps in `sessionStorage`; the stale "no ⌘F yet", "coming in #106", and Coming list are gone. `docs/api.md` gains
+  the `edit` and `actor` options, `wordCount()`, `openCount()`, `openCompare()`, and `openWhoWroteWhat()`, and the Find,
+  comment, and Who wrote what colour properties. `docs/editor.md` states two more design rules (every dialog shows
+  what it writes; no narration). The README, `docs/README.md`, AGENTS.md, and the roadmap are current, with open pull
+  requests marked as coming. Screenshots retaken (`docs/images/`: the editor, the Cite block demo, and the cues check).
+  Nothing a block reads or writes changes.
 
 ## 0.5.0 · 2026-12-24 · Getting Professional
 

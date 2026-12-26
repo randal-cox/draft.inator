@@ -10,7 +10,7 @@ view. See both in the demos: [the live editor](https://randal-cox.github.io/draf
 
 ## Design rules
 
-Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari):
+Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari, and added to since):
 
 - **Dialogs, not panels.** New UI never opens as a panel at the end of the page, or below a list, and the page is
   never scrolled to show it: it opens in a dialog over what you were doing, so you keep your place. (The Versions
@@ -39,6 +39,13 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   centred dialog from both sides. `test/browser/resize.check.cjs` drags, reflows, reopens, and resizes by keyboard.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
+- **Every dialog shows what it writes.** A dialog that writes a tag shows the exact text it will put in the page,
+  read-only and updated as fields change (the Figure and Box dialogs' **What it writes**), beside a preview of how it
+  looks. Nothing is written that the writer couldn't have read first.
+- **No narration** (Randal, 25 Dec 2026: "you talking out loud"). No sentences that describe the dialog, say where
+  Save keeps things, or repeat what a control's name already says. Hints are hover titles and placeholders; a value's
+  source is a quiet badge only when it isn't built in ("Set by the site"); what a preset gives is a muted default in the
+  field. A live example beside the settings replaces a "Reads as" box.
 - **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
   view outside any disclosure (the Figure dialog's alt text, caption, and label). If a field inside a closed
   disclosure has a problem, the disclosure opens and its summary is marked, and what's wrong is said where it is seen
@@ -113,9 +120,12 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
 
-`mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
-versions, openVersions(), openMerge(), mergeView, document, documentSettings, openDocumentSettings() }`. `text`
-reads and replaces the Markdown; the rest are for hosts (below).
+This table covers the options explained on this page; every option, including `edit`, `tools`, `contextMenu`,
+`pageView`, `layouts`, `insert`, `figures`, `boxes`, `cues`, `actor`, `people`, `comments`, and `mode`, is in
+[the API reference](api.md#mounteditor-options).
+
+`mountEditor` returns the editor object ([every member](api.md#the-editor-object)): `text` reads and replaces the
+Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
 draft.inator never decides where text goes.
@@ -216,7 +226,7 @@ What prints, and how:
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
 
-**JS figures.** A figure drawn live (the computed figures coming with host-registered figure renderers) puts its
+**JS figures.** A live figure ([Live figures](#live-figures)) puts its
 static copy, an SVG or an image, in an element marked `data-print-static`, and its live version in one marked
 `data-print-live`. On screen the static copy is hidden (`editor.css`); in print, and in the paper document, the live
 one is hidden and the static one shown. That's the whole hook: a renderer that gives both prints correctly.
@@ -630,7 +640,7 @@ frequently used things in the base of the menu and some submenus for insertions 
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
 
-Then always a separator, Find…, and Count…. Other features' items (comments' Comment…, once #143 lands) go after the
+Then always a separator, Find…, and Count…. Other features' items (Comment… on a selection, and Open comment thread inside commented words) go after the
 submenus, before Find…. Cut, Copy, Paste, and Find… are the Edit menu's own, configured by the `edit` option. An item
 the editor doesn't offer (the `insert` and `edit` options, the blocks, maths, `tools: { count: false }`) is left out,
 and so is Paste where the browser won't let a page read the clipboard (and Copy tag where it won't let it write),
