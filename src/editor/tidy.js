@@ -23,9 +23,12 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  *   footnote's "[^1]:", whose note would be left behind).
  * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
+ * @param {(text: string) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
+ *   Stretches to underline or tint (commented words), shown whether or not chips are; they may overlap, and stay
+ *   editable text.
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  */
-export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {} }) {
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
@@ -93,6 +96,24 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? decorate(tr.state) : deco),
     provide: f => [EditorView.decorations.from(f), EditorView.atomicRanges.of(view => view.state.field(f))]
   });
+  // Marks: stretches drawn with a class (commented words), recomputed when the text changes or on refresh().
+  const markDeco = state => {
+    if (typeof marks !== 'function') return Decoration.none;
+    const ranges = [];
+    for (const m of marks(state.doc.toString()) || []) {
+      if (!(m.to > m.from) || m.to > state.doc.length) continue;
+      ranges.push(Decoration.mark({ class: m.class, attributes: m.title ? { title: m.title } : {} }).range(m.from, m.to));
+    }
+    return Decoration.set(ranges, true);
+  };
+  const markField = StateField.define({
+    create: markDeco,
+    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? markDeco(tr.state) : deco),
+    provide: f => EditorView.decorations.from(f)
+  });
+  // Read only (a host's comment-only mode): the writer can select and move about, not type; the editor's own
+  // changes (dispatched) still go through.
+  const readOnly = new Compartment();
   // The chip that starts exactly at the cursor (the cursor is in front of it), for Enter.
   const chipBefore = (state, pos) => {
     let hit = null;
@@ -177,7 +198,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       extensions: [
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, findField,
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, readOnly.of([]),
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
         EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
@@ -247,6 +268,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   };
   // Make the move: one transaction (one Undo step), the cursor just before the chip in its new place.
   const apply = (r, how) => {
+    if (view.state.readOnly) { announce('The text is read only here: only comments can be added.'); return; }
     view.dispatch({ changes: r.changes, selection: { anchor: r.from }, scrollIntoView: true, userEvent: 'move.' + how });
   };
 
@@ -465,7 +487,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       view.dispatch({ selection: { anchor: Math.min(a, n), head: Math.min(b, n) } });
     },
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
-    refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); }
+    refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); },
+    /** Read only, or not (comment-only mode). */
+    setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); }
   };
   return src;
 }

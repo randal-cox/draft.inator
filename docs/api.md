@@ -25,7 +25,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, crossref, formatted, diagnostics, jsFigures }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw) |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans). The result's `comments` is how many threads the text has |
 | `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). See [Printing and PDF](editor.md#printing-and-pdf) |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
@@ -65,6 +65,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `figures` | `{ renderers?, staticSVG?, timeout?, width?, licences? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licences`: more choices for the Figure dialog's licence menu (strings, or `{ value, label }`), listed after the standard ones (`LICENCES`); a choice only fills the field, which still takes any text |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
+| `comments` | `boolean` | `false` turns comments off: no Insert → Comment… or Tools → Comments…, and `{comment …}` tags stay in the text box as text. They are still never published (default `true`) |
+| `people` | `{ [idOrName]: { name?, avatar?, initials?, colour?, kind? } }` or `(actor) => person \| null` | Who wrote each comment, for the avatars beside their names: looked up by a message's `actor.id`, then its `by`; over `window.DRAFT_PEOPLE`. `avatar` is an image address (`http(s):`, a path, `blob:`, `data:image/…`), which your `img-src` must allow; with none, initials on a colour worked out from the name. `kind: 'model'` marks a model. The `actor` option may carry the same fields for the writer ([the data contract](data-contract.md#people-added-25-dec-2026)) |
+| `mode` | `'comment'` | Comment-only: the text is read only; Insert holds Comment… alone; comments can be added, answered, resolved, and deleted (for a reviewer's pass). The host's own changes (`text`, `insert()`, merges) still go through |
 | `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
@@ -102,6 +105,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
+| `openComments()` | Open the Comments list (Tools → Comments…) |
 | `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
 | `figureSVGs()` | Every live figure's: `renderStatic`'s result for the article |
 | `figureRenderers` | The names of the renderers the editor can use |
@@ -139,6 +144,7 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `document` | Document settings written into the front matter (Details panel only) |
 | `restore`, `reset` | Kept changes restored or a version restored; Start again |
 | `merge` | A merge accepted |
+| `comments` | A comment added, answered, resolved, reopened, or deleted (the comment dialogs) |
 
 **`'provenance'`** `{ kind, range: { start, end }, text, detail }`, just after its `'change'`;
 `editor.text.slice(range.start, range.end) === text`.
@@ -393,6 +399,42 @@ the browser alike.
 | `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
 | `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
 
+### comments.js
+
+Comments, `{comment id:…}` … `{comment end | id:…}` in the text and `{comment threads}` … `{comment end}` at its end
+([the data contract](data-contract.md#comments-unreleased)). Never published. Pure; Node, a Worker, and the browser
+alike.
+
+| Export | |
+|---|---|
+| `TAG`, `STORE`, `STORE_OPEN`, `STORE_CLOSE`, `COMMENT_ID` | The tag word, the store's head (`threads`), its opener and end lines, and the id pattern |
+| `readCommentTag(raw)`, `hasComments(text)` | Read one comment tag (`{ type: 'open' \| 'end' \| 'point' \| 'store' \| 'unknown', id, options, problems }`, every option kept); whether a text may have any |
+| `findComments(text)`, `threadOf(text, id)`, `commentsAt(text, pos)` | Every anchor (paired by id), thread, the store, and every problem (located); one thread; the anchors around an offset, innermost first |
+| `parseStore(json)`, `formatStore(data)` | The store's JSON read (`{ data, error }`) and written (one message per line, braces escaped, keys kept in order) |
+| `splitStore(text)` | `{ body, store }`: the store lifted off the end, byte for byte (the editor keeps it out of the text box) |
+| `stripComments(text)`, `blankComments(text)` | The text with every comment taken out (an unclosed store to the end: fails closed); the same with comments made spaces, offsets kept |
+| `commentLeaks(output, source)`, `assertNoComments(output, source)`, `CommentLeakError` | What of the comments shows in an output (a tag, the store, the editor's marks, a message); throw if anything does |
+| `commentPlaceholders(text)`, `commentMarkHTML(html, marks)` | The editor preview's anchors: placeholders through the Markdown renderer, then empty marker spans |
+| `newCommentId(text, random)`, `commentOpen(id)`, `commentClose(id)`, `commentPoint(id)`, `stamp(date)` | A new unique id (`k3x9`), the three anchor tags, and an instant as the store writes it |
+| `commentInsert(text, start, end, id)`, `applyEdits(text, edits)` | Where a new comment's anchors go (never inside a tag, code, or maths, never before a heading's `#`) |
+| `addComment(text, { start, end, by, text, at?, id?, tags? })`, `replyTo(text, id, { by, text, at? })`, `setResolved(text, id, resolved, { by, at? })`, `deleteThread(text, id)` | The changes the dialogs make: `{ text }` (and `id`), or `{ error }`. `by` is a name or an actor (`{ id, name }`) |
+| `setTag(text, id, tag, on)`, `URGENT` | A thread's tag on or off, its other tags kept in order (`{ text }` or `{ error }`); `'urgent'`, the one the dialogs offer |
+| `parseMessage(text)`, `messagePlain(text)`, `safeLink(href)` | A message's safe Markdown subset as a tree (paragraphs of `text`, `br`, `code`, `em`, `strong`, `link` nodes; nothing else); its words without marks; a link's address if it is absolute http or https, else `''` |
+| `writeStore(text, data)` | The store set to `data`, in place, or added at the end, or removed when empty; throws on a store that can't be read |
+| `mergeStores(base, mine, theirs)`, `separateStores(base, mine, theirs)` | Thread-by-thread, message-by-message merging (`merge3` uses it) |
+| `storeless(text)`, `threadChanges(before, after)`, `threadChangesText(list)`, `anchorChip(raw)` | For comparing versions: the text without its threads block (`{ text, data, error }`; a block that can't be read is left in); what happened to the threads, thread by thread and message by message, in words (`[{ id, kind, text, detail? }]`, `kind` one of `new`, `reply`, `removed-message`, `resolved`, `reopened`, `tag`, `unanchored`, `anchored`, `words`, `deleted`, `unreadable`: "Comment k3x9: Jun Park replied", "New comment by Mara Ellison on “masks were carved”"); that list in a line ("2 comment changes"); an anchor as a chip (`{ kind: 'start' \| 'end' \| 'point', id }` or null) |
+| `threadSummary(t, n)` (Markdown marks left out), `quoteOf(text, anchor, n)`, `whenText(at)`, `countText(threads)`, `commentsReport(text, { title, date, resolved })` | Words for people, and the comments as a report.js report |
+
+### people.js
+
+Who wrote a comment, for its avatar. Pure.
+
+| Export | |
+|---|---|
+| `personOf(who, people, actor)` | `{ name, initials, colour, avatar, kind, model }` for a name or an actor, looked up in `people` (an object keyed by id or name, or a function given `{ id, name, kind }`); `colour` is an index unless the host gave a CSS colour |
+| `initialsOf(name)`, `colourIndex(name)`, `AVATAR_COLOURS` | "Mara Ellison" → "ME"; the name's colour, 0–7, the same every time; how many there are (`di-avatar-c0` … `c7`) |
+| `avatarURL(url)` | The address if it may go in an `<img>` (`http(s):`, a path, `blob:`, `data:image/…`), else `''` |
+
 ### frontmatter.js and yaml.js
 
 `splitFrontMatter(text)` → `{ frontMatter, body }`; `joinFrontMatter({ frontMatter, body })` is its exact inverse.
@@ -552,10 +594,11 @@ Exported for tests; open them through the editor, not directly.
 | `table-dialog.js` | `openTable(editor)` |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
+| `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce })`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
@@ -566,8 +609,8 @@ Exported for tests; open them through the editor, not directly.
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
 | `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |
-| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe` ("Brad Lee changed frequency 2 → 3 on 24 Dec" for new words in a changed tag, from the attribution's `change`), `compareSummary(r, { tags })`, `readHistory` |
-| `diff-view.js` | `VERSION_LABELS`, `fromCompare` (each changed block with `notes`: a changed tag's options in words, "Figure 2 (wave): frequency 2 → 3"), `partNotes(parts, { numberOf })`, `renderInline`, `renderSideBySide`, `moveToChange` |
+| `authorship.js` | `ENTRY_REASONS`, `HISTORY_LIMIT`, `actorLabel`, `personKey`, `dayLabel`, `carry`, `SALVAGE_WORDS`, `blame`, `blameText`, `runs`, `legend`, `describe` ("Brad Lee changed frequency 2 → 3 on 24 Dec" for new words in a changed tag, from the attribution's `change`), `compareSummary(r, { tags, comments })` (`comments`: how many comment threads changed, so a change only to comments isn't said as spacing), `readHistory` |
+| `diff-view.js` | `VERSION_LABELS`, `fromCompare` (each changed block with `notes`: a changed tag's options in words, "Figure 2 (wave): frequency 2 → 3"), `partNotes(parts, { numberOf })`, `renderInline`, `renderSideBySide`, `moveToChange`, `commentChipNodes(text)` (compared text as nodes, each comment anchor a small chip), `renderThreadChanges(container, list)` (comments.js `threadChanges` drawn as a list headed Comments; hidden when empty) |
 | `history-panels.js` | `sharePct`, `versionChoiceLabel`, `createComparePanel`, `PALETTE_SIZE`, `colourMap`, `createAuthorshipPanel` |
 
 ### cues.js

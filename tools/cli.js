@@ -5,6 +5,7 @@
 //   draft-inator works [--out works.js | --check] [--topics topics.json] [...]
 //   draft-inator migrate [--from citation] [--to cite] [--write] [content…]
 //   draft-inator check [content…]
+//   draft-inator comments [--strict] [content or built HTML…]
 // With no --write, cues only checks: it exits 1 if any cue is stale or missing, or still written note: ("notes" is
 // the same command's name before cite.inator 0.6). migrate also moves note: to cue:. works --check exits 1 if the
 // works file on disk differs from what the cache gives.
@@ -18,9 +19,10 @@ import { buildWorks, worksJs, topicsFrom } from './works.js';
 import { migrateText } from './migrate.js';
 import { lineCol, migrateCitationCues, citationOptions } from './core.js';
 import { checkText } from './check.js';
+import { findComments, commentLeaks, countText } from '../src/editor/comments.js';
 import katex from '../vendor/katex/katex.mjs';
 
-const USAGE = `Usage: draft-inator <cues|tags|works|migrate|check> [options] [content folders or files]
+const USAGE = `Usage: draft-inator <cues|tags|works|migrate|check|comments> [options] [content folders or files]
 
   cues             Check every marker's cue: against the citation cache, and find markers still written with the
                    old note: (exit 1 if any is stale or old). "notes" still works.
@@ -40,6 +42,10 @@ const USAGE = `Usage: draft-inator <cues|tags|works|migrate|check> [options] [co
 
   check            Equations and cross-references: maths that doesn't parse, {ref …} to a missing label, and labels
                    used twice (exit 1 if any)
+
+  comments         Comments ({comment …}) in Markdown: each file's open and resolved threads, and their problems.
+                   In built HTML: exit 1 if anything of a comment is there (a tag, the threads, the editor's marks)
+    --strict       Also exit 1 on comment problems in Markdown (an anchor with no end, a store that isn't JSON, …)
 
   --config FILE    Site settings (JSON); flags override it. See docs/tools.md.
   --cache FILE     cite.inator cache (citations.json)
@@ -126,6 +132,23 @@ export function main(argv, { out = s => process.stdout.write(s + '\n'), err = s 
       }
       out(problems ? `${problems} problem${problems === 1 ? '' : 's'} in equations and cross-references (above).` : `${files} file${files === 1 ? '' : 's'}: equations and cross-references are fine.`);
       return problems ? 1 : 0;
+    }
+    if (command === 'comments') {
+      if ((!settings.content || !settings.content.length)) throw new Error('Name the content folders or built HTML (or set "content" in the settings).');
+      let leaks = 0, problems = 0, threads = 0;
+      for (const file of contentFiles(settings.content)) {
+        const text = fs.readFileSync(file, 'utf8');
+        if (formatOf(file) === 'html') {
+          for (const l of commentLeaks(text)) { err(`${file}: ${l.message}`); leaks++; }
+          continue;
+        }
+        const f = findComments(text);
+        if (f.threads.length) { out(`${file}: ${countText(f.threads)}`); threads += f.threads.length; }
+        for (const p of f.problems) { err(`${file}:${p.line}:${p.column}: ${p.message}`); problems++; }
+      }
+      out(leaks ? `${leaks} comment leak${leaks === 1 ? '' : 's'} in built HTML (above): comments are never published.`
+        : `No comments in built HTML. ${threads} thread${threads === 1 ? '' : 's'} in the content${problems ? `, ${problems} problem${problems === 1 ? '' : 's'} (above)` : ''}.`);
+      return leaks || (v.strict && problems) ? 1 : 0;
     }
     err(`Unknown command "${command}".\n\n${USAGE}`); return 2;
   } catch (error) { err(error.message); return 2; }

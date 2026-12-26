@@ -45,6 +45,11 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
+import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
+  addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
+import { openNewComment, openThread, openCommentsList, drawCommentMarks, unmarkComments } from './comments-dialog.js';
+import { personOf } from './people.js';
+import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
 import { printHTML, printCSS } from './print.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -132,9 +137,21 @@ export function bodyKind(body) {
  *   given, wins over its words.
  * @param {object} [options.boxes]  The site's box presets ({ name: { title?, border?, fill?, … } }), over
  *   window.DRAFT_BOXES and the built-in ones (box.js).
- * @returns {{ html: string, title: string, words: number, citations: number, figures: number, boxes: number }}
+ * @param {'strip' | 'mark'} [options.comments]  Comments ({comment …} and the threads at the end, comments.js) are
+ *   never published: by default they are taken out first, and the result is checked (a CommentLeakError is thrown if
+ *   anything would leak). 'mark' is the editor's preview only: empty marker spans where each comment's anchors are.
+ * @returns {{ html: string, title: string, words: number, citations: number, figures: number, boxes: number, comments: number }}
  */
 export function renderArticle(text, options = {}) {
+  // Comments first, so nothing of them reaches anything below: stripped (the default), or, for the editor's
+  // preview, anchors as placeholders that become empty marker spans.
+  const original = text = String(text ?? '');
+  let commentMarks = null, commentCount = 0;
+  if (hasComments(text)) {
+    commentCount = findComments(text).threads.length;
+    if (options.comments === 'mark') { const p = commentPlaceholders(text); text = p.text; commentMarks = p.marks; }
+    else text = stripComments(text);
+  }
   const W = globalThis.window || {};   // none on a server: printDocument and renderArticle run in Node too
   const { cite, figure } = enabledBlocks(options.blocks, options.components);
   const WORKS = Object.fromEntries((options.works || W.DRAFT_WORKS || []).map(w => [w.id, w]));
@@ -369,16 +386,18 @@ export function renderArticle(text, options = {}) {
       formatted = true; diagnostics = r.diagnostics || [];
     } catch (e) {
       // The compiler stopped: show the notes instead, and say why, rather than a blank preview.
-      return { ...renderArticle(text, { ...options, citations: null }), compileError: e.message };
+      return { ...renderArticle(original, { ...options, citations: null }), compileError: e.message };
     }
   }
+  if (commentMarks) html = commentMarkHTML(html, commentMarks);
+  else if (commentCount) assertNoComments(html, original);
   const h1 = text.match(/^#\s+(.+)$/m);
   // Words and things by wordcount.js, as the editor's status line and Tools → Count… count them (without the works
   // cited list, which only the drawn page has). Citations include those in a figure's or a table's caption.
   const wc = wordCount(text, settings, { figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names });
   return { html, title: h1 ? h1[1] : '', words: wc.words,
     citations: wc.things.citations.count, figures: wc.things.figures.count,
-    equations: wc.things.equations.count, boxes: boxed.boxes.length, crossref, formatted, diagnostics, jsFigures };
+    equations: wc.things.equations.count, boxes: boxed.boxes.length, comments: commentCount, crossref, formatted, diagnostics, jsFigures };
 }
 
 /** Citation styles whose references are a numbered list (the rest get hanging indents and no numbers in print). */
@@ -475,6 +494,10 @@ export function mountEditor(root, options = {}) {
   const F = window.DraftForms;
   if (!F) throw new Error('Load src/editor/forms.js (and the blocks) before mounting the editor.');
   const o = { label: 'Editing', publicFolder: '/uploads', storageKey: null, ...options };
+  // Comments (comments.js): on unless the host passes comments: false (then {comment …} tags are kept as text, and
+  // still never published). mode: 'comment' is comment-only: the text can't be typed in, only commented on.
+  const COMMENTS_ON = o.comments !== false;
+  const COMMENT_ONLY = COMMENTS_ON && o.mode === 'comment';
   // Only the blocks the page loaded (and, if `blocks` is given, allowed) appear: no button, no form, tags left as text.
   const { cite, figure } = enabledBlocks(o.blocks);
   F.publicFolder = o.publicFolder;
@@ -563,6 +586,10 @@ export function mountEditor(root, options = {}) {
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
     'who-wrote-what': 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 20c0-3.3 2.7-6 6-6 1.3 0 2.5.4 3.4 1.1M14 21v-2.5l5-5 2.5 2.5-5 5H14z',
+    // Insert → Comment… (a speech bubble), Tools → Comments… (two), and a thread's Mark urgent (a flag).
+    comment: 'M4 5h16v11H10l-4 3.5V16H4zM8 9.5h8M8 12.5h5',
+    comments: 'M3 4h12v8H8l-3 2.5V12H3zM18 8h3v9h-2v2.5L16 17H9v-2',
+    flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6',
     // The context menu's own (it shares the Edit menu's for Cut, Copy, Paste, and Find): a cross, and four arrows.
     remove: 'M6 6l12 12M18 6 6 18',
     // Its submenus: Insert ▸ a plus, Format ▸ a letter T.
@@ -597,6 +624,10 @@ export function mountEditor(root, options = {}) {
   const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
+  // Comments in view (Randal, 26 Dec 2026): resolved threads hidden unless asked for, and a way to read the preview
+  // without any highlights. Both remembered for the session.
+  const showResolvedItem = COMMENTS_ON && mi('show-resolved', 'Show resolved comments', { kind: 'menuitemcheckbox' });
+  const previewCommentsItem = COMMENTS_ON && mi('preview-comments', 'Show comments in preview', { kind: 'menuitemcheckbox' });
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
   // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
@@ -646,20 +677,23 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
+    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
+      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
       mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
-      sep(), editItem]],
+      sep(), COMMENTS_ON && mi('comment', 'Comment…', { key: MAC ? '⌥M' : 'Alt+M' }), sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
       mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
       mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
-    ['Tools', [TOOLS.count && mi('count', 'Count…'), sep(),
+    ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
       cuesItem, sep(),
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
-  ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd) && !(x === breakSub && !INSERT.break)))]).filter(([, list]) => list.length);
+  ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
+    .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
+    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd) && !(x === breakSub && !INSERT.break)))]).filter(([, list]) => list.length);
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
     const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
@@ -702,7 +736,8 @@ export function mountEditor(root, options = {}) {
     el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
       ib('table', 'Table', { show: true })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
-      o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
+      o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
+      COMMENTS_ON && ib('comment', 'Comment', { show: true, extra: { title: `Comment on the selected words (${MAC ? '⌘⌥M' : 'Ctrl+Alt+M'})` } })].filter(Boolean)),
     el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
       ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
     el('div', { class: 'di-group' }, [editButton])
@@ -711,6 +746,9 @@ export function mountEditor(root, options = {}) {
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
   for (const b of insertRow.querySelectorAll('button[data-cmd]')) if (INSERT_OFF.has(b.dataset.cmd)) b.remove();
   for (const g of insertRow.querySelectorAll(':scope > .di-group')) if (!g.children.length) g.remove();
+  // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
+  // pane exists, below); Insert keeps Comment… alone.
+  if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; root.classList.add('di-comment-only'); }
   // The limit meter (limits.js): a thin bar between the menus and the text, shown only when the document has a limit
   // (words, characters, paragraphs, or pages, from any layer of its settings), and not at all with `meter: false`.
   // It shows the limit closest to full, as a bar and a small percent; hovering or focusing it shows every limit, in
@@ -725,12 +763,13 @@ export function mountEditor(root, options = {}) {
   [el('span', { class: 'di-meter-track', 'aria-hidden': 'true' }, [meterFill]), meterLabel, meterTip]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
-  const tidyChips = text => chipsIn(text);
+  const tidyChips = text => (COMMENT_ONLY ? [] : chipsIn(text)).concat(commentChips(text)).sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      announce: msg => announce(msg), tidy: store.get('tidy') !== '0' })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: text => commentMarksIn(text) })
     : el('textarea', { class: 'di-source', spellcheck: 'true', 'aria-label': 'The article, in Markdown' });
   const sourceBox = source.element || source;
+  if (COMMENT_ONLY) { if (source.tidy) source.setReadOnly?.(true); else source.readOnly = true; sourceBox.setAttribute('aria-description', 'Read only: select words, then Insert → Comment… (' + (MAC ? '⌘⌥M' : 'Ctrl+Alt+M') + ').'); }
   const sourceFocused = () => (source.tidy ? source.focused : document.activeElement === source);
   // The text pane's focus ring (di-ring) only when the keyboard brought focus there: Tab, Enter on a menu item, Escape
   // from a dialog. After a click, or a menu item chosen with the mouse (Start again, a dialog's Close), focus still goes
@@ -794,7 +833,9 @@ export function mountEditor(root, options = {}) {
   const grammarlyNote = el('span', { class: 'di-note-on', text: 'Grammarly on', hidden: true });
   // After a Save makes a version: Name it, in place (the proposal's "Version saved, 14:02 · Name it").
   const nameIt = el('button', { type: 'button', class: 'di-link-button', text: 'Name it', hidden: true });
-  const status = el('div', { class: 'di-status' }, [counts, updating, grammarlyNote, saved, nameIt, live]);
+  // "3 comments": opens the Comments list; hidden while there are none.
+  const commentCount = el('button', { type: 'button', class: 'di-link-button di-comment-count-button', hidden: true });
+  const status = el('div', { class: 'di-status' }, [counts, commentCount, updating, grammarlyNote, saved, nameIt, live]);
   const exitPlain = el('button', { type: 'button', class: 'di-exit-plain', text: 'Leave plain (Esc)', hidden: true });
   const recoverText = el('span'), recoverButton = el('button', { type: 'button', class: 'di-primary', text: 'Restore them' });
   const discardButton = el('button', { type: 'button', class: 'di-quiet', text: 'Discard' });
@@ -864,7 +905,12 @@ export function mountEditor(root, options = {}) {
   // ---------- The whole file: front matter (the Details panel) and body (the text box) ----------
   // Without `fields` there is no front matter here: the text box holds everything given, as before 0.5.
   let frontMatter = '', panel = null;
-  const whole = () => frontMatter + source.value;
+  // Comment threads ({comment threads} … {comment end} at the end of the text, comments.js) are kept out of the text
+  // box and Tidy view, so they are never edited by hand there (Randal, 25 Dec 2026): the comment dialogs change them.
+  // They go back on, byte for byte, wherever the whole text is read (Save, editor.text, versions, merges).
+  let commentStore = '';
+  const full = () => source.value + commentStore;
+  const whole = () => frontMatter + full();
 
   // ---------- Events for hosts (src/editor/host.js) ----------
   const EVENTS = HOST_EVENTS;
@@ -881,12 +927,18 @@ export function mountEditor(root, options = {}) {
     events.emit('provenance', provenance(kind, whole(), { start: off + range.start, end: off + range.end }, detail));
   }
   // Take a whole file: draw its front matter into the panel; return the body for the text box.
+  // The comment threads at the end are lifted off into commentStore (whole() puts them back, byte for byte).
+  function liftStore(body) {
+    const kept = COMMENTS_ON ? splitStore(body) : { body, store: '' };
+    commentStore = kept.store;
+    return kept.body;
+  }
   function load(text) {
-    if (!fields) return text;
+    if (!fields) return liftStore(text);
     const parts = splitFrontMatter(text);
     frontMatter = parts.frontMatter;
     drawPanel();
-    return parts.body;
+    return liftStore(parts.body);
   }
   // The Details panel keeps its own copy of the front matter: drawn again whenever something else changes it.
   function drawPanel() {
@@ -981,7 +1033,8 @@ export function mountEditor(root, options = {}) {
     return out;
   }
   function countWords(settings = docSettings(), selection = null) {
-    return wordCount(source.value, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
+    const counted = !hasComments(source.value) ? source.value : selection ? blankComments(source.value) : stripComments(source.value);
+    return wordCount(counted, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
   }
   const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
   // The What counts tab's example: "4,212 / 4,000 words, 212 over".
@@ -1121,6 +1174,9 @@ export function mountEditor(root, options = {}) {
   }
   // A chip was chosen: put the cursor in it and open its form.
   function openChip(at) {
+    const ca = COMMENTS_ON && findComments(full()).anchors.find(a => a.open.start === at || a.close?.start === at);
+    if (ca) { source.setSelectionRange(at, at); openComment(ca.id); return; }
+    if (COMMENT_ONLY) return;
     const bx = findBoxes(source.value, { presets: BOX_PRESETS }).boxes.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
     if (bx) { source.setSelectionRange(at, at); editBox(bx); return; }
     const brk = breakAt(at);
@@ -1312,7 +1368,7 @@ export function mountEditor(root, options = {}) {
     // cite.inator's citation panel, as on the site, when the host has loaded it (citation-inspector.mjs and .css);
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
-    const r = renderArticle(source.value, { render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
+    const r = renderArticle(full(), { comments: COMMENTS_ON ? 'mark' : 'strip', render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
       math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions() });
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
@@ -1324,6 +1380,8 @@ export function mountEditor(root, options = {}) {
     drawFigures(r.jsFigures);
     // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
+    // Comments: the commented words highlighted (in the editor only), and their count in the status line.
+    drawComments();
     note.hidden = r.formatted;
     if (r.compileError) { note.hidden = false; note.textContent = 'Citations show each work\'s note: the citation compiler stopped (' + r.compileError + ').'; }
     title.textContent = (panel && typeof panel.values().title === 'string' && panel.values().title) || r.title;
@@ -1366,6 +1424,9 @@ export function mountEditor(root, options = {}) {
   // A change the editor makes for a reason (a block form, a file, Import, insert(), Restore): the 'change' event names
   // `why`, and with `detail` the new words get a 'provenance' event of that kind. Returns where they are in the text box.
   function replaceAs(why, start, end, text, select, detail) {
+    // Comment-only: the writer's own edits (a block's form, Proofread, a paste, an import) don't reach the text; the
+    // editor's comments, and the host's changes (insert(), merges, restores, a reset, a file), do.
+    if (COMMENT_ONLY && ['block', 'paste', 'proofread', 'import', 'open-file'].includes(why)) { announce('The text is read only here: only comments can be added.'); return { start, end: start }; }
     feed.flush();   // typing still waiting is reported as typing, first
     // A big change (Import a file, Import citations, Reset, a large paste) gets a version just before and just after.
     const big = auto && (BIG_CHANGES[why] || (why === 'paste' && auto?.isBig(text))) ? whole() : null;
@@ -1554,6 +1615,8 @@ export function mountEditor(root, options = {}) {
         replace: (a, b, t, sel) => replaceAs('proofread', a, b, t, sel, {}), announce, focus: () => source.focus() });
     },
     grammarly: () => setGrammarly(grammarlyItem.getAttribute('aria-checked') !== 'true'),
+    'show-resolved': () => setShowResolved(!showResolved),
+    'preview-comments': () => setPreviewComments(!previewComments),
     import: async () => {
       typed.reviewed = true;
       const { openImport } = await import('./importer.js');
@@ -1580,6 +1643,158 @@ export function mountEditor(root, options = {}) {
       replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'box' }), announce, focus: () => source.focus() }, found, { presets: BOX_PRESETS });
   }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
+  // ---------- Comments (comments.js, comments-dialog.js) ----------
+  // Every change goes through commentEdit: comments.js works on the whole text (the text box and the threads kept
+  // beside it); the text box gets only the change to its own words (one undoable step), and the threads are kept
+  // again. Undo in the text undoes anchors only: a thread whose anchors are undone shows in the list as having lost
+  // its words, to delete or keep.
+  // View → Show resolved comments (off) and Show comments in preview (on), kept for the session (sessionStorage).
+  const SESSION_VIEW = 'draft.inator:comments-view';
+  const viewKept = () => { try { return JSON.parse(sessionStorage.getItem(SESSION_VIEW) || '{}') || {}; } catch { return {}; } };
+  const keepView = () => { try { sessionStorage.setItem(SESSION_VIEW, JSON.stringify({ resolved: showResolved, preview: previewComments })); } catch { /* not kept */ } };
+  let showResolved = viewKept().resolved === true, previewComments = viewKept().preview !== false;
+  function setShowResolved(on, quiet) {
+    showResolved = !!on;
+    showResolvedItem?.setAttribute('aria-checked', String(showResolved));
+    keepView();
+    if (source.tidy) source.refresh?.();
+    if (!quiet) { render(); announce(showResolved ? 'Resolved comments shown.' : 'Resolved comments hidden.'); }
+  }
+  function setPreviewComments(on, quiet) {
+    previewComments = !!on;
+    previewCommentsItem?.setAttribute('aria-checked', String(previewComments));
+    keepView();
+    if (!quiet) { render(); announce(previewComments ? 'Comments shown in the preview.' : 'No comments in the preview: the text reads clean.'); }
+  }
+  const COMMENTER = 'draft.inator:commenter';
+  function writable(fn) {
+    if (!COMMENT_ONLY) return fn();
+    if (source.tidy) source.setReadOnly?.(false); else source.readOnly = false;
+    try { return fn(); } finally { if (source.tidy) source.setReadOnly?.(true); else source.readOnly = true; }
+  }
+  function commentEdit(fn) {
+    let r;
+    try { r = fn(full()); } catch (e) { return { error: e.message }; }
+    if (!r || r.error) return r || { error: 'Nothing changed.' };
+    const next = splitStore(r.text), was = source.value, body = next.body;
+    const storeChanged = next.store !== commentStore;
+    commentStore = next.store;
+    if (body !== was) {
+      let a = 0; while (a < was.length && a < body.length && was[a] === body[a]) a++;
+      let z = 0; while (z < was.length - a && z < body.length - a && was[was.length - 1 - z] === body[body.length - 1 - z]) z++;
+      writable(() => replaceAs('comments', a, was.length - z, body.slice(a, body.length - z)));
+    } else if (storeChanged) changed('comments');
+    if (source.tidy) source.refresh?.();
+    render();
+    return r;
+  }
+  const commenter = name => { const a = normalizeActor(o.actor); return a?.name ? a : name; };
+  // People (people.js): the host's `people` (an object keyed by actor id or name, or a function given an actor), or
+  // window.DRAFT_PEOPLE; the writer's own actor may carry avatar, initials, and colour too.
+  const peopleOption = () => o.people ?? window.DRAFT_PEOPLE ?? null;
+  function personFor(by, actor) {
+    const people = peopleOption(), me = o.actor && typeof o.actor === 'object' ? o.actor : null, mine = normalizeActor(o.actor);
+    const own = (x, k) => x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, k) ? x[k] : null;
+    const isMe = who => !!(me && mine && (who.id ? who.id === mine.id : who.name === mine.name));
+    // What the host's people say wins; for the writer, their actor's avatar, initials, and colour fill in the rest.
+    const lookup = who => {
+      let g = null;
+      try { g = typeof people === 'function' ? people(who) : own(people, who.id) || own(people, who.name); } catch { g = null; }
+      if (isMe(who)) g = { avatar: me.avatar, initials: me.initials, colour: me.colour ?? me.color, kind: me.kind, ...(g && typeof g === 'object' ? g : {}) };
+      return g;
+    };
+    return personOf(by, lookup, actor || null);
+  }
+  // Comment boxes follow View → Grammarly, as the text does: off unless it's on.
+  const commentBoxes = new Set();
+  const grammarlyOn = () => grammarlyItem.getAttribute('aria-checked') === 'true';
+  function writingBox(box) {
+    for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) { if (grammarlyOn()) box.removeAttribute(a); else box.setAttribute(a, 'false'); }
+    commentBoxes.add(box);
+  }
+  const threadsNow = () => findComments(full()).threads;
+  const commentBridge = () => ({
+    el, root, announce, focus: () => source.focus(), date: reportDate(), canDelete: true,
+    who: () => normalizeActor(o.actor)?.name || null,
+    rememberedName: () => { try { return localStorage.getItem(COMMENTER) || ''; } catch { return ''; } },
+    rememberName: n => { try { localStorage.setItem(COMMENTER, n); } catch { /* not remembered */ } },
+    thread: id => threadsNow().find(t => t.id === id) || null,
+    threads: threadsNow,
+    text: full,
+    quote: t => quoteOf(full(), t.anchor),
+    reply: (id, words, name) => commentEdit(t => replyTo(t, id, { by: commenter(name), text: words })),
+    resolve: (id, on, name) => commentEdit(t => setResolved(t, id, on, { by: commenter(name) })),
+    remove: id => commentEdit(t => deleteThread(t, id)),
+    tag: (id, tag, on) => commentEdit(t => setTag(t, id, tag, on)),
+    person: personFor, icon, writingBox,
+    goTo: id => {
+      const a = findComments(full()).anchors.find(x => x.id === id);
+      if (!a) return;
+      source.focus(); source.setSelectionRange(a.inner.start, a.inner.end);
+      announce(a.point ? 'At the comment.' : 'The commented words are selected.');
+    },
+    showResolved: { get: () => showResolved, set: v => { setShowResolved(v, true); render(); } },
+    copyReport: r => copyReport(r, { announce })
+  });
+  function newComment() {
+    if (!COMMENTS_ON) return;
+    const a = source.selectionStart, z = source.selectionEnd;
+    const quote = stripComments(source.value.slice(Math.min(a, z), Math.max(a, z))).replace(/\s+/g, ' ').trim();
+    openNewComment({ ...commentBridge(), quote: quote.length > 160 ? quote.slice(0, 159) + '…' : quote,
+      add: (words, name, tags) => commentEdit(t => addComment(t, { start: a, end: z, by: commenter(name), text: words, tags })) });
+  }
+  const openComment = id => openThread(commentBridge(), id);
+  const openComments = () => openCommentsList(commentBridge());
+  // Tidy view: each anchor a chip; the commented words underlined and tinted (overlaps go deeper).
+  function commentChips(text) {
+    if (!COMMENTS_ON || !hasComments(text)) return [];
+    const { anchors, threads } = findComments(text + commentStore), out = [];
+    for (const a of anchors) {
+      if (a.end > text.length) continue;
+      const t = threads.find(x => x.id === a.id), n = t ? t.messages.length : 0;
+      // A resolved thread's chips, with Show resolved comments off: very muted (still chips, so the tag stays whole).
+      const hidden = t && !t.open && !showResolved;
+      const words = (t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?') + (t?.urgent && t.open ? ' ⚑' : '');
+      const about = t && t.messages.length ? threadSummary(t, 80) : 'no thread found';
+      out.push({ from: a.open.start, to: a.open.end, kind: hidden ? 'comment-hidden' : t && !t.open ? 'comment-resolved' : 'comment', text: hidden ? '✓' : words,
+        title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
+      if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: hidden ? 'comment-hidden' : 'comment-end', text: hidden ? '·' : 'end',
+        title: `The end of the comment ${a.id}. Click, or press Enter just before it, to open it.` });
+    }
+    return out;
+  }
+  function commentMarksIn(text) {
+    if (!COMMENTS_ON || !hasComments(text)) return [];
+    const { anchors, threads } = findComments(text + commentStore);
+    return anchors.filter(a => !a.point && a.inner.end <= text.length && a.inner.end > a.inner.start).map(a => {
+      const t = threads.find(x => x.id === a.id);
+      if (t && !t.open && !showResolved) return null;
+      return { from: a.inner.start, to: a.inner.end, class: 'di-tidy-cm' + (t && !t.open ? ' di-tidy-cm-resolved' : ''), title: t ? threadSummary(t, 100) : 'A comment' };
+    }).filter(Boolean);
+  }
+  function drawComments() {
+    if (!COMMENTS_ON) { commentCount.hidden = true; return; }
+    const threads = hasComments(full()) ? threadsNow() : [];
+    // View → Show comments in preview off: no highlights at all, so the text reads clean.
+    if (previewComments) drawCommentMarks(preview, threads, { showResolved }); else unmarkComments(preview);
+    commentCount.hidden = !threads.length;
+    commentCount.textContent = countText(threads);
+    commentCount.title = 'Open the comments list';
+  }
+  commentCount.addEventListener('click', () => openComments());
+  // The preview: a highlighted stretch (or a point) opens its thread, by click or Enter or Space.
+  const commentHit = e => { const m = e.target.closest && e.target.closest('.di-comment-mark:not(.di-comment-quiet), .di-comment-point:not(.di-comment-quiet)'); return m && preview.contains(m) ? m.dataset.diComment : null; };
+  preview.addEventListener('click', e => { const id = commentHit(e); if (id && !window.getSelection()?.toString()) { e.preventDefault(); openComment(id); } });
+  preview.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const id = commentHit(e); if (id) { e.preventDefault(); openComment(id); } });
+  if (COMMENTS_ON) Object.assign(COMMANDS, { comment: newComment, comments: openComments });
+  // ⌘⌥M (Ctrl+Alt+M): a comment on the selection, from anywhere in the editor. ⌘M is Equation…; AltGr (which some
+  // keyboards report as Ctrl+Alt) is left alone, so it still types its character.
+  if (COMMENTS_ON) root.addEventListener('keydown', e => {
+    if (e.code !== 'KeyM' || !e.altKey || e.shiftKey || (MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return;
+    if (e.getModifierState?.('AltGraph')) return;
+    if (e.target.closest?.('dialog')) return;
+    e.preventDefault(); newComment();
+  });
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
   function updateEditButton() {
@@ -1594,7 +1809,7 @@ export function mountEditor(root, options = {}) {
     // Ctrl+E still opens what the cursor is beside.
     const hide = !!source.tidyOn;
     editButton.hidden = hide;
-    if (editItem) { editItem.hidden = hide; editItem.previousElementSibling.hidden = hide; }
+    if (editItem) { editItem.hidden = hide; if (editItem.previousElementSibling) editItem.previousElementSibling.hidden = hide; }
   }
 
   // ---------- The block dialog ----------
@@ -1700,6 +1915,10 @@ export function mountEditor(root, options = {}) {
       if (on) box.removeAttribute(a); else box.setAttribute(a, 'false');
     }
     grammarlyItem.setAttribute('aria-checked', String(on));
+    for (const b of commentBoxes) {
+      if (!b.isConnected) { commentBoxes.delete(b); continue; }
+      for (const a of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) { if (on) b.removeAttribute(a); else b.setAttribute(a, 'false'); }
+    }
     grammarlyNote.hidden = !on || !grammarlyNote.dataset.here;
     store.set('grammarly', on ? '1' : '0');
     if (!quiet) announce(on ? 'Grammarly may check the text. It reads markers and maths as mistakes; ignore those.' : 'Grammarly is off in the text.');
@@ -1826,7 +2045,7 @@ export function mountEditor(root, options = {}) {
     if (act === 'find') findBar.show(); else findBar.next(act === 'previous');
   }, true);
   source.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
     const k = e.key.toLowerCase();
     const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[k];
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
@@ -1916,6 +2135,9 @@ export function mountEditor(root, options = {}) {
     const inspector = copy.querySelector(':scope > citation-inspector');
     if (inspector) inspector.replaceWith(...inspector.childNodes);
     copy.querySelectorAll('.di-here').forEach(n => n.classList.remove('di-here'));
+    // Comments are never published: highlights out, then checked (a leak stops the export).
+    unmarkComments(copy);
+    assertNoComments(copy.innerHTML, whole());
     copy.querySelectorAll('[aria-busy]').forEach(n => n.removeAttribute('aria-busy'));
     await Promise.all([...copy.querySelectorAll('img[src]')].map(async img => {
       let url;
@@ -2080,6 +2302,22 @@ export function mountEditor(root, options = {}) {
   const CTX = resolveContextMenu(o);
   for (const p of CTX.problems) console.warn('draft.inator: ' + p);
   const contextItems = createContextItems();
+  // Comments: Comment… on a selection; Open comment thread inside a highlighted stretch (the innermost, where comments
+  // overlap; a resolved one only while resolved comments are shown).
+  const commentIn = (start, end) => {
+    if (!COMMENTS_ON || !hasComments(full())) return null;
+    const { anchors, threads } = findComments(full());
+    const a = Math.min(start, end) - frontMatter.length, z = Math.max(start, end) - frontMatter.length;
+    const hits = anchors.filter(x => !x.point && x.inner.start <= a && z <= x.inner.end && x.inner.end > x.inner.start)
+      .filter(x => { const t = threads.find(y => y.id === x.id); return t && (t.open || showResolved); })
+      .sort((p, q) => (p.inner.end - p.inner.start) - (q.inner.end - q.inner.start));
+    return hits[0]?.id || null;
+  };
+  if (COMMENTS_ON) {
+    contextItems.add({ id: 'comment', label: 'Comment…', icon: 'comment', key: MAC ? '⌘⌥M' : 'Ctrl+Alt+M', when: ctx => ctx.kind === 'selection', run: () => newComment() });
+    contextItems.add({ id: 'comment-thread', label: 'Open comment thread', icon: 'comments', when: ctx => ctx.kind !== 'chip' && !!commentIn(ctx.selection.start, ctx.selection.end),
+      run: ctx => { const id = commentIn(ctx.selection.start, ctx.selection.end); if (id) openComment(id); } });
+  }
   const canWrite = !!(globalThis.navigator?.clipboard?.writeText && window.isSecureContext);
   let ctxMenu = null, ctxKeyHeld = false;
   const keyText = k => (k && k.length === 1 ? keyName(k) : k);
@@ -3211,6 +3449,7 @@ export function mountEditor(root, options = {}) {
     setToolbar(store.get('toolbar') !== '0', true);
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
+    if (COMMENTS_ON) { setShowResolved(showResolved, true); setPreviewComments(previewComments, true); }
     // A body kept before the panel was turned on would replace the front matter with nothing: never offered.
     const drafts = !o.storageKey ? [] : readDrafts().filter(d => !(fields && splitFrontMatter(given).frontMatter && !splitFrontMatter(d.draft.text).frontMatter));
     if (VERS.on) startVersions(given, null);
@@ -3230,6 +3469,10 @@ export function mountEditor(root, options = {}) {
   const api = {
     ready,
     get text() { return whole(); },
+    /** The comment threads in the text (comments.js): { id, messages, resolved, reopened, open, tags, urgent, anchored, point }. */
+    comments() { return findComments(whole()).threads.map(t => ({ id: t.id, messages: t.messages, resolved: t.resolved, reopened: t.reopened, open: t.open, tags: t.tags, urgent: t.urgent, anchored: !!t.anchor, point: !!t.anchor?.point })); },
+    /** Open the Comments list (Tools → Comments…). */
+    openComments() { if (COMMENTS_ON) openComments(); },
     /** Citations still typed by hand: { count, examples }. */
     get handTyped() { return { count: typed.count, examples: typed.examples.slice() }; },
     set text(v) { feed.flush(); const before = whole(); base = v; source.value = load(v); lastWhole = whole(); render(); updateEditButton(); showSaveBlocked(); checkCuesSoon(); feed.changed('api'); if (VERS.on && before !== lastWhole) aroundBig('replace', before); },

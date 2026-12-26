@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+- **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
+  this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
+  reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or
+  `{comment point | id:…}`, paired by id so comments may cross, cover the same words, and run across paragraphs and
+  boxes; the threads as JSON (messages with author, time, and Markdown text; who resolved and when) in one
+  `{comment threads}` … `{comment end}` block at the end. The editor keeps that block out of the text box and Tidy
+  view (only the comment dialogs change it) and puts it back byte for byte. **Insert → Comment…** (⌘⌥M, Ctrl+Alt+M),
+  a thread dialog (Reply, Resolve or Reopen, Delete thread), and **Tools → Comments…** (also the status line's
+  "3 comments": filter, Show resolved, Copy report); dialogs move by their headings. Highlighted in the preview and in
+  Tidy view, in the editor only. `renderArticle` strips comments by default and throws `CommentLeakError` if anything
+  would leak; an HTML export is checked the same way. `merge3` merges the threads as data: concurrent replies are
+  both kept, in time order. `mode: 'comment'` opens the editor comment-only; `comments: false` turns comments off.
+  `editor.comments()`, `editor.openComments()`. New modules `src/editor/comments.js` (pure: `findComments`,
+  `stripComments`, `assertNoComments`, `addComment`, `replyTo`, `setResolved`, `deleteThread`, `mergeStores`, …) and
+  `src/editor/comments-dialog.js`; `tidySource` gains `marks` and `setReadOnly`. The demo's **`?sample=comments`**.
+  Additive to the data contract ("Comments"); it adds a tag to the tag-language proposal (#132), for Randal's
+  decision. Tests in `test/comments.test.js` and `test/browser/comments.check.cjs`.
+  - **From Randal's review (25 Dec 2026):**
+    - **People's pictures.** A small round avatar beside each author's name, in a thread and in the Comments list. Hosts
+      pass people through a new `people` option (`{ [idOrName]: { name, avatar, initials, colour, kind } }`, or a
+      function given `{ id, name, kind }`) or `window.DRAFT_PEOPLE`; the `actor` option may carry the same fields.
+      Pictures are `<img>`s with the host's address (allow it in `img-src`); without one, initials on a colour worked
+      out from the name; a model (`kind: 'model'`) is square-cornered with a mark. New module `src/editor/people.js`.
+      Nothing about people is written into the page. The demo's `?sample=comments` passes drawn, generic avatars for
+      Mara Ellison, Jun Park, and Ada Quinn (`demo/editor/avatars/`), and a review bot's message shows a model's.
+    - **Messages show a little Markdown:** emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`),
+      line breaks, and paragraphs, read by `parseMessage` and built as DOM nodes (`messageNodes`), never `innerHTML`.
+      Everything else, HTML and `javascript:` links included, shows as text.
+    - **Urgent:** a quiet flag toggle, Mark urgent, in the new-comment and thread dialogs, stored as
+      `tags: ["urgent"]` in the thread's JSON (other tags kept as written; tags merge as a set). Urgent threads are
+      flagged in the list, on their highlight, and on their Tidy chip; the list has Urgent only. `setTag`, `URGENT`.
+      String lists in the threads are written `["a", "b"]`.
+    - A **Comment** button in the insert row (with Footnote, Citation, and Cross-ref), and icons for Insert →
+      Comment… and Tools → Comments….
+    - **Show resolved** is a toggle button (`aria-pressed`), like Copy report. The yellow bar beside it was the
+      Show resolved label borrowing `di-check`, the class forms.js uses for a "check before saving" field; gone.
+    - The help text under "Your comment", and similar lines in the other comment dialogs, are cut.
+    - Comment boxes follow View → Grammarly, as the text does (`data-gramm` and the like set to `false` unless it's on).
+    - The comment dialogs are made movable by `watchDialogs` (#106), like every other dialog, so they remember their
+      place for the session; the stopgap `movableDialog` is gone.
+  - **Randal's review (26 Dec 2026).**
+    - **View → Show resolved comments**, off by default and kept for the session: resolved threads aren't highlighted
+      in the preview or Tidy view, and their Tidy chips are very muted. The Comments list's Show resolved follows it.
+    - **View → Show comments in preview**, on by default and kept for the session: off, the preview shows no comment
+      highlights at all. It is the preview's only: in Tidy view the chips show where comments' tags are.
+    - **Compare versions, Who wrote what, and the Versions panel** no longer show the `{comment threads}` JSON: they
+      compare the text without it and list what happened to the threads in words ("Comment k3x9: Jun Park replied",
+      "Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”"), diffed by thread
+      and message. Anchors show as small chips. New in comments.js: `storeless`, `threadChanges`,
+      `threadChangesText`, `anchorChip`; in diff-view.js: `commentChipNodes`, `renderThreadChanges`;
+      `compareSummary` takes `comments`.
+    - **Context menu:** Comment… on a selection, and Open comment thread inside a highlighted stretch, added through
+      `contextItems`.
+
 - **The Box dialog, reworked like the Figure dialog** (Randal's review, 26 Dec 2026). Changes the dialog and how a box
   is spaced; nothing a block reads or writes (`padding:` and its words were already in the grammar).
   - Preset, Title, and Label at the top, always in view (Label was at the bottom).
