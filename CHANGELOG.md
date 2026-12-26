@@ -34,27 +34,40 @@ for images and live figures, with a licence menu; **printing and PDF as a paper*
 footers, page numbers, and a Page tab in Document settings; **movable and resizable dialogs**; **the toolbar and menus
 from one command registry**, Format before Insert, rows that wrap on small screens, and **Customize toolbar**; **keys
 for the arrangement** (⌘\ for Write only and back, ⌥⌘1–4); a **reworked Box dialog** with a Padding field; **drag
-chips**, **footnote chips**, and a **right-click menu** in the text; **cue suggestions**, which keep a writer's own
-cue, with a Cue field; **host options and events** for embedding (`insert`, `layouts`, and the `input` and `selection`
-events); **document settings** (placement of figures, tables, and footnotes, citation styles, and bundles, in a tabbed
-dialog), Word import with figure captions, the demo's **look switch**, and **bin/serve** by pull request number. -
-**Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
-**File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
-plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then More…
-(Versions…). Each asks first ("Revert to the version saved at 2:32 PM? Your changes since then are kept as a version
-you can go back to."; another day, "saved on Dec 24, 6:46 PM", as the Versions list writes dates), keeps the current
-text as a version (reason `before-revert`, never pruned), then restores the target as Restore does: one Undo step, and
-a `restored` version (reason `revert`). Dimmed when there is nothing to go back to or the text already matches it. On
-whenever versions are on (a host's store too, with `file.save: false`); absent without them; the new `file.revert`
-option (`false` takes it out; a function replaces it). The design choice ("last save" versus Randal's "last named
-save") is in `docs/versions-and-save.md`, "Revert". New module `revert.js` (pure); `VERSION_REASONS` gains
-`before-revert` and `revert`; `prunable` keeps what a Revert kept. Tests: `test/revert.test.js`, and
-`test/browser/revert.check.cjs` (Playwright). Nothing a block reads or writes in a page changes. - **A dialog's
-buttons: no focus ring after the mouse, and one ring over the border from the keyboard** (Randal, 26 Dec 2026, Safari:
-Revert's confirm, opened with the mouse, showed a thick ring a gap outside Cancel's border, doubled). Every dialog's
-buttons shared it; they now get the selects' keyboard-only ring (`di-ring`, #150). Times have no padded hour ("6:46
-PM", not "06:46 PM"): `whenLabel` and the Versions list share a new `timeLabel`. Checked in
-`test/browser/focus-ring.check.cjs` (Chromium and WebKit).
+chips**, **footnote chips**, and a **right-click menu** in the text (with Stop wrapping here after a floated figure or
+box); **cue suggestions**, which keep a writer's own cue, with a Cue field; **host options and events** for embedding
+(`insert`, `layouts`, and the `input` and `selection` events); **document settings** (placement of figures, tables,
+and footnotes, citation styles, and bundles, in a tabbed dialog), Word import with figure captions, the demo's **look
+switch**, and **bin/serve** by pull request number.
+
+- **The text pane's focus ring stays keyboard-only** (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue border round
+  the whole text pane). Once the keyboard had put the ring on the text, a click in the text left it on (focus was
+  already there, so nothing took it off); and a key used to leave the window (⌘Tab, ⌘⇧4 for a screenshot) counted
+  when the browser gave focus back to the text on return. A pointer pressed in the text now takes the ring off, and
+  leaving the window forgets the keys. None of the mouse's other ways back to the text brought it (dialogs closed,
+  moved, or resized; the context menu; Find; chips dragged or clicked; comment threads; Arrangement; Pages):
+  `test/browser/focus-ring.check.cjs` now covers each, in Chromium and WebKit, and File → Open…'s Bring in dialog.
+- **Stop wrapping in the context menu.** Insert ▸ Break ▸ has it beside Page, Column, and Section (#163), and with the
+  caret just after a floated figure or box (only there) the menu offers **Stop wrapping here** at the top, beside
+  Insert ▸. New `afterFloat(text, at, floatEnds)` in `breaks.js`. Nothing a block reads or writes in a page changes.
+- **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
+  **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
+  plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then
+  More… (Versions…). Each asks first ("Revert to the version saved at 2:32 PM? Your changes since then are kept as a
+  version you can go back to."; another day, "saved on Dec 24, 6:46 PM", as the Versions list writes dates),
+  keeps the current text as a version (reason `before-revert`, never pruned), then restores the target as Restore
+  does: one Undo step, and a `restored` version (reason `revert`). Dimmed when there is nothing
+  to go back to or the text already matches it. On whenever versions are on (a host's store too, with
+  `file.save: false`); absent without them; the new `file.revert` option (`false` takes it out; a function replaces
+  it). The design choice ("last save" versus Randal's "last named save") is in `docs/versions-and-save.md`, "Revert".
+  New module `revert.js` (pure); `VERSION_REASONS` gains `before-revert` and `revert`; `prunable` keeps what a Revert
+  kept. Tests: `test/revert.test.js`, and `test/browser/revert.check.cjs` (Playwright). Nothing a block reads or
+  writes in a page changes.
+  - **A dialog's buttons: no focus ring after the mouse, and one ring over the border from the keyboard** (Randal,
+    26 Dec 2026, Safari: Revert's confirm, opened with the mouse, showed a thick ring a gap outside Cancel's border,
+    doubled). Every dialog's buttons shared it; they now get the selects' keyboard-only ring (`di-ring`, #150).
+    Times have no padded hour ("6:46 PM", not "06:46 PM"): `whenLabel` and the Versions list share a new `timeLabel`.
+    Checked in `test/browser/focus-ring.check.cjs` (Chromium and WebKit).
 
 - **The toolbar and menus come from one definition** (Randal, 26 Dec 2026: the Insert menu didn't match the insert
   row's order and separators, nor the Format menu the format buttons; "Can we make this happen automatically without

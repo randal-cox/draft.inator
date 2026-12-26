@@ -212,6 +212,23 @@ export function breakInsert(value, start, end = start, line = '{break page}') {
 }
 
 /**
+ * Whether an offset is just after a floated figure or box, where the context menu offers "Stop wrapping here": only
+ * spaces and line endings between the end of a float (`floatEnds`: where each floated figure's line, or a floated box's
+ * {box end} line, ends) and `at`, and the next line with anything on it isn't already a {break wrap}.
+ * @param {string} text
+ * @param {number} at
+ * @param {number[]} floatEnds
+ * @returns {boolean}
+ */
+export function afterFloat(text, at, floatEnds = []) {
+  const t = String(text);
+  if (!floatEnds.some(e => e <= at && /^[ \t\n]*$/.test(t.slice(e, at)))) return false;
+  const next = t.slice(at).split('\n').find(l => l.trim()) || '';
+  const m = BREAK.exec(next);
+  return !(m && m[1] === 'wrap');
+}
+
+/**
  * What Delete takes out: the break's line, its line ending, and one blank line, so the paragraphs either side are
  * separated by one blank line again.
  * @returns {{ start: number, end: number }}
