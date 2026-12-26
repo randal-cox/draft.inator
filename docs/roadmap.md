@@ -6,7 +6,7 @@ and the host taking it.
 ## Milestones
 
 The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a theme, so a release says something.
-Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. On that
+Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
 only the toolbar (#163) had merged by then. The older sections further down hold the detail and history.
 
 ### 0.6.1 · "Smoothing"
