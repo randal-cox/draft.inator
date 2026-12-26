@@ -47,7 +47,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
-| `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them. Default: all four |
+| `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
+| `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
 | `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
@@ -531,7 +532,10 @@ to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marke
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
 `reference`, `rule`, `break`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
 commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
-`pickLayout(offered, wanted)` (the first wanted arrangement that is offered).
+`pickLayout(offered, wanted)` (the first wanted arrangement that is offered). The arrangement keys:
+`layoutShortcut(event, mac)` (`{ toggle: true }`, `{ layout }`, or `null`; `event` may carry `altGraph`),
+`layoutKeyNames(mac)` (as the menu shows them), `toggleLayout(current, offered, back)` (where ⌘\ goes; `back` is the
+last two-pane arrangement), and `toggleLabel(offered)` (the toggle's menu name).
 
 ## Internal modules
 
@@ -558,7 +562,7 @@ Exported for tests; open them through the editor, not directly.
 | `edit-menu.js` | `EDIT_ITEMS`, `resolveEditMenu`, `riskyPattern`, `compileFind`, `findRegExp`, `searchText`, `findAll`, `expandReplacement`, `RANGE_NAMES`, `placeMatches`, `nextMatch`, `findStatus`, `matchLines`, `replaceMatches`, `replaceSummary`, `findShortcut` |
 | `find-dialog.js` | `createFindDialog` |
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
-| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
+| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
 | `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |
