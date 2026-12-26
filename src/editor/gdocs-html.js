@@ -10,7 +10,7 @@
 //     as <ul class="lst-kix_…-1"> (the level after the dash), links through https://www.google.com/url?q=…, footnotes
 //     as [1] links to #ftnt1 with their text at the end, comments as [a] links to #cmnt1.
 //
-// The result is plain Markdown: headings, paragraphs, emphasis (bold, italic, strikethrough, superscript, subscript),
+// The result is plain Markdown: headings, paragraphs, emphasis (bold, italic, underline as ++…++, strikethrough, superscript, subscript),
 // links, lists (nested, numbered), tables (merged cells written once, the cells they covered empty), horizontal rules,
 // footnotes, and pictures as {figure …} lines that a person still has to give alt text and a copy kept by the site.
 // Anything else is text. Pure: a small HTML reader of its own (no DOM, nothing run or fetched), so Node and the
@@ -73,7 +73,7 @@ function classStyles(tree) {
   return out;
 }
 const decl = (style, prop) => { let v = null; for (const m of String(style || '').matchAll(/(?:^|;)\s*([\w-]+)\s*:\s*([^;]*)/g)) if (m[1].toLowerCase() === prop) v = m[2].trim().toLowerCase(); return v; };
-const escapeMd = s => s.replace(/([\\*_`$[\]^~])/g, '\\$1');
+const escapeMd = s => s.replace(/([\\*_`$[\]^~])/g, '\\$1').replace(/(^|[^\w+\\])\+\+(?=[^\s+])/g, '$1\\+\\+');   // "++" that could open underlining
 const script = (mark, core) => mark + core.replace(/ /g, '\\ ') + mark;
 const quote = v => '"' + String(v).replace(/["\\{}]/g, '\\$&') + '"';
 const plural = (n, one, many) => (n === 1 ? one : many);
@@ -108,7 +108,7 @@ export function googleDocsToMarkdown(html) {
   function inline(nodes, state = { b: false, i: false, s: false, sc: '' }) {
     const pieces = [];
     const walk = (n, st) => {
-      if (n.text != null) { const t = n.text.replace(/[\r\n]+/g, ' ').replace(/\u00a0/g, ' '); if (t) pieces.push({ t, ...st }); return; }
+      if (n.text != null) { const t = n.text.replace(/[\r\n]+/g, ' ').replace(/\u00a0/g, ' '); if (t) pieces.push({ t, ...st, u: !!st.u && !st.a }); return; }
       const tag = n.tag;
       if (tag === 'br') { pieces.push({ raw: '\n' }); return; }
       if (tag === 'img') return;   // pictures are blocks of their own (below)
@@ -117,6 +117,7 @@ export function googleDocsToMarkdown(html) {
       if (tag === 'b' || tag === 'strong') s2.b = true;
       if (tag === 'i' || tag === 'em') s2.i = true;
       if (tag === 's' || tag === 'strike' || tag === 'del') s2.s = true;
+      if (tag === 'u' || tag === 'ins') s2.u = true;
       if (tag === 'sup') s2.sc = '^';
       if (tag === 'sub') s2.sc = '~';
       const fw = decl(css, 'font-weight');
@@ -124,7 +125,7 @@ export function googleDocsToMarkdown(html) {
       const fs = decl(css, 'font-style');
       if (fs) s2.i = fs === 'italic' || fs === 'oblique';
       const td = decl(css, 'text-decoration') || decl(css, 'text-decoration-line');
-      if (td) s2.s = /line-through/.test(td);
+      if (td) { s2.s = /line-through/.test(td); s2.u = /underline/.test(td); }
       const va = decl(css, 'vertical-align');
       if (va) s2.sc = va === 'super' ? '^' : va === 'sub' ? '~' : '';
       if (tag === 'a') {
@@ -136,7 +137,7 @@ export function googleDocsToMarkdown(html) {
           const url = unwrapLink(h);
           if (!safeHref(url)) { unsafeLinks++; for (const c of n.children) walk(c, s2); return; }
           const at = pieces.push({ raw: '[' }) - 1;
-          for (const c of n.children) walk(c, s2);
+          for (const c of n.children) walk(c, { ...s2, a: true });   // Google underlines links by hand: not underlining
           if (pieces.slice(at + 1).some(x => x.t && x.t.trim())) pieces.push({ raw: `](${href(url)})` }); else pieces.splice(at, 1);
           return;
         }
@@ -147,14 +148,15 @@ export function googleDocsToMarkdown(html) {
     const merged = [];
     for (const x of pieces) {
       const last = merged[merged.length - 1];
-      if (last && !x.raw && !last.raw && last.b === x.b && last.i === x.i && last.s === x.s && last.sc === x.sc) last.t += x.t; else merged.push({ ...x });
+      if (last && !x.raw && !last.raw && last.b === x.b && last.i === x.i && last.s === x.s && last.sc === x.sc && last.u === x.u) last.t += x.t; else merged.push({ ...x });
     }
     return merged.map(x => {
       if (x.raw) return x.raw;
       const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(x.t), core = escapeMd(m[2]);
       if (!core) return x.t;
       const mark = x.b && x.i ? '***' : x.b ? '**' : x.i ? '*' : '', strike = x.s ? '~~' : '';
-      return m[1] + strike + mark + (x.sc ? script(x.sc, core) : core) + mark + strike + m[3];
+      const u = x.u ? '++' : '';
+      return m[1] + u + strike + mark + (x.sc ? script(x.sc, core) : core) + mark + strike + u + m[3];
     }).join('').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/^\s+|\s+$/g, '');
   }
 

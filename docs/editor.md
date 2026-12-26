@@ -585,7 +585,7 @@ frequently used things in the base of the menu and some submenus for insertions 
 
 | Opened on | Top | Format ▸ | Insert ▸ |
 |---|---|---|---|
-| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Strikethrough, Superscript, Subscript, Code · Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | Citation…, Cross-reference…, Footnote · Equation…, Figure…, Box…, Table · Break ▸ (Page, Column, Section) |
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Underline, Strikethrough, Superscript, Subscript, Code · Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | Citation…, Cross-reference…, Footnote · Equation…, Figure…, Box…, Table · Break ▸ (Page, Column, Section) |
 | Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | as on a selection |
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |

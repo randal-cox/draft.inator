@@ -5,11 +5,20 @@
 // border, colour, and fill, and its bold first line as the title if they want; a one-cell table can go back to being a
 // table; Leave as paragraphs changes nothing. Nothing is boxed without a click.
 //
+// A long document draws the same kind of box many times (Randal, 26 Dec 2026: "It is a little onerous to click Make a
+// box a LOT of times … It would be great to get asked once"), so the review asks once per kind: proposals with the same
+// look (where they came from, and the border's width, style, and colour, and the fill) are one group, shown by its
+// first example and a count, decided together (Make boxes, Keep tables, or Leave as paragraphs, in the file's look,
+// a preset's, or a box style named for them), with "Choose one by one" for the exceptions.
+//
 // Pure (no DOM): proposeBoxes(text, { seed, left }) finds each proposed stretch still in the editor's text, outside any
-// box; boxFor(item, choice) says what it will become; applyBox(text, item, choice) makes the edit. importNotes(result)
-// gathers what the review lists without proposing anything (comments the editor can't hold yet, styles it doesn't
-// know, what wasn't carried over).
+// box; groupBoxes(items) gathers them by look; boxFor(item, choice) says what one will become; applyBox(text, item,
+// choice) makes the edit, and applyBoxes(text, seed, keys, choice) makes it for a group, in one step. importNotes(result)
+// gathers what the review lists without proposing anything (comments the editor can't hold, styles it doesn't know,
+// what wasn't carried over).
 import { findBoxes, writeBoxOpen, BOX_END } from './box.js';
+
+const PRESET_NAME = /^[a-z][a-z0-9-]*$/;
 
 // A short, stable key for a stretch of text (FNV-1a), so a choice survives the review being drawn again.
 function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
@@ -47,9 +56,42 @@ export function proposeBoxes(text, { seed = [], left = new Set() } = {}) {
   return out.sort((a, b) => a.start - b.start);
 }
 
+/** A proposal's look, as a key: two with the same key are decided together. */
+export function boxSignature(item) {
+  const o = item.options || {};
+  return [item.from || 'border', o.border || 'thin', o.style || 'solid', o.colour || '', o.fill || ''].join('|');
+}
+
+/** Its look in words: "thin solid border", "medium dotted border in #783f04, fill #fce5cd". */
+export function describeLook(options = {}) {
+  return `${options.border || 'thin'} ${options.style || 'solid'} border${options.colour ? ` in ${options.colour}` : ''}${options.fill ? `, fill ${options.fill}` : ''}`;
+}
+
+/**
+ * The proposals gathered by look, in the order each look first comes: { key, signature, from, options, items, titled
+ * (how many have a bold first line) }. A look with one proposal is a group of one.
+ * @param {Array<object>} items  From proposeBoxes.
+ */
+export function groupBoxes(items = []) {
+  const groups = new Map();
+  for (const it of items) {
+    const sig = boxSignature(it);
+    if (!groups.has(sig)) groups.set(sig, { key: 'group:' + hash(sig), signature: sig, from: it.from || 'border', options: { ...(it.options || {}) }, items: [] });
+    groups.get(sig).items.push(it);
+  }
+  return [...groups.values()].map(g => ({ ...g, titled: g.items.filter(x => x.title).length }));
+}
+
+/** A box style's name as a preset name can be: lower case, letters, digits, and hyphens ("Side note" → "side-note"). */
+export function presetName(words) {
+  return String(words || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '');
+}
+
 /**
  * What confirming writes, for a choice: { as: 'box' | 'table', title: boolean (use the bold first line as the title;
- * default yes when there is one) }. Returns { insert, opener }.
+ * default yes when there is one), preset: a preset's name, or a new box style's ('' for none), look: 'file' (the
+ * file's border and fill, written out; the default with no preset or a new one) or 'preset' (the preset's own look:
+ * nothing written but its name) }. Returns { insert, opener }.
  */
 export function boxFor(item, choice = {}) {
   const as = choice.as || 'box';
@@ -60,7 +102,9 @@ export function boxFor(item, choice = {}) {
   const useTitle = !!item.title && choice.title !== false;
   let inner = item.text;
   if (useTitle && item.titleText && inner.startsWith(item.titleText)) inner = inner.slice(item.titleText.length).replace(/^\n+/, '');
-  const opener = writeBoxOpen(null, { ...item.options, ...(useTitle ? { title: item.title } : {}) });
+  const head = PRESET_NAME.test(choice.preset || '') ? choice.preset : '';
+  const look = head && choice.look === 'preset' ? {} : item.options;
+  const opener = writeBoxOpen(null, { ...(head ? { head } : {}), ...look, ...(useTitle ? { title: item.title } : {}) });
   return { insert: `${opener}\n${inner}\n${BOX_END}`, opener };
 }
 
@@ -74,6 +118,26 @@ export function applyBox(text, item, choice = {}) {
   if (text.slice(item.start, item.end) !== item.text) throw new Error('The text has changed since the review was drawn. Open it again.');
   const { insert } = boxFor(item, choice);
   return { text: text.slice(0, item.start) + insert + text.slice(item.end), start: item.start, end: item.end, insert };
+}
+
+/**
+ * One choice for many proposals (a group), as one edit: each found again in the text as it stands after the last, so
+ * the stretches stay right. Returns { text, done } (how many were made); proposals no longer in the text are skipped.
+ * @param {string} text
+ * @param {{ seed, left }} boxes  What proposeBoxes reads.
+ * @param {string[]} keys  The proposals' keys.
+ * @param {object} choice  As boxFor's; `as: 'leave'` changes nothing (the caller adds the keys to `left`).
+ */
+export function applyBoxes(text, boxes, keys, choice = {}) {
+  let done = 0;
+  if (choice.as === 'leave') return { text, done };
+  for (const key of keys) {
+    const it = proposeBoxes(text, boxes).find(x => x.key === key);
+    if (!it) continue;
+    const as = choice.as === 'table' && it.from !== 'table' ? 'box' : choice.as;
+    text = applyBox(text, it, { ...choice, as }).text; done++;
+  }
+  return { text, done };
 }
 
 /**

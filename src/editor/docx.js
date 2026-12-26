@@ -3,8 +3,10 @@
 // breaks, horizontal lines, equations as LaTeX ($…$, $$…$$, from Word's maths; src/editor/omml.js), pictures as figures
 // ({figure …}) with their captions where Word marks them as captions, comments (as comment threads, or listed), and
 // suggestions (tracked changes: listed, and accepted, rejected, or kept as comments as asked). What it can't carry
-// (images inside text, text boxes, crops, underlining) is counted and named, never dropped silently; what it can only
-// guess at (a caption, a box drawn as a border or a one-cell table) is named for a person to check, never applied.
+// (images inside text, text boxes, crops) is counted and named, never dropped silently; what it can only guess at (a
+// caption, a box drawn as a border or a one-cell table) is named for a person to check, never applied. Underlining
+// becomes ++underline++ (an addition to Markdown: docs/data-contract.md); a table of contents is left out (the editor
+// makes its own); a link to a heading becomes a link to its anchor, [text](#slug).
 // docs/import-google-docs.md has Google's quirks. Plain JavaScript: the browser's DecompressionStream unzips, and
 // DOMParser (or one passed in) reads the XML.
 import { ommlToLatex, tidyLatex, text as symbolsToLatex } from './omml.js';
@@ -45,7 +47,8 @@ const kids = n => [...(n.childNodes || [])].filter(c => c.nodeType === 1);
 const kid = (n, name) => kids(n).find(c => local(c) === name);
 const attr = (n, name) => { for (const a of n?.attributes || []) if ((a.localName || a.name).replace(/^.*:/, '') === name) return a.value; return null; };
 const on = e => !!e && !['0', 'false', 'off'].includes(attr(e, 'val') ?? 'true');
-const escapeMd = s => s.replace(/([\\*_`$[\]^~])/g, '\\$1');
+// "++" where it could open underlining (++text++; not "C++") is escaped too, so text never turns into it.
+const escapeMd = s => s.replace(/([\\*_`$[\]^~])/g, '\\$1').replace(/(^|[^\w+\\])\+\+(?=[^\s+])/g, '$1\\+\\+');
 // Superscript and subscript as Pandoc writes them (^st^, H~2~O): no unescaped spaces inside.
 const script = (mark, core) => mark + core.replace(/ /g, '\\ ') + mark;
 const andList = a => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1]);
@@ -94,8 +97,21 @@ function picture(d) {
   const blips = all('blip');
   if (blips.length !== 1 || all('wgp').length || all('grpSp').length) return { kind: 'other' };
   const holder = kids(d).find(c => local(c) === 'inline' || local(c) === 'anchor');
-  const pr = all('docPr')[0];
-  return { kind: 'image', id: attr(blips[0], 'embed'), link: attr(blips[0], 'link'), alt: (pr && (attr(pr, 'descr') || attr(pr, 'title')) || '').trim(), anchored: !!holder && local(holder) === 'anchor' };
+  const pr = all('docPr')[0], extent = holder && kid(holder, 'extent'), anchored = !!holder && local(holder) === 'anchor';
+  // Its size on the page (EMU: 914400 to the inch), and, floating, whether text wraps round it and on which side it sits.
+  const cx = Number(attr(extent, 'cx')) || 0, cy = Number(attr(extent, 'cy')) || 0;
+  let wrap = false, side = '';
+  if (anchored) {
+    wrap = kids(holder).some(c => ['wrapSquare', 'wrapTight', 'wrapThrough'].includes(local(c)));
+    const ph = kid(holder, 'positionH'), al = ph && kid(ph, 'align'), off = ph && kid(ph, 'posOffset');
+    const a = al && al.textContent.trim();
+    if (a === 'left' || a === 'inside') side = 'left'; else if (a === 'right' || a === 'outside') side = 'right'; else if (a === 'center') side = 'centre';
+    else if (off) side = { offset: Number(off.textContent) || 0, from: attr(ph, 'relativeFrom') || 'column' };
+  }
+  // A crop (a:srcRect: thousandths of a percent off each side; Google writes zeros on every picture).
+  const sr = all('srcRect')[0], crop = {};
+  if (sr) for (const k of ['l', 't', 'r', 'b']) { const v = Number(attr(sr, k)) || 0; if (v > 0) crop[k] = v / 1000; }
+  return { kind: 'image', id: attr(blips[0], 'embed'), link: attr(blips[0], 'link'), alt: (pr && (attr(pr, 'descr') || attr(pr, 'title')) || '').trim(), anchored, cx, cy, wrap, side, crop };
 }
 // A paragraph's caption, if it is one: Word's Caption style, or a SEQ field (Insert Caption writes both) makes it sure;
 // a plain paragraph starting "Figure 3" or "Table 2" only probable. Its number, and its text after "Figure 3.".
@@ -151,6 +167,8 @@ function boxOptions(sides, shd) {
 }
 const boxSides = b => ['top', 'left', 'bottom', 'right'].filter(k => b[k]).length;
 // An instant as comment threads write it (src/editor/comments.js, stamp): ISO 8601 in UTC, to the second.
+/** Who resolved a thread brought in from a file that doesn't say: nobody named, no time. */
+export const UNKNOWN_RESOLVER = Object.freeze({ by: 'Unknown', at: '', actor: Object.freeze({ kind: 'system' }), imported: true });
 const stamp = v => { const d = new Date(v); return Number.isNaN(+d) ? String(v || '') : d.toISOString().replace(/\.\d{3}Z$/, 'Z'); };
 // The comment threads' JSON exactly as src/editor/comments.js writes it (formatStore): two-space indents, one message
 // per line, braces escaped so nothing in a message reads as a tag. Kept in step by test/gdocs.test.js.
@@ -199,7 +217,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const body = doc.getElementsByTagNameNS('*', 'body')[0] || (doc.documentElement && kid(doc.documentElement, 'body'));
   if (!body) throw new Error('This Word document has no body.');
   const threadsOn = commentMode === 'threads';
-  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set(), underline: 0, internalLinks: 0, lettered: new Set(), joinedLists: 0, cropped: 0 };
+  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set(), internalLinks: 0, lettered: new Set(), joinedLists: 0, cropped: [], toc: 0, sizes: 0, frames: 0, indents: 0 };
   // Where each picture and link goes (the relationships: rId7 → media/image1.png), and the paragraph styles by id.
   const rels = {};
   const relsXml = await readXml('word/_rels/document.xml.rels');
@@ -259,12 +277,18 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     }
   }
   const noteOrder = [];   // keys ('footnotes:2'), in the order referred to
-  let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0, links: 0, breaks: 0, rules: 0, lists: 0 };   // made: named only when there are any
+  let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0, links: 0, anchors: 0, breaks: 0, rules: 0, lists: 0, underlines: 0, sized: 0 };   // made: named only when there are any
   // Word's fields, as a paragraph is read: a SEQ field (a caption's number) is noted; a REF field (a cross-reference to
   // a bookmark, such as a caption's) keeps its text between markers, \u0001n\u0002 … \u0003, until the end, when it
   // becomes {ref fig:n} if the bookmark turned out to be a labelled caption's, and its own text again if not. A page
   // break is \u0004 until its paragraph is split there, a column break \u0005, and a horizontal line \u0006.
   const refs = [];   // { name, text }
+  // A link to a place in the document (w:hyperlink w:anchor, or HYPERLINK \l "name"): its text between \u000en\u0002
+  // and \u000f until the end, when it becomes [text](#slug) for a heading, {ref …} or [text](#label) for a labelled
+  // figure or table, or its text again (counted and named) for any other bookmark.
+  const internal = [];   // { name }
+  const headingAt = {};   // bookmark name → the heading's anchor (slug)
+  const slugsUsed = {};
   let fieldInfo = null;   // { seq: { id, n } | null } for the paragraph being read
   let equations = 0;
   const suggestions = [];   // tracked changes, in order
@@ -322,17 +346,20 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       if (!pieces.slice(at + 1).some(x => x.t && x.t.trim())) { pieces.splice(at, 1); return; }   // no words: no link
       pieces.push({ raw: `](${href(url)})` }); made.links++;
     };
+    const innerOpen = name => { const k = internal.push({ name }) - 1; inLink++; return pieces.push({ raw: `\u000e${k}\u0002` }) - 1; };
+    const innerClose = () => { inLink--; pieces.push({ raw: '\u000f' }); };
     const opened = f => {
       const ref = /^\s*REF\s+(\S+)/i.exec(f.instr), seq = /^\s*SEQ\s+(\S+)/i.exec(f.instr), link = /^\s*HYPERLINK\s+(\\l\s+)?"([^"]*)"/i.exec(f.instr);
       if (ref) { f.ref = refs.push({ name: ref[1], text: '' }) - 1; pieces.push({ raw: `\u0001${f.ref}\u0002` }); }
       if (seq && !info.seq) f.seq = info.seq = { id: seq[1], n: NaN };
       if (link && !link[1] && link[2]) { f.link = link[2]; f.linkAt = linkOpen(); inLink++; }
-      else if (link) lost.internalLinks++;
+      else if (link && link[2]) { innerOpen(link[2]); f.inner = true; }
     };
     const closed = f => {
       if (f.ref != null) { refs[f.ref].text = f.text; pieces.push({ raw: '\u0003' }); }
       if (f.seq) f.seq.n = parseInt(f.text.replace(/\D+/g, ''), 10);
       if (f.link) { linkClose(f.linkAt, f.link); inLink--; }
+      if (f.inner) innerClose();
     };
     const drawing = x => {
       if (drawings) { drawings.push(x); return; }
@@ -375,7 +402,8 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
           const u = pr && kid(pr, 'u'), underlined = !!u && !['none', '0', 'false'].includes(attr(u, 'val') ?? 'single');
           let t = '';
           const parts = kids(c).flatMap(x => (local(x) === 'AlternateContent' ? kids(kid(x, 'Choice') || kid(x, 'Fallback') || x) : [x]));
-          const flush = () => { if (t) { pieces.push({ t, i, b, sc, s }); t = ''; } };
+          const ul = underlined && !inLink;   // Google underlines every link by hand: that isn't underlining
+          const flush = () => { if (t) { pieces.push({ t, i, b, sc, s, u: ul }); t = ''; } };
           for (const x of parts) {
             const kk = local(x);
             if (kk === 'fldChar') {
@@ -390,7 +418,6 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
             if (kk === 't' || (kk === 'delText' && inDeleted)) {
               t += x.textContent; fieldText(x.textContent);
               for (const id of openQuotes) quotes[id] = (quotes[id] || '') + x.textContent;
-              if (underlined && !inLink && x.textContent.trim()) lost.underline++;
             }
             else if (kk === 'tab') t += '\t';
             else if (kk === 'br' || kk === 'cr') {
@@ -423,7 +450,8 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
           // not Word's Hyperlink style); a link to a heading in the same document is w:anchor, kept as its text.
           const rel = rels[attr(c, 'id')];
           if (rel && rel.external && rel.target) { const at = linkOpen(); inLink++; walk(c); inLink--; linkClose(at, rel.target); }
-          else { if (attr(c, 'anchor')) lost.internalLinks++; walk(c); }
+          else if (attr(c, 'anchor')) { innerOpen(attr(c, 'anchor')); walk(c); innerClose(); }
+          else walk(c);
         }
         else if (k === 'commentRangeStart') commentMark(attr(c, 'id'), 'start');
         else if (k === 'commentRangeEnd') commentMark(attr(c, 'id'), 'end');
@@ -437,7 +465,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const merged = [];
     for (const x of pieces) {
       const last = merged[merged.length - 1];
-      if (last && !x.raw && !last.raw && last.i === x.i && last.b === x.b && last.sc === x.sc && last.s === x.s) last.t += x.t; else merged.push({ ...x });
+      if (last && !x.raw && !last.raw && last.i === x.i && last.b === x.b && last.sc === x.sc && last.s === x.s && last.u === x.u) last.t += x.t; else merged.push({ ...x });
     }
     return merged.map(x => {
       if (x.raw) return x.raw;
@@ -445,8 +473,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       if (!core) return x.t;
       const mark = x.b && x.i ? '***' : x.b ? '**' : x.i ? '*' : '', strike = x.s ? '~~' : '';
       if (x.sc) carried.scripts++;
-      const inner = x.sc ? script(x.sc, core) : core;
-      return m[1] + strike + mark + inner + mark + strike + m[3];
+      const inner = x.sc ? script(x.sc, core) : core, u = x.u ? '++' : '';
+      if (u) made.underlines++;
+      return m[1] + u + strike + mark + inner + mark + strike + u + m[3];
     }).join('');
   }
   const flat = s => s.replace(/[\u0004-\u0006]/g, ' ');
@@ -495,6 +524,23 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return { kind: 'figure', path, alt: pic.alt, n: made.figures, caption: null, label: null };
   }
   const media = [];
+  // A picture's size in the file, as a share of the text column it sits in (the section's page width less its margins,
+  // and, with columns, one column), so it comes in at the size it had, not at its pixels'. Floating with text wrapped
+  // round it, it floats to the side it sat on.
+  function sizeFigure(f, pic) {
+    const col = columnWidth(sects[curSect]);
+    if (!pic.cx || !col) { if (pic.cx) lost.sizes++; return; }
+    const pct = Math.max(1, Math.min(100, Math.round(pic.cx / 635 / col * 100)));
+    f.width = pct + '%'; made.sized++;
+    if (pic.anchored && pic.wrap && pct < 100) {
+      let side = pic.side;
+      if (side && typeof side === 'object') {   // offset from the column (or margin, or page edge), in EMU
+        const at = side.offset / 635 - (side.from === 'page' ? marginLeft(sects[curSect]) : 0);
+        side = at + pic.cx / 635 / 2 < col / 2 ? 'left' : 'right';
+      }
+      if (side === 'left' || side === 'right') { f.align = side; f.wrap = true; }
+    }
+  }
   // Where the body is, as it's read: lists (their counters and indents), boxes (bordered paragraphs, one-cell tables),
   // styles the editor doesn't know, and the title.
   const counters = {};
@@ -547,20 +593,23 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     if (pr && on(kid(pr, 'pageBreakBefore'))) { push({ kind: 'text', md: '{break page}' }); made.breaks++; }
     // Pictures: a paragraph of nothing but pictures becomes figures; a picture floating beside text (anchored) becomes
     // a figure just before the text; one set inside a line of text can't be a figure, and is named.
-    const anchorsOnly = s => s.replace(/\u0001\d+\u0002|\u0003|\{comment[^{}\n]*\}/g, '');
+    const anchorsOnly = s => s.replace(/[\u0001\u000e]\d+\u0002|[\u0003\u000f]|\{comment[^{}\n]*\}/g, '');
     const bare = anchorsOnly(raw), alone = !bare.replace(/[\u0004-\u0006]/g, '').trim();
     for (const d of drawings) {
       const pic = picture(d);
       if (pic.kind !== 'image') { lost.drawings++; continue; }
       if (!alone && !pic.anchored) { lost.images++; continue; }
-      if ([...d.getElementsByTagNameNS('*', 'srcRect')].some(c => ['l', 't', 'r', 'b'].some(k => Number(attr(c, k)) > 0))) lost.cropped++;   // Google writes one of zeros on every picture
       const f = await figure(pic);
-      if (f) push(f);
+      if (!f) continue;
+      if (Object.keys(pic.crop).length) lost.cropped.push({ name: f.path.split('/').pop(), crop: pic.crop });
+      sizeFigure(f, pic);
+      push(f);
     }
     // A paragraph with a border all round (or three sides) is a box, perhaps: consecutive ones with the same border
     // are one, as Word and Google Docs draw them. A border on one side only, with no text, is a horizontal line.
     const sides = bordersOf(pr && kid(pr, 'pBdr'));
     if (alone) {
+      if (!drawings.length) pendingMarks.push(...bookmarks(n));
       // Comment anchors on a paragraph that comes to nothing go with the next one.
       carry += (raw.match(/\{comment[^{}\n]*\}/g) || []).join('');
       if (/\u0006/.test(raw) || (boxSides(sides) === 1 && (sides.top || sides.bottom))) { push({ kind: 'text', md: '---' }); made.rules++; }
@@ -586,6 +635,12 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const typedEq = /\(\s*(?:Eq\.?|Equation)\s*(\d+)\s*\)\s*$/i.exec(text);
     if (typedEq && !/\$/.test(text) && !/[A-Za-z]{3,}/.test(text.slice(0, typedEq.index))) asText.push(typedEq[1]);   // no words: a formula
     const before = items.length;
+    if (role.heading || role.title) {   // its bookmarks (what a link in the document points at) name its anchor
+      const slug = slugFor(text);
+      for (const b of bookmarks(n)) headingAt[b] = slug;
+      for (const b of pendingMarks) headingAt[b] = slug;
+    }
+    pendingMarks = [];
     if (role.heading) push({ kind: 'text', md: '#'.repeat(role.heading) + ' ' + text.replace(/^\*+|\*+$/g, '') });
     else if (role.title) { push({ kind: 'text', md: '# ' + text.replace(/^\*+|\*+$/g, '') }); if (!title) { title = plain(text); titleItems.push(items.length - 1); } }
     else if (role.subtitle) {
@@ -596,6 +651,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     else if (pr && kid(pr, 'numPr') && attr(kid(kid(pr, 'numPr'), 'numId'), 'val') !== '0') listItem(pr, text);
     else if (role.quote) push({ kind: 'text', md: '> ' + text.replace(/\n/g, '\n> ') });
     else {
+      // A paragraph starting with a tab or four spaces would read as code in Markdown: its indent is left out, and said.
+      if (/^(\t| {4})/.test(text)) lost.indents++;
+      if (/^[ \t]+\S/.test(text)) text = text.replace(/^[ \t]+/, '');
       const cap = captionOf(text.replace(/^\s+/, ''), { styled: captionStyles.has((attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase()), seq });
       push({ kind: 'text', md: text, cap: cap && { ...cap, bookmarks: bookmarks(n) } });
     }
@@ -604,6 +662,14 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     if (key && borderRun && borderRun.key === key && borderRun.last === before - 1) borderRun.last = items.length - 1;
     else if (key) { borderRun = { key, from: 'border', options: boxOptions(sides, kid(pr, 'shd')), first: before, last: items.length - 1 }; boxGroups.push(borderRun); }
   }
+  // A heading's anchor as hosts make it (GitHub's and Python-Markdown's toc, near enough): its words in lower case,
+  // punctuation gone, spaces as hyphens; a second heading with the same words gets -1, the third -2.
+  function slugFor(text) {
+    const base = plain(text.replace(/[\u0001\u000e]\d+\u0002|[\u0003\u000f]/g, '')).replace(/\+\+/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-') || 'section';
+    const n = slugsUsed[base] = (slugsUsed[base] ?? -1) + 1;
+    return n ? `${base}-${n}` : base;
+  }
+  let pendingMarks = [];   // bookmarks on an empty paragraph just before a heading (Google puts some there)
   const plain = s => s.replace(/\{comment[^{}\n]*\}/g, '').replace(/\\(.)/g, '$1').replace(/[*_]+/g, '').replace(/\s+/g, ' ').trim();
   async function tableBlock(n) {
     const rows = kids(n).filter(r => local(r) === 'tr'), cells = rows.flatMap(r => kids(r).filter(c => local(c) === 'tc'));
@@ -614,14 +680,25 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       const tcPr = kid(cells[0], 'tcPr'), tblPr = kid(n, 'tblPr');
       let sides = bordersOf(tcPr && kid(tcPr, 'tcBorders'));
       if (!boxSides(sides)) sides = bordersOf(tblPr && kid(tblPr, 'tblBorders'));
-      // Kept as it was, too: a table caption beside it makes it a table after all (see below).
-      const g = { from: 'table', options: boxOptions(sides, (tcPr && kid(tcPr, 'shd')) || (tblPr && kid(tblPr, 'shd'))), first: items.length, tableMd: table(n, false) };
+      const g = { from: 'table', options: boxOptions(sides, (tcPr && kid(tcPr, 'shd')) || (tblPr && kid(tblPr, 'shd'))), first: items.length };
       inTableBox++;
       for (const x of kids(cells[0])) await block(x);
       inTableBox--;
       g.last = items.length - 1;
+      // As a one-cell table too, from what was just read (reading the cell a second time would lose its comment
+      // anchors and count its links twice): a table caption beside it makes it a table after all (see below).
+      const cell = items.slice(g.first).filter(it => it.kind === 'text').map(it => flat(it.md).replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ').replace(/\|/g, '\\|');
+      g.tableMd = cell ? `| ${cell} |\n| --- |` : '';
       if (g.last >= g.first) boxGroups.push(g);
       lastList = null;
+      return;
+    }
+    // A table of one cell holding only a picture is a frame round it: the picture comes in as a figure, the frame is named.
+    if (rows.length === 1 && cells.length === 1 && !words && cells[0].getElementsByTagNameNS('*', 'drawing').length && !n.getElementsByTagNameNS('*', 'tbl').length) {
+      inTableBox++;
+      for (const x of kids(cells[0])) await block(x);
+      inTableBox--;
+      lost.frames++; lastList = null;
       return;
     }
     const t = table(n);
@@ -637,10 +714,25 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   // says how the next one starts (w:type: a new page unless continuous, odd, or even) and its columns (w:cols).
   const sectOf = n => { const pr = local(n) === 'p' && kid(n, 'pPr'); return pr ? kid(pr, 'sectPr') : null; };
   const sects = [];
+  let curSect = 0;   // the section being read
   const collect = n => { for (const x of kids(n)) { if (local(x) === 'sdt') { const c = kid(x, 'sdtContent'); if (c) collect(c); } const s = sectOf(x); if (s) sects.push(s); } };
   collect(body);
   if (kid(body, 'sectPr')) sects.push(kid(body, 'sectPr'));
   const colsOf = s => Math.max(1, Math.min(6, Number(attr(s && kid(s, 'cols'), 'num')) || 1));
+  // A section's text column, in twips: the page less its margins; with columns, the first column's width (its own,
+  // or an equal share after the gaps). 0 when the file doesn't say.
+  const twips = (el, name) => Number(attr(el, name)) || 0;
+  const marginLeft = s => twips(s && kid(s, 'pgMar'), 'left');
+  function columnWidth(s) {
+    const sz = s && kid(s, 'pgSz'), mar = s && kid(s, 'pgMar');
+    const w = twips(sz, 'w') - twips(mar, 'left') - twips(mar, 'right');
+    if (!sz || w <= 0) return 0;
+    const n = colsOf(s);
+    if (n === 1) return w;
+    const cols = kid(s, 'cols'), own = kids(cols).filter(c => local(c) === 'col').map(c => twips(c, 'w')).filter(Boolean);
+    if (own.length) return own[0];
+    return (w - (Number(attr(cols, 'space')) || 720) * (n - 1)) / n;
+  }
   const sectionBreak = (s, startAs) => {
     const type = startAs || attr(kid(s, 'type'), 'val') || 'nextPage', cols = colsOf(s), opts = [];
     const start = { continuous: 'continuous', oddPage: 'odd', evenPage: 'even' }[type];
@@ -650,14 +742,33 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return `{break section${opts.length ? ' | ' + opts.join(' | ') : ''}}`;
   };
   if (sects.length && colsOf(sects[0]) > 1) push({ kind: 'text', md: sectionBreak(sects[0], 'continuous') });   // it starts in columns
+  // A table of contents (Word's and Google's: a content control marked "Table of Contents", or a TOC field running
+  // over paragraphs) is left out: the editor makes its own from the headings.
+  const isTocSdt = n => local(n) === 'sdt' && [...(kid(n, 'sdtPr')?.getElementsByTagNameNS('*', 'docPartGallery') || [])].some(g => /table of contents/i.test(attr(g, 'val') || ''));
+  const fieldDepth = p => { let d = 0; for (const f of p.getElementsByTagNameNS('*', 'fldChar')) { const t = attr(f, 'fldCharType'); if (t === 'begin') d++; else if (t === 'end') d--; } return d; };
+  const startsToc = p => [...p.getElementsByTagNameNS('*', 'instrText')].some(t => /^\s*TOC\b/.test(t.textContent)) || [...p.getElementsByTagNameNS('*', 'fldSimple')].some(f => /^\s*TOC\b/.test(attr(f, 'instr') || ''));
+  let tocDepth = 0;
+  const tocEntries = n => kids(kid(n, 'sdtContent') || n).filter(p => local(p) === 'p' && p.getElementsByTagNameNS('*', 't').length).length;
   const walkBody = async n => {
     for (const x of kids(n)) {
+      if (isTocSdt(x)) { lost.toc += tocEntries(x); for (const p of x.getElementsByTagNameNS('*', 'p')) { const s = sectOf(p); if (s) sectEnded(s); } continue; }
       if (local(x) === 'sdt') { const c = kid(x, 'sdtContent'); if (c) await walkBody(c); continue; }
+      if (local(x) === 'p' && (tocDepth > 0 || startsToc(x))) {
+        tocDepth += fieldDepth(x);
+        if (x.getElementsByTagNameNS('*', 't').length) lost.toc++;
+        if (tocDepth < 0) tocDepth = 0;
+        const s = sectOf(x); if (s) sectEnded(s);
+        continue;
+      }
       await block(x);
-      const s = sectOf(x), i = s ? sects.indexOf(s) : -1;
-      if (i >= 0 && sects[i + 1]) { push({ kind: 'text', md: sectionBreak(sects[i + 1]) }); lastList = null; }
+      const s = sectOf(x);
+      if (s) sectEnded(s);
     }
   };
+  function sectEnded(s) {
+    const i = sects.indexOf(s);
+    if (i >= 0 && sects[i + 1]) { push({ kind: 'text', md: sectionBreak(sects[i + 1]) }); lastList = null; curSect = i + 1; }
+  }
   await walkBody(body);
   if (carry) {
     const last = [...items].reverse().find(it => it.kind === 'text');
@@ -748,7 +859,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
 
   // Labels: only for a caption something in the document refers to (a REF field to its bookmark), and only when the
   // editor's own numbering (labelled figures, in order) gives the number Word did; otherwise the reference stays text.
-  const targets = new Set(refs.map(r => r.name)), labelOf = {}, unlabelled = [];
+  const targets = new Set([...refs.map(r => r.name), ...internal.map(l => l.name)]), labelOf = {}, unlabelled = [];
   let labelledFigures = 0;
   for (const it of items) {
     if ((it.kind !== 'figure' && it.kind !== 'table') || !it.captioned) continue;
@@ -762,7 +873,22 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     for (const b of pointed) labelOf[b] = it.label;
   }
   let refsAsText = 0;
-  const resolve = s => s.replace(/\u0001(\d+)\u0002([\s\S]*?)\u0003/g, (m, i, inner) => {
+  const innerLinks = s => s.replace(/\u000e(\d+)\u0002([\s\S]*?)\u000f/g, (m, i, inner) => {
+    const name = internal[+i].name, words = plain(inner), first = !internal[+i].counted;
+    internal[+i].counted = true;
+    if (!words) return inner;
+    if (headingAt[name]) { if (first) made.anchors++; return `[${inner}](#${headingAt[name]})`; }
+    const label = labelOf[name];
+    if (label) {
+      const said = /^\s*(Figure|Fig\.?|Table)\s*(\d+)\s*$/i.exec(words);
+      if (first) made.anchors++;
+      if (said && `${/^t/i.test(said[1]) ? 'tab' : 'fig'}:${said[2]}` === label) { if (first) made.references++; return `{ref ${label}}`; }
+      return `[${inner}](#${label})`;
+    }
+    if (first) lost.internalLinks++;
+    return inner;
+  });
+  const resolve = s => innerLinks(s).replace(/\u0001(\d+)\u0002([\s\S]*?)\u0003/g, (m, i, inner) => {
     const r = refs[+i], label = labelOf[r.name];
     if (label) {
       const said = /^\s*(Figure|Fig\.?|Table)\s*(\d+)\s*$/i.exec(r.text);
@@ -789,14 +915,14 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     // A labelled figure's number is drawn by the editor ("Figure 1."), so it leaves the caption; an unlabelled one keeps
     // its "Figure 1." as written, so nothing is lost.
     const caption = cap && oneLine(it.label ? cap.rest : it.captioned.md);
-    blocks.push({ md: `{figure ${/[\s"|{}\\;:]/.test(it.path) ? quoteValue(it.path) : it.path}${it.alt ? ` | alt:${quoteValue(it.alt.replace(/\s+/g, ' '))}` : ''}${caption ? ` | caption:${quoteValue(caption)}` : ''}${it.label ? ` | label:${it.label}` : ''}}`, item: idx });
+    blocks.push({ md: `{figure ${/[\s"|{}\\;:]/.test(it.path) ? quoteValue(it.path) : it.path}${it.alt ? ` | alt:${quoteValue(it.alt.replace(/\s+/g, ' '))}` : ''}${caption ? ` | caption:${quoteValue(caption)}` : ''}${it.label ? ` | label:${it.label}` : ''}${it.align ? ` | align:${it.align}` : ''}${it.width ? ` | width:${it.width}` : ''}${it.wrap ? ' | wrap:yes' : ''}}`, item: idx });
   });
   blocks.push(...noteBlocks.map(md => ({ md: resolve(md), item: -1 })));
 
   // Comments, as threads: each root comment with its replies, in the order their anchors come.
   const threads = [];
   for (const id of Object.keys(commentEls)) if (rootOf[id] === id && !threadIds.has(id)) threadId(id);   // unanchored ones last
-  const commentText = c => c.ps.map(p => flat(inline(p)).trim()).filter(Boolean).join('\n\n');
+  const commentText = c => c.ps.map(p => resolve(flat(inline(p))).trim()).filter(Boolean).join('\n\n');
   for (const [root, tid] of threadIds) {
     const all = Object.keys(commentEls).filter(id => rootOf[id] === root).map(id => commentEls[id]);
     all.sort((a, b) => (a.id === root ? -1 : b.id === root ? 1 : (a.at || '').localeCompare(b.at || '')));
@@ -808,8 +934,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const data = {};
     for (const t of threads) {
       data[t.id] = { messages: t.messages };
-      // Word marks a thread done, not who closed it or when: the last message's author and time stand in.
-      if (t.resolved) data[t.id].resolved = { by: t.messages[t.messages.length - 1].by, at: t.messages[t.messages.length - 1].at };
+      // Word and Google mark a thread done, not who closed it or when: nobody is guessed at (Randal, 26 Dec 2026). The
+      // resolver is "Unknown", a system actor, and the time is left empty.
+      if (t.resolved) data[t.id].resolved = { ...UNKNOWN_RESOLVER };
     }
     const say = s => (s.kind === 'insert' ? `Suggested inserting “${s.text.trim()}”` : s.kind === 'delete' ? 'Suggested deleting this' : `Suggested replacing this with “${s.text.trim()}”`);
     for (const { id, s } of suggestionThreads) data[id] = { messages: [{ by: s.by, at: stamp(s.at), text: say(s) }] };
@@ -844,10 +971,17 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   if (lost.tables) notes.push(`${lost.tables} table${lost.tables === 1 ? '' : 's'} inside another table`);
   if (lost.images) notes.push(`${lost.images} image${plural(lost.images, '', 's')} set inside text or a table${lost.formats.size ? ` or in a format browsers can't show (${[...lost.formats].join(', ')})` : ''} (add ${plural(lost.images, 'it', 'them')} with Figure)`);
   if (lost.drawings) notes.push(`${lost.drawings} text box${plural(lost.drawings, '', 'es')}, chart${plural(lost.drawings, '', 's')}, or grouped drawing${plural(lost.drawings, '', 's')}`);
-  if (lost.underline) notes.push(`underlining (${lost.underline} stretch${plural(lost.underline, '', 'es')}; Markdown has none, so ${plural(lost.underline, 'it is', 'they are')} plain text)`);
-  if (lost.internalLinks) notes.push(`${lost.internalLinks} link${plural(lost.internalLinks, '', 's')} to a place in the same document (kept as text)`);
+  if (lost.frames) notes.push(`the frame${plural(lost.frames, '', 's')} round ${lost.frames} picture${plural(lost.frames, '', 's')} (a table of one cell): the picture${plural(lost.frames, ' is a figure', 's are figures')}, without ${plural(lost.frames, 'it', 'them')}`);
+  if (lost.indents) notes.push(`the indent at the start of ${lost.indents} paragraph${plural(lost.indents, '', 's')} (a tab or spaces, which Markdown would read as code)`);
+  if (lost.toc) notes.push(`the table of contents (${lost.toc} entr${plural(lost.toc, 'y', 'ies')}): left out, use draft's own`);
+  if (lost.internalLinks) notes.push(`${lost.internalLinks} link${plural(lost.internalLinks, '', 's')} to a place in the same document that isn't a heading or a numbered figure or table (kept as text)`);
+  if (lost.sizes) notes.push(`the size of ${lost.sizes} picture${plural(lost.sizes, '', 's')} (the file doesn't give its page's width), so ${plural(lost.sizes, 'it comes', 'they come')} in at the site's default size`);
   if (lost.lettered.size) notes.push(`lettered or roman list numbers (${[...lost.lettered].join(', ')}), written as 1, 2, 3`);
-  if (lost.cropped) notes.push(`the cropping of ${lost.cropped} picture${plural(lost.cropped, '', 's')} (the whole picture came in)`);
+  if (lost.cropped.length) {
+    const sides = { l: 'left', t: 'top', r: 'right', b: 'bottom' }, pc = v => (Math.round(v * 10) / 10) + '%';
+    const said = lost.cropped.slice(0, 8).map(({ name, crop }) => `${name} (${Object.entries(crop).map(([k, v]) => `${pc(v)} off the ${sides[k]}`).join(', ')})`);
+    notes.push(`the cropping of ${lost.cropped.length} picture${plural(lost.cropped.length, '', 's')}, so the whole picture came in: ${said.join('; ')}${lost.cropped.length > 8 ? `; and ${lost.cropped.length - 8} more` : ''}`);
+  }
   if (labelled.length) notes.push(`equation numbers ${labelled.join(', ')} became labels (eq:${labelled[0]}…); where the text says "Eq. ${labelled[0]}", change it to {ref eq:${labelled[0]}} to keep it in step`);
   if (asText.length) notes.push(`equation${asText.length === 1 ? '' : 's'} ${asText.join(', ')} ${asText.length === 1 ? 'is' : 'are'} typed as text, not as Word maths: retype ${asText.length === 1 ? 'it' : 'them'} with Equation`);
   if (lost.unknownMaths.size) notes.push(`maths the editor doesn't know (${[...lost.unknownMaths].join(', ')}) kept as text: check those equations`);

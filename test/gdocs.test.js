@@ -6,25 +6,29 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { docxToMarkdown, formatThreads } from '../src/editor/docx.js';
 import { googleDocsToMarkdown, isGoogleDocsHTML, readHTML } from '../src/editor/gdocs-html.js';
-import { proposeBoxes, applyBox, boxFor, importNotes } from '../src/editor/import-review.js';
+import { proposeBoxes, applyBox, applyBoxes, boxFor, importNotes, groupBoxes, boxSignature, describeLook, presetName } from '../src/editor/import-review.js';
+import { findComments } from '../src/editor/comments.js';
+import { figureWidth, figureWidthCSS, FIG_WIDTH } from '../src/editor/figure-width.js';
 import { findBoxes, readBoxLine, writeBoxOpen } from '../src/editor/box.js';
 import { findBreaks, writeBreak } from '../src/editor/breaks.js';
 import { findTables } from '../src/editor/tables.js';
 import { loadBlock } from './harness.js';
 import { parseXML } from './xml.js';
-import { adventure, gdocx, p, r, link, image, table, sect, pageBreak, commentStart, commentEnd, ins, del, png } from '../tools/gdocs-fixture.js';
+import { adventure, fieldGuide, gdocx, p, r, link, image, floating, anchorLink, tocBlock, table, sect, pageBreak, columnBreak, commentStart, commentEnd, ins, del, png } from '../tools/gdocs-fixture.js';
 
 const here = new URL('.', import.meta.url).pathname;
 const { components, window } = loadBlock(here + '../src/blocks/figure.js');
 const figure = window.DRAFT_FIGURE;
 const figureLine = new RegExp(components.figure.pattern.source, 'gm');
 const FIXTURE = here + 'fixtures/gdocs-adventure.docx';
+const GUIDE = here + 'fixtures/gdocs-field-guide.docx';
 const load = (bytes, o = {}) => docxToMarkdown(bytes, { parseXML, mediaPath: n => '/uploads/adv-' + n, ...o });
 const one = (body, extra = {}) => load(gdocx({ body, ...extra }));
 const blocks = md => md.trim().split('\n\n');
 
-test('the committed fixture is what tools/gdocs-fixture.js writes (same bytes)', () => {
+test('the committed fixtures are what tools/gdocs-fixture.js writes (same bytes)', () => {
   assert.deepEqual(Buffer.from(adventure()), fs.readFileSync(FIXTURE));
+  assert.deepEqual(Buffer.from(fieldGuide()), fs.readFileSync(GUIDE));
 });
 
 test('Title and Subtitle: a heading and a subtitle line, named so a host can take them for its title field', async () => {
@@ -72,14 +76,15 @@ test('tables: merged cells written once, the rest empty, and said; the header ro
 
 test('pictures: figures with alt text from the description (the title if there is none), crops said only when cropped', async () => {
   const r0 = await load(fs.readFileSync(FIXTURE));
-  assert.match(r0.markdown, /^\{figure \/uploads\/adv-image1\.png \| alt:"A copper beetle on a bridge plank, drawn in ink"\}$/m);
-  assert.match(r0.markdown, /^\{figure \/uploads\/adv-image2\.png\}$/m);
+  // 3 inches wide on a page whose text is 6.5 inches: 46%; the second is in a two-column section, a column wide: 100%.
+  assert.match(r0.markdown, /^\{figure \/uploads\/adv-image1\.png \| alt:"A copper beetle on a bridge plank, drawn in ink" \| width:46%\}$/m);
+  assert.match(r0.markdown, /^\{figure \/uploads\/adv-image2\.png \| width:100%\}$/m);
   assert.match(r0.review.join(' | '), /1 figure has no alt text/);
   assert.ok(!r0.notes.some(n => /cropping/.test(n)), 'Google\'s zero a:srcRect on every picture is not a crop');
   const titled = await one(p(image('rId10', 1, { title: 'A map' })), { images: [png([1, 2, 3])] });
-  assert.equal(titled.markdown, '{figure /uploads/adv-image1.png | alt:"A map"}\n');
+  assert.equal(titled.markdown, '{figure /uploads/adv-image1.png | alt:"A map" | width:46%}\n');
   const cropped = gdocx({ body: p(image('rId10', 1).replace('<a:srcRect b="0" l="0" r="0" t="0"/>', '<a:srcRect b="0" l="12000" r="0" t="0"/>')), images: [png([1, 2, 3])] });
-  assert.match((await load(cropped)).notes.join(' | '), /the cropping of 1 picture/);
+  assert.match((await load(cropped)).notes.join(' | '), /the cropping of 1 picture, so the whole picture came in: adv-image1\.png \(12% off the left\)/);
 });
 
 test('page breaks and section breaks: {break page}, and {break section} with how it starts and its columns', async () => {
@@ -110,11 +115,12 @@ test('links, bold, italic, strikethrough, superscript, and subscript', async () 
   assert.ok(r0.markdown.includes('Read the **warning** aloud, *slowly*, and remember the toll is ~~two~~ three coins.'));
   assert.ok(r0.markdown.includes('the brine is H~2~O and salt, and the 1^st^ night is the worst. See the [beetle bestiary](https://example.org/beetles%20%28bestiary%29) for the swarm.'));
   assert.ok(!r0.notes.some(n => /underlin/.test(n)), 'a link\'s hand-made underline is not lost underlining');
-  // A link to a heading in the same document is kept as its text, and said; plain underlining too.
-  const inner = await one(p('<w:hyperlink w:anchor="h.30j0zll">' + r('see above') + '</w:hyperlink>' + r(' and ') + r('this', { u: true })));
-  assert.equal(inner.markdown, 'see above and this\n');
-  assert.match(inner.notes.join(' | '), /1 link to a place in the same document/);
-  assert.match(inner.notes.join(' | '), /underlining/);
+  // A link to a bookmark that isn't a heading (or a numbered figure) is kept as its text, and said; underlining is
+  // ++underline++ (but a link's underline isn't underlining).
+  const inner = await one(p('<w:hyperlink w:anchor="h.30j0zll">' + r('see above', { u: true }) + '</w:hyperlink>' + r(' and ') + r('this', { u: true })));
+  assert.equal(inner.markdown, 'see above and ++this++\n');
+  assert.match(inner.notes.join(' | '), /1 link to a place in the same document that isn't a heading/);
+  assert.ok(!inner.notes.some(n => /underlin/.test(n)));
   // Word's HYPERLINK field, too.
   const field = await one(p('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> HYPERLINK "https://example.org/" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + r('a site') + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'));
   assert.equal(field.markdown, '[a site](https://example.org/)\n');
@@ -142,7 +148,7 @@ test('comments as threads (once #143 is in): id-paired anchors, and the threads 
     '      { "by": "Ada Quill", "at": "2026-12-01T10:00:00Z", "text": "Is it copper or bronze?" },\n' +
     '      { "by": "Bo Rivet", "at": "2026-12-01T11:30:00Z", "text": "Copper: the map says so." }\n    ]\n  },\n' +
     '  "gc2": {\n    "messages": [\n      { "by": "Ada Quill", "at": "2026-12-02T09:15:00Z", "text": "Mark the left path on the map." }\n    ],\n' +
-    '    "resolved": { "by": "Ada Quill", "at": "2026-12-02T09:15:00Z" }\n  }\n}\n{comment end}\n', 'the store is the last thing, after the notes');
+    '    "resolved": { "by": "Unknown", "at": "", "actor": { "kind": "system" }, "imported": true }\n  }\n}\n{comment end}\n', 'the store is the last thing, after the notes');
   assert.equal(r0.carried.comments, 2);
   // Braces in a message can never read as a tag.
   assert.equal(formatThreads({ a1: { messages: [{ by: 'X', text: 'a {tag}' }] } }), '{\n  "a1": {\n    "messages": [\n      { "by": "X", "text": "a \\u007btag\\u007d" }\n    ]\n  }\n}');
@@ -302,4 +308,126 @@ test('the HTML reader is forgiving and runs nothing: void elements, stray end ta
 test('host import sources and the review notes: a Markdown-only result has nothing to list', () => {
   assert.equal(importNotes({ markdown: 'x' }).empty, true);
   assert.equal(importNotes({ notes: ['1 table inside another table'] }).empty, false);
+});
+
+// ---------- What a real, long Google Doc showed (Randal, 26 Dec 2026), in the field guide's invented words ----------
+const guide = o => load(fs.readFileSync(GUIDE), { comments: 'threads', ...o });
+
+test('sections: a section\'s properties sit at its end, so columns apply to the text before them, never after', async () => {
+  // The field guide: a one-column opening, then the rest in two columns (the body's own section properties).
+  const g = await guide();
+  assert.equal((g.markdown.match(/\{break section[^}]*\}/g) || []).join(' '), '{break section | columns:2}');
+  assert.ok(g.markdown.indexOf('write down what you see.\n\n{break section | columns:2}\n\n# Before you go') > 0, 'the break comes after the opening, not before it');
+  assert.ok(!g.markdown.startsWith('{break'), 'the opening is one column');
+  // One column, then two (a continuous section), then one again.
+  const three = await one(p(r('Intro, one column.'), { sect: sect({ cols: 1 }) }) + p(r('Two columns here.')) + p(r('Still two.'), { sect: sect({ type: 'continuous', cols: 2 }) }) + p(r('One column again.')));
+  assert.deepEqual(blocks(three.markdown), ['Intro, one column.', '{break section | start:continuous | columns:2}', 'Two columns here.', 'Still two.', '{break section}', 'One column again.']);
+});
+
+test('the table of contents is left out (the editor makes its own), with a note; a TOC field outside a content control too', async () => {
+  const g = await guide();
+  assert.ok(!/\t\d|Keeping a record\s*4/.test(g.markdown));
+  assert.equal((g.markdown.match(/^# Keeping a record$/gm) || []).length, 1, 'the heading itself stays, once');
+  assert.match(g.notes.join(' | '), /the table of contents \(4 entries\): left out, use draft's own/);
+  const fld = t => `<w:r><w:fldChar w:fldCharType="${t}"/></w:r>`;
+  const bare = await one(p(fld('begin') + '<w:r><w:instrText> TOC \\o "1-3" </w:instrText></w:r>' + fld('separate') + r('Start\t1')) + p(r('Middle\t2')) + p(r('End\t3') + fld('end')) + p(r('Start'), { style: 'Heading1' }));
+  assert.equal(bare.markdown, '# Start\n');
+  assert.match(bare.notes.join(' | '), /3 entries/);
+});
+
+test('links in the document: to a heading, [text](#its-anchor); to a labelled caption, {ref}; to any other bookmark, its text, named', async () => {
+  const g = await guide();
+  assert.ok(g.markdown.includes('See [Night flyers](#night-flyers) for what to look for, and the sheet diagram.'));
+  assert.match(g.notes.join(' | '), /1 link to a place in the same document that isn't a heading/);
+  assert.equal(g.carried.anchors, 1);
+  // Two headings with the same words: the second's anchor is -1, as GitHub and Python-Markdown's toc make them.
+  const twice = await one(p(r('Notes'), { style: 'Heading2', bookmark: 'h.a' }) + p(r('Notes'), { style: 'Heading2', bookmark: 'h.b' }) + p(anchorLink('h.b', 'the second')) + p(anchorLink('h.a', 'the first')));
+  assert.deepEqual(blocks(twice.markdown).slice(2), ['[the second](#notes-1)', '[the first](#notes)']);
+  // A bookmark on an empty paragraph just before a heading is the heading's.
+  const before = await one(p('', { bookmark: 'h.c' }) + p(r('Moths & butterflies!'), { style: 'Heading1' }) + p(anchorLink('h.c', 'up')));
+  assert.ok(before.markdown.includes('[up](#moths--butterflies)'));
+});
+
+test('underlining is ++underline++; a link\'s underline isn\'t; "++" in the text is escaped where it could open one', async () => {
+  const g = await guide();
+  assert.ok(g.markdown.includes('Never use a ++white++ torch'));
+  assert.equal(g.carried.underlines, 1);
+  const u = await one(p([r('both', { u: true, b: true }), r(' C++ and '), r('++x++'), link('rId30', 'site')]), { links: ['https://example.org/'] });
+  assert.equal(u.markdown, '++**both**++ C++ and \\+\\+x++[site](https://example.org/)\n');
+});
+
+test('pictures come in at their size in the file (a share of the column), floating ones to their side with text wrapped', async () => {
+  const g = await guide();
+  // Half-inch icons in a three-inch column: 17%, one placed at the column's left, one at its right.
+  assert.match(g.markdown, /^\{figure \/uploads\/adv-image2\.png \| align:left \| width:17% \| wrap:yes\}$/m);
+  assert.match(g.markdown, /^\{figure \/uploads\/adv-image3\.png \| align:right \| width:17% \| wrap:yes\}$/m);
+  assert.match(g.markdown, /^\{figure \/uploads\/adv-image4\.png \| width:67%\}$/m);
+  // A crop is kept as a note (cropping is for later), with how much came off each side.
+  assert.match(g.notes.join(' | '), /the cropping of 1 picture, so the whole picture came in: adv-image4\.png \(12% off the left, 8% off the right\)/);
+  // A picture framed by a one-cell table is a figure; the frame is named.
+  assert.match(g.markdown, /^\{figure \/uploads\/adv-image5\.png \| width:33%\}$/m);
+  assert.match(g.notes.join(' | '), /the frame round 1 picture/);
+  // Not floating, or not wrapped: no align or wrap. Wider than the column: 100%.
+  const wide = await one(p(image('rId10', 1, { cx: 9144000 })) + p([floating('rId11', 2, { wrap: 'wrapTopAndBottom' }), r('words')]), { images: [png([1, 2, 3]), png([3, 2, 1])] });
+  assert.deepEqual(wide.markdown.match(/^\{figure [^\n]*\}$/gm), ['{figure /uploads/adv-image1.png | width:100%}', '{figure /uploads/adv-image2.png | width:8%}']);
+  // Every figure line reads back as written (the Figure block keeps a percentage as another setting).
+  for (const line of g.markdown.match(figureLine) || []) assert.equal(figure.build(figure.parse(line.slice(8, -1))), line);
+  assert.equal(figureWidth(figure.parse('/a.png | width:17% | wrap:yes')), '17%');
+  assert.equal(figureWidth(figure.parse('/a.png | width:half')), '');
+  assert.equal(figureWidth({ extra: 'width:150%' }), '');
+  assert.ok(FIG_WIDTH.test('100%') && !FIG_WIDTH.test('0%') && !FIG_WIDTH.test('5%;color:red'));
+  assert.equal(figureWidthCSS('<figure data-di-fig-width="17%"><figure data-di-fig-width="x;y">'), '.di-paper figure[data-di-fig-width="17%"] { --di-fig-width: 17%; }');
+});
+
+test('comments become real threads, a comment inside a box included; nobody is guessed as the resolver', async () => {
+  const g = await guide();
+  const f = findComments(g.markdown);
+  assert.deepEqual(f.problems, []);
+  assert.deepEqual(f.threads.map(t => [t.id, t.messages.length, t.open, !!t.anchor]), [['gc1', 2, true, true], ['gc2', 1, false, true]]);
+  assert.deepEqual(f.threads[1].resolved, { by: 'Unknown', at: '' });
+  assert.deepEqual(f.threads[1].data.resolved.actor, { kind: 'system' });
+  assert.ok(g.markdown.includes('{comment id:gc1}Count each moth once.{comment end | id:gc1}'), 'the comment in a one-cell table keeps its anchors');
+});
+
+test('box proposals in groups by look: one decision for each, in the file\'s look, a preset\'s, or a named style', async () => {
+  const g = await guide();
+  const seed = { seed: g.boxes, left: new Set() };
+  const items = proposeBoxes(g.markdown, seed);
+  const groups = groupBoxes(items);
+  assert.deepEqual(groups.map(x => [x.from, describeLook(x.options), x.items.length, x.titled]), [
+    ['table', 'medium solid border', 4, 0], ['border', 'thin dotted border, fill #efefef', 3, 1], ['border', 'thin solid border', 2, 0]]);
+  assert.equal(boxSignature(items[0]), 'table|medium|solid||');
+  assert.equal(presetName('Side note!'), 'side-note');
+  assert.equal(presetName('2 Tips'), 'tips');
+  // The dotted ones as a new style, named once: its name, and the file's look, on each.
+  const dotted = groups[1];
+  const a = applyBoxes(g.markdown, seed, dotted.items.map(x => x.key), { as: 'box', preset: 'tip', look: 'file', title: true });
+  assert.equal(a.done, 3);
+  assert.equal((a.text.match(/^\{box tip \| (title:"Ask permission" \| )?style:dotted \| fill:#efefef\}$/gm) || []).length, 3);
+  // The tables as a built-in preset: only its name (and the title, if any) is written.
+  const b = applyBoxes(a.text, seed, groups[0].items.map(x => x.key), { as: 'box', preset: 'note', look: 'preset' });
+  assert.equal((b.text.match(/^\{box note\}$/gm) || []).length, 4);
+  // Kept as tables, or left: tables of one cell, or nothing at all.
+  const t = applyBoxes(g.markdown, seed, groups[0].items.map(x => x.key), { as: 'table' });
+  assert.equal((t.text.match(/^\| .* \|\n\| --- \|$/gm) || []).length, 4);
+  assert.equal(applyBoxes(g.markdown, seed, groups[2].items.map(x => x.key), { as: 'leave' }).text, g.markdown);
+  // A second pass changes nothing; every box line reads back as written.
+  const again = applyBoxes(b.text, seed, items.map(x => x.key), { as: 'box' });
+  assert.equal(again.done, 2, 'only the two plain ones were left');
+  const third = applyBoxes(again.text, seed, items.map(x => x.key), { as: 'box' });
+  assert.equal(third.text, again.text);
+  for (const bx of findBoxes(third.text).boxes) { const line = third.text.slice(bx.open.start, bx.open.end); assert.equal(writeBoxOpen(readBoxLine(line)), line); }
+  assert.equal(boxFor(items[0], { preset: 'Not a name' }).opener, '{box | border:medium}', 'a name that isn\'t one is not written');
+});
+
+test('round trip on the field guide: the same text twice, and the review applied twice changes nothing', async () => {
+  const a = await guide(), b = await guide();
+  assert.equal(a.markdown, b.markdown);
+  for (const brk of findBreaks(a.markdown)) assert.equal(writeBreak(brk, brk), brk.raw);
+});
+
+test('a paragraph starting with a tab doesn\'t become code: the indent is left out, and said', async () => {
+  const t = await one(p('<w:r><w:tab/></w:r>' + r('Indented words.')) + p(r('Plain, with a\ttab inside.')));
+  assert.deepEqual(blocks(t.markdown), ['Indented words.', 'Plain, with a\ttab inside.']);
+  assert.match(t.notes.join(' | '), /the indent at the start of 1 paragraph/);
 });

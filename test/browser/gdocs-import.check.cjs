@@ -5,15 +5,20 @@
 // It needs Playwright (require('playwright')) with its Chromium. The made-up Google Docs export
 // (test/fixtures/gdocs-adventure.docx, from tools/gdocs-fixture.js) through File → Import a file…: the suggested
 // changes asked about first, then headings, a footnote chip, a figure, and a table in the text, and the import review
-// with two box proposals and the file's comments listed; Make the box writes {box …}. Then the host's import source
-// (File → Google Docs (sample)…), and pasting Google Docs' HTML (converted) and plain text (as it was). Nothing may be
-// refused by the demo's Content Security Policy.
+// with two box proposals; the file's comments as real threads (Tools → Comments), the resolved one resolved by
+// "Unknown"; Make the box writes {box …}. Then the field guide (test/fixtures/gdocs-field-guide.docx, the shapes of a
+// real long Google Doc): the review asks once per look of box (three groups, a count each), a group made into boxes
+// of a named style at once, Choose one by one, pictures at their size in the file, underlining, a link to a heading,
+// the table of contents left out; with a Details title already filled, the file's Title offered in the review. Then
+// the host's import source (File → Google Docs (sample)…), and pasting Google Docs' HTML (converted) and plain text (as
+// it was). Nothing may be refused by the demo's Content Security Policy. SHOT2=path.png: the grouped review.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8870/demo/editor/';
 const FIXTURE = path.join(__dirname, '..', 'fixtures', 'gdocs-adventure.docx');
+const GUIDE = path.join(__dirname, '..', 'fixtures', 'gdocs-field-guide.docx');
 const results = [];
 async function check(name, fn) {
   try { await fn(); results.push(['ok', name]); console.log('ok   ' + name); }
@@ -56,18 +61,20 @@ const real = errors => errors.filter(e => !/Failed to load resource|ERR_|net::|4
     await review.waitFor({ state: 'visible' });
     assert.equal(await review.locator('h2').first().textContent(), 'Review the import');
     assert.equal(await review.locator('.di-review-box').count(), 2, 'a bordered paragraph and a one-cell table, proposed as boxes');
-    assert.match(await review.locator('.di-review-notes').textContent(), /Comments \(2\)[\s\S]*Ada Quill on “copper bridge”[\s\S]*Bo Rivet: Copper: the map says so\./);
+    assert.doesNotMatch(await review.locator('.di-review-notes').textContent(), /Comments \(/, 'comments are threads now, not a list');
     assert.match(await review.locator('.di-review-notes').textContent(), /“Stat Block”/);
     if (process.env.SHOT) await review.screenshot({ path: process.env.SHOT });
     const text = await page.evaluate(() => window.draftEditor.text);
     assert.match(text, /^# The Beetle Crossing\n\n\*An adventure for three to five players\*\n\n# Introduction/);
     assert.match(text, /^## Supplies$/m);
     assert.match(text, /coins\.\[\^1\]/);
-    assert.match(text, /^\{figure \S+gdocs-adventure-image1\.png \| alt:"A copper beetle on a bridge plank, drawn in ink"\}$/m);
+    assert.match(text, /^\{figure \S+gdocs-adventure-image1\.png \| alt:"A copper beetle on a bridge plank, drawn in ink" \| width:46%\}$/m);
     assert.match(text, /^\| Creature \| Count \| Notes \|$/m);
     assert.match(text, /^\{break section \| start:continuous \| columns:2\}$/m);
     assert.match(text, /The keeper shouts the password\./, 'rejected: the text as it was');
-    assert.ok(!/\{comment/.test(text), 'no comment tags where the editor has no comments');
+    assert.match(text, /The players reach the \{comment id:gc1\}copper bridge\{comment end \| id:gc1\} at dusk\./);
+    const threads = await page.evaluate(() => window.draftEditor.comments());
+    assert.deepEqual(threads.map(t => [t.id, t.messages.length, t.open, t.anchored, t.resolved?.by || '']), [['gc1', 2, true, true, ''], ['gc2', 1, false, true, 'Unknown']]);
     // Make the box: the first proposal.
     await review.locator('.di-review-box').first().getByRole('button', { name: 'Make the box' }).click();
     await page.waitForFunction(() => /\{box \| title:"Before you start"/.test(window.draftEditor.text));
@@ -90,6 +97,87 @@ const real = errors => errors.filter(e => !/Failed to load resource|ERR_|net::|4
     assert.match(shown.box, /Before you start[\s\S]*The bell tolls/);
     const chipSays = await chips.first().evaluate(c => c.textContent + ' / ' + (c.getAttribute('title') || c.getAttribute('aria-label') || ''));
     assert.match(chipSays, /1|Footnote 1/, 'the footnote chip in Tidy view: ' + chipSays);
+    assert.deepEqual(real(page.errors), []);
+    await context.close();
+  });
+
+  await check('the field guide: one decision per look of box, a named style for a group, one by one, sizes, underline, links, no TOC', async () => {
+    const { page, context } = await open(browser, '?versions=off&tidy=off');
+    await page.evaluate(() => { window.draftEditor.text = ''; });
+    await menu(page, 'File').click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: 'Import a file…' }).click()]);
+    await chooser.setFiles(GUIDE);
+    const review = page.locator('dialog.di-cap-dialog');
+    await review.waitFor({ state: 'visible' });
+    const groups = review.locator('fieldset.di-review-group');
+    assert.equal(await groups.count(), 3, 'three looks, three decisions');
+    const legends = await groups.locator('legend').allTextContents();
+    assert.deepEqual(legends, ['Tables of one cell, medium solid border: 4 like this', 'Bordered paragraphs, thin dotted border, fill #efefef: 3 like this', 'Bordered paragraphs, thin solid border: 2 like this']);
+    assert.match(await review.locator('.di-cap-intro').textContent(), /in 3 looks/);
+    assert.match(await page.locator('.di-done').first().textContent() + await page.locator('body').textContent(), /3 decisions, 9 items/);
+    assert.ok(await groups.first().locator('.di-review-named').isHidden(), 'a style name is asked for only when chosen');
+    // The dotted ones: a box style named here, with the bold first line as the title where there is one.
+    const dotted = groups.nth(1);
+    await dotted.locator('select').selectOption('new');
+    await dotted.getByLabel('Box style name').fill('Tip');
+    assert.match(await dotted.locator('.di-review-opener').textContent(), /^\{box tip \| title:"Ask permission" \| style:dotted \| fill:#efefef\} … \{box end\}, and 2 more like it$/);
+    if (process.env.SHOT2) await review.screenshot({ path: process.env.SHOT2 });
+    await dotted.getByRole('button', { name: 'Make all 3 boxes' }).click();
+    await page.waitForFunction(() => (window.draftEditor.text.match(/^\{box tip\b/gm) || []).length === 3);
+    assert.equal(await groups.count(), 2);
+    // The tables: one by one, for an exception.
+    await groups.first().getByRole('button', { name: 'Choose one by one' }).click();
+    assert.equal(await review.locator('fieldset.di-review-box:not(.di-review-group)').count(), 4);
+    assert.equal(await groups.count(), 1);
+    await review.getByRole('button', { name: 'Close' }).click();
+    const text = await page.evaluate(() => window.draftEditor.text);
+    assert.match(text, /^A Field Guide to Garden Moths|^# A Field Guide to Garden Moths/m);
+    assert.ok(!/Keeping a record\s*\t?4/.test(text), 'the table of contents is left out');
+    assert.match(text, /\{break section \| columns:2\}\n\n# Before you go/);
+    assert.match(text, /See \[Night flyers\]\(#night-flyers\)/);
+    assert.match(text, /Never use a \+\+white\+\+ torch/);
+    assert.match(text, /^\{figure \S+-image2\.png \| align:left \| width:17% \| wrap:yes\}$/m);
+    // The preview: the underline drawn, the icons at their size (17% of the column), floating.
+    await page.waitForFunction(() => document.querySelector('.di-article u'));
+    const shown = await page.evaluate(() => {
+      const f = document.querySelector('.di-article figure[data-di-fig-width="17%"]');
+      return { u: document.querySelector('.di-article u').textContent, w: f && f.style.getPropertyValue('--di-fig-width'), ratio: f && (() => {   // of its column: the section is drawn in two columns, and a percentage is of one
+        let c = f.parentElement; while (c && !(parseInt(getComputedStyle(c).columnCount, 10) > 1)) c = c.parentElement;
+        const n = c ? parseInt(getComputedStyle(c).columnCount, 10) : 1, gap = c ? parseFloat(getComputedStyle(c).columnGap) || 0 : 0;
+        const box = (c || f.parentElement).getBoundingClientRect().width, col = (box - gap * (n - 1)) / n;
+        return f.getBoundingClientRect().width / col;
+      })(),
+        float: f && getComputedStyle(f).float, link: document.querySelector('.di-article a[href="#night-flyers"]')?.textContent };
+    });
+    assert.equal(shown.u, 'white');
+    assert.equal(shown.w, '17%');
+    assert.ok(shown.ratio > 0.1 && shown.ratio < 0.25, 'the icon is about 17% of its column: ' + shown.ratio);
+    assert.equal(shown.float, 'left');
+    assert.equal(shown.link, 'Night flyers');
+    // Comments: real threads, listed in Tools → Comments.
+    assert.deepEqual((await page.evaluate(() => window.draftEditor.comments())).map(t => [t.open, t.resolved?.by || '']), [[true, ''], [false, 'Unknown']]);
+    assert.deepEqual(real(page.errors), []);
+    await context.close();
+  });
+
+  await check('a page whose Details title is filled keeps it: the file\'s Title is offered in the review, and taken on a click', async () => {
+    const { page, context } = await open(browser, '?sample=details&versions=off&tidy=off');
+    assert.match(await page.evaluate(() => window.draftEditor.text), /^---\n[\s\S]*title: Masks in ritual/);
+    await menu(page, 'File').click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: 'Import a file…' }).click()]);
+    await chooser.setFiles(GUIDE);
+    await page.locator('dialog.di-ask:not(.di-suggest)').getByRole('button', { name: 'Replace the article' }).click();
+    const review = page.locator('dialog.di-cap-dialog');
+    await review.waitFor({ state: 'visible' });
+    let text = await page.evaluate(() => window.draftEditor.text);
+    assert.match(text, /title: Masks in ritual/, 'not overwritten');
+    assert.match(text, /\n# A Field Guide to Garden Moths\n/, 'the file\'s Title stays at the top of the text');
+    const offer = review.locator('.di-review-title-offer');
+    assert.match(await offer.textContent(), /Use “A Field Guide to Garden Moths” \(and “For the night walk, second edition” as the subtitle\) as the page's title\?/);
+    await offer.getByRole('button', { name: 'Use as the title' }).click();
+    await page.waitForFunction(() => /title: A Field Guide to Garden Moths/.test(window.draftEditor.text));
+    text = await page.evaluate(() => window.draftEditor.text);
+    assert.ok(!/\n# A Field Guide to Garden Moths\n/.test(text), 'its line left the text');
     assert.deepEqual(real(page.errors), []);
     await context.close();
   });

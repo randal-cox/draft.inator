@@ -12,12 +12,13 @@
     HYPERLINK field); **strikethrough**; **page breaks** (`{break page}`, splitting a paragraph where it falls) and
     **section breaks** (`{break section | start:continuous | columns:2}` for a two-column section); **horizontal
     lines** (`---`); alt text from the picture's Title when it has no Description. Merged table cells, cells joined
-    on one line, crops, underlining, links within the document, and styles it doesn't know are named, never dropped.
+    on one line, crops, links to a bookmark that isn't a heading, and styles it doesn't know are named, never dropped.
     Quote styles become `> …`.
-  - **Comments** (`comments.xml`, with replies and done state from `commentsExtended.xml`): written as #143's comment
-    anchors and `{comment threads}` store (byte for byte as its `comments.js` writes it, checked against
-    `feature/comments`) only where the editor has comments, which it checks for, so this works as soon as #143 merges;
-    until then they are listed, with their words, replies, and resolved state, in the import review.
+  - **Comments** (`comments.xml`, with replies and done state from `commentsExtended.xml`) become real comment threads
+    (#143, now on main): anchors round the commented words and the `{comment threads}` store, each message with its
+    author and time. A done thread's resolver isn't in the file, so nobody is guessed at (Randal, 26 Dec 2026):
+    `"resolved": { "by": "Unknown", "at": "", "actor": { "kind": "system" }, "imported": true }`, shown as
+    "Resolved by Unknown (when isn't known)". Where comments are turned off they are listed in the review instead.
   - **Suggestions** (tracked changes, `w:ins`/`w:del`) are never applied unasked: before the text goes in, a dialog
     lists each (a deletion and an insertion by one person read as a replacement) and asks **Accept all**, **Reject
     all**, or, with comments, **Keep as comments**. Word import used to accept insertions and drop deletions silently.
@@ -27,6 +28,34 @@
   - **Review the import:** the Check the captions dialog (caption-review.js) also shows the box proposals (Make the
     box, keep the table, or Leave as paragraphs; Accept all as shown) and notes from the import (comments, unknown
     styles, what wasn't carried over). It is still Check the captions when captions are all there is.
+  - **From Randal's try with a real export (26 Dec 2026):**
+    - **Boxes, asked once per look.** Box proposals with the same look (from a border or a one-cell table; border
+      width, style, and colour; fill) are one group: an example, "12 like this", and one choice for all (Make boxes,
+      Keep tables, or Leave as paragraphs), in the file's look, a preset's (`{box note}`), or a box style named for
+      them (`{box tip | style:dotted | fill:#efefef}`), with the bold first line as the title where there is one;
+      **Choose one by one** for exceptions. Captions of the same shape are grouped the same way (Attach all, Leave all,
+      Number them). The result bar counts decisions: "Review the import (3 decisions, 70 items)". `groupBoxes`,
+      `boxSignature`, `describeLook`, `applyBoxes`, `presetName` (import-review.js), `groupCaptions` (caption-review.js).
+    - **Underlining:** `++underline++`, markdown-it's convention, drawn as `<u>` (markdown-extras.js); `_x_` couldn't be
+      it, CommonMark already reads it as emphasis. **This adds syntax** (data contract, "The Markdown"). Format →
+      Underline (⌘U, Ctrl+U), a toolbar button, and the context menu's Format ▸ Underline; Google underlining (not a
+      link's) comes in as it, from the export and from a paste.
+    - **The table of contents is left out** (Google's content control and a TOC field alike), with a note: "use
+      draft's own". **Links to a heading** become `[text](#slug)` (the anchor as GitHub and Python-Markdown's `toc`
+      make it); to a labelled caption, `{ref …}`; to any other bookmark, their text, counted and named.
+    - **Pictures at their size in the file:** `width:NN%` of the column they sit in (from `wp:extent` and the
+      section's page size, margins, and columns), and, floating with text wrapped, `align:left`/`right` and
+      `wrap:yes`. A figure's `width:` may now be a percentage (data contract, additive; the Figure form keeps it as
+      written); the preview, print, and HTML export draw it through `data-di-fig-width`, never a style attribute
+      (`src/editor/figure-width.js`). Each crop is listed with how much came off each side. A picture framed by a
+      one-cell table is a figure (it used to come in as an empty table and a lost picture).
+    - **Sections:** checked that a `w:sectPr`'s columns apply to the text before it (they sit at the section's end);
+      a test with one column, two, then one again. A paragraph starting with a tab no longer becomes code.
+    - **Fixed:** comments inside a one-cell table lost their anchors (the cell was read twice).
+    - **Title:** a page whose Details title is already filled keeps it; the file's Title stays at the top of the text
+      and the review offers it ("Use … as the page's title?"), taken on a click.
+    - A second synthetic fixture, `test/fixtures/gdocs-field-guide.docx` (`fieldGuide()`), with the shapes the real
+      export showed and invented words.
   - **Paste from Google Docs:** rich text with Google's `docs-internal-guid-` marker becomes Markdown (headings,
     emphasis from the spans' styles, links, lists by `aria-level`, tables, rules, pictures as figures needing alt text),
     and the paste box offers **Formatted** or **Text**. Plain pastes, other pages' HTML, and Sheets cells are as before.

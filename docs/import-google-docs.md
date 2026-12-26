@@ -13,26 +13,40 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 
 | In the Google Doc | In draft |
 |---|---|
-| Title, Subtitle | `# Title` and an italic line under it; with a Details panel whose title field is empty, and the file replacing the article, they go to the title (and subtitle) field instead |
+| Title, Subtitle | With a Details panel (a host with front matter, or the demo's `?sample=details`) whose title field is empty, and the file replacing the article, they go to the title (and subtitle) field. If the title field already has a title, it is kept: the file's Title comes in as `# Title` (and an italic line), and the review offers it ("Use … as the page's title?"). In a body-only host (no title field, as the demo's other samples) the Title is the first heading |
 | Heading 1–6 | `#` to `######` |
 | Bulleted and numbered lists, nested | `-` and `1.` items, indented under their parent; a restarted list starts at 1 again |
 | Footnotes | `[^1]` in the text, `[^1]: …` at the end, numbered by first reference |
 | Tables | GFM tables, the first row the header; a merged cell's text in its first cell, the cells it covered empty (said in the review) |
-| Images | `{figure …}` with the image's alt text (Google's Description, else its Title); kept in the browser like an upload |
+| Images | `{figure …}` with the image's alt text (Google's Description, else its Title); kept in the browser like an upload. Its size in the file comes too, as `width:NN%` of the column it sits in (the section's page width less its margins, and one column of several): a half-inch icon in a three-inch column is `width:17%`, not its 1000 pixels. A floating picture with text wrapped round it gets `align:left` or `align:right` (the side it sat on) and `wrap:yes`. A crop is named, with how much came off each side (cropping is for later) |
+| A picture in a table of one cell (a frame) | the picture as a figure; the frame is named |
 | Page break | `{break page}` (a break inside a paragraph splits it there) |
-| Section break, columns | `{break section}`, with `start:continuous` (or `odd`, `even`) and `columns:2` for a two-column section; a document that starts in columns opens with `{break section \| start:continuous \| columns:N}` |
+| Section break, columns | `{break section}`, with `start:continuous` (or `odd`, `even`) and `columns:2` for a two-column section; a document that starts in columns opens with `{break section \| start:continuous \| columns:N}`. A section's properties sit at its **end** in Word's XML, so its columns apply to the text before them (see [Google's export](#googles-export-as-draft-reads-it)) |
 | Horizontal line | `---` |
 | Links, bold, italic, strikethrough, superscript, subscript | `[text](address)`, `**…**`, `*…*`, `~~…~~`, `^…^`, `~…~` |
-| Comments, with replies and resolved state | comment threads (once #143 is in; see [Comments](#comments)); until then, listed in the import review |
+| Underlining | `++underline++`, an addition to Markdown (see [Underlining](#underlining)). A link's underline (Google underlines every link by hand) isn't underlining |
+| Table of contents | left out, with a note ("use draft's own"): Google's (a content control marked "Table of Contents", holding a TOC field) and Word's TOC field alike |
+| A link to a heading in the document | `[text](#slug)`: the heading's anchor as hosts make them (its words in lower case, punctuation gone, spaces as hyphens; a repeated heading `-1`, `-2`). To a caption with a label, `{ref fig:N}` when its words are "Figure N", else `[text](#fig:N)`. To any other bookmark: its text, counted and named |
+| Comments, with replies and resolved state | comment threads (#143; see [Comments](#comments)) |
 | Suggestions (suggested edits) | asked about first: Accept all, Reject all, or (with comments) Keep as comments |
 | A bordered paragraph, or a table of one cell | proposed as a `{box …}` in the review, with the file's border, colour, and fill, and its bold first line as the title |
 | Quote styles (Word's Quote, Intense Quote) | `> …` |
 
-**What doesn't convert,** named in the result line or the review: underlining (Markdown has none), links to a heading in
-the same document (kept as their text), lettered and roman list numbers (written 1, 2, 3), the cropping of a picture
-(the whole picture comes in), pictures inside a line of text or a table, drawings, text boxes, charts, a table inside a
-table, a numbered list that restarts with nothing between it and the list before (Markdown would join them), and
-paragraph styles the editor doesn't know (they come in as ordinary paragraphs, named with an example).
+**What doesn't convert,** named in the result line or the review: links to a bookmark that isn't a heading or a
+labelled caption (kept as their text), lettered and roman list numbers (written 1, 2, 3), the cropping of a picture
+(the whole picture comes in; each crop is listed), the frame round a picture, the indent at the start of a paragraph (a
+tab, which Markdown would read as code), pictures inside a line of text or a table, drawings, text boxes, charts, a
+table inside a table, a numbered list that restarts with nothing between it and the list before (Markdown would join
+them), and paragraph styles the editor doesn't know (they come in as ordinary paragraphs, named with an example).
+
+## Underlining
+
+Markdown has no underline, and `_x_` can't be it: in CommonMark `_x_` is already emphasis, the same as `*x*`, so it
+would change text that is already written. draft writes `++underline++`, markdown-it's insert/underline convention
+(markdown-it-ins), and draws it as `<u>`. It is **an addition to Markdown** (docs/data-contract.md, "The Markdown"): a
+host renders it with markdown-it-ins (as `<ins>`), or its own small rule, or leaves it as text. `++` after a letter or
+digit (`C++`), with a space just inside, or as `+++` is text; `\+\+` is two plus signs. Format → Underline (⌘U,
+Ctrl+U), the toolbar's U, and the context menu's Format ▸ Underline write it.
 
 ## The import review
 
@@ -40,34 +54,47 @@ After an import, everything inferred goes to one dialog, **Review the import** (
 when captions are all there is):
 
 - **Captions** a paper set by hand (as before: [editor.md](editor.md#importing-a-word-file)).
-- **Boxes.** Paragraphs with a border round them (consecutive ones with the same border are one box, as Google and Word
-  draw them), and tables of one cell (how Randal's event manuscripts draw a box). The text came in as ordinary
-  paragraphs; **Make the box** wraps it in `{box | title:"…" | border:… | colour:… | fill:…}` … `{box end}`, with the
-  bold first line as the title if ticked; a one-cell table can be kept as a table instead; **Leave as paragraphs**
-  changes nothing. A one-cell table with a table caption beside it ("Table 3") is a table, not a box proposal.
-- **Notes from the import**, to read: the file's comments (until the editor keeps comments in the text), styles the
-  editor doesn't know, and what wasn't carried over.
+- **Boxes, one decision per look.** Paragraphs with a border round them (consecutive ones with the same border are one
+  box, as Google and Word draw them), and tables of one cell (how Randal's event manuscripts draw a box). The text came
+  in as ordinary paragraphs. A long document draws the same kind of box many times (Randal, 26 Dec 2026: "It is a
+  little onerous to click Make a box a LOT of times"), so proposals with the same look (where they came from, the
+  border's width, style, and colour, and the fill) are **one group**: its first example, "12 like this", and one
+  choice for all of them: **Make boxes**, **Keep tables** (tables of one cell), or **Leave as paragraphs**; a **Box
+  style**: as in the file (`{box | border:… | style:… | fill:…}`), a preset (the site's or the built-in ones: only
+  its name is written, `{box note}`), or **a box style named…** here (`{box tip | style:dotted | fill:#efefef}`: the
+  name with the file's look, so a site can define `tip` later and every box of this kind follows it); and **Use the
+  bold first line as the title** where there is one ("1 of 4 have one"). **Choose one by one** opens the group into
+  its items, for exceptions; a look with one proposal is shown on its own, as before. A one-cell table with a table
+  caption beside it ("Table 3") is a table, not a box proposal.
+- **Captions of the same shape** (the same kind, on the same side, with the same paragraphs proposed) are grouped the
+  same way: an example, a count, **Attach all**, **Leave all as text**, **Number them**, and **Choose one by one**.
+  A caption with a choice to make (two figures it could belong to) is always shown on its own.
+- **Notes from the import**, to read: the file's Title, offered when the page's title was already filled; styles the
+  editor doesn't know; and what wasn't carried over.
 
-**Accept all as shown** applies every caption and box as shown, as one undo step. The result bar's **Review the
+**Accept all as shown** applies every group and item as set, as one undo step. The result bar's button counts
+decisions, not items: "Review the import (3 decisions, 70 items)". The result bar's **Review the
 import** reopens the dialog while anything is left. Suggestions are not in this dialog: they are decided before the
 text goes in, because putting the text in either way first would be applying them, or rejecting them, unasked.
 
 ## Comments
 
 Comments come from `word/comments.xml`; which is a reply to which, and which threads are done, from
-`word/commentsExtended.xml` (`w15:paraIdParent`, `w15:done`). They become draft's comment threads from #143 (on
-`feature/comments`, not merged yet): `{comment id:gc1}` … `{comment end | id:gc1}` round the commented words (a
+`word/commentsExtended.xml` (`w15:paraIdParent`, `w15:done`). They become draft's comment threads (#143):
+`{comment id:gc1}` … `{comment end | id:gc1}` round the commented words (a
 comment with no range is `{comment point | id:gc1}`), and every thread as JSON in `{comment threads}` … `{comment end}`
 at the very end of the text, written exactly as #143's `comments.js` writes it (`formatThreads`, checked against it).
 Imported ids are `gc1`, `gc2`, …; suggestions kept as comments are `gs1`, …; brought into an article that already has
 some, they are renumbered past the article's own, and the threads join its store.
 
-The importer writes threads only where the editor has comments (the editor checks for #143's Comment command), so it
-works the moment #143 merges, and never puts comment tags into a page that can't hide them. Without #143 the comments
-are listed in the import review, with the words each was on, their replies, and whether they were resolved.
+The importer writes threads only where the editor has comments (a host can turn them off with `comments: false`), and
+never puts comment tags into a page that can't hide them; there the comments are listed in the import review, with the
+words each was on, their replies, and whether they were resolved. Every message keeps its author and time from the
+file. Comments inside a table of one cell (a box) keep their anchors.
 
-Word records that a thread is done, not who closed it or when: the last message's author and time stand in for
-`resolved`. Google's export may leave resolved threads out, and may write a reply as a separate comment with no
+Word and Google record that a thread is done, not who closed it or when, so nobody is guessed at (Randal, 26 Dec
+2026): `"resolved": { "by": "Unknown", "at": "", "actor": { "kind": "system" }, "imported": true }`. The thread
+shows "Resolved by Unknown (when isn't known)"; reopening and resolving it again records a real name and time. Google's export may leave resolved threads out, and may write a reply as a separate comment with no
 `commentsExtended` link; such a reply comes in as a thread of its own.
 
 ## Paste
@@ -119,8 +146,9 @@ file. A host's Content Security Policy needs Google's script and API hosts for t
 ## Google's export, as draft reads it
 
 Google's `.docx` differs from Word's in ways the importer handles. The test fixtures
-(`tools/gdocs-fixture.js`, writing `test/fixtures/gdocs-adventure.docx`) are made by hand to look like it; they are
-not real documents, so a real export may differ in details, and anything new found in one should be added there.
+(`tools/gdocs-fixture.js`, writing `test/fixtures/gdocs-adventure.docx` and `gdocs-field-guide.docx`) are made by hand
+to look like it; they are not real documents. The field guide copies the shapes and counts a real, long export showed
+(26 Dec 2026), with invented words: anything new found in a real one should be added there the same way.
 
 - **Styles by id:** `Title`, `Subtitle`, `Heading1`…`Heading6`, and `Normal` named "normal" in lower case. No
   `Hyperlink` style: links are blue (`1155cc`) and underlined by hand, so underlining inside a link isn't counted as lost.
@@ -133,7 +161,16 @@ not real documents, so a real export may differ in details, and anything new fou
   `title`); every picture has `<a:srcRect b="0" l="0" r="0" t="0"/>`, so only non-zero values mean a crop.
 - **Page breaks** are `<w:br w:type="page"/>`, often at the start of the next paragraph's runs (a heading's, say).
 - **Sections** end at a paragraph whose `w:pPr` holds a `w:sectPr` (`w:type` `nextPage` or `continuous`,
-  `<w:cols w:num="2"/>`); the body's own `w:sectPr` is the last section's. A section's `w:type` says how *it* starts.
+  `<w:cols w:num="2"/>`, sometimes with a `w:col` per column); the body's own `w:sectPr` is the last section's. The
+  properties sit at the **end** of the section they describe, so a `w:cols` applies to the text before it, never after;
+  a section's `w:type` says how *it* starts. A document with a short one-column opening and the rest in two columns has
+  a `w:sectPr` (no columns) in its opening's last paragraph and `w:cols w:num="2"` in the body's own: it comes in as
+  the opening, then `{break section | columns:2}`, then everything else. The editor's preview draws such a section as
+  one long two-column flow until it has pages (the Pages view, #149, not yet merged); printing breaks it into pages.
+- **Table of contents:** a `w:sdt` whose `w:docPartGallery` is "Table of Contents", holding a `TOC \h \u \z \t …`
+  field and a `w:hyperlink w:anchor` to each heading's bookmark, with the page number after a tab.
+- **Floating pictures** are `wp:anchor` with `wp:wrapSquare`, placed by `wp:positionH relativeFrom="column"` and a
+  `wp:posOffset`; sizes are `wp:extent cx/cy` in EMU (914400 to the inch).
 - **Horizontal lines** are an empty paragraph with a bottom border (`w:pBdr/w:bottom`); Word's own is a VML rectangle
   marked `o:hr="t"`, read too.
 - **Bordered paragraphs** carry `w:pBdr` with all four sides and `w:shd w:fill`; tables carry borders per cell
@@ -143,4 +180,5 @@ not real documents, so a real export may differ in details, and anything new fou
   `w:commentReference` run; replies and done state in `commentsExtended.xml` by `w14:paraId`.
 - **Suggestions** are tracked changes: `w:ins` (runs) and `w:del` (runs of `w:delText`), with `w:author` and `w:date`;
   a deletion followed by an insertion from the same person is read as one replacement.
-- Random bookmarks (`_gjdgxs`, `h.30j0zll`) on headings and at the start are ignored.
+- Bookmarks (`_gjdgxs`, `h.30j0zll`) on headings are what links in the document point at: a link to one becomes a
+  link to the heading's anchor. Others are ignored.

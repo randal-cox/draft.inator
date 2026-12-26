@@ -181,9 +181,11 @@ test('pictures it can\'t make figures of are named, never dropped: in a line of 
     `<w:tbl><w:tr><w:tc><w:p>${drawing('rId2')}</w:p></w:tc></w:tr></w:tbl>` +
     p(textBox) +
     p(drawing('rId3')), { images: ['image1.png', 'image2.png', 'image3.emf'] });
-  assert.equal(r.markdown, 'Words  around a picture.\n\n|   |\n| --- |\n');
+  // A table of one cell round a picture alone is a frame: the picture comes in, the frame is named.
+  assert.equal(r.markdown, 'Words  around a picture.\n\n{figure /uploads/paper-image2.png}\n');
   assert.deepEqual(r.notes, [
-    "3 images set inside text or a table or in a format browsers can't show (EMF) (add them with Figure)",
-    '1 text box, chart, or grouped drawing']);
-  assert.deepEqual(r.media, []);
+    "2 images set inside text or a table or in a format browsers can't show (EMF) (add them with Figure)",
+    '1 text box, chart, or grouped drawing',
+    'the frame round 1 picture (a table of one cell): the picture is a figure, without it']);
+  assert.deepEqual(r.media.map(m => m.name), ['image2.png']);
 });

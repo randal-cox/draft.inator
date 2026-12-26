@@ -170,7 +170,7 @@ test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints s
   const calls = [...src.matchAll(/\bib\('([\w-]+)', '([^']*)'(?:, \{([^}]*)\})?/g)];
   const glyphs = calls.map(m => [m[1], m[2], (/glyph: '([^']+)'/.exec(m[3] || '') || [])[1]]).filter(c => c[2]);
   assert.deepEqual(glyphs.map(([cmd, label, g]) => [cmd, glyphName(g, label)]), [
-    ['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['strike', 'Strikethrough'],
+    ['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['underline', 'Underline'], ['strike', 'Strikethrough'],
     ['sup', 'x², Superscript'], ['sub', 'x₂, Subscript']]);
   for (const [, label, g] of glyphs) {
     const name = glyphName(g, label);

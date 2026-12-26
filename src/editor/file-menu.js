@@ -5,6 +5,7 @@
 // Randal (24 Dec 2026): "Some things in File like Export and Print are not defined in, say, a CMS. So we need a draft
 // configuration to take care of deciding what is on the table." See docs/editor.md, "The File menu".
 
+import { figureWidthCSS } from './figure-width.js';
 import { BOX_CSS } from './box.js';
 
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
@@ -127,6 +128,7 @@ main { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 2.5rem
 .di-article .fig figcaption { font: .85rem/1.4 system-ui, sans-serif; color: #5d5850; margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
+.di-article .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; }
 .di-article .fig.align-centre { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
@@ -169,7 +171,7 @@ export function standaloneHTML({ title = '', article = '', lang = 'en', at = new
 <meta name="dcterms.modified" content="${esc(iso)}">
 ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.label)}">\n` : ''}${version?.id ? `<meta name="draft-inator-version-id" content="${esc(version.id)}">\n` : ''}<title>${esc(title || 'Article')}</title>
 <style>
-${EXPORT_CSS}
+${EXPORT_CSS}${figureWidthCSS(article).replace(/\.di-paper /g, '.di-article ')}
 ${BOX_CSS}
 </style>
 </head>

@@ -6,8 +6,15 @@
 // separator ids -1 and 0, pictures named image1.png with an always-present (uncropped) a:srcRect, and comments with
 // their replies linked in commentsExtended. Nothing here comes from a real document: the adventure is invented.
 //
-//   node tools/gdocs-fixture.js            writes test/fixtures/gdocs-adventure.docx
-//   node tools/gdocs-fixture.js out.docx   writes it somewhere else
+// A second, fieldGuide(), has the shapes a real, long Google Doc showed when Randal tried one (26 Dec 2026), with
+// invented words: a short one-column opening, Google's table of contents (a content control holding a TOC field and a
+// link to each heading), then the rest in two columns (the body's own section properties), many boxes in a few looks
+// (one-cell tables, dotted bordered paragraphs with a fill, plain bordered ones), small floating icons with text
+// wrapped round them, a cropped picture, a picture framed by a one-cell table, underlining, a link to a heading and
+// one to a bookmark, column breaks, and a comment inside a box.
+//
+//   node tools/gdocs-fixture.js            writes test/fixtures/gdocs-adventure.docx and gdocs-field-guide.docx
+//   node tools/gdocs-fixture.js out.docx   writes the adventure somewhere else
 //
 // docs/import-google-docs.md lists the quirks this imitates and how draft reads each.
 import zlib from 'node:zlib';
@@ -72,17 +79,40 @@ const border = (tag, { sz = 8, color = '000000', val = 'single', sides = ['top',
 /** A link, as Google writes one: a relationship to the address, its runs blue and underlined by hand. */
 export const link = (rid, text) => `<w:hyperlink r:id="${rid}">${r(text, { color: '1155cc', u: true })}</w:hyperlink>`;
 /** A picture: Google's inline drawing, docPr named after the file, its alt text in descr (and title). */
-export const image = (rid, n, { descr = '', title = '' } = {}) => `<w:r ${RSID}><w:drawing><wp:inline distB="114300" distT="114300" distL="114300" distR="114300">` +
-  `<wp:extent cx="2743200" cy="1714500"/><wp:effectExtent b="0" l="0" r="0" t="0"/><wp:docPr id="${n}" name="image${n}.png"${descr ? ` descr="${esc(descr)}"` : ''}${title ? ` title="${esc(title)}"` : ''}/>` +
-  `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="image${n}.png"/><pic:cNvPicPr preferRelativeResize="0"/></pic:nvPicPr>` +
-  `<pic:blipFill><a:blip r:embed="${rid}"/><a:srcRect b="0" l="0" r="0" t="0"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-  `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2743200" cy="1714500"/></a:xfrm><a:prstGeom prst="rect"/><a:ln/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+// (Sizes in EMU, 914400 to the inch; a crop in thousandths of a percent off each side, as a:srcRect has it.)
+const graphic = (rid, n, cx, cy, crop) => `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="image${n}.png"/><pic:cNvPicPr preferRelativeResize="0"/></pic:nvPicPr>` +
+  `<pic:blipFill><a:blip r:embed="${rid}"/><a:srcRect b="${crop.b || 0}" l="${crop.l || 0}" r="${crop.r || 0}" t="${crop.t || 0}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+  `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"/><a:ln/></pic:spPr></pic:pic></a:graphicData></a:graphic>`;
+const docPr = (n, descr, title) => `<wp:docPr id="${n}" name="image${n}.png"${descr ? ` descr="${esc(descr)}"` : ''}${title ? ` title="${esc(title)}"` : ''}/>`;
+export const image = (rid, n, { descr = '', title = '', cx = 2743200, cy = 1714500, crop = {} } = {}) => `<w:r ${RSID}><w:drawing><wp:inline distB="114300" distT="114300" distL="114300" distR="114300">` +
+  `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent b="0" l="0" r="0" t="0"/>${docPr(n, descr, title)}` + graphic(rid, n, cx, cy, crop) + '</wp:inline></w:drawing></w:r>';
+/** A floating picture, as Google writes one: wp:anchor, placed from the column's edge, text wrapped square round it. */
+export const floating = (rid, n, { descr = '', cx = 457200, cy = 457200, offset = 0, wrap = 'wrapSquare' } = {}) => `<w:r ${RSID}><w:drawing>` +
+  `<wp:anchor allowOverlap="1" behindDoc="0" distB="114300" distT="114300" distL="114300" distR="114300" hidden="0" layoutInCell="1" locked="0" relativeHeight="0" simplePos="0">` +
+  `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>${offset}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
+  `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent b="0" l="0" r="0" t="0"/><wp:${wrap} wrapText="bothSides"/>${docPr(n, descr)}` + graphic(rid, n, cx, cy, {}) + '</wp:anchor></w:drawing></w:r>';
 export const footnoteRef = id => `<w:r ${RSID}><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:customMarkFollows="0" w:id="${id}"/></w:r>`;
 export const pageBreak = `<w:r ${RSID}><w:br w:type="page"/></w:r>`;
+export const columnBreak = `<w:r ${RSID}><w:br w:type="column"/></w:r>`;
+/** A link to a bookmark in the same document, as Google writes one (w:hyperlink w:anchor, underlined and blue by hand). */
+export const anchorLink = (name, text) => `<w:hyperlink w:anchor="${name}">${r(text, { color: '1155cc', u: true })}</w:hyperlink>`;
+/**
+ * Google's table of contents: a content control (docPartGallery "Table of Contents") holding a TOC field that runs
+ * over its paragraphs, each a link to its heading's bookmark with the page number after a tab.
+ * @param {Array<[string, string, number]>} entries  [bookmark, text, page]
+ */
+export function tocBlock(entries) {
+  const fld = t => `<w:r ${RSID}><w:fldChar w:fldCharType="${t}"/></w:r>`;
+  const paras = entries.map(([name, text, page], i) => `<w:p ${RSID.replace('w:rsidRPr', 'w:rsidRDefault')}><w:pPr><w:tabs><w:tab w:val="right" w:leader="none" w:pos="9360"/></w:tabs><w:spacing w:after="80" w:before="80" w:lineRule="auto"/></w:pPr>` +
+    (i === 0 ? fld('begin') + `<w:r ${RSID}><w:instrText xml:space="preserve"> TOC \\h \\u \\z \\t "Heading 1,1,Heading 2,2,"</w:instrText></w:r>` + fld('separate') : '') +
+    `<w:hyperlink w:anchor="${name}">${r(text, { u: false })}<w:r ${RSID}><w:tab/></w:r>${r(String(page))}</w:hyperlink>` + (i === entries.length - 1 ? fld('end') : '') + '</w:p>');
+  return `<w:sdt><w:sdtPr><w:id w:val="1"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="1"/></w:docPartObj></w:sdtPr><w:sdtContent>${paras.join('')}</w:sdtContent></w:sdt>`;
+}
 /** A section's end (Google puts it in the pPr of the section's last paragraph): how it starts, and its columns. */
-export const sect = ({ type = 'nextPage', cols = 1 } = {}) => `<w:sectPr><w:type w:val="${type}"/><w:pgSz w:h="15840" w:w="12240" w:orient="portrait"/>` +
+export const sect = ({ type = 'nextPage', cols = 1, explicit = false } = {}) => `<w:sectPr>${type ? `<w:type w:val="${type}"/>` : ''}<w:pgSz w:h="15840" w:w="12240" w:orient="portrait"/>` +
   `<w:pgMar w:bottom="1440" w:top="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/><w:pgNumType w:start="1"/>` +
-  `<w:cols w:equalWidth="${cols > 1 ? 1 : 0}" w:num="${cols}"${cols > 1 ? ' w:space="720"' : ''}>${cols > 1 ? '' : '<w:col w:space="720" w:w="9360"/>'}</w:cols></w:sectPr>`;
+  (explicit && cols > 1 ? `<w:cols w:equalWidth="0" w:num="${cols}">${Array.from({ length: cols }, (_, i) => `<w:col w:space="${i < cols - 1 ? 720 : 0}" w:w="${(9360 - 720 * (cols - 1)) / cols}"/>`).join('')}</w:cols>`
+    : `<w:cols w:equalWidth="${cols > 1 ? 1 : 0}" w:num="${cols}"${cols > 1 ? ' w:space="720"' : ''}>${cols > 1 ? '' : '<w:col w:space="720" w:w="9360"/>'}</w:cols>`) + '</w:sectPr>';
 export const commentStart = id => `<w:commentRangeStart w:id="${id}"/>`;
 export const commentEnd = id => `<w:commentRangeEnd w:id="${id}"/><w:r ${RSID}><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="${id}"/></w:r>`;
 export const ins = (id, who, when, runs) => `<w:ins w:author="${esc(who)}" w:id="${id}" w:date="${when}">${runs}</w:ins>`;
@@ -128,7 +158,7 @@ export function numbering(lists) {
  *   images?: Buffer[], links?: string[], lists?: string[][] }} parts  `images[k]` is rId{k + 10} (image{k + 1}.png),
  *   `links[k]` rId{k + 30}; footnote k is w:id k + 1.
  */
-export function gdocx({ body, footnotes = [], comments = [], images = [], links = [], lists = [] }) {
+export function gdocx({ body, footnotes = [], comments = [], images = [], links = [], lists = [], last = sect() }) {
   const rel = (id, type, target, ext) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${esc(target)}"${ext ? ' TargetMode="External"' : ''}/>`;
   const rels = [rel('rId1', 'theme', 'theme/theme1.xml'), rel('rId2', 'settings', 'settings.xml'), rel('rId3', 'fontTable', 'fontTable.xml'),
     rel('rId4', 'numbering', 'numbering.xml'), rel('rId5', 'styles', 'styles.xml'), footnotes.length && rel('rId6', 'footnotes', 'footnotes.xml'),
@@ -137,7 +167,7 @@ export function gdocx({ body, footnotes = [], comments = [], images = [], links 
   const files = {
     '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default ContentType="image/png" Extension="png"/><Default ContentType="application/xml" Extension="xml"/><Default ContentType="application/vnd.openxmlformats-package.relationships+xml" Extension="rels"/><Override ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml" PartName="/word/document.xml"/></Types>',
     '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
-    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sect()}</w:body></w:document>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${last}</w:body></w:document>`,
     'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`,
     'word/styles.xml': STYLES,
     'word/numbering.xml': numbering(lists),
@@ -224,9 +254,58 @@ export function adventure() {
   });
 }
 
+/**
+ * The field guide: an invented booklet with the structure of a long Google Doc (see the top of this file). Its words
+ * are made up; only its shapes and counts echo what a real export showed.
+ */
+export function fieldGuide() {
+  const A = 'Ada Quill', B = 'Bo Rivet', T1 = '2026-12-10T09:00:00Z', T2 = '2026-12-10T10:00:00Z', T3 = '2026-12-11T08:30:00Z';
+  const dotted = { border: { sz: 4, val: 'dotted' }, shd: 'efefef' }, plain = { border: { sz: 4 } };
+  const tableBox = paras => table([[{ paras: paras.map(t => p(t, { keep: false })) }]], { borders: { sz: 8 } });
+  const icon = (rid, n, side, words) => p([floating(rid, n, { offset: side === 'left' ? 0 : 2286000 }), r(words)]);
+  const body = [
+    // A one-column opening: the title, a line, and a short welcome; its section ends here (no columns).
+    p(r('A Field Guide to Garden Moths'), { style: 'Title' }),
+    p(r('For the night walk, second edition'), { style: 'Subtitle' }),
+    p(r('Walk slowly, carry a red torch, and write down what you see.'), { sect: sect({ type: '', cols: 1 }) }),
+    // Google's table of contents, linking to each heading.
+    tocBlock([['h.moth1', 'Before you go', 1], ['h.moth2', 'Night flyers', 2], ['h.moth3', 'Day resters', 3], ['h.moth4', 'Keeping a record', 4]]),
+    // Everything after it is in two columns (the body's own section properties, at the very end).
+    p(r('Before you go'), { style: 'Heading1', bookmark: 'h.moth1' }),
+    icon('rId11', 2, 'left', 'Bring a notebook. Moths come to a pale sheet and a lamp within the hour.'),
+    p([r('Never use a '), r('white', { u: true }), r(' torch: it blinds them. See '), anchorLink('h.moth2', 'Night flyers'), r(' for what to look for, and the '), anchorLink('kix.sheet', 'sheet diagram'), r('.')]),
+    tableBox([[r('Pack a spare battery.')], [r('Tell someone where you are.')]]),
+    p(r('Ask permission', { b: true }), dotted), p(r('Gardens are private: always ask first.'), dotted),
+    p(r('Night flyers'), { style: 'Heading1', bookmark: 'h.moth2' }),
+    icon('rId12', 3, 'right', 'The large yellow underwing flashes orange when it lifts off.'),
+    tableBox([[commentStart(0), r('Count each moth once.'), commentEnd(0)]]),
+    p(r('Wings folded flat over the back mean it is resting, not dead.'), dotted),
+    p(r('A moth on the sheet at dawn is a gift: photograph it, then let it go.'), plain),
+    p(image('rId13', 4, { cx: 1828800, cy: 1371600, crop: { l: 12000, r: 8000 } })),
+    p([columnBreak, r('Day resters')], { style: 'Heading1', bookmark: 'h.moth3' }),
+    tableBox([[r('Look under leaves and on fence posts.')]]),
+    p(r('Do not touch the wings: the scales rub off.'), dotted),
+    table([[{ paras: [p(image('rId14', 5, { cx: 914400, cy: 914400 }), { keep: false })], borders: { sz: 8, val: 'dashed' }, shd: 'efefef' }]]),
+    p(r('Some rest with their wings open, like a butterfly.'), plain),
+    p(r('Keeping a record'), { style: 'Heading1', bookmark: 'h.moth4' }),
+    tableBox([[r('Write the date, the time, and the weather.')]]),
+    p([commentStart(1), r('Send your list to the county recorder.'), commentEnd(1)])
+  ].join('');
+  return gdocx({
+    body, last: sect({ cols: 2, explicit: true }),
+    comments: [
+      { id: 0, author: A, date: T1, text: 'Once per night, or once per sheet?', paraId: '2A000001' },
+      { id: 2, author: B, date: T2, text: 'Per night.', paraId: '2A000002', parent: '2A000001' },
+      { id: 1, author: B, date: T3, text: 'Add the recorder’s address.', paraId: '2A000003', done: true }
+    ],
+    images: [png([200, 180, 120]), png([120, 100, 60], 32, 32), png([160, 120, 40], 32, 32), png([90, 110, 140], 80, 60), png([140, 140, 140], 40, 40)]
+  });
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const out = process.argv[2] || path.join(here, '..', 'test', 'fixtures', 'gdocs-adventure.docx');
   fs.writeFileSync(out, adventure());
   console.log('wrote ' + out);
+  if (!process.argv[2]) { const guide = path.join(here, '..', 'test', 'fixtures', 'gdocs-field-guide.docx'); fs.writeFileSync(guide, fieldGuide()); console.log('wrote ' + guide); }
 }

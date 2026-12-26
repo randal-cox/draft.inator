@@ -131,7 +131,8 @@ The editor remembers your arrangement and these switches in your browser, where 
 
 ## Format
 
-Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
+Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), **Underline** (⌘U: `++words++`, an addition to
+Markdown that your site needs to draw), Strikethrough, Superscript, Subscript; **Link**
 (⌘K); Code (inside a line) and Code block; Quote; Bulleted list and Numbered list. Each puts the Markdown around the
 selected words (or the lines the cursor is on), and Undo takes it off again.
 
@@ -483,8 +484,10 @@ Two ways, both kept as plain Markdown:
 
 - **Download it as Word:** in Google Docs, File › Download › Microsoft Word (.docx), then **File → Import a file…**
   here. This brings the most across: the title and subtitle, headings, lists (nested and numbered), footnotes, tables,
-  pictures with their alt text, page and section breaks (two-column sections too), horizontal lines, links, and
-  bold, italic, strikethrough, superscript, and subscript.
+  pictures with their alt text and their size in the Doc, page and section breaks (two-column sections too),
+  horizontal lines, links (a link to a heading in the Doc goes to that heading here), comments with their replies,
+  and bold, italic, underlining, strikethrough, superscript, and subscript. Its table of contents is left out: draft
+  makes its own.
 - **Copy and paste:** select in the Google Doc, copy, and paste here. Headings, lists, links, emphasis, and tables come
   across as Markdown; pictures come in as figures that still need alt text and a copy uploaded with Figure (Google's
   picture addresses stop working). A small box by the cursor offers **Text** if you wanted the words alone; Paste as
@@ -492,10 +495,12 @@ Two ways, both kept as plain Markdown:
 
 If the Doc has **suggested edits**, you're asked first: **Accept all**, **Reject all**, or (where the editor keeps
 comments) **Keep as comments**. Nothing is accepted for you. Then **Review the import** shows what it could only
-guess at: a paragraph with a border round it, or a table of one cell, may be a **box** (Make the box, or Leave as
-paragraphs), and probable captions as above. It also lists the Doc's **comments**, with their replies, until the
-editor keeps comments in the text, and anything that couldn't come across (underlining, crops, links to a heading in
-the same Doc). Your site may also offer **File → Google Docs…** to choose a Doc straight from Google Drive.
+guess at: paragraphs with a border round them, or tables of one cell, may be **boxes**, and probable captions as
+above. Boxes that look alike are asked about **once**: one example, "12 like this", and a choice for all of them (Make
+boxes, Keep tables, or Leave as paragraphs, in the Doc's look, a preset's, or a box style you name); **Choose one by
+one** for exceptions. Captions of the same shape are grouped the same way. It also lists anything that couldn't come
+across (crops, a frame round a picture, links to a bookmark that isn't a heading). If your page already has a title,
+it's kept, and the review offers the Doc's: **Use as the title**. Your site may also offer **File → Google Docs…** to choose a Doc straight from Google Drive.
 More detail: [Importing from Google Docs](import-google-docs.md).
 
 ## Importing typed citations
@@ -515,7 +520,7 @@ Right-click in the text, in Tidy view or in the plain text box, for a small menu
 press **Shift+F10** or the **menu key**: it opens at the cursor. The few things you use most are at the top, and the
 rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
 
-- **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Strikethrough, Superscript, Subscript,
+- **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Underline, Strikethrough, Superscript, Subscript,
   Code; Heading 1, 2, and 3, and Normal text; Quote, Bulleted list, and Numbered list) and **Insert ▸** (Citation…,
   Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, and Break ▸). A citation, cross-reference, footnote,
   or figure goes just after the selected words, never in their place.

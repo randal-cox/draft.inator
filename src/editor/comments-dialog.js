@@ -193,7 +193,7 @@ export function openThread(bridge, id) {
     quote.hidden = !q; quote.textContent = q;
     s.h2.textContent = t.anchor ? (t.anchor.point ? 'Comment at a point' : 'Comment') : 'Comment (its words were deleted)';
     state.textContent = t.open ? `Open · ${t.messages.length} message${t.messages.length === 1 ? '' : 's'}`
-      : `Resolved by ${t.resolved.by || 'someone'}, ${whenText(t.resolved.at)}`;
+      : `Resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ' (when isn\'t known)'}`;
     state.classList.toggle('di-comment-resolved', !t.open);
     list.replaceChildren(...t.messages.map(m => el('li', { class: 'di-comment-message' }, [
       el('p', { class: 'di-comment-meta' }, [author(bridge, m.by || 'Someone', m.actor), document.createTextNode(' · '), el('time', { datetime: m.at, text: whenText(m.at) })]),

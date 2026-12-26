@@ -23,6 +23,7 @@ import { drawDetails, checkDetails, applyDetail } from './details.js';
 import { isGoogleDocsHTML, googleDocsToMarkdown } from './gdocs-html.js';
 import { tidySource } from './tidy.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
+import { figureWidth, applyFigureWidths } from './figure-width.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
@@ -292,7 +293,10 @@ export function renderArticle(text, options = {}) {
       const d = b.data, n = d.label && numbers.get(d.label), pl = figPlace.get(b.start);
       const moved = pl && pl.place !== 'inline';
       // Drawn on a page of their own, a figure's align, width, and wrap mean nothing.
-      const cls = moved ? ['fig'] : ['fig', d.align && 'align-' + d.align, d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
+      // A percentage width (an import writes the picture's size in the file so: figure-width.js) is drawn through a
+      // checked data attribute, never a style attribute.
+      const pct = moved ? '' : figureWidth(d);
+      const cls = moved ? ['fig'] : ['fig', d.align && 'align-' + d.align, pct ? 'width-custom' : d.width && 'width-' + d.width, d.wrap && 'wrap'].filter(Boolean);
       const credit = [d.credit, d.licence].filter(Boolean).join(', ');
       const name = n ? `<span class="di-fig-number">${esc(refText(d.label, numbers, names) + after)}</span> ` : '';
       const cap = d.caption || credit || name ? `<figcaption>${name}${d.caption ? inline(d.caption) : ''}${credit ? ` <small>${esc(credit)}</small>` : ''}</figcaption>` : '';
@@ -302,7 +306,7 @@ export function renderArticle(text, options = {}) {
         : notImageFile(d.src) ? `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't an image file: the site draws it.</div>`
         : `<div class="di-missing" role="img" aria-label="${esc(d.alt)}">${esc(d.src)} isn't in this browser. Uploads stay in the browser they were made in.</div>`;
       if (js.name) cls.push('js-figure');
-      const drawn = hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}>${img}${cap}</figure>`);
+      const drawn = hold(`<figure class="${cls.join(' ')}"${n ? ` id="${esc(d.label)}"` : ''}${pct ? ` data-di-fig-width="${esc(pct)}"` : ''}>${img}${cap}</figure>`);
       if (!moved) emit(drawn);
       else {
         if (pl.place === 'section') toSection(pl.section, drawn); else endFigures.push(drawn);
@@ -601,8 +605,8 @@ export function mountEditor(root, options = {}) {
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
   // A menu item, with the same icon (or letter) as its button, where it has one: the menus and the buttons look alike.
-  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', normal: '¶', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
-  const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
+  const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', normal: '¶', bold: 'B', italic: 'I', underline: 'U', strike: 'S', sup: 'x²', sub: 'x₂' };
+  const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', underline: 'di-u', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
     : ICONS[cmd] ? (i => (i.setAttribute('class', 'di-icon di-mi-icon'), i))(icon(cmd)) : null;
   // `key` is a letter with ⌘ (Ctrl), shown by keyName; `keyText` a key shown as given (View → Arrangement's ⌥⌘1).
   const mi = (cmd, label, { key, keyText, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
@@ -687,7 +691,7 @@ export function mountEditor(root, options = {}) {
       mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
       sep(), COMMENTS_ON && mi('comment', 'Comment…', { key: MAC ? '⌥M' : 'Alt+M' }), sep(), editItem]],
     ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
-      mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
+      mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('underline', 'Underline', { key: 'U' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
       mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
@@ -727,7 +731,7 @@ export function mountEditor(root, options = {}) {
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
     el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
-      ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
+      ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('underline', 'Underline', { glyph: 'U', key: 'U', extra: { class: 'di-u' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
       ib('sup', 'Superscript', { glyph: 'x²' }), ib('sub', 'Subscript', { glyph: 'x₂' })]),
     el('div', { class: 'di-group' }, [ib('link', 'Link', { key: 'K' }), ib('code', 'Code')]),
     el('div', { class: 'di-group' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
@@ -1383,6 +1387,7 @@ export function mountEditor(root, options = {}) {
     drawFigures(r.jsFigures);
     // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
+    applyFigureWidths(preview);
     // Comments: the commented words highlighted (in the editor only), and their count in the status line.
     drawComments();
     note.hidden = r.formatted;
@@ -1512,8 +1517,8 @@ export function mountEditor(root, options = {}) {
       root.append(ask); ask.showModal(); (commentB || rejectB).focus();
     });
   }
-  // Comment threads ({comment …}, PR #143): written into the text only where the editor has them; otherwise the file's
-  // comments are listed in the import review.
+  // Comment threads ({comment …}, #143): written into the text where the editor has them (comments aren't turned off);
+  // otherwise the file's comments are listed in the import review.
   const commentsHere = () => typeof COMMANDS.comment === 'function';
   // Everything that brings a document in: Import a file, and a host's sources. `load` gives { docx } (a .docx's bytes),
   // { html } (Google Docs' HTML), { markdown }, null (a file this can't read), or { cancelled }.
@@ -1618,23 +1623,28 @@ export function mountEditor(root, options = {}) {
     const { seedFrom } = await import('./caption-review.js');
     const { importNotes } = await import('./import-review.js');
     const listed = importNotes(result, { commentsInText: comments === 'threads' });
+    // A page whose title is already filled keeps it: the file's Title stays at the top of the text, and the review
+    // offers it ("Use … as the title?") for a person to take or leave.
+    const offer = !titleSaid && titleField() && result.title && result.titleBlock ? { title: result.title, subtitle: result.subtitle || '', block: result.titleBlock } : null;
+    if (offer) { listed.title = offer; listed.empty = false; }
     captions = probable.length || result.boxes?.length || !listed.empty
       ? { seed: probable.length ? seedFrom(probable) : null, left: new Set(), boxes: result.boxes?.length ? { seed: result.boxes, left: new Set() } : null, notes: listed }
       : null;
-    if (await reviewCount() || listed.comments.length || listed.styles.length) openReview();
+    if (await reviewCount() || listed.comments.length || listed.styles.length || listed.title) openReview();
   }
   // The title field the Details panel shows, filled from the file's Title and Subtitle when it's empty: the Markdown
   // they were written as, so it can leave the text, or '' when they stay there.
-  function takeTitle(r) {
+  const titleField = () => fields?.find(f => f.name === 'title' && (!f.widget || f.widget === 'string')) || null;
+  function takeTitle(r, { overwrite = false } = {}) {
     if (!fields || !r.titleBlock || !r.title) return '';
-    const field = fields.find(f => f.name === 'title' && (!f.widget || f.widget === 'string'));
+    const field = titleField();
     const subField = fields.find(f => /^(subtitle|sub_title|dek|standfirst)$/.test(f.name) && (!f.widget || f.widget === 'string'));
     const values = panel?.values?.() || {};
-    if (!field || String(values.title ?? '').trim()) return '';
+    if (!field || (!overwrite && String(values.title ?? '').trim())) return '';
     const v = { title: r.title };
     const lines = r.titleBlock.split('\n\n');
     let said = lines[0];
-    if (r.subtitle && subField && lines.length > 1 && !String(values[subField.name] ?? '').trim()) { v[subField.name] = r.subtitle; said = r.titleBlock; }
+    if (r.subtitle && subField && lines.length > 1 && (overwrite || !String(values[subField.name] ?? '').trim())) { v[subField.name] = r.subtitle; said = r.titleBlock; }
     let fm = frontMatter || '---\n---\n';
     for (const [k, val] of Object.entries(v)) fm = applyDetail(fm, k, val, Object.prototype.hasOwnProperty.call(values, k));
     frontMatter = fm; drawPanel(); changed('details');
@@ -1650,6 +1660,8 @@ export function mountEditor(root, options = {}) {
     h1: () => prefixLines('# '),
     h3: () => prefixLines('### '),
     strike: () => wrap('~~', '~~', 'struck text'),
+    // Underlining, ++words++: an addition to Markdown (docs/data-contract.md, "The Markdown"); a site renders it as <u>.
+    underline: () => wrap('++', '++', 'underlined text'),
     sup: () => wrap('^', '^', 'sup'),
     sub: () => wrap('~', '~', 'sub'),
     codeblock: () => { const { selectionStart: a, selectionEnd: b, value } = source; const t = value.slice(a, b) || 'code';
@@ -2161,7 +2173,7 @@ export function mountEditor(root, options = {}) {
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
     const k = e.key.toLowerCase();
-    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[k];
+    const cmd = { b: 'bold', i: 'italic', u: 'underline', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[k];
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -2940,9 +2952,13 @@ export function mountEditor(root, options = {}) {
     const { proposeCaptions } = await import('./caption-review.js');
     const { proposeBoxes } = await import('./import-review.js');
     const nc = captions.seed && figure ? proposeCaptions(source.value, { seed: captions.seed, figure, left: captions.left }).length : 0;
-    const nb = captions.boxes ? proposeBoxes(source.value, captions.boxes).length : 0, n = nc + nb;
+    const boxes = captions.boxes ? proposeBoxes(source.value, captions.boxes) : [], nb = boxes.length, n = nc + nb;
     const listed = captions.notes && !captions.notes.empty;
-    doneReview.textContent = !n ? 'Import notes' : nb || listed ? `Review the import (${n} to confirm)` : `Review ${n} caption${n === 1 ? '' : 's'}`;
+    // Decisions, not items: a group of boxes alike is one (unless opened out one by one).
+    const { groupBoxes } = await import('./import-review.js');
+    const open = captions.expanded || new Set();
+    const decisions = nc + groupBoxes(boxes).reduce((k, g) => k + (g.items.length > 1 && !open.has(g.key) ? 1 : g.items.length), 0);
+    doneReview.textContent = !n ? 'Import notes' : nb || listed ? `Review the import (${decisions < n ? `${decisions} decision${decisions === 1 ? '' : 's'}, ${n} items` : `${n} to confirm`})` : `Review ${n} caption${n === 1 ? '' : 's'}`;
     doneReview.hidden = !n && !listed;
     return n;
   }
@@ -2952,6 +2968,17 @@ export function mountEditor(root, options = {}) {
     if (!figure && !captions.boxes && (!captions.notes || captions.notes.empty)) return;
     const { openCaptionReview } = await import('./caption-review.js');
     openCaptionReview({ el, root, figure, seed: figure ? captions.seed : null, left: captions.left, boxes: captions.boxes, notes: captions.notes, imageURL, announce,
+      presets: BOX_PRESETS, expanded: captions.expanded || (captions.expanded = new Set()),
+      // The file's Title offered for a page whose title was already filled: it replaces the title (and subtitle) in
+      // Details, and its lines leave the top of the text, as one step each. Returns what it said, or ''.
+      useTitle: offer => {
+        const said = takeTitle({ title: offer.title, subtitle: offer.subtitle, titleBlock: offer.block }, { overwrite: true });
+        if (!said) return '';
+        const v = source.value, at = v.indexOf(said);
+        if (at >= 0 && (at === 0 || /\n\n$/.test(v.slice(0, at)))) replaceAs('block', at, at + said.length + (/^\n\n/.test(v.slice(at + said.length)) ? 2 : 0), '', null, { block: 'title' });
+        captions.notes.title = null;
+        return said;
+      },
       getText: () => source.value,
       replace: (a, b, t, detail) => { replaceAs('block', a, b, t, null, detail); captionStep = true; },
       undo: () => { undoStep(); captionStep = false; },

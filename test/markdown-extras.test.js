@@ -16,6 +16,16 @@ test('superscript and subscript, Pandoc style; strikethrough is still ~~', () =>
   assert.equal(r('`H~2~O` and $x^2$'), '<p><code>H~2~O</code> and $x^2$</p>\n', 'code is code (maths is held by the editor before this)');
 });
 
+test('underlining: ++words++ as <u> (an addition to Markdown); not C++, not with spaces inside, not in code; escapes hold', () => {
+  const r = md();
+  assert.equal(r('a ++b c++ d'), '<p>a <u>b c</u> d</p>\n');
+  assert.equal(r('C++ and C++, a++b++'), '<p>C++ and C++, a++b++</p>\n', 'after a letter or digit it is text');
+  assert.equal(r('x ++ not++ and ++not ++'), '<p>x ++ not++ and ++not ++</p>\n', 'a space just inside: text');
+  assert.equal(r('++**bold** and ~~gone~~++'), '<p><u><strong>bold</strong> and <del>gone</del></u></p>\n');
+  assert.equal(r('`++code++` and \\+\\+kept\\+\\+'), '<p><code>++code++</code> and ++kept++</p>\n');
+  assert.equal(r('(++y++) ++a+b++ +++no+++'), '<p>(<u>y</u>) <u>a+b</u> +++no+++</p>\n');
+});
+
 test('footnotes: numbered in order of first use, with back-links, as Python-Markdown writes them', () => {
   const html = md()('A[^b] b[^a] c[^b] d[^none].\n\n[^a]: First *note*.\n\n    Its second paragraph.\n[^b]: Second.\n');
   assert.match(html, /A<sup id="fnref:b"><a class="footnote-ref" href="#fn:b">1<\/a><\/sup>/);

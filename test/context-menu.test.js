@@ -18,7 +18,7 @@ const lineOf = (text, at) => lineContext(text, at, { tables: findTables(text), b
 
 test('on a selection: Cut, Copy, Paste; Bold, Italic, Link; then Format ▸ and Insert ▸; then Count…', () => {
   assert.equal(menu({ kind: 'selection', has: ALL }),
-    'cut copy paste | bold italic link | format[strike sup sub code | h1 h2 h3 normal✓ | quote ul ol] ' +
+    'cut copy paste | bold italic link | format[underline strike sup sub code | h1 h2 h3 normal✓ | quote ul ol] ' +
     'insert[citation reference footnote | equation figure box table | break[break-page break-column break-section]] | count');
 });
 
@@ -49,7 +49,7 @@ test('on a ## heading: Format ▸ has Heading 2 checked; selected words in it st
   assert.equal(sub({ kind: 'empty', has: ALL, line }, 'format'), 'h1 h2✓ h3 normal | quote');
   const sel = { kind: 'selection', has: ALL, line };
   assert.deepEqual(ids(sel).slice(0, 8), ['cut', 'copy', 'paste', '|', 'bold', 'italic', 'link', '|']);
-  assert.equal(sub(sel, 'format'), 'strike sup sub code | h1 h2✓ h3 normal | quote');
+  assert.equal(sub(sel, 'format'), 'underline strike sup sub code | h1 h2✓ h3 normal | quote');
   // Lists, and blocks of lines (a figure, a box, a table, a break), don't go in a heading.
   assert.equal(sub(sel, 'insert'), 'citation reference footnote | equation');
   assert.equal(lineOf('# One', 2).heading, 1);
@@ -62,7 +62,7 @@ test('in a list item: the list checked, no headings, no blocks of lines', () => 
   const ul = lineOf(t, t.indexOf('two')), ol = lineOf(t, t.indexOf('first'));
   assert.equal(ul.list, 'ul'); assert.equal(ol.list, 'ol');
   assert.equal(sub({ kind: 'empty', has: ALL, line: ul }, 'format'), 'quote ul✓ ol');
-  assert.equal(sub({ kind: 'selection', has: ALL, line: ol }, 'format'), 'strike sup sub code | quote ul ol✓');
+  assert.equal(sub({ kind: 'selection', has: ALL, line: ol }, 'format'), 'underline strike sup sub code | quote ul ol✓');
   assert.equal(sub({ kind: 'empty', has: ALL, line: ul }, 'insert'), 'citation reference footnote | equation');
 });
 
@@ -80,7 +80,7 @@ test('in a table: no Table inside a table, no headings, lists, or quote; in a bo
   assert.equal(row.table, true); assert.equal(inBox.box, true); assert.equal(inBox.table, false);
   assert.equal(sub({ kind: 'empty', has: ALL, line: row }, 'format'), null, 'nothing in Format ▸ fits a table row on empty text: left out');
   assert.equal(sub({ kind: 'empty', has: ALL, line: row }, 'insert'), 'citation reference footnote | equation');
-  assert.equal(sub({ kind: 'selection', has: ALL, line: row }, 'format'), 'strike sup sub code');
+  assert.equal(sub({ kind: 'selection', has: ALL, line: row }, 'format'), 'underline strike sup sub code');
   const boxIns = sub({ kind: 'empty', has: ALL, line: inBox }, 'insert');
   assert.ok(!boxIns.includes('box') && boxIns.includes('table') && boxIns.includes('figure'), boxIns);
   assert.equal(sub({ kind: 'empty', has: ALL, line: inBox }, 'format'), 'h1 h2 h3 normal✓ | quote ul ol');
@@ -95,7 +95,7 @@ test('in code: no formatting and nothing inserted; Paste and the end stay', () =
 
 test('less, not everything: what the editor doesn\'t offer, or the browser doesn\'t allow, is left out (no broken items)', () => {
   const none = { ...ALL, cut: false, copy: false, paste: false, copyTag: false, reference: false, equation: false, citation: false, figure: false, break: false };
-  assert.equal(menu({ kind: 'selection', has: none }), 'bold italic link | format[strike sup sub code | h1 h2 h3 normal✓ | quote ul ol] insert[footnote | box table] | count');
+  assert.equal(menu({ kind: 'selection', has: none }), 'bold italic link | format[underline strike sup sub code | h1 h2 h3 normal✓ | quote ul ol] insert[footnote | box table] | count');
   assert.equal(menu({ kind: 'empty', has: { ...none, footnote: false, table: false, box: false, count: false }, line: { table: true } }), '');
   assert.equal(menu({ kind: 'empty', has: { ...none, count: false, find: true } }), 'insert[footnote | box table] format[h1 h2 h3 normal✓ | quote ul ol] | find');
   assert.deepEqual(ids({ kind: 'empty', has: { ...ALL, find: true } }).slice(-3), ['|', 'find', 'count'], 'Find… then Count…, always last');

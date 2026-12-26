@@ -79,7 +79,7 @@
 /* An item's icon sits where a check mark would, so labels line up. */
 .di-menu .di-mi-icon { position: absolute; left: .45rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; font-size: .8rem; text-align: center; color: var(--di-muted); }
 .di-menu .di-glyph.di-mi-icon { width: auto; min-width: 1rem; }
-.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; }
+.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; } .di-menu .di-glyph.di-u { text-decoration: underline; }
 .di-key { font: inherit; font-size: .8em; color: var(--di-muted); }
 
 /* Two rows of buttons: formatting, then what can be inserted. On a narrow screen each row scrolls sideways. */
@@ -94,6 +94,7 @@
 .di-b .di-glyph { font-weight: 800; }
 .di-i .di-glyph { font-style: italic; font-family: var(--di-serif); }
 .di-s .di-glyph { text-decoration: line-through; }
+.di-u .di-glyph { text-decoration: underline; }
 .di-tb-label { font-size: .85rem; }
 .di-note-on { color: var(--di-accent); font-weight: 600; }
 .di-no-toolbar .di-toolbar { display: none; }
@@ -495,6 +496,7 @@
 .di-article .fig figcaption { font: .85rem/1.4 var(--di-sans); color: var(--di-muted); margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
+.di-article .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; }
 .di-article .fig.align-centre { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
@@ -1358,6 +1360,16 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-review-preview p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
 .di-editor dialog.di-dialog .di-review-box .di-cap-check label { font-weight: 400; margin: 0; }
 .di-review-opener { font: .8rem/1.4 var(--di-mono); overflow-wrap: anywhere; }
+.di-review-group > legend { font-weight: 600; }
+.di-review-example { border: 0; background: none; max-height: none; }
+.di-review-example .di-review-preview { max-height: 10rem; }
+.di-review-count { margin: 0 0 .25rem; font-size: .75rem; color: var(--di-muted, inherit); }
+.di-review-style, .di-review-named { display: grid; gap: .2rem; margin: .4rem 0; }
+.di-review-style[hidden], .di-review-named[hidden] { display: none; }
+.di-review-style select, .di-review-named input { max-width: 22rem; }
+.di-review-named .hint { margin: 0; }
+.di-review-title-offer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .3rem 0; }
+.di-review-title-offer p { margin: 0; flex: 1 1 16rem; }
 .di-review-notes { border-top: 1px solid var(--di-line); padding-top: .5rem; }
 .di-review-notes h3 { margin: .2rem 0 .3rem; font-size: 1rem; }
 .di-review-notes h4 { margin: .6rem 0 .2rem; font-size: .9rem; }

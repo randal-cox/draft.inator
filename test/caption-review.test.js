@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docxToMarkdown } from '../src/editor/docx.js';
-import { proposeCaptions, attachCaption, captionFor, numberNote, seedFrom, stripNumber, paragraphs, suggestFigureLabel } from '../src/editor/caption-review.js';
+import { proposeCaptions, attachCaption, captionFor, numberNote, seedFrom, stripNumber, paragraphs, suggestFigureLabel, groupCaptions } from '../src/editor/caption-review.js';
 import { parseTableOptions, writeTableOptions, findTables } from '../src/editor/tables.js';
 import { loadBlock } from './harness.js';
 import { parseXML } from './xml.js';
@@ -208,4 +208,11 @@ test('a caption with a brace that doesn\'t close is shown but can\'t be attached
   const [it] = propose(text, { figures: ['/m/1.png'] });
   assert.match(it.blocked, /brace/);
   assert.throws(() => attachCaption(text, it, {}, figure), /brace/);
+});
+
+test('captions of the same shape are gathered, to be decided once; ones with a choice to make stay one by one', () => {
+  const it = (key, side, roles, extra = {}) => ({ key, kind: 'figure', targets: [{ start: side === 'below' ? 0 : 100 }], paras: roles.map(r => ({ start: 50, role: r, checked: true })), blocked: '', ...extra });
+  const gs = groupCaptions([it('a', 'below', ['number', 'legend']), it('b', 'below', ['number', 'legend']), it('c', 'above', ['number']),
+    it('d', 'below', ['number', 'legend'], { targets: [{ start: 0 }, { start: 90 }] }), it('e', 'below', ['number', 'legend'])]);
+  assert.deepEqual(gs.map(g => [g.signature, g.items.map(x => x.key).join('')]), [['figure|below|number+legend', 'abe'], ['figure|above|number', 'c'], ['', 'd']]);
 });

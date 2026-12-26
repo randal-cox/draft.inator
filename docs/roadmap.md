@@ -113,8 +113,11 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   export read with its quirks (title and subtitle, Google's lists, footnotes, merged cells, images' alt text, page and
   section breaks, horizontal lines, comments, suggestions, bordered paragraphs and one-cell tables as box proposals),
   paste from Google Docs as Markdown, and a host seam (`import.sources`) for opening a Doc straight from Drive with the
-  host's own sign-in ([Importing from Google Docs](import-google-docs.md)). Still to come: comments written as threads
-  once #143 merges (the importer is ready for it), and a host (cms.inator, docs.inator) building the Picker source.
+  host's own sign-in ([Importing from Google Docs](import-google-docs.md)); comments as real threads, box proposals
+  asked once per look, `++underline++`, the table of contents left out, links to headings, and pictures at their size
+  in the file (from Randal's try with a real export). Still to come: cropping pictures (crops are listed for now), the
+  Pages view (#149) to show a long two-column section as pages, and a host (cms.inator, docs.inator) building the
+  Picker source.
 - **Better PDF and print, from docs.inator** (Randal, 24 Dec): Export ▸ PDF prints today, and that and Export ▸ HTML
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),

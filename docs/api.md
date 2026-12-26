@@ -444,7 +444,8 @@ Who wrote a comment, for its avatar. Pure.
 
 ### markdown-extras.js
 
-`markdownExtras(marked)`: a marked extension for footnotes, `^superscript^`, and `~subscript~`. `liftFootnotes(markdown)`
+`markdownExtras(marked)`: a marked extension for footnotes, `^superscript^`, `~subscript~`, and `++underline++` (drawn as
+`<u>`; `UNDERLINE` is its pattern: not after a letter or digit, no space just inside). `liftFootnotes(markdown)`
 takes footnote definitions out of the text (used by it). `findFootnotes(markdown)` → `{ refs, defs }`: every footnote
 reference and definition marker, numbered as the preview numbers them (code, escapes, and link addresses left alone);
 `footnoteChips(markdown)`: Tidy view's chips for them. Imports `code.js`: copy both.
@@ -460,7 +461,10 @@ changes): `'reject'` (default), `'accept'`, or `'comments'` (with `comments: 'th
 paragraphs and one-cell tables, proposed (`{ text, from: 'border'|'table', options, title, titleText }`), never made.
 `styles`: paragraph styles it doesn't know (`{ name, count, example }`). `titleBlock`: the Title (and Subtitle) lines at
 the top of `markdown`, for a host to move to its title field. `formatThreads(data)`: the threads' JSON as `comments.js`
-writes it. `unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
+writes it. `UNKNOWN_RESOLVER`: who resolved an imported thread (`{ by: 'Unknown', at: '', actor: { kind: 'system' },
+imported: true }`; a file says a thread is done, not who closed it or when). Underlining comes in as `++…++`, a table
+of contents is left out, a link to a heading becomes `[text](#slug)`, and a picture gets `width:NN%` (its size in the
+file, a share of its column) and, floating with text wrapped, `align:` and `wrap:yes`. `unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
 
 ### gdocs-html.js
 
@@ -474,7 +478,20 @@ own small HTML reader (no DOM, nothing run). `isGoogleDocsHTML(html)`: whether t
 What the import review proposes besides captions. `proposeBoxes(text, { seed, left })` → the proposed boxes still in
 the text, outside any box (`{ key, start, end, text, options, title, titleText, from }`); `boxFor(item, { as, title })`
 → `{ insert, opener }`; `applyBox(text, item, choice)` → `{ text, start, end, insert }` (`as: 'box'` or `'table'`).
-`importNotes(result, { commentsInText })` → `{ comments, styles, lost, empty }`: what the review lists.
+`importNotes(result, { commentsInText })` → `{ comments, styles, lost, empty }`: what the review lists (the editor
+adds `title`, an offer of the file's Title when the page's was already filled). Groups, so a look is decided once:
+`boxSignature(item)` (where it came from, border width, style, and colour, and fill, as a key), `describeLook(options)`
+("thin dotted border, fill #efefef"), `groupBoxes(items)` → `[{ key, signature, from, options, items, titled }]`,
+`applyBoxes(text, boxes, keys, choice)` → `{ text, done }` (one choice for many, in turn), and `presetName(words)` (a box
+style's name as a preset name). `boxFor`'s choice also takes `preset` (a preset's name, or a new style's) and `look`
+(`'file'`: the file's border and fill written out; `'preset'`: only the preset's name).
+
+### figure-width.js
+
+A figure's `width:NN%` (an import writes the picture's size so). `FIG_WIDTH` (1% to 100%), `figureWidth(data)` (from the
+Figure block's parse: its width, or a `width:` among the options it keeps as written), `applyFigureWidths(root)` (the
+preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a style attribute), `figureWidthCSS(html)`
+(the same as print rules).
 
 ## Host helpers
 
@@ -616,7 +633,7 @@ Exported for tests; open them through the editor, not directly.
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
-| `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
+| `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
 | `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |

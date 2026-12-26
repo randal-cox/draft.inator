@@ -10,7 +10,7 @@
 // paragraphs leave the text and go into the figure's caption:, or the table's title: and caption:, every other option
 // in the tag kept as written. openCaptionReview(editor) draws the dialog. No inline handlers, no inline styles.
 import { findTables, parseTableOptions, writeTableOptions, isNumbered } from './tables.js';
-import { proposeBoxes, boxFor, applyBox } from './import-review.js';
+import { proposeBoxes, boxFor, applyBox, applyBoxes, groupBoxes, describeLook, presetName } from './import-review.js';
 
 const LEAD = /^\s*([*_]{0,3})\s*(Figure|Fig\.|Fig|Table)\s+(\d+)\b/i;
 const FIGURE_LINE = /^\{figure\s[^\n]*\}$/;
@@ -270,6 +270,7 @@ export function numberNote(item, choice = {}) {
   }
   return `This figure has no label, so the editor doesn't number it: the caption keeps “Figure ${N}” as written. Tick “Number it” to give it a label; then the editor writes the number and “Figure ${N}” comes off.`;
 }
+const andWords = a => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1]);
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 /**
@@ -313,6 +314,25 @@ export function attachCaption(text, item, choice = {}, figure) {
   return { text: text.slice(0, start) + insert + text.slice(end), start, end, insert };
 }
 
+/**
+ * Captions of the same shape, gathered so they can be decided once (as boxes are, import-review.js): the same kind
+ * (figure or table), on the same side of it, with the same paragraphs proposed (a number line and an italic legend,
+ * say). Only items with one figure to go with and nothing blocking them are gathered; the rest are groups of one.
+ * @returns {Array<{ key, signature, items, side, roles }>}
+ */
+export function groupCaptions(items = []) {
+  const groups = new Map(), out = [];
+  for (const it of items) {
+    if (it.targets.length !== 1 || it.blocked) { out.push({ key: 'one:' + it.key, signature: '', items: [it] }); continue; }
+    const side = it.targets[0].start < it.paras[0].start ? 'below' : 'above';
+    const roles = it.paras.map(p => p.role + (p.checked ? '' : '?')).join('+');
+    const sig = `${it.kind}|${side}|${roles}`;
+    if (!groups.has(sig)) { const g = { key: 'caps:' + sig, signature: sig, items: [], side, roles: it.paras.map(p => p.role) }; groups.set(sig, g); out.push(g); }
+    groups.get(sig).items.push(it);
+  }
+  return out;
+}
+
 /** The import's probable captions as a seed for proposeCaptions: the figures' paths and the tables' Markdown. */
 export function seedFrom(probable = []) {
   const figures = new Set(), tables = new Set();
@@ -336,6 +356,12 @@ export function openCaptionReview(editor) {
   let items = [], boxItems = [], attached = 0;
   const choices = new Map();   // key → { include, alt, label, number, target }, kept while the dialog is open
   const boxChoices = new Map();   // key → { as: 'box' | 'table', title: boolean }
+  const groupChoices = new Map();   // a group's key → { as: 'box' | 'table' | 'leave', title, preset, look, named } (boxes),
+  //                                  or { as: 'attach' | 'leave', number } (captions)
+  // Groups opened out ("Choose one by one"), kept between openings of the review.
+  const expanded = editor.expanded instanceof Set ? editor.expanded : (editor.expanded = new Set());
+  const presets = editor.presets || {};
+  let groups = [], capGroups = [];
   const notes = editor.notes && !editor.notes.empty ? editor.notes : null;
   const live = el('p', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   const say = m => { live.textContent = ''; setTimeout(() => { live.textContent = m; }, 30); };
@@ -387,18 +413,185 @@ export function openCaptionReview(editor) {
     (box?.querySelector('.di-cap-attach') || allB).focus();
   }
 
+  const grouped = g => g.items.length > 1 && !expanded.has(g.key);
   function draw() {
     items = read(); boxItems = readBoxes();
+    groups = groupBoxes(boxItems); capGroups = groupCaptions(items);
     const n = items.length, nb = boxItems.length, mixed = !!(nb || notes);
     heading.textContent = mixed ? 'Review the import' : 'Check the captions';
+    const kinds = groups.length;
     const caps = n ? `The file set ${n === 1 ? 'this caption' : `these ${n} captions`} as ordinary paragraphs, so ${n === 1 ? "it wasn't" : "they weren't"} attached. Tick the paragraphs that belong to each caption, then Attach.` : '';
-    const bx = nb ? `The file drew ${nb === 1 ? 'a border round one stretch' : `borders round ${nb} stretches`} (bordered paragraphs, or a table of one cell), which may be ${nb === 1 ? 'a box' : 'boxes'}: Make the box, or leave ${nb === 1 ? 'it' : 'them'} as paragraphs.` : '';
+    const bx = !nb ? '' : nb === 1 ? 'The file drew a border round one stretch (bordered paragraphs, or a table of one cell), which may be a box: Make the box, or leave it as paragraphs.'
+      : `The file drew borders round ${nb} stretches (bordered paragraphs, or tables of one cell)${kinds < nb ? `, in ${kinds} look${kinds === 1 ? '' : 's'}` : ''}, which may be boxes. ${kinds < nb ? 'Each look is asked about once, for all of its kind; Choose one by one for exceptions.' : 'Make each box, or leave it as paragraphs.'}`;
     intro.textContent = n || nb ? [caps, bx, 'Nothing changes until you click, and Undo takes it back.'].filter(Boolean).join(' ')
       : notes ? 'Nothing left to confirm. What the import couldn\'t carry, or carried only as a note, is below.' : 'Nothing left to check.';
     const total = n + nb;
     allB.textContent = nb ? (total > 1 ? `Accept all ${total} as shown` : 'Accept as shown') : n > 1 ? `Attach all ${n} as shown` : 'Attach as shown';
     allB.hidden = !total;
-    list.replaceChildren(...items.map((it, idx) => card(it, idx, n)), ...boxItems.map((it, idx) => boxCard(it, idx, nb)), ...(notes ? [notesSection()] : []));
+    const cards = [];
+    capGroups.forEach(g => { if (grouped(g)) cards.push(capGroupCard(g)); else g.items.forEach(it => cards.push(card(it, items.indexOf(it), n))); });
+    groups.forEach((g, gi) => { if (grouped(g)) cards.push(groupCard(g, gi)); else g.items.forEach(it => cards.push(boxCard(it, boxItems.indexOf(it), nb))); });
+    list.replaceChildren(...cards, ...(notes ? [notesSection()] : []));
+  }
+
+  // ---------- Groups: one decision for every proposal of the same kind ----------
+  const groupChoiceOf = g => {
+    if (!groupChoices.has(g.key)) groupChoices.set(g.key, { as: 'box', title: g.titled > 0, preset: '', look: 'file', named: '' });
+    return groupChoices.get(g.key);
+  };
+  // Where the group's choice says to put the boxes' look: a preset's name (and, for a new style, the file's look too).
+  const presetOf = c => (c.preset === 'new' ? presetName(c.named) : c.preset);
+  const lookOf = c => (c.preset && c.preset !== 'new' ? 'preset' : 'file');
+  function applyGroup(g, c) {
+    if (c.as === 'leave') { for (const it of g.items) editor.boxes.left.add(it.key); return 0; }
+    const before = editor.getText();
+    const r = applyBoxes(before, editor.boxes, g.items.map(it => it.key), { as: c.as, title: c.title, preset: presetOf(c), look: lookOf(c) });
+    if (r.text !== before) replaceAll(before, r.text, c.as === 'table' ? 'table' : 'box');
+    return r.done;
+  }
+  // The text changed from `before` to `after` as one step: the stretch between what's the same at each end.
+  function replaceAll(before, after, block) {
+    let a = 0; while (a < before.length && before[a] === after[a]) a++;
+    let b = 0; while (b < before.length - a && b < after.length - a && before[before.length - 1 - b] === after[after.length - 1 - b]) b++;
+    editor.replace(a, before.length - b, after.slice(a, after.length - b), { block });
+    attached++; undoB.hidden = false;
+  }
+  function groupCard(g, gi) {
+    const c = groupChoiceOf(g), id = 'di-rgrp-' + gi, k = g.items.length, ex = g.items[0];
+    const box = el('fieldset', { class: 'di-cap-item di-review-box di-review-group', 'data-key': g.key });
+    const what = g.from === 'table' ? 'Tables of one cell' : 'Bordered paragraphs';
+    box.append(el('legend', { text: `${what}, ${describeLook(g.options)}: ${k} like this` }));
+    const paras = ex.text.split(/\n\n+/);
+    const preview = el('div', { class: 'di-cap-thumb di-review-example' }, [
+      el('p', { class: 'di-review-count', text: `Example (1 of ${k})` }),
+      el('blockquote', { class: 'di-review-preview', 'aria-label': 'The first of them, as the file has it' },
+        paras.slice(0, 4).map(t => el('p', { text: t.length > 160 ? t.slice(0, 157) + '…' : t })).concat(paras.length > 4 ? [el('p', { text: `… and ${paras.length - 4} more` })] : []))]);
+    const side = el('div', { class: 'di-cap-paras' });
+    side.append(el('p', { class: 'di-cap-say', text: `The file drew ${k} stretches this way. Decide for all ${k} at once:` }));
+    const g1 = el('div', { class: 'di-cap-which', role: 'radiogroup', 'aria-label': `What all ${k} become` });
+    const options = [['box', `Make ${k} boxes`], ...(g.from === 'table' ? [['table', `Keep ${k} tables`]] : []), ['leave', 'Leave as paragraphs']];
+    for (const [as, words] of options) {
+      const rid = `${id}-${as}`, r = el('input', { type: 'radio', name: `${id}-as`, id: rid });
+      r.checked = c.as === as;
+      r.addEventListener('change', () => { c.as = as; update(); });
+      g1.append(el('label', { for: rid, class: 'di-cap-check' }, [r, el('span', { text: words })]));
+    }
+    side.append(g1);
+    // The boxes' style: the file's look, a preset's (the site's or the built-in ones), or a style named here.
+    const sel = el('select', { id: `${id}-preset` });
+    sel.append(el('option', { value: '', text: `As in the file (${describeLook(g.options)})` }));
+    for (const [name, pr] of Object.entries(presets)) sel.append(el('option', { value: name, text: `Preset: ${pr.label || name}` }));
+    sel.append(el('option', { value: 'new', text: 'A box style named…' }));
+    sel.value = c.preset;
+    const named = el('input', { type: 'text', id: `${id}-named`, value: c.named, autocomplete: 'off', placeholder: 'such as side-note', 'aria-describedby': `${id}-named-hint` });
+    const namedHint = el('p', { class: 'hint', id: `${id}-named-hint`, text: 'Written as the box\'s preset name with the file\'s look, so a site can define that style later and every box of this kind follows it.' });
+    const namedRow = el('div', { class: 'di-review-named' }, [el('label', { for: `${id}-named`, text: 'Box style name' }), named, namedHint]);
+    sel.addEventListener('change', () => { c.preset = sel.value; update(); });
+    named.addEventListener('input', () => { c.named = named.value; update(); });
+    const styleRow = el('div', { class: 'di-review-style' }, [el('label', { for: `${id}-preset`, text: 'Box style' }), sel]);
+    side.append(styleRow, namedRow);
+    let titleBox = null;
+    if (g.titled) {
+      titleBox = el('input', { type: 'checkbox', id: `${id}-title` });
+      titleBox.checked = c.title;
+      titleBox.addEventListener('change', () => { c.title = titleBox.checked; update(); });
+      side.append(el('div', { class: 'di-cap-check' }, [titleBox, el('label', { for: `${id}-title`, text: `Use the bold first line as the title (${g.titled === k ? `all ${k} have one` : `${g.titled} of ${k} have one`})` })]));
+    }
+    const out = el('code', { class: 'di-cap-out di-review-opener', id: `${id}-out` });
+    const doB = el('button', { type: 'button', class: 'di-primary di-cap-attach', 'aria-describedby': `${id}-out` });
+    const oneB = el('button', { type: 'button', class: 'di-quiet di-review-one', text: 'Choose one by one' });
+    side.append(el('div', { class: 'di-cap-will' }, [el('strong', { text: 'They will read: ' }), out]), el('div', { class: 'di-actions di-cap-buttons' }, [oneB, doB]));
+    box.append(el('div', { class: 'di-cap-body' }, [preview, side]));
+    function update() {
+      const making = c.as === 'box';
+      styleRow.hidden = !making; namedRow.hidden = !making || c.preset !== 'new';
+      if (titleBox) titleBox.disabled = !making;
+      const bad = making && c.preset === 'new' && !presetOf(c);
+      out.textContent = c.as === 'leave' ? `${k} stretches of ordinary paragraphs, as now` : c.as === 'table' ? `${k} tables of one cell`
+        : bad ? '(give the style a name)' : `${boxFor(ex, { title: c.title, preset: presetOf(c), look: lookOf(c) }).opener} … {box end}, and ${k - 1} more like it`;
+      doB.textContent = c.as === 'leave' ? `Leave all ${k}` : c.as === 'table' ? `Keep all ${k} tables` : `Make all ${k} boxes`;
+      if (bad) doB.setAttribute('aria-disabled', 'true'); else doB.removeAttribute('aria-disabled');
+    }
+    update();
+    doB.addEventListener('click', () => {
+      if (doB.getAttribute('aria-disabled') === 'true') { say('Give the box style a name first.'); named.focus(); return; }
+      const next = nextKey(g.key);
+      if (c.as === 'leave') { applyGroup(g, c); draw(); say(`${k} left as paragraphs.`); if (left() || notes) focusItem(next); else { finish(); editor.announce('Import reviewed.'); } return; }
+      edit(() => { const done = applyGroup(g, c); say(`${done} ${c.as === 'table' ? 'kept as tables' : 'boxes made'}. Undo takes ${done === 1 ? 'it' : 'them all'} back.`); }, next);
+    });
+    oneB.addEventListener('click', () => {
+      expanded.add(g.key);
+      draw();
+      say(`${k} shown one by one.`);
+      focusItem(g.items[0].key);
+    });
+    return box;
+  }
+  // Captions of the same shape: the first as an example, and one choice for all of them.
+  function capGroupCard(g) {
+    const k = g.items.length, ex = g.items[0], id = 'di-cgrp-' + capGroups.indexOf(g);
+    if (!groupChoices.has(g.key)) groupChoices.set(g.key, { as: 'attach', number: false });
+    const c = groupChoices.get(g.key);
+    const box = el('fieldset', { class: 'di-cap-item di-review-group', 'data-key': g.key });
+    const Kind = ex.kind === 'figure' ? 'Figure' : 'Table';
+    const said = { number: 'its number line', title: 'its title', legend: 'its legend' };
+    box.append(el('legend', { text: `${Kind} captions ${g.side} their ${ex.kind}s, as ${andWords(g.roles.map(r => said[r]))}: ${k} like this` }));
+    const t = ex.targets[0];
+    let shown;
+    if (ex.kind === 'figure') {
+      const url = editor.imageURL(t.path);
+      shown = url ? el('img', { class: 'di-cap-thumb', src: url, alt: t.data.alt ? `The first picture: ${t.data.alt}` : `The first picture (${t.path.split('/').pop()}), no alt text yet` })
+        : el('div', { class: 'di-cap-thumb di-cap-missing', role: 'img', 'aria-label': `The picture ${t.path}, not in this browser`, text: t.path.split('/').pop() });
+    } else shown = el('div', { class: 'di-cap-thumb di-cap-tablebox', text: `Table ${t.ordinal}` });
+    const side = el('div', { class: 'di-cap-paras' });
+    side.append(el('p', { class: 'di-cap-say', text: `Example (${name(ex)}, 1 of ${k}):` }),
+      el('p', { class: 'di-cap-out' }, [el('span', { text: captionFor(ex).caption || captionFor(ex).title || '' })]));
+    let numberBox = null;
+    if (ex.kind === 'figure') {
+      numberBox = el('input', { type: 'checkbox', id: `${id}-num` });
+      numberBox.checked = c.number;
+      numberBox.addEventListener('change', () => { c.number = numberBox.checked; });
+      side.append(el('div', { class: 'di-cap-check di-cap-number' }, [numberBox, el('label', { for: `${id}-num`, text: 'Number them (give each a label, so the editor writes “Figure N.” and the text can refer to it)' })]));
+    }
+    const doB = el('button', { type: 'button', class: 'di-primary di-cap-attach', text: `Attach all ${k}` });
+    const leaveB = el('button', { type: 'button', class: 'di-quiet di-cap-leave', text: `Leave all ${k} as text` });
+    const oneB = el('button', { type: 'button', class: 'di-quiet di-review-one', text: 'Choose one by one' });
+    side.append(el('div', { class: 'di-actions di-cap-buttons' }, [oneB, leaveB, doB]));
+    box.append(el('div', { class: 'di-cap-body' }, [shown, side]));
+    doB.addEventListener('click', () => { const next = nextKey(g.key); edit(() => { const done = attachGroup(g, c); say(`${done} caption${done === 1 ? '' : 's'} attached. Undo takes ${done === 1 ? 'it' : 'them all'} back.`); }, next); });
+    leaveB.addEventListener('click', () => {
+      const next = nextKey(g.key);
+      for (const it of g.items) editor.left.add(it.key);
+      draw(); say(`${k} captions left as text.`);
+      if (left() || notes) focusItem(next); else { finish(); editor.announce('Captions checked.'); }
+    });
+    oneB.addEventListener('click', () => { expanded.add(g.key); draw(); say(`${k} shown one by one.`); focusItem(g.items[0].key); });
+    return box;
+  }
+  function attachGroup(g, c) {
+    const before = editor.getText();
+    const text = attachCaptions(before, g.items.map(it => it.key), c);
+    if (text.text !== before) replaceAll(before, text.text, g.items[0].kind);
+    return text.done;
+  }
+  // Captions attached in turn, each found again in the text so far; numbered (labelled) as asked.
+  function attachCaptions(text, keys, c = {}) {
+    let done = 0;
+    for (const key of keys) {
+      const it = proposeCaptions(text, { seed: editor.seed, figure, left: editor.left }).find(x => x.key === key);
+      if (!it || it.blocked) continue;
+      const own = choices.get(key);
+      const choice = own && own.include.length === it.paras.length ? { ...own } : { include: it.paras.map(p => p.checked), alt: '', target: it.target };
+      if (c.number && it.kind === 'figure' && !it.targets[choice.target ?? it.target].labelled) choice.label = suggestFigureLabel(text, it.written, figure);
+      else if (own) choice.label = own.number && !it.targets[choice.target ?? it.target].labelled ? suggestFigureLabel(text, it.written, figure) : '';
+      try { text = attachCaption(text, it, choice, figure).text; done++; } catch { /* left for the person */ }
+    }
+    return { text, done };
+  }
+  // The card after a group's, to move to once it's decided.
+  function nextKey(key) {
+    const keys = [...list.querySelectorAll('[data-key]')].map(x => x.dataset.key);
+    return keys[keys.indexOf(key) + 1];
   }
 
   // A proposed box: the stretch, what it will be, and Make the box or Leave as paragraphs.
@@ -464,6 +657,19 @@ export function openCaptionReview(editor) {
   // what wasn't carried over.
   function notesSection() {
     const sec = el('section', { class: 'di-review-notes', 'aria-labelledby': 'di-review-notes-h' }, [el('h3', { id: 'di-review-notes-h', text: 'Notes from the import' })]);
+    // The page already had a title, so the file's stayed at the top of the text: offered, never put in unasked.
+    if (notes.title && editor.useTitle) {
+      const t = notes.title, useB = el('button', { type: 'button', class: 'di-quiet di-review-use-title', text: 'Use as the title' });
+      sec.append(el('h4', { text: 'The file\'s title' }), el('div', { class: 'di-review-title-offer' }, [
+        el('p', { text: `Use “${t.title}”${t.subtitle ? ` (and “${t.subtitle}” as the subtitle)` : ''} as the page's title? It has one already, so the file's title came in as the first lines of the text.` }), useB]));
+      useB.addEventListener('click', () => {
+        dlg.close();
+        const said = editor.useTitle(t);
+        draw();
+        if (left() || (notes && !notes.empty)) { dlg.showModal(); focusItem(); } else { dlg.remove(); editor.changed?.(); editor.focus(); }
+        say(said ? `“${t.title}” is now the page's title. Undo takes the text back.` : 'The title couldn\'t be set here.');
+      });
+    }
     if (notes.comments.length) {
       const k = notes.comments.length;
       sec.append(el('h4', { text: `Comments (${k})` }),
@@ -565,24 +771,29 @@ export function openCaptionReview(editor) {
   }
 
   allB.addEventListener('click', () => {
-    const count = items.filter(x => !x.blocked).length + boxItems.length;
-    // One step for them all: each attached in turn on the text so far, then the whole stretch replaced at once.
-    let text = editor.getText();
-    const before = text;
-    for (const it0 of items) {
-      if (it0.blocked) continue;
-      const it = proposeCaptions(text, { seed: editor.seed, figure, left: editor.left }).find(x => x.key === it0.key);
-      if (!it) continue;
-      const c = choiceOf(it0), same = c.include.length === it.paras.length;
-      try { text = attachCaption(text, it, same ? c : { ...c, include: undefined }, figure).text; } catch { /* left for the person */ }
+    // One step for them all: each group as it's set (a group left as paragraphs stays so), each one-by-one item as
+    // shown, in turn on the text so far, then the whole stretch replaced at once.
+    const before = editor.getText();
+    let text = before, count = 0;
+    for (const g of capGroups) {
+      const c = grouped(g) ? groupChoices.get(g.key) || { as: 'attach', number: false } : null;
+      if (c && c.as === 'leave') continue;
+      const r = attachCaptions(text, g.items.map(it => it.key), c || {});
+      text = r.text; count += r.done;
     }
-    for (const b0 of boxItems) {
-      const b = editor.boxes && proposeBoxes(text, editor.boxes).find(x => x.key === b0.key);
-      if (b) try { text = applyBox(text, b, boxChoiceOf(b0)).text; } catch { /* left for the person */ }
+    for (const g of groups) {
+      if (grouped(g)) {
+        const c = groupChoiceOf(g);
+        if (c.as === 'leave') { for (const it of g.items) editor.boxes.left.add(it.key); continue; }
+        if (c.as === 'box' && c.preset === 'new' && !presetOf(c)) continue;   // no name yet: left for the person
+        const r = applyBoxes(text, editor.boxes, g.items.map(it => it.key), { as: c.as, title: c.title, preset: presetOf(c), look: lookOf(c) });
+        text = r.text; count += r.done;
+      } else for (const b0 of g.items) {
+        const b = proposeBoxes(text, editor.boxes).find(x => x.key === b0.key);
+        if (b) try { text = applyBox(text, b, boxChoiceOf(b0)).text; count++; } catch { /* left for the person */ }
+      }
     }
-    let a = 0; while (a < before.length && before[a] === text[a]) a++;
-    let b = 0; while (b < before.length - a && b < text.length - a && before[before.length - 1 - b] === text[text.length - 1 - b]) b++;
-    edit(() => { if (text !== before) { editor.replace(a, before.length - b, text.slice(a, text.length - b), { block: items.some(x => x.kind === 'figure') ? 'figure' : 'table' }); attached++; undoB.hidden = false; } });
+    edit(() => { if (text !== before) replaceAll(before, text, items.some(x => x.kind === 'figure') ? 'figure' : boxItems.length ? 'box' : 'table'); });
     editor.announce(boxItems.length ? `${count} change${count === 1 ? '' : 's'} made. Undo takes ${count === 1 ? 'it' : 'them'} back.` : `${count} caption${count === 1 ? '' : 's'} attached. Undo takes ${count === 1 ? 'it' : 'them'} back.`);
   });
 
