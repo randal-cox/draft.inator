@@ -620,14 +620,35 @@ the format row takes two lines and the insert row four; every button stays in vi
 needed. If a narrower host wants fewer lines, showing the insert row's buttons as icons alone under about 30rem would
 save two lines without hiding anything; View → Toolbar → Show buttons and Customize… already let a writer trim.
 
-**Customizing.** View → Toolbar → **Customize…** (`toolbar-dialog.js`) lists, for each row, every command it can
-hold, menu-only ones included: a checkbox each, Move up and Move down buttons (or drag a line), **Restore defaults**,
-Cancel, and Save. A writer's layout is `{ format: [ids], insert: [ids] }`, the buttons each row shows in order
-(`normalizeToolbarLayout` drops unknown ids, so one saved by another version still reads), drawn by `rowLayout` with
-a divider wherever two neighbours come from different groups. It is kept per person, across documents: in
+**Customizing.** View → Toolbar → **Customize…** (`toolbar-dialog.js`) shows each row as a disclosure (the first
+open, the rest closed; their states remembered for the session like the editor's other disclosures), its summary
+"11 shown, 3 hidden". Inside, a line for every command the row can hold, menu-only ones included (a grip and a
+checkbox), and a "──── divider" line for each divider, then **Add divider** and **Restore defaults** (per row), Cancel,
+and Save.
+
+- *Reordering* is by dragging a line's grip: pointer events with pointer capture (and `touch-action: none` on the
+  grip), so a mouse, a pen, and a finger all work; a drop line shows where it will land, and the list scrolls near its
+  edges. From the keyboard, the sortable-list pattern: on a grip, Space (or Enter) picks the line up, ArrowUp,
+  ArrowDown, Home, and End move it, Space drops it, and Escape puts it back (stopped there, so it doesn't close the
+  dialog); each step is announced, and the focused line is never taken out of the page, so focus stays on its grip.
+  The logic is pure (`reorderKey`, `moveItem`, `dropIndex`) and Node-tested.
+- *Dividers*: by default one between each of the layout's groups. A writer adds one (after the shown buttons), moves
+  it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
+  out of the list.
+- *Restore defaults* is per row: with more rows to come (see below), restoring one shouldn't undo the others.
+
+A writer's layout is `{ format: [ids], insert: [ids] }`, the buttons each row shows in order, with `'|'`
+(`TOOLBAR_DIVIDER`) where a divider goes (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
+saved by another version still reads), drawn by `rowLayout`, a group between each pair of dividers. A row wraps only
+at its dividers. It is kept per person, across documents: in
 `localStorage` under `draft-inator:toolbar`, or by the host through the `toolbarStore` option (`{ get(), set(layout |
 null) }`, either may return a promise; a profile on its server, say). Saving the default layout, as Restore defaults
 then Save does, stores nothing, so later changes to the defaults reach that writer. The menus never change.
+
+Only the Format and Insert commands can be buttons for now. Letting View, Edit, and Tools commands (Undo, Find, Count…)
+be buttons too means giving each a definition and an icon in `commands.js`, a family in `LAYOUT`, and an enabled and
+checked state the row keeps up to date. The dialog already takes any number of rows (`editor.rows`), so that is a
+follow-up in `commands.js` and editor.js, not in the dialog.
 
 ```js
 mountEditor(el, {

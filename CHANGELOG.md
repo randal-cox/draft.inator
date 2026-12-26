@@ -27,11 +27,24 @@
   it). A group wider than a whole line (Footnote, Citation, Cross-ref, Comment at 400 px) wraps inside itself rather
   than being cut off. Checked at 1280, 900, 600, and 400 px: every button in view; at 400 px the rows take two and four
   lines, so no overflow "…" menu is needed.
-- **Customize the toolbar** (View → Toolbar ▸ → Customize…; "Toolbar buttons" is now Toolbar ▸ → Show buttons): a list
-  per row with a checkbox for each command it can hold (menu-only ones too, such as Heading 1 or Code block), Move up
-  and Move down (or drag), Restore defaults, Cancel, and Save. Kept per person across documents in `localStorage`
-  (`draft-inator:toolbar`), or by the host through the new `toolbarStore` option (`{ get(), set(layout | null) }`);
-  saving the defaults stores nothing. The menus never change. New `src/editor/toolbar-dialog.js`.
+- **Customize the toolbar** (View → Toolbar ▸ → Customize…; "Toolbar buttons" is now Toolbar ▸ → Show buttons). Each
+  row is a disclosure (Format open, the others closed) whose summary says "11 shown, 3 hidden". Inside, a line per
+  command the row can hold (menu-only ones too, such as Heading 1 or Code block), each with a grip and a checkbox, and
+  a "──── divider" line for each divider. Then Add divider and Restore defaults (per row), Cancel, and Save. After
+  Randal's review ("The arrow keys in my experience are SO annoying. We should be able to drag them around"):
+  - **Drag first.** Drag a line by its grip (⠿), with a drop line where it will land; pointer events, so a finger
+    works too, and the list scrolls near its edges. The Move up and Move down buttons are gone. From the keyboard, the
+    usual sortable-list pattern: on a grip, Space picks the line up, the arrow keys (Home, End) move it, Space drops
+    it, Escape puts it back, each step announced.
+  - **Dividers are yours.** By default they sit between the layout's groups; add one with Add divider, move it like
+    any line, and remove it with its × (shown on hover or focus) or by dragging it out of the list. A row wraps at its
+    dividers when narrow. The stored layout keeps them as `'|'`: `{ format: ['heading', '|', 'bold', …], insert: […] }`
+    (`TOOLBAR_DIVIDER`, `tidyDividers`, `layoutList` in `commands.js`).
+  - **The checkboxes** are the editor's own (accent colour, 1rem), and their focus ring goes round the whole line,
+    only from the keyboard, as the radios' does (before, a square ring sat offset from the rounded box and was clipped).
+  - Kept per person across documents in `localStorage` (`draft-inator:toolbar`), or by the host through the new
+    `toolbarStore` option (`{ get(), set(layout | null) }`); saving the defaults stores nothing. The menus never
+    change. New `src/editor/toolbar-dialog.js`, its list logic Node-tested (`test/toolbar-dialog.test.js`).
 - **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
   this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
   reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or

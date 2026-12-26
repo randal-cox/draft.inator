@@ -25,7 +25,7 @@ import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
-import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, MENUBAR_ORDER, ROWS } from './commands.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
@@ -1909,13 +1909,13 @@ export function mountEditor(root, options = {}) {
     store.set('toolbar', on ? '1' : '0');
     if (!quiet) announce(on ? 'Toolbar buttons shown.' : 'Toolbar buttons hidden; the menus stay.');
   }
-  // View → Toolbar → Customize…: which buttons each row shows, in what order (toolbar-dialog.js). Saved per person
+  // View → Toolbar → Customize…: which buttons each row shows, in what order, and its dividers (toolbar-dialog.js). Saved per person
   // (toolbarStore); a layout the same as the default is forgotten, so later changes to the defaults reach the writer.
   async function openCustomize() {
     const { openToolbarDialog } = await import('./toolbar-dialog.js');
     const has = { has: offers, extra: REG.extra() };
     const defaults = defaultToolbarLayout(has);
-    const current = Object.fromEntries(ROWS.map(row => [row, rowLayout(row, userToolbar, has).flatMap(g => g.items.map(i => i.id))]));
+    const current = Object.fromEntries(ROWS.map(row => [row, layoutList(rowLayout(row, userToolbar, has))]));
     openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current,
       rows: ROWS.map(row => ({ id: row, label: row === 'format' ? 'Format row' : 'Insert row',
         choices: rowChoices(row, has).map(c => ({ id: c.id, label: REG.get(c.id).label.replace(/…$/, ''), face })) })),

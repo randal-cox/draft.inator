@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { COMMAND_DEFS, LAYOUT, MENUBAR_ORDER, ROWS, layoutFor, compareSurfaces, rowChoices, rowLayout, normalizeToolbarLayout,
-  defaultToolbarLayout, createToolbarStore, createCommandRegistry, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
+  defaultToolbarLayout, createToolbarStore, createCommandRegistry, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
 import { contextMenuItems } from '../src/editor/context-menu.js';
 
 const show = groups => groups.map(g => g.items.map(i => (i.submenu ? `${i.id}[${i.submenu.join(' ')}]` : i.id)).join(' ')).join(' | ');
@@ -106,17 +106,28 @@ test('the registry: run, isEnabled, isChecked bound by the editor; a host\'s com
   assert.throws(() => reg.define({ id: 'x', label: 'x' }, { group: 'nope' }), /No group/);
 });
 
-test('a writer\'s toolbar: which commands each row shows, in their order, with dividers between groups', () => {
+test('a writer\'s toolbar: which commands each row shows, in their order, split at their dividers', () => {
   const choices = rowChoices('format');
   assert.deepEqual(choices.filter(c => c.shown).map(c => c.id), ['heading', 'bold', 'italic', 'strike', 'sup', 'sub', 'link', 'code', 'ul', 'ol', 'quote']);
   assert.ok(choices.some(c => c.id === 'h1' && !c.shown), 'menu-only commands can be added');
-  const user = normalizeToolbarLayout({ format: ['bold', 'italic', 'h1', 'nope', 'bold', 3, 'quote'], insert: 'not a list', other: [] });
-  assert.deepEqual(user, { format: ['bold', 'italic', 'h1', 'quote'] }, 'unknown ids, repeats, and non-lists dropped');
+  assert.equal(TOOLBAR_DIVIDER, '|');
+  const user = normalizeToolbarLayout({ format: ['|', 'bold', 'italic', '|', '|', 'h1', 'nope', 'bold', 3, '|', 'quote', '|'], insert: 'not a list', other: [] });
+  assert.deepEqual(user, { format: ['bold', 'italic', '|', 'h1', '|', 'quote'] }, 'unknown ids, repeats, and non-lists dropped; dividers tidied');
   assert.equal(show(rowLayout('format', user)), 'bold italic | h1 | quote');
+  // The writer's dividers, not the layout's groups: two groups' commands may share a divider-less run, and one group may be split.
+  assert.equal(show(rowLayout('format', { format: ['heading', 'bold', '|', 'italic', 'quote'] })), 'heading bold | italic quote');
+  assert.equal(show(rowLayout('format', { format: ['bold', 'italic', 'strike'] })), 'bold italic strike', 'no dividers: one group');
+  assert.deepEqual(rowLayout('format', { format: ['heading', '|', 'bold'] }).map(g => g.group), ['headings', 'emphasis'], 'each named for its first command\'s group');
   assert.equal(show(rowLayout('insert', user)), show(layoutFor('insert', 'row')), 'a row left out is the default');
-  assert.equal(show(rowLayout('insert', { insert: ['box', 'equation', 'figure', 'citation'] }, { has: id => id !== 'figure' })), 'box | equation | citation');
+  assert.equal(show(rowLayout('insert', { insert: ['box', '|', 'figure', '|', 'equation', 'citation'] }, { has: id => id !== 'figure' })), 'box | equation citation',
+    'a group left empty by a command the editor doesn\'t offer goes, with its divider');
   for (const bad of [null, 'x', [], { format: 'x' }]) assert.equal(normalizeToolbarLayout(bad), null);
-  assert.deepEqual(defaultToolbarLayout().insert, ['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'comment', 'rule', 'break-page', 'box', 'edit']);
+  assert.deepEqual(defaultToolbarLayout().insert, ['equation', 'figure', 'table', '|', 'footnote', 'citation', 'reference', 'comment', '|', 'rule', 'break-page', 'box', '|', 'edit']);
+  assert.deepEqual(defaultToolbarLayout().format, layoutList(layoutFor('format', 'row')));
+  // The default, stored and read back, draws the default row.
+  for (const row of ROWS) assert.equal(show(rowLayout(row, normalizeToolbarLayout(defaultToolbarLayout()))), show(layoutFor(row, 'row')));
+  assert.deepEqual(tidyDividers(['|', '|']), []);
+  assert.deepEqual(tidyDividers(['a', '|', '|', 'b', '|']), ['a', '|', 'b']);
 });
 
 test('the toolbar store: this browser\'s storage, or the host\'s; Restore defaults forgets it', async () => {

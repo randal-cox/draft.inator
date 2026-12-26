@@ -138,11 +138,18 @@ selected words (or the lines the cursor is on), and Undo takes it off again.
 
 ## Customize the toolbar
 
-View → Toolbar → **Customize…** opens a list for each row of buttons. Tick the buttons you want and untick the ones you
-don't; you can also add ones that are only in the menus, such as Heading 1, Code block, or Column break. Put them in
-order with the ↑ and ↓ buttons beside each (or drag a line). **Save** keeps it; **Restore defaults** puts back the
-editor's own buttons (then Save). The menus never change, so everything is still there. A divider goes between
-buttons from different groups, as in the menus.
+View → Toolbar → **Customize…** opens a section for each row of buttons (Format open; open Insert to change it). Its
+heading says how many buttons it shows and hides. Tick the buttons you want and untick the ones you don't; you can
+also add ones that are only in the menus, such as Heading 1, Code block, or Column break.
+
+- **Drag** a line by its grip (⠿) to move it; a blue line shows where it will land. This works with a finger too.
+- **From the keyboard**: Tab to a line's grip, press Space to pick it up, the arrow keys to move it, and Space to drop
+  it, or Escape to put it back where it was.
+- **Dividers** ("──── divider") mark where a row may wrap onto a new line on a narrow screen. **Add divider** puts one
+  after the shown buttons; drag it where you want it. Remove one with its **×**, or drag it out of the list.
+- **Restore defaults** puts back a row's own buttons and dividers.
+
+**Save** keeps it all; **Cancel** forgets it. The menus never change, so everything is still there.
 
 Your toolbar is kept in this browser for every document (or by the site, if it keeps it for you).
 

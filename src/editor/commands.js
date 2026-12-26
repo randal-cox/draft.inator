@@ -214,6 +214,13 @@ export function compareSurfaces(a, b) {
 // ---------- Customizing the rows (View → Toolbar → Customize…) ----------
 
 /**
+ * A divider in a stored row: `{ format: ['heading', '|', 'bold', 'italic', …] }`. A row wraps at its dividers when
+ * narrow, never between two buttons with no divider between them. By default a divider goes between the layout's
+ * groups; a writer may add, move, and remove them.
+ */
+export const TOOLBAR_DIVIDER = '|';
+
+/**
  * What a writer may put in a row: every command of its family the editor offers, in layout order (`{ id, group,
  * shown }`; `shown`: in the row by default). Menu-only commands (Heading 1, Code block, Column break) can be added.
  */
@@ -222,46 +229,66 @@ export function rowChoices(row, { has = () => true, extra = [] } = {}) {
   return familyCommands(row, { has, extra }).map(x => ({ ...x, shown: inRow.has(x.id) }));
 }
 
+/** A row's list with its dividers tidied: none at the start or the end, and never two together. */
+export function tidyDividers(list) {
+  const out = [];
+  for (const x of list) {
+    if (x === TOOLBAR_DIVIDER && (!out.length || out[out.length - 1] === TOOLBAR_DIVIDER)) continue;
+    out.push(x);
+  }
+  if (out[out.length - 1] === TOOLBAR_DIVIDER) out.pop();
+  return out;
+}
+
+/** A row's groups (layoutFor's or rowLayout's results) as a stored row holds them: ids, a divider between groups. */
+export function layoutList(groups) {
+  return groups.flatMap((g, k) => [...(k ? [TOOLBAR_DIVIDER] : []), ...g.items.map(i => i.id)]);
+}
+
 /**
- * A stored toolbar layout, checked: `{ format: [ids], insert: [ids] }`, each the commands shown in that row, in order.
- * A row left out (or not a list) is the default; unknown ids and repeats are dropped. Anything else gives null (the
- * defaults). Never throws: a layout stored by another version reads as well as it can.
+ * A stored toolbar layout, checked: `{ format: [ids], insert: [ids] }`, each the commands shown in that row, in order,
+ * with TOOLBAR_DIVIDER (`'|'`) where a divider goes. A row left out (or not a list) is the default; unknown ids and
+ * repeats are dropped, and dividers tidied (tidyDividers). Anything else gives null (the defaults). Never throws: a
+ * layout stored by another version reads as well as it can.
  */
 export function normalizeToolbarLayout(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const out = {};
   for (const row of ROWS) {
     if (!Array.isArray(value[row])) continue;
-    const known = new Set(familyCommands(row).map(x => x.id));
-    out[row] = [...new Set(value[row].filter(id => typeof id === 'string' && known.has(id)))];
+    const known = new Set(familyCommands(row).map(x => x.id)), seen = new Set();
+    out[row] = tidyDividers(value[row].filter(id => id === TOOLBAR_DIVIDER
+      || typeof id === 'string' && known.has(id) && !seen.has(id) && seen.add(id)));
   }
   return Object.keys(out).length ? out : null;
 }
 
 /**
- * A row's groups as shown: the default (the layout's row surface), or the writer's own list (`user[row]`, from
- * normalizeToolbarLayout) in their order, a divider wherever two neighbours come from different groups. Commands the
- * editor doesn't offer here are left out either way.
+ * A row's groups as shown: the default (the layout's row surface, a divider between its groups), or the writer's own
+ * list (`user[row]`, from normalizeToolbarLayout) in their order, split at their dividers. Commands the editor doesn't
+ * offer here are left out either way, and so is a group left empty. A writer's group is named for its first command's
+ * group in the layout.
  * @returns {Array<{ group: string, items: Array<{ id }> }>}
  */
 export function rowLayout(row, user, { has = () => true, extra = [] } = {}) {
   const mine = user && Array.isArray(user[row]) ? user[row] : null;
   if (!mine) return layoutFor(row, R, { has, extra });
   const out = [];
+  let open = false;
   for (const id of mine) {
+    if (id === TOOLBAR_DIVIDER) { open = false; continue; }
     if (!has(id)) continue;
     const group = groupOf(row, id, extra);
     if (!group) continue;
-    const last = out[out.length - 1];
-    if (last && last.group === group) last.items.push({ id });
-    else out.push({ group, items: [{ id }] });
+    if (open) out[out.length - 1].items.push({ id });
+    else { out.push({ group, items: [{ id }] }); open = true; }
   }
   return out;
 }
 
 /** The default layout as a stored layout would hold it (for Restore defaults, and to tell whether one is changed). */
 export function defaultToolbarLayout({ has = () => true, extra = [] } = {}) {
-  return Object.fromEntries(ROWS.map(row => [row, layoutFor(row, R, { has, extra }).flatMap(g => g.items.map(i => i.id))]));
+  return Object.fromEntries(ROWS.map(row => [row, layoutList(layoutFor(row, R, { has, extra }))]));
 }
 
 /**
