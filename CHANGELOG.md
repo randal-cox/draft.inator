@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **The command palette** (View → Command palette…, ⌘/ or Ctrl+/; roadmap 0.6.1). A small movable dialog near the top:
+  a search field and every command the menus hold, menu-only ones and Tools items included, each with its icon, name,
+  menu path ("Insert ▸ Break ▸ Page break"), and key. Matching is fuzzy and plain (new pure `src/editor/palette.js`:
+  whole name, start, word start, inside a word, initials, letters in order, each with its score), with other words
+  from `SYNONYMS` in commands.js ("hr" or "line" finds Horizontal rule, "word" finds Count…). The last eight commands
+  used come first (kept in this browser). Up and Down move, Enter runs, Escape closes; a command that can't run now is
+  dimmed with the reason. It lists the menus as drawn, so whatever a host turned off (`insert`, `layouts`, `file`,
+  `edit`, `tools`) never appears. ⌘/ rather than ⇧⌘P, which Firefox and Edge keep for a private window.
+  `test/palette.test.js`, and `test/browser/palette.check.cjs` (open, type, run, recent order).
+- **Explain this chip** (roadmap 0.6.1). Resting the pointer on a chip in Tidy view, or the cursor just before it,
+  shows one plain sentence above it after a short delay: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”,
+  “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” Built from
+  the parsed tag by pure functions, one per kind (new `src/editor/explain.js`: citation, figure, cross-reference, box,
+  break, comment, footnote, header and footer, equation, table, and `{access …}` ready for #134), with no narration (no
+  "Click to…"). Screen readers get the same sentence as the chip's description (`aria-description`, and
+  `aria-describedby` the tooltip while it shows); Escape hides it. A chip with a sentence drops its browser `title`
+  tooltip, so there are never two. Nothing a block reads or writes changes. `test/explain.test.js`, one test per kind.
 - **Pages layout: a box in columns goes on in the next column** (Randal, 26 Dec 2026: in a two-column section, a
   `{box …}` that didn't fit went on to the next page, leaving the next column empty). A box that doesn't fit in a
   section with columns is now split there (`overflowPlan`), and may break between columns (`di-flow`, which only the

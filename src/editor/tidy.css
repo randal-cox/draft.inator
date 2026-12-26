@@ -140,3 +140,10 @@
 .di-tidy-chip.di-tidy-comment-end { border-color: var(--di-comment-line, #b7791f); border-radius: 999px 2px 999px 999px; color: var(--di-muted); font-size: .75em; }
 /* A resolved thread's chips with View → Show resolved comments off: very muted, still whole tags. */
 .di-tidy-chip.di-tidy-comment-hidden { background: none; border-color: transparent; color: var(--di-muted); opacity: .45; font-size: .7em; padding: 0 .15em; }
+/* Explain this chip: one sentence above the chip (explain.js), after a short delay, on hover or with the cursor just
+   before it. Fixed, so it can sit above the pane's edge; the pointer may move onto it. */
+.di-tidy-tip { position: fixed; z-index: 20; max-width: min(26rem, calc(100vw - 16px)); padding: .4em .65em; border: 1px solid var(--di-line);
+  border-radius: 6px; background: var(--di-ink, #222); color: var(--di-bg, #fff); font: .82rem/1.35 var(--di-sans, system-ui, sans-serif);
+  box-shadow: 0 4px 14px rgb(0 0 0 / .22); white-space: normal; }
+.di-tidy-tip[hidden] { display: none; }
+@media (forced-colors: active) { .di-tidy-tip { border-color: CanvasText; background: Canvas; color: CanvasText; } }
