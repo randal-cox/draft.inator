@@ -27,7 +27,10 @@ import { figureWidth, applyFigureWidths } from './figure-width.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
-import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
+import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
+import { paginate, sheetCSS } from './paginate.js';
+import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
@@ -38,7 +41,7 @@ import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
-import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions } from './document.js';
+import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions, getPath } from './document.js';
 import { newPageHTML, placeholderHTML, thumbnailHTML, placeFootnotesHTML } from './placement.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
@@ -53,7 +56,8 @@ import { openNewComment, openThread, openCommentsList, drawCommentMarks, unmarkC
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
-import { printHTML, printCSS } from './print.js';
+import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
+import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections, SLOTS } from './pages.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
 
 const LAYOUTS = [
@@ -192,16 +196,21 @@ export function renderArticle(text, options = {}) {
   const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
   // Breaks ({break page}, a line of its own) outside code and outside other blocks.
   const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end));
+  // Header and footer blocks ({header right} … {header end}, pages.js): never drawn in the text; each leaves a
+  // <template> for the page margins (Pages layout and print). Nothing inside one is drawn in the text either.
+  const slotted = findSlotBlocks(text);
+  const inSlot = (a, z) => slotted.blocks.some(b => a >= b.start && z <= b.end);
+  const slots = slotted.blocks.map(b => ({ ...b, kind: 'slot' }));
   // Where floats stop by themselves: headings of layout.clear_at's level and above (# and ## by default), outside
   // boxes (a heading in a floated box mustn't end its own float). A clear goes in only where a float came before.
   const clearAt = Number.isInteger(settings.layout?.clear_at) ? settings.layout.clear_at : 2;
   const clears = headingClears(text, clearAt, blocks.inCode).filter(at => !inBlock(at, at + 1) && !inFrame(at, at + 1)
     && !boxed.boxes.some(x => at > x.open.start && at < x.close.end)).map(at => ({ kind: 'clear', start: at, end: at }));
-  const found = [...blocks, ...maths, ...tableFrames, ...breaks, ...clears].sort((x, y) => x.start - y.start);
+  const found = [...blocks, ...maths, ...tableFrames, ...breaks, ...clears].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
-  const crossref = [...numbered.diagnostics, ...boxed.problems];
+  const crossref = [...numbered.diagnostics, ...boxed.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message }))];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
   // end. With the built-in settings nothing moves and the HTML is exactly as before.
@@ -338,6 +347,8 @@ export function renderArticle(text, options = {}) {
       if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
       emit('\n\n' + hold(BOX_CLOSE) + '\n\n');
+    } else if (b.kind === 'slot') {
+      emit('\n\n' + hold(slotHTML(b, options.imageURL ? { imageURL } : {})) + '\n\n');
     } else if (b.kind === 'break') {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
@@ -540,10 +551,10 @@ export function mountEditor(root, options = {}) {
   if (o.fullWindow) root.classList.add('di-full');
   root.textContent = '';
   const title = el('span', { class: 'di-title', text: '' });
-  // The menu bar: File, View, Insert, Format, and Tools hold everything; the two rows of buttons under it are shortcuts to the
+  // The menu bar: File, Edit, View, Format, Insert, and Tools hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
-  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : '⌘' + k) : 'Ctrl+' + k);
+  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : k.startsWith('Alt+') ? '⌘⌥' + k.slice(4) : '⌘' + k) : 'Ctrl+' + k);
   // Small line icons (no fonts, no images; drawn with currentColor so they follow the theme).
   const SVG = 'http://www.w3.org/2000/svg';
   const ICONS = {
@@ -626,9 +637,19 @@ export function mountEditor(root, options = {}) {
   const toggleName = toggleLabel(OFFERED_LAYOUTS);
   const layoutToggleItem = toggleName && mi('layout-toggle', toggleName, { keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES.toggle });
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
-  const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
+  const toolbarItem = mi('toolbar', 'Show buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
+  // View → Layout: the preview as a web page, or as pages (paginate.js). The app decides which it starts with and which
+  // it offers (the `pageView` option); the writer can switch. A view setting: never saved in the page.
+  const PAGE_VIEW = (() => {
+    const given = o.pageView && typeof o.pageView === 'object' ? o.pageView : {};
+    const offer = (Array.isArray(given.offer) ? given.offer : ['web', 'pages']).filter(v => v === 'web' || v === 'pages');
+    const list = offer.length ? [...new Set(offer)] : ['web'];
+    return { offer: list, start: list.includes(given.default) ? given.default : list[0] };
+  })();
+  let pageView = 'web';   // set to PAGE_VIEW.start once the pages are built (below)
+  const viewItems = PAGE_VIEW.offer.map(v => mi('view-' + v, v === 'web' ? 'Web: flowing, as a site shows it' : 'Pages: as it prints', { kind: 'menuitemradio', extra: { 'data-view': v } }));
   // Comments in view (Randal, 26 Dec 2026): resolved threads hidden unless asked for, and a way to read the preview
   // without any highlights. Both remembered for the session.
   const showResolvedItem = COMMENTS_ON && mi('show-resolved', 'Show resolved comments', { kind: 'menuitemcheckbox' });
@@ -643,11 +664,26 @@ export function mountEditor(root, options = {}) {
     return { item, menu, items, wrap: el('div', { class: 'di-subwrap' }, [item, menu]) };
   };
   const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
-  // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
+  // Arrangement: the ways to lay out the panes, one chosen.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', [...layoutItems, sep(), layoutToggleItem].filter(Boolean));
-  const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
+  // View → Toolbar ▸: the buttons shown or not, and Customize… (which buttons each row shows, in what order).
+  const toolbarSub = submenu('Toolbar', [toolbarItem, mi('toolbar-customize', 'Customize…')]);
+  // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
+  // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
+  // and groups can't drift apart. What this editor offers: the blocks the page loaded, maths, and the host's `insert`.
+  const REG = createCommandRegistry({ fallback: id => COMMANDS[id]?.() });
+  const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite, comments: COMMENTS_ON, pages: PAGE_VIEW.offer.includes('pages') };
+  const offers = id => { const d = REG.get(id); return !!d && !INSERT_OFF.has(id) && (!d.needs || NEEDS[d.needs]); };
+  const menuItems = {};
+  // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
+  // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
+  const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
+    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label))), it.icon)
+      : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key }))))]).filter(Boolean);
+  const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
+  const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
-  const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
+  const editItem = menuItems.edit || null;
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not greyed.
   const FILE = resolveFileMenu(o);
   // A host's own places to import from (the `import` option: Google Docs…, with its own sign-in), after Import a file.
@@ -684,15 +720,10 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
+    ['View', [arrangeSub, viewSub, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
       mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
-    ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
-      mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
-      mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
-      sep(), COMMENTS_ON && mi('comment', 'Comment…', { key: MAC ? '⌥M' : 'Alt+M' }), sep(), editItem]],
-    ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
-      mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('underline', 'Underline', { key: 'U' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
+    ['Format', formatMenu],
+    ['Insert', insertMenu],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
@@ -700,7 +731,8 @@ export function mountEditor(root, options = {}) {
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
     .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
-    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd) && !(x === breakSub && !INSERT.break)))]).filter(([, list]) => list.length);
+    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd)))]).filter(([, list]) => list.length)
+    .sort(([a], [b]) => MENUBAR_ORDER.indexOf(a) - MENUBAR_ORDER.indexOf(b));
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
     const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
@@ -719,40 +751,36 @@ export function mountEditor(root, options = {}) {
   const saveButton = FILE.save && el('button', { type: 'button', class: 'di-primary', text: 'Save' });
   head.append(...[resetButton, doneButton, saveButton].filter(Boolean));
 
-  // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
+  // The rows of buttons, drawn from the same layout as the menus (commands.js): the format row, then the insert row,
+  // each in groups with a divider between them. The tooltip (title) may say more; the spoken name is the visible text,
+  // starting with what a glyph button shows (WCAG 2.5.3, Label in Name: "x², Superscript"; glyphName). A hint goes in
+  // the tooltip only, never in the name. A writer may choose which buttons each row shows (View → Toolbar →
+  // Customize…), kept per person (createToolbarStore: the host's `toolbarStore`, or this browser's storage).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  // A glyph button's name starts with what it shows, as the Equation palette's keys do (keyName in equation.js), so
-  // speech input and a screen reader match the key (WCAG 2.5.3, Label in Name): "x², Superscript". A name that already
-  // holds its glyph ("Bold" for B, "Italic" for I, "Strikethrough" for S, "Heading" for H) is left as it is. `hint`
-  // goes in the tooltip only, never in the name.
-  const glyphName = (glyph, label) => (!glyph || label.includes(glyph) ? label : `${glyph}, ${label}`);
-  const ib = (cmd, label, { glyph, key, hint = '', show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
-    label + (hint ? ` (${hint})` : '') + (key ? ` (${keyName(key)})` : ''), { 'aria-label': glyphName(glyph, label), ...extra });
-  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
-  const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
-    el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
-      ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('underline', 'Underline', { glyph: 'U', key: 'U', extra: { class: 'di-u' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
-      ib('sup', 'Superscript', { glyph: 'x²' }), ib('sub', 'Subscript', { glyph: 'x₂' })]),
-    el('div', { class: 'di-group' }, [ib('link', 'Link', { key: 'K' }), ib('code', 'Code')]),
-    el('div', { class: 'di-group' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
-  ]);
-  const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
-    // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
-    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column, section, and stop-wrapping
-    // breaks; and a box, labelled like the other insert buttons, around the selected lines).
-    el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
-      ib('table', 'Table', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
-      o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
-      COMMENTS_ON && ib('comment', 'Comment', { show: true, extra: { title: `Comment on the selected words (${MAC ? '⌘⌥M' : 'Ctrl+Alt+M'})` } })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
-      ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
-    el('div', { class: 'di-group' }, [editButton])
-  ]);
-  // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
-  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
-  for (const b of insertRow.querySelectorAll('button[data-cmd]')) if (INSERT_OFF.has(b.dataset.cmd)) b.remove();
-  for (const g of insertRow.querySelectorAll(':scope > .di-group')) if (!g.children.length) g.remove();
+  // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
+  const face = id => { const d = REG.get(id); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
+  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], buttonText(REG.get('edit'), keyName).tooltip, { disabled: true });
+  const rowButton = id => {
+    if (id === 'edit') return editButton;
+    const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
+    return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
+      { 'aria-label': t.name, ...(d.className && { class: d.className }) });
+  };
+  const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' });
+  const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' });
+  const ROW_ELS = { format: formatRow, insert: insertRow };
+  let userToolbar = null;   // the writer's own layout (normalizeToolbarLayout), or null: the default
+  const toolbarStore = createToolbarStore(o.toolbarStore);
+  function drawRows() {
+    for (const row of ROWS) {
+      ROW_ELS[row].replaceChildren(...rowLayout(row, userToolbar, { has: offers, extra: REG.extra() })
+        .map(g => el('div', { class: 'di-group', 'data-group': g.group }, g.items.map(it => rowButton(it.id)))));
+    }
+  }
+  drawRows();
+  // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
+  // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
+  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, el('div', { class: 'di-row' }, [formatRow]), el('div', { class: 'di-row' }, [insertRow])]);
   // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
   // pane exists, below); Insert keeps Comment… alone.
   if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; root.classList.add('di-comment-only'); }
@@ -802,6 +830,17 @@ export function mountEditor(root, options = {}) {
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
+  // Pages layout (paginate.js): the pages in a shadow root, so the print stylesheet styles them and nothing of the
+  // editor's or the site's reaches them (adopted stylesheets: allowed under a strict CSP). A bar above says how many.
+  const pagesCount = el('span', { class: 'di-pages-count', role: 'status', 'aria-live': 'polite' });
+  const pagesEdit = FILE.settings === true ? el('button', { type: 'button', class: 'di-link-button', text: 'Headers and footers…' }) : null;
+  const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount, pagesEdit].filter(Boolean));
+  const pagesHost = el('div', { class: 'di-pages', hidden: true, role: 'region', 'aria-label': 'Pages' });
+  const pagesRoot = pagesHost.attachShadow({ mode: 'open' });
+  const sheetsEl = el('div', { class: 'di-sheets' + (FILE.settings === true ? ' di-editable' : '') });
+  const stageEl = el('div', { class: 'di-stage', 'aria-hidden': 'true' });
+  pagesRoot.append(sheetsEl, stageEl);
+  readPane.append(pagesBar, pagesHost);
   // Edit → Find… (⌘F): find and replace in the text, in a window you can move (find-dialog.js). Markers and
   // maths are found but never broken by a replace; in Tidy view a match inside a chip says so.
   const findRanges = text => {
@@ -1016,14 +1055,42 @@ export function mountEditor(root, options = {}) {
       return inText && entry ? { inText, entry, heading: heading || '' } : null;
     } catch { return null; }
   }
-  function openDocDialog() {
+  // The section a place in the text is in: how many section breaks come before it (0 before the first).
+  const sectionAt = at => findBreaks(source.value).filter(b => b.type === 'section' && b.end <= at).length;
+  // "Edit for this section in the text" (Document settings, Page): the section's block for that place, its text
+  // selected; or, when it has none, a new one at the section's start, holding the setting's text to start from.
+  function editSlotBlock(path, section) {
+    const text = source.value, slot = path.replace(/^page\./, ''), [row, col] = slot.split('.');
+    const label = `${SLOTS.find(x => x.path === slot)?.label || slot} ${row}`;
+    const b = findSlotBlocks(text).blocks.find(x => x.section === section && x.path === slot && x.used);
+    if (b) {
+      source.focus();
+      source.setSelectionRange(b.inner.start, Math.max(b.inner.start, b.inner.end - 1));
+      announce(`${label}: this section’s block, its text selected.`);
+      return;
+    }
+    const breaks = findBreaks(text).filter(x => x.type === 'section');
+    const at = section > 0 ? (breaks[section - 1] ? breaks[section - 1].end : text.length) : 0;
+    const seed = String(getPath(docSettings(), path) ?? ''), open = `{${row} ${col}}`;
+    const p = breakInsert(text, at, at, `${open}\n${seed}\n{${row} end}`);
+    const from = p.text.indexOf(open) + open.length + 1;
+    source.focus();
+    replaceAs('block', at, at, p.text, [from, from + seed.length], { block: 'slot' });
+    announce(`${label} block written for this section, from the setting’s text, which is selected: change it here, with an image, formatting, or more lines. It shows in Pages layout and print, never in the text.`);
+  }
+  function openDocDialog({ focus, section } = {}) {
     if (docDraft) return;
+    const current = Number.isInteger(section) ? section : sectionAt(source.selectionStart ?? 0);
     const listening = events.has('document');
     // The button says what it does: Save when the editor writes the front matter itself; in body-only mode it only
     // hands the settings to the host, which stores them with its own Save, so Apply (or the host's own words).
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
     // Only what the buttons can't show: a body-only host keeps them when the page is saved, or not at all.
-    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence,
+    openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence, focusSetting: focus,
+      pageSample: () => ({ ...pageContext(), pages: pagesDrawn?.pages.length || null, sections: pagesDrawn?.sections || htmlSections(pagesArticle(), docSettings().numbering.section_level), section: current }),
+      editSlot: path => editSlotBlock(path, current),
+      pageSetup: (settings, { ownMargins = false } = {}) => pageSetup({ page: PRINT.page, locale: navigator.language,
+        settings: ownMargins ? { ...settings, page: { ...(settings?.page || {}), margin: {} } } : settings }),
       where: fields ? '' : listening ? 'Kept when the page is saved.' : 'This site doesn’t keep document settings yet: they last until the page is closed.',
       state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
       preview: value => { docDraft = { value }; settingsShown(false); },
@@ -1114,6 +1181,13 @@ export function mountEditor(root, options = {}) {
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // A box's opening and end lines are chips (its text in between stays text): click either to change the box.
     for (const b of findBoxes(text, { presets: BOX_PRESETS }).boxes) out.push(...boxChips(b, plain));
+    // A header or footer block: its two lines are chips; the text between stays plain, to edit (and spell-check).
+    for (const b of findSlotBlocks(text).blocks) {
+      const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col === 'center' ? 'centre' : b.col}`;
+      const trim = (a, z) => ({ from: a + /^ */.exec(text.slice(a, z))[0].length, to: z - /[ \t]*$/.exec(text.slice(a, z))[0].length });
+      out.push({ ...trim(b.open.start, b.open.end), kind: 'slot', text: where, title: `${where}: this section’s ${b.row} on every page${b.used ? '' : ' (a second one for this place in the section: ignored)'}. The text below, to the end line, is what it says; it is never part of the text.` },
+        { ...trim(b.close.start, b.close.end), kind: 'slot-end', text: `End of ${b.row}`, title: `The end of this section’s ${where.toLowerCase()} text.` });
+    }
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     // Numbered exactly as the preview numbers them (numberDocument, numbering.js).
     const settings = docSettings(), names = docNames(settings);
@@ -1188,6 +1262,10 @@ export function mountEditor(root, options = {}) {
     if (bx) { source.setSelectionRange(at, at); editBox(bx); return; }
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
+    // A header or footer block's line: the cursor goes to its text, to change in place.
+    const sb = findSlotBlocks(source.value).blocks.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
+    if (sb) { const to = sb.inner.start; source.setSelectionRange(to, Math.max(to, sb.inner.end - 1)); source.focus();
+      announce(`${sb.row === 'header' ? 'Header' : 'Footer'} text for this section, selected: type to change it.`); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
     if (findTables(source.value).some(t => t.start === at)) { source.setSelectionRange(at, at); COMMANDS.table(); return; }
@@ -1416,6 +1494,7 @@ export function mountEditor(root, options = {}) {
     renderCost = performance.now() - started;
     for (const done of rendered.splice(0)) done();
     if (sourceFocused()) followCaret();
+    if (pageView === 'pages') pagesSoon();
   }
 
   // ---------- Editing text ----------
@@ -1673,6 +1752,13 @@ export function mountEditor(root, options = {}) {
       const a = source.selectionStart, b = source.selectionEnd, p = breakInsert(source.value, a, b, `{break ${k.id}}`);
       replaceAs('block', a, b, p.text, [p.caret, p.caret], { block: 'break' }); announce(`${k.label} inserted. ${k.hint}${source.tidyOn ? ' Click its chip to change it.' : ''}`);
     }])),
+    // A header or footer block for this section, its own paragraph at the cursor, the cursor on its empty middle line.
+    ...Object.fromEntries(SLOTS.map(s => ['slot-' + s.path.replace('.', '-'), () => {
+      const open = `{${s.row} ${s.col}}`, a = source.selectionStart, b = source.selectionEnd;
+      const p = breakInsert(source.value, a, b, `${open}\n\n{${s.row} end}`), caret = p.text.indexOf(open) + open.length + 1;
+      replaceAs('block', a, b, p.text, [caret, caret], { block: 'slot' });
+      announce(`${s.label} ${s.row} block inserted for this section: type what it says on the empty line. It shows in Pages layout and print, never in the text.`);
+    }])),
     // The table editor: a grid, opened on the table the cursor is in, or for a new one.
     table: async () => {
       const { openTable } = await import('./table-dialog.js');
@@ -1733,6 +1819,7 @@ export function mountEditor(root, options = {}) {
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
+    'toolbar-customize': () => openCustomize(),
     plain: () => setPlain(true),
     // Prose only, for Grammarly: markers, maths, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
@@ -2027,6 +2114,24 @@ export function mountEditor(root, options = {}) {
     store.set('toolbar', on ? '1' : '0');
     if (!quiet) announce(on ? 'Toolbar buttons shown.' : 'Toolbar buttons hidden; the menus stay.');
   }
+  // View → Toolbar → Customize…: which buttons each row shows, in what order, and its dividers (toolbar-dialog.js). Saved per person
+  // (toolbarStore); a layout the same as the default is forgotten, so later changes to the defaults reach the writer.
+  async function openCustomize() {
+    const { openToolbarDialog } = await import('./toolbar-dialog.js');
+    const has = { has: offers, extra: REG.extra() };
+    const defaults = defaultToolbarLayout(has);
+    const current = Object.fromEntries(ROWS.map(row => [row, layoutList(rowLayout(row, userToolbar, has))]));
+    openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current,
+      rows: ROWS.map(row => ({ id: row, label: row === 'format' ? 'Format row' : 'Insert row',
+        choices: rowChoices(row, has).map(c => ({ id: c.id, label: REG.get(c.id).label.replace(/…$/, ''), face })) })),
+      save: layout => setToolbarLayout(layout) });
+  }
+  // The writer's toolbar layout: drawn at once, and kept (null: the default, and the stored one forgotten).
+  function setToolbarLayout(layout) {
+    userToolbar = layout || null;
+    drawRows(); updateEditButton();
+    toolbarStore.set(userToolbar);
+  }
   function setTidy(on, quiet) {
     if (!source.tidy) return;
     source.setTidy(on);
@@ -2173,7 +2278,8 @@ export function mountEditor(root, options = {}) {
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
     const k = e.key.toLowerCase();
-    const cmd = { b: 'bold', i: 'italic', u: 'underline', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[k];
+    // The keys are the commands' own (commands.js: Bold ⌘B, Italic ⌘I, Link ⌘K, Equation ⌘M, Edit ⌘E), where offered.
+    const cmd = REG.list().find(d => d.key && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -2307,8 +2413,14 @@ export function mountEditor(root, options = {}) {
     const settings = docSettings(), style = o.citations?.citationStyle || '';
     return { title: docTitle(), lang: document.documentElement.lang || 'en', settings, page: PRINT.page,
       locale: navigator.language, urls: !!PRINT.urls, justify: PRINT.justify, runningHead: PRINT.runningHead, pageNumbers: PRINT.pageNumbers,
-      notesHeading: PRINT.notesHeading, referencesNumbered: PRINT.referencesNumbered ?? NUMERIC_STYLES.test(style), articleClass: o.previewClass };
+      notesHeading: PRINT.notesHeading, referencesNumbered: PRINT.referencesNumbered ?? NUMERIC_STYLES.test(style), articleClass: o.previewClass,
+      ...frontMatterDate() };
   };
+  // {date} and {author} for the CSS print: the front matter's, when the editor has it.
+  function frontMatterDate() {
+    const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter;
+    try { const v = fm ? readFrontMatter(fm).values : {}; const c = frontMatterValues(v); return { date: typeof v.date === 'string' ? v.date : undefined, author: c.author }; } catch { return {}; }
+  }
   async function paperArticle() {
     if (typeof PRINT.render !== 'function') return articleForExport();
     feed.flush();
@@ -2322,11 +2434,51 @@ export function mountEditor(root, options = {}) {
     return printHTML({ ...printSettings(), css, article: article ?? await paperArticle() });
   }
   let printFrame = null;
+  // Whether Print prints the drawn pages: in Pages layout (what you see), and whenever the document's headers, footers,
+  // or numbering are its own, or a section sets its own (pages.js, customPages), since CSS can't restart page numbers
+  // or count a section's pages, and Firefox and Safari draw no CSS headers at all.
+  const printsPages = () => pageView === 'pages' || customPages(docSettings(), htmlSections(pagesArticle()));
+  async function printDrawnPages(opener) {
+    let r = pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
+    if (!r) {
+      const into = el('div', { class: 'di-sheets' });
+      stageEl.after(into);
+      r = await layPages(into);
+      into.remove();
+      if (!r) { announce('Not printed: the pages were being laid out again. Try again.'); return; }
+      if (pageView === 'pages') drawPages();
+    }
+    const pages = r.pages.map(p => p.sheet.cloneNode(true));
+    if (printFrame) printFrame.remove();
+    const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
+    root.append(frame);
+    const win = frame.contentWindow, doc = frame.contentDocument;
+    doc.open(); doc.write(`<!DOCTYPE html><html lang="${esc(document.documentElement.lang || 'en')}" data-di-theme="light"><head><meta charset="utf-8"><title>${esc(docTitle() || 'Article')}</title></head><body><div class="di-sheets"></div></body></html>`); doc.close();
+    doc.querySelector('.di-sheets').append(...pages.map(n => doc.importNode(n, true)));
+    try {
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(pagesCSS(r.setup, r.article) +
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }`);
+      doc.adoptedStyleSheets = [sheet];
+    } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
+    await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
+      img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); setTimeout(ok, 4000); })));
+    await doc.fonts?.ready;
+    const done = () => {
+      if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
+      setTimeout(() => { if (printFrame === frame) { frame.remove(); printFrame = null; } }, 500);
+    };
+    win.addEventListener('afterprint', done, { once: true });
+    win.focus();
+    win.print();
+    announce(`Printing the article: ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}, as Pages shows them.`);
+  }
   async function printArticle() {
     if (typeof FILE.print === 'function') { hostItem(FILE.print)(); return; }
     if (!FILE.print) return;
     const opener = document.activeElement;
     feed.flush();
+    if (PRINT.pages !== false && typeof PRINT.render !== 'function' && printsPages()) { await printDrawnPages(opener); return; }
     const article = await paperArticle();
     const html = await paperHTML({ css: false, article });
     if (printFrame) printFrame.remove();
@@ -2693,6 +2845,97 @@ export function mountEditor(root, options = {}) {
     announce('Back to the sample article.');
   };
 
+  // ---------- Pages layout (paginate.js) ----------
+  // The preview drawn as pages of the paper's size, with headers and footers, from the paper article (print.js), so
+  // it matches File → Print. Laid out again when the text or settings change: once typing pauses and the browser is
+  // idle, in steps that give way to typing, and stopped when a newer run starts. Built off screen, then swapped in.
+  const shown = () => (pageView === 'pages' ? sheetsEl : preview);
+  const pagesSheet = (() => { try { const c = new CSSStyleSheet(); pagesRoot.adoptedStyleSheets = [c]; return c; } catch { return null; } })();
+  let pagesTimer = null, pagesRun = 0, pagesDone = null, pagesDrawn = null;
+  // The context for {title}, {date}, and {author}: the front matter, when the editor has it, and the title shown.
+  function pageContext() {
+    const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter;
+    let values = {};
+    try { values = fm ? readFrontMatter(fm).values : {}; } catch { /* front matter it can't read: none */ }
+    return frontMatterValues(values, { title: runningTitle({ ...printSettings(), title: docTitle() }) || docTitle(), locale: navigator.language });
+  }
+  // The preview's article, made ready for paper (no images inlined: they're on this page already).
+  function pagesArticle() {
+    if (preview.classList.contains('di-updating')) render();
+    const copy = preview.cloneNode(true);
+    const inspector = copy.querySelector(':scope > citation-inspector');
+    if (inspector) inspector.replaceWith(...inspector.childNodes);
+    copy.querySelectorAll('.di-here').forEach(n => n.classList.remove('di-here'));
+    copy.querySelectorAll('[aria-busy]').forEach(n => n.removeAttribute('aria-busy'));
+    return paperHTMLOf(copy.innerHTML, { notesHeading: PRINT.notesHeading });
+  }
+  // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS.
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), sheetCSS(setup)].filter(Boolean).join('\n');
+  /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
+  async function layPages(into) {
+    const run = ++pagesRun;
+    const ps = printSettings(), setup = pageSetup(ps), article = pagesArticle();
+    if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article));
+    into.replaceChildren();
+    try {
+      const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), cancelled: () => run !== pagesRun });
+      return { ...r, setup, article, text: source.value, settings: JSON.stringify(ps.settings) };
+    } catch (e) { if (e === paginate.CANCELLED) return null; throw e; }
+  }
+  function pagesSoon(delay = 450) {
+    clearTimeout(pagesTimer);
+    pagesRun++;   // a run in progress is out of date: it stops at its next step
+    const go = () => { pagesDone = drawPages(); };
+    pagesTimer = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1200 }) : go()), delay);
+  }
+  async function drawPages() {
+    const r = await layPages(stageEl).catch(e => { console.warn('draft.inator: the pages could not be laid out:', e); return null; });
+    if (!r || pageView !== 'pages') return pagesDrawn;
+    const keep = readPane.scrollTop;
+    sheetsEl.replaceChildren(...stageEl.children);
+    pagesDrawn = r;
+    fitPages();
+    readPane.scrollTop = keep;
+    const n = r.pages.length;
+    pagesCount.textContent = `${n} page${n === 1 ? '' : 's'} · ${r.setup.size}${r.sections.length > 1 ? ` · ${r.sections.length} sections` : ''}`;
+    return r;
+  }
+  // The pages fit the pane's width (never larger than life): scaled as a picture is, so the lines stay as they print.
+  function fitPages() {
+    const first = sheetsEl.querySelector('.di-sheet');
+    if (!first) { pagesHost.style.height = ''; return; }
+    const room = readPane.clientWidth - 48, w = first.offsetWidth;
+    const z = Math.min(1, room / Math.max(1, w));
+    sheetsEl.style.transform = z < 1 ? `scale(${z})` : '';
+    pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => { if (pageView === 'pages') fitPages(); }).observe(readPane);
+  function setPageView(v, quiet) {
+    v = PAGE_VIEW.offer.includes(v) ? v : PAGE_VIEW.offer[0];
+    const was = pageView;
+    pageView = v;
+    root.dataset.pageView = v;
+    for (const item of viewItems) item.setAttribute('aria-checked', String(item.dataset.view === v));
+    const pages = v === 'pages';
+    preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
+    if (pages) { note.hidden = true; pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
+    if (!quiet) announce(pages ? 'Layout: pages, as the article prints.' : 'Layout: web, flowing as a site shows it.');
+  }
+  for (const v of PAGE_VIEW.offer) COMMANDS['view-' + v] = () => setPageView(v);
+  // A header or footer clicked opens Document settings at that slot; a link inside the pages goes to its place there.
+  pagesRoot.addEventListener('click', e => {
+    const slot = e.target.closest?.('.di-slot');
+    if (slot && FILE.settings === true) {
+      const n = parseInt(slot.closest('.di-sheet')?.dataset.page, 10), sheet = pagesDrawn?.pages?.[n - 1];
+      openDocDialog({ focus: 'page.' + slot.dataset.slot, section: sheet ? sheet.section : undefined });
+      return;
+    }
+    const a = e.target.closest?.('a[href^="#"]');
+    if (a) { const t = pagesRoot.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))); if (t) { e.preventDefault(); t.scrollIntoView({ block: 'center' }); } }
+  });
+  pagesEdit?.addEventListener('click', () => openDocDialog({ focus: 'page.header.left' }));
+  setPageView(PAGE_VIEW.start, true);
+
   // ---------- Keep the preview with the writing ----------
   // The preview shows the paragraph being written: where the cursor is (clicked, typed, or moved), centred, or, when
   // the text is scrolled, the paragraph at the top of the text. Paragraphs are matched by their words, and equations
@@ -2703,17 +2946,18 @@ export function mountEditor(root, options = {}) {
     const text = source.value;
     const start = Math.max(0, text.lastIndexOf('\n\n', at - 1) + 2), stop = text.indexOf('\n\n', at);
     const block = text.slice(start, stop < 0 ? text.length : stop);
-    const nth = (re, sel) => { const n = (text.slice(0, start).match(re) || []).length; return preview.querySelectorAll(sel)[n] || null; };
+    const nth = (re, sel) => { const n = (text.slice(0, start).match(re) || []).length; return shown().querySelectorAll(sel)[n] || null; };
     if (/^\s*\$\$/.test(block)) return nth(/(^|\n)\s*\$\$[\s\S]*?\$\$/g, '.di-equation');
     if (/^\s*\{figure\b/.test(block)) return nth(/(^|\n)\s*\{figure\b/g, 'figure');
     const want = words(block).slice(0, 8);
     if (!want.length) return null;
     // The element whose words start the same way; among several, the one nearest where it would be by position.
-    const els = [...preview.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figcaption, td, dt, dd')];
+    const els = [...shown().querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figcaption, td, dt, dd')];
     const fits = els.filter(e => { const w = words(e.textContent); return want.slice(0, 4).every((x, i) => w[i] === x); });
     if (!fits.length) return null;
-    const guess = (at / Math.max(1, text.length)) * preview.scrollHeight;
-    return fits.sort((x, y) => Math.abs(x.offsetTop - guess) - Math.abs(y.offsetTop - guess))[0];
+    const guess = (at / Math.max(1, text.length)) * readPane.scrollHeight;
+    const top = e => e.getBoundingClientRect().top - readPane.getBoundingClientRect().top + readPane.scrollTop;
+    return fits.sort((x, y) => Math.abs(top(x) - guess) - Math.abs(top(y) - guess))[0];
   }
   let followTimer, followQuietUntil = 0, caretMovedAt = 0, previewQuietUntil = 0;
   function follow(at, where) {
@@ -2785,12 +3029,12 @@ export function mountEditor(root, options = {}) {
     previewTimer = setTimeout(() => {
       if (readPane.scrollTop <= 0) { followQuietUntil = Date.now() + 400; source.scrollTop = 0; return; }
       const paneTop = readPane.getBoundingClientRect().top;
-      const blocks = [...preview.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figure, .di-equation')];
+      const blocks = [...shown().querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figure, .di-equation')];
       const first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
       if (!first) return;
       const list = paragraphs(), text = source.value;
       let at = null;
-      const nth = (sel, re) => { const i = [...preview.querySelectorAll(sel)].indexOf(first); const m = [...text.matchAll(re)][i]; return m ? m.index : null; };
+      const nth = (sel, re) => { const i = [...shown().querySelectorAll(sel)].indexOf(first); const m = [...text.matchAll(re)][i]; return m ? m.index : null; };
       if (first.matches('.di-equation')) at = nth('.di-equation', /(^|\n)[ \t]*\$\$[\s\S]*?\$\$/g);
       else if (first.matches('figure')) at = nth('figure', /(^|\n)[ \t]*\{figure\b/g);
       else {
@@ -3621,6 +3865,7 @@ export function mountEditor(root, options = {}) {
     restoreUploads(given);
     setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);
+    toolbarStore.get().then(layout => { if (layout) { userToolbar = layout; drawRows(); updateEditButton(); } });
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
     if (COMMENTS_ON) { setShowResolved(showResolved, true); setPreviewComments(previewComments, true); }
@@ -3749,6 +3994,9 @@ export function mountEditor(root, options = {}) {
     get document() { const v = fields ? readDocumentSettings(frontMatter).value : hostDoc; return v === undefined ? {} : structuredClone(v); },
     set document(v) { hostDoc = v && typeof v === 'object' ? structuredClone(v) : undefined; settingsShown(true); },
     /** The settings the page ends up with (built-in, site, collection, and article, resolved): document.js. */
+    /** View → Layout: 'web' (flowing) or 'pages' (as it prints); setting it switches, among the ones `pageView` offers. */
+    get pageView() { return pageView; },
+    set pageView(v) { setPageView(v, true); },
     get documentSettings() { return docSettings(); },
     /** Open File → Document settings… (when the editor's own dialog is on). */
     openDocumentSettings() { if (FILE.settings === true) openDocDialog(); else if (typeof FILE.settings === 'function') hostItem(FILE.settings)(); },

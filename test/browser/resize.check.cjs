@@ -60,7 +60,7 @@ async function headAndFootInView(d) {
     return h.top >= r.top && h.bottom <= r.bottom && f.top >= r.top && f.bottom <= r.bottom + 0.5;
   });
 }
-const said = page => page.evaluate(() => new Promise(ok => setTimeout(() => ok(document.querySelector('.di-editor > .di-status [role=status], .di-editor [role=status][aria-live=polite]')?.textContent || ''), 80)));
+const said = page => page.evaluate(() => new Promise(ok => setTimeout(() => ok((document.querySelector('.di-editor > .di-status [role=status]') || document.querySelector('.di-editor [role=status][aria-live=polite]'))?.textContent || ''), 80)));
 
 (async () => {
   const browser = await engine.launch();

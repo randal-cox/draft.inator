@@ -34,7 +34,7 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  *   its own; `false` leaves printing to the page (and the print stylesheet stays off); a function is called instead;
  *   an object is the editor's own Print with options (`printOptions`): `render` (a Markdown renderer for print, for a
  *   host whose preview renderer draws nothing), `page` ({ size, margin }), `urls`, `justify`, `runningHead`,
- *   `pageNumbers`, `notesHeading`, `referencesNumbered`.
+ *   `pageNumbers`, `notesHeading`, `referencesNumbered`, `pages` (false: never print the drawn pages, paginate.js).
  * - `importSources`: the host's own places to import from, from the `import` option's `sources` (not `file`): each
  *   `{ id, label, pick(editor) }`, shown after Import a file… as its label ("Google Docs…"). `pick` resolves to
  *   `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or null (nothing chosen),

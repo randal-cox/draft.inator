@@ -42,11 +42,14 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
 | `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
+| `edit` | `{ undo, redo, cut, copy, paste, selectAll, find, findInVersions }` or `false` | The Edit menu (`resolveEditMenu`): each `true`, `false` (absent), or your function. `find: false` (or `edit: false`) leaves ⌘F, ⌘G, and ⇧⌘G to the browser; Find in versions… needs the editor's own Versions panel. Default: all on |
 | `contextMenu` | `{ items: [{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }] }` or `false` | The text's context menu ([editor.md](editor.md#the-context-menu)): your items after the editor's; `false` leaves the browser's own menu. Alt (Option) with a right-click always gives the browser's |
+| `toolbarStore` | `{ get(), set(layout \| null) }` (either may return a promise) | Where a writer's own toolbar layout is kept (View → Toolbar → Customize…; `layout` is `{ format: [ids], insert: [ids] }`, the buttons each row shows, in order, `'|'` for a divider; `null` is the default, after Restore defaults). Default: this browser's `localStorage`, under `draft-inator:toolbar`, one layout per person across documents ([editor.md](editor.md#commands-and-the-toolbar)) |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
+| `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
 | `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
@@ -58,7 +61,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
 | `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
-| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered? }`, the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
+| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
 | `import` | `{ sources: Array<{ id?, label, pick(editor) }> }` | The host's own places to import from, each a File item after Import a file… (its `label`, such as `'Google Docs…'`). `pick(editor)` → a Promise of `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or `null` (nothing chosen); the result goes through the same import as a file (suggestions asked about, Replace or Insert, the import review). draft never holds the credentials: see [Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
@@ -67,6 +70,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Maths; `refNames: { eq, fig, tab }`, each `n => words` |
 | `comments` | `boolean` | `false` turns comments off: no Insert → Comment… or Tools → Comments…, and `{comment …}` tags stay in the text box as text. They are still never published (default `true`) |
+| `actor` | `{ id, name, kind?: 'human' \| 'model' \| 'system', basis?, avatar?, initials?, colour? }` or `() => actor` | Who is writing: kept on every version this window makes (Who wrote what reads it) and on new comment messages. Without it, versions record no one (`actor: null`) and the comment dialog asks for a name once |
 | `people` | `{ [idOrName]: { name?, avatar?, initials?, colour?, kind? } }` or `(actor) => person \| null` | Who wrote each comment, for the avatars beside their names: looked up by a message's `actor.id`, then its `by`; over `window.DRAFT_PEOPLE`. `avatar` is an image address (`http(s):`, a path, `blob:`, `data:image/…`), which your `img-src` must allow; with none, initials on a colour worked out from the name. `kind: 'model'` marks a model. The `actor` option may carry the same fields for the writer ([the data contract](data-contract.md#people-added-25-dec-2026)) |
 | `mode` | `'comment'` | Comment-only: the text is read only; Insert holds Comment… alone; comments can be added, answered, resolved, and deleted (for a reviewer's pass). The host's own changes (`text`, `insert()`, merges) still go through |
 | `boxes` | `{ presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
@@ -91,8 +95,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `text` | Get: the whole text now. Set: replace it (a `'change'` with `source: 'api'`; with versions, a version before and after) |
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
+| `pageView` | Get or set View → Layout: `'web'` or `'pages'` (only one the `pageView` option offers) |
 | `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
-| `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function) |
+| `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function). In Pages layout, or when the document has headers, footers, or numbering of its own, it prints the drawn pages ([Pages layout](editor.md#pages-layout)) |
 | `printHTML()` | Resolves to the paper document File → Print… prints, with its stylesheet inlined: for a host that makes PDFs |
 | `on(type, fn)` | Listen; returns an unsubscribe function. Unknown `type` throws a `TypeError` |
 | `off(type, fn)` | Stop listening |
@@ -112,6 +117,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `figureSVGs()` | Every live figure's: `renderStatic`'s result for the article |
 | `figureRenderers` | The names of the renderers the editor can use |
 | `updateWorks(works)` | The site's description of works changed while the page is open (`DRAFT_WORKS`'s shape). Generated cues are refreshed in the text, one undo step (a `'change'` with `source: 'block'`, provenance `{ block: 'citation', cues: 'refreshed' }`); the writer's own cues are kept and the new wording suggested. Resolves `{ refreshed, suggested }` |
+| `wordCount({ selection? })` | The counts Tools → Count… shows, by the document's What counts rules (`wordCount`'s result); `selection: true` counts the selection too |
+| `openCount()`, `openWordCount()` | Open Tools → Count… (`openWordCount` is its first name) |
+| `openCompare({ older?, newer? })`, `openWhoWroteWhat()` | Open Tools → Compare versions… (with two versions chosen, by id) or Who wrote what (or your `tools.compare` or `tools.authorship` function) |
 | `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
 
 ## Events
@@ -236,6 +244,36 @@ article).
 | `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
 | `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
+| `LENGTH` | The CSS lengths a margin can be (`0`, or a number with `mm`, `cm`, `in`, `pt`, `pc`, or `px`) |
+
+### pages.js
+
+Headers, footers, and page numbers: six slots of short templates, filled the same way by Pages layout, File → Print, and a server's `printHTML`. See [document settings, "Page"](document-settings.md#page).
+
+| Export | |
+|---|---|
+| `SLOTS` | The six slots in reading order: `{ path: 'header.left', row, col, label: 'Upper left', box: 'top-left' }` … `footer.right` |
+| `TOKENS` | The tokens a slot holds, in the dialog's order: `page`, `pages`, `section`, `section-page`, `section-pages`, `title`, `date`, `author`, each `{ id, label, hint }` |
+| `templateParts(template)` | `[{ text } \| { token }]`; a token this doesn't know is text |
+| `tokensIn(template)` | The tokens a template uses (a `Set`) |
+| `fillTemplate(template, values)` | The template with each token's value (missing: empty); other text as written |
+| `pageNumbers(sectionOf, settings)` | Each page's `{ page, pages, section, sectionPage, sectionPages, sectionStart }` (`sectionStart`: a section's first page, the document's first never) from its section (or `[top, …others]` for a page a continuous section starts part way down), with `page.numbering` (`start`, `from_section`, `restart_at_sections`) |
+| `pageValues(numbers, ctx)` | The token values for one page (`ctx`: `{ title, date, author, sections }`) |
+| `slotTexts(index, numbers, ctx, settings, { blank })` | `{ header: { left, center, right }, footer: { … } }` filled in for one page: the section's slots (inherited) over the document's, `first_page` applied (and on a section's first page its `first_page:` or `page.section_first_page`), nothing on a page left blank |
+| `slotsOff(index, numbers, ctx, settings, { blank })` | `{ header, footer, rule }`: whether a page's header and footer are left off, and the first-page rule that applied (`page.first_page` on page 1; a section break's `first_page:`, inherited, else `page.section_first_page`, on a section's first page) |
+| `FIRST_PAGES` | `['same', 'no_header', 'blank']`: what a first page can carry |
+| `inheritSlots(sections)` | Each section with `own` (its blocks' slots), `slots` (its own over the section before's, and so on back), `rich` (the laid-out HTML of slots that have it, from `ownRich`, inherited the same way), and `firstPage` (from `ownFirstPage`, a section break's `first_page:`, held until another sets one) |
+| `customPages(settings, sections)` | Whether the headers, footers, or numbering differ from the built-in, or a section sets its own (the editor then prints the drawn pages) |
+| `findSlotBlocks(text)` | The `{header right}` … `{header end}` and `{footer …}` blocks outside code: `{ blocks: [{ row, col, path, start, end, open, close, inner, text, lines, section, used }], own, sections, problems }` (`own[i]` what section i's blocks set; `sections[i]` what holds there; the first of two blocks for one slot in one section wins) |
+| `SLOT_OPEN`, `SLOT_CLOSE` | A block's opening line (`{header left\|center\|centre\|right}`) and end line (`{header end}`), `footer` alike |
+| `slotHTML(block, { imageURL })` | The `<template class="di-slot" data-di-slot="header.right">` a block leaves in the article's HTML (never drawn): its text, escaped, or `slotMarkup`'s HTML when it has an image or formatting |
+| `slotMarkup(lines, { imageURL })` | A block's lines laid out: `{ html, text, rich, brand }`. Plain text as before (lines joined by spaces), `**strong**` and `*emphasis*` drawn; a block whose first line starts with an image (`![Example Press](mark.svg)`) is a masthead (`brand`): the image left, vertically centred and as tall as the text beside it, the next line large and the rest small under it. Images by `imageURL` (the editor's; by default site paths and http(s) only); `text` is the plain text |
+| `htmlSections(html, level)` | An article's HTML cut at its section breaks: `[{ html, title, own, ownRich, slots, rich, ownFirstPage, firstPage }]` (`ownFirstPage` from the break marker's `data-di-first-page`) |
+| `pageBoxCSS(settings, { setup, title, date, author, sections, named, pageNumbers, face })` | The CSS `@page` rules with the six slots as margin boxes (what CSS can do: the page counters from 1, fixed text, a section's title and slots by named pages) |
+| `usesSection(settings, sections)` | Whether print needs a named page for each section (a slot uses `{section}`, or a section sets slots) |
+| `formatDate(value, locale, today)` | `{date}`: an ISO date written out long in the locale, else as written; today's when none |
+| `joinNames(list)` | "A", "A & B", "A, B, & C" |
+| `frontMatterValues(values, { title, locale, today })` | `{ title, date, author }` from front matter values (`author`, else `authors`) |
 
 ### print.js
 
@@ -243,15 +281,17 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 
 | Export | |
 |---|---|
-| `printHTML(options)` | The paper document: `{ article, title?, lang?, settings?, page?, locale?, urls?, justify?, referencesNumbered?, runningHead?, pageNumbers?, notesHeading?, css?, articleClass? }`. `css: false` leaves the stylesheet out (adopt `printCSS` yourself under a strict CSP) |
-| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS`, `BOX_CSS` and `PRINT_BOX_CSS`, the boxes' custom values (from `options.article`), then `@page` (size, margins, page number, running head) |
+| `printHTML(options)` | The paper document: `{ article, title?, lang?, settings?, page?, locale?, urls?, justify?, referencesNumbered?, runningHead?, pageNumbers?, notesHeading?, date?, author?, css?, articleClass? }`. Its sections each get a named page when the headers and footers need one. `css: false` leaves the stylesheet out (adopt `printCSS` yourself under a strict CSP) |
+| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS`, `BOX_CSS` and `PRINT_BOX_CSS`, the boxes' custom values (from `options.article`), then `@page` (size and margins, and the six header and footer slots of `settings.page` as margin boxes: `pageBoxCSS`) |
 | `PRINT_CSS` | Its fixed part: paper typography for an article as `renderArticle` draws it |
 | `PRINT_BOX_CSS` | Boxes on paper, after `BOX_CSS`: fills given back (light, box.js's print palette), titles spaced, floats kept floating on a page narrower than 36rem |
 | `boxValueCSS(html)` | The boxes' custom values (`data-di-box-*`) as checked stylesheet rules, so they reach paper with no style attribute or script |
 | `paperArticle(html, { notesHeading })` | An article's HTML made ready for paper, as text: break markers emptied, citation buttons made text, a box's style attribute dropped (its `data-di-box-*` values stay), footnotes headed "Notes" and put before the references |
-| `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `page`, then `settings.page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
+| `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `settings.page` (where it says more than `auto` and the paper's own margins), then `page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
 | `PAPER` | The paper sizes by name (`a4`, `letter`, `legal`, `a5`): `{ name, width, height, margin }` |
 | `SERIF` | The serif font stack (system fonts only) |
+| `paperClass(options)` | The paper article's classes (`di-article di-paper`, then `di-refs-numbered`, `di-ragged`, and `articleClass`) |
+| `runningTitle(options)` | What `{title}` reads in print: `runningHead` (false: nothing), else the title, shortened past 70 characters |
 
 ### numbering.js
 
@@ -372,6 +412,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | Export | |
 |---|---|
 | `BREAK`, `KINDS`, `STARTS`, `MAX_COLUMNS`, `knownKind(type)` | The `{break …}` grammar |
+| `FIRST_PAGE_CHOICES` | A section break's `first_page:` values (`same`, `no_header`, `blank`), each `{ id, words, label }`; `findBreaks` gives it as `firstPage`, and `breakHTML` as `data-di-first-page` |
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
@@ -609,6 +650,26 @@ to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marke
 | `tagChanges(removed, added, { words })` | The option changes between the tags in a removed and an added stretch, paired by word: `[{ before, after, diff }]` |
 | `DESCRIBED_TAGS`, `VALUE_CHARS` | The tags described (`figure`, `box`, `cite`), and how long a value is shown before it is shortened (32) |
 
+### commands.js
+
+The editor's commands, defined once, and the one layout the Format and Insert menus, the two rows of buttons, and the
+context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
+`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs? }`), `LAYOUT`
+(`{ format, insert }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
+`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`format`, `insert`), `MENUBAR_ORDER` (File, Edit,
+View, Format, Insert, Tools), `commandDef(id)`, `glyphName(glyph, label)` ("x², Superscript"),
+`buttonText(def, keyName)` (`{ label, name, tooltip }`), `layoutFor(family, surface, { has, ids, extra })` (a surface's groups: `[{
+group, items }]`, what isn't offered left out), `familyCommands(family, { has, extra })`, `groupOf(family, id, extra)`,
+`contextPlace(contextId)` and `contextSections()` (the context submenus' order and sections), `compareSurfaces(a, b)`
+(the guard: the problems, in words, where two surfaces' order or groups disagree over the commands both have),
+`rowChoices(row, { has, extra })` (what a row may show, `{ id, group, shown }`), `TOOLBAR_DIVIDER` (`'|'`, a divider
+in a stored row), `tidyDividers(list)` (none at either end, never two together), `layoutList(groups)` (a row's groups
+as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `rowLayout(row, user, { has, extra })`
+(a row as shown: the default, or the writer's list split at its dividers), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
+`createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
+})`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
+`isChecked`).
+
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
@@ -627,7 +688,9 @@ Exported for tests; open them through the editor, not directly.
 |---|---|
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
-| `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
+| `page-settings.js` | `pageSection({ el, rowEls, rows, id, readable, disclosure, sample, setupFor, editInText, announce })`: the Page tab's body: paper; a small page, to scale, with six buttons where the headers and footers print (each a hint of what it says, the chosen one highlighted) and its margins drawn as dashed lines (four arrow controls open the margins: ↔ in the side strips, ↕ on the top and bottom lines); the chosen place's editor beside it (a slot's text, tokens, how it reads, and Edit for this section in the text; or the four margins with units and Same on all sides); first pages; and Page numbers in a disclosure. Returns `{ element, disclosures, update(settings), focusSlot(path), select(path), selected() }`. `lengthMM(v)`: a CSS length in millimetres, or null |
+| `paginate.js` | `paginate({ html, into, settings, ctx, articleClass, cancelled, slice })`: lays a paper article out as pages of the paper's size, with their six slots; resolves `{ pages: [{ sheet, body, section, sections, blank, slots }], sections, numbers }` (rejects with `paginate.CANCELLED` when `cancelled()` says so). `sheetCSS(setup)`: the stylesheet for the sheets (after the print stylesheet's text rules) |
+| `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.focusSetting` opens the Page tab at a header, footer, or margin setting; `bridge.pageSample()` gives `{ title, date, author, pages, sections, section }` for the Page tab's small page; `bridge.pageSetup(settings, { ownMargins })` its shape and margins; `bridge.editSlot(path)` goes to or writes the section's block for a slot; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
 | `disclosure.js` | The editor's shared disclosure: `makeDisclosure(el, { key, label, summary, kids, store, open })` (a `<details class="di-disclosure">` with a one-line summary while closed, and `setSummary(text)`), `readDisclosures(store)`, `rememberDisclosure(key, open, store)`, `DISCLOSURE_KEY` (one `sessionStorage` entry for every disclosure's state) |
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
@@ -635,6 +698,7 @@ Exported for tests; open them through the editor, not directly.
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
+| `toolbar-dialog.js` | `openToolbarDialog(editor)` (View → Toolbar → Customize…: `editor` is `{ el, root, rows, current, defaults, save(layout \| null), announce, focus }`; a disclosure per row, lines dragged by their grips, dividers added and removed), `reorderKey(state, key, focus, name)` (the keyboard's sortable list: `state` `{ order, lifted }`; Space or Enter picks up and drops, arrows, Home, and End move, Escape puts back; returns the next state with `handled` and `message`), `moveItem(list, from, to)`, `dropIndex(mids, y)` (where a dragged line lands), `rowSummary(items)` ("11 shown, 3 hidden") |
 | `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
@@ -691,6 +755,9 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-warn-bg`, `--di-warn-ink`, `--di-warn-line` | `#fff4d6`, `#6b3d00`, `#c27a00` | Banners and warnings |
 | `--di-del-bg`, `--di-del-ink`, `--di-ins-bg`, `--di-ins-ink` | `#fbe3df`, `#8a1c12`, `#dff1e3`, `#1d5a2c` | Deleted and inserted words in comparisons and merges |
 | `--di-meter`, `--di-meter-near`, `--di-meter-over`, `--di-meter-track` | `var(--di-focus)`, `var(--di-warn-line)`, `var(--di-error)`, `var(--di-line)` | The limit meter (and Count's limit bars): under 90%, from 90%, over the limit, and the empty track |
+| `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`, `--di-hit-cur-line`, `--di-hit-ink` | `#ffd84d`, `#a87c00`, `#ff8c1a`, `#9a3412`, `#1d1b18` | Find's matches (Show matches) and the current match, in the text and the preview |
+| `--di-comment`, `--di-comment-line` | `rgb(234 179 8 / .22)`, `#b7791f` | Commented words in the preview and Tidy view (on `:root`, or any element with `data-di-theme`) |
+| `--di-ww-0` … `--di-ww-5`, `--di-ww-unknown` | A colour-blind-safe set | Who wrote what's underlines, by person, and for words no one is recorded on |
 | `--di-sans`, `--di-serif`, `--di-mono` | System stacks | Fonts (none are loaded) |
 | `--di-radius` | `12px` | The frame's corner radius |
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |

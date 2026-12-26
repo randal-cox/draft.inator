@@ -10,7 +10,7 @@ view. See both in the demos: [the live editor](https://randal-cox.github.io/draf
 
 ## Design rules
 
-Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari):
+Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106 in Safari, and added to since):
 
 - **Dialogs, not panels.** New UI never opens as a panel at the end of the page, or below a list, and the page is
   never scrolled to show it: it opens in a dialog over what you were doing, so you keep your place. (The Versions
@@ -39,6 +39,13 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   centred dialog from both sides. `test/browser/resize.check.cjs` drags, reflows, reopens, and resizes by keyboard.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
+- **Every dialog shows what it writes.** A dialog that writes a tag shows the exact text it will put in the page,
+  read-only and updated as fields change (the Figure and Box dialogs' **What it writes**), beside a preview of how it
+  looks. Nothing is written that the writer couldn't have read first.
+- **No narration** (Randal, 25 Dec 2026: "you talking out loud"). No sentences that describe the dialog, say where
+  Save keeps things, or repeat what a control's name already says. Hints are hover titles and placeholders; a value's
+  source is a quiet badge only when it isn't built in ("Set by the site"); what a preset gives is a muted default in the
+  field. A live example beside the settings replaces a "Reads as" box.
 - **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
   view outside any disclosure (the Figure dialog's alt text, caption, and label). If a field inside a closed
   disclosure has a problem, the disclosure opens and its summary is marked, and what's wrong is said where it is seen
@@ -105,6 +112,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `slug` | The page's slug, so it isn't counted among its collection's other entries |
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
+| `toolbarStore` | Where a writer's own toolbar layout (View → Toolbar → Customize…) is kept: `{ get(), set(layout \| null) }`. Default: this browser's `localStorage`, one layout per person (see Commands and the toolbar) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
 | `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | Which items the Tools menu has: `{ count, compare, authorship, cues, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
@@ -114,9 +122,12 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
 
-`mountEditor` returns `{ ready, text, handTyped, focus(), setLayout(id), on(), off(), insert(), flush(), saveVersion(),
-versions, openVersions(), openMerge(), mergeView, document, documentSettings, openDocumentSettings() }`. `text`
-reads and replaces the Markdown; the rest are for hosts (below).
+This table covers the options explained on this page; every option, including `edit`, `tools`, `contextMenu`,
+`pageView`, `layouts`, `insert`, `figures`, `boxes`, `cues`, `actor`, `people`, `comments`, and `mode`, is in
+[the API reference](api.md#mounteditor-options).
+
+`mountEditor` returns the editor object ([every member](api.md#the-editor-object)): `text` reads and replaces the
+Markdown; the rest are for hosts (below).
 
 Saving is the site's job. A site might open a pull request, commit to a draft branch, or post to its own server.
 draft.inator never decides where text goes.
@@ -204,8 +215,8 @@ What prints, and how:
 | | On paper |
 |---|---|
 | Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
-| Page | `@page` size and margins: `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then a `page` group in the settings if one is ever added, then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
-| Page numbers | Centred in the footer, from an `@page` margin box (Chromium 131 and later). The title, shortened, as a running head from page 2. `pageNumbers: false`, `runningHead: false` or a string |
+| Page | `@page` size and margins: the document's `page.size` and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centred at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
 | Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honours), never split |
 | Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centred, the title above and the caption below at the table's width; a long table repeats its header on each page |
 | Equations | Centred, their numbers flush right |
@@ -218,7 +229,7 @@ What prints, and how:
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
 
-**JS figures.** A figure drawn live (the computed figures coming with host-registered figure renderers) puts its
+**JS figures.** A live figure ([Live figures](#live-figures)) puts its
 static copy, an SVG or an image, in an element marked `data-print-static`, and its live version in one marked
 `data-print-live`. On screen the static copy is hidden (`editor.css`); in print, and in the paper document, the live
 one is hidden and the static one shown. That's the whole hook: a renderer that gives both prints correctly.
@@ -231,12 +242,14 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
   `numberDocument(…).placement` (each footnote's `place` is `page_foot`).
 - **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
   don't add a blank page to reach the right side, so they act as a plain page break.
-- **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be
-  started from a break in the text without a named page per section; not done yet.
-- **Running heads that follow the sections** (`string-set`): not in Chromium. The running head is the title throughout.
+- **Restarting or offsetting page numbers, and counting a section's pages**: `counter-reset: page` in an `@page`
+  rule resets every page it applies to, and on an element it is ignored (tested, Chromium 159). So `printHTML`'s
+  `{page}` always counts from 1, and `{section-page}` and `{section-pages}` work only with one section. The editor
+  prints the drawn pages when a document needs these (Pages layout, below).
+- **Running heads that follow each heading** (`string-set`): not in Chromium. A section's title, and a section's own
+  header and footer blocks, work by named pages, which start each section on a new page in `printHTML`.
 - **A column break in Firefox** (`{break column}`): Firefox doesn't support `break-before: column`, so it ignores the
-  break and the column fills as usual. Column breaks work in Chromium and Safari, and will in the drawn pages once
-  #149 lands.
+  break and the column fills as usual. Column breaks work in Chromium and Safari.
 - **Page numbers in Firefox and Safari**, which don't draw `@page` margin boxes: the browser's own "Headers and
   footers" option is the fallback, and so is headless Chrome's footer template (below).
 - **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may
@@ -280,6 +293,46 @@ number pages with its own footer instead: `page.pdf({ …, displayHeaderFooter: 
 footerTemplate: '<div style="font: 9pt serif; width: 100%; text-align: center"><span class="pageNumber"></span></div>' })`
 with `printDocument(…, { pageNumbers: false })`. `test/browser/print.check.cjs` makes the demo's sample article into a
 PDF this way and checks its pages, captions, and equation numbers.
+
+## Pages layout
+
+View → Layout → **Pages** shows the preview as pages of the paper's size, as they print: the print stylesheet, the
+document's paper and margins, and its six header and footer slots, with page and column breaks, sections (on a new
+page, continuous, or on an odd or even page, with a blank page between when needed), and sections in columns. **Web**
+is the preview as before, flowing as a site shows it. Which one the editor starts with, and which it offers, is the
+app's choice, not the document's: `pageView: { default: 'web' | 'pages', offer: ['web', 'pages'] }` (a CMS: Web; a
+paper app such as docs.inator: Pages). The writer can switch; it's never saved in the page. `editor.pageView` reads and
+sets it.
+
+Browsers don't show CSS paged media on screen, so `src/editor/paginate.js` lays the paper article into page boxes
+itself, measuring as it goes. Each block goes on the page while it fits; a paragraph or list item that doesn't is split
+at a line (never inside a word, leaving at least two lines); lists, quotes, boxes, columns, notes, and tables (by rows,
+their header repeated) are split between their parts; headings, figures, equations, and code are kept whole, and a
+heading is kept with what follows. In a section with columns, the columns are balanced on each page and go on across
+the page break. Each page then gets its slots (`src/editor/pages.js`). It runs once typing pauses and the browser is
+idle, in steps that give way to typing, and a newer run stops an older one; the pages are built off screen and then
+swapped in, so a long document doesn't lag typing. The pages sit in a shadow root with the print stylesheet adopted
+(allowed under a strict CSP; no inline styles or handlers), scaled to the pane's width as a picture is, so their lines
+break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web.
+
+A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
+Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
+section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
+editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
+than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
+small line under it). Insert → Header or footer writes a block at the cursor. A section break's `first_page:`
+(`same`, `no_header`, or `blank`) and the document's "Section first pages" say what each section's first page carries.
+See [document settings, "Page"](document-settings.md#page).
+
+**Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
+are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
+of paper (`@page { margin: 0 }`), so Firefox and Safari, which draw no CSS margin boxes, print the same headers and
+footers, and restarts and section counts work. Otherwise it prints as before (above). `file: { print: { pages: false
+} }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
+header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
+
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
+latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
 
 ## The Edit menu
 
@@ -575,6 +628,89 @@ status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, lev
 meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
 ```
 
+## Commands and the toolbar
+
+The Format and Insert menus, the two rows of buttons under the menubar, and the context menu's Format ▸ and Insert ▸
+are all drawn from one place, `src/editor/commands.js` (Randal, 26 Dec 2026: "Can we make this happen automatically
+without you constantly having to repair it?"). Each command is defined once, and one layout says where it goes:
+
+- **`COMMAND_DEFS`**: `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs? }`. `label` is its
+  name in a menu, `button` a shorter one for its button ("Cross-ref"), `glyph` what a button shows instead of its icon
+  (B, x²), `key` its shortcut (a letter with ⌘ or Ctrl: the menus show it, the tooltips say it, and the text box
+  listens for it), `needs` what must be loaded for it to be there at all (`math`, `figure`, `cite`). Its icon is
+  `ICONS[id]` in editor.js. In the editor each also has `run`, `isEnabled`, and `isChecked`
+  (`createCommandRegistry`; `run` is `COMMANDS[id]` unless bound otherwise).
+- **`LAYOUT`**: for each family (`format`, `insert`) its groups in order, and in each group its commands in order, each
+  `on` the surfaces it appears on: `row` (a button), `menu` (the menubar's Format or Insert menu), `context` (the
+  context menu's Format ▸ or Insert ▸). A separator goes between groups: a line in a menu, a divider in a row. A
+  submenu (Insert → Break ▸) stands in the menus where the row has one of its commands as a button (Page break).
+- **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools. Format comes before Insert, as its row does.
+
+Because every surface is the same list filtered, a command on two of them has the same order and the same group on
+both. A menu may hold more than its row (Heading 1, Code block, Break ▸'s column, section, and stop-wrapping breaks,
+Edit the block at the cursor), and the context menu less, but never in another order. What the editor doesn't offer
+(the `insert` option, a block not loaded, no `math`) is left out of every surface at once, and an empty group or
+submenu goes with it.
+
+**To add a command once:** add its definition to `COMMAND_DEFS`, put it in a group of `LAYOUT` with the surfaces it
+belongs on, give it an icon in `ICONS` (or a `glyph`), and its action in editor.js's `COMMANDS` under the same id.
+The menus, the buttons, the key, and the tooltip follow. For the context menu, also add its entry to `CONTEXT_ITEMS`
+(context-menu.js), where its `when` says where it fits; its place there comes from `LAYOUT` (`contextPlace`). A host's
+command goes in a family's `host` group (`registry.define(def, { family, group: 'host', on })`), between the editor's
+own groups and Edit, so it follows the same rules; the planned host toolbar items (#129, not yet merged) are meant to
+use it.
+
+**The guard.** `test/commands.test.js` fails if the Format or Insert menu's order or groups disagree with the button
+rows for the commands on both (`compareSurfaces`), for every combination of Insert items a host can turn off, or if
+the context submenus disagree with the menus, or if editor.js builds a Format or Insert menu item or button by hand
+instead of from the layout. `test/browser/toolbar.check.cjs` runs the same comparison on the menus and rows as drawn.
+
+**Narrow windows.** Each row wraps onto new lines at its dividers, never inside a group, and no divider is drawn at the
+start of a line: each group draws its divider in the gap before it, and the row's frame (`.di-row`, `overflow:
+hidden`) clips the divider of a group that starts a line. Nothing scrolls sideways (before, a row under 40rem
+scrolled, which hid Box off the right edge). A group wider than a whole line (Footnote, Citation, Cross-ref, and
+Comment at 400 px) wraps inside itself rather than being cut off; that is the only time a group breaks. At 400 px
+the format row takes two lines and the insert row four; every button stays in view, so an overflow "…" menu isn't
+needed. If a narrower host wants fewer lines, showing the insert row's buttons as icons alone under about 30rem would
+save two lines without hiding anything; View → Toolbar → Show buttons and Customize… already let a writer trim.
+
+**Customizing.** View → Toolbar → **Customize…** (`toolbar-dialog.js`) shows each row as a disclosure (the first
+open, the rest closed; their states remembered for the session like the editor's other disclosures), its summary
+"11 shown, 3 hidden". Inside, a line for every command the row can hold, menu-only ones included (a grip and a
+checkbox), and a "──── divider" line for each divider, then **Add divider** and **Restore defaults** (per row), Cancel,
+and Save.
+
+- *Reordering* is by dragging a line's grip: pointer events with pointer capture (and `touch-action: none` on the
+  grip), so a mouse, a pen, and a finger all work; a drop line shows where it will land, and the list scrolls near its
+  edges. From the keyboard, the sortable-list pattern: on a grip, Space (or Enter) picks the line up, ArrowUp,
+  ArrowDown, Home, and End move it, Space drops it, and Escape puts it back (stopped there, so it doesn't close the
+  dialog); each step is announced, and the focused line is never taken out of the page, so focus stays on its grip.
+  The logic is pure (`reorderKey`, `moveItem`, `dropIndex`) and Node-tested.
+- *Dividers*: by default one between each of the layout's groups. A writer adds one (after the shown buttons), moves
+  it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
+  out of the list.
+- *Restore defaults* is per row: with more rows to come (see below), restoring one shouldn't undo the others.
+
+A writer's layout is `{ format: [ids], insert: [ids] }`, the buttons each row shows in order, with `'|'`
+(`TOOLBAR_DIVIDER`) where a divider goes (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
+saved by another version still reads), drawn by `rowLayout`, a group between each pair of dividers. A row wraps only
+at its dividers. It is kept per person, across documents: in
+`localStorage` under `draft-inator:toolbar`, or by the host through the `toolbarStore` option (`{ get(), set(layout |
+null) }`, either may return a promise; a profile on its server, say). Saving the default layout, as Restore defaults
+then Save does, stores nothing, so later changes to the defaults reach that writer. The menus never change.
+
+Only the Format and Insert commands can be buttons for now. Letting View, Edit, and Tools commands (Undo, Find, Count…)
+be buttons too means giving each a definition and an icon in `commands.js`, a family in `LAYOUT`, and an enabled and
+checked state the row keeps up to date. The dialog already takes any number of rows (`editor.rows`), so that is a
+follow-up in `commands.js` and editor.js, not in the dialog.
+
+```js
+mountEditor(el, {
+  text, render,
+  toolbarStore: { get: () => profile.toolbar ?? null, set: layout => saveProfile({ toolbar: layout }) }
+});
+```
+
 ## The context menu
 
 Right-click in the text (the plain text box or Tidy view), or Shift+F10 or the menu key, opens a small menu at the
@@ -585,12 +721,15 @@ frequently used things in the base of the menu and some submenus for insertions 
 
 | Opened on | Top | Format ▸ | Insert ▸ |
 |---|---|---|---|
-| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Underline, Strikethrough, Superscript, Subscript, Code · Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | Citation…, Cross-reference…, Footnote · Equation…, Figure…, Box…, Table · Break ▸ (Page, Column, Section) |
-| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Quote, Bulleted list, Numbered list | as on a selection |
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Underline, Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote | as on a selection |
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
 
-Then always a separator, Find…, and Count…. Other features' items (comments' Comment…, once #143 lands) go after the
+Format ▸ and Insert ▸ take their order and groups from the same layout as the Format and Insert menus (see
+[Commands and the toolbar](#commands-and-the-toolbar)); only Bold, Italic, and Link sit at the top instead.
+
+Then always a separator, Find…, and Count…. Other features' items (Comment… on a selection, and Open comment thread inside commented words) go after the
 submenus, before Find…. Cut, Copy, Paste, and Find… are the Edit menu's own, configured by the `edit` option. An item
 the editor doesn't offer (the `insert` and `edit` options, the blocks, maths, `tools: { count: false }`) is left out,
 and so is Paste where the browser won't let a page read the clipboard (and Copy tag where it won't let it write),
@@ -1492,7 +1631,8 @@ images in one sequence.
   `large` `1.5em 1.85em`), so the room inside follows the text's size. A floated box keeps 1.25rem from the text
   beside and below it, the same as a box that doesn't float keeps above and below (before: 1.5rem beside, 1rem
   below). The dialog's preview no longer narrows those margins, and draws the title as the page does.
-- **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure. A host
+- **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure, after
+  Horizontal rule and Page break (the Insert menu's layout group in the same order: Horizontal rule, Break ▸, Box…). A host
   turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
 
@@ -1837,16 +1977,16 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
   - **File:** New and Open… (where the host has them), Import a file, Import citations, Save (⌘S), Export (Markdown,
     HTML, PDF by Print), and Print, as the host allows (see The File menu).
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
-    the toolbar buttons on or off (the menus stay); Grammarly, when its extension is installed (the page shows it);
+    Toolbar ▸ (the buttons on or off, the menus staying; Customize… for which buttons each row shows); Grammarly, when its extension is installed (the page shows it);
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
-  - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break (a submenu: page,
-    column, or section break); and, with Tidy off, Edit the block at the cursor.
-  - **Format:** headings 1 to 3, bold, italic, strikethrough, superscript, subscript, link, code and code block,
-    quote, and lists.
-- **The buttons:** row one formats (heading, bold, italic, strikethrough, superscript, subscript, link, code, lists,
-  quote); row two inserts (Citation, Figure, Equation, Cross-ref, Table, Footnote, Horizontal rule), with Edit when Tidy is
-  off. Insert and Format menu items show the same icons as their buttons.
-  On a phone each row scrolls sideways.
+  - **Format:** headings 1 to 3 | bold, italic, strikethrough, superscript, subscript | link, code, and code block |
+    bulleted list, numbered list, and quote.
+  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break (a submenu:
+    page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
+- **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
+  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box),
+  with Edit when Tidy is off. Both are drawn from the menus' own layout, so they keep the menus' order and groups, and
+  the menu items show the same icons (see Commands and the toolbar). On a narrow screen a row wraps at its dividers.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a
   reference, or on a break's line, **Edit** (Ctrl+E) opens it.
 - **Break** (Insert menu only, a submenu) puts `{break page}`, `{break column}`, or `{break section}` on a line of

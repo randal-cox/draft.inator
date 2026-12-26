@@ -5,12 +5,13 @@ that has a text to edit and somewhere to keep it. It is written so a developer (
 repository) can follow it without reading draft.inator's source. The complete reference for every export, option,
 and event is [the API reference](api.md); the longer explanations of each feature are in [the editor in depth](editor.md).
 
-It works offline: nothing in it calls the network, and with `storageKey` and `versions` left out it writes no
-browser storage. A working copy of everything below is in [`examples/embed/`](../examples/embed/): run `npm run demo` in this
+It works offline: nothing in it calls the network (unless you pass `cues.lookup`), and with `storageKey` and `versions`
+left out it keeps nothing past the session but Keep mine choices for cues (see [Storage](#13-common-collisions)). A working copy of everything below is in [`examples/embed/`](../examples/embed/): run `npm run demo` in this
 repository and open `http://localhost:4321/examples/embed/`.
 
 **What the editor is.** One text, in Markdown with draft.inator's blocks (citations, figures, equations, tables,
-breaks), with a live preview, menus (File, View, Insert, Format), versions, merging, Word import, Export, and Print.
+breaks, boxes, and comments), with a live preview (as the site shows it, or as printed pages), menus (File, Edit, View,
+Format, Insert, Tools), versions, merging, Word import, Export, and Print.
 **What it isn't.** It doesn't load or save anything on its own, has no list of documents, no sign-in, and no idea who
 may read what. The host does those, through the options and events below.
 
@@ -18,7 +19,8 @@ Contents: [1 Files to serve](#1-files-to-serve) · [2 Load them](#2-load-them) �
 [4 Saving](#4-saving) · [5 Events](#5-events) · [6 Versions](#6-versions) · [7 Merging](#7-merging) ·
 [8 Optional features](#8-optional-features) · [9 Security policy](#9-content-security-policy) ·
 [10 Theming](#10-theming) · [11 Sizing](#11-sizing-in-a-host-layout) · [12 Keys](#12-keyboard-shortcuts) ·
-[13 Common collisions](#13-common-collisions) · [14 Checklist](#14-checklist) · [15 Upgrading from 0.4.0](#15-upgrading-from-040) ·
+[13 Common collisions](#13-common-collisions) · [14 Checklist](#14-checklist) · [15 Upgrading from 0.5](#15-upgrading-from-05) ·
+[16 Upgrading from 0.4.0](#16-upgrading-from-040) · [Coming](#coming-open-pull-requests-not-on-main) ·
 [Who adapts to whom](#who-adapts-to-whom)
 
 ## 1. Files to serve
@@ -66,7 +68,9 @@ The optional data script sets globals the blocks read (the [data contract](data-
 window.DRAFT_WORKS = [{ id: 'bell-1992-ritual', note: 'Bell 1992', title: 'Ritual Theory, Ritual Practice', year: 1992 }];
 window.DRAFT_TOPICS = [];                 // topics a citation can be tagged with
 window.DRAFT_CITATION_KEYWORD = 'cite';   // only if the site writes {ref …} or another keyword instead of {cite …}
-window.DRAFT_DOCUMENT = {};               // the site's document settings (numbering and words), optional
+window.DRAFT_DOCUMENT = {};               // the site's document settings (numbering, placement, limits, page), optional
+window.DRAFT_BOXES = {};                  // the site's own box presets, optional
+window.DRAFT_PEOPLE = {};                 // pictures for comment authors, optional (or the people option)
 ```
 
 `draft-inator works` (see [the build tools](tools.md)) writes `DRAFT_WORKS` from a cite.inator cache. A host with no
@@ -121,7 +125,12 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
 | `layouts` | The arrangements View → Arrangement offers, such as `['write']` for a host with its own preview; with one, Arrangement is left out | All four |
 | `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them | On |
+| `pageView` | `{ default, offer }`: View → Layout, Web (flowing) or Pages (printed pages with headers and footers) | `{ default: 'web', offer: ['web', 'pages'] }` |
 | `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break, box }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
+| `edit` | Which Edit items exist: `{ undo, redo, cut, copy, paste, selectAll, find, findInVersions }`; `find: false` leaves ⌘F to your page | All on |
+| `tools` | Which Tools items exist: `{ count, compare, authorship, cues, items: [{ id, label, run }] }`, or `false` | Count…, Comments…, and, with versions, Compare and Who wrote what |
+| `contextMenu` | `{ items }` adds your items to the right-click menu; `false` leaves the browser's | On |
+| `meter` | `false` hides the limit meter (shown only when the document sets a limit) | On |
 | `changeDelay` | Milliseconds typing pauses before `'change'` reports it; `0` for every keystroke | `300` |
 | `bodyOnly` | The text box holds the whole text; nothing is split off as front matter | On unless `collection` or `fields` |
 | `header` | An element of yours, shown above the toolbar and text | None |
@@ -136,8 +145,11 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `images` | `[{ label, path, url? }]`: images a figure can choose | None |
 | `publicFolder` | Where uploads are written in tags | `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (§8) | No maths |
+| `figures` | `{ renderers, staticSVG?, timeout?, width?, licences? }`: live figures and the licence menu (§8) | Images only |
+| `boxes` | `{ presets }`: box presets for this editor, over `window.DRAFT_BOXES` | The four built-in presets |
 | `tidy` | `{ codemirror }`: Tidy view, markers as chips (§8) | Plain text box |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }`: formatted citations in the preview (§8) | Each work's note |
+| `cues` | `{ lookup?, cache?, describe?, kept? }`: suggested cues, and DOI lookups when you pass `lookup` | Suggestions from the site's works, no network |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }`: Import citations (§8) | Off |
 | `showImport` | Show Import citations greyed out when there's no importer | `false` |
 | `document` | The article's own document settings, for a body-only host that keeps them | `{}` |
@@ -156,6 +168,8 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `text` | Get or set the whole text (setting it is one `'change'` with `source: 'api'`) |
 | `focus()` | Put focus in the text |
 | `setLayout(id)` | `'split'`, `'stacked'`, `'write'`, or `'preview'` |
+| `pageView` | Get or set View → Layout: `'web'` or `'pages'` |
+| `print()`, `printHTML()` | File → Print…; or the paper document it prints, as HTML, for your own PDFs |
 | `on(event, fn)` / `off(event, fn)` | Listen (§5). `on` returns a function that stops listening |
 | `insert(text, { at })` | Put text in at the cursor (or offset `at`) as one undoable step; returns `{ start, end }` |
 | `flush()` | Send typing still waiting as a `'change'` now (call before your own save) |
@@ -168,8 +182,13 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `document` | Get or set the article's own document settings |
 | `documentSettings` | The resolved settings (built-in, site, collection, article) |
 | `openDocumentSettings()` | Open File → Document settings… |
+| `wordCount()`, `openCount()` | The counts Tools → Count… shows; open it |
+| `comments()`, `openComments()` | The comment threads; open Tools → Comments… |
+| `openCompare()`, `openWhoWroteWhat()` | Open Tools → Compare versions… or Who wrote what |
+| `figureSVG(label)`, `figureSVGs()`, `figureRenderers` | Live figures as stamped static SVG; the renderers in use |
+| `updateWorks(works)`, `openCues()` | Refresh generated cues when your works change; open Tools → Check cues… |
 
-There is no `destroy()` yet: see [Common collisions](#13-common-collisions), "Mounting more than once".
+The full list is in [the API reference](api.md#the-editor-object). There is no `destroy()` yet: see [Common collisions](#13-common-collisions), "Mounting more than once".
 
 ## 4. Saving
 
@@ -232,7 +251,7 @@ caught. A listener that throws is reported to the console and stops nothing else
 | `'selection'` | `{ start, end, line }` | The caret or selection moved (keys, clicks, typing): offsets in `editor.text`, and the caret's line from 1. For scrolling your own preview to match. Sent only while you listen |
 
 `source` is one of `typing`, `paste`, `drop`, `undo`, `redo`, `api`, `insert`, `block`, `proofread`, `open-file`,
-`import`, `details`, `document`, `restore`, `reset`, `merge`. The full tables (and what `detail` holds for each
+`import`, `details`, `document`, `restore`, `reset`, `merge`, `comments`. The full tables (and what `detail` holds for each
 `kind`) are in [the API reference](api.md#events).
 
 ```js
@@ -374,6 +393,34 @@ mountEditor(el, { text, render, save,
 
   See [the editor in depth](editor.md#live-figures): the renderer's shape, a complete minimal example, the trust
   model, and keeping static drawings next to the text.
+- **Pages layout and printing** need nothing: View → Layout → Pages shows the preview as printed pages, with the
+  document's headers, footers, and page numbers, and File → Print… prints them. Choose which layout the editor starts
+  with and offers; a paper app starts in Pages, a CMS in Web:
+
+  ```js
+  mountEditor(el, { text, render, pageView: { default: 'pages', offer: ['web', 'pages'] },
+    file: { print: { page: { size: 'a4', margin: '20mm' } } } });   // the document's own page.size and margins win
+  const html = await editor.printHTML();            // the same paper document, for a PDF of your own
+  ```
+
+  See [Pages layout](editor.md#pages-layout) and [Printing and PDF](editor.md#printing-and-pdf).
+- **Tools, Edit, and the context menu** take your items, and any of the editor's own can be turned off:
+
+  ```js
+  mountEditor(el, { text, render,
+    tools: { authorship: false, items: [{ id: 'readability', label: 'Readability…', run: editor => check(editor.text) }] },
+    edit: { find: false },                          // ⌘F, ⌘G, and ⇧⌘G stay your page's
+    contextMenu: { items: [{ id: 'define', label: 'Look up', when: ctx => ctx.kind === 'selection', run: (editor, ctx) => lookUp(ctx) }] }
+  });
+  ```
+- **Boxes** need nothing; give the site's own looks as presets (`window.DRAFT_BOXES`, or per editor):
+
+  ```js
+  mountEditor(el, { text, render, boxes: { presets: { tip: { label: 'Tip', title: 'Tip', fill: 'mint', border: 'thin' } } } });
+  ```
+
+  A renderer of your own must keep `{box …}` lines at the top level and draw them as the data contract says, and add
+  `.di-break-wrap, .di-clear { clear: both; }` to your CSS for `{break wrap}` and headings that stop wrapping.
 - **Word import** (File → Import a file…) needs nothing: it runs in the browser (`DecompressionStream`).
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
@@ -455,25 +502,31 @@ on the element:
 
 ## 12. Keyboard shortcuts
 
-⌘ on a Mac, Ctrl elsewhere. The editor's keys work only while focus is in the editor, with one exception, Save.
+⌘ on a Mac, Ctrl elsewhere; ⌥ is Option on a Mac, Alt elsewhere. The editor's keys work only while focus is in the
+editor, except Save, Find, and the arrangement keys, which also work with nothing focused when the page has one editor.
 
 | Keys | Does | Where it listens | To turn it off |
 |---|---|---|---|
 | ⌘S | Save | The document: a press inside the editor or its dialogs, or with nothing focused when the page has one editor | `file: { save: false }` (or don't pass `save` or `versions`) |
+| ⌘F, ⌘G, ⇧⌘G | Find…; next and previous match | The window, in the capture phase (before your page and the browser): inside the editor, or with nothing focused when the page has one editor; not while one of its modal dialogs is open | `edit: { find: false }` or `edit: false` |
+| ⌘\, ⌥⌘1 to ⌥⌘4 | Write only and back; Side by side, Stacked, Write only, Preview only | The document, as ⌘S; AltGr is left alone; only arrangements `layouts` offers | `layoutKeys: false` |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | The text pane | Not configurable |
 | ⌘E | Edit the block at the cursor | The text pane | Not configurable |
 | ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits maths already there) |
-| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
-| Escape | Leave Plain; close a menu, dialog, or panel | The document while Plain is on; otherwise the editor | Not configurable |
+| ⌘⌥M | Comment… on the selection | The editor, outside its dialogs; AltGr is left alone | `comments: false` |
 | ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
+| ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
+| Shift+F10, the menu key | The context menu at the caret (a right-click opens it at the pointer; Alt or Option with a right-click gives the browser's) | The text pane | `contextMenu: false` |
+| Alt+Shift+Arrow | Move the chip after the caret | Tidy view | Not configurable |
+| Escape | Leave Plain; close a menu, dialog, panel, or the Find window | The document while Plain is on; otherwise the editor | Not configurable |
 | ⌘N, ⌘O | Not taken | | |
 | Arrows, Home, End, Enter, Space | The menu bar and menus (a real ARIA menu bar) | The menu bar | |
+| Arrows (Shift for bigger steps), Enter | Move a dialog by its title bar; resize it by its corner grip (Enter puts back its size) | A dialog's title bar or grip | |
 | N, P (J, K), 1–4, E | Next and previous conflict, choose, edit | The merge view, outside its text boxes | |
 | Tab, Enter, Alt+R, Alt+C | Move through cells; row and column menus | The table dialog | |
 
-There is no ⌘F (Find) or Edit menu on main yet. Pull request #106 (not merged) adds them, with ⌘F, ⌘G, and ⇧⌘G
-working from anywhere in the editor: plan for those keys being taken inside the editor once it lands. Your own page's shortcuts keep working whenever focus is outside the
-editor; inside it, ⌘B, ⌘I, ⌘K, ⌘E, ⌘M, and ⌘S are taken (`preventDefault`).
+Your own page's shortcuts keep working whenever focus is outside the editor; inside it, ⌘B, ⌘I, ⌘K, ⌘E, ⌘M, ⌘⌥M,
+⌘S, ⌘P, ⌘F, ⌘G, ⌘\, and ⌥⌘1 to ⌥⌘4 are taken (`preventDefault`).
 
 ## 13. Common collisions
 
@@ -518,8 +571,13 @@ the editor.
 the same page), the blocks register with it instead and the editor finds no blocks: don't load a CMS on the same page.
 
 **Storage.** With `storageKey`, the editor writes `localStorage` keys starting with `<storageKey>:` (the recovery
-copy, uploads, layout, toolbar, tidy, grammarly). With browser versions, an IndexedDB database
-`draft-inator-versions` and a `BroadcastChannel` per key (other tabs hear new versions). Every page on the same origin
+copy, uploads, layout, toolbar, tidy, grammarly). Whatever the options, `sessionStorage` keeps, for the session, each
+dialog's place and size, the Find window's options, which disclosures are open, Document settings' last tab, and View →
+Show resolved comments and Show comments in preview; and `localStorage` keeps cues a writer chose Keep mine for
+(`draft-inator:cues-kept`; pass `cues: { kept }` to keep them yourself). With browser versions, an IndexedDB database
+`draft-inator-versions` and a `BroadcastChannel` per key (other tabs hear new versions, and two tabs of one document
+say so); with your own store, an IndexedDB outbox, `draft-inator-outbox`, for versions waiting to be sent
+(`versions: { store, outbox: false }` keeps it in memory). Every page on the same origin
 can read both: on a shared origin, choose keys accordingly.
 
 **Mounting more than once.** There is no `destroy()` yet. The editor adds listeners to `document` and `window` (keys,
@@ -541,9 +599,65 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 - [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing (or `file: { print: { render } }` if your preview `render` draws nothing). For PDFs on a server, `printDocument` ([Printing and PDF](editor.md#printing-and-pdf)).
 - [ ] One editor per page, reused across documents.
 - [ ] The security policy above, with no `'unsafe-inline'` needed.
+- [ ] If you render pages yourself: `stripComments` before rendering, and `.di-break-wrap, .di-clear { clear: both; }`
+  in your CSS.
+- [ ] `actor` and `people` passed if more than one person writes.
 - [ ] Load the page with the console open: no errors, no 404s.
 
-## 15. Upgrading from 0.4.0
+## 15. Upgrading from 0.5
+
+Everything in 0.6 is additive, but a few pages can look different, and a host with its own renderer has new tags to
+know. In order of how likely they are to matter:
+
+- **Comments are never published, and a page may now carry them.** `{comment id:…}` … `{comment end | id:…}` around
+  words, and one `{comment threads}` … `{comment end}` block at the end of the text. `renderArticle` strips them by
+  default. A host that renders pages any other way must strip them first, and may check its output:
+
+  ```js
+  import { stripComments, assertNoComments } from '/vendor/draft-inator/src/editor/comments.js';
+  const html = myRenderer(stripComments(text));
+  assertNoComments(html, text);          // throws CommentLeakError if a tag, the threads, or a message would leak
+  ```
+
+  `comments: false` turns comments off in the editor (the tags then stay in the text box as text, still never
+  published).
+- **Headings stop wrapping.** A `#` or `##` heading after a floated figure or box now starts below it (the document
+  setting `layout.clear_at`, default 2; 0 for never, 3 for what boxes did before). Add this to the site's CSS, for
+  headings and for `{break wrap}`:
+
+  ```css
+  .di-break-wrap, .di-clear { clear: both; }
+  ```
+- **Pages layout is offered by default** (View → Layout: Web or Pages). `pageView: { default, offer }` chooses which
+  the editor starts with and offers; `{ offer: ['web'] }` leaves Layout out. Documents may now carry a `page` group of
+  settings (paper size, margins, six header and footer slots, first pages, numbering) and `{header …}` …
+  `{header end}` and `{footer …}` … `{footer end}` blocks, which `renderArticle` turns into
+  `<template class="di-slot">` elements. A host with its own renderer should know them before writers use them, or
+  their lines show as text.
+- **Print precedence.** A document's own `page.size` and margins now beat the host's `file.print.page` (`auto` and
+  empty margins still leave it to the option).
+- **New keys.** ⌘\ and ⌥⌘1 to ⌥⌘4 (Ctrl+\, Ctrl+Alt+1 to 4) choose the arrangement; pass `layoutKeys: false` if your
+  page uses them. ⌘F, ⌘G, and ⇧⌘G open Find inside the editor (`edit: { find: false }` leaves them to the browser), and
+  ⌘⌥M is Comment… (`comments: false`).
+- **Footnote ids.** Notes whose labels made the same id (`[^a.b]` and `[^a-b]`) now get `-2`, `-3`, … in order of
+  first use; others keep theirs.
+- **The Cite block replaces a stray second `cue:`** instead of writing two, and keeps a writer's own cue (one that
+  differs from `DRAFT_WORKS[].note`) rather than refreshing it on save. `editor.updateWorks(works)` refreshes the
+  generated ones while the page is open.
+- **Boxes are a little roomier** (padding `1em 1.25em`, was `.85rem 1.1rem`; a floated box keeps 1.25rem from the text).
+  A site that copied `BOX_CSS` or styles `.di-box` itself may want to update.
+- **New menus.** Edit (Undo, Redo, Cut, Copy, Paste, Select all, Find…, Find in versions…) and Tools (Count…,
+  Comments…, Compare versions…, Who wrote what, Check cues…), configured like File by the `edit` and `tools` options;
+  and a right-click menu in the text (`contextMenu`). A host that adds its own tools passes `tools: { items }`.
+- **Every dialog is movable and resizable**, by one hook on the editor's root that takes any open `<dialog>` inside the
+  editor's element: keep dialogs of your own outside it unless you want that.
+- **For multi-writer hosts:** pass `actor` (who is writing) and `people` (pictures for comment authors), and allow the
+  pictures' origin in `img-src` ([Comments and people's pictures](#comments-and-peoples-pictures)).
+
+The data contract's additions since 0.5.0 are labelled in [the data contract](data-contract.md), and every change is
+in [the changelog](../CHANGELOG.md).
+
+## 16. Upgrading from 0.4.0
 
 For a host that vendored the 0.4.0 release (commit `63aef93`), mounted it with something like
 `mountEditor(host, { text, layout: 'write', storageKey: null, blocks: ['citation'] })`, listened for `input` on
@@ -563,9 +677,9 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 
 **Mount options.** Your 0.4.0 options still work. What's new by default, and how to keep the 0.4.0 behaviour:
 
-| New in 0.5 | Default | For a host with its own storage, preview, and exports |
+| New since 0.4.0 | Default | For a host with its own storage, preview, and exports |
 |---|---|---|
-| A menu bar (File, View, Insert, Format) above the buttons | On | Stays; a menu whose items are all turned off disappears |
+| A menu bar (File, Edit, View, Format, Insert, Tools) above the buttons | On | Stays; a menu whose items are all turned off disappears |
 | File → Import a file… (Word, Markdown, text; read in the browser) | On | `file: { importFile: false }` if you don't want it |
 | File → Document settings… | On | `file: { settings: false }` |
 | File → Export ▸ Markdown, HTML, PDF | On | `file: { export: [] }` |
@@ -577,7 +691,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
-| View → Proofread, Plain, Toolbar buttons | On | Not configurable yet |
+| View → Proofread, Plain, Toolbar ▸ (Show buttons, Customize…) | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
 | The superscript, subscript, and strikethrough buttons | On | Not configurable yet (Format menu and buttons) |
 
 **Events instead of `.di-source`.** Prefer `editor.on('change', ({ text, source }) => …)`: it reports every change,
@@ -628,8 +742,9 @@ two opens saying so, keeps the first, and can be saved to repair it.
 
 **Computed figures.** Keep `blocks: ['citation']` while your texts hold `{figure js:…}` tags of your own: with the
 Figure block off, those lines stay text the editor never rewrites. They are still numbered, and Insert →
-Cross-reference… still offers them ("Figure 1"). With the Figure block on, their form shows a placeholder rather than
-loading the source as an image. Registered renderers for computed figures are in pull request #130.
+Cross-reference… still offers them ("Figure 1"). With the Figure block on and no renderer registered, their form shows
+a placeholder rather than loading the source as an image. To draw them, register renderers with `figures: { renderers }`
+([Live figures](editor.md#live-figures)).
 
 **Other renames.** "Open a file…" is File → Import a file… (`openFiles: false` still works); Reset is File → Start
 again from the sample. The full list is in [the changelog](../CHANGELOG.md).
@@ -640,20 +755,20 @@ the Insert menu and the insert row: pull request #129 adds `toolbar.items` for e
 it once it merges. Until then there is no supported place for it: `file.more` puts it in File (and brings back a File
 menu you had emptied), and the `header` option puts controls above the text.
 
-**Coming in #106.** Its Find window (⌘F, ⌘G) opens where the editor's preview would be, so in a write-only layout
-inside your page it can sit over your own content; and its movable dialogs make any element with class `di-dialog`
-draggable, a host's own included, with the dragged place carried over to the next dialog. Don't borrow the
-`di-dialog` class for your own dialogs. Both are being changed before #106 merges.
+**Find and dialogs.** The Find window (⌘F, ⌘G) floats over the editor and can be dragged anywhere in the window, so in a
+write-only layout inside your page it can sit over your own content. Every dialog the editor opens is movable and
+resizable by a hook on the editor's root, which takes any open `<dialog>` inside the editor's element: keep dialogs of
+your own outside it.
 
 ## Coming (open pull requests, not on main)
 
-- #105: a **Tools** menu with Tools → Count… (words, and what counts in document settings).
-- #106: an **Edit** menu, a Find window, Versions list improvements, Recently deleted, and movable dialogs (see
-  "Coming in #106" above).
 - #129: `destroy()`, the editor as its own size container, a `spellcheck` option, and `toolbar.items` for a host's
   own buttons and menu items.
-- #130: computed figures, `{figure js:<name> | …}`, drawn by renderers a host registers.
-- #111: Tools → **Compare versions** and **Who wrote what**, and an `actor` option (who made each version).
+- #134: audience passages (`{access …}`) and anonymous reviewer copies.
+- #162: Google Docs import (Google's `.docx`, paste, host sources, and the import review).
+- #163: the toolbar and menus from one command registry, with Customize toolbar.
+- #168: Revert: File → Revert to last save, Revert to a named version ▸, and a Revert button.
+- #132: a proposal, one tag language for the inator apps (for Randal's decisions).
 
 Check [the changelog](../CHANGELOG.md) before relying on any of these.
 

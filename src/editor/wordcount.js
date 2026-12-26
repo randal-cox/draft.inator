@@ -33,6 +33,7 @@ import { codeRanges, codeFinder, fenceMarks } from './code.js';
 import { findMath } from './crossref.js';
 import { findTables } from './tables.js';
 import { findBreaks } from './breaks.js';
+import { findSlotBlocks } from './pages.js';
 import { asSettings, documentNames, WORD_COUNT_PARTS } from './document.js';
 import { numberDocument, FIGURE_PATTERN, citePattern, figureOptions } from './numbering.js';
 
@@ -221,6 +222,8 @@ export function wordCount(text, settings, { selection = null, references = [], f
     spans.push({ start: m.index, end: m.index + m[0].length, kind: 'caption', pieces: captionPieces(figureOptions(m[1]).caption || '', ctx) });
   }
   for (const b of findBreaks(body, inCode)) { role[lineAt(b.start)] = 'marker'; spans.push({ start: b.start, end: b.end, kind: 'skip' }); }
+  // Header and footer blocks (pages.js) are page furniture, not the text: none of their lines count.
+  for (const b of findSlotBlocks(body).blocks) { for (let i = lineAt(b.start); i <= lineAt(b.end); i++) role[i] = 'marker'; spans.push({ start: b.start, end: b.end, kind: 'skip' }); }
 
   // Each line's part, top to bottom: quotes and footnotes run on until a blank line (a footnote, on through lines
   // indented four spaces); a section headed Abstract or References runs to the next heading of its level or above.

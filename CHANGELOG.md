@@ -68,6 +68,110 @@
     (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
     `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),
     tests in `test/gdocs.test.js`, and a browser check, `test/browser/gdocs-import.check.cjs`.
+- **The toolbar and menus come from one definition** (Randal, 26 Dec 2026: the Insert menu didn't match the insert
+  row's order and separators, nor the Format menu the format buttons; "Can we make this happen automatically without
+  you constantly having to repair it?"). New pure `src/editor/commands.js`: each Format and Insert command defined
+  once (`COMMAND_DEFS`: label, button name, icon or glyph, key), and one `LAYOUT` of groups per family, each command
+  marked with the surfaces it's on (row, menu, context). The Format and Insert menus, both rows of buttons, the
+  shortcut keys, and the context menu's Format ▸ and Insert ▸ (#145) are all drawn from it, so where a command is on
+  two of them its order and group are the same. Host commands plug into a `host` group (`createCommandRegistry`'s
+  `define`; #129's toolbar items, not yet merged, can use it). The `data-cmd` names are unchanged.
+  - **The menubar reads File, Edit, View, Format, Insert, Tools**: Format before Insert, as its row comes first.
+  - **Menus now match the rows**: Format is Heading 1–3 | Bold … Subscript | Link, Code, Code block | Bulleted list,
+    Numbered list, Quote (the format row gains the same dividers, Heading in a group of its own). Insert keeps
+    Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break ▸, Header or footer ▸
+    (Pages layout, #149, now in the registry as a menu-only submenu), Box | Edit
+    (Comment… joins its button's group, as #143 put the button). The context
+    menu's submenus follow the same order (they were Citation-first and Strikethrough-first), and its Break ▸ gains
+    Stop wrapping, as the menubar's has.
+  - **A guard test** (`test/commands.test.js`) fails if the Format or Insert menu disagrees with the rows in order or
+    groups for commands on both (`compareSurfaces`), for every combination of the `insert` option, or if editor.js
+    writes a Format or Insert item or button by hand; `test/browser/toolbar.check.cjs` compares the menus and rows as
+    drawn. docs/editor.md, "Commands and the toolbar", says how to add a command once.
+- **The toolbar wraps on small screens** instead of scrolling sideways. Under 40rem each row used to scroll, which hid
+  Box (#146's labelled button) off the right edge; it was there all along at wider widths. Now a row wraps at its
+  group dividers, never inside a group, and a divider is never drawn at the start of a line (the row's frame clips
+  it). A group wider than a whole line (Footnote, Citation, Cross-ref, Comment at 400 px) wraps inside itself rather
+  than being cut off. Checked at 1280, 900, 600, and 400 px: every button in view; at 400 px the rows take two and four
+  lines, so no overflow "…" menu is needed.
+- **Customize the toolbar** (View → Toolbar ▸ → Customize…; "Toolbar buttons" is now Toolbar ▸ → Show buttons). Each
+  row is a disclosure (Format open, the others closed) whose summary says "11 shown, 3 hidden". Inside, a line per
+  command the row can hold (menu-only ones too, such as Heading 1 or Code block), each with a grip and a checkbox, and
+  a "──── divider" line for each divider. Then Add divider and Restore defaults (per row), Cancel, and Save. After
+  Randal's review ("The arrow keys in my experience are SO annoying. We should be able to drag them around"):
+  - **Drag first.** Drag a line by its grip (⠿), with a drop line where it will land; pointer events, so a finger
+    works too, and the list scrolls near its edges. The Move up and Move down buttons are gone. From the keyboard, the
+    usual sortable-list pattern: on a grip, Space picks the line up, the arrow keys (Home, End) move it, Space drops
+    it, Escape puts it back, each step announced.
+  - **Dividers are yours.** By default they sit between the layout's groups; add one with Add divider, move it like
+    any line, and remove it with its × (shown on hover or focus) or by dragging it out of the list. A row wraps at its
+    dividers when narrow. The stored layout keeps them as `'|'`: `{ format: ['heading', '|', 'bold', …], insert: […] }`
+    (`TOOLBAR_DIVIDER`, `tidyDividers`, `layoutList` in `commands.js`).
+  - **The checkboxes** are the editor's own (accent colour, 1rem), and their focus ring goes round the whole line,
+    only from the keyboard, as the radios' does (before, a square ring sat offset from the rounded box and was clipped).
+  - Kept per person across documents in `localStorage` (`draft-inator:toolbar`), or by the host through the new
+    `toolbarStore` option (`{ get(), set(layout | null) }`); saving the defaults stores nothing. The menus never
+    change. New `src/editor/toolbar-dialog.js`, its list logic Node-tested (`test/toolbar-dialog.test.js`).
+- **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
+  preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
+  segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the
+  browser by `src/editor/paginate.js` (lines split, never inside a word; lists, quotes, boxes, notes, and tables split
+  between parts, table headers repeated; headings kept with what follows; page and section breaks, continuous sections,
+  odd and even starts with a blank page between, and columns balanced across a page break), on idle after typing, in
+  steps that give way to typing; **Web** is the preview as before. The app chooses which it starts with and offers
+  (`pageView: { default, offer }`; `editor.pageView`); never saved in the page. New document settings, the `page`
+  group: paper size, margins, six header and footer slots (upper and lower; left, centre, and right), each a template
+  with `{page}`, `{pages}`, `{section}`, `{section-page}`, `{section-pages}`, `{title}`, `{date}`, and `{author}`; the
+  first page (same, no header, or blank); and numbering (first number, from which section, restart at each section).
+  The defaults are how printing was. A section sets its own slots with blocks in the text, `{header right}` … `{header
+  end}` and `{footer …}` … `{footer end}`, its words ordinary prose (Grammarly sees them), never drawn in the text,
+  inherited by the sections after it until one sets its own; a continuous section's take over from its next page
+  (Word's rule). Document settings' Page tab (#131's tabbed dialog; `page-settings.js`): paper; a small page, to
+  scale, with six buttons where the headers and footers print and its margins drawn as dashed lines; the chosen
+  place's editor beside it; first pages; Page numbers in a disclosure. Clicking a header or footer in Pages opens it.
+  File → Print… prints the drawn pages in Pages layout, and whenever headers, footers, or numbering are the document's
+  own (so Firefox and Safari print them too, and restarts work); otherwise as before, with the six slots as `@page`
+  margin boxes (`printCSS`, `printHTML`, `pageBoxCSS`; a section's title and blocks by named pages). New modules:
+  `pages.js` (pure), `paginate.js`, `page-settings.js`; new exports `paperClass` and `runningTitle` (print.js) and
+  `LENGTH` (document.js). Paged.js was tried first and set aside: it injects `<style>` elements, which the editor's
+  strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
+  `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
+  header and footer blocks), recorded in the data contract.
+  - **After Randal's review** (25 and 26 Dec 2026):
+    - **Headers, footers, and margins on a small page.** The Page tab's small page has six buttons where the headers
+      and footers print (each a hint of what it says, the chosen one highlighted). Choosing one reveals its editor
+      beside the page, with room to work: its text, the tokens (a click keeps the cursor in the text), how it reads on
+      page 2, a note when the section being written in has a block of its own, and **Edit for this section in the
+      text**, which goes to that block (its text selected) or writes one at the section's start from the setting's
+      text, keeping what was changed in the dialog. Simple text and tokens stay settings; richer content is written
+      in the text, with the full editor and Grammarly. Clicking a header or footer in Pages opens the tab at that slot,
+      for that page's section. The margins are drawn to scale as dashed lines on the small page; a margin clicked (the
+      side strips, or the marks on the top and bottom lines) reveals them in the same place: four sides with units,
+      the paper's own as placeholders, and **Same on all sides**; the small page follows as they're typed. No margins
+      disclosure (Randal: "real estate is expensive").
+    - **Cosmetic fixes** (Randal, 26 Dec 2026). Each margin control shows an arrow for the direction it sets, visible at
+      rest and stronger on hover and focus: ↔ in the side strips (which had been invisible), ↕ on the top and bottom
+      dashed lines (the small empty squares at the left beside the header and footer rows). The long help text
+      beside the small page is now "Choose a place on the page." The caption under the small page stays on one line,
+      cut short with an ellipsis, the whole of it on hover.
+    - **Section first pages.** `{break section | first_page:same|no_header|blank}`, a short option on the break (the
+      Break dialog has it too), and the document setting `page.section_first_page` ("Section first pages": same or no
+      header). Later sections keep a break's rule, as they keep slots, until another sets one. A document that uses
+      either prints the drawn pages. The marker carries `data-di-first-page` (data contract). Break option names may
+      now hold an underscore.
+    - **Mastheads, images, and formatting in header and footer blocks** (Randal's test: an icon, then the title in big
+      type, then a small subtitle). A block's text draws `**strong**` and `*emphasis*`; a block whose first line starts
+      with an image (`![Example Press](mark.svg)`, then `**Example Press**`, then a line) lays out as a masthead: the
+      image on the left, vertically centred, as tall as the title and lines beside it, the title large and the rest
+      small (`slotMarkup`). An ordinary `<img>`, under the page's `img-src` policy, so an SVG prints as vector; by the
+      host's `imageURL`, else site paths and http(s) only. Plain blocks are drawn exactly as before. The demo's
+      `?sample=pages` has one, with a synthetic drawn mark (`demo/editor/example-press-mark.svg`), and its second
+      section leaves the header off its first page.
+    - **Insert → Header or footer** (where Pages layout is offered) writes a block at the cursor.
+    - New exports: `slotMarkup`, `slotsOff`, and `FIRST_PAGES` (pages.js), `FIRST_PAGE_CHOICES` (breaks.js), and
+      `lengthMM` (page-settings.js). Tests: section first pages, mastheads, and the `first_page:` round trip (a second
+      pass changes nothing); the browser check adds the masthead's layout (icon height ≈ text block height), the small
+      page and its revealed editor, margins, Edit for this section in the text, and Insert → Header or footer.
 - **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
   this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
   reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or
@@ -872,6 +976,18 @@
   any answer); `checkAudience` checks every copy of words that stand in the text more than once; and, by Randal's
   answer to question 4, both sides re-breaking a paragraph's lines differently keeps the writer's breaks, without
   asking. An answer to an `audience` conflict confirms a change only if the view showed each choice's audience first.
+- **Documentation brought up to date for 0.6** (Randal asked for it before the release). `docs/writers.md` opens with
+  "What's new in 0.6", gains a Tools section, Insert → Header or footer, the Page tab, mastheads, section first pages,
+  and the Find window's and chips' keys, and drops stale lines (an empty Page tab, Description as a disclosure).
+  `docs/integration.md` gains "Upgrading from 0.5" (matching the release's upgrade note), the options, editor members,
+  and keys that landed (`pageView`, `edit`, `tools`, `contextMenu`, `meter`, `figures`, `boxes`, `cues`; ⌘F, ⌘\,
+  ⌥⌘1–4, ⌘⌥M, Shift+F10), short examples for Pages and printing, Tools, the context menu, and boxes, and what the editor
+  keeps in `sessionStorage`; the stale "no ⌘F yet", "coming in #106", and Coming list are gone. `docs/api.md` gains
+  the `edit` and `actor` options, `wordCount()`, `openCount()`, `openCompare()`, and `openWhoWroteWhat()`, and the Find,
+  comment, and Who wrote what colour properties. `docs/editor.md` states two more design rules (every dialog shows
+  what it writes; no narration). The README, `docs/README.md`, AGENTS.md, and the roadmap are current, with open pull
+  requests marked as coming. Screenshots retaken (`docs/images/`: the editor, the Cite block demo, and the cues check).
+  Nothing a block reads or writes changes.
 
 ## 0.5.0 · 2026-12-24 · Getting Professional
 

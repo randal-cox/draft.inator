@@ -159,23 +159,21 @@ test('a backtick in one table cell and one in another make no code span: the ref
   assert.doesNotMatch(r.html, /\{ref eq:one\}/);
 });
 
-// The toolbar's buttons (editor.js, ib): a button that shows a glyph is named starting with it, as the Equation
-// palette's keys are (WCAG 2.5.3, Label in Name), and a hint goes in the tooltip, never in the name. The DOM itself is
-// checked in a browser: test/browser/toolbar-names.check.cjs.
-test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints stay out of names', () => {
-  const src = fs.readFileSync(root + 'src/editor/editor.js', 'utf8');
-  const def = /const glyphName = (\(glyph, label\) => [^;]+);/.exec(src);
-  assert.ok(def, 'glyphName is defined');
-  const glyphName = vm.runInNewContext(def[1]);
-  const calls = [...src.matchAll(/\bib\('([\w-]+)', '([^']*)'(?:, \{([^}]*)\})?/g)];
-  const glyphs = calls.map(m => [m[1], m[2], (/glyph: '([^']+)'/.exec(m[3] || '') || [])[1]]).filter(c => c[2]);
-  assert.deepEqual(glyphs.map(([cmd, label, g]) => [cmd, glyphName(g, label)]), [
-    ['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['underline', 'Underline'], ['strike', 'Strikethrough'],
+// The toolbar's buttons (commands.js, drawn by editor.js): a button that shows a glyph is named starting with it, as
+// the Equation palette's keys are (WCAG 2.5.3, Label in Name), and a hint goes in the tooltip, never in the name. The
+// DOM itself is checked in a browser: test/browser/toolbar-names.check.cjs.
+test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints stay out of names', async () => {
+  const { COMMAND_DEFS, layoutFor, buttonText, glyphName } = await import('../src/editor/commands.js');
+  const inRow = new Set(['format', 'insert'].flatMap(r => layoutFor(r, 'row').flatMap(g => g.items.map(i => i.id))));
+  const glyphs = COMMAND_DEFS.filter(d => d.glyph && inRow.has(d.id)).map(d => [d.id, buttonText(d).name]);
+  assert.deepEqual(glyphs, [['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['underline', 'Underline'], ['strike', 'Strikethrough'],
     ['sup', 'x², Superscript'], ['sub', 'x₂, Subscript']]);
-  for (const [, label, g] of glyphs) {
-    const name = glyphName(g, label);
-    assert.ok(name.startsWith(g) || name.includes(g), `${name} holds what the button shows, ${g}`);
+  for (const d of COMMAND_DEFS.filter(x => x.glyph)) {
+    const name = buttonText(d).name;
+    assert.ok(name.startsWith(d.glyph) || name.includes(d.glyph), `${name} holds what the button shows, ${d.glyph}`);
   }
-  for (const [, cmd, label] of calls) assert.doesNotMatch(label, /\(/, `${cmd}: a hint belongs in the tooltip, not the name`);
-  assert.match(src, /ib\('break-page', 'Page break', \{ hint: 'Insert, then Break, has column and section breaks' \}\)/);
+  assert.equal(glyphName('H1', 'Heading 1'), 'H1, Heading 1');
+  for (const d of COMMAND_DEFS) assert.doesNotMatch(buttonText(d).name, /\(/, `${d.id}: a hint belongs in the tooltip, not the name`);
+  const page = buttonText(COMMAND_DEFS.find(d => d.id === 'break-page'));
+  assert.deepEqual([page.name, page.tooltip], ['Page break', 'Page break (Insert, then Break, has column and section breaks)']);
 });

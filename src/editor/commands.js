@@ -1,0 +1,354 @@
+// draft.inator: the editor's commands, defined once, and where each is shown. The Format and Insert menus, the two
+// rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from this file, so their order and their
+// groups can't drift apart (Randal, 26 Dec 2026: "Can we make this happen automatically without you constantly having
+// to repair it?"). Pure (no window, no document), so Node tests it (test/commands.test.js); editor.js draws the
+// buttons and menu items, and binds each command's run, isEnabled, and isChecked.
+//
+// To add a command: one entry in COMMAND_DEFS (its label, and its key if it has one), one place in LAYOUT (a group,
+// and the surfaces it's on), and its run in editor.js (COMMANDS). docs/editor.md, "Commands and the toolbar".
+
+import { SLOTS } from './pages.js';
+
+/** The menubar's menus, in order. Format comes before Insert, as the format row comes before the insert row. */
+export const MENUBAR_ORDER = Object.freeze(['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
+
+/** The surfaces a command can be on: a row of buttons, the menubar's menu, the text's context menu. */
+export const SURFACES = Object.freeze(['row', 'menu', 'context']);
+
+/** The two rows of buttons, in order, and the family of commands each holds (the menu of the same name). */
+export const ROWS = Object.freeze(['format', 'insert']);
+
+/**
+ * Every Format and Insert command once. `label`: its name in a menu; `button`: its name on a button, where shorter;
+ * `glyph`: what a button shows instead of an icon (its name then starts with it: "x², Superscript"); `key`: the
+ * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
+ * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
+ * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`), else it's absent everywhere;
+ * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places).
+ * Icons are the editor's, by the command's id (ICONS in editor.js).
+ */
+export const COMMAND_DEFS = Object.freeze([
+  // Format
+  { id: 'h1', label: 'Heading 1', glyph: 'H1' },
+  { id: 'heading', label: 'Heading 2', button: 'Heading', glyph: 'H' },
+  { id: 'h3', label: 'Heading 3', glyph: 'H3' },
+  { id: 'bold', label: 'Bold', glyph: 'B', key: 'B', className: 'di-b' },
+  { id: 'italic', label: 'Italic', glyph: 'I', key: 'I', className: 'di-i' },
+  // Underlining, ++words++: an addition to Markdown (docs/data-contract.md, "The Markdown").
+  { id: 'underline', label: 'Underline', glyph: 'U', key: 'U', className: 'di-u' },
+  { id: 'strike', label: 'Strikethrough', glyph: 'S', className: 'di-s' },
+  { id: 'sup', label: 'Superscript', glyph: 'x²' },
+  { id: 'sub', label: 'Subscript', glyph: 'x₂' },
+  { id: 'link', label: 'Link', key: 'K' },
+  { id: 'code', label: 'Code' },
+  { id: 'codeblock', label: 'Code block' },
+  { id: 'ul', label: 'Bulleted list' },
+  { id: 'ol', label: 'Numbered list' },
+  { id: 'quote', label: 'Quote' },
+  // Insert
+  { id: 'equation', label: 'Equation…', button: 'Equation', key: 'M', show: true, needs: 'math' },
+  { id: 'figure', label: 'Figure…', button: 'Figure', show: true, needs: 'figure' },
+  { id: 'table', label: 'Table', show: true },
+  { id: 'footnote', label: 'Footnote', show: true },
+  { id: 'citation', label: 'Citation…', button: 'Citation', show: true, needs: 'cite' },
+  { id: 'reference', label: 'Cross-reference…', button: 'Cross-ref', show: true, needs: 'math' },
+  { id: 'comment', label: 'Comment…', button: 'Comment', key: 'Alt+M', show: true, needs: 'comments', title: 'Comment on the selected words' },
+  { id: 'rule', label: 'Horizontal rule' },
+  { id: 'break-page', label: 'Page break', hint: 'Insert, then Break, has column and section breaks' },
+  { id: 'break-column', label: 'Column break' },
+  { id: 'break-section', label: 'Section break' },
+  { id: 'break-wrap', label: 'Stop wrapping' },
+  // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
+  ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
+  { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
+  { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
+    title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }
+].map(d => Object.freeze(d)));
+
+const R = 'row', M = 'menu', C = 'context';
+const at = (id, on, extra = {}) => Object.freeze({ id, on: Object.freeze(on), ...extra });
+
+/**
+ * The one layout: for each family (format, insert), its groups in order, and in each group its commands in order,
+ * each with the surfaces it's on. A row, a menu, and a context submenu are this list filtered to their surface, so
+ * where a command is on two of them, its order and its group are the same on both. A separator (a menu's line, a
+ * row's divider) goes between groups. A submenu (`submenu`: its commands) stands in the menus where a row has one
+ * of them as a button (Insert → Break ▸ where the row has Page break). `context`: the context menu's id for it,
+ * where that differs (h2: the line's heading level, a radio). Hosts' commands go in the `host` group (empty here).
+ */
+export const LAYOUT = Object.freeze({
+  format: Object.freeze([
+    Object.freeze({ id: 'headings', items: Object.freeze([at('h1', [M, C]), at('heading', [R, M, C], { context: 'h2' }), at('h3', [M, C]), at('normal', [C])]) }),
+    Object.freeze({ id: 'emphasis', items: Object.freeze([at('bold', [R, M]), at('italic', [R, M]), at('underline', [R, M, C]), at('strike', [R, M, C]), at('sup', [R, M, C]), at('sub', [R, M, C])]) }),
+    Object.freeze({ id: 'code', items: Object.freeze([at('link', [R, M]), at('code', [R, M, C]), at('codeblock', [M])]) }),
+    Object.freeze({ id: 'blocks', items: Object.freeze([at('ul', [R, M, C]), at('ol', [R, M, C]), at('quote', [R, M, C])]) }),
+    Object.freeze({ id: 'host', items: Object.freeze([]) })
+  ]),
+  insert: Object.freeze([
+    // Randal's three groups: the numbered things; the things that point elsewhere; layout. Then Edit.
+    Object.freeze({ id: 'numbered', items: Object.freeze([at('equation', [R, M, C]), at('figure', [R, M, C]), at('table', [R, M, C])]) }),
+    // Comment… with them (Randal's review of #143); in the context menu it's an added item at the top (comments.js).
+    Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
+    Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
+      at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
+      at('slot', [M], { label: 'Header or footer', submenu: Object.freeze(SLOTS.map(sl => 'slot-' + sl.path.replace('.', '-'))) }),
+      at('box', [R, M, C])]) }),
+    Object.freeze({ id: 'host', items: Object.freeze([]) }),
+    Object.freeze({ id: 'edit', items: Object.freeze([at('edit', [R, M])]) })
+  ])
+});
+
+const DEFS = new Map(COMMAND_DEFS.map(d => [d.id, d]));
+
+/** A command's definition, or null. */
+export function commandDef(id) { return DEFS.get(id) || null; }
+
+/**
+ * A button's spoken name: its visible text, starting with what it shows (WCAG 2.5.3, Label in Name), as the Equation
+ * palette's keys do: "x², Superscript". A name that already holds its glyph ("Bold" for B) stays as it is; a hint
+ * never goes in the name.
+ */
+export function glyphName(glyph, label) { return !glyph || label.includes(glyph) ? label : `${glyph}, ${label}`; }
+
+/** A command's button: `{ name, label, tooltip }`; `keyName` words a key for this computer (⌘B or Ctrl+B). */
+export function buttonText(def, keyName = k => k) {
+  const label = def.button || def.label.replace(/…$/, '');
+  return { label, name: glyphName(def.glyph, label), tooltip: def.title ? def.title + (def.key ? ` (${keyName(def.key)})` : '')
+    : label + (def.hint ? ` (${def.hint})` : '') + (def.key ? ` (${keyName(def.key)})` : '') };
+}
+
+const family = name => {
+  if (!LAYOUT[name]) throw new TypeError(`No such family: ${name} (format or insert).`);
+  return LAYOUT[name];
+};
+
+/**
+ * A surface's groups, in order: `layoutFor('insert', 'menu', { has })` is the Insert menu, `('format', 'row')` the
+ * format row, `('insert', 'context')` the context menu's Insert ▸. Each group is a list of entries, `{ id }` or, for
+ * a submenu, `{ id, label, icon, submenu: [ids] }`. `has(id)` says whether the editor offers a command here (its
+ * block loaded, the host's `insert` option): one it doesn't is left out, and so is a group or a submenu left empty.
+ * `ids: 'context'` gives the context menu's ids (h2 for heading). `extra`: hosts' entries, `{ id, group, on }`.
+ * @returns {Array<{ group: string, items: Array<object> }>}
+ */
+export function layoutFor(name, surface, { has = () => true, ids = null, extra = [] } = {}) {
+  const out = [];
+  for (const g of family(name)) {
+    const items = [...g.items, ...extra.filter(x => x.group === g.id && x.family === name)];
+    const list = [];
+    for (const it of items) {
+      if (!it.on.includes(surface)) continue;
+      if (it.submenu) {
+        const sub = it.submenu.filter(id => has(id));
+        if (sub.length) list.push({ id: it.id, label: it.label, icon: it.icon, submenu: sub });
+      } else if (has(it.id)) list.push({ id: ids === 'context' && it.context ? it.context : it.id });
+    }
+    if (list.length) out.push({ group: g.id, items: list });
+  }
+  return out;
+}
+
+/** Every command of a family, in layout order, submenus' commands in their place (each once). */
+export function familyCommands(name, { has = () => true, extra = [] } = {}) {
+  const seen = new Set(), out = [];
+  for (const g of family(name)) {
+    for (const it of [...g.items, ...extra.filter(x => x.group === g.id && x.family === name)]) {
+      for (const id of it.submenu || [it.id]) {
+        if (seen.has(id) || !DEFS.has(id) && !extra.some(x => x.id === id) || !has(id)) continue;
+        seen.add(id); out.push({ id, group: g.id });
+      }
+    }
+  }
+  return out;
+}
+
+/** The group a command belongs to in its family, or null. */
+export function groupOf(name, id, extra = []) {
+  return familyCommands(name, { extra }).find(x => x.id === id)?.group || null;
+}
+
+/**
+ * Where a command sits in the context menu's submenus: `{ menu, section, order }` (`menu`: format, insert, or break;
+ * `section`: its group; `order`: its place), or null for one that isn't in them. context-menu.js orders Format ▸ and
+ * Insert ▸ by this, so they follow the menubar's menus.
+ */
+export function contextPlace(contextId) {
+  let order = 0;
+  for (const name of ROWS) {
+    for (const g of family(name)) {
+      for (const it of g.items) {
+        order++;
+        if (!it.on.includes(C)) continue;
+        if ((it.context || it.id) === contextId) return { menu: name, section: g.id, order };
+        if (it.submenu?.includes(contextId)) return { menu: it.id, section: it.id, order: order + it.submenu.indexOf(contextId) / 100 };
+      }
+    }
+  }
+  return null;
+}
+
+/** The context submenus' sections, in order: { format: [...group ids], insert: [...], break: ['break'] }. */
+export function contextSections() {
+  const out = {};
+  for (const name of ROWS) {
+    out[name] = family(name).map(g => g.id);
+    for (const g of family(name)) for (const it of g.items) if (it.submenu) out[it.id] = [it.id];
+  }
+  return out;
+}
+
+/**
+ * Compare two surfaces' groups (layoutFor's results) over the commands both have, submenus' commands in their place:
+ * the same order, and two commands share a group on one exactly when they share one on the other. Returns the
+ * problems in words (an empty list when they agree). The guard test runs it on the Format and Insert menus against
+ * the rows, and the browser check on the menus and rows as drawn.
+ */
+export function compareSurfaces(a, b) {
+  const flat = groups => groups.flatMap((g, k) => g.items.flatMap(it => (it.submenu || [it.id]).map(id => ({ id, k }))));
+  const fa = flat(a), fb = flat(b);
+  const both = new Set(fa.map(x => x.id).filter(id => fb.some(y => y.id === id)));
+  const ca = fa.filter(x => both.has(x.id)), cb = fb.filter(x => both.has(x.id));
+  const problems = [];
+  const oa = ca.map(x => x.id).join(' '), ob = cb.map(x => x.id).join(' ');
+  if (oa !== ob) problems.push(`order differs: ${oa} / ${ob}`);
+  for (let i = 0; i < ca.length; i++) {
+    for (let j = i + 1; j < ca.length; j++) {
+      const y = cb.find(x => x.id === ca[j].id), x = cb.find(z => z.id === ca[i].id);
+      if ((ca[i].k === ca[j].k) !== (x.k === y.k)) problems.push(`${ca[i].id} and ${ca[j].id} are ${ca[i].k === ca[j].k ? '' : 'not '}in one group on the first, but ${x.k === y.k ? '' : 'not '}on the second`);
+    }
+  }
+  return problems;
+}
+
+// ---------- Customizing the rows (View → Toolbar → Customize…) ----------
+
+/**
+ * A divider in a stored row: `{ format: ['heading', '|', 'bold', 'italic', …] }`. A row wraps at its dividers when
+ * narrow, never between two buttons with no divider between them. By default a divider goes between the layout's
+ * groups; a writer may add, move, and remove them.
+ */
+export const TOOLBAR_DIVIDER = '|';
+
+/**
+ * What a writer may put in a row: every command of its family the editor offers, in layout order (`{ id, group,
+ * shown }`; `shown`: in the row by default). Menu-only commands (Heading 1, Code block, Column break) can be added.
+ */
+export function rowChoices(row, { has = () => true, extra = [] } = {}) {
+  const inRow = new Set(layoutFor(row, R, { has, extra }).flatMap(g => g.items.map(i => i.id)));
+  return familyCommands(row, { has, extra }).filter(x => !DEFS.get(x.id)?.menuOnly).map(x => ({ ...x, shown: inRow.has(x.id) }));
+}
+
+/** A row's list with its dividers tidied: none at the start or the end, and never two together. */
+export function tidyDividers(list) {
+  const out = [];
+  for (const x of list) {
+    if (x === TOOLBAR_DIVIDER && (!out.length || out[out.length - 1] === TOOLBAR_DIVIDER)) continue;
+    out.push(x);
+  }
+  if (out[out.length - 1] === TOOLBAR_DIVIDER) out.pop();
+  return out;
+}
+
+/** A row's groups (layoutFor's or rowLayout's results) as a stored row holds them: ids, a divider between groups. */
+export function layoutList(groups) {
+  return groups.flatMap((g, k) => [...(k ? [TOOLBAR_DIVIDER] : []), ...g.items.map(i => i.id)]);
+}
+
+/**
+ * A stored toolbar layout, checked: `{ format: [ids], insert: [ids] }`, each the commands shown in that row, in order,
+ * with TOOLBAR_DIVIDER (`'|'`) where a divider goes. A row left out (or not a list) is the default; unknown ids and
+ * repeats are dropped, and dividers tidied (tidyDividers). Anything else gives null (the defaults). Never throws: a
+ * layout stored by another version reads as well as it can.
+ */
+export function normalizeToolbarLayout(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const row of ROWS) {
+    if (!Array.isArray(value[row])) continue;
+    const known = new Set(familyCommands(row).filter(x => !DEFS.get(x.id)?.menuOnly).map(x => x.id)), seen = new Set();
+    out[row] = tidyDividers(value[row].filter(id => id === TOOLBAR_DIVIDER
+      || typeof id === 'string' && known.has(id) && !seen.has(id) && seen.add(id)));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * A row's groups as shown: the default (the layout's row surface, a divider between its groups), or the writer's own
+ * list (`user[row]`, from normalizeToolbarLayout) in their order, split at their dividers. Commands the editor doesn't
+ * offer here are left out either way, and so is a group left empty. A writer's group is named for its first command's
+ * group in the layout.
+ * @returns {Array<{ group: string, items: Array<{ id }> }>}
+ */
+export function rowLayout(row, user, { has = () => true, extra = [] } = {}) {
+  const mine = user && Array.isArray(user[row]) ? user[row] : null;
+  if (!mine) return layoutFor(row, R, { has, extra });
+  const out = [];
+  let open = false;
+  for (const id of mine) {
+    if (id === TOOLBAR_DIVIDER) { open = false; continue; }
+    if (!has(id)) continue;
+    const group = groupOf(row, id, extra);
+    if (!group) continue;
+    if (open) out[out.length - 1].items.push({ id });
+    else { out.push({ group, items: [{ id }] }); open = true; }
+  }
+  return out;
+}
+
+/** The default layout as a stored layout would hold it (for Restore defaults, and to tell whether one is changed). */
+export function defaultToolbarLayout({ has = () => true, extra = [] } = {}) {
+  return Object.fromEntries(ROWS.map(row => [row, layoutList(layoutFor(row, R, { has, extra }))]));
+}
+
+/**
+ * Where a writer's toolbar layout is kept: the host's store (`toolbarStore`: `{ get(), set(layout | null) }`, either
+ * may return a promise), else this browser's localStorage under `key` (one layout per person, across documents), else
+ * nowhere (storage off: the layout lasts as long as the page). `set(null)` forgets it (Restore defaults).
+ */
+export function createToolbarStore(host, { storage = globalThis.localStorage, key = 'draft-inator:toolbar' } = {}) {
+  if (host && typeof host.get === 'function' && typeof host.set === 'function') {
+    return { async get() { try { return normalizeToolbarLayout(await host.get()); } catch { return null; } },
+      async set(v) { try { await host.set(v ? normalizeToolbarLayout(v) : null); return true; } catch { return false; } } };
+  }
+  let memory = null;
+  return {
+    async get() {
+      try { const s = storage?.getItem(key); if (s != null) return normalizeToolbarLayout(JSON.parse(s)); } catch { /* storage off, or not JSON */ }
+      return memory;
+    },
+    async set(v) {
+      memory = v ? normalizeToolbarLayout(v) : null;
+      try { if (memory) storage.setItem(key, JSON.stringify(memory)); else storage.removeItem(key); return true; } catch { return false; }
+    }
+  };
+}
+
+/**
+ * The commands themselves, for one editor: each definition with `run`, `isEnabled`, and `isChecked` bound by the
+ * editor (`bind(id, { run, isEnabled, isChecked })`; by default `run` calls `fallback(id)`, and a command is enabled
+ * and unchecked). `define(def, { family, group, on })` adds a host's command to a group of the layout (the `host`
+ * groups), on the surfaces given (default row and menu); its id must be new.
+ */
+export function createCommandRegistry({ fallback = () => {} } = {}) {
+  const cmds = new Map(COMMAND_DEFS.map(d => [d.id, { ...d, group: null }]));
+  const extra = [];
+  for (const name of ROWS) for (const x of familyCommands(name)) cmds.get(x.id).group = x.group;
+  const api = {
+    get: id => cmds.get(id) || null,
+    list: () => [...cmds.values()],
+    extra: () => extra.slice(),
+    bind(id, fns = {}) { const c = cmds.get(id); if (!c) throw new TypeError(`No command "${id}".`); Object.assign(c, fns); return c; },
+    define(def, { family: fam = 'insert', group = 'host', on = [R, M] } = {}) {
+      if (!def || typeof def.id !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(def.id)) throw new TypeError('A command needs an id of lowercase letters, numbers, and hyphens.');
+      if (cmds.has(def.id)) throw new TypeError(`The command "${def.id}" is already defined.`);
+      if (typeof def.label !== 'string' || !def.label.trim()) throw new TypeError(`The command "${def.id}" needs a label.`);
+      if (!family(fam).some(g => g.id === group)) throw new TypeError(`No group "${group}" in ${fam}.`);
+      cmds.set(def.id, { ...def, group });
+      extra.push(Object.freeze({ id: def.id, family: fam, group, on: Object.freeze(on.filter(s => s !== C)) }));
+      return cmds.get(def.id);
+    },
+    run(id) { const c = cmds.get(id); if (!c || !api.isEnabled(id)) return undefined; return c.run ? c.run() : fallback(id); },
+    isEnabled(id) { const c = cmds.get(id); return !!c && (typeof c.isEnabled === 'function' ? !!c.isEnabled() : true); },
+    isChecked(id) { const c = cmds.get(id); return !!c && typeof c.isChecked === 'function' && !!c.isChecked(); }
+  };
+  return api;
+}
