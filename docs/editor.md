@@ -21,6 +21,22 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   it, so a new dialog needs nothing of its own. Its heading (what `aria-labelledby` names, else its first `h2` or
   `h3`) is the title bar; one without a heading gets a bar named from its `aria-label`.
   `test/dialogs.test.js` checks that every dialog the editor makes is opened where the hook sees it.
+- **Every dialog can be resized** (Randal, 25 Dec 2026: "all dialogs should be resizable so users can get a little
+  more space on a large screen"). The same hook gives each a grip in its bottom-right corner (a button named Resize)
+  and resizable right and bottom edges (just inside any scroll bar, so the scroll bar is never taken), all with pointer
+  events. From the keyboard, Tab to the grip and use the arrow keys (Right and Left wider and narrower, Down and Up
+  taller and shorter, Shift for steps of 50 pixels); the new size is said ("640 by 480 pixels"). It is never smaller
+  than 280 by 160 pixels or bigger than the window (8 pixels short of its edges); its size is remembered for the
+  session beside its place (`<key>:size` in sessionStorage); a double-click on the grip, or Enter on it, puts back its
+  usual size and forgets it. The Find window gets the same (`resizable` in `floating.js`).
+- **A dialog's heading and buttons stay in view, at any size.** In a dialog that scrolls as a whole, the hook makes
+  its heading (or the row holding it) and its last row of buttons sticky, and its bottom padding becomes the strip
+  that holds the grip, so the grip stays in the corner however far it is scrolled. The Figure and Count dialogs
+  scroll their own middle, and fill a resized dialog. Columns follow the dialog's own width, not the window's
+  (container queries): the Figure dialog has two panels from 52rem; Document settings shows a tab's example beside
+  its settings, above them when narrow; the Equation and Table dialogs stack their pairs below 35.5rem. CSS `resize: both` was not enough: it
+  gives a small corner that the keyboard can't reach, that scrolls away with a dialog's body, and that grows a
+  centred dialog from both sides. `test/browser/resize.check.cjs` drags, reflows, reopens, and resizes by keyboard.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
 - **A disclosure never hides a required field** (Randal, 25 Dec 2026). Required fields, and those nearly so, stay in
@@ -76,6 +92,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
 | `layout` | The first arrangement: `'split'` (default), `'stacked'`, `'write'`, or `'preview'`. A choice the writer made, remembered under `storageKey`, wins |
+| `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them itself; View → Arrangement then shows no keys. Default on |
 | `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (see Equations and cross-references) |
 | `tidy` | `{ codemirror }`: Tidy view (see Tidy view) |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
@@ -355,11 +372,24 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With maths on |
+| ⌘⌥M (Ctrl+Alt+M) | Insert → Comment… | Anywhere in the editor, outside its dialogs. ⌘⌥M is also Google Docs' comment key. On a Mac it can be "minimise all" in some apps, not in browsers; on Windows, Ctrl+Alt is AltGr on some keyboards, so a key press reported as AltGr is left alone (it types its character). `comments: false` frees it |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
 | ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
 | ⌘F | Find… | Anywhere in the editor, and with nothing focused when it is the page's only editor; in the Versions panel, Find with All versions chosen. Heard on the window before the page and the browser (Safari otherwise opens its own find); left alone in another field on the page and while one of the editor's modal dialogs is open. Left to the browser with `edit: { find: false }` or `edit: false` |
 | ⌘G, ⇧⌘G | Next and previous match | As ⌘F: anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
+| ⌘\ | Write only, and back | View → Arrangement's **Show or hide the preview**. From any arrangement to Write only; from Write only back to the last two-pane arrangement (Side by side, or Stacked if that was the last), so Stacked → Write only → Stacked and Preview only → Write only → the two panes used before. Keeps to `layouts`: without Write only, Preview only takes its place (**Show or hide the text**); with only Side by side and Stacked, it flips between them; with one arrangement, nothing. Anywhere in the editor (the Find window too), and with nothing focused when it is the page's only editor; not while a modal dialog is open |
+| ⌥⌘1 to ⌥⌘4 | Side by side, Stacked, Write only, Preview only | Shown in View → Arrangement. Heard as ⌘\ is. A key for an arrangement `layouts` leaves out is left to the page and browser. Ctrl+Alt+1 to 4 elsewhere; read from the physical key, since Option changes the character on a Mac. Not when AltGr is held (where Ctrl+Alt is AltGr, it types ², ³, and so on), as with ⌘⌥M |
+
+**Why these arrangement keys** (Randal, 25 Dec 2026: "keystroke shortcuts to switch between side-by-side and
+edit-only… mostly in Tidy view with the preview at the side"). ⌘\ is the split-view key in VS Code and other editors,
+and no browser (Safari, Chrome, Firefox, Edge) uses it; the text pane's own ⇧⌘\ (matching bracket) and ⌥⌘\
+(indent) are left alone, since Shift or Option means it isn't the toggle. ⌥⌘ with a number is free in those browsers
+(⌘1 to ⌘9 choose tabs, ⌃⌘1 is Safari's sidebar), apart from the editor's other keys (⌘S, ⌘F, ⌘G, ⌘E, ⌘M, ⌘P, ⌘K, ⌘B,
+⌘I, Alt+Shift+arrows, ⌘⌥M), and Ctrl+Alt+1 to 4 isn't a Windows or GNOME shortcut. A host that uses them turns them off
+with `layoutKeys: false`. Each change is announced to screen readers ("Write only."), and remembered with the
+arrangement. `offered.js` has the pure parts (`layoutShortcut`, `toggleLayout`, `toggleLabel`, `layoutKeyNames`), tested
+in Node; `test/browser/arrangement-keys.check.cjs` presses the keys in headless Chromium.
 
 ## The Tools menu
 
@@ -398,7 +428,13 @@ citation, a figure, a table) changed whole, never cut. **Inline** shows one colu
 the Versions panel does (both are drawn by `diff-view.js`); **Side by side** is a table, the older text on the left and
 the newer on the right, with column headers a screen reader names. **Previous change** and **Next change** move
 between changes, and a summary line says how much changed ("+120 words, −45, 3 paragraphs moved"; `compareSummary` in
-`authorship.js`). It changes nothing and makes no version. (The Versions panel's **Compare two…** does the same in
+`authorship.js`). It changes nothing and makes no version. Comments are compared as threads, not as their JSON: the
+`{comment threads}` block is taken out of both sides first (`storeless`, comments.js), and `threadChanges` diffs the
+two stores by thread and message into a list headed Comments above the text ("Comment k3x9: Jun Park replied",
+"Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”", "Comment k3x9 deleted");
+the summary line counts them ("2 comment changes"), so a change only to comments isn't called spacing. Anchors stay in
+the compared text as atoms and are drawn as small chips (`commentChipNodes`, diff-view.js), as in Tidy view. Who wrote
+what and the Versions panel read the text the same way; the Versions panel's **Exact source** still shows every byte. (The Versions panel's **Compare two…** does the same in
 one column, inside the panel; this is the roomier view, with side by side.) `editor.openCompare({ older, newer })` opens it with
 version ids (or `'now'`).
 
@@ -1431,7 +1467,7 @@ images in one sequence.
   or list (`containerAround`; the dialog says so first, and the announcement after), so it never writes a box that
   would be refused or split one.
 - **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
-  dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
+  dialog's fields are labelled, a field's problem is tied to it (`aria-describedby`), an invalid value is marked `aria-invalid` and said in an
   alert, and the preview is a named group whose summary is announced politely.
 - **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
   print light (`print-color-adjust: exact` with the print palette).
@@ -1439,9 +1475,95 @@ images in one sequence.
 - **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
   line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
   leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+  **Its layout follows the Figure dialog's** (Randal's review, 26 Dec 2026): two panels, the form on the left and the
+  Preview above What it writes on the right, stacked when the dialog is narrow (a container query: the preview, the
+  form, then What it writes), with only the body scrolling so the heading and buttons stay in view. Preset, Title,
+  and Label are always in view at the top; Border & fill (border, style, colour, fill) and Layout (width, float,
+  align, padding) are the editor's shared disclosures (`disclosure.js`), closed by default and remembered for the
+  session, each with a one-line summary of the resolved box (`boxBorderSummary`, `boxLayoutSummary`: "thin solid
+  sky, fill sky"; "Floats right, 40% wide, normal padding"). A disclosure holding a field with a problem opens on
+  Save, and the problem is said beside the buttons. Labels name their fields and don't narrate: hints are hover
+  titles or placeholders, and a preset's value is the muted "Default: the preset's …" in the field. **Padding**
+  offers `padding:`'s existing words under friendlier names (`none`, `small`, `medium`, `large` as None, Tight,
+  Normal, and Roomy) and a custom length; nothing new is written.
+- **Spacing.** A box's padding is in `em` (default `1em 1.25em`, the same as `padding:medium`; `small` `.55em .8em`,
+  `large` `1.5em 1.85em`), so the room inside follows the text's size. A floated box keeps 1.25rem from the text
+  beside and below it, the same as a box that doesn't float keeps above and below (before: 1.5rem beside, 1rem
+  below). The dialog's preview no longer narrows those margins, and draws the title as the page does.
 - **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure. A host
   turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
+
+## Comments
+
+Notes on a stretch of text for the next person, with replies and a resolved state, never published (the grammar and
+the store are in [the data contract](data-contract.md#comments-060)). Why it is built the way it is:
+
+- **In the text, not the host** (Randal, 25 Dec 2026): comments travel with the file, its versions, and its merges,
+  and a host needs nothing new. Anchors in the prose, `{comment id:k3x9}` … `{comment end | id:k3x9}` (or
+  `{comment point | id:…}`); the threads as JSON in one `{comment threads}` … `{comment end}` block at the end, like a
+  references list. Not in the anchor tag (too heavy to read in the Markdown).
+- **Id-paired anchors.** An opener and its end match by id, never by nesting, so comments may cross, cover the same
+  words, and run across paragraphs, boxes, and audience blocks. (`{box}` and `{access}` are blocks that nest; these
+  are inline markers that don't.) Every broken pairing is reported, and nothing is dropped.
+- **The store is not edited by hand here.** The editor lifts it off the end of the text when it loads (`splitStore`),
+  so neither the text box nor Tidy view holds it, and puts it back byte for byte wherever the whole text is read
+  (`editor.text`, Save, versions, merges, Markdown export). The comment dialogs are the only way to change it; a
+  store moved elsewhere in the text by hand stays where it is and still works. A store that isn't valid JSON is
+  reported and left alone.
+- **Dialogs, not panels** (Randal: "dialogs, not panels; show less; every dialog movable"): Insert → Comment…
+  (⌘⌥M, or the Comment button beside Footnote, Citation, and Cross-ref) for the first message; the thread dialog
+  (from a highlight in the preview, a chip in Tidy view, or the list) with the messages, Reply, Resolve or Reopen,
+  Show in the text, and Delete thread; and Tools → Comments… (also the status line's "3 comments") with a filter,
+  Urgent only and Show resolved (toggle buttons, `aria-pressed`), and Copy report. No help text in the dialogs
+  (Randal: it read as covering ourselves). Each dialog moves by its heading, as every dialog does (`watchDialogs`):
+  drag it, or focus the heading and use the arrow keys (Shift for bigger steps).
+- **Who wrote it** comes from the `actor` option (as for versions): a message keeps its `name` as `by` and its `id`
+  as `actor.id`. Without an actor, the dialog asks for a name once and remembers it in this browser
+  (`draft.inator:commenter`); nothing is guessed.
+- **People's pictures** (`people`, `people.js`): beside each name in a thread and in the list, a small round avatar:
+  the host's picture (an `<img>`, so the host's `img-src` must allow it), or initials on a colour worked out from the
+  name. A model (`kind: 'model'`) is square-cornered with a small mark. Nothing about people is written into the page.
+  See [the data contract](data-contract.md#people-added-25-dec-2026) and [embedding](integration.md#comments-and-peoples-pictures).
+- **Messages show a little Markdown**: emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`,
+  in a new tab), line breaks, and paragraphs. `parseMessage` reads only those; `messageNodes` builds them as DOM nodes,
+  never through `innerHTML`, so `<script>`, `javascript:` links, and other markup show as the words they are.
+- **Urgent** (`tags: ["urgent"]` in the thread's JSON): a small flag toggle, Mark urgent, in the new-comment and thread
+  dialogs, unpressed by default. An urgent thread shows a small flag in the list, before its highlighted words, and on
+  its Tidy chip; the list can show urgent threads only. Other tags in `tags` are kept as written.
+- **Grammarly** in comment boxes follows View → Grammarly, as the text does (off unless it's on: `data-gramm`,
+  `data-gramm_editor`, and `data-enable-grammarly` set to `false`). The browser's own spelling check stays on. A grey
+  box with a number in a comment box's corner is Grammarly's, not draft's: draft has no character counter.
+- **Highlighted in the editor only.** `renderArticle` strips comments by default; the editor asks for
+  `comments: 'mark'`, which leaves empty marker spans, and `drawCommentMarks` wraps the words between them in
+  `<mark>`s, nested where comments overlap (each adds a tint and a thicker underline). Resolved threads aren't
+  highlighted unless Show resolved is on. In Tidy view the anchors are chips and the words are tinted (the `marks`
+  option of `tidySource`). The text box alone can't highlight; the preview still does.
+- **What's in view** (Randal, 26 Dec 2026). **View → Show resolved comments**, off by default: a resolved thread's
+  words aren't highlighted in the preview or Tidy view, and its Tidy chips are very muted (`comment-hidden`: still
+  whole chips, so a tag can't be half deleted); the Comments list's Show resolved is the same setting. **View → Show
+  comments in preview**, on by default: off, the preview has no highlights at all (`unmarkComments`), for reading
+  clean text. Both are kept for the session (`sessionStorage`, `draft.inator:comments-view`).
+  Why the second is the preview's only, not the text's too: in Tidy view the chips are how a writer sees where a
+  comment's tags are, so they don't cut or move words without knowing; with them gone, the tags would still be there,
+  unseen. The preview is where one reads, so that's where clean text is wanted. Show resolved comments covers both,
+  because a resolved thread no longer needs attention anywhere.
+- **The context menu** (context-menu.js, through `contextItems`): **Comment…** on a selection, and **Open comment
+  thread** when the selection or cursor is inside a highlighted stretch (the innermost, where comments overlap).
+- **Never published.** Print shows the words plainly (the marks have no colour in print). An HTML export takes the
+  marks out and is checked (`assertNoComments`); a Markdown export is the file, comments and all. The word count
+  leaves comments out.
+- **Merging** (`merge3`): the store is merged as data, thread by thread and message by message, so replies two people
+  added at once are both kept, in time order. Anchors are atoms in the prose merge, so a comment in a paragraph
+  someone else changed keeps its place.
+- **Comment-only mode** (`mode: 'comment'`): the text is read only (typing, pasting, block forms, Proofread, and
+  imports change nothing), the formatting and insert buttons go, and Insert holds Comment… alone. Commenting,
+  replying, resolving, and deleting threads work. The host's own changes (`editor.text`, `insert()`, merges) still go
+  through. For a reviewer such as an editor doing a light pass.
+- **Undo** in the text undoes anchors, not messages: a thread whose anchors are undone shows in the list as having
+  lost its words, to delete or keep.
+- Try it: `demo/editor/?sample=comments` (and `&mode=comment`); `test/browser/comments.check.cjs` checks it in
+  Chromium.
 
 ## Stopping text wrapping
 

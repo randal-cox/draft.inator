@@ -48,7 +48,8 @@ MIT licence.
 ## Coming
 
 Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); audience passages and anonymous
-reviewer copies (#134); comments (#143); and a Pages layout with headers and footers (#149).
+reviewer copies (#134); a Pages layout with headers and footers (#149); Google Docs import (#162); and the toolbar and
+menus from one command registry, with Customize toolbar (#163).
 
 ## Related
 

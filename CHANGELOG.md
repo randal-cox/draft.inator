@@ -8,18 +8,119 @@
 figure or box now starts below it (the new document setting `layout.clear_at`, default 2; set 0 for never, or 3 for
 what boxes did before); add `.di-break-wrap, .di-clear { clear: both; }` to the site's CSS. Footnotes whose labels made
 the same id (`[^a.b]` and `[^a-b]`) now get `-2`, `-3`, … ids; others keep theirs. The Cite block replaces a stray
-second `cue:` instead of writing two. See docs/data-contract.md, whose additions since 0.5.0 are labelled 0.6.0.
+second `cue:` instead of writing two. **Comments** are never published: a page may now carry `{comment …}` tags and a
+`{comment threads}` … `{comment end}` block at its end, so a host that renders pages without `renderArticle` (which
+strips them by default) must run `stripComments` first, and may check its output with `assertNoComments`. The editor
+now takes ⌘\ and ⌥⌘1 to ⌥⌘4 (Ctrl+\, Ctrl+Alt+1 to 4) for the arrangement; a host that uses those keys can pass
+`layoutKeys: false`. Boxes are spaced a little more roomily (padding `1em 1.25em`, was `.85rem 1.1rem`, and floated
+boxes keep 1.25rem from the text): a site that copied `BOX_CSS` or styles `.di-box` itself may want to update. See
+docs/data-contract.md, whose additions since 0.5.0 are labelled 0.6.0.
 
-Writing with others, and for a page: **Tools → Count**, word and other limits, and a **live limit meter**; an **Edit
-menu**, a movable **Find window**, and an inator-style **Versions list** with **Recently deleted**; **Compare versions**
-and **Who wrote what**; the **merge view** when two saves meet; **`{box}`** borders and **`{break wrap}`** to stop
+Writing with others, and for a page: **comments** on a stretch of text, with replies, resolving, avatars, and urgent
+flags, never published; **Tools → Count**, word and other limits, and a **live limit meter**; an **Edit menu**, a
+movable **Find window**, and an inator-style **Versions list** with **Recently deleted**; **Compare versions** and
+**Who wrote what**; the **merge view** when two saves meet; **`{box}`** borders and **`{break wrap}`** to stop
 wrapping; **live JavaScript figures** (`js:<name>`) and **one Figure dialog** for images and live figures, with a
-licence menu; **printing and PDF as a paper**; **movable dialogs**; **drag chips**, **footnote chips**, and a
+licence menu; **printing and PDF as a paper**; **movable and resizable dialogs**; **keys for the arrangement** (⌘\ for
+Write only and back, ⌥⌘1–4); a **reworked Box dialog** with a Padding field; **drag chips**, **footnote chips**, and a
 **right-click menu** in the text; **cue suggestions**, which keep a writer's own cue, with a Cue field; **host options
 and events** for embedding (`insert`, `layouts`, and the `input` and `selection` events); **document settings**
-(placement of figures, tables, and footnotes, citation styles, and bundles, in a tabbed dialog), Word import with figure
-captions, the demo's **look switch**, and **bin/serve** by pull request number.
+(placement of figures, tables, and footnotes, citation styles, and bundles, in a tabbed dialog), Word import with
+figure captions, the demo's **look switch**, and **bin/serve** by pull request number.
 
+- **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
+  this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
+  reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or
+  `{comment point | id:…}`, paired by id so comments may cross, cover the same words, and run across paragraphs and
+  boxes; the threads as JSON (messages with author, time, and Markdown text; who resolved and when) in one
+  `{comment threads}` … `{comment end}` block at the end. The editor keeps that block out of the text box and Tidy
+  view (only the comment dialogs change it) and puts it back byte for byte. **Insert → Comment…** (⌘⌥M, Ctrl+Alt+M),
+  a thread dialog (Reply, Resolve or Reopen, Delete thread), and **Tools → Comments…** (also the status line's
+  "3 comments": filter, Show resolved, Copy report); dialogs move by their headings. Highlighted in the preview and in
+  Tidy view, in the editor only. `renderArticle` strips comments by default and throws `CommentLeakError` if anything
+  would leak; an HTML export is checked the same way. `merge3` merges the threads as data: concurrent replies are
+  both kept, in time order. `mode: 'comment'` opens the editor comment-only; `comments: false` turns comments off.
+  `editor.comments()`, `editor.openComments()`. New modules `src/editor/comments.js` (pure: `findComments`,
+  `stripComments`, `assertNoComments`, `addComment`, `replyTo`, `setResolved`, `deleteThread`, `mergeStores`, …) and
+  `src/editor/comments-dialog.js`; `tidySource` gains `marks` and `setReadOnly`. The demo's **`?sample=comments`**.
+  Additive to the data contract ("Comments"); it adds a tag to the tag-language proposal (#132), for Randal's
+  decision. Tests in `test/comments.test.js` and `test/browser/comments.check.cjs`.
+  - **From Randal's review (25 Dec 2026):**
+    - **People's pictures.** A small round avatar beside each author's name, in a thread and in the Comments list. Hosts
+      pass people through a new `people` option (`{ [idOrName]: { name, avatar, initials, colour, kind } }`, or a
+      function given `{ id, name, kind }`) or `window.DRAFT_PEOPLE`; the `actor` option may carry the same fields.
+      Pictures are `<img>`s with the host's address (allow it in `img-src`); without one, initials on a colour worked
+      out from the name; a model (`kind: 'model'`) is square-cornered with a mark. New module `src/editor/people.js`.
+      Nothing about people is written into the page. The demo's `?sample=comments` passes drawn, generic avatars for
+      Mara Ellison, Jun Park, and Ada Quinn (`demo/editor/avatars/`), and a review bot's message shows a model's.
+    - **Messages show a little Markdown:** emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`),
+      line breaks, and paragraphs, read by `parseMessage` and built as DOM nodes (`messageNodes`), never `innerHTML`.
+      Everything else, HTML and `javascript:` links included, shows as text.
+    - **Urgent:** a quiet flag toggle, Mark urgent, in the new-comment and thread dialogs, stored as
+      `tags: ["urgent"]` in the thread's JSON (other tags kept as written; tags merge as a set). Urgent threads are
+      flagged in the list, on their highlight, and on their Tidy chip; the list has Urgent only. `setTag`, `URGENT`.
+      String lists in the threads are written `["a", "b"]`.
+    - A **Comment** button in the insert row (with Footnote, Citation, and Cross-ref), and icons for Insert →
+      Comment… and Tools → Comments….
+    - **Show resolved** is a toggle button (`aria-pressed`), like Copy report. The yellow bar beside it was the
+      Show resolved label borrowing `di-check`, the class forms.js uses for a "check before saving" field; gone.
+    - The help text under "Your comment", and similar lines in the other comment dialogs, are cut.
+    - Comment boxes follow View → Grammarly, as the text does (`data-gramm` and the like set to `false` unless it's on).
+    - The comment dialogs are made movable by `watchDialogs` (#106), like every other dialog, so they remember their
+      place for the session; the stopgap `movableDialog` is gone.
+  - **Randal's review (26 Dec 2026).**
+    - **View → Show resolved comments**, off by default and kept for the session: resolved threads aren't highlighted
+      in the preview or Tidy view, and their Tidy chips are very muted. The Comments list's Show resolved follows it.
+    - **View → Show comments in preview**, on by default and kept for the session: off, the preview shows no comment
+      highlights at all. It is the preview's only: in Tidy view the chips show where comments' tags are.
+    - **Compare versions, Who wrote what, and the Versions panel** no longer show the `{comment threads}` JSON: they
+      compare the text without it and list what happened to the threads in words ("Comment k3x9: Jun Park replied",
+      "Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”"), diffed by thread
+      and message. Anchors show as small chips. New in comments.js: `storeless`, `threadChanges`,
+      `threadChangesText`, `anchorChip`; in diff-view.js: `commentChipNodes`, `renderThreadChanges`;
+      `compareSummary` takes `comments`.
+    - **Context menu:** Comment… on a selection, and Open comment thread inside a highlighted stretch, added through
+      `contextItems`.
+
+- **The Box dialog, reworked like the Figure dialog** (Randal's review, 26 Dec 2026). Changes the dialog and how a box
+  is spaced; nothing a block reads or writes (`padding:` and its words were already in the grammar).
+  - Preset, Title, and Label at the top, always in view (Label was at the bottom).
+  - **Border & fill** (border, border style, border colour, fill) and **Layout** (width, float, align, and a new
+    **Padding** field) are the shared disclosures, closed by default, with one-line summaries ("thin solid sky, fill
+    sky"; "Floats right, 40% wide, normal padding").
+  - **Padding**: None, Tight, Normal, Roomy (`padding:none`, `small`, `medium`, `large`), or a custom length.
+  - The narrating help lines are gone: hints are hover titles and placeholders, and what a preset gives is a muted
+    "Default: the preset's …" in the field.
+  - Two panels when wide (form left; Preview and What it writes right), stacked when narrow; the buttons stay in view.
+  - **Spacing**: padding in `em`, a little roomier by default (`1em 1.25em`, was `.85rem 1.1rem`; `small` and `large`
+    likewise); a floated box keeps 1.25rem from the text beside and below it, like a box that doesn't float; titles a
+    touch further from the text. The dialog's preview now uses the page's margins and draws the title in capitals.
+  - Fixes: a custom value's input showed even when its select wasn't on Other… (a dialog rule's `display: block` beat
+    `hidden`); the dialog's field ids (`di-box-1-title`) could collide with a box's own title id in the preview, so a
+    label could point at the wrong element. New exports: `BOX_TOP_FIELDS`, `BOX_GROUPS`, `PADDINGS`,
+    `boxBorderSummary`, `boxLayoutSummary` (`box-dialog.js`). Tests: `test/box-dialog.test.js`; the browser check
+    `test/browser/box.check.cjs` covers the layout, Padding, and the stacked dialog.
+
+- **Keys for View → Arrangement** (Randal, 25 Dec 2026: "I want some keystroke shortcuts to switch between
+  side-by-side and edit-only… mostly in Tidy view with the preview at the side"). ⌘\ (Ctrl+\) goes to Write only
+  and back to the last two-pane arrangement (from Stacked, back to Stacked; from Preview only, to Write only, then the
+  two panes used before), also in View → Arrangement as **Show or hide the preview**; ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4)
+  choose Side by side, Stacked, Write only, or Preview only. The menu shows each key. They keep to `layouts`, leave
+  AltGr alone, announce the change ("Write only."), and are remembered as before; the new `layoutKeys: false` turns
+  them off. Pure parts in `src/editor/offered.js` (`layoutShortcut`, `toggleLayout`, `toggleLabel`,
+  `layoutKeyNames`); `test/browser/arrangement-keys.check.cjs`; the demo takes `?layouts=` and `?layoutkeys=off`.
+  The layout announcement no longer starts with "Layout:".
+- **Every dialog can be resized** (Randal, 25 Dec 2026: "all dialogs should be resizable so users can get a little
+  more space on a large screen"). The movable-dialogs hook (`watchDialogs`, floating.js) now also gives every dialog,
+  and the Find window, a grip in its bottom-right corner and resizable right and bottom edges, with pointer events;
+  from the keyboard, the grip's arrow keys resize it (Shift for 50 pixels) and the new size is said. It stays between
+  280 by 160 pixels and the window; its size is remembered for the session beside its place; a double-click on the
+  grip, or Enter on it, puts back its usual size. Its heading and buttons stay in view while the middle scrolls, at
+  any size (in dialogs that scrolled as a whole, such as Citation and Box, they used to scroll away). Columns follow
+  the dialog's width: the Figure dialog's two panels and Document settings' example as before, and the Equation and
+  Table dialogs' pairs stacked when narrow. Pure tests for clamping, keys,
+  edges, and the remembered size (test/dialogs.test.js); a browser check (test/browser/resize.check.cjs), passing in
+  Chromium and WebKit. Nothing a block reads or writes changes.
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
   contract); with no settings every page looks exactly as before.
