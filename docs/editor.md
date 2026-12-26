@@ -286,7 +286,13 @@ swapped in, so a long document doesn't lag typing. The pages sit in a shadow roo
 break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web.
 
 A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
-Document settings at the Page group; clicking a header or footer on a page opens it at that slot.
+Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
+section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
+editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
+than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
+small line under it). Insert → Header or footer writes a block at the cursor. A section break's `first_page:`
+(`same`, `no_header`, or `blank`) and the document's "Section first pages" say what each section's first page carries.
+See [document settings, "Page"](document-settings.md#page).
 
 **Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
 are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
@@ -295,8 +301,8 @@ footers, and restarts and section counts work. Otherwise it prints as before (ab
 } }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
 header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
 
-Not done yet: rulers; notes at the foot of their page; a different first page per section (only the document's first);
-a section that changes paper size or margins.
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
+latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
 
 ## The Edit menu
 

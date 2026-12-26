@@ -305,6 +305,7 @@ its own margins, the title at the upper right from the second page, and the page
 | `page.header.left`, `.center`, `.right` | A template: one line, up to 200 characters, with tokens | `''`, `''`, `{title}` | print, Pages |
 | `page.footer.left`, `.center`, `.right` | The same | `''`, `{page}`, `''` | print, Pages |
 | `page.first_page` | `same`, `no_header` (the footer stays), or `blank` (neither) | `no_header` | print, Pages |
+| `page.section_first_page` | The first page of each section after the first: `same` or `no_header`; a section break's `first_page:` (`same`, `no_header`, or `blank`) wins, and later sections keep it until one sets another | `same` | Pages, the drawn print |
 | `page.numbering.start` | The number the first numbered page gets; 1 or more | `1` | print, Pages |
 | `page.numbering.from_section` | Pages before this section have no number; 1 or more | `1` | print, Pages |
 | `page.numbering.restart_at_sections` | `true` or `false`: each section's first page gets the first number again | `false` | print, Pages |
@@ -354,15 +355,48 @@ margins. The rules:
   starts on keeps the header and footer it started with; the section's own take over from the next page that begins
   in it, and so does a restart of the page numbers. `{section-pages}` counts every page that holds any of the
   section, the shared one included, and that page is its `{section-page}` 1.
+- **A section's first page** (Randal's review): `{break section | first_page:no_header}` (or `same`, or `blank`)
+  says what the new section's first page carries, the way `page.first_page` does for the document's first page. A
+  short option on the break, not prose. Later sections keep it, as they keep slots, until a break sets another; with
+  none, `page.section_first_page`. The page a continuous section starts on is the section before's, so the rule
+  applies from the next page, where its headers take over. CSS print can't do it, so a document that uses it prints
+  the drawn pages.
+- **Images and formatting.** A block's text may hold `**strong**` and `*emphasis*`, and a block whose first line
+  starts with an image is a masthead: the image on the left, vertically centred and as tall as the text beside it,
+  the next line in large type and the rest small under it (Randal's test: an icon, then the title, then a small
+  subtitle):
+
+  ```
+  {header left}
+  ![Example Press](example-press-mark.svg)
+  **Example Press**
+  Notes from the river towns
+  {header end}
+  ```
+
+  Recommended over a `layout:brand` option: nothing new to learn, and the text stays prose. The image obeys the page's
+  `img-src` policy (an SVG prints crisply); the demo's `?sample=pages` has one, a synthetic mark.
 - `{break section | start:odd}` and `even` add a blank page when needed (Pages layout and the drawn print), with
   nothing in its margins.
+
+**In Document settings, the Page tab** shows a small page, to scale, with six buttons where the headers and footers
+print (each a hint of what it says, the chosen one highlighted) and the margins drawn as dashed lines. Choosing a
+header or footer reveals its editor beside the page: its text, the tokens, how it reads on page 2, a note when the
+section being written in has its own block, and **Edit for this section in the text**, which goes to that block (its
+text selected) or writes one at the section's start from the setting's text, keeping what was changed in the dialog.
+Simple text and tokens stay settings, the document's defaults; anything richer is written in the text, where the full
+editor and Grammarly work. Choosing a margin (the strips at the page's sides, or the marks on its dashed lines)
+reveals the margins in the same place: four sides with units, or one value with **Same on all sides**. Clicking a
+header or footer in Pages layout opens this tab on that slot, for that page's section. Insert → Header or footer
+writes a block at the cursor.
 
 **Branding from the app.** A host passes headers and footers like any setting, in `window.DRAFT_DOCUMENT` or
 `documentDefaults` (`{ page: { header: { left: 'Hollowmere Review' } } }`), per collection too; an article changes a
 slot in Document settings, and a section with a block.
 
 **Pages are measured in Pages layout**, by the browser laying out the paper document (`src/editor/paginate.js`): the
-page limit (`word_count.limits.pages`) is still the estimate below, for now.
+page limit (`word_count.limits.pages`) is still the estimate below, for now; Randal (25 Dec 2026): it should use the
+real page count in Pages layout, a follow-up.
 
 ### Not now
 

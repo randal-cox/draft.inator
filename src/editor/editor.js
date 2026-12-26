@@ -1019,6 +1019,8 @@ export function mountEditor(root, options = {}) {
     openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence, focusSetting: focus,
       pageSample: () => ({ ...pageContext(), pages: pagesDrawn?.pages.length || null, sections: pagesDrawn?.sections || htmlSections(pagesArticle(), docSettings().numbering.section_level), section: current }),
       editSlot: path => editSlotBlock(path, current),
+      pageSetup: (settings, { ownMargins = false } = {}) => pageSetup({ page: PRINT.page, locale: navigator.language,
+        settings: ownMargins ? { ...settings, page: { ...(settings?.page || {}), margin: {} } } : settings }),
       where: fields ? '' : listening ? 'Kept when the page is saved.' : 'This site doesn’t keep document settings yet: they last until the page is closed.',
       state: () => { const d = docDraft; docDraft = null; const st = docState(); docDraft = d; return st; },
       preview: value => { docDraft = { value }; settingsShown(false); },

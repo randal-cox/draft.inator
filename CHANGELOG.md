@@ -16,9 +16,9 @@
   The defaults are how printing was. A section sets its own slots with blocks in the text, `{header right}` … `{header
   end}` and `{footer …}` … `{footer end}`, its words ordinary prose (Grammarly sees them), never drawn in the text,
   inherited by the sections after it until one sets its own; a continuous section's take over from its next page
-  (Word's rule). Document settings gains a Page group: paper, the six slots in a grid around a small live page, token
-  buttons, first page, and Margins and Page numbers behind disclosures (one builder, `page-settings.js`, ready to be
-  the Page tab of the tabbed dialog in #131); the dialog is wider. Clicking a header or footer in Pages opens its slot.
+  (Word's rule). Document settings' Page tab (#131's tabbed dialog; `page-settings.js`): paper; a small page, to
+  scale, with six buttons where the headers and footers print and its margins drawn as dashed lines; the chosen
+  place's editor beside it; first pages; Page numbers in a disclosure. Clicking a header or footer in Pages opens it.
   File → Print… prints the drawn pages in Pages layout, and whenever headers, footers, or numbering are the document's
   own (so Firefox and Safari print them too, and restarts work); otherwise as before, with the six slots as `@page`
   margin boxes (`printCSS`, `printHTML`, `pageBoxCSS`; a section's title and blocks by named pages). New modules:
@@ -27,6 +27,36 @@
   strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
   `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
   header and footer blocks), recorded in the data contract.
+  - **After Randal's review** (25 and 26 Dec 2026):
+    - **Headers, footers, and margins on a small page.** The Page tab's small page has six buttons where the headers
+      and footers print (each a hint of what it says, the chosen one highlighted). Choosing one reveals its editor
+      beside the page, with room to work: its text, the tokens (a click keeps the cursor in the text), how it reads on
+      page 2, a note when the section being written in has a block of its own, and **Edit for this section in the
+      text**, which goes to that block (its text selected) or writes one at the section's start from the setting's
+      text, keeping what was changed in the dialog. Simple text and tokens stay settings; richer content is written
+      in the text, with the full editor and Grammarly. Clicking a header or footer in Pages opens the tab at that slot,
+      for that page's section. The margins are drawn to scale as dashed lines on the small page; a margin clicked (the
+      side strips, or the marks on the top and bottom lines) reveals them in the same place: four sides with units,
+      the paper's own as placeholders, and **Same on all sides**; the small page follows as they're typed. No margins
+      disclosure (Randal: "real estate is expensive").
+    - **Section first pages.** `{break section | first_page:same|no_header|blank}`, a short option on the break (the
+      Break dialog has it too), and the document setting `page.section_first_page` ("Section first pages": same or no
+      header). Later sections keep a break's rule, as they keep slots, until another sets one. A document that uses
+      either prints the drawn pages. The marker carries `data-di-first-page` (data contract). Break option names may
+      now hold an underscore.
+    - **Mastheads, images, and formatting in header and footer blocks** (Randal's test: an icon, then the title in big
+      type, then a small subtitle). A block's text draws `**strong**` and `*emphasis*`; a block whose first line starts
+      with an image (`![Example Press](mark.svg)`, then `**Example Press**`, then a line) lays out as a masthead: the
+      image on the left, vertically centred, as tall as the title and lines beside it, the title large and the rest
+      small (`slotMarkup`). An ordinary `<img>`, under the page's `img-src` policy, so an SVG prints as vector; by the
+      host's `imageURL`, else site paths and http(s) only. Plain blocks are drawn exactly as before. The demo's
+      `?sample=pages` has one, with a synthetic drawn mark (`demo/editor/example-press-mark.svg`), and its second
+      section leaves the header off its first page.
+    - **Insert → Header or footer** (where Pages layout is offered) writes a block at the cursor.
+    - New exports: `slotMarkup`, `slotsOff`, and `FIRST_PAGES` (pages.js), `FIRST_PAGE_CHOICES` (breaks.js), and
+      `lengthMM` (page-settings.js). Tests: section first pages, mastheads, and the `first_page:` round trip (a second
+      pass changes nothing); the browser check adds the masthead's layout (icon height ≈ text block height), the small
+      page and its revealed editor, margins, Edit for this section in the text, and Insert → Header or footer.
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
   contract); with no settings every page looks exactly as before.

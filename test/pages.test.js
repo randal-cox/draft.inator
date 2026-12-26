@@ -4,8 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SLOTS, TOKENS, templateParts, tokensIn, fillTemplate, pageNumbers, pageValues, slotTexts, customPages, formatDate, joinNames,
-  frontMatterValues, findSlotBlocks, slotHTML, htmlSections, inheritSlots, pageBoxCSS, usesSection, SLOT_OPEN, SLOT_CLOSE } from '../src/editor/pages.js';
-import { resolveDocument, describeDocument, validValue, readDocumentSettings, writeDocumentSettings, withSetting, DEFAULTS, LENGTH } from '../src/editor/document.js';
+  frontMatterValues, findSlotBlocks, slotHTML, htmlSections, inheritSlots, pageBoxCSS, usesSection, SLOT_OPEN, SLOT_CLOSE, slotsOff, slotMarkup } from '../src/editor/pages.js';
+import { resolveDocument, describeDocument, validValue, readDocumentSettings, writeDocumentSettings, withSetting, DEFAULTS, LENGTH, SETTINGS } from '../src/editor/document.js';
+const SETTINGS_BY = new Map(SETTINGS.map(s => [s.path, s]));
 import { printCSS, printHTML, pageSetup } from '../src/editor/print.js';
 import { renderArticle } from '../src/editor/editor.js';
 import { wordCount } from '../src/editor/wordcount.js';
@@ -221,4 +222,61 @@ test('{title}, {date}, and {author} from front matter; dates written out; names 
   assert.deepEqual(frontMatterValues({ title: 'Masks', date: '2026-11-21', authors: ['Mara Ellison', 'Jun Park'] }, { locale: 'en-GB' }),
     { title: 'Masks', date: '21 November 2026', author: 'Mara Ellison & Jun Park' });
   assert.equal(frontMatterValues({}, { title: 'From the heading' }).title, 'From the heading');
+});
+
+test('section first pages: page.section_first_page, a break\'s first_page: over it, inherited by later sections', () => {
+  // Pages: 0 0 | 1 1 | 2 | 3 3 (sections at each page's top).
+  const n = pageNumbers([0, 0, 1, 1, 2, 3, 3]);
+  assert.deepEqual(n.map(x => x.sectionStart), [false, false, true, false, true, true, false]);
+  const sections = inheritSlots([{ title: 'A' }, { title: 'B', ownFirstPage: 'no_header' }, { title: 'C' }, { title: 'D', ownFirstPage: 'blank' }]);
+  assert.deepEqual(sections.map(s => s.firstPage), [undefined, 'no_header', 'no_header', 'blank'], 'held until a section sets another');
+  const ctx = { title: 'T', sections };
+  const settings = resolveDocument({ article: { page: { first_page: 'same', header: { left: 'H' }, footer: { left: 'F' } } } });
+  const said = n.map((x, i) => { const t = slotTexts(i, x, ctx, settings); return t.header.left + '/' + t.footer.left; });
+  assert.deepEqual(said, ['H/F', 'H/F', '/F', 'H/F', '/F', '/', 'H/F']);
+  // The document's setting, for sections without a break saying otherwise; the document's first page keeps its own rule.
+  const plain = inheritSlots([{ title: 'A' }, { title: 'B' }, { title: 'C' }, { title: 'D' }]);
+  const doc = resolveDocument({ article: { page: { section_first_page: 'no_header', header: { left: 'H' } } } });
+  assert.deepEqual(n.map((x, i) => slotTexts(i, x, { sections: plain }, doc).header.left), ['', 'H', '', 'H', '', '', 'H']);
+  assert.equal(slotsOff(2, n[2], { sections: plain }, doc).rule, 'no_header');
+  assert.equal(slotsOff(0, n[0], { sections: plain }, doc).rule, 'no_header', 'page 1: page.first_page (built-in no_header)');
+  assert.ok(customPages(doc), 'a document setting of its own: the drawn pages print');
+  assert.ok(customPages(DEFAULTS, [{}, { ownFirstPage: 'no_header' }]), 'and a break\'s');
+  assert.ok(!customPages(DEFAULTS, [{}, { ownFirstPage: 'same' }]));
+  assert.equal(validValue(SETTINGS_BY.get('page.section_first_page'), 'no_header'), true);
+  assert.equal(validValue(SETTINGS_BY.get('page.section_first_page'), 'sideways'), false);
+  // From the article's HTML (printHTML's path): the break marker carries it.
+  const secs = htmlSections(draw('# T\n\nOne.\n\n{break section | first_page:blank}\n\n## Two\n\nTwo.\n').html);
+  assert.deepEqual(secs.map(s => s.firstPage), [undefined, 'blank']);
+});
+
+test('header and footer blocks with an image, formatting, or both: a masthead, laid out; plain blocks as before', () => {
+  const brand = slotMarkup(['![Example Press](example-press-mark.svg)', '**Example Press**', 'Notes from the *river* towns']);
+  assert.equal(brand.brand, true);
+  assert.equal(brand.html, '<span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="example-press-mark.svg" alt="Example Press">'
+    + '<span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the <em>river</em> towns</span></span></span>');
+  assert.equal(brand.text, 'Example Press Notes from the river towns');
+  assert.deepEqual(slotMarkup(['Part two: {section}']), { html: 'Part two: {section}', text: 'Part two: {section}', rich: false, brand: false }, 'plain: unchanged');
+  assert.equal(slotMarkup(['a **b** c_d * e']).html, 'a <strong>b</strong> c_d * e');
+  assert.equal(slotMarkup(['![x](javascript:alert)', 'T']).html.includes('<img'), false, 'only site paths and http(s) addresses by default');
+  assert.equal(slotMarkup(['![x](data:image/svg+xml,abc)']).html.includes('<img'), false);
+  assert.equal(slotMarkup(['![a "b"](https://e.org/m.svg?x=1&y=2)', '<b>T</b>']).html,
+    '<span class="di-brand di-brand-lines-1"><img class="di-brand-icon" src="https://e.org/m.svg?x=1&amp;y=2" alt="a &quot;b&quot;"><span class="di-brand-text"><span class="di-brand-title">&lt;b&gt;T&lt;/b&gt;</span></span></span>', 'escaped');
+  assert.equal(slotMarkup(['![M](m.svg)', 'T'], { imageURL: p => '/uploads/' + p }).html.includes('src="/uploads/m.svg"'), true, 'the host\'s imageURL');
+  assert.equal(slotMarkup(['![M](m.svg) T'], { imageURL: () => null }).html, '<span class="di-brand di-brand-lines-1"><span class="di-brand-text"><span class="di-brand-title">T</span></span></span>');
+  // In the article: the block's lines kept, a template holding the masthead; the text round-trips untouched.
+  const text = '{header left}\n![Example Press](mark.svg)\n**Example Press**\nNotes\n{header end}\n\n# T\n\nOne.\n';
+  const f = findSlotBlocks(text);
+  assert.deepEqual(f.blocks[0].lines, ['![Example Press](mark.svg)', '**Example Press**', 'Notes']);
+  const html = draw(text).html;
+  assert.match(html, /<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="mark.svg"/);
+  assert.doesNotMatch(html.replace(/<template[\s\S]*?<\/template>/g, ''), /Example Press|mark\.svg/, 'never drawn in the text');
+  const secs = htmlSections(html);
+  assert.equal(secs[0].own['header.left'], 'Example Press Notes', 'as plain text, for CSS print and the dialog');
+  assert.match(secs[0].rich['header.left'], /^<span class="di-brand/);
+  assert.ok(customPages(DEFAULTS, secs), 'the drawn pages print it');
+  assert.equal(wordCount(text).words, 2, 'not counted');
+  // Inherited like text: a later section's plain block for the place replaces the masthead.
+  const held = inheritSlots([{ own: { 'header.left': 'X' }, ownRich: { 'header.left': '<b>X</b>' } }, {}, { own: { 'header.left': 'Y' } }]);
+  assert.deepEqual(held.map(s => s.rich['header.left']), ['<b>X</b>', '<b>X</b>', undefined]);
 });

@@ -62,7 +62,10 @@ const inView = async (page, loc) => {
     assert.equal(await dialog.getByRole('tabpanel', { name: 'Numbering' }).isVisible(), true);
     await page.keyboard.press('End');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Page');
-    assert.equal((await dialog.getByRole('tabpanel', { name: 'Page' }).innerText()).replace(/\s+/g, ' ').trim(), 'Page Nothing to set here yet.');
+    // Page is filled by the paged preview's settings (page-settings.js): paper, the small page, first pages.
+    const pagePanel = dialog.getByRole('tabpanel', { name: 'Page' });
+    assert.equal(await pagePanel.locator('.di-mini-page .di-mini-slot').count(), 6);
+    assert.match((await pagePanel.innerText()).replace(/\s+/g, ' '), /Paper size .* Headers, footers, and margins .* On the first page .* Section first pages/);
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'General', 'wraps');
     await page.keyboard.press('ArrowUp');

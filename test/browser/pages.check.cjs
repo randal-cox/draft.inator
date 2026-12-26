@@ -128,11 +128,11 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     await page.locator('.di-pages').evaluate(h => h.shadowRoot.querySelectorAll('.di-sheet')[1].querySelector('[data-slot="header.right"]').click());
     await page.locator('.di-doc-dialog[open]').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Upper right');
-    await page.locator('.di-doc-dialog [data-path="page.footer.left"] input').click();
+    await page.locator('.di-doc-dialog .di-mini-slot[data-slot="footer.left"]').click();
     await page.keyboard.type('Draft ');
     await page.getByRole('button', { name: 'Insert {date}, date' }).click();
     assert.match(await page.locator('.di-doc-dialog [data-path="page.footer.left"] input').inputValue(), /^Draft \{date\}$/);
-    assert.match(await page.locator('.di-page-thumb').getAttribute('aria-label'), /Lower left: “Draft \d{1,2} \w+ 20\d\d”/, 'the little page shows it filled in');
+    assert.match(await page.locator('.di-mini-slot[data-slot="footer.left"]').getAttribute('aria-label'), /Lower left: “Draft \d{1,2} \w+ 20\d\d”/, 'the little page shows it filled in');
     await page.keyboard.press('Escape');
     await context.close();
   });
@@ -165,34 +165,101 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     await context.close();
   });
 
-  await check('Document settings: the slot being edited opens out, full width and larger; leaving the slots closes it; a token click keeps it open', async () => {
+  await check('Page tab: six places on a small page; choosing one reveals its editor (text, tokens, how it reads), the place highlighted', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);
     await page.click('.di-pages-bar button');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
-    const grid = dialog.locator('.di-page-grid');
-    const width = sel => dialog.locator(sel).evaluate(n => n.getBoundingClientRect().width);
-    assert.equal(await grid.getAttribute('data-expanded'), 'header.left', 'opened at the upper left, focused, so open');
-    await dialog.locator('[data-path="page.footer.center"] input').click();
-    assert.equal(await grid.getAttribute('data-expanded'), 'footer.center');
-    const full = await width('.di-page-grid'), wide = await width('[data-path="page.footer.center"]'), small = await width('[data-path="page.header.left"]');
-    assert.ok(wide >= full - 2, `full width: ${wide} of ${full}`);
-    assert.ok(small < full / 4, `the others small: ${small}`);
-    assert.ok(await dialog.locator('[data-path="page.footer.center"] input').evaluate(n => parseFloat(getComputedStyle(n).fontSize)) >= 15, 'larger type');
+    assert.equal(await dialog.getByRole('tab', { name: 'Page' }).getAttribute('aria-selected'), 'true', 'opens on the Page tab');
+    const mini = dialog.locator('.di-mini-page');
+    assert.equal(await mini.locator('.di-mini-slot').count(), 6);
+    assert.match(await mini.locator('[data-slot="header.right"]').getAttribute('aria-label'), /^Upper right: “How the town crossed its river”$/, 'a hint of what each says');
+    assert.equal(await mini.locator('[data-slot="header.left"]').getAttribute('aria-pressed'), 'true', 'the slot opened at is highlighted');
+    await mini.locator('[data-slot="footer.center"]').click();
+    assert.equal(await mini.locator('[data-slot="footer.center"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await mini.locator('[aria-pressed="true"]').count(), 1);
+    const editor = dialog.locator('.di-slot-editor');
+    assert.equal(await editor.getByRole('heading').textContent(), 'Lower centre footer');
+    const input = dialog.locator('[data-path="page.footer.center"] input');
+    assert.ok(await input.isVisible() && !(await dialog.locator('[data-path="page.header.left"] input').isVisible()), 'only the chosen slot\'s text shows');
+    assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Lower centre', 'its text focused');
+    const w = await input.evaluate(n => n.getBoundingClientRect().width), m = await mini.evaluate(n => n.getBoundingClientRect().width);
+    assert.ok(w > m * 1.2, `room to work: the text ${Math.round(w)}px wide, beside a ${Math.round(m)}px page`);
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Page {page} · ');
-    await page.getByRole('button', { name: 'Insert {title}, title' }).click();
-    assert.equal(await grid.getAttribute('data-expanded'), 'footer.center', 'a token button clicked leaves it open');
-    assert.match(await dialog.locator('[data-path="page.footer.center"] input').inputValue(), /^Page \{page\} · \{title\}$/);
+    await editor.getByRole('button', { name: 'Insert {title}, title' }).click();
+    assert.equal(await input.inputValue(), 'Page {page} · {title}');
+    assert.match(await editor.locator('.di-slot-reads').textContent(), /^On page 2 it reads: “Page 2 · The bridges of Hollowmere”\.$/, 'how it reads, live');
+    assert.match(await mini.locator('[data-slot="footer.center"]').textContent(), /Page 2 · The bridges/, 'and on the small page');
+    assert.match(await editor.locator('.di-slot-section').textContent(), /uses this setting/);
     if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, 'page-grid-expanded.png') });
-    await dialog.getByLabel('Paper size', { exact: true }).focus();
-    await page.waitForTimeout(50);
-    assert.equal(await grid.getAttribute('data-expanded'), '', 'closed on leaving the slots');
-    assert.equal(await grid.evaluate(n => n.classList.contains('di-page-grid-expanded')), false);
-    // Section first pages, a document setting beside the first page's.
+    // Section first pages, beside the first page's.
     assert.equal(await dialog.getByRole('group', { name: 'Section first pages' }).count(), 1);
+    assert.deepEqual(page.errors, []);
     await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+  await check('Margins on the small page: drawn to scale; a margin clicked reveals four sides with units, or one for all; the page follows live', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    await page.click('.di-pages-bar button');
+    const dialog = page.locator('.di-doc-dialog[open]');
+    await dialog.waitFor();
+    const mini = dialog.locator('.di-mini-page');
+    const inset = () => mini.evaluate(m => { const p = m.getBoundingClientRect(), b = m.querySelector('.di-mini-body').getBoundingClientRect();
+      return { top: (b.top - p.top) / p.height, left: (b.left - p.left) / p.width, ratio: p.width / p.height }; });
+    const a = await inset();
+    assert.ok(Math.abs(a.ratio - 148 / 210) < 0.01, `A5's shape: ${a.ratio}`);
+    assert.ok(Math.abs(a.top - 22 / 210) < 0.01, `the site's 22 mm top margin, to scale: ${a.top}`);
+    assert.ok(Math.abs(a.left - 18 / 148) < 0.01, `A5's own 18 mm at the side: ${a.left}`);
+    assert.equal(await dialog.locator('.di-margin-editor').isVisible(), false, 'closed until a margin is chosen');
+    await mini.locator('.di-mini-margin-left').click();
+    const editor = dialog.locator('.di-margin-editor');
+    assert.ok(await editor.isVisible());
+    assert.equal(await dialog.locator('.di-slot-editor:not(.di-margin-editor)').isVisible(), false, 'in the place the slot editor uses');
+    assert.equal(await dialog.getByRole('checkbox', { name: 'Same on all sides' }).isChecked(), false, 'the sides differ (22 mm at the top)');
+    assert.equal(await dialog.locator('[data-path="page.margin.left"] input').getAttribute('placeholder'), 'Paper’s own: 18mm');
+    assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Left margin');
+    await page.keyboard.type('30mm');
+    assert.ok(Math.abs((await inset()).left - 30 / 148) < 0.01, 'the small page follows as it is typed');
+    await dialog.getByRole('checkbox', { name: 'Same on all sides' }).check();
+    assert.equal(await dialog.locator('[data-path="page.margin.right"]').isVisible(), false, 'one field for all sides');
+    await dialog.locator('[data-path="page.margin.top"] input').fill('25mm');
+    for (const side of ['right', 'bottom', 'left']) assert.equal(await dialog.locator(`[data-path="page.margin.${side}"] input`).inputValue(), '25mm');
+    const b = await inset();
+    assert.ok(Math.abs(b.top - 25 / 210) < 0.01 && Math.abs(b.left - 25 / 148) < 0.01, 'all four sides at 25 mm');
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, 'page-margins.png') });
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await page.waitForFunction(() => { const s = document.querySelector('.di-pages').shadowRoot.querySelector('.di-sheet'), b = s?.querySelector('.di-sheet-body');
+      return b && Math.abs((b.getBoundingClientRect().left - s.getBoundingClientRect().left) / s.getBoundingClientRect().width - 25 / 148) < 0.01; }, null, { timeout: 15000 });
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Edit for this section in the text: goes to the section\'s own block, or writes one from the setting', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    // A header clicked on a page of section 2 (its header right is a block): the note says so, and the button selects it.
+    await page.locator('.di-pages').evaluate(h => { const s = [...h.shadowRoot.querySelectorAll('.di-sheet')].find(x => x.querySelector('[data-slot="header.right"]').textContent.startsWith('Part two')); s.querySelector('[data-slot="header.right"]').click(); });
+    const dialog = page.locator('.di-doc-dialog[open]');
+    await dialog.waitFor();
+    assert.match(await dialog.locator('.di-slot-section').textContent(), /^In “Keeping them standing”, a block in the text sets this place: “Part two: \{section\}”/);
+    await dialog.getByRole('button', { name: 'Edit for this section in the text' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    const sel = () => page.evaluate(() => { const t = window.draftEditor.text, v = document.querySelector('.di-tidy-host')?.tidyView; const r = v ? v.state.selection.main : null; return r ? v.state.doc.sliceString(r.from, r.to) : ''; });
+    assert.equal(await sel(), 'Part two: {section}', 'the block\'s text selected');
+    // Lower right in section 2 has no block: one is written at the section's start, holding the setting's text.
+    await page.locator('.di-pages').evaluate(h => { const s = [...h.shadowRoot.querySelectorAll('.di-sheet')].find(x => x.querySelector('[data-slot="header.right"]').textContent.startsWith('Part two')); s.querySelector('[data-slot="footer.right"]').click(); });
+    await dialog.waitFor();
+    await dialog.locator('[data-path="page.footer.right"] input').fill('Draft');
+    await dialog.getByRole('button', { name: 'Edit for this section in the text' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    const text = await page.evaluate(() => window.draftEditor.text);
+    assert.match(text, /\{break section \| first_page:no_header\}\n\n\{footer right\}\nDraft\n\{footer end\}\n\n\{header right\}/, 'at the section\'s start');
+    assert.equal(await sel(), 'Draft', 'its text selected, to change');
+    assert.equal(await page.evaluate(() => window.draftEditor.documentSettings.page.footer.right), 'Draft', 'the change made in the dialog was kept (applied)');
     await context.close();
   });
 

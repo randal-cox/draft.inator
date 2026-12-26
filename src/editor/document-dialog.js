@@ -18,7 +18,7 @@ import { pageSection } from './page-settings.js';
 /**
  * The dialog's tabs, in order: the setting groups (document.js `group`) each holds, and the settings that go in a
  * disclosure, closed by default, below the common ones. A tab whose groups have no settings yet shows `empty`: Layout
- * fills when the `layout` group lands (#146's `layout.clear_at`), Page when the paged preview adds a `page` group.
+ * fills when the `layout` group lands (#146's `layout.clear_at`). Page holds the `page` group, arranged by page-settings.js.
  * A group added to SETTINGS shows in its tab with no change here.
  */
 export const DOCUMENT_TABS = Object.freeze([
@@ -171,6 +171,8 @@ const LONG_HINT = 70;
  *   Page tab, that slot chosen and its text focused.
  * @param {() => object} [bridge.pageSample]  { title, date, author, pages, sections, section } for the Page tab's
  *   small page and its notes on the section being written in (page-settings.js).
+ * @param {(settings: object, o?: { ownMargins?: boolean }) => object} [bridge.pageSetup]  The page these settings give
+ *   (print.js's pageSetup), for the Page tab's small page; `ownMargins`: without the document's own margins.
  * @param {(path: string) => void} [bridge.editSlot]  Go to, or write, the block for a header or footer slot in the
  *   section being written in ("Edit for this section in the text"); called after the dialog closes.
  * @param {string} [bridge.tab]  The tab to open on (a DOCUMENT_TABS id); else the session's last, else General.
@@ -405,7 +407,7 @@ export function openDocumentSettings(bridge) {
     if (t.id === 'page' && mine.length) {
       // Page: paper, the headers and footers chosen on a small page, first pages, then margins and numbering tucked
       // away (page-settings.js).
-      pageUI = pageSection({ el, rowEls: new Map(mine.map(s => [s.path, row(s)])), rows, id, readable, sample: bridge.pageSample, announce: bridge.announce,
+      pageUI = pageSection({ el, rowEls: new Map(mine.map(s => [s.path, row(s)])), rows, id, readable, sample: bridge.pageSample, setupFor: bridge.pageSetup, announce: bridge.announce,
         disclosure: o => makeDisclosure(el, { ...o, key: 'document-settings:' + o.key, store }),
         editInText: typeof bridge.editSlot === 'function' ? path => editSlot(path) : null });
       for (const d of pageUI.disclosures) disclosures.push(d);

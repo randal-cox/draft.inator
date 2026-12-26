@@ -337,6 +337,7 @@ document:
       center: "{page}"
       right: ""
     first_page: no_header       # same | no_header (the footer stays) | blank
+    section_first_page: same    # each later section's first page: same | no_header (a break's first_page: wins)
     numbering:
       start: 1                  # the first numbered page's number (1 or more)
       from_section: 1           # pages before this section have no number
@@ -440,7 +441,8 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
 language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
 `right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
-with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above):
+with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
+`**strong**` and `*emphasis*` are drawn):
 
 ```
 {header right}
@@ -465,7 +467,26 @@ Part two: {section}
   word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
   it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
   the text between is the writer's.
-- One implementation: `findSlotBlocks(text)` and `htmlSections(html)` in `src/editor/pages.js` (pure).
+- **A masthead** (unreleased): a block whose first line starts with an image lays out as an icon with a title and a
+  line or two under it: the image on the left, vertically centred and as tall as the text beside it; the next line in
+  large type, the rest small.
+
+  ```
+  {header left}
+  ![Example Press](../demo/editor/example-press-mark.svg)
+  **Example Press**
+  Notes from the river towns
+  {header end}
+  ```
+
+  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
+  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
+  The template then holds the laid-out HTML instead of the text:
+  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
+  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
+  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
+- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
+  (pure).
 
 ## References
 
@@ -489,17 +510,19 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+| `{break section \| first_page:…}` (unreleased) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
 | `{break wrap}` (unreleased) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
 - Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
   blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
 - Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
-  outside those, `start:` on a page break) is kept as written and ignored. Kinds other than page, column, and section
+  outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (unreleased) likewise, with
+  its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
   are kept as written too, for later (docs.inator may want more).
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
-  end; `start:` and `columns:` go when the kind is no longer a section.
+  end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
 - A host renders each as its own block, between paragraphs, a labelled marker:
   ```html
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
@@ -508,7 +531,8 @@ One column again, on a new page.
     aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
   ```
   The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
-  `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  `new-page` when not given). A section with `first_page:` (unreleased) also carries `data-di-first-page="no_header"`
+  (after `aria-label`), and its words say so ("Section break · new page · no header on its first page"). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
   `{break wrap}` is the exception: it is never seen or heard, only its effect is, so it renders as an empty block,
   `<div class="di-break-wrap" aria-hidden="true"></div>`, with no `di-break` class, words, or role.
 - A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
@@ -780,7 +804,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive, pull request "Paged preview"): the `page` group of document settings (paper size, margins,
   six header and footer templates, the first page, and page numbering), in the `document:` key, `DRAFT_DOCUMENT`, and
   the `document` option; and header and footer blocks in the text (`{header left|center|right}` … `{header end}`,
-  `{footer …}` … `{footer end}`). A page with neither prints as before. One change of precedence for print:
+  `{footer …}` … `{footer end}`), their text drawn with `**strong**` and `*emphasis*`, and a block starting with an
+  image laid out as a masthead; `page.section_first_page` and `{break section | first_page:…}` (with
+  `data-di-first-page` on the marker). A page with none of these prints as before. One change of precedence for print:
   `pageSetup` (and so `printHTML`) now takes the document's `page.size` and margins over the host's `page` print
   option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
   it to the option.
