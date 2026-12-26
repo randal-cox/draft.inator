@@ -10,7 +10,7 @@ prints its own way leaves those out of File, and Equation appears only where mat
 and Linux.
 
 Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the-editor-at-a-glance) · [File](#file) ·
-[Edit](#edit) · [View](#view) · [Insert](#insert) · [Format](#format) · [Tools](#tools) · [Citations](#citations) ·
+[Edit](#edit) · [View](#view) · [Format](#format) · [Insert](#insert) · [Tools](#tools) · [Customize the toolbar](#customize-the-toolbar) · [Citations](#citations) ·
 [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) · [Tables](#tables) ·
 [Count](#count) · [Compare versions and who wrote what](#compare-versions-and-who-wrote-what) · [Boxes](#boxes) ·
 [Comments](#comments) · [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) ·
@@ -39,12 +39,13 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 
 ## The editor at a glance
 
-- **The menu bar** (File, Edit, View, Insert, Format, Tools) holds everything. Left and Right move between menus, Down opens one,
+- **The menu bar** (File, Edit, View, Format, Insert, Tools) holds everything. Left and Right move between menus, Down opens one,
   Escape closes it; each item shows its shortcut.
-- **Two rows of buttons** under it are shortcuts: the first formats (heading, bold, italic, strikethrough,
-  superscript, subscript, link, code, lists, quote); the second inserts (Equation, Figure, Table | Footnote, Citation,
-  Cross-ref, Comment | Horizontal rule, Page break, Box), with **Edit** for the block at the cursor. On a phone each row scrolls
-  sideways.
+- **Two rows of buttons** under it are shortcuts, in the same order and groups as the Format and Insert menus: the
+  first formats (Heading | Bold, Italic, Strikethrough, Superscript, Subscript | Link, Code | lists, Quote); the second
+  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box), with **Edit**
+  for the block at the cursor. On a narrow screen a row wraps onto more lines, between groups, so every button stays in
+  view. View → Toolbar → **Customize…** chooses which buttons each row shows; see [Customize the toolbar](#customize-the-toolbar).
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
   readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
 - **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
@@ -129,7 +130,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 | **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
 | **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
-| **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
+| **Toolbar ▸** | **Show buttons** hides or shows the two rows of buttons (the menus stay); **Customize…** chooses which buttons each row shows, and their order. See [Customize the toolbar](#customize-the-toolbar) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Show resolved comments** | Off by default: a resolved comment's words aren't highlighted in the preview, and its chips in Tidy view are faint. Turn it on to see resolved comments as well. The Comments list's **Show resolved** is the same switch. Remembered while the tab is open |
 | **Show comments in preview** | On by default. Turn it off to read the preview as clean text, with no comment highlights at all (the comments are still there, in the list and in Tidy view). Remembered while the tab is open |
@@ -137,6 +138,12 @@ form). **All versions** searches every version kept instead of your text. Escape
 | **Proofread: just the prose** | Only your paragraphs, headings, list items, quotes, and footnotes, one box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as grey words you can't change. **Done** (or Escape) puts your changes back into the article as one step that Undo takes back; **Discard changes** leaves without writing. If a grey word is deleted or moved, that paragraph is marked and left as it was, with **Restore this paragraph** |
 
 The editor remembers your arrangement and these switches in your browser, where the site allows it.
+
+## Format
+
+Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
+(⌘K), Code (inside a line), and Code block; Bulleted list, Numbered list, and Quote: the format row's order and groups. Each puts the Markdown around the
+selected words (or the lines the cursor is on), and Undo takes it off again.
 
 ## Insert
 
@@ -148,18 +155,29 @@ The editor remembers your arrangement and these switches in your browser, where 
 | **Footnote** | Puts a numbered mark after the cursor and a line for the note at the end of the article, and takes you there to type it |
 | **Citation…** | The Cite form. See [Citations](#citations) |
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
+| **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
 | **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
-| **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
-## Format
+## Customize the toolbar
 
-Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
-(⌘K); Code (inside a line) and Code block; Quote; Bulleted list and Numbered list. Each puts the Markdown around the
-selected words (or the lines the cursor is on), and Undo takes it off again.
+View → Toolbar → **Customize…** opens a section for each row of buttons (Format open; open Insert to change it). Its
+heading says how many buttons it shows and hides. Tick the buttons you want and untick the ones you don't; you can
+also add ones that are only in the menus, such as Heading 1, Code block, or Column break.
+
+- **Drag** a line by its grip (⠿) to move it; a blue line shows where it will land. This works with a finger too.
+- **From the keyboard**: Tab to a line's grip, press Space to pick it up, the arrow keys to move it, and Space to drop
+  it, or Escape to put it back where it was.
+- **Dividers** ("──── divider") mark where a row may wrap onto a new line on a narrow screen. **Add divider** puts one
+  after the shown buttons; drag it where you want it. Remove one with its **×**, or drag it out of the list.
+- **Restore defaults** puts back a row's own buttons and dividers.
+
+**Save** keeps it all; **Cancel** forgets it. The menus never change, so everything is still there.
+
+Your toolbar is kept in this browser for every document (or by the site, if it keeps it for you).
 
 ## Tools
 
@@ -580,11 +598,11 @@ Right-click in the text, in Tidy view or in the plain text box, for a small menu
 press **Shift+F10** or the **menu key**: it opens at the cursor. The few things you use most are at the top, and the
 rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
 
-- **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Strikethrough, Superscript, Subscript,
-  Code; Heading 1, 2, and 3, and Normal text; Quote, Bulleted list, and Numbered list) and **Insert ▸** (Citation…,
-  Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, and Break ▸). A citation, cross-reference, footnote,
+- **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Heading 1, 2, and 3, and Normal text;
+  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, and Quote) and **Insert ▸** (Equation…,
+  Figure…, Table; Footnote, Citation…, Cross-reference…; Break ▸ and Box…), in the menu bar's order and groups. A citation, cross-reference, footnote,
   or figure goes just after the selected words, never in their place.
-- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, Quote, and lists).
+- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, and Quote).
 - **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
   Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
   (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end

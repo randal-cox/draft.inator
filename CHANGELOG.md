@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- **The toolbar and menus come from one definition** (Randal, 26 Dec 2026: the Insert menu didn't match the insert
+  row's order and separators, nor the Format menu the format buttons; "Can we make this happen automatically without
+  you constantly having to repair it?"). New pure `src/editor/commands.js`: each Format and Insert command defined
+  once (`COMMAND_DEFS`: label, button name, icon or glyph, key), and one `LAYOUT` of groups per family, each command
+  marked with the surfaces it's on (row, menu, context). The Format and Insert menus, both rows of buttons, the
+  shortcut keys, and the context menu's Format ▸ and Insert ▸ (#145) are all drawn from it, so where a command is on
+  two of them its order and group are the same. Host commands plug into a `host` group (`createCommandRegistry`'s
+  `define`; #129's toolbar items, not yet merged, can use it). The `data-cmd` names are unchanged.
+  - **The menubar reads File, Edit, View, Format, Insert, Tools**: Format before Insert, as its row comes first.
+  - **Menus now match the rows**: Format is Heading 1–3 | Bold … Subscript | Link, Code, Code block | Bulleted list,
+    Numbered list, Quote (the format row gains the same dividers, Heading in a group of its own). Insert keeps
+    Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break ▸, Header or footer ▸
+    (Pages layout, #149, now in the registry as a menu-only submenu), Box | Edit
+    (Comment… joins its button's group, as #143 put the button). The context
+    menu's submenus follow the same order (they were Citation-first and Strikethrough-first), and its Break ▸ gains
+    Stop wrapping, as the menubar's has.
+  - **A guard test** (`test/commands.test.js`) fails if the Format or Insert menu disagrees with the rows in order or
+    groups for commands on both (`compareSurfaces`), for every combination of the `insert` option, or if editor.js
+    writes a Format or Insert item or button by hand; `test/browser/toolbar.check.cjs` compares the menus and rows as
+    drawn. docs/editor.md, "Commands and the toolbar", says how to add a command once.
+- **The toolbar wraps on small screens** instead of scrolling sideways. Under 40rem each row used to scroll, which hid
+  Box (#146's labelled button) off the right edge; it was there all along at wider widths. Now a row wraps at its
+  group dividers, never inside a group, and a divider is never drawn at the start of a line (the row's frame clips
+  it). A group wider than a whole line (Footnote, Citation, Cross-ref, Comment at 400 px) wraps inside itself rather
+  than being cut off. Checked at 1280, 900, 600, and 400 px: every button in view; at 400 px the rows take two and four
+  lines, so no overflow "…" menu is needed.
+- **Customize the toolbar** (View → Toolbar ▸ → Customize…; "Toolbar buttons" is now Toolbar ▸ → Show buttons). Each
+  row is a disclosure (Format open, the others closed) whose summary says "11 shown, 3 hidden". Inside, a line per
+  command the row can hold (menu-only ones too, such as Heading 1 or Code block), each with a grip and a checkbox, and
+  a "──── divider" line for each divider. Then Add divider and Restore defaults (per row), Cancel, and Save. After
+  Randal's review ("The arrow keys in my experience are SO annoying. We should be able to drag them around"):
+  - **Drag first.** Drag a line by its grip (⠿), with a drop line where it will land; pointer events, so a finger
+    works too, and the list scrolls near its edges. The Move up and Move down buttons are gone. From the keyboard, the
+    usual sortable-list pattern: on a grip, Space picks the line up, the arrow keys (Home, End) move it, Space drops
+    it, Escape puts it back, each step announced.
+  - **Dividers are yours.** By default they sit between the layout's groups; add one with Add divider, move it like
+    any line, and remove it with its × (shown on hover or focus) or by dragging it out of the list. A row wraps at its
+    dividers when narrow. The stored layout keeps them as `'|'`: `{ format: ['heading', '|', 'bold', …], insert: […] }`
+    (`TOOLBAR_DIVIDER`, `tidyDividers`, `layoutList` in `commands.js`).
+  - **The checkboxes** are the editor's own (accent colour, 1rem), and their focus ring goes round the whole line,
+    only from the keyboard, as the radios' does (before, a square ring sat offset from the rounded box and was clipped).
+  - Kept per person across documents in `localStorage` (`draft-inator:toolbar`), or by the host through the new
+    `toolbarStore` option (`{ get(), set(layout | null) }`); saving the defaults stores nothing. The menus never
+    change. New `src/editor/toolbar-dialog.js`, its list logic Node-tested (`test/toolbar-dialog.test.js`).
 - **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
   preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
   segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the
