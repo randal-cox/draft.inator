@@ -38,8 +38,9 @@
       `boxSignature`, `describeLook`, `applyBoxes`, `presetName` (import-review.js), `groupCaptions` (caption-review.js).
     - **Underlining:** `++underline++`, markdown-it's convention, drawn as `<u>` (markdown-extras.js); `_x_` couldn't be
       it, CommonMark already reads it as emphasis. **This adds syntax** (data contract, "The Markdown"). Format →
-      Underline (⌘U, Ctrl+U), a toolbar button, and the context menu's Format ▸ Underline; Google underlining (not a
-      link's) comes in as it, from the export and from a paste.
+      Underline (⌘U, Ctrl+U), a toolbar button, and the context menu's Format ▸ Underline, one entry in the command
+      registry (`commands.js`, #163: after Italic); Google underlining (not a link's) comes in as it, from the export
+      and from a paste.
     - **The table of contents is left out** (Google's content control and a TOC field alike), with a note: "use
       draft's own". **Links to a heading** become `[text](#slug)` (the anchor as GitHub and Python-Markdown's `toc`
       make it); to a labelled caption, `{ref …}`; to any other bookmark, their text, counted and named.
@@ -50,7 +51,8 @@
       (`src/editor/figure-width.js`). Each crop is listed with how much came off each side. A picture framed by a
       one-cell table is a figure (it used to come in as an empty table and a lost picture).
     - **Sections:** checked that a `w:sectPr`'s columns apply to the text before it (they sit at the section's end);
-      a test with one column, two, then one again. A paragraph starting with a tab no longer becomes code.
+      a test with one column, two, then one again. With the Pages layout (#149, now on main) such a section shows as
+      pages. A paragraph starting with a tab no longer becomes code.
     - **Fixed:** comments inside a one-cell table lost their anchors (the cell was read twice).
     - **Title:** a page whose Details title is already filled keeps it; the file's Title stays at the top of the text
       and the review offers it ("Use … as the page's title?"), taken on a click.

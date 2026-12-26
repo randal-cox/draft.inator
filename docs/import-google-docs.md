@@ -165,8 +165,8 @@ to look like it; they are not real documents. The field guide copies the shapes 
   properties sit at the **end** of the section they describe, so a `w:cols` applies to the text before it, never after;
   a section's `w:type` says how *it* starts. A document with a short one-column opening and the rest in two columns has
   a `w:sectPr` (no columns) in its opening's last paragraph and `w:cols w:num="2"` in the body's own: it comes in as
-  the opening, then `{break section | columns:2}`, then everything else. The editor's preview draws such a section as
-  one long two-column flow until it has pages (the Pages view, #149, not yet merged); printing breaks it into pages.
+  the opening, then `{break section | columns:2}`, then everything else. The Web view draws such a section as one long
+  two-column flow; View → Layout → Pages (#149) shows it as pages, as printing does.
 - **Table of contents:** a `w:sdt` whose `w:docPartGallery` is "Table of Contents", holding a `TOC \h \u \z \t …`
   field and a `w:hyperlink w:anchor` to each heading's bookmark, with the page number after a tab.
 - **Floating pictures** are `wp:anchor` with `wp:wrapSquare`, placed by `wp:positionH relativeFrom="column"` and a

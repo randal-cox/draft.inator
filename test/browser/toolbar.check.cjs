@@ -164,7 +164,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     const dialog = await openCustomize(page);
     assert.equal(await dialog.locator('details[data-row=format]').getAttribute('open'), '', 'Format row open');
     assert.equal(await dialog.locator('details[data-row=insert]').getAttribute('open'), null, 'Insert row closed');
-    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '11 shown, 3 hidden');
+    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '12 shown, 3 hidden');
     assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^11 shown, 3 hidden$/);
     assert.equal(await dialog.getByRole('button', { name: /^Move .* (up|down)$/ }).count(), 0, 'no Move up / Move down');
     assert.deepEqual((await lines(dialog, 'format')).slice(0, 4), ['heading', '|', 'bold', 'italic']);
@@ -187,7 +187,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     // Format: Strikethrough off, Heading 1 on.
     await dialog.getByRole('checkbox', { name: 'Strikethrough' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Heading 1' }).check();
-    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '11 shown, 3 hidden');
+    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '12 shown, 3 hidden');
     // Insert: open it, drag Box by its grip above Horizontal rule.
     await dialog.locator('details[data-row=insert] > summary').click();
     const insertLine = cmd => dialog.locator(`details[data-row=insert] li[data-cmd="${cmd}"]`);
