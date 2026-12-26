@@ -9,7 +9,7 @@ strict Content Security Policy is fine), embeds in any web app, and also adds Ci
 
 > "Behold, my draft.inator! Now the entire Tri-State Area will have to address my reviewer comments!" (Theandra)
 
-**Status: 0.6.0, "Writing Together"** (25 Dec 2026); see [the changelog](CHANGELOG.md).
+**Status: 0.6.0, "Writing Together"** (26 Dec 2026); see [the changelog](CHANGELOG.md).
 MIT licence.
 
 ## Start here

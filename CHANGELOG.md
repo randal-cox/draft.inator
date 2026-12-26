@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.6.0 · 2026-12-25 · Writing Together
+## 0.6.0 · 2026-12-26 · Writing Together
 
 **Upgrading:** everything is additive, but a few pages can look different. A heading `#` or `##` after a floated
 figure or box now starts below it (the new document setting `layout.clear_at`, default 2; set 0 for never, or 3 for
