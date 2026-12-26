@@ -221,6 +221,9 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   ...(sample === 'limit' && { documentDefaults: { word_count: { limit: 275, limits: { characters: 1500, pages: 1 }, words_per_page: 300 } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
   contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
+  // ?layouts=split,write: only those arrangements, as a host's `layouts` would; ?layoutkeys=off: no arrangement keys.
+  ...(new URLSearchParams(location.search).get('layouts') && { layouts: new URLSearchParams(location.search).get('layouts').split(',') }),
+  ...(new URLSearchParams(location.search).get('layoutkeys') === 'off' && { layoutKeys: false }),
   images: SAMPLE_IMAGES,
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.

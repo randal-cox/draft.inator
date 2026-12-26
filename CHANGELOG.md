@@ -40,6 +40,34 @@
     `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),
     tests in `test/gdocs.test.js`, and a browser check, `test/browser/gdocs-import.check.cjs`.
 
+- **The Box dialog, reworked like the Figure dialog** (Randal's review, 26 Dec 2026). Changes the dialog and how a box
+  is spaced; nothing a block reads or writes (`padding:` and its words were already in the grammar).
+  - Preset, Title, and Label at the top, always in view (Label was at the bottom).
+  - **Border & fill** (border, border style, border colour, fill) and **Layout** (width, float, align, and a new
+    **Padding** field) are the shared disclosures, closed by default, with one-line summaries ("thin solid sky, fill
+    sky"; "Floats right, 40% wide, normal padding").
+  - **Padding**: None, Tight, Normal, Roomy (`padding:none`, `small`, `medium`, `large`), or a custom length.
+  - The narrating help lines are gone: hints are hover titles and placeholders, and what a preset gives is a muted
+    "Default: the preset's …" in the field.
+  - Two panels when wide (form left; Preview and What it writes right), stacked when narrow; the buttons stay in view.
+  - **Spacing**: padding in `em`, a little roomier by default (`1em 1.25em`, was `.85rem 1.1rem`; `small` and `large`
+    likewise); a floated box keeps 1.25rem from the text beside and below it, like a box that doesn't float; titles a
+    touch further from the text. The dialog's preview now uses the page's margins and draws the title in capitals.
+  - Fixes: a custom value's input showed even when its select wasn't on Other… (a dialog rule's `display: block` beat
+    `hidden`); the dialog's field ids (`di-box-1-title`) could collide with a box's own title id in the preview, so a
+    label could point at the wrong element. New exports: `BOX_TOP_FIELDS`, `BOX_GROUPS`, `PADDINGS`,
+    `boxBorderSummary`, `boxLayoutSummary` (`box-dialog.js`). Tests: `test/box-dialog.test.js`; the browser check
+    `test/browser/box.check.cjs` covers the layout, Padding, and the stacked dialog.
+
+- **Keys for View → Arrangement** (Randal, 25 Dec 2026: "I want some keystroke shortcuts to switch between
+  side-by-side and edit-only… mostly in Tidy view with the preview at the side"). ⌘\ (Ctrl+\) goes to Write only
+  and back to the last two-pane arrangement (from Stacked, back to Stacked; from Preview only, to Write only, then the
+  two panes used before), also in View → Arrangement as **Show or hide the preview**; ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4)
+  choose Side by side, Stacked, Write only, or Preview only. The menu shows each key. They keep to `layouts`, leave
+  AltGr alone, announce the change ("Write only."), and are remembered as before; the new `layoutKeys: false` turns
+  them off. Pure parts in `src/editor/offered.js` (`layoutShortcut`, `toggleLayout`, `toggleLabel`,
+  `layoutKeyNames`); `test/browser/arrangement-keys.check.cjs`; the demo takes `?layouts=` and `?layoutkeys=off`.
+  The layout announcement no longer starts with "Layout:".
 - **Every dialog can be resized** (Randal, 25 Dec 2026: "all dialogs should be resizable so users can get a little
   more space on a large screen"). The movable-dialogs hook (`watchDialogs`, floating.js) now also gives every dialog,
   and the Find window, a grip in its bottom-right corner and resizable right and bottom edges, with pointer events;

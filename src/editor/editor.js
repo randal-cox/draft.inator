@@ -24,7 +24,7 @@ import { isGoogleDocsHTML, googleDocsToMarkdown } from './gdocs-html.js';
 import { tidySource } from './tidy.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
-import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
+import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
@@ -577,8 +577,9 @@ export function mountEditor(root, options = {}) {
   const GLYPHS = { h1: 'H1', heading: 'H2', h3: 'H3', normal: '¶', bold: 'B', italic: 'I', strike: 'S', sup: 'x²', sub: 'x₂' };
   const mark = cmd => GLYPHS[cmd] ? el('span', { class: 'di-mi-icon di-glyph ' + ({ bold: 'di-b', italic: 'di-i', strike: 'di-s' }[cmd] || ''), text: GLYPHS[cmd], 'aria-hidden': 'true' })
     : ICONS[cmd] ? (i => (i.setAttribute('class', 'di-icon di-mi-icon'), i))(icon(cmd)) : null;
-  const mi = (cmd, label, { key, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
-    [kind === 'menuitem' && mark(cmd), el('span', { text: label }), key && el('kbd', { class: 'di-key', text: keyName(key), 'aria-hidden': 'true' })].filter(Boolean));
+  // `key` is a letter with ⌘ (Ctrl), shown by keyName; `keyText` a key shown as given (View → Arrangement's ⌥⌘1).
+  const mi = (cmd, label, { key, keyText, kind = 'menuitem', extra = {} } = {}) => el('button', { type: 'button', role: kind, 'data-cmd': cmd, ...(kind !== 'menuitem' && { 'aria-checked': 'false' }), ...extra },
+    [kind === 'menuitem' && mark(cmd), el('span', { text: label }), (key || keyText) && el('kbd', { class: 'di-key', text: keyText || keyName(key), 'aria-hidden': 'true' })].filter(Boolean));
   const sep = () => el('div', { role: 'separator' });
   // No separator at either end of a menu, or two together, whichever items a host turned off.
   const tidySeparators = list => list.filter((x, i) => x.getAttribute('role') !== 'separator' ||
@@ -587,7 +588,12 @@ export function mountEditor(root, options = {}) {
   // What the host offers (offered.js): Insert items turned off are gone from the menus, the insert row, and the keys;
   // View → Arrangement lists only the `layouts` given, and is left out when there is only one.
   const INSERT = resolveInsert(o), INSERT_OFF = hiddenCommands(INSERT), OFFERED_LAYOUTS = resolveLayouts(o);
-  const layoutItems = LAYOUTS.filter(l => OFFERED_LAYOUTS.includes(l.id)).map(l => mi('layout', l.label, { kind: 'menuitemradio', extra: { 'data-layout': l.id } }));
+  // Each arrangement's key (⌥⌘1 to ⌥⌘4), and the toggle (⌘\) after them, shown unless the host turned the keys off
+  // (`layoutKeys: false`). The toggle is a menu item too, so it can be found and chosen without its key.
+  const LAYOUT_KEYS = o.layoutKeys !== false, LAYOUT_KEY_NAMES = layoutKeyNames(MAC);
+  const layoutItems = LAYOUTS.filter(l => OFFERED_LAYOUTS.includes(l.id)).map(l => mi('layout', l.label, { kind: 'menuitemradio', keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES[l.id], extra: { 'data-layout': l.id } }));
+  const toggleName = toggleLabel(OFFERED_LAYOUTS);
+  const layoutToggleItem = toggleName && mi('layout-toggle', toggleName, { keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES.toggle });
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
   const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
@@ -603,7 +609,7 @@ export function mountEditor(root, options = {}) {
   };
   const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
   // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
-  const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
+  const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', [...layoutItems, sep(), layoutToggleItem].filter(Boolean));
   const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
@@ -1776,13 +1782,18 @@ export function mountEditor(root, options = {}) {
   dCancel.addEventListener('click', () => { dialog.close(); source.focus(); });
 
   // ---------- The menus' settings ----------
+  // The last two-pane arrangement (Side by side or Stacked): where the toggle (⌘\) goes back to from Write only.
+  let layoutBack = 'split';
   function setLayout(id, quiet) {
     id = pickLayout(OFFERED_LAYOUTS, [id, root.dataset.layout]);   // only an arrangement the host offers
     root.dataset.layout = id;
+    if (id === 'split' || id === 'stacked') layoutBack = id;
     for (const item of layoutItems) item.setAttribute('aria-checked', String(item.dataset.layout === id));
     store.set('layout', id);
-    if (!quiet) announce(`Layout: ${LAYOUTS.find(l => l.id === id).label}.`);
+    if (!quiet) announce(`${LAYOUTS.find(l => l.id === id).label}.`);
   }
+  // View → Arrangement's toggle, and ⌘\: Write only, and back to the two panes (offered.js, toggleLayout).
+  COMMANDS['layout-toggle'] = () => { const to = toggleLayout(root.dataset.layout, OFFERED_LAYOUTS, layoutBack); if (to) setLayout(to); };
   function setToolbar(on, quiet) {
     root.classList.toggle('di-no-toolbar', !on);
     toolbarItem.setAttribute('aria-checked', String(on));
@@ -2389,6 +2400,27 @@ export function mountEditor(root, options = {}) {
     if (!path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
     e.preventDefault();
     printArticle();
+  });
+  // ⌘\ (Ctrl+\) toggles Write only and the two panes; ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4) choose an arrangement
+  // (offered.js, layoutShortcut). Heard as ⌘S is: anywhere in the editor, or with nothing focused when it is the page's
+  // only editor; not while one of its modal dialogs is open. A key for an arrangement the host doesn't offer (`layouts`)
+  // is left to the page and browser, and `layoutKeys: false` leaves them all. AltGr is left alone.
+  if (LAYOUT_KEYS && OFFERED_LAYOUTS.length > 1) document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || !root.isConnected) return;
+    const act = layoutShortcut({ key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey,
+      altGraph: !!e.getModifierState?.('AltGraph') }, MAC);
+    if (!act) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    const ours = path.includes(root) || path.some(n => n instanceof Element && n.matches?.('.di-versions, .di-tab-pop'));
+    const nobody = e.target === document.body || e.target === document.documentElement;
+    if (!ours && !(nobody && document.querySelectorAll('.di-editor').length === 1)) return;
+    let modal = false;
+    try { modal = !!root.querySelector('dialog:modal'); } catch { modal = !!root.querySelector('dialog[open]:not(.di-v-dialog)'); }
+    if (modal) return;
+    const to = act.toggle ? toggleLayout(root.dataset.layout, OFFERED_LAYOUTS, layoutBack) : OFFERED_LAYOUTS.includes(act.layout) ? act.layout : null;
+    if (!to) return;
+    e.preventDefault();
+    if (to !== root.dataset.layout) setLayout(to); else announce(`Already ${LAYOUTS.find(l => l.id === to).label.toLowerCase()}.`);
   });
   // ⌘S (Ctrl+S) anywhere in the editor: Save, when File has Save; otherwise the key is left to the page and browser.
   // Heard on the document, so it also works from the editor's dialogs and panels, and with nothing focused (after a

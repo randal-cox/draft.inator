@@ -92,6 +92,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
 | `layout` | The first arrangement: `'split'` (default), `'stacked'`, `'write'`, or `'preview'`. A choice the writer made, remembered under `storageKey`, wins |
+| `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them itself; View → Arrangement then shows no keys. Default on |
 | `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (see Equations and cross-references) |
 | `tidy` | `{ codemirror }`: Tidy view (see Tidy view) |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
@@ -378,6 +379,18 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
 | ⌘F | Find… | Anywhere in the editor, and with nothing focused when it is the page's only editor; in the Versions panel, Find with All versions chosen. Heard on the window before the page and the browser (Safari otherwise opens its own find); left alone in another field on the page and while one of the editor's modal dialogs is open. Left to the browser with `edit: { find: false }` or `edit: false` |
 | ⌘G, ⇧⌘G | Next and previous match | As ⌘F: anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
+| ⌘\ | Write only, and back | View → Arrangement's **Show or hide the preview**. From any arrangement to Write only; from Write only back to the last two-pane arrangement (Side by side, or Stacked if that was the last), so Stacked → Write only → Stacked and Preview only → Write only → the two panes used before. Keeps to `layouts`: without Write only, Preview only takes its place (**Show or hide the text**); with only Side by side and Stacked, it flips between them; with one arrangement, nothing. Anywhere in the editor (the Find window too), and with nothing focused when it is the page's only editor; not while a modal dialog is open |
+| ⌥⌘1 to ⌥⌘4 | Side by side, Stacked, Write only, Preview only | Shown in View → Arrangement. Heard as ⌘\ is. A key for an arrangement `layouts` leaves out is left to the page and browser. Ctrl+Alt+1 to 4 elsewhere; read from the physical key, since Option changes the character on a Mac. Not when AltGr is held (where Ctrl+Alt is AltGr, it types ², ³, and so on), as with ⌘⌥M |
+
+**Why these arrangement keys** (Randal, 25 Dec 2026: "keystroke shortcuts to switch between side-by-side and
+edit-only… mostly in Tidy view with the preview at the side"). ⌘\ is the split-view key in VS Code and other editors,
+and no browser (Safari, Chrome, Firefox, Edge) uses it; the text pane's own ⇧⌘\ (matching bracket) and ⌥⌘\
+(indent) are left alone, since Shift or Option means it isn't the toggle. ⌥⌘ with a number is free in those browsers
+(⌘1 to ⌘9 choose tabs, ⌃⌘1 is Safari's sidebar), apart from the editor's other keys (⌘S, ⌘F, ⌘G, ⌘E, ⌘M, ⌘P, ⌘K, ⌘B,
+⌘I, Alt+Shift+arrows, ⌘⌥M), and Ctrl+Alt+1 to 4 isn't a Windows or GNOME shortcut. A host that uses them turns them off
+with `layoutKeys: false`. Each change is announced to screen readers ("Write only."), and remembered with the
+arrangement. `offered.js` has the pure parts (`layoutShortcut`, `toggleLayout`, `toggleLabel`, `layoutKeyNames`), tested
+in Node; `test/browser/arrangement-keys.check.cjs` presses the keys in headless Chromium.
 
 ## The Tools menu
 
@@ -1449,7 +1462,7 @@ images in one sequence.
   or list (`containerAround`; the dialog says so first, and the announcement after), so it never writes a box that
   would be refused or split one.
 - **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
-  dialog's fields are labelled, its hints are tied to them, an invalid value is marked `aria-invalid` and said in an
+  dialog's fields are labelled, a field's problem is tied to it (`aria-describedby`), an invalid value is marked `aria-invalid` and said in an
   alert, and the preview is a named group whose summary is announced politely.
 - **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
   print light (`print-color-adjust: exact` with the print palette).
@@ -1457,6 +1470,21 @@ images in one sequence.
 - **The dialog** (Insert → Box…, a chip, or ⌘E in a box) writes only what changed (`writeBoxOpen`), so a hand-written
   line keeps its spelling, order, and options this editor doesn't know. Remove the box takes out its two lines and
   leaves its text. It is a `<dialog>` with an `<h2>`, like the others, so the movable-dialog hook picks it up.
+  **Its layout follows the Figure dialog's** (Randal's review, 26 Dec 2026): two panels, the form on the left and the
+  Preview above What it writes on the right, stacked when the dialog is narrow (a container query: the preview, the
+  form, then What it writes), with only the body scrolling so the heading and buttons stay in view. Preset, Title,
+  and Label are always in view at the top; Border & fill (border, style, colour, fill) and Layout (width, float,
+  align, padding) are the editor's shared disclosures (`disclosure.js`), closed by default and remembered for the
+  session, each with a one-line summary of the resolved box (`boxBorderSummary`, `boxLayoutSummary`: "thin solid
+  sky, fill sky"; "Floats right, 40% wide, normal padding"). A disclosure holding a field with a problem opens on
+  Save, and the problem is said beside the buttons. Labels name their fields and don't narrate: hints are hover
+  titles or placeholders, and a preset's value is the muted "Default: the preset's …" in the field. **Padding**
+  offers `padding:`'s existing words under friendlier names (`none`, `small`, `medium`, `large` as None, Tight,
+  Normal, and Roomy) and a custom length; nothing new is written.
+- **Spacing.** A box's padding is in `em` (default `1em 1.25em`, the same as `padding:medium`; `small` `.55em .8em`,
+  `large` `1.5em 1.85em`), so the room inside follows the text's size. A floated box keeps 1.25rem from the text
+  beside and below it, the same as a box that doesn't float keeps above and below (before: 1.5rem beside, 1rem
+  below). The dialog's preview no longer narrows those margins, and draws the title as the page does.
 - **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure. A host
   turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
