@@ -59,7 +59,7 @@ Making long documents easy to find your way around, and making the source calm.
 - [ ] `{toc}`, with page numbers in Pages view.
 - [ ] Source maps: click the preview and the text is selected (#118).
 - [ ] One Problems list, fed by every tool.
-- [ ] A Styles tab: fonts, sizes, and spacing for the preview and print.
+- [ ] A Styles tab: fonts, sizes, and spacing for body text, H1–H6, captions, and boxes, in layers like other settings: the site or app sets defaults, a document overrides them, and screen and print have separate values (print often differs).
 - [ ] A small-screen deep dive.
 
 ### 0.10 · "The app's things"
