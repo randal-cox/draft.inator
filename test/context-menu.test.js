@@ -217,3 +217,15 @@ test('Remove on lines of their own: the lines and one blank line; a box\'s start
   assert.equal(apply(b, removeChip(b, open, { pair: close })), 'Before.\n\nInside, kept.\n\nAfter.\n');
   assert.equal(apply(b, removeChip(b, close, { pair: open })), 'Before.\n\nInside, kept.\n\nAfter.\n');
 });
+
+test('Stop wrapping: in Insert ▸ Break ▸ always, and at the top as Stop wrapping here only just after a floated figure or box', () => {
+  assert.match(sub({ kind: 'empty', has: ALL }, 'insert'), /break\[break-page break-column break-section break-wrap\]/);
+  assert.ok(!ids({ kind: 'empty', has: ALL }).includes('wrap-here'), 'not offered at the top elsewhere');
+  assert.deepEqual(ids({ kind: 'empty', has: ALL, afterFloat: true }).slice(0, 5), ['paste', '|', 'wrap-here', 'insert', 'format']);
+  const it = contextMenuItems({ kind: 'empty', has: ALL, afterFloat: true }).find(x => x.id === 'wrap-here');
+  assert.equal(it.label, 'Stop wrapping here');
+  // Only at a caret, only where breaks are offered, and not in a heading, a list, a quote, a table, or code.
+  assert.ok(!ids({ kind: 'selection', has: ALL, afterFloat: true }).includes('wrap-here'));
+  assert.ok(!ids({ kind: 'empty', has: { ...ALL, break: false }, afterFloat: true }).includes('wrap-here'));
+  assert.ok(!ids({ kind: 'empty', has: ALL, afterFloat: true, line: { heading: 2 } }).includes('wrap-here'));
+});

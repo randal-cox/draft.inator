@@ -202,3 +202,15 @@ test('Insert → Box in a quote or a list goes around the whole of it, never spl
   assert.equal(put('One.\n\nTwo.', 6, 6).around, undefined);
   assert.equal(put('One.\n\nTwo.', 6, 6).text, 'One.\n\n{box}\n\n{box end}\n\nTwo.');
 });
+
+test('afterFloat: just after a floated figure or box (its line, then only blank lines), and not where {break wrap} already follows', async () => {
+  const { afterFloat } = await import('../src/editor/breaks.js');
+  const end = PAGE.indexOf(FIG) + FIG.length;
+  assert.equal(afterFloat(PAGE, end, [end]), true, 'at the end of the figure line');
+  assert.equal(afterFloat(PAGE, end + 2, [end]), true, 'at the start of the paragraph after it');
+  assert.equal(afterFloat(PAGE, end + 5, [end]), false, 'inside that paragraph');
+  assert.equal(afterFloat(PAGE, end - 3, [end]), false, 'before the end of the figure');
+  assert.equal(afterFloat(PAGE, end, []), false, 'no float');
+  const done = `${FIG}\n\n{break wrap}\n\nBelow.`, e2 = FIG.length;
+  assert.equal(afterFloat(done, e2 + 1, [e2]), false, 'a {break wrap} is already next');
+});
