@@ -12,9 +12,9 @@ const show = groups => groups.map(g => g.items.map(i => (i.submenu ? `${i.id}[${
 test('the menus and rows, drawn from the one layout', () => {
   assert.equal(show(layoutFor('format', 'row')), 'heading | bold italic strike sup sub | link code | ul ol quote');
   assert.equal(show(layoutFor('format', 'menu')), 'h1 heading h3 | bold italic strike sup sub | link code codeblock | ul ol quote');
-  assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference | rule break-page box | edit');
+  assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page box | edit');
   assert.equal(show(layoutFor('insert', 'menu')),
-    'equation figure table | footnote citation reference | rule break[break-page break-column break-section break-wrap] box | edit');
+    'equation figure table | footnote citation reference comment | rule break[break-page break-column break-section break-wrap] box | edit');
   assert.equal(show(layoutFor('format', 'context', { ids: 'context' })), 'h1 h2 h3 normal | strike sup sub | code | ul ol quote');
   assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box');
   assert.deepEqual(MENUBAR_ORDER, ['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
@@ -24,8 +24,8 @@ test('the menus and rows, drawn from the one layout', () => {
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
   const off = new Set(['equation', 'figure', 'table', 'break-page', 'break-column', 'break-section', 'break-wrap', 'rule', 'box']);
   const has = id => !off.has(id);
-  assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference | edit');
-  assert.equal(show(layoutFor('insert', 'row', { has })), 'footnote citation reference | edit');
+  assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment | edit');
+  assert.equal(show(layoutFor('insert', 'row', { has })), 'footnote citation reference comment | edit');
 });
 
 test('every command in the layout is defined once, with a label; every definition is placed', () => {
@@ -43,7 +43,7 @@ test('every command in the layout is defined once, with a label; every definitio
 // both. It runs on every combination of what a host can turn off, so no configuration can make them disagree; the
 // browser check (test/browser/toolbar.check.cjs) runs the same comparison on the menus and rows as drawn.
 test('guard: the Format and Insert menus agree with the button rows, and the context submenus with the menus', () => {
-  const optional = ['equation', 'figure', 'citation', 'reference', 'table', 'footnote', 'rule', 'box', 'break-page'];
+  const optional = ['equation', 'figure', 'citation', 'reference', 'comment', 'table', 'footnote', 'rule', 'box', 'break-page'];
   for (let mask = 0; mask < 1 << optional.length; mask += 7) {
     const off = new Set(optional.filter((_, i) => mask & (1 << i)));
     const has = id => !off.has(id) && !(off.has('break-page') && id.startsWith('break-'));
@@ -98,7 +98,7 @@ test('the registry: run, isEnabled, isChecked bound by the editor; a host\'s com
   assert.equal(reg.isChecked('edit'), true); assert.equal(reg.isChecked('bold'), false);
   assert.throws(() => reg.bind('nope', {}), /No command/);
   reg.define({ id: 'define', label: 'Look up', run: () => ran.push('define') });
-  assert.equal(show(layoutFor('insert', 'row', { extra: reg.extra() })), 'equation figure table | footnote citation reference | rule break-page box | define | edit');
+  assert.equal(show(layoutFor('insert', 'row', { extra: reg.extra() })), 'equation figure table | footnote citation reference comment | rule break-page box | define | edit');
   assert.equal(show(layoutFor('insert', 'menu', { extra: reg.extra() })).split(' | ')[3], 'define');
   assert.deepEqual(compareSurfaces(layoutFor('insert', 'menu', { extra: reg.extra() }), layoutFor('insert', 'row', { extra: reg.extra() })), []);
   assert.throws(() => reg.define({ id: 'box', label: 'Box' }), /already defined/);
@@ -116,7 +116,7 @@ test('a writer\'s toolbar: which commands each row shows, in their order, with d
   assert.equal(show(rowLayout('insert', user)), show(layoutFor('insert', 'row')), 'a row left out is the default');
   assert.equal(show(rowLayout('insert', { insert: ['box', 'equation', 'figure', 'citation'] }, { has: id => id !== 'figure' })), 'box | equation | citation');
   for (const bad of [null, 'x', [], { format: 'x' }]) assert.equal(normalizeToolbarLayout(bad), null);
-  assert.deepEqual(defaultToolbarLayout().insert, ['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'rule', 'break-page', 'box', 'edit']);
+  assert.deepEqual(defaultToolbarLayout().insert, ['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'comment', 'rule', 'break-page', 'box', 'edit']);
 });
 
 test('the toolbar store: this browser\'s storage, or the host\'s; Restore defaults forgets it', async () => {

@@ -19,9 +19,9 @@ export const ROWS = Object.freeze(['format', 'insert']);
 /**
  * Every Format and Insert command once. `label`: its name in a menu; `button`: its name on a button, where shorter;
  * `glyph`: what a button shows instead of an icon (its name then starts with it: "x², Superscript"); `key`: the
- * shortcut, a letter with ⌘ or Ctrl (Shift+ for a shifted one); `show`: the button shows its name beside its icon;
+ * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
- * `needs`: what must be loaded for it to be there (`math`, `figure`, `cite`), else it's absent everywhere.
+ * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`), else it's absent everywhere.
  * Icons are the editor's, by the command's id (ICONS in editor.js).
  */
 export const COMMAND_DEFS = Object.freeze([
@@ -47,6 +47,7 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'footnote', label: 'Footnote', show: true },
   { id: 'citation', label: 'Citation…', button: 'Citation', show: true, needs: 'cite' },
   { id: 'reference', label: 'Cross-reference…', button: 'Cross-ref', show: true, needs: 'math' },
+  { id: 'comment', label: 'Comment…', button: 'Comment', key: 'Alt+M', show: true, needs: 'comments', title: 'Comment on the selected words' },
   { id: 'rule', label: 'Horizontal rule' },
   { id: 'break-page', label: 'Page break', hint: 'Insert, then Break, has column and section breaks' },
   { id: 'break-column', label: 'Column break' },
@@ -79,7 +80,8 @@ export const LAYOUT = Object.freeze({
   insert: Object.freeze([
     // Randal's three groups: the numbered things; the things that point elsewhere; layout. Then Edit.
     Object.freeze({ id: 'numbered', items: Object.freeze([at('equation', [R, M, C]), at('figure', [R, M, C]), at('table', [R, M, C])]) }),
-    Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C])]) }),
+    // Comment… with them (Randal's review of #143); in the context menu it's an added item at the top (comments.js).
+    Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
       at('box', [R, M, C])]) }),

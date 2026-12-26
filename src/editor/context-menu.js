@@ -12,7 +12,7 @@
 // can be changed there (lineFormat), and what doesn't fit the line is left out (no Table in a table, no Box in a box).
 //
 // Other features add their own items through the registry (createContextItems: `add({ id, label, icon, when, run })`),
-// as comments will ("Comment…" on a selection). Hosts add theirs with the `contextMenu` option:
+// as comments do ("Comment…" on a selection, "Open comment thread" in one). Hosts add theirs with the `contextMenu` option:
 //
 //   contextMenu: false                                   no menu: the browser's own, as before
 //   contextMenu: { items: [{ id: 'define', label: 'Look up…', when: ctx => ctx.kind === 'selection',

@@ -22,7 +22,7 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts, in the same order and groups as the Format and Insert menus: the
   first formats (Heading | Bold, Italic, Strikethrough, Superscript, Subscript | Link, Code | lists, Quote); the second
-  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref | Horizontal rule, Page break, Box), with **Edit**
+  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box), with **Edit**
   for the block at the cursor. On a narrow screen a row wraps onto more lines, between groups, so every button stays in
   view. View → Toolbar → **Customize…** chooses which buttons each row shows; see [Customize the toolbar](#customize-the-toolbar).
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
@@ -107,6 +107,8 @@ form). **All versions** searches every version kept instead of your text. Escape
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar ▸** | **Show buttons** hides or shows the two rows of buttons (the menus stay); **Customize…** chooses which buttons each row shows, and their order. See [Customize the toolbar](#customize-the-toolbar) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
+| **Show resolved comments** | Off by default: a resolved comment's words aren't highlighted in the preview, and its chips in Tidy view are faint. Turn it on to see resolved comments as well. The Comments list's **Show resolved** is the same switch. Remembered while the tab is open |
+| **Show comments in preview** | On by default. Turn it off to read the preview as clean text, with no comment highlights at all (the comments are still there, in the list and in Tidy view). Remembered while the tab is open |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
 | **Proofread: just the prose** | Only your paragraphs, headings, list items, quotes, and footnotes, one box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as grey words you can't change. **Done** (or Escape) puts your changes back into the article as one step that Undo takes back; **Discard changes** leaves without writing. If a grey word is deleted or moved, that paragraph is marked and left as it was, with **Restore this paragraph** |
 
@@ -128,6 +130,7 @@ selected words (or the lines the cursor is on), and Undo takes it off again.
 | **Footnote** | Puts a numbered mark after the cursor and a line for the note at the end of the article, and takes you there to type it |
 | **Citation…** | The Cite form. See [Citations](#citations) |
 | **Cross-reference…** | Refers to a numbered equation, figure, or table ("see Eq. 2"), chosen from a list; the number follows it wherever it moves |
+| **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
@@ -290,7 +293,9 @@ Where the site keeps versions, Tools also has:
   one. **Inline** shows one column; **Side by side** shows the older on the left and the newer on the right. A line
   at the top says how much changed ("+120 words, −45, 3 paragraphs moved"). A changed setting in a figure, box, or
   citation is said in words above the change ("Figure 2 (wave): frequency 2 → 3"), not left as one long tag swapped
-  for another.
+  for another. What happened to comments is listed above the text, in words ("Comment k3x9: Jun Park replied",
+  "Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”"), and a comment's tags in
+  the text show as small Comment and end chips.
 - **Tools → Who wrote what** underlines each stretch of your text in the colour and line of the person whose version
   brought it in, with a list of everyone, their words, and their share. Point at a stretch (or Tab to the text and use
   the arrow keys) to see who, when, and how ("Ada Quinn, 20 Dec, replaced Jun Park’s wording"). A setting someone
@@ -352,6 +357,43 @@ Text wraps beside a floated box, or a figure set to the left or right with **wra
 - **a `{break wrap}` line**, anywhere: Insert → Break → Stop wrapping. What follows starts below the float, on screen
   and in print. It is invisible in the preview and in print (only its effect is left); you see it as a chip in Tidy
   view.
+
+## Comments
+
+A comment is a note on some words for the next person: a question, a doubt, a "check this". Others reply, and when
+it's settled someone resolves it. Comments stay with the page (in its versions too) and are **never published**:
+not in the preview a reader sees, not in print, not in an HTML export.
+
+- **To comment,** select the words and choose **Insert → Comment…** (⌘⌥M, or Ctrl+Alt+M), or the **Comment**
+  button beside Footnote and Citation. Write your note and choose Comment. With nothing selected, the comment goes at the cursor, as a point. If the site doesn't know your
+  name, the dialog asks for it once (this browser remembers it).
+- **To read and reply,** click the highlighted words in the preview (or press Enter on them), or, in Tidy view, the
+  small Comment chip where they start. The dialog shows the words, every message with who wrote it and when, and a
+  Reply box. **Resolve** when it's settled (it says who resolved it, and when); **Reopen** brings it back;
+  **Delete thread…** removes the comment and its messages and leaves the words. Each message has its writer's
+  picture (or initials) beside their name.
+- **Messages can use a little Markdown:** `*emphasis*`, `**bold**`, `` `code` ``, `[a link](https://…)`, and a blank
+  line between paragraphs. Anything else shows as you typed it.
+- **Urgent:** the small flag in a comment's dialog marks it urgent. Urgent comments show a small flag in the list and
+  beside their words, and the list can show only those. Most comments won't need it.
+- **To see them all,** choose **Tools → Comments…**, or the "3 comments" in the status line: a filter, **Urgent
+  only**, **Show resolved** (the same switch as View → Show resolved comments), and the list in the order of the text.
+  **Copy report** puts them on the clipboard, for an email.
+- **Right-click** (or Shift+F10) on selected words for **Comment…**, or inside highlighted words for **Open comment
+  thread**.
+- **Resolved comments are hidden** unless View → **Show resolved comments** is on. To read the preview with no
+  highlights at all, turn off View → **Show comments in preview**.
+- Comments may overlap: two people can comment on words that cross, or on exactly the same words, and a comment can
+  run from one paragraph (or box) into another. Where they overlap, the highlight is deeper.
+- In the text, the commented words sit between two small tags, `{comment id:k3x9}` and `{comment end | id:k3x9}`
+  (in Tidy view, a Comment chip and an "end" chip). Leave them be: deleting one leaves the comment without its words,
+  and it shows in the list as "its words were deleted". The messages themselves are kept at the end of the page,
+  out of sight in the editor: change them only through the comment dialogs.
+- Some sites open the editor for **comments only** (for a reviewer): the text can't be changed, but you can select
+  words, comment, reply, and resolve.
+
+Not the same thing: `comment:"…"` inside another tag (`{figure … | comment:"check the licence"}`) is a private note
+on that one tag, with no replies. It is kept as written and never shown.
 
 ## Footnotes, breaks, and other marks
 
@@ -502,6 +544,7 @@ instead. A site can turn the arrangement keys off.
 | ⌘B, ⌘I, ⌘K | Bold, italic, link |
 | ⌘E | Edit the block at the cursor |
 | ⌘M | Equation |
+| ⌘⌥M (Ctrl+Alt+M) | Comment on the selection |
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
 | ⌘P | Print (the article alone) |

@@ -576,6 +576,95 @@ The bell tolls once, and the water stills.
   unreleased, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
   a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
+### Comments (unreleased)
+
+Notes left on a stretch of text for the next person, with replies going back and forth. **Never published.** Two
+parts, both in the page's own text, so comments travel with the file, its versions, and its merges (Randal, 25 Dec
+2026: not stored by the host; not inside the anchor tag):
+
+```
+The road ends at a flooded nave. {comment id:k3x9}Grey water laps the lowest pews{comment end | id:k3x9}.
+The villagers leave salt on the bank.{comment point | id:r2d5}
+
+{comment threads}
+{
+  "k3x9": {
+    "messages": [
+      { "by": "Mara Ellison", "at": "2026-12-24T10:02:00Z", "text": "Is the bell *visible* from the nave?" },
+      { "by": "Jun Park", "at": "2026-12-24T11:15:00Z", "text": "Only heard.", "actor": { "id": "jun-park" } }
+    ],
+    "resolved": { "by": "Mara Ellison", "at": "2026-12-24T12:00:00Z" }
+  },
+  "r2d5": { "messages": [ { "by": "Ada Quinn", "at": "2026-12-24T13:40:00Z", "text": "Three stories here?" } ], "tags": ["urgent"] }
+}
+{comment end}
+```
+
+- **Anchors** are inline tags anywhere in the prose (not only on lines of their own), outside code, maths, HTML
+  comments, and other tags: `{comment id:ID}` opens a stretch, `{comment end | id:ID}` ends it (`{comment end id:ID}`
+  is read too), and `{comment point | id:ID}` marks a point. `comment` is a tag with no head (`head: 'none'` in the
+  tag language), so `id:` is an option. An id is a letter or digit, then letters, digits, `_`, and `-`, at most 32
+  (`3`, `k3x9`); the editor makes four-character ids so that two people adding comments at once don't collide.
+- **Paired by id, never by nesting.** Comments may cross (`{comment id:3} A {comment id:4} B {comment end | id:3} C
+  {comment end | id:4}`), cover the same words, and start in one paragraph, box, or audience block and end in
+  another. An opener with no end, an end with no opener, an id used twice, an anchor with no thread, and a thread with
+  no anchor are problems, located by line and column, and kept as written.
+- **The store** is one block at the end of the text: `{comment threads}` and `{comment end}`, each a line of its own,
+  around a JSON object keyed by id. Each thread holds `messages` (each `{ by, at, text }`, plus `actor: { id, kind? }`
+  when the host named the writer), and `resolved: { by, at }` when resolved, or `reopened: { by, at }` when reopened.
+  `at` is ISO 8601 in UTC; `text` is Markdown and never holds a tag (the editor writes braces as `\u007b` and
+  `\u007d`). The editor shows a safe subset of the Markdown: `*emphasis*`, `**strong**`, `` `code` ``,
+  `[links](https://…)` (http and https only), line breaks, and paragraphs; everything else, HTML included, shows as
+  text.
+- **Tags** (added 25 Dec 2026): a thread may hold `tags`, a list of strings. The editor reads and writes one,
+  `"urgent"` (Mark urgent in its dialogs), and keeps every other tag as written, in order, so the list can grow into a
+  tag system. A thread with no tags has no `tags` key. A `tags` that isn't a list is kept as written, and the editor
+  won't change it. Merging treats tags as a set: a tag either side added is on, one either side took off is off. Keys this doesn't know, in a thread or a message, are kept, in order. A store that isn't
+  valid JSON is reported, kept as written, and not changed by the editor until someone fixes it.
+- **Not edited by hand in the editor.** The editor keeps the store out of the text box and Tidy view, and puts it
+  back byte for byte wherever the whole text is read (Save, `editor.text`, versions, merges, a Markdown export).
+  Only the comment dialogs change it, and they rewrite only the JSON (formatted one message per line).
+- **Never published.** A host removes comments before rendering: `stripComments(text)` (`comments.js`) takes out
+  every `{comment …}` tag (known or not; a tag alone on its line goes with its line) and the store with the blank
+  lines before it; an unclosed store is taken out to the end of the text (fails closed). `renderArticle` does this by
+  default and checks its HTML (`assertNoComments`), throwing `CommentLeakError` if a tag, the store, the editor's
+  highlights, or a message's words would reach the page. A build can run the same check on its output. Comments
+  aren't an audience: no `{access …}` passage shows them to anyone.
+- **The comment: option** that any tag may carry (`{figure … | comment:"check the licence"}`) is a different thing: a
+  writer's private note on that one tag, with no thread, kept as written by that tag's own block. Nothing here reads
+  or writes it.
+- **Merging** treats the store as data: replies either side added are all kept, in time order; a thread one side
+  deleted is gone unless the other side added to it; resolving and reopening take the later change. Anchors merge as
+  part of the prose (each tag one atom).
+
+#### People (added 25 Dec 2026)
+
+Who wrote each message, as the host knows them, so the editor can show a small picture beside each name. Nothing
+about people is written into the page: a message keeps only `by` (the name) and `actor.id`. The host passes people to
+the editor, as mountEditor's `people` option or `window.DRAFT_PEOPLE` (the option wins):
+
+```js
+people: {
+  'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.png' },   // by actor id …
+  'Jun Park': { initials: 'JP', colour: '#0f766e' },                      // … or by name
+  'review-bot': { name: 'Review bot', kind: 'model' }
+}
+// or a function, given { id, name, kind }, returning the same shape (or null):
+people: actor => directory.lookup(actor.id)
+```
+
+- Each person is `{ name?, avatar?, initials?, colour?, kind? }`, all optional. A message is looked up by its
+  `actor.id`, then by its `by`. The `actor` option (`{ id, name, kind }`) is the writer's own entry and may carry the
+  same `avatar`, `initials`, and `colour`; what `people` says wins.
+- `avatar` is an image address: `http(s):`, a path on the site, `blob:`, or `data:image/…`. Any other scheme is refused.
+  It is shown in an `<img>` with `alt=""` and `referrerpolicy="no-referrer"`, so the host's Content Security Policy
+  must allow its origin in `img-src`. A picture that fails to load gives way to the initials.
+- With no picture: `initials` (or the first letters of the first and last words of the name) on `colour` (any CSS
+  colour, set through the CSSOM as `--di-avatar-bg`, never a style attribute), or on one of eight colours worked out
+  from the name, the same every time.
+- `kind: 'model'` (on the person, or on a message's `actor`) gives a square-cornered avatar with a small mark, and
+  "(model)" for screen readers.
+
 ## The Markdown (0.5.0)
 
 An article's text is CommonMark with GitHub's tables and `~~strikethrough~~`, plus three things a host's renderer
@@ -703,6 +792,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - Unreleased (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
   `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
   gain `box`). A page with no boxes is drawn as before.
+- Unreleased (additive): comments, `{comment id:…}` … `{comment end | id:…}` and `{comment point | id:…}` in the text,
+  with the threads as JSON in `{comment threads}` … `{comment end}` at its end (above). Never published: a host runs
+  `stripComments` before rendering, as `renderArticle` does. A page with no comments is drawn as before. (The tag-language
+  proposal, #132, reserved `comment:` as an option and proposed no comment tag; this adds the tag, with id-paired
+  anchors, for Randal's decision.)
 
 - Unreleased (additive, next 0.x): live figures. A figure's first part may be `js:<name>`, a renderer the host
   registered, with its typed settings as options in the same tag; static drawings are stamped SVGs (above). The Figure

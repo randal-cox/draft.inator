@@ -6,8 +6,8 @@
 //   - the menubar reads File, Edit, View, Format, Insert, Tools;
 //   - the Format and Insert menus, as drawn, have the rows' order and groups for the commands both have (the guard
 //     test, test/commands.test.js, checks the layout; this checks the page);
-//   - at 1280, 900, 600, and 400 px the rows wrap only at their dividers: no group split across lines, no divider at
-//     the start of a line, every button inside the window, and Box always in view;
+//   - at 1280, 900, 600, and 400 px the rows wrap only at their dividers: no group split across lines (unless the group
+//     alone is wider than a line), no divider at the start of a line, every button inside the window, and Box in view;
 //   - View → Toolbar → Customize…: a button hidden and one moved, kept after a reload, then Restore defaults.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -43,7 +43,12 @@ const measure = page => page.evaluate(() => [...document.querySelectorAll('.di-r
     const gr = g.getBoundingClientRect();
     const before = getComputedStyle(g, '::before');
     const dividerX = gr.left + parseFloat(before.left);
-    return { group: g.dataset.group, cmds: buttons.map(b => b.dataset.cmd), top: Math.round(gr.top), tops,
+    // Its width on one line, and the room a line of the row has: a group wider than a whole line is the one case
+    // that may wrap inside itself (four labelled buttons at 400 px), rather than be cut off.
+    const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
+    const natural = buttons.reduce((w, b) => w + b.getBoundingClientRect().width, 0) + gap * (buttons.length - 1);
+    const room = fr.width - parseFloat(getComputedStyle(frame).paddingRight) - parseFloat(getComputedStyle(g.parentElement).paddingLeft) - 1;
+    return { group: g.dataset.group, cmds: buttons.map(b => b.dataset.cmd), top: Math.round(gr.top), tops, fits: natural <= room,
       dividerShown: dividerX >= fr.left, inside: buttons.every(b => { const r = b.getBoundingClientRect(); return r.left >= fr.left - 1 && r.right <= fr.right + 1 && r.right <= innerWidth; }) };
   });
 }));
@@ -90,10 +95,10 @@ const menuGroups = (page, name) => page.evaluate(name => {
       const rows = await measure(page);
       const lines = [];
       for (const row of rows) {
-        const tops = [...new Set(row.map(g => g.top))];
-        lines.push(tops.length);
+        lines.push(new Set(row.flatMap(g => g.tops)).size);   // lines of buttons as drawn
         for (const [i, g] of row.entries()) {
-          assert.equal(g.tops.length, 1, `${g.group}: its buttons on one line (${g.tops.join(', ')})`);
+          if (g.fits) assert.equal(g.tops.length, 1, `${g.group}: its buttons on one line (${g.tops.join(', ')})`);
+          else console.log(`     ${g.group} is wider than a line here, so it wraps inside itself (${g.tops.length} lines)`);
           assert.ok(g.inside, `${g.group}: every button inside the window`);
           const startsLine = i === 0 || row[i - 1].top !== g.top;
           assert.equal(g.dividerShown, !startsLine, `${g.group}: a divider only between groups on one line`);
