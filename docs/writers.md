@@ -29,6 +29,12 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 - **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
   [The context menu](#the-context-menu).
 - **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
+- **Every dialog can be moved and resized.** Drag its title bar to move it (or Tab to the title bar and use the arrow
+  keys). Drag the grip in its bottom-right corner, or its right or bottom edge, to make it bigger or smaller: on a large
+  screen, give the Figure dialog more room and it spreads into two panels, or Document settings and a tab's example
+  sits beside its settings. From the keyboard, Tab to the grip and use the arrow keys (Shift for bigger steps). Double-click the grip, or press Enter on it, to put
+  back its usual size. Each kind of dialog opens again where you left it, at the size you left it, until you close the
+  page. However small you make it, its heading and its buttons stay in view, and the middle scrolls.
 
 ## File
 
@@ -82,7 +88,7 @@ Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste, and Select all; Undo reaches back
 is in File → Versions…. **Find…** (⌘F) and **Find in versions…** open the Find window.
 
 **The Find window** stays open while you write. Move it out of the way by dragging its title bar (or Tab to the title
-bar and use the arrow keys). Type what to find; Enter or **Next** goes to the next match, Shift+Enter or **Previous**
+bar and use the arrow keys), and resize it by its corner grip like any dialog. Type what to find; Enter or **Next** goes to the next match, Shift+Enter or **Previous**
 back, and ⌘G works from anywhere. Every match is marked in your text in yellow, and the one you're on in orange, with
 the preview marked too; untick **Show matches** to mark only the one you're on. **Case sensitive**, **Entire word**,
 and **Grep** (a pattern, for those who know them; `$1` in Replace puts back what its first brackets matched) change
@@ -96,7 +102,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 
 | Item | What it does |
 |---|---|
-| **Arrangement ▸** | Side by side, stacked, write only, or preview only |
+| **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
 | **Toolbar buttons** | Hides or shows the two rows of buttons (the menus stay) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
@@ -296,18 +302,24 @@ insert row). With the cursor in a block quote or a list, the box goes around the
 so): a box can't go inside one. The dialog shows the box as it will look, with text around it, and what it will
 write:
 
-- **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
-  for this box only.
-- **Title:** a heading on the box's top line. Screen readers announce the box by it.
-- **Border**, **Border style**, **Border colour**, and **Fill:** thin, medium, or thick (or pixels); solid, dashed,
-  dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
-  a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
-- **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
-- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading of level 2 or
-  above (`#` or `##`; the document setting **Layout**, below), or where you put a `{break wrap}` line, and on a
-  narrow screen the box is full width.
-- **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
-  numbered.
+- **Preset**, **Title**, and **Label**, always at the top. The preset is a named look (Sidebar, Note, Warning,
+  Read aloud, and any your site adds); everything below changes it for this box only, and a field left at its default
+  shows what the preset gives, greyed ("Default: the preset's sky"). The title is a heading on the box's top line,
+  which screen readers announce it by. The label, `box:name`, is only for referring to the box: `{ref box:name}`
+  reads as its title (boxes aren't numbered).
+- **Border & fill** (closed, with a line saying what it holds, such as "thin solid sky, fill sky"): **Border** thin,
+  medium, or thick (or pixels); **Border style** solid, dashed, dotted, double, or none; **Border colour** and
+  **Fill**, a colour from the palette, which looks right in light and dark mode and prints lightly, or a CSS colour
+  of your own (`#f6edd6`). A value that isn't a colour is refused.
+- **Layout** (closed, "Floats right, 40% wide, normal padding"): **Width**, fit the text, the full column, a share of
+  it (40%), or a length (30em); **Float**, left or right, and the text wraps around the box. It stops wrapping at the
+  next heading of level 2 or above (`#` or `##`; the document setting **Layout**, below), or where you put a
+  `{break wrap}` line, and on a narrow screen the box is full width; **Align**, for a box that doesn't float;
+  **Padding**, the room between the border and the text: None, Tight, Normal (the default), Roomy, or a length of
+  your own (`1.5em`).
+
+Hover over a field for a hint. On a wide screen the choices are on the left and the preview and the line it writes
+are on the right; on a narrow one they're stacked, with the preview first.
 
 In the text, a box is a line above and a line below, with ordinary Markdown between them (paragraphs, lists,
 emphasis, citations, maths, and footnotes, which are numbered as if the box weren't there):
@@ -511,6 +523,10 @@ right-click. A site can also turn this menu off, leaving the browser's.
 
 ## Keys
 
+On Windows and Linux, Ctrl takes the place of ⌘, and Alt of ⌥ (Ctrl+\, Ctrl+Alt+1). Where Ctrl+Alt is AltGr on your
+keyboard and types a character (Ctrl+Alt+2 is ² on a German one), it still types it: choose from View → Arrangement
+instead. A site can turn the arrangement keys off.
+
 | Keys | |
 |---|---|
 | ⌘S | Save |
@@ -521,6 +537,8 @@ right-click. A site can also turn this menu off, leaving the browser's.
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
 | ⌘P | Print (the article alone) |
+| ⌘\ | Write only, and back to the preview beside it (or below it, if you were using Stacked) |
+| ⌥⌘1, ⌥⌘2, ⌥⌘3, ⌥⌘4 | Side by side, Stacked, Write only, Preview only |
 | Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |

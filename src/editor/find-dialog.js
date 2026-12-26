@@ -11,7 +11,7 @@
 // is marked) but never replaced. In "All versions" the same query and options search every version, and the Versions
 // panel lists what it found. The pure parts are in edit-menu.js. Plain browser JavaScript; no inline handlers.
 import { compileFind, searchText, placeMatches, nextMatch, replaceMatches, replaceSummary, findStatus, matchLines, RANGE_NAMES } from './edit-menu.js';
-import { movable } from './floating.js';
+import { movable, resizable } from './floating.js';
 import { textareaHighlighter, previewHighlighter } from './find-highlight.js';
 
 let uid = 0;
@@ -86,7 +86,9 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
       return { left: document.documentElement.clientWidth - element.offsetWidth - 24, top: a.top + 12 };
     },
     announce
-  });
+  });  // Resizable like every dialog: its grip, its right and bottom edges, or the arrow keys on the focused grip.
+  const sized = resizable(element, { key: 'draft-inator:find-window', handle, announce, after: ({ kept }) => (kept ? place.keep() : place.fit()) });
+
 
   // The options, kept for the session.
   const OPTS = { c: matchCase, w: wholeWord, x: grep, h: showAll, a: wrap };
@@ -319,7 +321,7 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
       if (versions) { scopeAll.checked = want === 'versions'; scopeText.checked = !scopeAll.checked; }
       const opening = element.hidden;
       element.hidden = false;
-      if (opening) place.place();
+      if (opening) { sized.fit(); place.place(); }
       setScope();
       q.focus(); q.select();
       if (!inVersions()) {

@@ -120,6 +120,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `fullWindow` | Fill the window (or the element's box) with no frame, instead of a framed box | `false` |
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
 | `layouts` | The arrangements View → Arrangement offers, such as `['write']` for a host with its own preview; with one, Arrangement is left out | All four |
+| `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them | On |
 | `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break, box }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
 | `changeDelay` | Milliseconds typing pauses before `'change'` reports it; `0` for every keystroke | `300` |
 | `bodyOnly` | The text box holds the whole text; nothing is split off as front matter | On unless `collection` or `fields` |

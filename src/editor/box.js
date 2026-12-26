@@ -511,7 +511,7 @@ export const BOX_CSS = `
 }
 :where(.di-article) .di-box {
   display: flow-root; box-sizing: border-box; max-width: 100%; margin: 1.25rem 0;
-  padding: var(--di-box-padding, var(--di-box-p, .85rem 1.1rem));
+  padding: var(--di-box-padding, var(--di-box-p, 1em 1.25em));
   border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-colour, var(--di-box-line, var(--di-line, #c9c3b8)));
   border-radius: var(--di-box-radius, var(--di-box-r, 6px));
   background: var(--di-box-bg, transparent);
@@ -519,13 +519,13 @@ export const BOX_CSS = `
 }
 :where(.di-article) .di-box > :first-child { margin-top: 0; }
 :where(.di-article) .di-box > :last-child { margin-bottom: 0; }
-:where(.di-article) .di-box-title { margin: 0 0 .5rem; font: 700 .78rem/1.3 var(--di-sans, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; }
+:where(.di-article) .di-box-title { margin: 0 0 .65rem; font: 700 .78rem/1.3 var(--di-sans, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; }
 .di-box-border-thin { --di-box-bw: 1px; } .di-box-border-medium { --di-box-bw: 2px; } .di-box-border-thick { --di-box-bw: 4px; }
 .di-box-style-solid { --di-box-style: solid; } .di-box-style-dashed { --di-box-style: dashed; } .di-box-style-dotted { --di-box-style: dotted; }
 .di-box-style-double { --di-box-style: double; --di-box-bw: 3px; } .di-box-style-double.di-box-border-thick { --di-box-bw: 5px; }
 .di-box-style-none { --di-box-style: none; }
 .di-box-radius-none { --di-box-r: 0; } .di-box-radius-small { --di-box-r: 3px; } .di-box-radius-medium { --di-box-r: 6px; } .di-box-radius-large { --di-box-r: 14px; }
-.di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .45rem .65rem; } .di-box-padding-medium { --di-box-p: .85rem 1.1rem; } .di-box-padding-large { --di-box-p: 1.4rem 1.75rem; }
+.di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .55em .8em; } .di-box-padding-medium { --di-box-p: 1em 1.25em; } .di-box-padding-large { --di-box-p: 1.5em 1.85em; }
 .di-box-colour-parchment { --di-box-line: var(--di-line-parchment); } .di-box-colour-sky { --di-box-line: var(--di-line-sky); }
 .di-box-colour-mint { --di-box-line: var(--di-line-mint); } .di-box-colour-rose { --di-box-line: var(--di-line-rose); }
 .di-box-colour-lilac { --di-box-line: var(--di-line-lilac); } .di-box-colour-stone { --di-box-line: var(--di-line-stone); }
@@ -536,9 +536,10 @@ export const BOX_CSS = `
 .di-box-fill-mint { --di-box-bg: var(--di-fill-mint); } .di-box-fill-rose { --di-box-bg: var(--di-fill-rose); }
 .di-box-fill-lilac { --di-box-bg: var(--di-fill-lilac); } .di-box-fill-stone { --di-box-bg: var(--di-fill-stone); }
 .di-box-fill-custom { --di-box-bg: color-mix(in srgb, var(--di-box-fill, transparent) var(--di-box-mix, 100%), var(--di-box-under, #ffffff)); }
-/* Floats first, so a width given beside them wins. */
-:where(.di-article) .di-box-float-left { float: left; width: 40%; max-width: 60%; margin: .3rem 1.5rem 1rem 0; }
-:where(.di-article) .di-box-float-right { float: right; width: 40%; max-width: 60%; margin: .3rem 0 1rem 1.5rem; }
+/* Floats first, so a width given beside them wins. A floated box keeps the same 1.25rem from the text beside and
+   below it as a box that doesn't float keeps above and below. */
+:where(.di-article) .di-box-float-left { float: left; width: 40%; max-width: 60%; margin: .3rem 1.25rem 1.25rem 0; }
+:where(.di-article) .di-box-float-right { float: right; width: 40%; max-width: 60%; margin: .3rem 0 1.25rem 1.25rem; }
 :where(.di-article) .di-box-width-fit { width: fit-content; }
 :where(.di-article) .di-box-width-full { width: auto; }
 :where(.di-article) .di-box-width-custom { width: var(--di-box-width, auto); }
