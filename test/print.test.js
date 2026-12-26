@@ -128,7 +128,7 @@ test('the references: hanging indents, or numbered for a numeric style', () => {
   assert.match(printDocument('x', {}, { ...opts, citations: { citationStyle: 'vancouver' } }), /di-refs-numbered/);
 });
 
-test('the page: from the options, then the settings, then the locale', () => {
+test('the page: from the settings, then the options, then the locale', () => {
   assert.deepEqual(pageSetup({ locale: 'en-US' }), { size: 'Letter', width: '8.5in', height: '11in', margin: { top: '1in', right: '1.25in', bottom: '1in', left: '1.25in' } });
   assert.equal(pageSetup({ locale: 'en-CA' }).size, 'Letter');
   assert.equal(pageSetup({ locale: 'fr-FR' }).size, 'A4');
@@ -136,7 +136,9 @@ test('the page: from the options, then the settings, then the locale', () => {
   assert.equal(pageSetup({}).size, 'A4');
   assert.equal(pageSetup({ locale: 'en-US', page: { size: 'a4' } }).size, 'A4', 'the option wins over the locale');
   assert.equal(pageSetup({ locale: 'en-GB', settings: { page: { size: 'Letter' } } }).size, 'Letter', 'settings carrying a page group');
-  assert.equal(pageSetup({ settings: { page: { size: 'Letter' } }, page: { size: 'A5' } }).size, 'A5', 'the option wins over the settings');
+  assert.equal(pageSetup({ settings: { page: { size: 'Letter' } }, page: { size: 'A5' } }).size, 'Letter', 'the document\'s page size wins over the host\'s option (since page settings)');
+  assert.equal(pageSetup({ settings: { page: { size: 'auto' } }, page: { size: 'A5' } }).size, 'A5', '"auto" leaves it to the option');
+  assert.deepEqual(pageSetup({ settings: { page: { margin: { top: '', left: '2cm' } } }, page: { margin: '1in' } }).margin, { top: '1in', right: '1in', bottom: '1in', left: '2cm' }, 'side by side');
   assert.deepEqual(pageSetup({ page: { margin: '20mm' } }).margin, { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' });
   assert.deepEqual(pageSetup({ page: { margin: { top: '1in', left: 'evil; }' } } }).margin, { top: '1in', right: '30mm', bottom: '25mm', left: '30mm' }, 'anything not a length is ignored');
   assert.equal(pageSetup({ page: { size: 'tabloid' } }).size, 'A4', 'an unknown size: the default');
@@ -148,7 +150,7 @@ test('page numbers and the running head (escaped), each can be turned off; links
   const css = printCSS({ title: 'Masks "and" \\faces\n' });
   assert.match(css, /@bottom-center \{ content: counter\(page\);/);
   assert.match(css, /@top-right \{ content: "Masks \\"and\\" \\\\faces"; /);
-  assert.match(css, /@page :first \{ @top-right \{ content: none; \} \}/);
+  assert.match(css, /@page :first \{[^\n]*@top-right \{ content: none; \}/);
   assert.doesNotMatch(printCSS({ title: 'T', runningHead: false, pageNumbers: false }), /@top-right \{ content: "|@bottom-center/);
   assert.match(printCSS({ title: 'x'.repeat(100) }), /content: "x{68}…"|content: "…"|content: "x+…"/, 'a long title is shortened');
   assert.doesNotMatch(printHTML({ article: '' }), /class="di-urls"/);

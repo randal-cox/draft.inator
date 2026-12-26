@@ -1,0 +1,377 @@
+// draft.inator: the article as pages, drawn in the browser (View → Layout → Pages, and File → Print when a document
+// has headers, footers, or numbering of its own). Browsers don't show CSS paged media on screen, so this lays the
+// paper article (print.js) into page boxes of the paper's size itself, measuring as it goes:
+//
+//   - each block goes on the page while it fits; a paragraph or list item that doesn't is split at a line (never
+//     inside a word, at least two lines left behind); lists, quotes, boxes, columns, notes, and tables (by rows, the
+//     header repeated) are split between their parts; headings, figures, equations, and code are kept whole, and a
+//     heading is kept with what follows it;
+//   - page breaks, section breaks (on a new page, or continuous), and odd and even starts (with a blank page between
+//     when needed, which CSS can't do) are honoured;
+//   - each page gets its six header and footer slots (pages.js): the document's settings, or a section's own blocks.
+//
+// It uses the print stylesheet (printCSS) for the text, so a page here is a page on paper. It runs in steps, giving
+// way to typing every few milliseconds, and stops when a newer run starts. No inline styles (the page sizes are rules
+// of an adopted stylesheet), no inline handlers. Plain browser JavaScript; the arithmetic is pages.js's, tested in Node.
+
+import { pageNumbers, slotTexts, slotsOff, inheritSlots, pageValues, fillTemplate, SLOTS } from './pages.js';
+import { SERIF } from './print.js';
+
+/**
+ * The stylesheet for the pages (with printCSS before it): each sheet the paper's size, its text inside the margins,
+ * its header and footer in them, and the sheets one under another.
+ * @param {{ width: string, height: string, margin: { top: string, right: string, bottom: string, left: string } }} setup
+ *   print.js's pageSetup.
+ */
+export function sheetCSS(setup) {
+  const m = setup.margin, face = SERIF.replace(/"/g, "'");
+  return `
+:host { display: block; } :host([hidden]) { display: none; }
+.di-sheets { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 16px 0 32px; transform-origin: top center; }
+.di-stage { position: absolute; left: -100000px; top: 0; visibility: hidden; }
+.di-sheet { position: relative; box-sizing: border-box; flex: none; width: ${setup.width}; height: ${setup.height}; background: #fff; color: #000;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.08); overflow: hidden; contain: layout paint; color-scheme: light; }
+.di-sheet-body { position: absolute; top: ${m.top}; right: ${m.right}; bottom: ${m.bottom}; left: ${m.left}; display: flow-root; overflow: hidden; }
+.di-sheet-band { position: absolute; left: ${m.left}; right: ${m.right}; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 4mm; }
+.di-sheet-head { top: 0; height: ${m.top}; align-items: end; padding-bottom: 5mm; font: italic 8.5pt/1.2 ${face}; color: #333; }
+.di-sheet-foot { bottom: 0; height: ${m.bottom}; align-items: start; padding-top: 6mm; font: 9pt/1.2 ${face}; color: #000; }
+.di-slot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; border-radius: 2px; }
+.di-slot.di-slot-rich { white-space: normal; overflow: visible; text-overflow: clip; }
+.di-slot-img { height: 1.2em; width: auto; vertical-align: text-bottom; }
+.di-brand { display: inline-flex; align-items: center; gap: 2.5mm; vertical-align: bottom; text-align: left; font-style: normal; color: #000;
+  --di-brand-title: 13pt; --di-brand-sub: 7.5pt; --di-brand-h: calc(var(--di-brand-title) * 1.1); }
+.di-brand-lines-2 { --di-brand-h: calc(var(--di-brand-title) * 1.1 + var(--di-brand-sub) * 1.3); }
+.di-brand-lines-3 { --di-brand-h: calc(var(--di-brand-title) * 1.1 + var(--di-brand-sub) * 2.6); }
+.di-brand-lines-4 { --di-brand-h: calc(var(--di-brand-title) * 1.1 + var(--di-brand-sub) * 3.9); }
+.di-brand-icon { display: block; flex: none; height: var(--di-brand-h); width: auto; max-width: 40mm; }
+.di-brand-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.di-brand-title { display: block; font: 600 var(--di-brand-title)/1.1 ${face}; letter-spacing: .01em; white-space: nowrap; }
+.di-brand-sub { display: block; font: italic var(--di-brand-sub)/1.3 ${face}; color: #444; white-space: nowrap; }
+.di-brand-title strong { font-weight: inherit; }
+.di-slot-left { text-align: left; } .di-slot-center { text-align: center; } .di-slot-right { text-align: right; }
+.di-sheets.di-editable .di-slot { cursor: pointer; }
+.di-sheets.di-editable .di-sheet-band:hover .di-slot { outline: 1px dashed #9a9a9a; outline-offset: 2px; }
+.di-paper .di-cont { text-indent: 0 !important; }
+.di-paper li.di-cont { list-style: none; counter-increment: none; }
+.di-paper:not(.di-ragged) p.di-split { text-align-last: justify; }
+.di-paper .di-here { outline: 2px solid #c9a227; outline-offset: 2px; }
+@media print {
+  .di-sheets { display: block; padding: 0; gap: 0; transform: none !important; }
+  .di-sheet { box-shadow: none; break-after: page; page-break-after: always; }
+  .di-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .di-sheets.di-editable .di-sheet-band:hover .di-slot { outline: none; }
+}`;
+}
+
+const CANCELLED = Symbol('cancelled');
+const AVOID = 'h1, h2, h3, h4, h5, h6, figure, pre, .di-equation, aside, table, tr, thead, img, .di-missing, hr';
+const CONTAINER = 'ul, ol, blockquote, section, div:not(.di-equation):not(.di-missing):not(.di-break), aside, figure.di-table, table, tbody, li, dl';
+const BLOCK_CHILD = 'p, ul, ol, div, blockquote, table, figure, pre, section, aside, h1, h2, h3, h4, h5, h6, dl, hr';
+const isHeading = n => n?.nodeType === 1 && /^H[1-6]$/.test(n.tagName);
+
+/**
+ * Lay an article out as pages.
+ * @param {object} o
+ * @param {string} o.html  The paper article (print.js's paperArticle).
+ * @param {HTMLElement} o.into  Where the sheets go (an empty element, laid out, where sheetCSS and printCSS apply;
+ *   it may be off screen, but not display: none).
+ * @param {object} o.settings  The document's settings (page.*, numbering.section_level).
+ * @param {{ title?: string, date?: string, author?: string }} [o.ctx]  {title}, {date}, and {author}.
+ * @param {string} [o.articleClass]  The classes of each page's text (print.js's paperClass).
+ * @param {() => boolean} [o.cancelled]  Asked between steps: true stops the run (it rejects with paginate.CANCELLED).
+ * @param {number} [o.slice=12]  Milliseconds of work between giving way.
+ * @returns {Promise<{ pages: Array<{ sheet: HTMLElement, body: HTMLElement, section: number, blank: boolean, slots: object }>,
+ *   sections: Array<{ title: string, slots: object }>, numbers: object[] }>}
+ */
+export async function paginate({ html, into, settings, ctx = {}, articleClass = 'di-article di-paper', cancelled = () => false, slice = 12 }) {
+  const doc = into.ownerDocument, level = settings?.numbering?.section_level || 2;
+  const tpl = doc.createElement('template');
+  tpl.innerHTML = html;
+  const nodes = [...tpl.content.childNodes];
+
+  // Sections: what comes up to and including each section break's marker. Each one's title and its own slots.
+  const sections = [{ title: '', slots: {}, ownRich: {}, heads: [] }];
+  const sectionOf = new Map();
+  for (const n of nodes) {
+    const s = sections.length - 1;
+    sectionOf.set(n, s);
+    if (n.nodeType !== 1) continue;
+    for (const t of [n, ...n.querySelectorAll('template.di-slot')].filter(x => x.matches('template.di-slot'))) {
+      const path = t.getAttribute('data-di-slot');
+      if (!t.hasAttribute('data-di-unused') && !(path in sections[s].slots)) {
+        // A block with an image or formatting (pages.js, slotMarkup) is laid out as HTML; its text is for the rest.
+        const rich = !!t.content.querySelector('*');
+        sections[s].slots[path] = rich ? [...t.content.childNodes].map(x => x.textContent).join('').replace(/\s+/g, ' ').trim() : t.content.textContent;
+        if (rich) sections[s].ownRich[path] = t.innerHTML;
+      }
+      t.remove();
+    }
+    sections[s].heads.push(...(isHeading(n) ? [n] : n.querySelectorAll('h1, h2, h3, h4, h5, h6')));
+    // A section break's first_page: is the next section's (what its first page carries).
+    if (n.matches('.di-break-section')) sections.push({ title: '', slots: {}, ownRich: {}, heads: [], ...(n.dataset.diFirstPage && { ownFirstPage: n.dataset.diFirstPage }) });
+  }
+  for (const s of sections) {
+    const h = s.heads.find(x => +x.tagName[1] === level) || s.heads[0];
+    s.title = h ? h.textContent.replace(/\s+/g, ' ').trim() : '';
+    delete s.heads;
+  }
+  // A section with no block for a slot holds the one the section before held (pages.js, inheritSlots).
+  const held = inheritSlots(sections);
+  sections.forEach((s, i) => { s.own = held[i].own; s.slots = held[i].slots; s.rich = held[i].rich; s.firstPage = held[i].firstPage; });
+
+  // Pictures drawn first, so they take their real height (each waits at most a few seconds).
+  const probe = doc.createElement('div');
+  probe.className = articleClass;
+  into.append(probe);
+  probe.append(...nodes);
+  await Promise.all([...probe.querySelectorAll('img')].map(img => (img.complete ? null : Promise.race([
+    new Promise(ok => { img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); }),
+    new Promise(ok => setTimeout(ok, 3000))]))));
+  await doc.fonts?.ready;
+  nodes.forEach(n => n.remove());
+  probe.remove();
+
+  const pages = [];
+  let page = null, stack = [], sec = 0, pending = null, last = performance.now();
+  const pause = async () => {
+    if (cancelled()) throw CANCELLED;
+    if (performance.now() - last < slice) return;
+    await new Promise(r => setTimeout(r, 0));
+    if (cancelled()) throw CANCELLED;
+    last = performance.now();
+  };
+  const el = (cls, kids = []) => { const d = doc.createElement('div'); d.className = cls; d.append(...kids); return d; };
+  const band = row => el(`di-sheet-band di-sheet-${row === 'header' ? 'head' : 'foot'}`, ['left', 'center', 'right'].map(c => {
+    const s = doc.createElement('span');
+    s.className = `di-slot di-slot-${c}`;
+    s.dataset.slot = `${row}.${c}`;
+    return s;
+  }));
+  function sheet({ blank = false } = {}) {
+    const body = el(articleClass + ' di-sheet-body');
+    const head = band('header'), foot = band('footer');
+    const s = el('di-sheet', [head, body, foot]);
+    s.setAttribute('role', 'group');
+    into.append(s);
+    const p = { sheet: s, body, head, foot, section: sec, present: new Set([sec]), blank, placed: 0, slots: null };
+    pages.push(p);
+    return p;
+  }
+  const target = () => (stack.length ? stack[stack.length - 1].out : page.body);
+  const overflows = () => page.body.scrollHeight > page.body.clientHeight + 1;
+  const empty = n => !n.textContent.trim() && !n.querySelector?.('img, svg, math, hr, table');
+  function newPage() {
+    // A heading left at the foot of the page goes on with what follows it.
+    const was = target(), tail = was.lastElementChild;
+    const carry = isHeading(tail) && page.placed > 1 ? tail : null;
+    if (carry) carry.remove();
+    // Shells left empty at the foot (a list whose first item didn't fit) go.
+    for (let n = was; n && n !== page.body && empty(n);) { const up = n.parentElement; n.remove(); n = up; }
+    page = sheet();
+    let parent = page.body;
+    for (const s of stack) {
+      s.count += s.out.querySelectorAll?.(':scope > li').length || 0;
+      const c = s.src.cloneNode(false);
+      c.removeAttribute('id');
+      c.classList.add('di-cont');
+      if (c.tagName === 'OL') c.setAttribute('start', String((parseInt(s.src.getAttribute('start'), 10) || 1) + s.count - (s.splitLi ? 1 : 0)));
+      if (c.tagName === 'TABLE') { const th = s.src.querySelector(':scope > thead'); if (th) c.append(th.cloneNode(true)); }
+      parent.append(c);
+      s.out = c;
+      s.splitLi = false;
+      parent = c;
+    }
+    if (carry) { target().append(carry); page.placed = 1; }
+  }
+  function breakPage() {
+    const kind = pending;
+    pending = null;
+    if (kind === 'odd' || kind === 'even') {
+      const next = pages.length + 1;
+      if ((kind === 'odd') !== (next % 2 === 1)) { const blank = sheet({ blank: true }); blank.section = pages.at(-2)?.section ?? sec; blank.present = new Set([blank.section]); }
+    }
+    newPage();
+  }
+
+  // A paragraph (or other run of text) that doesn't fit: the part that does stays, the rest is returned for the next
+  // page. Null when not even two lines fit.
+  function splitLines(node) {
+    const limit = page.body.getBoundingClientRect().bottom;
+    const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    let total = 0;
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) { texts.push({ t, at: total }); total += t.data.length; }
+    if (!total) return null;
+    const range = doc.createRange();
+    const locate = i => { let lo = 0, hi = texts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (texts[mid].at <= i) lo = mid; else hi = mid - 1; } return { t: texts[lo].t, off: i - texts[lo].at }; };
+    const rect = i => {
+      for (let j = i; j < total; j++) {
+        const { t, off } = locate(j);
+        if (off >= t.data.length) continue;
+        range.setStart(t, off); range.setEnd(t, off + 1);
+        const r = range.getBoundingClientRect();
+        if (r.height > 0) return r;
+      }
+      return null;
+    };
+    const charAt = i => { const { t, off } = locate(i); return t.data[off] || ''; };
+    let lo = 0, hi = total;   // the first character below the page
+    while (lo < hi) { const mid = (lo + hi) >> 1, r = rect(mid); if (r && r.bottom > limit + 0.5) hi = mid; else lo = mid + 1; }
+    if (lo >= total) return null;
+    const first = rect(0), line = rect(lo);
+    if (!first || !line) return null;
+    let j = lo;
+    while (j > 0) { const r = rect(j - 1); if (r && r.top < line.top - 2) break; j--; }
+    while (j > 0 && !/\s/.test(charAt(j - 1))) j--;   // never inside a word (a hyphenated one moves whole)
+    const lineHeight = Math.max(1, line.height);
+    // Widows: one line alone at the top of the next page takes a line from this one with it.
+    const lastRect = (() => { for (let k = total - 1; k >= 0; k--) { const r = rect(k); if (r) return r; } return null; })();
+    if (j > 0 && lastRect && lastRect.top < (rect(j)?.top ?? line.top) + lineHeight / 2) {
+      const prev = rect(j - 1);
+      if (prev) { let k = j - 1; while (k > 0) { const r = rect(k - 1); if (r && r.top < prev.top - 2) break; k--; } while (k > 0 && !/\s/.test(charAt(k - 1))) k--; j = k; }
+    }
+    const kept = rect(j);
+    if (j === 0 || !kept || (kept.top - first.top) / lineHeight < 1.5) return null;   // fewer than two lines would stay
+    return splitAt(node, j);
+  }
+  // Split a run of text at its j-th character: the head stays where the node was, the rest is returned (detached).
+  function splitAt(node, j) {
+    const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    let t = walker.nextNode(), at = 0;
+    while (t && at + t.data.length < j) { at += t.data.length; t = walker.nextNode(); }
+    if (!t) return null;
+    const off = j - at, range = doc.createRange();
+    range.setStart(node, 0); range.setEnd(t, off);
+    const head = node.cloneNode(false);
+    head.append(range.extractContents());
+    node.before(head);
+    head.classList.add('di-split');
+    node.removeAttribute('id');
+    node.classList.add('di-cont');
+    const lead = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+    if (lead) lead.data = lead.data.replace(/^\s+/, '');
+    node.remove();
+    if (node.tagName === 'LI' && stack.length) stack[stack.length - 1].splitLi = true;
+    return node;
+  }
+
+  // In columns, text runs down one column and on into the next, so where a character sits says nothing about whether
+  // the part before it fits: try the part up to a character instead (the columns balance, so more text is taller),
+  // finding the most that fits by halving, then go back to the start of that word.
+  function splitByFit(node) {
+    const text = node.textContent, total = text.length;
+    if (!total) return null;
+    const upTo = k => {
+      const c = node.cloneNode(true), w = doc.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      let at = 0;
+      for (let t = w.nextNode(); t; t = w.nextNode()) { const len = t.data.length; if (at >= k) t.data = ''; else if (at + len > k) t.data = t.data.slice(0, k - at); at += len; }
+      return c;
+    };
+    let lo = 0, hi = total;   // the most characters that fit
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1, probe = upTo(mid);
+      node.replaceWith(probe);
+      const fits = !overflows();
+      probe.replaceWith(node);
+      if (fits) lo = mid; else hi = mid - 1;
+    }
+    let j = lo;
+    while (j > 0 && !/\s/.test(text[j - 1])) j--;
+    if (j < 40) return null;   // not enough for a line or two in a column
+    return splitAt(node, j);
+  }
+  const inColumns = () => stack.some(x => x.src.matches?.('.di-columns'));
+
+  async function place(node) {
+    await pause();
+    if (node.nodeType !== 1) {
+      if (node.nodeType === 3 && node.data.trim() && pending) breakPage();
+      target().append(node);
+      return;
+    }
+    if (node.matches('template')) return;
+    if (pending && !node.matches('.di-break')) breakPage();
+    if (!node.matches('.di-break')) page.present.add(sec);   // a continuous section that begins part way down this page
+    if (node.matches('.di-new-page') && page.placed > 0) newPage();
+    target().append(node);
+    if (!overflows()) { page.placed++; return after(node); }
+    if (node.matches(AVOID) && page.placed > 0) {
+      node.remove(); newPage(); target().append(node);
+      if (!overflows()) { page.placed++; return after(node); }
+    }
+    const blocks = node.matches(CONTAINER) && [...node.children].some(c => c.matches(BLOCK_CHILD) || c.matches('li, tr, thead, tbody, dt, dd, figcaption'));
+    if (blocks) {
+      node.remove();
+      const shell = node.cloneNode(false);
+      target().append(shell);
+      stack.push({ src: node, out: shell, count: 0, splitLi: false });
+      for (const k of [...node.childNodes]) await place(k);
+      stack.pop();
+      page.placed++;
+      return after(node);
+    }
+    if (!node.matches(AVOID)) {
+      let rest = node;
+      for (let guard = 0; guard < 200; guard++) {
+        const tail = inColumns() ? splitByFit(rest) : splitLines(rest);
+        if (!tail) {
+          if (page.placed > 0) { rest.remove(); newPage(); target().append(rest); if (!overflows()) break; continue; }
+          break;   // taller than a page and can't be split: kept on a page of its own (clipped at the margin)
+        }
+        page.placed++;
+        newPage();
+        target().append(tail);
+        rest = tail;
+        if (!overflows()) break;
+      }
+      page.placed++;
+      return after(node);
+    }
+    page.placed++;   // whole, and taller than a page: it runs over, rather than being lost
+    return after(node);
+  }
+  function after(node) {
+    if (node.matches('.di-break-section')) sec++;
+    if (node.matches('.di-break-page, .di-break-start-new-page')) pending = 'page';
+    else if (node.matches('.di-break-start-odd')) pending = 'odd';
+    else if (node.matches('.di-break-start-even')) pending = 'even';
+  }
+
+  try {
+    page = sheet();
+    for (const n of nodes) await place(n);
+  } catch (e) {
+    if (e === CANCELLED) { into.replaceChildren(); throw e; }
+    throw e;
+  }
+  if (pages.length > 1 && pages.at(-1).placed === 0 && empty(pages.at(-1).body)) { pages.at(-1).sheet.remove(); pages.pop(); }
+
+  // The furniture: each page's six slots, and its name for a screen reader.
+  const numbers = pageNumbers(pages.map(p => [p.section, ...[...p.present].filter(x => x !== p.section)]), settings);
+  const shared = { ...ctx, sections };
+  pages.forEach((p, i) => {
+    p.slots = slotTexts(i, numbers[i], shared, settings, { blank: p.blank });
+    const off = slotsOff(i, numbers[i], shared, settings, { blank: p.blank }), rich = sections[numbers[i].section]?.rich || {};
+    let values = null;
+    for (const s of SLOTS) {
+      const span = (s.row === 'header' ? p.head : p.foot).querySelector(`.di-slot-${s.col}`);
+      if (rich[s.path] && !off[s.row]) {
+        // Laid out: the block's HTML (made by pages.js, escaped there), its tokens filled in where they are text.
+        values ||= pageValues(numbers[i], shared);
+        const t = doc.createElement('template');
+        t.innerHTML = rich[s.path];
+        const w = doc.createTreeWalker(t.content, NodeFilter.SHOW_TEXT);
+        for (let x = w.nextNode(); x; x = w.nextNode()) x.data = fillTemplate(x.data, values);
+        span.classList.add('di-slot-rich');
+        span.replaceChildren(t.content);
+        for (const img of span.querySelectorAll('img')) img.setAttribute('src', img.src);   // absolute, for the print frame
+      } else span.textContent = p.slots[s.row][s.col];
+    }
+    p.sheet.setAttribute('aria-label', `Page ${i + 1} of ${pages.length}${p.blank ? ', left blank' : ''}`);
+    p.sheet.dataset.page = String(i + 1);
+    p.sections = [...p.present];
+    delete p.placed; delete p.present;
+  });
+  return { pages, sections, numbers };
+}
+paginate.CANCELLED = CANCELLED;
