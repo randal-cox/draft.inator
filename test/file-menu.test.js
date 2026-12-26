@@ -8,7 +8,7 @@ const save = async () => 'Saved';
 test('defaults keep what hosts had: Import a file always, Import citations with an importer, Save with save()', () => {
   assert.deepEqual(resolveFileMenu({}), {
     new: false, open: false, importFile: true, importCitations: false, save: false,
-    saveVersion: false, versions: false, revert: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true, printOptions: {}, more: []
+    saveVersion: false, versions: false, revert: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true, printOptions: {}, more: [], importSources: []
   });
   const r = resolveFileMenu({ save, importer: { process() {} } });
   assert.equal(r.save, true);
@@ -108,4 +108,14 @@ test('file.more: the host\'s own items, and submenus of them; entries without a 
   const r = resolveFileMenu({ file: { more: [{ label: 'One', run }, { label: 'No function' }, null, { label: 'Sub', items: [{ label: 'A', run }, { label: 'B' }] }, { label: 'Empty', items: [] }] } });
   assert.deepEqual(r.more, [{ label: 'One', run }, { label: 'Sub', items: [{ label: 'A', run }] }]);
   assert.deepEqual(resolveFileMenu({ file: { more: 'x' } }).more, []);
+});
+
+test('a host\'s import sources (Google Docs…) come after Import a file, only with a label and a picker', () => {
+  const pick = async () => null;
+  const r = resolveFileMenu({ import: { sources: [{ id: 'gdocs', label: 'Google Docs…', pick }, { label: 'No picker' }, null, { label: '', pick }, { label: 'Dropbox…', pick }] } });
+  assert.deepEqual(r.importSources.map(x => [x.id, x.label]), [['gdocs', 'Google Docs…'], ['source-5', 'Dropbox…']]);
+  assert.equal(r.importSources[0].pick, pick);
+  assert.deepEqual(resolveFileMenu({ import: { sources: 'gdocs' } }).importSources, []);
+  assert.deepEqual(resolveFileMenu({ import: true, openFiles: false }).importSources, [], 'Import a file off leaves no sources either way');
+  assert.equal(resolveFileMenu({ openFiles: false, import: { sources: [{ label: 'Google Docs…', pick }] } }).importSources.length, 1, 'a source stands on its own');
 });

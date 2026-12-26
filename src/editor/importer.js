@@ -67,6 +67,44 @@ export function decisionFor(citationIndex, choices) {
 }
 
 /**
+ * The text as cite.inator's importer should read it: a bracket or parenthesis escaped with a backslash ("\\[6]",
+ * "\\(May 2025)") is one a writer chose to leave as typed (Leave as written, in Import citations), so it is hidden from
+ * the importer, which doesn't read Markdown escapes; the rest is unchanged. Same length, so every position holds.
+ * unmaskEscaped() undoes it in anything the importer gives back.
+ * @param {string} text
+ */
+export function maskEscaped(text) {
+  return String(text ?? '').replace(/\\\\|\\([[(])/g, (m, b) => (b ? (b === '(' ? '\uE000\uE001' : '\uE000\uE002') : m));
+}
+export const unmaskEscaped = s => String(s ?? '').replace(/\uE000\uE001/g, '\\(').replace(/\uE000\uE002/g, '\\[');
+
+/**
+ * Leave a citation as typed for good: the edit that escapes its first bracket or parenthesis ("for [6] days" →
+ * "for \\[6] days", "(May 2025)" → "\\(May 2025)"), which reads the same in the page (Markdown drops the backslash) and
+ * which maskEscaped hides from the importer, so it isn't suggested again. Null when the citation has neither.
+ * @param {string} text  The article.
+ * @param {number} start  Where the citation starts.
+ * @param {number} end  Where it ends.
+ * @returns {{ start: number, end: number, text: string } | null}
+ */
+export function leaveEdit(text, start, end) {
+  for (let i = start; i < end; i++) {
+    const c = text[i];
+    if (c !== '(' && c !== '[') continue;
+    let slashes = 0;
+    for (let j = i - 1; j >= 0 && text[j] === '\\'; j--) slashes++;
+    if (slashes % 2) return null;   // already escaped
+    return { start: i, end: i, text: '\\' };
+  }
+  return null;
+}
+
+/** Edits applied to a text, in any order (they mustn't overlap). */
+export function applyEdits(text, edits) {
+  return [...edits].sort((a, b) => b.start - a.start || b.end - a.end).reduce((s, e) => s.slice(0, e.start) + e.text + s.slice(e.end), text);
+}
+
+/**
  * Citations typed by hand in the text: author–date citations that aren't yet markers, found by cite.inator's import
  * analysis (existing markers and code are skipped). Used by the editor to warn, and to hold Save, until they're imported.
  * @param {string} text  The article.
@@ -77,14 +115,14 @@ export function findHandTyped(text, process, { keyword = citationKeyword() } = {
   if (!process || !text || !/\(|\d{4}/.test(text)) return { count: 0, examples: [] };
   const found = style => {
     try {
-      const a = process({ mode: 'document', source: text, style, citationKeyword: keyword, namespace: 'draft-check', limits: { references: 300 } });
+      const a = process({ mode: 'document', source: maskEscaped(text), style, citationKeyword: keyword, namespace: 'draft-check', limits: { references: 300 } });
       return a.review?.matches || [];
     } catch { return []; }
   };
   // When the style is ambiguous, count what either reading finds rather than nothing.
   let matches = found('auto');
   if (!matches.length) matches = [found('apa'), found('chicago-author-date')].sort((x, y) => y.length - x.length)[0];
-  const raws = matches.map(m => m.citation.raw.replace(/\s+/g, ' '));
+  const raws = matches.map(m => unmaskEscaped(m.citation.raw).replace(/\s+/g, ' '));
   return { count: raws.length, examples: [...new Set(raws)].slice(0, 3) };
 }
 
@@ -98,7 +136,7 @@ export function planUnresolved(text, process, { keyword = citationKeyword(), sit
   let best = null;
   for (const style of ['auto', 'apa', 'chicago-author-date']) {
     try {
-      const ctx = { mode: 'document', source: text, style, citationKeyword: keyword, namespace: 'draft-import', limits: { references: 300 }, ...(siteCache && { siteCache }) };
+      const ctx = { mode: 'document', source: maskEscaped(text), style, citationKeyword: keyword, namespace: 'draft-import', limits: { references: 300 }, ...(siteCache && { siteCache }) };
       const a = process(ctx);
       if (a.review?.matches?.length && (!best || a.review.matches.length > best.a.review.matches.length)) best = { ctx, a };
       if (best && style === 'auto' && !a.formatChoiceRequired) break;
@@ -110,7 +148,8 @@ export function planUnresolved(text, process, { keyword = citationKeyword(), sit
   if (!decisions.length) return { plan: null, records: [], cache: null, kept: 0, left: matches.length };
   const p = process({ ...ctx, action: 'preview', review: a.review, reviewId: a.review.reviewId, decisions, recordId });
   if (!p.edits?.length) return null;
-  return { plan: planReplacement(text, p, null, keyword), records: worksToKeep(p, decisions), cache: p.cache, kept: decisions.length, left: matches.length - decisions.length };
+  const plan = planReplacement(text, p, null, keyword);
+  return { plan: { ...plan, text: unmaskEscaped(plan.text) }, records: worksToKeep(p, decisions), cache: p.cache, kept: decisions.length, left: matches.length - decisions.length };
 }
 
 /** A citation the review can propose with confidence: every work has exactly one candidate, unique. */
@@ -250,10 +289,20 @@ export function openImport(editor, options) {
     error.textContent = ''; for (const sec of [secAttention, secSite, secProbable, secRefs]) { sec.body.textContent = ''; sec.box.hidden = true; }
     find.textContent = 'Find again';
     analysed = editor.getText();
-    context = { mode: 'document', source: analysed, style, citationKeyword: citationKeyword(), namespace: 'draft-import',
+    context = { mode: 'document', source: maskEscaped(analysed), style, citationKeyword: citationKeyword(), namespace: 'draft-import',
       limits: { references: 300 }, ...(options.siteCache && { siteCache: options.siteCache }) };
     let a;
     try { a = options.process(context); } catch (e) { error.textContent = 'The importer stopped: ' + e.message; return; }
+    // Found nothing by working the style out: read it as the banner does (findHandTyped), APA or Chicago, whichever
+    // finds more, so the dialog never says "none" about citations the banner counted.
+    if (style === 'auto' && !a.formatChoiceRequired && !a.review?.matches?.length) {
+      for (const alt of ['apa', 'chicago-author-date']) {
+        try {
+          const b = options.process({ ...context, style: alt });
+          if ((b.review?.matches?.length || 0) > (a.review?.matches?.length || 0)) { a = b; context.style = style = alt; styleSelect.value = alt; }
+        } catch { /* the next */ }
+      }
+    }
     if (a.formatChoiceRequired && style === 'auto') {
       summary.textContent = `These citations could be ${a.formatDetection?.label || 'more than one style'}. Choose the style above, then Find citations again.`;
       styleSelect.focus(); apply.disabled = true; return;
@@ -296,7 +345,7 @@ export function openImport(editor, options) {
       const { before, after } = citationContext(analysed, m.citation.start, m.citation.end);
       const row = el('li', { class: 'di-import-row' });
       const quote = el('p', { class: 'di-import-context' });
-      quote.innerHTML = `${esc(before)}<mark>${esc(m.citation.raw)}</mark>${esc(after)}`;
+      quote.innerHTML = `${esc(before)}<mark>${esc(unmaskEscaped(m.citation.raw))}</mark>${esc(after)}`;
       row.append(quote);
       const becomes = el('p', { class: 'di-import-writes' });
       writes.set(i, becomes);
@@ -322,7 +371,8 @@ export function openImport(editor, options) {
           const id = `di-imp-${i}-${j}-leave`;
           const radio = el('input', { type: 'radio', name: `di-imp-${i}-${j}`, id, value: '', checked: chosen[i][j] === null });
           radio.addEventListener('change', () => { chosen[i][j] = null; tally(); });
-          set.append(el('div', { class: 'di-import-choice' }, [radio, el('label', { for: id, text: it.candidates?.length ? 'Leave as written' : 'Leave as typed text (the banner will keep reminding you)' })]));
+          set.append(el('div', { class: 'di-import-choice' }, [radio, el('label', { for: id }, [el('span', { text: 'Leave as typed' }),
+            el('small', { text: ' · not a citation: marked with a backslash before its bracket, which readers never see, so it isn\'t suggested again' })])]));
         }
         row.append(set);
       });
@@ -408,6 +458,7 @@ export function openImport(editor, options) {
       const edit = edits.find(e => e.citationIndex === i);
       const partial = chosen[i].some(c => typeof c === 'string') && chosen[i].some(c => c === null);
       const said = edit ? null : partial ? 'Stays as written: a citation is converted whole, so leaving one of its works leaves all of them.'
+        : leaving(i) ? (leaveEdit(analysed, m0(i).start, m0(i).end) ? 'Stays as typed, marked so it isn\'t suggested again.' : 'Stays as typed.')
         : decided(i) ? 'Stays as written.' : 'Choose above.';
       node.replaceChildren(...(edit ? [el('span', { text: 'Becomes a citation of ' + words(chosen[i].map(workName)) + '. ' }),
         el('details', { class: 'di-import-code' }, [el('summary', { text: 'Show code' }), el('code', { text: edit.text })])] : [document.createTextNode(said)]));
@@ -427,6 +478,10 @@ export function openImport(editor, options) {
   }
   const ready = () => matches.map((m, i) => m.items.length && chosen[i].every(c => typeof c === 'string'));
   const decided = i => chosen[i].every(c => c !== undefined);
+  // Left as typed: every work of the citation left alone. Applying marks it (leaveEdit), so it isn't found again.
+  const m0 = i => matches[i].citation;
+  const leaving = i => chosen[i].length > 0 && chosen[i].every(c => c === null);
+  const leaveEdits = () => matches.map((m, i) => (leaving(i) ? leaveEdit(analysed, m.citation.start, m.citation.end) : null)).filter(Boolean);
   function tally() {
     markUnused(); showWrites();
     const r = ready(), n = r.filter(Boolean).length, refs = context.result.referenceRecords.length;
@@ -454,8 +509,9 @@ export function openImport(editor, options) {
           : `${n} will be converted; ${matches.length - n} will stay as written.`);
     const say = todo ? `${todo} left to decide.` : 'All decided.';
     if (spoken.textContent !== say) spoken.textContent = say;
-    apply.disabled = !n || todo > 0;
-    apply.textContent = todo ? `Decide ${todo} more` : n ? `Convert ${n} citation${n === 1 ? '' : 's'}` : 'Apply';
+    const k = leaveEdits().length;
+    apply.disabled = (!n && !k) || todo > 0;
+    apply.textContent = todo ? `Decide ${todo} more` : n && k ? `Convert ${n}, leave ${k} as typed` : n ? `Convert ${n} citation${n === 1 ? '' : 's'}` : k ? `Leave ${k} as typed` : 'Apply';
   }
 
   function applyChosen() {
@@ -463,19 +519,25 @@ export function openImport(editor, options) {
     if (editor.getText() !== analysed) { error.textContent = 'The article changed while this was open. Find citations again.'; return; }
     const r = ready();
     const decisions = matches.map((m, i) => r[i] && decisionFor(i, chosen[i])).filter(Boolean);
-    let p;
+    const leaves = leaveEdits();
+    let p = { edits: [], cache: null };
     const recordDecisions = Object.entries(siteChoice).filter(([, site]) => site).map(([recordId, siteRecordId]) => ({ recordId, siteRecordId }));
-    try {
-      p = options.process({ ...context, result: undefined, action: 'preview', review: context.result.review, reviewId: context.result.review.reviewId,
-        decisions, ...(options.siteCache && { recordDecisions }), recordId: options.recordId || siteStyleId });
+    if (decisions.length) {
+      try {
+        p = options.process({ ...context, result: undefined, action: 'preview', review: context.result.review, reviewId: context.result.review.reviewId,
+          decisions, ...(options.siteCache && { recordDecisions }), recordId: options.recordId || siteStyleId });
+      }
+      catch (e) { error.textContent = 'The importer stopped: ' + e.message; return; }
+      if (!p.edits?.length && !leaves.length) { error.textContent = 'Nothing could be converted.'; return; }
     }
-    catch (e) { error.textContent = 'The importer stopped: ' + e.message; return; }
-    if (!p.edits?.length) { error.textContent = 'Nothing could be converted.'; return; }
+    if (!p.edits?.length && !leaves.length) { error.textContent = 'Nothing to change.'; return; }
     // Close first: the text behind an open dialog can't take focus, and without focus the edit would bypass the
-    // browser's undo history. Then one undoable step: replace the smallest stretch covering every accepted edit.
+    // browser's undo history. Then one undoable step: replace the smallest stretch covering every accepted edit, the
+    // citations left as typed marked in the same step.
     close();
-    const bib = bibChoice === 'replace' ? context.result.document.bibliography : null;
-    const plan = planReplacement(analysed, p, bib);
+    const bib = bibChoice === 'replace' && decisions.length ? context.result.document.bibliography : null;
+    const edits = [...(p.edits || []).map(e => ({ ...e, text: unmaskEscaped(e.text) })), ...leaves];
+    const plan = planReplacement(analysed, { ...p, edits, source: applyEdits(analysed, edits) }, bib);
     // One undoable step. The caret goes to the start of the change, with nothing selected: a selection would be
     // replaced by the writer's next keystroke.
     editor.replace(plan.start, plan.end, plan.text, [0, 0]);
@@ -484,16 +546,19 @@ export function openImport(editor, options) {
     const records = worksToKeep(p, decisions);
     editor.addWorks(records.map(rec => ({ id: rec.id, note: options.describe?.(rec.id, p.cache) || fallbackNote(rec), title: rec.title || '' })), records);
     options.onRecords?.(records, p.cache);
-    const left = matches.length - decisions.length, reused = (p.reusedRecordIds || []).length;
+    // Left as typed and marked: not citations any more, so they don't count as left (the banner won't find them).
+    const marked = leaves.length, left = matches.length - decisions.length - marked, reused = (p.reusedRecordIds || []).length;
     editor.leftAsTyped?.(left);
     const placeholders = new Set([...(p.placeholderRecordIds || []), ...(p.outcomes || []).flatMap(o => o.placeholderRecordIds || [])]);
     const pending = records.filter(rec => placeholders.has(rec.id)).length, works = records.length - pending;
     editor.recheck?.();
-    const msg = `Converted ${decisions.length} citation${decisions.length === 1 ? '' : 's'}${left ? `; ${left} left as typed` : ''}` +
-      `${works ? `; ${works} new work${works === 1 ? '' : 's'} will be saved with the page` : ''}${pending ? `; ${pending} unresolved placeholder${pending === 1 ? '' : 's'} flagged for later` : ''}${reused ? `; ${reused} of the site's own works used` : ''}.`;
-    editor.report?.(msg);
-    editor.announce(`Converted ${decisions.length} citation${decisions.length === 1 ? '' : 's'}${left ? `; ${left} left as written` : ''}` +
-      `${records.length ? `; ${records.length} new work${records.length === 1 ? '' : 's'}` : ''}${reused ? `; ${reused} of the site's own` : ''}. Undo reverses the text.`);
+    const n = decisions.length, cites = k => `${k} citation${k === 1 ? '' : 's'}`;
+    const parts = [n && `Converted ${cites(n)}`, marked && `${marked} left as typed, marked so ${marked === 1 ? "it isn't" : "they aren't"} suggested again`, left && `${left} left as written`,
+      works && `${works} new work${works === 1 ? '' : 's'} will be saved with the page`, pending && `${pending} unresolved placeholder${pending === 1 ? '' : 's'} flagged for later`,
+      reused && `${reused} of the site's own works used`].filter(Boolean);
+    const msg = parts.join('; ') + '.';
+    editor.report?.(msg[0].toUpperCase() + msg.slice(1));
+    editor.announce(`${msg[0].toUpperCase() + msg.slice(1)} Undo reverses the text.`);
   }
 
   dialog.showModal();

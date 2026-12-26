@@ -117,6 +117,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | Which items the Tools menu has: `{ count, compare, authorship, cues, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
+| `import` | `{ sources: [{ id, label, pick(editor) }] }`: the host's own places to import from, such as Google Docs… with its own sign-in; each is a File item after Import a file…, and what `pick` returns (`{ name, docx }`, `{ name, html }`, `{ name, markdown }`, or `null`) is brought in as a file is. See [Importing from Google Docs](import-google-docs.md) |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
@@ -162,6 +163,7 @@ mountEditor(el, {
 | `new` | New | Absent; your function shows it | The editor has nowhere of its own to put a new document. `true` alone shows nothing. No shortcut: browsers keep ⌘N |
 | `open` | Open… | Absent; your function shows it | Opens *another* document from your list (cms.inator's entries). `true` alone shows nothing. ⌘O stays the browser's |
 | `importFile` | Import a file… | On | Brings a Word, Markdown, or text file into *this* article (replacing it or at the cursor). It was "Open a file…" until 24 Dec 2026; the command and its `'open-file'` events are unchanged. `openFiles: false` still turns it off; `file.importFile` wins when both are given |
+| `import.sources` (not under `file`) | The host's own (Google Docs…) | Off | After Import a file…: each source's `pick(editor)` gives a `.docx`, Google Docs' HTML, or Markdown, brought in as a file is ([Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source)) |
 | `importCitations` | Import citations… | On with `importer`; greyed with `showImport` alone | As before. `false` takes it out; `true` without an importer shows it greyed |
 | `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)`, or versions are on | Does exactly what the Save button does: your `save`, then (with versions) a saved version once yours succeeds; with versions and no `save`, a saved version only. `false` takes it out of File, takes the head's Save button away too, and leaves ⌘S to your page and the browser (for a host with its own Save that also covers its fields: call `editor.saveVersion()` after yours succeeds). `true` can't add it without one of them |
 | `saveVersion` | Save a named version… | On with versions | Asks for a name, then makes a saved version with it (it doesn't call your `save`). `false` takes it out; a function of yours replaces it |
@@ -650,7 +652,7 @@ without you constantly having to repair it?"). Each command is defined once, and
 - **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools. Format comes before Insert, as its row does.
 
 Because every surface is the same list filtered, a command on two of them has the same order and the same group on
-both. A menu may hold more than its row (Heading 1, Code block, Break ▸'s column, section, and stop-wrapping breaks,
+both. A menu may hold more than its row (Heading 1, Code block, Format → Align ▸, Break ▸'s column, section, and stop-wrapping breaks,
 Edit the block at the cursor), and the context menu less, but never in another order. What the editor doesn't offer
 (the `insert` option, a block not loaded, no `math`) is left out of every surface at once, and an empty group or
 submenu goes with it.
@@ -724,8 +726,8 @@ frequently used things in the base of the menu and some submenus for insertions 
 
 | Opened on | Top | Format ▸ | Insert ▸ |
 |---|---|---|---|
-| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
-| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote | as on a selection |
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Underline, Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote, Align ▸ (Left, Centre, Right) | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote, Align ▸ | as on a selection |
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
 
@@ -1662,10 +1664,18 @@ the store are in [the data contract](data-contract.md#comments-060)). Why it is 
   Show in the text, and Delete thread; and Tools → Comments… (also the status line's "3 comments") with a filter,
   Urgent only and Show resolved (toggle buttons, `aria-pressed`), and Copy report. No help text in the dialogs
   (Randal: it read as covering ourselves). Each dialog moves by its heading, as every dialog does (`watchDialogs`):
-  drag it, or focus the heading and use the arrow keys (Shift for bigger steps).
+  drag it, or focus the heading and use the arrow keys (Shift for bigger steps). Resolve closes the thread (Randal,
+  26 Dec 2026); Reopen keeps it open, to reply.
+- **Going through many** (Randal, 26 Dec 2026, after a Google Docs import with dozens): Tools → Comments… → **Go
+  through N open** (or Show in the text, from a thread) opens the comments bar above the text, not a dialog: "Comment 3
+  of 12 open · on “…”", the first message, and **Previous**, **Next**, **Reply…** (the thread), **Resolve** (and on to
+  the next, with the count left), and **Done** (Escape). Each comment's words are selected in the text as it comes up.
+  The list's filter (Urgent only, a search) limits which ones it goes through.
 - **Who wrote it** comes from the `actor` option (as for versions): a message keeps its `name` as `by` and its `id`
   as `actor.id`. Without an actor, the dialog asks for a name once and remembers it in this browser
-  (`draft.inator:commenter`); nothing is guessed.
+  (`draft.inator:commenter`), then says "As Ada · Change" instead of asking again; Resolve in the comments bar uses
+  it without a dialog. Nothing is guessed. Comments brought in from a file can be attributed to the app's people by the
+  `import` option's `commenters` ([Importing from Google Docs](import-google-docs.md#comments)).
 - **People's pictures** (`people`, `people.js`): beside each name in a thread and in the list, a small round avatar:
   the host's picture (an `<img>`, so the host's `img-src` must allow it), or initials on a colour worked out from the
   name. A model (`kind: 'model'`) is square-cornered with a small mark. Nothing about people is written into the page.
@@ -1767,7 +1777,7 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
-one: citation, figure, cross-reference, box (start and end), break, comment (start and end), footnote (reference and
+one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and end), footnote (reference and
 note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
 #134, which have no chip yet. Examples:
 
@@ -1864,6 +1874,9 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
 
 ## Importing a Word file
 
+From Google Docs (its Word export, a paste, or a host's own source), what converts, the import review, comments, and
+how a host adds File → Google Docs… with its own sign-in: [Importing from Google Docs](import-google-docs.md).
+
 **File → Import a file…** (called Open a file until 24 Dec 2026) brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
 Markdown or text file, as one undoable step. If the article already has text, it asks first: replace the article, or
 put the file in at the cursor. A message shows while it reads. From Word it keeps
@@ -1871,7 +1884,7 @@ paragraphs, headings, italics and bold, lists, and links' text, and turns **Word
 inline, `$$…$$` displayed; Google Docs exports its equations the same way). An equation set on a line of its own
 inside an ordinary paragraph, as Google Docs does it (tabs to centre it, part of it typed as text, "(Eq 3)" at the end),
 becomes one displayed equation, and its number a label (`{#eq:3}`). An equation typed as plain text with a number is
-named, since it can't become maths on its own. What it can't carry (a table inside a table, pictures set inside a
+named, since it can't become maths on its own. What it can't carry (a table inside a table, kept as text in its cell; pictures set inside a
 line of text or a table, text boxes, charts, and any maths it doesn't recognise) is named in the result line, never
 dropped silently.
 

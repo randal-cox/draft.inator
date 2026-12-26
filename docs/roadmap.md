@@ -91,11 +91,17 @@ Stable promises and help, so other apps can rely on draft.
 ### Someday
 
 - Rulers, and dragging margins on the page.
+- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalisation:
+  `{rule left:0.25 left:0.5 decimal:0.75 …}` … `{rule end}`, setting tab stops for the lines inside. The open problem
+  is that Markdown has no tab, so a tab character or a `{tab}` token would be needed, which drifts further from plain
+  Markdown.
 - Real-time co-editing, live and concurrent rather than merge-based.
 - Edit replay (#126).
 - Diagrams as live figures (Mermaid-style), and simple drawing.
 - A desktop draft: local files, and Christopher's launcher app.
 - Table cell merging, and spreadsheet-like table formulas.
+- Nested tables (a table inside a table's cell); for now an import keeps the outer table and flattens the inner one.
+- Interactive widgets for structured content (for example, character sheets) as plug-ins.
 - Full editing on phones.
 - Other languages for the UI (i18n).
 - Templates and building blocks shared across apps (letter, article, event packet).
@@ -212,9 +218,14 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   never broken), and Find in versions…, as the host's `edit` option allows.
 - **Document settings with tabs down the left** (Randal, 24 Dec): done in 0.6.0 (#131): seven tabs, from General to
   Page.
-- **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
-  `.docx` first. It would need Google sign-in and the Drive/Docs API (a host's or the writer's own), so it's likely a
-  host feature (cms.inator, docs.inator) feeding the same Word import path.
+- **Google Docs import** (Randal, 24 Dec; in progress since 26 Dec 2026, for his "Bug Wars" writing): Google's Word
+  export read with its quirks (title and subtitle, Google's lists, footnotes, merged cells, images' alt text, page and
+  section breaks, horizontal lines, comments, suggestions, bordered paragraphs and one-cell tables as box proposals),
+  paste from Google Docs as Markdown, and a host seam (`import.sources`) for opening a Doc straight from Drive with the
+  host's own sign-in ([Importing from Google Docs](import-google-docs.md)); comments as real threads, box proposals
+  asked once per look, `++underline++`, the table of contents left out, links to headings, and pictures at their size
+  in the file (from Randal's try with a real export). Still to come: cropping pictures (crops are listed for now),
+  and a host (cms.inator, docs.inator) building the Picker source.
 - **Better PDF and print, from docs.inator** (Randal, 24 Dec): Export ▸ PDF prints today, and that and Export ▸ HTML
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),

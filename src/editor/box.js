@@ -578,14 +578,14 @@ export const BOX_END = '{box end}';
  * Where Insert → Box goes: around the selection's whole lines (or at the cursor, with an empty line for the text),
  * with blank lines around the block as needed. With the cursor or the selection in a block quote or a list, around
  * the whole quote or list (`around` says which). Returns { start, end, text, caret: [a, b], around? } (the caret, from
- * start). `asIs` skips that widening.
+ * start). `asIs` skips that widening; `close` is the end line (BOX_END; align.js passes its own).
  */
-export function boxInsert(value, start, end, opener, { asIs = false } = {}) {
+export function boxInsert(value, start, end, opener, { asIs = false, close = BOX_END } = {}) {
   const v = String(value);
   // In a block quote or a list (the cursor, or either end of the selection): around the whole quote or list, since a
   // box can't go inside one (findBoxes refuses it there), and splitting one would split its sentences.
   const whole = !asIs && containerAround(v, start, end);
-  if (whole) return { ...boxInsert(v, whole.start, whole.end, opener, { asIs: true }), around: whole.kind };
+  if (whole) return { ...boxInsert(v, whole.start, whole.end, opener, { asIs: true, close }), around: whole.kind };
   if (start !== end) {
     let a = v.lastIndexOf('\n', start - 1) + 1, z = v.indexOf('\n', end - (v[end - 1] === '\n' ? 1 : 0));
     if (z < 0) z = v.length;
@@ -593,14 +593,14 @@ export function boxInsert(value, start, end, opener, { asIs = false } = {}) {
     const before = v.slice(0, a), after = v.slice(z);
     const pre = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
     const post = !after ? '\n' : after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
-    const text = pre + opener + '\n' + inner + '\n' + BOX_END + post;
+    const text = pre + opener + '\n' + inner + '\n' + close + post;
     const from = pre.length + opener.length + 1;
     return { start: a, end: z, text, caret: [from, from + inner.length] };
   }
   const before = v.slice(0, start), after = v.slice(end);
   const pre = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
   const post = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
-  const text = pre + opener + '\n\n' + BOX_END + post;
+  const text = pre + opener + '\n\n' + close + post;
   const from = pre.length + opener.length + 1;
   return { start, end, text, caret: [from, from] };
 }

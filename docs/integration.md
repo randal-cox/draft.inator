@@ -689,6 +689,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |
 | Tidy view | Off | Leave `tidy` out to keep the plain `.di-source` text box |
 | Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
+| Format → Align ▸ Left, Centre, Right (and the context menu's) | On | `insert: { align: false }` if your renderer doesn't draw `{align center}` … `{align end}` ([the data contract](data-contract.md#aligned-text-next-version)) |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Toolbar ▸ (Show buttons, Customize…) | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |

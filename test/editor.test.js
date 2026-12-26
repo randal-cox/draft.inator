@@ -166,7 +166,7 @@ test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints s
   const { COMMAND_DEFS, layoutFor, buttonText, glyphName } = await import('../src/editor/commands.js');
   const inRow = new Set(['format', 'insert'].flatMap(r => layoutFor(r, 'row').flatMap(g => g.items.map(i => i.id))));
   const glyphs = COMMAND_DEFS.filter(d => d.glyph && inRow.has(d.id)).map(d => [d.id, buttonText(d).name]);
-  assert.deepEqual(glyphs, [['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['strike', 'Strikethrough'],
+  assert.deepEqual(glyphs, [['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['underline', 'Underline'], ['strike', 'Strikethrough'],
     ['sup', 'x², Superscript'], ['sub', 'x₂, Subscript']]);
   for (const d of COMMAND_DEFS.filter(x => x.glyph)) {
     const name = buttonText(d).name;

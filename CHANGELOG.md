@@ -2,6 +2,124 @@
 
 ## Unreleased
 
+- **Google Docs import** (Randal, 26 Dec 2026: bring in "Bug Wars" from Google Docs and try every feature on it; this
+  changes what Import a file writes into a page, so it's Randal's to merge). Built on the Word import (docx.js, #93),
+  not beside it; docs/import-google-docs.md has the details, the quirks of Google's export, and a host's recipe.
+  - **Google's Word export** (File → Download → Microsoft Word) now brings across: Title and Subtitle (a heading and an
+    italic line, or the page's empty title and subtitle fields when the file replaces the article); headings by
+    Google's style ids; **Google's list numbering** (`numbering.xml`: bullets and numbers, nested levels indented under
+    their parent, restarted lists, lettered levels written 1, 2, 3 and said); **links** (`[text](address)`, and Word's
+    HYPERLINK field); **strikethrough**; **page breaks** (`{break page}`, splitting a paragraph where it falls) and
+    **section breaks** (`{break section | start:continuous | columns:2}` for a two-column section); **horizontal
+    lines** (`---`); alt text from the picture's Title when it has no Description. Merged table cells, cells joined
+    on one line, crops, links to a bookmark that isn't a heading, and styles it doesn't know are named, never dropped.
+    Quote styles become `> …`.
+  - **Comments** (`comments.xml`, with replies and done state from `commentsExtended.xml`) become real comment threads
+    (#143, now on main): anchors round the commented words and the `{comment threads}` store, each message with its
+    author and time. A done thread's resolver isn't in the file, so nobody is guessed at (Randal, 26 Dec 2026):
+    `"resolved": { "by": "Unknown", "at": "", "actor": { "kind": "system" }, "imported": true }`, shown as
+    "Resolved by Unknown (when isn't known)". Where comments are turned off they are listed in the review instead.
+  - **Suggestions** (tracked changes, `w:ins`/`w:del`) are never applied unasked: before the text goes in, a dialog
+    lists each (a deletion and an insertion by one person read as a replacement) and asks **Accept all**, **Reject
+    all**, or, with comments, **Keep as comments**. Word import used to accept insertions and drop deletions silently.
+  - **Boxes:** bordered paragraphs (one box for a run with the same border) and **tables of one cell** come in as text
+    and are proposed as `{box …}` with the file's border, colour, and fill, and the bold first line as the title. A
+    one-cell table beside a table caption stays a table. (A one-cell table used to come in as a one-cell Markdown table.)
+  - **Review the import:** the Check the captions dialog (caption-review.js) also shows the box proposals (Make the
+    box, keep the table, or Leave as paragraphs; Accept all as shown) and notes from the import (comments, unknown
+    styles, what wasn't carried over). It is still Check the captions when captions are all there is.
+  - **From Randal's try with a real export (26 Dec 2026):**
+    - **Boxes, asked once per look.** Box proposals with the same look (from a border or a one-cell table; border
+      width, style, and colour; fill) are one group: an example, "12 like this", and one choice for all (Make boxes,
+      Keep tables, or Leave as paragraphs), in the file's look, a preset's (`{box note}`), or a box style named for
+      them (`{box tip | style:dotted | fill:#efefef}`), with the bold first line as the title where there is one;
+      **Choose one by one** for exceptions. Captions of the same shape are grouped the same way (Attach all, Leave all,
+      Number them). The result bar counts decisions: "Review the import (3 decisions, 70 items)". `groupBoxes`,
+      `boxSignature`, `describeLook`, `applyBoxes`, `presetName` (import-review.js), `groupCaptions` (caption-review.js).
+    - **Underlining:** `++underline++`, markdown-it's convention, drawn as `<u>` (markdown-extras.js); `_x_` couldn't be
+      it, CommonMark already reads it as emphasis. **This adds syntax** (data contract, "The Markdown"). Format →
+      Underline (⌘U, Ctrl+U), a toolbar button, and the context menu's Format ▸ Underline, one entry in the command
+      registry (`commands.js`, #163: after Italic); Google underlining (not a link's) comes in as it, from the export
+      and from a paste.
+    - **The table of contents is left out** (Google's content control and a TOC field alike), with a note: "use
+      draft's own". **Links to a heading** become `[text](#slug)` (the anchor as GitHub and Python-Markdown's `toc`
+      make it); to a labelled caption, `{ref …}`; to any other bookmark, their text, counted and named.
+    - **Pictures at their size in the file:** `width:NN%` of the column they sit in (from `wp:extent` and the
+      section's page size, margins, and columns), and, floating with text wrapped, `align:left`/`right` and
+      `wrap:yes`. A figure's `width:` may now be a percentage (data contract, additive; the Figure form keeps it as
+      written); the preview, print, and HTML export draw it through `data-di-fig-width`, never a style attribute
+      (`src/editor/figure-width.js`). Each crop is listed with how much came off each side. A picture framed by a
+      one-cell table is a figure (it used to come in as an empty table and a lost picture).
+    - **Sections:** checked that a `w:sectPr`'s columns apply to the text before it (they sit at the section's end);
+      a test with one column, two, then one again. With the Pages layout (#149, now on main) such a section shows as
+      pages. A paragraph starting with a tab no longer becomes code.
+    - **Fixed:** comments inside a one-cell table lost their anchors (the cell was read twice).
+    - **Title:** a page whose Details title is already filled keeps it; the file's Title stays at the top of the text
+      and the review offers it ("Use … as the page's title?"), taken on a click.
+    - A second synthetic fixture, `test/fixtures/gdocs-field-guide.docx` (`fieldGuide()`), with the shapes the real
+      export showed and invented words.
+  - **Paste from Google Docs:** rich text with Google's `docs-internal-guid-` marker becomes Markdown (headings,
+    emphasis from the spans' styles, links, lists by `aria-level`, tables, rules, pictures as figures needing alt text),
+    and the paste box offers **Formatted** or **Text**. Plain pastes, other pages' HTML, and Sheets cells are as before.
+    `src/editor/gdocs-html.js` reads the HTML itself (no DOM, nothing run), and Drive's HTML export too.
+  - **A host's own sources:** mountEditor's new `import: { sources: [{ id, label, pick(editor) }] }` adds File items
+    after Import a file… (Google Docs…); `pick` returns `{ name, docx }`, `{ name, html }`, or `{ name, markdown }`, and
+    it goes through the same import. draft holds no Google credentials; the docs say how a host uses the Picker and
+    Drive's export with its own OAuth. The demo has File → Google Docs (sample)….
+  - **Round 3, from Randal's second try with a real export (26 Dec 2026):**
+    - **The box as the file drew it:** each box group's example in the review is drawn with the file's fill, border,
+      and width as a share of the column (`width` on each proposal: a table's `w:tblW`, a paragraph's indents), and
+      said in words under it.
+    - **A named box style becomes a site preset** (Randal: yes): `presetFrom`, in `window.DRAFT_BOXES`'s shape, handed
+      to the host by the `boxes` option's new `save(name, preset)` (data contract, additive); with it, the boxes are
+      written `{box name}`; without it, with the name and the look as before.
+    - **Figure → Width** offers "As imported (17%)" for a percentage width, which is now the figure's width (not an
+      unknown option) and round-trips (`unlisted` on a select field, forms.js).
+    - **Underlines** confirmed: `++…++`.
+    - **Headers and footers** come in as header and footer blocks (a paragraph's alignment or tab stops, or a table of
+      three cells, says the slot; PAGE and NUMPAGES are `{page}` and `{pages}`; a later section's where it changes), and
+      the file's paper, margins, first page, and first page number are offered in the review as page settings
+      (**Use the file's page setup**; `page` in the import's result, `describePage`).
+    - **Centred and right-aligned paragraphs** keep their words and are listed in the import notes; no new syntax (a
+      `{align center}` block is a question for Randal). Since answered: they come in as align blocks (below).
+    - **Citations left as typed:** Leave as typed (Import citations) puts a backslash before the bracket (`\[6]`,
+      `\(May 2025)`), which readers never see and the citation finder skips (`maskEscaped`, `leaveEdit`), so it is
+      never offered again; Apply works with only those chosen ("Leave 2 as typed"); the dialog reads the style as the
+      banner does, so it never says "none" about what the banner counted. The Word import now writes `[6\]` (a bare
+      `[`, an escaped `]`), which draws the same and stays findable. The "Import notes" button and its bar go once the
+      notes are read and nothing is left to decide.
+    - **Comments:** no name asked once one is known ("As Ada · Change"); Resolve closes the thread; Show in the text and
+      Tools → Comments… → **Go through them** open the comments bar (`openCommentWalk`): Previous, Next, Reply…,
+      Resolve and on to the next, with the count left. The `import` option's `commenters` (`aliases`, name → person id;
+      `prefixes`, "XY:" → person id, the prefix stripped) attributes imported comments to the app's people
+      (`attributeComment`, people.js).
+    - **Tables inside tables:** the outer table kept, the inner one flattened into its cell ("Name: value; …") and
+      named; roadmap, Someday: nested tables, and interactive widgets for structured content as plug-ins.
+    - **Pages layout** drew imported pictures at their own size (the figures' `width:NN%` rules weren't in its
+      stylesheet, as they are in print's): fixed. Laying out a long imported document (about 50 pages) takes under a
+      second in headless Chromium; most of it is measuring each block as it is placed.
+    - Tests: `test/gdocs-round3.test.js` (synthetic fixtures; `tools/gdocs-fixture.js` gains headers, fields, tab stops,
+      alignment, indents, and table widths), and `test/browser/import-round3.check.cjs`.
+  - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
+    `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
+    `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
+    and HTML export draw it as `<div class="di-align di-align-center">` with the rules in `ALIGN_CSS` (also in
+    editor.css; classes only, no style attribute); on paper an aligned paragraph drops its indent and justification,
+    and one split between pages keeps its side. Options it doesn't know are kept; a side it doesn't know is kept,
+    reported, and drawn as usual; blocks don't nest and never cross a box's edge (a box may hold one, or sit in one).
+    **Format → Align ▸ Left, Centre, Right** (and the context menu's Format ▸ Align ▸), three entries in the command
+    registry (menus only), wrap the selected paragraphs (or the cursor's; a whole quote or list) or change the side of
+    the block the cursor is in; a host whose renderer doesn't draw blocks turns them off with `insert: { align: false }`. Tidy view shows the two lines as chips ("Align: centre", "End of align") with an
+    explain sentence (`explainAlign`). **The Word and Google Docs import** writes centred and right-aligned paragraphs
+    as align blocks, one for each run of the same side (never across a proposed box's edge; the Title and Subtitle
+    stay out; left and justified are never written); centred list items stay a list and are listed. Tests:
+    `test/align.test.js` (round trip through the Cite and Figure blocks, a second pass unchanged, unknown options
+    kept), new cases in `test/gdocs-round3.test.js`, and `test/browser/align.check.cjs`. Roadmap, Someday: rulers and
+    tab stops, `{rule …}`.
+  - New: `src/editor/import-review.js` (`proposeBoxes`, `boxFor`, `applyBox`, `importNotes`), `src/editor/gdocs-html.js`
+    (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
+    `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),
+    tests in `test/gdocs.test.js`, and a browser check, `test/browser/gdocs-import.check.cjs`.
 - **The command palette** (View → Command palette…, ⌘/ or Ctrl+/; roadmap 0.6.1). A small movable dialog near the top:
   a search field and every command the menus hold, menu-only ones and Tools items included, each with its icon, name,
   menu path ("Insert ▸ Break ▸ Page break"), and key. Matching is fuzzy and plain (new pure `src/editor/palette.js`:

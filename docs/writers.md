@@ -42,7 +42,7 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 - **The menu bar** (File, Edit, View, Format, Insert, Tools) holds everything. Left and Right move between menus, Down opens one,
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts, in the same order and groups as the Format and Insert menus: the
-  first formats (Heading | Bold, Italic, Strikethrough, Superscript, Subscript | Link, Code | lists, Quote); the second
+  first formats (Heading | Bold, Italic, Underline, Strikethrough, Superscript, Subscript | Link, Code | lists, Quote); the second
   inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box), with **Edit**
   for the block at the cursor. On a narrow screen a row wraps onto more lines, between groups, so every button stays in
   view. View → Toolbar → **Customize…** chooses which buttons each row shows; see [Customize the toolbar](#customize-the-toolbar).
@@ -156,9 +156,28 @@ its title. Only what this site offers is listed: what the menus leave out, the p
 
 ## Format
 
-Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
+Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), **Underline** (⌘U: `++words++`, an addition to
+Markdown that your site needs to draw), Strikethrough, Superscript, Subscript; **Link**
 (⌘K), Code (inside a line), and Code block; Bulleted list, Numbered list, and Quote: the format row's order and groups. Each puts the Markdown around the
 selected words (or the lines the cursor is on), and Undo takes it off again.
+
+**Align** ▸ Left, Centre, or Right (in the Format menu and the context menu's Format ▸) sets the selected paragraphs,
+or the one the cursor is in, to that side: a title page, a dedication, an address. Markdown can't say it, so it writes
+a block around them:
+
+```
+{align center}
+**The Fen Road**
+
+A module for four players
+{align end}
+```
+
+With the cursor already in a block, it changes that block's side. In Tidy view the two lines are chips ("Align:
+centre", "End of align"); click either to select the text inside. Left is how text usually sits, but on paper, where
+paragraphs are justified, a left block keeps its lines ragged. A block can't go inside another, or inside a quote or a
+list (Align puts it round the whole quote or list); it can go inside a box, or hold one. Your site needs to know the
+block to show the side; otherwise the words read as usual.
 
 ## Insert
 
@@ -609,6 +628,32 @@ beside the paragraphs proposed as its caption, ticked as the layout suggests. **
 across (text boxes, charts, pictures inside a line of text) is named in the result line, never dropped silently.
 Nothing is sent anywhere: the file is read in your browser.
 
+### From Google Docs
+
+Two ways, both kept as plain Markdown:
+
+- **Download it as Word:** in Google Docs, File › Download › Microsoft Word (.docx), then **File → Import a file…**
+  here. This brings the most across: the title and subtitle, headings, lists (nested and numbered), footnotes, tables,
+  pictures with their alt text and their size in the Doc, page and section breaks (two-column sections too),
+  horizontal lines, links (a link to a heading in the Doc goes to that heading here), comments with their replies,
+  and bold, italic, underlining, strikethrough, superscript, and subscript. Centred and right-aligned paragraphs (a
+  title page) come in as align blocks, one for each run of paragraphs set the same way. Its table of contents is left
+  out: draft makes its own.
+- **Copy and paste:** select in the Google Doc, copy, and paste here. Headings, lists, links, emphasis, and tables come
+  across as Markdown; pictures come in as figures that still need alt text and a copy uploaded with Figure (Google's
+  picture addresses stop working). A small box by the cursor offers **Text** if you wanted the words alone; Paste as
+  text (⌘⇧V) pastes them plain to begin with.
+
+If the Doc has **suggested edits**, you're asked first: **Accept all**, **Reject all**, or (where the editor keeps
+comments) **Keep as comments**. Nothing is accepted for you. Then **Review the import** shows what it could only
+guess at: paragraphs with a border round them, or tables of one cell, may be **boxes**, and probable captions as
+above. Boxes that look alike are asked about **once**: one example, "12 like this", and a choice for all of them (Make
+boxes, Keep tables, or Leave as paragraphs, in the Doc's look, a preset's, or a box style you name); **Choose one by
+one** for exceptions. Captions of the same shape are grouped the same way. It also lists anything that couldn't come
+across (crops, a frame round a picture, links to a bookmark that isn't a heading). If your page already has a title,
+it's kept, and the review offers the Doc's: **Use as the title**. Your site may also offer **File → Google Docs…** to choose a Doc straight from Google Drive.
+More detail: [Importing from Google Docs](import-google-docs.md).
+
 ## Importing typed citations
 
 If your text has citations typed as "(Bell, 1992, p. 94)" (pasted from a word processor, say), a banner says so.
@@ -627,10 +672,10 @@ press **Shift+F10** or the **menu key**: it opens at the cursor. The few things 
 rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
 
 - **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Heading 1, 2, and 3, and Normal text;
-  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, and Quote) and **Insert ▸** (Equation…,
+  Underline, Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, Quote, and Align ▸) and **Insert ▸** (Equation…,
   Figure…, Table; Footnote, Citation…, Cross-reference…; Break ▸ and Box…), in the menu bar's order and groups. A citation, cross-reference, footnote,
   or figure goes just after the selected words, never in their place.
-- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, and Quote).
+- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, Quote, and Align ▸).
 - **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
   Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
   (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end

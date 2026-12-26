@@ -9,6 +9,9 @@
   if (!window.CMS) return;
   var ALIGN = ['left', 'right', 'centre', 'wide', 'full'];
   var WIDTH = ['third', 'half', 'two-thirds', 'full'];
+  // A width as a share of the column (width:17%), as an import writes the size a picture had in its file.
+  var PERCENT = /^(100|[1-9][0-9]?)%$/;
+  var widthOK = function (v) { return WIDTH.indexOf(v) >= 0 || PERCENT.test(v); };
   var TEXT = ['alt', 'caption', 'credit', 'licence', 'source'];
   var SHOWN = TEXT.concat(['align', 'width', 'wrap', 'label']);
   // A label names the figure for cross-references ({ref fig:depth} reads "Figure 2"); numbers are never written.
@@ -147,7 +150,7 @@
       var m = /^([a-z-]+):([\s\S]*)$/.exec(b), key = m && m[1], raw = m && m[2];
       var value = m ? unquote(raw) : '';
       var known = m && SHOWN.indexOf(key) >= 0 && !(key in data) &&
-        (key === 'align' ? ALIGN.indexOf(value) >= 0 : key === 'width' ? WIDTH.indexOf(value) >= 0 :
+        (key === 'align' ? ALIGN.indexOf(value) >= 0 : key === 'width' ? widthOK(value) :
          key === 'wrap' ? value === 'yes' || value === 'no' : key === 'label' ? LABEL.test(value) : true);
       if (known) {
         data[key] = key === 'wrap' ? value === 'yes' : value;
@@ -186,7 +189,7 @@
       parts[k] = k + ':' + (bare && !quoted(k) ? d[k] : quoteAlways(d[k], how));
     });
     if (d.align && ALIGN.indexOf(d.align) >= 0) parts.align = 'align:' + d.align;
-    if (d.width && WIDTH.indexOf(d.width) >= 0) parts.width = 'width:' + d.width;
+    if (d.width && widthOK(d.width)) parts.width = 'width:' + d.width;
     if (d.label && LABEL.test(d.label)) parts.label = 'label:' + (quoted('label') ? quoteAlways(d.label) : d.label);
     if (d.wrap === true) parts.wrap = 'wrap:yes';
     else if (d.wrap === false && wrapWas === 'no') parts.wrap = 'wrap:no';
@@ -236,7 +239,8 @@
       { name: 'align', label: 'Alignment', widget: 'select', required: false,
         options: [{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }, { label: 'Centre', value: 'centre' },
                   { label: 'Wide (wider than the text)', value: 'wide' }, { label: 'Full width of the page', value: 'full' }] },
-      { name: 'width', label: 'Width', widget: 'select', required: false,
+      // A percentage (from an import) isn't one of the choices: the form offers it as it is, "As imported (17%)".
+      { name: 'width', label: 'Width', widget: 'select', required: false, unlisted: 'As imported ({value})',
         options: [{ label: 'A third', value: 'third' }, { label: 'Half', value: 'half' },
                   { label: 'Two thirds', value: 'two-thirds' }, { label: 'Full', value: 'full' }] },
       { name: 'wrap', label: 'Let the text wrap around it', widget: 'boolean', required: false },

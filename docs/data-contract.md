@@ -119,6 +119,14 @@ options below (and `label`, the name the dialog shows); a value is checked exact
 isn't valid is dropped with a note, so a site's preset can't put other CSS on a page either. A site's preset replaces
 a built-in one of the same name. `mountEditor`'s `boxes` option is merged over it.
 
+**A box style named in the import review** (added 26 Dec 2026, additive; Randal: "yes"): when a person names a style
+for a group of boxes ("A box style named… tip"), it becomes a preset in exactly this shape, `{ label, border?, style?,
+colour?, fill? }` (the file's look, the name as typed for its label, every value checked as above). The editor uses it at
+once and hands it to the host through `boxes.save(name, preset)`, for the host to keep in its `window.DRAFT_BOXES` (or
+wherever it builds that from), so the next page opened knows it too. With `save`, the boxes are written with the name
+alone, `{box tip}`, and follow the preset when the site changes it; a host without `save` gets the name and the look
+written out, `{box tip | style:dotted | fill:#efefef}`, which draws the same with or without the preset.
+
 ## What the blocks write
 
 ### Cite
@@ -185,7 +193,7 @@ One line of its own (a block, not inline):
 | `caption` | Shown under the image |
 | `credit`, `licence`, `source` | The image's provenance: who made it, on what terms, and where it came from |
 | `align` | `left`, `right`, `centre`, `wide`, or `full`. None: the site's default |
-| `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default |
+| `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default. Unreleased (additive): also a percentage of the text column, `1%` to `100%` (`width:17%`), as an import from Word or Google Docs writes a picture's size in the file. The Figure form doesn't offer it: it keeps it as written, among the other settings |
 | `wrap` | `yes`: text wraps around the image. `no` or none: it doesn't |
 
 - The same notation as citation markers: options separated by `|`, values quoted when they hold `;|"{}\:` or edge
@@ -661,6 +669,58 @@ The bell tolls once, and the water stills.
   0.6.0, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
   a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
+### Aligned text (next version)
+
+Lines set centred, flush right, or flush left: a title page, a dedication, an address, a signature (Randal, 26 Dec
+2026). Markdown has no way to say it, so it is a block in the shape of the other paired blocks (`{box …}` …
+`{box end}`, `{header right}` … `{header end}`): an opening line whose head word is the side, the article's own
+Markdown, and `{align end}`, each a line of its own.
+
+```
+{align center}
+**The Fen Road**
+
+A module for four players
+{align end}
+
+{align right}
+Printed in the marsh, 1923
+{align end}
+```
+
+- **Block lines** follow the box's rules: each alone on its line (up to three spaces before it), at the top level as
+  Markdown reads it (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other
+  text it's text; the editor notes one found inside a line, a list, or a quote.
+- **Head:** the side, `left`, `center` (`centre` is read too, and kept as written), or `right`. There is no `justify`.
+  Left is the page's usual side: it matters on paper, where paragraphs are justified, and an import never writes it.
+  A head draft doesn't know (`{align justify}`), or none, is still a block, kept as written and reported, and its text
+  is drawn as usual (no side class), so a page written for a later version reads sensibly.
+- **Options**, after `|`: none are read yet. Every option (`comment:`, positional flags, and any other) is kept as
+  written. Nothing rewrites a line except Format → Align when a writer changes a block's side, which changes only the
+  head word, in place.
+- **No nesting.** A block opened inside an open block is a problem, and its lines stay text. A box may hold a block,
+  and a block may hold a box, but a block that starts inside a box and ends outside it (or the other way round) is a
+  problem, and stays text. A block never closed, and `{align end}` with none open, are problems too, located by line
+  and column.
+- **Not counted or numbered.** The two lines count as no words; citations, footnotes, equations, figures, and tables
+  inside are numbered in their places, as if the block weren't there.
+- **A host renders** each block around its Markdown, the opening line as `<div class="di-align di-align-center">`
+  (`di-align-left`, `di-align-right`; only `di-align` for a side it doesn't know) and `{align end}` as `</div>`, each
+  on a line of its own with blank lines around it, as a box's are. Classes only, never a `style` attribute (a strict
+  Content Security Policy refuses those). `align.js` has the pieces: `findAligns`, `alignOpenHTML`, and `ALIGN_CLOSE`.
+  A host that doesn't render blocks should at least take the two lines out (each is a whole line matching
+  `^ {0,3}\{[ \t]*align\b[^{}\n]*\}[ \t]*$`, outside code), so they don't show as text; the words inside then read
+  left-aligned.
+- **The look** is `ALIGN_CSS` in `align.js` (the same rules as `editor.css`): `text-align` on the block; a table, a
+  figure, or a box that doesn't float, directly inside a centred or right-aligned block, goes to that side too; on paper
+  (`.di-paper`) aligned paragraphs, list items, and headings drop the first-line indent and justification, and a
+  paragraph split between pages keeps its side. A site's stylesheet needs these rules (or its own) for the side to
+  show.
+
+Guarantee (tested, `test/align.test.js`): a page with align blocks of every side, `centre`, an unknown side, and
+options draft doesn't know comes back byte for byte through the Cite and Figure blocks and Format → Align's writer;
+a second pass changes nothing.
+
 ### Comments (0.6.0)
 
 Notes left on a stretch of text for the next person, with replies going back and forth. **Never published.** Two
@@ -697,6 +757,9 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 - **The store** is one block at the end of the text: `{comment threads}` and `{comment end}`, each a line of its own,
   around a JSON object keyed by id. Each thread holds `messages` (each `{ by, at, text }`, plus `actor: { id, kind? }`
   when the host named the writer), and `resolved: { by, at }` when resolved, or `reopened: { by, at }` when reopened.
+  A thread brought in from a file that says it is done but not who or when (Word's and Google's) is
+  `resolved: { by: "Unknown", at: "", actor: { kind: "system" }, imported: true }` (unreleased, additive): nobody is
+  guessed at, and an empty `at` means the time isn't known.
   `at` is ISO 8601 in UTC; `text` is Markdown and never holds a tag (the editor writes braces as `\u007b` and
   `\u007d`). The editor shows a safe subset of the Markdown: `*emphasis*`, `**strong**`, `` `code` ``,
   `[links](https://…)` (http and https only), line breaks, and paragraphs; everything else, HTML included, shows as
@@ -760,14 +823,23 @@ must also understand, so the preview and the site agree:
 | `[^1]` in the text, and `[^1]: The note.` on a line of its own | a footnote (the label can be any word; notes are numbered in the order the text uses them; a note's later paragraphs are indented four spaces) | a raised number, and the notes listed at the end |
 | `1^st^`, `x^a\ b^` | superscript (no unescaped space inside: `\ ` is a space) | 1<sup>st</sup> |
 | `H~2~O` | subscript (one tilde; two is strikethrough) | H<sub>2</sub>O |
+| `++words++` | underlining (unreleased, additive): not after a letter or digit (`C++`), no space just inside, not `+++`; `\+\+` is two plus signs | <u>words</u> |
 
-These are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-extensions' `caret` and `tilde`
+Underlining is markdown-it's convention (markdown-it-ins, which draws `<ins>`); Python-Markdown has no rule for it, so a
+Python site adds a small inline pattern (or shows the plus signs). `_x_` couldn't be underlining: CommonMark already
+reads it as emphasis. The others are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-extensions' `caret` and `tilde`
 (`<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>`, `<div class="footnote">…</div>`), so a
 Python site renders them with `markdown.markdown(text, extensions=["tables", "footnotes", "pymdownx.caret",
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Copy `src/editor/markdown-extras.js` and `src/editor/code.js` (which it imports,
 to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
 not Markdown: they're held before it is read.
+
+**A bracket left as typed** (unreleased, additive): `\[6]` and `\(May 2025)` are ordinary Markdown escapes, drawn as
+`[6]` and `(May 2025)`; draft writes them when a writer chooses Leave as typed in Import citations, and its citation
+finder skips a bracket or parenthesis escaped that way, so the words aren't offered as a citation again. A host
+renders them as any CommonMark renderer does. (draft's Word import writes a bare `[` and an escaped `]`, `[6\]`, which
+draws the same and is still found.)
 
 A note's id (`fn:…`, `fnref:…`) is its label with everything but letters, digits, `_`, and `-` made `-`. Two labels
 that come out the same (`[^a.b]` and `[^a-b]`; `[^café]` and `[^cafè]`) no longer share one id (0.6.0, approved by
@@ -882,6 +954,10 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `stripComments` before rendering, as `renderArticle` does. A page with no comments is drawn as before. (The tag-language
   proposal, #132, reserved `comment:` as an option and proposed no comment tag; this adds the tag, with id-paired
   anchors, for Randal's decision.)
+- Unreleased (additive, Google Docs import, #162): `++underline++` in the Markdown; a figure's `width:` may be a
+  percentage (`width:17%`); an imported thread's resolver may be unknown (`by: "Unknown"`, `at: ""`, a system
+  `actor`, `imported: true`); an import writes `[text](#slug)` for a link to a heading (the host's renderer gives
+  headings those ids, as Python-Markdown's `toc` and GitHub do). A page without them is drawn as before.
 
 - 0.6.0 (additive): live figures. A figure's first part may be `js:<name>`, a renderer the host
   registered, with its typed settings as options in the same tag; static drawings are stamped SVGs (above). The Figure
@@ -904,6 +980,17 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `pageSetup` (and so `printHTML`) now takes the document's `page.size` and margins over the host's `page` print
   option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
   it to the option.
+
+- Unreleased (additive, Google Docs import round 3): a box style named in the import review becomes a preset, in
+  `window.DRAFT_BOXES`'s shape, handed to the host by the `boxes` option's new `save(name, preset)`; with it, those
+  boxes are written `{box name}`. `\[` and `\(` (Markdown escapes) mark a bracket a writer left as typed, which the
+  citation finder skips. An import writes the file's headers and footers as header and footer blocks (no new syntax),
+  and offers its paper and margins as `page` settings. Nothing an existing page holds reads differently.
+
+- Next version (additive, Randal, 26 Dec 2026): aligned text, `{align left|center|right}` … `{align end}` (above,
+  "Aligned text"), drawn as `<div class="di-align di-align-<side>">` … `</div>`, with `ALIGN_CSS`. The Word and
+  Google Docs import writes centred and right-aligned paragraphs as these blocks. A page without them is drawn as
+  before; a host that doesn't know them should take the two lines out.
 
 - 0.6.0 (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
   closed were code, so headings and equations in `~~~` fences, in fences of four or more backticks, and in a fence

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docxToMarkdown } from '../src/editor/docx.js';
-import { proposeCaptions, attachCaption, captionFor, numberNote, seedFrom, stripNumber, paragraphs, suggestFigureLabel } from '../src/editor/caption-review.js';
+import { proposeCaptions, attachCaption, captionFor, numberNote, seedFrom, stripNumber, paragraphs, suggestFigureLabel, groupCaptions } from '../src/editor/caption-review.js';
 import { parseTableOptions, writeTableOptions, findTables } from '../src/editor/tables.js';
 import { loadBlock } from './harness.js';
 import { parseXML } from './xml.js';
@@ -64,6 +64,7 @@ test('attaching moves the chosen paragraphs into the caption, keeps "Figure 1" (
   assert.deepEqual(out.text.trim().split('\n\n'), [
     'Glorp counts rose in every zibber we visited, as Figure 1 shows.',
     'The wibble rate held steady.',
+    '{break page}',
     '{figure /uploads/paper-image1.png | alt:"Dots rising left to right" | caption:"Figure 1. Snorkel plot 1. Legend for plot 1: each dot is one zibber, with wibbles shaded."}',
     '**Figure 2**', '*Snorkel plot 2*', '{figure /uploads/paper-image2.png}', '*Legend for plot 2: each dot is one zibber, with wibbles shaded.*']);
   // The edit is one stretch: the old text with `insert` in place of start…end.
@@ -199,7 +200,7 @@ test('attach all, as shown, gives every BEST-like figure its caption, and a seco
   assert.ok(!/\*\*Figure \d\*\*/.test(out), 'no number line is left as text');
   roundTrips(out);
   assert.equal(attachAll(out, seed), out);
-  assert.deepEqual(paragraphs(out).map(x => x.kind), ['text', 'text', 'figure', 'figure', 'figure', 'figure']);
+  assert.deepEqual(paragraphs(out).map(x => x.kind), ['text', 'text', 'block', 'figure', 'figure', 'figure', 'figure']);
 });
 
 test('a caption with a brace that doesn\'t close is shown but can\'t be attached here', () => {
@@ -207,4 +208,11 @@ test('a caption with a brace that doesn\'t close is shown but can\'t be attached
   const [it] = propose(text, { figures: ['/m/1.png'] });
   assert.match(it.blocked, /brace/);
   assert.throws(() => attachCaption(text, it, {}, figure), /brace/);
+});
+
+test('captions of the same shape are gathered, to be decided once; ones with a choice to make stay one by one', () => {
+  const it = (key, side, roles, extra = {}) => ({ key, kind: 'figure', targets: [{ start: side === 'below' ? 0 : 100 }], paras: roles.map(r => ({ start: 50, role: r, checked: true })), blocked: '', ...extra });
+  const gs = groupCaptions([it('a', 'below', ['number', 'legend']), it('b', 'below', ['number', 'legend']), it('c', 'above', ['number']),
+    it('d', 'below', ['number', 'legend'], { targets: [{ start: 0 }, { start: 90 }] }), it('e', 'below', ['number', 'legend'])]);
+  assert.deepEqual(gs.map(g => [g.signature, g.items.map(x => x.key).join('')]), [['figure|below|number+legend', 'abe'], ['figure|above|number', 'c'], ['', 'd']]);
 });

@@ -7,7 +7,7 @@ import { findTables } from '../src/editor/tables.js';
 import { findBoxes } from '../src/editor/box.js';
 import { codeFinder } from '../src/editor/numbering.js';
 
-const ALL = { cut: true, copy: true, paste: true, copyTag: true, citation: true, reference: true, footnote: true, box: true, equation: true, figure: true, table: true, break: true, move: true, find: false, count: true };
+const ALL = { cut: true, copy: true, paste: true, copyTag: true, citation: true, reference: true, footnote: true, box: true, align: true, equation: true, figure: true, table: true, break: true, move: true, find: false, count: true };
 // The menu as a string: '|' a separator, a submenu as id[…], a checked item with ✓.
 const show = l => l.map(x => (x === 'separator' ? '|' : x.submenu ? `${x.id}[${show(x.submenu)}]` : x.id + (x.checked ? '✓' : ''))).join(' ');
 const menu = (ctx, added) => show(contextMenuItems(ctx, added));
@@ -18,7 +18,7 @@ const lineOf = (text, at) => lineContext(text, at, { tables: findTables(text), b
 
 test('on a selection: Cut, Copy, Paste; Bold, Italic, Link; then Format ▸ and Insert ▸; then Count…', () => {
   assert.equal(menu({ kind: 'selection', has: ALL }),
-    'cut copy paste | bold italic link | format[h1 h2 h3 normal✓ | strike sup sub | code | ul ol quote] ' +
+    'cut copy paste | bold italic link | format[h1 h2 h3 normal✓ | underline strike sup sub | code | ul ol quote align[align-left align-center align-right]] ' +
     'insert[equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box] | count');
 });
 
@@ -39,17 +39,17 @@ test('on a footnote\'s chips: Edit… names where it goes; a note\'s marker, fix
 test('on empty text: Paste, then Insert ▸, then Format ▸ (the line\'s heading level, Quote, lists)', () => {
   assert.equal(menu({ kind: 'empty', has: ALL }),
     'paste | insert[equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box] ' +
-    'format[h1 h2 h3 normal✓ | ul ol quote] | count');
+    'format[h1 h2 h3 normal✓ | ul ol quote align[align-left align-center align-right]] | count');
 });
 
 test('on a ## heading: Format ▸ has Heading 2 checked; selected words in it still get Bold, Italic, and Link', () => {
   const t = 'Intro.\n\n## The bell tolls\n\nMore.';
   const at = t.indexOf('bell'), line = lineOf(t, at);
   assert.deepEqual(line, { heading: 2, list: null, quote: false, table: false, box: false, code: false });
-  assert.equal(sub({ kind: 'empty', has: ALL, line }, 'format'), 'h1 h2✓ h3 normal | quote');
+  assert.equal(sub({ kind: 'empty', has: ALL, line }, 'format'), 'h1 h2✓ h3 normal | quote align[align-left align-center align-right]');
   const sel = { kind: 'selection', has: ALL, line };
   assert.deepEqual(ids(sel).slice(0, 8), ['cut', 'copy', 'paste', '|', 'bold', 'italic', 'link', '|']);
-  assert.equal(sub(sel, 'format'), 'h1 h2✓ h3 normal | strike sup sub | code | quote');
+  assert.equal(sub(sel, 'format'), 'h1 h2✓ h3 normal | underline strike sup sub | code | quote align[align-left align-center align-right]');
   // Lists, and blocks of lines (a figure, a box, a table, a break), don't go in a heading.
   assert.equal(sub(sel, 'insert'), 'equation | footnote citation reference');
   assert.equal(lineOf('# One', 2).heading, 1);
@@ -61,8 +61,8 @@ test('in a list item: the list checked, no headings, no blocks of lines', () => 
   const t = 'Some:\n\n- one\n- two\n\n1. first\n';
   const ul = lineOf(t, t.indexOf('two')), ol = lineOf(t, t.indexOf('first'));
   assert.equal(ul.list, 'ul'); assert.equal(ol.list, 'ol');
-  assert.equal(sub({ kind: 'empty', has: ALL, line: ul }, 'format'), 'ul✓ ol quote');
-  assert.equal(sub({ kind: 'selection', has: ALL, line: ol }, 'format'), 'strike sup sub | code | ul ol✓ quote');
+  assert.equal(sub({ kind: 'empty', has: ALL, line: ul }, 'format'), 'ul✓ ol quote align[align-left align-center align-right]');
+  assert.equal(sub({ kind: 'selection', has: ALL, line: ol }, 'format'), 'underline strike sup sub | code | ul ol✓ quote align[align-left align-center align-right]');
   assert.equal(sub({ kind: 'empty', has: ALL, line: ul }, 'insert'), 'equation | footnote citation reference');
 });
 
@@ -70,7 +70,7 @@ test('in a quote: Quote checked; no headings, no box (boxes go at the top level)
   const t = '> A quoted line.\n';
   const line = lineOf(t, 4);
   assert.equal(line.quote, true);
-  assert.equal(sub({ kind: 'empty', has: ALL, line }, 'format'), 'ul ol quote✓');
+  assert.equal(sub({ kind: 'empty', has: ALL, line }, 'format'), 'ul ol quote✓ align[align-left align-center align-right]');
   assert.ok(!sub({ kind: 'empty', has: ALL, line }, 'insert').includes('box'));
 });
 
@@ -80,10 +80,10 @@ test('in a table: no Table inside a table, no headings, lists, or quote; in a bo
   assert.equal(row.table, true); assert.equal(inBox.box, true); assert.equal(inBox.table, false);
   assert.equal(sub({ kind: 'empty', has: ALL, line: row }, 'format'), null, 'nothing in Format ▸ fits a table row on empty text: left out');
   assert.equal(sub({ kind: 'empty', has: ALL, line: row }, 'insert'), 'equation | footnote citation reference');
-  assert.equal(sub({ kind: 'selection', has: ALL, line: row }, 'format'), 'strike sup sub | code');
+  assert.equal(sub({ kind: 'selection', has: ALL, line: row }, 'format'), 'underline strike sup sub | code');
   const boxIns = sub({ kind: 'empty', has: ALL, line: inBox }, 'insert');
   assert.ok(!boxIns.includes('box') && boxIns.includes('table') && boxIns.includes('figure'), boxIns);
-  assert.equal(sub({ kind: 'empty', has: ALL, line: inBox }, 'format'), 'h1 h2 h3 normal✓ | ul ol quote');
+  assert.equal(sub({ kind: 'empty', has: ALL, line: inBox }, 'format'), 'h1 h2 h3 normal✓ | ul ol quote align[align-left align-center align-right]');
 });
 
 test('in code: no formatting and nothing inserted; Paste and the end stay', () => {
@@ -95,9 +95,9 @@ test('in code: no formatting and nothing inserted; Paste and the end stay', () =
 
 test('less, not everything: what the editor doesn\'t offer, or the browser doesn\'t allow, is left out (no broken items)', () => {
   const none = { ...ALL, cut: false, copy: false, paste: false, copyTag: false, reference: false, equation: false, citation: false, figure: false, break: false };
-  assert.equal(menu({ kind: 'selection', has: none }), 'bold italic link | format[h1 h2 h3 normal✓ | strike sup sub | code | ul ol quote] insert[table | footnote | box] | count');
+  assert.equal(menu({ kind: 'selection', has: none }), 'bold italic link | format[h1 h2 h3 normal✓ | underline strike sup sub | code | ul ol quote align[align-left align-center align-right]] insert[table | footnote | box] | count');
   assert.equal(menu({ kind: 'empty', has: { ...none, footnote: false, table: false, box: false, count: false }, line: { table: true } }), '');
-  assert.equal(menu({ kind: 'empty', has: { ...none, count: false, find: true } }), 'insert[table | footnote | box] format[h1 h2 h3 normal✓ | ul ol quote] | find');
+  assert.equal(menu({ kind: 'empty', has: { ...none, count: false, find: true } }), 'insert[table | footnote | box] format[h1 h2 h3 normal✓ | ul ol quote align[align-left align-center align-right]] | find');
   assert.deepEqual(ids({ kind: 'empty', has: { ...ALL, find: true } }).slice(-3), ['|', 'find', 'count'], 'Find… then Count…, always last');
   // Never a separator at either end, or two together, at the top or in a submenu.
   const ok = l => { const x = l.map(y => (y === 'separator' ? '|' : y)); return x[0] !== '|' && x[x.length - 1] !== '|' && !x.some((y, i) => y === '|' && x[i + 1] === '|') && l.every(y => !y.submenu || ok(y.submenu)); };

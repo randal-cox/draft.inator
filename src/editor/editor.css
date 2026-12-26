@@ -79,7 +79,7 @@
 /* An item's icon sits where a check mark would, so labels line up. */
 .di-menu .di-mi-icon { position: absolute; left: .45rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; font-size: .8rem; text-align: center; color: var(--di-muted); }
 .di-menu .di-glyph.di-mi-icon { width: auto; min-width: 1rem; }
-.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; }
+.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; } .di-menu .di-glyph.di-u { text-decoration: underline; }
 .di-key { font: inherit; font-size: .8em; color: var(--di-muted); }
 
 /* Two rows of buttons: formatting, then what can be inserted, each in groups with a quiet divider between them
@@ -99,6 +99,7 @@
 .di-b .di-glyph { font-weight: 800; }
 .di-i .di-glyph { font-style: italic; font-family: var(--di-serif); }
 .di-s .di-glyph { text-decoration: line-through; }
+.di-u .di-glyph { text-decoration: underline; }
 .di-tb-label { font-size: .85rem; }
 .di-note-on { color: var(--di-accent); font-weight: 600; }
 .di-no-toolbar .di-row { display: none; }
@@ -491,6 +492,19 @@
   :where(.di-article) .di-box { print-color-adjust: exact; -webkit-print-color-adjust: exact; color: #000; }
   :where(.di-article) :is(.di-box-float-left, .di-box-float-right) { max-width: 50%; }
 }
+
+/* Aligned text ({align …} … {align end}; align.js). The same rules are in editor.css and in align.js's ALIGN_CSS (for
+   exports, paper, and Pages), and a test keeps them equal. Classes only: nothing typed in a tag becomes CSS. On paper,
+   aligned paragraphs drop the first-line indent and justification, and a paragraph split between pages keeps its side. */
+:where(.di-article) .di-align-left { text-align: left; }
+:where(.di-article) .di-align-center { text-align: center; }
+:where(.di-article) .di-align-right { text-align: right; }
+:where(.di-article) .di-align-center > :is(table, figure, .di-box:not(.di-box-float-left):not(.di-box-float-right)) { margin-inline: auto; }
+:where(.di-article) .di-align-right > :is(table, figure, .di-box:not(.di-box-float-left):not(.di-box-float-right)) { margin-left: auto; margin-right: 0; }
+.di-paper .di-align.di-align-left :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: left; text-indent: 0; }
+.di-paper .di-align.di-align-center :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: center; text-indent: 0; }
+.di-paper .di-align.di-align-right :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: right; text-indent: 0; }
+.di-paper:not(.di-ragged) .di-align p.di-split { text-align-last: auto; }
 .di-read { container: di-read / inline-size; }
 
 /* Figures, as the {figure …} tag places them. A site can use these on its own pages by giving the article the
@@ -500,6 +514,7 @@
 .di-article .fig figcaption { font: .85rem/1.4 var(--di-sans); color: var(--di-muted); margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
+.di-article .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; }
 .di-article .fig.align-centre { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
@@ -1358,6 +1373,34 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-cap-note { margin: .35rem 0 0; }
 .di-editor .di-cap-buttons { margin-top: .5rem; }
 .di-cap-actions { position: sticky; bottom: -1rem; background: var(--di-bg); padding: .6rem 0 .2rem; }
+/* The import review's boxes and notes (import-review.js), and the suggested-changes question before an import. */
+.di-review-preview { margin: 0; max-height: 12rem; overflow: hidden; padding: .35rem .55rem; font: .8rem/1.35 var(--di-serif); border-width: 2px; }
+.di-review-preview p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.di-editor dialog.di-dialog .di-review-box .di-cap-check label { font-weight: 400; margin: 0; }
+.di-review-opener { font: .8rem/1.4 var(--di-mono); overflow-wrap: anywhere; }
+.di-review-group > legend { font-weight: 600; }
+.di-review-example { border: 0; background: none; max-height: none; }
+.di-review-example .di-review-preview { max-height: 10rem; }
+/* The box as the file drew it: drawn by the box rules (.di-article .di-box), in a small page of its own. */
+.di-review-look-page { max-height: 12rem; overflow: hidden; padding: .4rem; font: .8rem/1.35 var(--di-serif); background: var(--di-bg); border: 1px dashed var(--di-line); border-radius: 4px; }
+.di-review-look-page .di-box { margin: 0; padding: .45em .6em; }
+.di-review-look-page .di-box p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.di-review-look-said { margin: .25rem 0 0; font-size: .75rem; }
+.di-review-count { margin: 0 0 .25rem; font-size: .75rem; color: var(--di-muted, inherit); }
+.di-review-style, .di-review-named { display: grid; gap: .2rem; margin: .4rem 0; }
+.di-review-style[hidden], .di-review-named[hidden] { display: none; }
+.di-review-style select, .di-review-named input { max-width: 22rem; }
+.di-review-named .hint { margin: 0; }
+.di-review-title-offer, .di-review-page-offer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .3rem 0; }
+.di-review-title-offer p, .di-review-page-offer p { margin: 0; flex: 1 1 16rem; }
+.di-review-notes { border-top: 1px solid var(--di-line); padding-top: .5rem; }
+.di-review-notes h3 { margin: .2rem 0 .3rem; font-size: 1rem; }
+.di-review-notes h4 { margin: .6rem 0 .2rem; font-size: .9rem; }
+.di-review-notes ul { margin: .2rem 0; padding-left: 1.2rem; }
+.di-review-notes li { margin: .15rem 0; }
+.di-suggest-list { max-height: 16rem; overflow: auto; margin: .3rem 0 .6rem; padding-left: 1.2rem; }
+.di-suggest-list li { margin: .2rem 0; }
+.di-editor .di-paste-what { max-width: 30rem; }
 /* Document settings: a radio's focus ring goes round its whole choice (the browser's square box around a round
    button looked broken). */
 .di-editor .di-doc-radio input[type=radio]:focus-visible { outline: none; box-shadow: none; }
@@ -1557,6 +1600,15 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
   .di-article mark.di-comment-mark::before { content: none !important; }
 }
 .di-editor .di-dialog.di-comment-dialog { width: min(34rem, calc(100vw - 32px)); }
+.di-comment-dialog .di-comment-as { margin: .35rem 0 0; font-size: .85rem; color: var(--di-muted); }
+.di-comment-dialog .di-comment-name[hidden], .di-comment-dialog .di-comment-as[hidden] { display: none; }
+/* The comments bar (openCommentWalk): above the text, one comment at a time. */
+.di-comment-walk { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; padding: .5rem .9rem; background: var(--di-comment, var(--di-surface));
+  border-bottom: 2px solid var(--di-comment-line, var(--di-accent)); }
+.di-comment-walk-text { flex: 1 1 24rem; min-width: 0; }
+.di-comment-walk-pos { margin: 0; font-weight: 600; font-size: .9rem; }
+.di-comment-walk-words { margin: .1rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+.di-comment-walk .di-actions { margin: 0; }
 .di-editor .di-dialog.di-comment-list { width: min(40rem, calc(100vw - 32px)); }
 .di-comment-dialog .di-comment-quote { margin: 0 0 .6rem; padding: .35rem .7rem; border-left: 3px solid var(--di-comment-line); background: var(--di-comment);
   font: italic 1rem/1.4 var(--di-serif); }

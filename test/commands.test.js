@@ -10,8 +10,10 @@ import { contextMenuItems } from '../src/editor/context-menu.js';
 const show = groups => groups.map(g => g.items.map(i => (i.submenu ? `${i.id}[${i.submenu.join(' ')}]` : i.id)).join(' ')).join(' | ');
 
 test('the menus and rows, drawn from the one layout', () => {
-  assert.equal(show(layoutFor('format', 'row')), 'heading | bold italic strike sup sub | link code | ul ol quote');
-  assert.equal(show(layoutFor('format', 'menu')), 'h1 heading h3 | bold italic strike sup sub | link code codeblock | ul ol quote');
+  assert.equal(show(layoutFor('format', 'row')), 'heading | bold italic underline strike sup sub | link code | ul ol quote');
+  assert.equal(show(layoutFor('format', 'menu')), 'h1 heading h3 | bold italic underline strike sup sub | link code codeblock | ul ol quote align[align-left align-center align-right]');
+  // Format → Align ▸ is the menus' only: never a button, nor offered in Customize….
+  assert.ok(!rowChoices('format').some(c => c.id.startsWith('align-')));
   assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page box | edit');
   assert.equal(show(layoutFor('insert', 'menu')),
     'equation figure table | footnote citation reference comment | rule break[break-page break-column break-section break-wrap] '
@@ -19,7 +21,7 @@ test('the menus and rows, drawn from the one layout', () => {
   // Header or footer ▸ is the menu's only (Pages layout): never a button, nor offered in Customize….
   assert.ok(!rowChoices('insert').some(c => c.id.startsWith('slot-')));
   assert.equal(normalizeToolbarLayout({ insert: ['slot-header-left', 'box'] }).insert.join(' '), 'box');
-  assert.equal(show(layoutFor('format', 'context', { ids: 'context' })), 'h1 h2 h3 normal | strike sup sub | code | ul ol quote');
+  assert.equal(show(layoutFor('format', 'context', { ids: 'context' })), 'h1 h2 h3 normal | underline strike sup sub | code | ul ol quote align[align-left align-center align-right]');
   assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box');
   assert.deepEqual(MENUBAR_ORDER, ['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
   assert.deepEqual(ROWS, ['format', 'insert'], 'Format first, as its row comes first');
@@ -77,7 +79,7 @@ test('guard: editor.js draws the Format and Insert menus and the rows from the l
 });
 
 test('the context menu\'s Format ▸ and Insert ▸ follow the layout', () => {
-  const ALL = { cut: true, copy: true, paste: true, copyTag: true, citation: true, reference: true, footnote: true, box: true, equation: true, figure: true, table: true, break: true, move: true, count: true };
+  const ALL = { cut: true, copy: true, paste: true, copyTag: true, citation: true, reference: true, footnote: true, box: true, align: true, equation: true, figure: true, table: true, break: true, move: true, count: true };
   const sub = id => contextMenuItems({ kind: 'selection', has: ALL }).find(x => x.id === id).submenu;
   const groups = list => list.reduce((out, x) => (x === 'separator' ? out.push({ items: [] }) : out[out.length - 1].items.push(x.submenu ? { id: x.id, submenu: x.submenu.filter(y => y !== 'separator').map(y => y.id) } : { id: x.id }), out), [{ items: [] }]);
   const heading = l => l.map(g => ({ items: g.items.map(i => (i.id === 'h2' ? { id: 'heading' } : i)) }));
@@ -112,7 +114,7 @@ test('the registry: run, isEnabled, isChecked bound by the editor; a host\'s com
 
 test('a writer\'s toolbar: which commands each row shows, in their order, split at their dividers', () => {
   const choices = rowChoices('format');
-  assert.deepEqual(choices.filter(c => c.shown).map(c => c.id), ['heading', 'bold', 'italic', 'strike', 'sup', 'sub', 'link', 'code', 'ul', 'ol', 'quote']);
+  assert.deepEqual(choices.filter(c => c.shown).map(c => c.id), ['heading', 'bold', 'italic', 'underline', 'strike', 'sup', 'sub', 'link', 'code', 'ul', 'ol', 'quote']);
   assert.ok(choices.some(c => c.id === 'h1' && !c.shown), 'menu-only commands can be added');
   assert.equal(TOOLBAR_DIVIDER, '|');
   const user = normalizeToolbarLayout({ format: ['|', 'bold', 'italic', '|', '|', 'h1', 'nope', 'bold', 3, '|', 'quote', '|'], insert: 'not a list', other: [] });

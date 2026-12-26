@@ -44,7 +44,8 @@ function placed(id) { const p = contextPlace(id); return p ? { section: p.sectio
 export const CONTEXT_SUBMENUS = Object.freeze([
   { id: 'format', label: 'Format', icon: 'format', menu: null, section: 'menus' },
   { id: 'insert', label: 'Insert', icon: 'insert', menu: null, section: 'menus' },
-  { id: 'break', label: 'Break', icon: 'break', menu: 'insert', ...placed('break') }
+  { id: 'break', label: 'Break', icon: 'break', menu: 'insert', ...placed('break') },
+  { id: 'align', label: 'Align', icon: 'align', menu: 'format', ...placed('align') }
 ]);
 
 /**
@@ -70,6 +71,7 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'italic', section: 'format', label: 'Italic', icon: 'italic', key: 'I', when: and(on('selection'), not('code')) },
   { id: 'link', section: 'format', label: 'Link', icon: 'link', key: 'K', when: and(on('selection'), not('code')) },
   // Format ▸: the rest of the formatting on a selection; the line's heading level (checked), Quote, and lists.
+  { id: 'underline', menu: 'format', label: 'Underline', icon: 'underline', key: 'U', when: and(on('selection'), not('code')) },
   { id: 'strike', menu: 'format', label: 'Strikethrough', icon: 'strike', when: and(on('selection'), not('code')) },
   { id: 'sup', menu: 'format', label: 'Superscript', icon: 'sup', when: and(on('selection'), not('code')) },
   { id: 'sub', menu: 'format', label: 'Subscript', icon: 'sub', when: and(on('selection'), not('code')) },
@@ -81,6 +83,11 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'quote', menu: 'format', label: 'Quote', icon: 'quote', role: check, checked: ctx => !!line(ctx).quote, when: and(on(...TEXT), not('table', 'code')) },
   { id: 'ul', menu: 'format', label: 'Bulleted list', icon: 'ul', role: check, checked: ctx => line(ctx).list === 'ul', when: and(on(...TEXT), not('heading', 'table', 'code')) },
   { id: 'ol', menu: 'format', label: 'Numbered list', icon: 'ol', role: check, checked: ctx => line(ctx).list === 'ol', when: and(on(...TEXT), not('heading', 'table', 'code')) },
+  // Align ▸ (a submenu of Format ▸, as in the menubar): the selected paragraphs, or the cursor's, set left, centred,
+  // or right ({align …} … {align end}, align.js); not in a table or code.
+  { id: 'align-left', menu: 'align', label: 'Left', icon: 'align-left', when: and(has('align', ...TEXT), not('table', 'code')) },
+  { id: 'align-center', menu: 'align', label: 'Centre', icon: 'align-center', when: and(has('align', ...TEXT), not('table', 'code')) },
+  { id: 'align-right', menu: 'align', label: 'Right', icon: 'align-right', when: and(has('align', ...TEXT), not('table', 'code')) },
   // Insert ▸: what points elsewhere (after a selection, never in place of it), then the numbered things and blocks, each
   // only where the editor offers it (the insert option, the blocks, maths) and where it fits the line: blocks of lines
   // (a figure, a box, a table, a break) not in a heading, a list, a quote, or a table; no Box inside a box.
@@ -192,7 +199,7 @@ export function contextOf({ start, end, chips = [], hit = null }) {
  * `checked` (true or false) for this context.
  * `ctx`: `{ kind, line, has, chip }`: `chip` the chip it was opened on (`{ kind, fixed }`; a footnote's chips name
  * Edit… for where it goes, and a fixed one has no Remove), `line` is lineContext's (`{ heading, list, quote, table, box, code }`), `has` what the
- * editor offers (`{ cut, copy, paste, copyTag, citation, reference, footnote, box, equation, figure, table, break,
+ * editor offers (`{ cut, copy, paste, copyTag, citation, reference, footnote, box, align, equation, figure, table, break,
  * move, find, count }`), and whatever added items' `when` reads. `added`: added items (the registry's, then the
  * host's). An added item whose `when` throws is left out.
  * @returns {Array<object|'separator'>}

@@ -5,7 +5,9 @@
 // Randal (24 Dec 2026): "Some things in File like Export and Print are not defined in, say, a CMS. So we need a draft
 // configuration to take care of deciding what is on the table." See docs/editor.md, "The File menu".
 
+import { figureWidthCSS } from './figure-width.js';
 import { BOX_CSS } from './box.js';
+import { ALIGN_CSS } from './align.js';
 
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
@@ -38,6 +40,10 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  *   an object is the editor's own Print with options (`printOptions`): `render` (a Markdown renderer for print, for a
  *   host whose preview renderer draws nothing), `page` ({ size, margin }), `urls`, `justify`, `runningHead`,
  *   `pageNumbers`, `notesHeading`, `referencesNumbered`, `pages` (false: never print the drawn pages, paginate.js).
+ * - `importSources`: the host's own places to import from, from the `import` option's `sources` (not `file`): each
+ *   `{ id, label, pick(editor) }`, shown after Import a file… as its label ("Google Docs…"). `pick` resolves to
+ *   `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or null (nothing chosen),
+ *   and the result goes through the same import as a file. Entries without a label and a function are left out.
  * - `more`: the host's own items, after Versions…: `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }`
  *   for a submenu. Entries without a label and a function are left out.
  *
@@ -45,7 +51,7 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  * @returns {{ new: false|Function, open: false|Function, importFile: boolean|Function,
  *   importCitations: boolean|'disabled'|Function, save: boolean, saveVersion: boolean|Function,
  *   versions: boolean|Function, revert: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function, printOptions: object,
- *   more: Array<{ label, run } | { label, items }> }}
+ *   more: Array<{ label, run } | { label, items }>, importSources: Array<{ id, label, pick }> }}
  */
 export function resolveFileMenu(o = {}) {
   const f = o.file && typeof o.file === 'object' ? o.file : {};
@@ -76,10 +82,13 @@ export function resolveFileMenu(o = {}) {
     const items = x && typeof x.label === 'string' && x.label && Array.isArray(x.items) ? x.items.filter(item).map(y => ({ label: y.label, run: y.run })) : [];
     return items.length ? { label: x.label, items } : null;
   }).filter(Boolean);
+  const sources = o.import && typeof o.import === 'object' && Array.isArray(o.import.sources) ? o.import.sources : [];
+  const importSources = sources.map((x, i) => (x && typeof x.label === 'string' && x.label && isFn(x.pick)
+    ? { id: typeof x.id === 'string' && x.id ? x.id : 'source-' + (i + 1), label: x.label, pick: x.pick } : null)).filter(Boolean);
   return {
     new: hostOnly('new'), open: hostOnly('open'), importFile, importCitations, save,
     saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), revert: withVersions('revert'), settings: onOff('settings', true),
-    export: formats, print, printOptions, more
+    export: formats, print, printOptions, more, importSources
   };
 }
 
@@ -124,6 +133,7 @@ main { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 2.5rem
 .di-article .fig figcaption { font: .85rem/1.4 system-ui, sans-serif; color: #5d5850; margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
+.di-article .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; }
 .di-article .fig.align-centre { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
@@ -166,8 +176,9 @@ export function standaloneHTML({ title = '', article = '', lang = 'en', at = new
 <meta name="dcterms.modified" content="${esc(iso)}">
 ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.label)}">\n` : ''}${version?.id ? `<meta name="draft-inator-version-id" content="${esc(version.id)}">\n` : ''}<title>${esc(title || 'Article')}</title>
 <style>
-${EXPORT_CSS}
+${EXPORT_CSS}${figureWidthCSS(article).replace(/\.di-paper /g, '.di-article ')}
 ${BOX_CSS}
+${ALIGN_CSS}
 </style>
 </head>
 <body>
