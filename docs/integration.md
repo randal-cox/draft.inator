@@ -767,6 +767,7 @@ your own outside it.
 - #134: audience passages (`{access …}`) and anonymous reviewer copies.
 - #162: Google Docs import (Google's `.docx`, paste, host sources, and the import review).
 - #163: the toolbar and menus from one command registry, with Customize toolbar.
+- #168: Revert: File → Revert to last save, Revert to a named version ▸, and a Revert button.
 - #132: a proposal, one tag language for the inator apps (for Randal's decisions).
 
 Check [the changelog](../CHANGELOG.md) before relying on any of these.
