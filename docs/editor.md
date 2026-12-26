@@ -92,6 +92,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `zoneLabel` | `name => words`: a zone's readers in words for the merge view ("members only"). Called with `null` for text outside every zone (the text's own readers, such as "members" in an entry only members can read); "everyone" if it returns nothing. Default: only “members” |
 | `fullWindow` | Fill the window instead of a box |
 | `layout` | The first arrangement: `'split'` (default), `'stacked'`, `'write'`, or `'preview'`. A choice the writer made, remembered under `storageKey`, wins |
+| `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them itself; View → Arrangement then shows no keys. Default on |
 | `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (see Equations and cross-references) |
 | `tidy` | `{ codemirror }`: Tidy view (see Tidy view) |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
@@ -376,6 +377,18 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
 | ⌘F | Find… | Anywhere in the editor, and with nothing focused when it is the page's only editor; in the Versions panel, Find with All versions chosen. Heard on the window before the page and the browser (Safari otherwise opens its own find); left alone in another field on the page and while one of the editor's modal dialogs is open. Left to the browser with `edit: { find: false }` or `edit: false` |
 | ⌘G, ⇧⌘G | Next and previous match | As ⌘F: anywhere in the editor once there is a search (the text, the Find window, the preview, the Versions panel) |
+| ⌘\ | Write only, and back | View → Arrangement's **Show or hide the preview**. From any arrangement to Write only; from Write only back to the last two-pane arrangement (Side by side, or Stacked if that was the last), so Stacked → Write only → Stacked and Preview only → Write only → the two panes used before. Keeps to `layouts`: without Write only, Preview only takes its place (**Show or hide the text**); with only Side by side and Stacked, it flips between them; with one arrangement, nothing. Anywhere in the editor (the Find window too), and with nothing focused when it is the page's only editor; not while a modal dialog is open |
+| ⌥⌘1 to ⌥⌘4 | Side by side, Stacked, Write only, Preview only | Shown in View → Arrangement. Heard as ⌘\ is. A key for an arrangement `layouts` leaves out is left to the page and browser. Ctrl+Alt+1 to 4 elsewhere; read from the physical key, since Option changes the character on a Mac. Not when AltGr is held (where Ctrl+Alt is AltGr, it types ², ³, and so on), as with ⌘⌥M |
+
+**Why these arrangement keys** (Randal, 25 Dec 2026: "keystroke shortcuts to switch between side-by-side and
+edit-only… mostly in Tidy view with the preview at the side"). ⌘\ is the split-view key in VS Code and other editors,
+and no browser (Safari, Chrome, Firefox, Edge) uses it; the text pane's own ⇧⌘\ (matching bracket) and ⌥⌘\
+(indent) are left alone, since Shift or Option means it isn't the toggle. ⌥⌘ with a number is free in those browsers
+(⌘1 to ⌘9 choose tabs, ⌃⌘1 is Safari's sidebar), apart from the editor's other keys (⌘S, ⌘F, ⌘G, ⌘E, ⌘M, ⌘P, ⌘K, ⌘B,
+⌘I, Alt+Shift+arrows, ⌘⌥M), and Ctrl+Alt+1 to 4 isn't a Windows or GNOME shortcut. A host that uses them turns them off
+with `layoutKeys: false`. Each change is announced to screen readers ("Write only."), and remembered with the
+arrangement. `offered.js` has the pure parts (`layoutShortcut`, `toggleLayout`, `toggleLabel`, `layoutKeyNames`), tested
+in Node; `test/browser/arrangement-keys.check.cjs` presses the keys in headless Chromium.
 
 ## The Tools menu
 
