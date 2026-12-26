@@ -280,3 +280,30 @@ test('header and footer blocks with an image, formatting, or both: a masthead, l
   const held = inheritSlots([{ own: { 'header.left': 'X' }, ownRich: { 'header.left': '<b>X</b>' } }, {}, { own: { 'header.left': 'Y' } }]);
   assert.deepEqual(held.map(s => s.rich['header.left']), ['<b>X</b>', '<b>X</b>', undefined]);
 });
+
+test('Pages in columns: a box that doesn\'t fit goes on in the next column, and only from the last on the next page', async () => {
+  const { overflowPlan, flowsAcrossColumns, partAt, sheetCSS } = await import('../src/editor/paginate.js');
+  // One column: a block kept whole (a heading, figure, box, …) moves to the next page, unless it's first on it.
+  assert.equal(overflowPlan({ whole: true, placed: 3, columns: false, box: true }), 'next-page');
+  assert.equal(overflowPlan({ whole: true, placed: 0, columns: false, box: true }), 'split', 'first on the page: split there');
+  assert.equal(overflowPlan({ whole: false, placed: 3, columns: false, box: false }), 'split', 'a paragraph: split at a line');
+  // Columns: a box is split here, so the rest of this column and the columns after it are used before the next page.
+  assert.equal(overflowPlan({ whole: true, placed: 3, columns: true, box: true }), 'split');
+  assert.equal(overflowPlan({ whole: true, placed: 3, columns: true, box: false }), 'next-page', 'a figure or table in columns as before');
+  assert.equal(flowsAcrossColumns({ columns: true, box: true }), true);
+  assert.equal(flowsAcrossColumns({ columns: false, box: true }), false, 'one column: boxes never break inside');
+  // The split box (and its part on the next page) may break between columns; others keep break-inside: avoid.
+  const css = sheetCSS(pageSetup(DEFAULTS));
+  assert.match(css, /\.di-paper \.di-columns \.di-box\.di-flow \{ break-inside: auto; page-break-inside: auto; \}/);
+  assert.match(printCSS(DEFAULTS), /\.di-paper \.di-box \{[^}]*break-inside: avoid/, 'on paper, boxes still don\'t split by themselves');
+  // The preview follows the cursor to the part of a split block that holds its word.
+  assert.deepEqual(partAt([10, 6, 4], 0), { part: 0, word: 0 });
+  assert.deepEqual(partAt([10, 6, 4], 12), { part: 1, word: 2 });
+  assert.deepEqual(partAt([10, 6, 4], 16), { part: 2, word: 0 });
+  assert.deepEqual(partAt([10, 6, 4], 99), { part: 2, word: 3 }, 'past the end: the last word');
+  assert.deepEqual(partAt([], 3), { part: 0, word: 0 });
+  // The demo (?sample=columns): its box is inside the two-column section, which the paginator splits between columns.
+  const { readFileSync } = await import('node:fs');
+  const html = renderArticle(readFileSync(new URL('../demo/editor/sample-columns.md', import.meta.url), 'utf8'), { render }).html;
+  assert.match(html, /<div class="di-columns di-columns-2">[\s\S]*<aside class="di-box[^"]*"[\s\S]*<\/aside>[\s\S]*<\/div>/);
+});

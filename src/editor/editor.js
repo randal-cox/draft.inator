@@ -29,7 +29,7 @@ import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, 
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
 import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
-import { paginate, sheetCSS } from './paginate.js';
+import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
@@ -2949,18 +2949,70 @@ export function mountEditor(root, options = {}) {
     const top = e => e.getBoundingClientRect().top - readPane.getBoundingClientRect().top + readPane.scrollTop;
     return fits.sort((x, y) => Math.abs(top(x) - guess) - Math.abs(top(y) - guess))[0];
   }
+  // In Pages layout a paragraph can be split between columns and pages (paginate.js marks the parts di-split and
+  // di-cont), and a column can hold the end of one paragraph beside the start of another. The parts of the block that
+  // starts with `t`, in order; the part that starts a block that `t` goes on from; and where a block's k-th word is.
+  const WORD = /[\p{L}\p{N}]{3,}/gu;
+  const following = (a, b) => !!(a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */);
+  function splitParts(t) {
+    const parts = [t];
+    for (let cur = t; cur.classList.contains('di-split');) {
+      cur = [...shown().querySelectorAll(`${cur.localName}.di-cont`)].find(x => following(cur, x));
+      if (!cur) break;
+      parts.push(cur);
+    }
+    return parts;
+  }
+  function splitHead(t) {
+    for (let cur = t; cur.classList.contains('di-cont');) {
+      const before = [...shown().querySelectorAll(`${cur.localName}.di-split`)].filter(x => following(x, cur)).pop();
+      if (!before) return cur;
+      cur = before;
+    }
+    return t;
+  }
+  function wordRect(node, k) {
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let x = walk.nextNode(); x; x = walk.nextNode()) {
+      for (const m of x.data.matchAll(WORD)) {
+        if (k-- > 0) continue;
+        range.setStart(x, m.index); range.setEnd(x, m.index + m[0].length);
+        const r = range.getClientRects()[0];
+        return r && r.height ? r : null;
+      }
+    }
+    return null;
+  }
+  // Pages: the part of the block holding the cursor's word, and that word's line (so the column it is in).
+  function pagesSpot(t, at) {
+    const text = source.value, start = Math.max(0, text.lastIndexOf('\n\n', at - 1) + 2);
+    const parts = splitParts(t), k = words(text.slice(start, at)).length;
+    const { part, word } = partAt(parts.map(p => (p.textContent.match(WORD) || []).length), Math.max(0, k - 1));
+    return { el: parts[part], line: wordRect(parts[part], word) };
+  }
+  // A brief mark on what the preview followed to (one at a time: Pages' mark is an outline, which would otherwise stay).
+  function markHere(t) {
+    for (const x of shown().querySelectorAll('.di-here')) x.classList.remove('di-here');
+    void t.offsetWidth;
+    t.classList.add('di-here');
+  }
   let followTimer, followQuietUntil = 0, caretMovedAt = 0, previewQuietUntil = 0;
   function follow(at, where) {
     const l = root.dataset.layout;
     if (l === 'write' || l === 'preview') return;
-    const t = previewTarget(at);
+    let t = previewTarget(at);
     if (!t) return;
-    const pane = readPane.getBoundingClientRect(), r = t.getBoundingClientRect();
-    if (where === 'center' && r.top >= pane.top + 24 && r.bottom <= pane.bottom - 24) return;   // already in view: leave it
+    let r = t.getBoundingClientRect();
+    if (pageView === 'pages') { const spot = pagesSpot(t, at); t = spot.el; r = spot.line || t.getBoundingClientRect(); }
+    const pane = readPane.getBoundingClientRect();
+    if (where === 'center' && r.top >= pane.top + 24 && r.bottom <= pane.bottom - 24) {   // already in view: leave it there
+      if (pageView === 'pages') markHere(t);   // but say which column: a whole page can be in view
+      return;
+    }
     const offset = where === 'center' ? (pane.height - Math.min(r.height, pane.height)) / 2 : 16;
     followQuietUntil = Date.now() + 400; previewQuietUntil = Date.now() + 250;
     readPane.scrollTop += r.top - pane.top - offset;
-    if (where === 'center') { t.classList.remove('di-here'); void t.offsetWidth; t.classList.add('di-here'); }
+    if (where === 'center') markHere(t);
   }
   const followCaret = () => { caretMovedAt = Date.now(); clearTimeout(followTimer); followTimer = setTimeout(() => follow(source.selectionStart, 'center'), 120); };
   // The cursor moved by clicking or by moving keys: follow it. Typing is followed once the preview has caught up
@@ -3020,8 +3072,9 @@ export function mountEditor(root, options = {}) {
       if (readPane.scrollTop <= 0) { followQuietUntil = Date.now() + 400; source.scrollTop = 0; return; }
       const paneTop = readPane.getBoundingClientRect().top;
       const blocks = [...shown().querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figure, .di-equation')];
-      const first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
+      let first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
       if (!first) return;
+      if (pageView === 'pages') first = splitHead(first);   // a paragraph's part on a later page or column: its start
       const list = paragraphs(), text = source.value;
       let at = null;
       const nth = (sel, re) => { const i = [...shown().querySelectorAll(sel)].indexOf(first); const m = [...text.matchAll(re)][i]; return m ? m.index : null; };
