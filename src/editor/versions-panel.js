@@ -220,7 +220,8 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
   }
   const REASONS = { pause: 'made at a pause', timer: 'made while writing', leave: 'made on leaving the page', import: 'made around Import citations',
     'open-file': 'made around Import a file', paste: 'made around a large paste', replace: 'made around replacing the text', restore: 'made around a Restore',
-    save: 'made by Save', recovered: 'kept in this browser when a tab closed', sitting: 'the text at the start of a sitting', merge: 'a merge', suggestion: 'an accepted suggestion' };
+    save: 'made by Save', recovered: 'kept in this browser when a tab closed', sitting: 'the text at the start of a sitting', merge: 'a merge', suggestion: 'an accepted suggestion',
+    'before-revert': 'before revert: what you had just before a Revert', revert: 'made by Revert' };
 
   function compare() {
     if (selectedText == null) return;

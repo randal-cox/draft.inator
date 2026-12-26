@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
+  **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
+  plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then
+  More… (Versions…). Each asks first ("Revert to the version saved at 14:32? Your changes since then are kept as a
+  version you can go back to."), keeps the current text as a version (reason `before-revert`, never pruned), then
+  restores the target as Restore does: one Undo step, and a `restored` version (reason `revert`). Dimmed when there is
+  nothing to go back to or the text already matches it. On whenever versions are on (a host's store too, with
+  `file.save: false`); absent without them; the new `file.revert` option (`false` takes it out; a function replaces
+  it). The design choice ("last save" versus Randal's "last named save") is in `docs/versions-and-save.md`, "Revert".
+  New module `revert.js` (pure); `VERSION_REASONS` gains `before-revert` and `revert`; `prunable` keeps what a Revert
+  kept. Tests: `test/revert.test.js`, and `test/browser/revert.check.cjs` (Playwright). Nothing a block reads or
+  writes in a page changes.
+
 - **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
   preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
   segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the
