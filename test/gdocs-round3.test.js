@@ -10,6 +10,7 @@ import { importNotes, describePage, presetFrom, proposeBoxes, applyBoxes, boxFor
 import { maskEscaped, unmaskEscaped, leaveEdit, applyEdits, findHandTyped, planReplacement } from '../src/editor/importer.js';
 import { attributeComment } from '../src/editor/people.js';
 import { boxPresets, findBoxes } from '../src/editor/box.js';
+import { findAligns } from '../src/editor/align.js';
 import { findComments } from '../src/editor/comments.js';
 import { processImportRequest } from '../vendor/citation-inator/citation-import.mjs';
 import { loadBlock } from './harness.js';
@@ -69,14 +70,39 @@ test('a header drawn as a table of three cells, a first page without a header, a
   assert.equal(plain.markdown, 'Words.\n');
 });
 
-test('centred paragraphs: their words kept, left-aligned, and each listed (nothing invented)', async () => {
+test('centred and right-aligned paragraphs: align blocks, a run of the same side in one (Randal, 26 Dec 2026)', async () => {
   const body = p(r('The Fen Road'), { style: 'Title', jc: 'center' }) + p(r('A module for four players'), { jc: 'center' })
-    + p(r('by the Lantern Guild'), { jc: 'center' }) + p(r('Printed in the marsh'), { jc: 'right' }) + p(r('Ordinary words.'));
+    + p(r('by the Lantern Guild'), { jc: 'center' }) + p(r('Printed in the marsh'), { jc: 'right' }) + p(r('Ordinary words.'))
+    + p(r('Justified words.'), { jc: 'both' }) + p(r('Left words.'), { jc: 'left' }) + p(r('Credits'), { style: 'Heading2', jc: 'center' }) + p(r('Maps by Ada.'), { jc: 'end' });
   const res = await one(body);
-  assert.equal(res.markdown, '# The Fen Road\n\nA module for four players\n\nby the Lantern Guild\n\nPrinted in the marsh\n\nOrdinary words.\n');
-  assert.deepEqual(res.aligned, [{ how: 'centred', text: 'A module for four players' }, { how: 'centred', text: 'by the Lantern Guild' }, { how: 'right-aligned', text: 'Printed in the marsh' }]);
-  assert.match(res.notes.join(' | '), /the alignment of 2 centred and 1 right-aligned paragraphs \(the words came in, left-aligned; draft has no way to centre text yet\): “A module for four players” \(centred\), “by the Lantern Guild” \(centred\), “Printed in the marsh” \(right-aligned\)/);
-  assert.ok(!/\{align/.test(res.markdown), 'no new syntax is written');
+  assert.equal(res.markdown, '# The Fen Road\n\n{align center}\nA module for four players\n\nby the Lantern Guild\n{align end}\n\n'
+    + '{align right}\nPrinted in the marsh\n{align end}\n\nOrdinary words.\n\nJustified words.\n\nLeft words.\n\n'
+    + '{align center}\n## Credits\n{align end}\n\n{align right}\nMaps by Ada.\n{align end}\n');
+  assert.equal(res.carried.aligns, 4);
+  assert.deepEqual(res.aligned, [], 'nothing is left out');
+  assert.ok(!res.notes.some(n => /alignment/.test(n)));
+  assert.equal(res.titleBlock, '# The Fen Road', 'the Title stays out of a block, for a host to take');
+  // What it writes reads back as blocks, with no problems, and round-trips.
+  const found = findAligns(res.markdown);
+  assert.deepEqual(found.aligns.map(a => a.side), ['center', 'right', 'center', 'right']);
+  assert.deepEqual(found.problems, []);
+});
+
+test('alignment: a centred list item stays a list (listed); a run stops at a box; a box holds a whole block', async () => {
+  const list = await one(p(r('Bring a lantern'), { num: [1, 0], jc: 'center' }) + p(r('After.')), { lists: [['bullet']] });
+  assert.ok(!/\{align/.test(list.markdown), list.markdown);
+  assert.deepEqual(list.aligned, [{ how: 'centred', text: 'Bring a lantern' }]);
+  assert.match(list.notes.join(' | '), /the alignment of 1 centred list item \(the words came in, left-aligned; an align block can't go inside a list\)/);
+  // Centred paragraphs in a one-cell table and just after it: two blocks, one inside the proposed box, one after it.
+  const boxed = await one(table([[{ paras: [p(r('Read this aloud.'), { jc: 'center', keep: false })] }]], { borders: {} }) + p(r('Then roll.'), { jc: 'center' }));
+  assert.equal(boxed.markdown, '{align center}\nRead this aloud.\n{align end}\n\n{align center}\nThen roll.\n{align end}\n');
+  assert.equal(boxed.boxes.length, 1);
+  assert.equal(boxed.boxes[0].text, '{align center}\nRead this aloud.\n{align end}', 'the box proposal holds the whole block');
+  const seed = { seed: boxed.boxes, left: new Set() };
+  const { text } = applyBoxes(boxed.markdown, seed, proposeBoxes(boxed.markdown, seed).map(x => x.key), { as: 'box', look: 'file' });
+  assert.match(text, /^\{box[^\n]*\}\n\{align center\}\nRead this aloud\.\n\{align end\}\n\{box end\}/);
+  const boxes = findBoxes(text).boxes, aligns = findAligns(text, { boxes });
+  assert.equal(boxes.length, 1); assert.equal(aligns.aligns.length, 2); assert.deepEqual(aligns.problems, []);
 });
 
 test('a table inside a table: the outer table kept, the inner one flattened into its cell, and said', async () => {

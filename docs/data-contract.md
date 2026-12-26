@@ -669,6 +669,58 @@ The bell tolls once, and the water stills.
   0.6.0, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
   a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
+### Aligned text (next version)
+
+Lines set centred, flush right, or flush left: a title page, a dedication, an address, a signature (Randal, 26 Dec
+2026). Markdown has no way to say it, so it is a block in the shape of the other paired blocks (`{box …}` …
+`{box end}`, `{header right}` … `{header end}`): an opening line whose head word is the side, the article's own
+Markdown, and `{align end}`, each a line of its own.
+
+```
+{align center}
+**The Fen Road**
+
+A module for four players
+{align end}
+
+{align right}
+Printed in the marsh, 1923
+{align end}
+```
+
+- **Block lines** follow the box's rules: each alone on its line (up to three spaces before it), at the top level as
+  Markdown reads it (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other
+  text it's text; the editor notes one found inside a line, a list, or a quote.
+- **Head:** the side, `left`, `center` (`centre` is read too, and kept as written), or `right`. There is no `justify`.
+  Left is the page's usual side: it matters on paper, where paragraphs are justified, and an import never writes it.
+  A head draft doesn't know (`{align justify}`), or none, is still a block, kept as written and reported, and its text
+  is drawn as usual (no side class), so a page written for a later version reads sensibly.
+- **Options**, after `|`: none are read yet. Every option (`comment:`, positional flags, and any other) is kept as
+  written. Nothing rewrites a line except Format → Align when a writer changes a block's side, which changes only the
+  head word, in place.
+- **No nesting.** A block opened inside an open block is a problem, and its lines stay text. A box may hold a block,
+  and a block may hold a box, but a block that starts inside a box and ends outside it (or the other way round) is a
+  problem, and stays text. A block never closed, and `{align end}` with none open, are problems too, located by line
+  and column.
+- **Not counted or numbered.** The two lines count as no words; citations, footnotes, equations, figures, and tables
+  inside are numbered in their places, as if the block weren't there.
+- **A host renders** each block around its Markdown, the opening line as `<div class="di-align di-align-center">`
+  (`di-align-left`, `di-align-right`; only `di-align` for a side it doesn't know) and `{align end}` as `</div>`, each
+  on a line of its own with blank lines around it, as a box's are. Classes only, never a `style` attribute (a strict
+  Content Security Policy refuses those). `align.js` has the pieces: `findAligns`, `alignOpenHTML`, and `ALIGN_CLOSE`.
+  A host that doesn't render blocks should at least take the two lines out (each is a whole line matching
+  `^ {0,3}\{[ \t]*align\b[^{}\n]*\}[ \t]*$`, outside code), so they don't show as text; the words inside then read
+  left-aligned.
+- **The look** is `ALIGN_CSS` in `align.js` (the same rules as `editor.css`): `text-align` on the block; a table, a
+  figure, or a box that doesn't float, directly inside a centred or right-aligned block, goes to that side too; on paper
+  (`.di-paper`) aligned paragraphs, list items, and headings drop the first-line indent and justification, and a
+  paragraph split between pages keeps its side. A site's stylesheet needs these rules (or its own) for the side to
+  show.
+
+Guarantee (tested, `test/align.test.js`): a page with align blocks of every side, `centre`, an unknown side, and
+options draft doesn't know comes back byte for byte through the Cite and Figure blocks and Format → Align's writer;
+a second pass changes nothing.
+
 ### Comments (0.6.0)
 
 Notes left on a stretch of text for the next person, with replies going back and forth. **Never published.** Two
@@ -934,6 +986,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   boxes are written `{box name}`. `\[` and `\(` (Markdown escapes) mark a bracket a writer left as typed, which the
   citation finder skips. An import writes the file's headers and footers as header and footer blocks (no new syntax),
   and offers its paper and margins as `page` settings. Nothing an existing page holds reads differently.
+
+- Next version (additive, Randal, 26 Dec 2026): aligned text, `{align left|center|right}` … `{align end}` (above,
+  "Aligned text"), drawn as `<div class="di-align di-align-<side>">` … `</div>`, with `ALIGN_CSS`. The Word and
+  Google Docs import writes centred and right-aligned paragraphs as these blocks. A page without them is drawn as
+  before; a host that doesn't know them should take the two lines out.
 
 - 0.6.0 (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
   closed were code, so headings and equations in `~~~` fences, in fences of four or more backticks, and in a fence

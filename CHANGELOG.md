@@ -81,7 +81,7 @@
       the file's paper, margins, first page, and first page number are offered in the review as page settings
       (**Use the file's page setup**; `page` in the import's result, `describePage`).
     - **Centred and right-aligned paragraphs** keep their words and are listed in the import notes; no new syntax (a
-      `{align center}` block is a question for Randal).
+      `{align center}` block is a question for Randal). Since answered: they come in as align blocks (below).
     - **Citations left as typed:** Leave as typed (Import citations) puts a backslash before the bracket (`\[6]`,
       `\(May 2025)`), which readers never see and the citation finder skips (`maskEscaped`, `leaveEdit`), so it is
       never offered again; Apply works with only those chosen ("Leave 2 as typed"); the dialog reads the style as the
@@ -100,6 +100,22 @@
       second in headless Chromium; most of it is measuring each block as it is placed.
     - Tests: `test/gdocs-round3.test.js` (synthetic fixtures; `tools/gdocs-fixture.js` gains headers, fields, tab stops,
       alignment, indents, and table widths), and `test/browser/import-round3.check.cjs`.
+  - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
+    `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
+    `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
+    and HTML export draw it as `<div class="di-align di-align-center">` with the rules in `ALIGN_CSS` (also in
+    editor.css; classes only, no style attribute); on paper an aligned paragraph drops its indent and justification,
+    and one split between pages keeps its side. Options it doesn't know are kept; a side it doesn't know is kept,
+    reported, and drawn as usual; blocks don't nest and never cross a box's edge (a box may hold one, or sit in one).
+    **Format → Align ▸ Left, Centre, Right** (and the context menu's Format ▸ Align ▸), three entries in the command
+    registry (menus only), wrap the selected paragraphs (or the cursor's; a whole quote or list) or change the side of
+    the block the cursor is in; a host whose renderer doesn't draw blocks turns them off with `insert: { align: false }`. Tidy view shows the two lines as chips ("Align: centre", "End of align") with an
+    explain sentence (`explainAlign`). **The Word and Google Docs import** writes centred and right-aligned paragraphs
+    as align blocks, one for each run of the same side (never across a proposed box's edge; the Title and Subtitle
+    stay out; left and justified are never written); centred list items stay a list and are listed. Tests:
+    `test/align.test.js` (round trip through the Cite and Figure blocks, a second pass unchanged, unknown options
+    kept), new cases in `test/gdocs-round3.test.js`, and `test/browser/align.check.cjs`. Roadmap, Someday: rulers and
+    tab stops, `{rule …}`.
   - New: `src/editor/import-review.js` (`proposeBoxes`, `boxFor`, `applyBox`, `importNotes`), `src/editor/gdocs-html.js`
     (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
     `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),

@@ -91,6 +91,10 @@ Stable promises and help, so other apps can rely on draft.
 ### Someday
 
 - Rulers, and dragging margins on the page.
+- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalisation:
+  `{rule left:0.25 left:0.5 decimal:0.75 …}` … `{rule end}`, setting tab stops for the lines inside. The open problem
+  is that Markdown has no tab, so a tab character or a `{tab}` token would be needed, which drifts further from plain
+  Markdown.
 - Real-time co-editing, live and concurrent rather than merge-based.
 - Edit replay (#126).
 - Diagrams as live figures (Mermaid-style), and simple drawing.

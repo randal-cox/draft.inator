@@ -652,7 +652,7 @@ without you constantly having to repair it?"). Each command is defined once, and
 - **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools. Format comes before Insert, as its row does.
 
 Because every surface is the same list filtered, a command on two of them has the same order and the same group on
-both. A menu may hold more than its row (Heading 1, Code block, Break ▸'s column, section, and stop-wrapping breaks,
+both. A menu may hold more than its row (Heading 1, Code block, Format → Align ▸, Break ▸'s column, section, and stop-wrapping breaks,
 Edit the block at the cursor), and the context menu less, but never in another order. What the editor doesn't offer
 (the `insert` option, a block not loaded, no `math`) is left out of every surface at once, and an empty group or
 submenu goes with it.
@@ -726,8 +726,8 @@ frequently used things in the base of the menu and some submenus for insertions 
 
 | Opened on | Top | Format ▸ | Insert ▸ |
 |---|---|---|---|
-| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Underline, Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
-| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote | as on a selection |
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Underline, Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote, Align ▸ (Left, Centre, Right) | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote, Align ▸ | as on a selection |
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
 
@@ -1777,7 +1777,7 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
-one: citation, figure, cross-reference, box (start and end), break, comment (start and end), footnote (reference and
+one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and end), footnote (reference and
 note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
 #134, which have no chip yet. Examples:
 

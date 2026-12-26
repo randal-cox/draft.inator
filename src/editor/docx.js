@@ -212,7 +212,8 @@ const href = u => String(u).trim().replace(/ /g, '%20').replace(/\(/g, '%28').re
  *   `notes` is what wasn't carried over; `review` what a person should check (captions only guessed at, no alt text,
  *   merged cells); `boxes` bordered paragraphs and one-cell tables, which may be boxes ({box}), for a person to confirm
  *   (`width`: how wide the file drew it, as a share of its column); `page` the file's paper, margins, and first page, as
- *   document settings (`page.*`) to offer; `aligned` the centred and right-aligned paragraphs, which came in left-aligned.
+ *   document settings (`page.*`) to offer; `aligned` the centred and right-aligned list items, which came in left-aligned
+ *   (other centred and right-aligned paragraphs come in as align blocks, counted in `carried.aligns`).
  */
 export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().parseFromString(s, 'application/xml'), mediaPath = name => 'media/' + name,
   comments: commentMode = 'notes', suggestions: suggestionMode = 'reject', commenters = null, people = null } = {}) {
@@ -286,7 +287,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     }
   }
   const noteOrder = [];   // keys ('footnotes:2'), in the order referred to
-  let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0, links: 0, anchors: 0, breaks: 0, rules: 0, lists: 0, underlines: 0, sized: 0, slots: 0 };   // made: named only when there are any
+  let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0, links: 0, anchors: 0, breaks: 0, rules: 0, lists: 0, underlines: 0, sized: 0, slots: 0, aligns: 0 };   // made: named only when there are any
   // Word's fields, as a paragraph is read: a SEQ field (a caption's number) is noted; a REF field (a cross-reference to
   // a bookmark, such as a caption's) keeps its text between markers, \u0001n\u0002 … \u0003, until the end, when it
   // becomes {ref fig:n} if the bookmark turned out to be a labelled caption's, and its own text again if not. A page
@@ -664,10 +665,11 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       for (const b of pendingMarks) headingAt[b] = slug;
     }
     pendingMarks = [];
-    // Centred (or right-aligned) text: Markdown has no way to say it, and draft has no tag for it yet, so the words come
-    // in as they are and each is listed (nothing is invented silently; docs/import-google-docs.md, "Alignment").
+    // Centred (or right-aligned) text: an align block ({align center} … {align end}, align.js; Randal, 26 Dec 2026),
+    // consecutive paragraphs set the same way in one (below, where the Markdown is put together). Left, justified, and
+    // start are the page's usual, never written; the Title and Subtitle are the page's own fields, so they stay out.
     const jc = attr(pr && kid(pr, 'jc'), 'val') || styleJc[(attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase()] || '';
-    if ((jc === 'center' || jc === 'right' || jc === 'end') && !role.title && !role.subtitle) lost.centred.push({ how: jc === 'center' ? 'centred' : 'right-aligned', text: plain(anchorsOff(text)).slice(0, 60) });
+    const side = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : '';
     if (role.heading) push({ kind: 'text', md: '#'.repeat(role.heading) + ' ' + text.replace(/^\*+|\*+$/g, '') });
     else if (role.title) { push({ kind: 'text', md: '# ' + text.replace(/^\*+|\*+$/g, '') }); if (!title) { title = plain(text); titleItems.push(items.length - 1); } }
     else if (role.subtitle) {
@@ -683,6 +685,13 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       if (/^[ \t]+\S/.test(text)) text = text.replace(/^[ \t]+/, '');
       const cap = captionOf(text.replace(/^\s+/, ''), { styled: captionStyles.has((attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase()), seq });
       push({ kind: 'text', md: text, cap: cap && { ...cap, bookmarks: bookmarks(n) } });
+    }
+    // The side goes on what this paragraph became: not a list item (a block can't go inside a list: listed instead),
+    // and not a caption (its figure or table draws it).
+    if (side && !role.title && !role.subtitle) {
+      const mine = items.slice(before).filter(it => it.kind === 'text');
+      if (mine.some(it => it.list)) lost.centred.push({ how: side === 'center' ? 'centred' : 'right-aligned', text: plain(anchorsOff(text)).slice(0, 60) });
+      else for (const it of mine) if (!it.cap) it.align = side;
     }
     // Boxes made of bordered paragraphs (outside a one-cell table, which is a box of its own).
     const key = boxSides(sides) >= 3 && !inTableBox ? JSON.stringify(sides) : null;
@@ -1061,7 +1070,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const blocks = [];   // { md, item (its index in items, or -1), list }
   items.forEach((it, idx) => {
     if (it.kind === 'text') {
-      if (!it.taken) blocks.push({ md: resolve(it.md), item: idx, list: !!it.list });
+      if (!it.taken) blocks.push({ md: resolve(it.md), item: idx, list: !!it.list, align: it.list ? '' : it.align || '' });
       if (it.sect != null) for (const md of slotBlocks(it.sect)) blocks.push({ md, item: -1 });
       return;
     }
@@ -1112,6 +1121,16 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     blocks.push({ md: `{comment threads}\n${formatThreads(data)}\n{comment end}`, item: -1 });
   }
 
+  // Align blocks: each run of consecutive paragraphs with the same side is one, {align center} … {align end}. A run
+  // stops at a proposed box's edge, so a block never crosses a box (findAligns refuses one that does).
+  const outer = boxGroups.filter(g => !boxGroups.some(o => o !== g && o.first <= g.first && o.last >= g.last && (o.first < g.first || o.last > g.last)));
+  const boxOf = idx => outer.findIndex(g => idx >= g.first && idx <= g.last);
+  const sameRun = (x, y) => !!x && !!y && x.align && x.align === y.align && boxOf(x.item) === boxOf(y.item);
+  blocks.forEach((b, i) => {
+    if (!b.align) return;
+    if (!sameRun(blocks[i - 1], b)) { b.md = `{align ${b.align}}\n` + b.md; made.aligns++; }
+    if (!sameRun(b, blocks[i + 1])) b.md += '\n{align end}';
+  });
   // The Markdown, and where each block sits in it: consecutive list items stay one list.
   let markdown = '';
   const at = [];
@@ -1141,7 +1160,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   if (lost.centred.length) {
     const c = lost.centred, k = c.filter(x => x.how === 'centred').length, rgt = c.length - k;
     const what = andList([k && `${k} centred`, rgt && `${rgt} right-aligned`].filter(Boolean));
-    notes.push(`the alignment of ${what} paragraph${plural(c.length, '', 's')} (the words came in, left-aligned; draft has no way to centre text yet): ${c.slice(0, 8).map(x => `“${x.text}”${rgt && k ? ` (${x.how})` : ''}`).join(', ')}${c.length > 8 ? `, and ${c.length - 8} more` : ''}`);
+    notes.push(`the alignment of ${what} list item${plural(c.length, '', 's')} (the words came in, left-aligned; an align block can't go inside a list): ${c.slice(0, 8).map(x => `“${x.text}”${rgt && k ? ` (${x.how})` : ''}`).join(', ')}${c.length > 8 ? `, and ${c.length - 8} more` : ''}`);
   }
   if (lost.headerPictures) notes.push(`${lost.headerPictures} picture${plural(lost.headerPictures, '', 's')} in a header or footer (add ${plural(lost.headerPictures, 'it', 'them')} to the header block as an image: ![words](path))`);
   if (evenPages) notes.push('the different header or footer on even pages (the odd pages\' is used on every page)');

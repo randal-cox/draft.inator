@@ -31,6 +31,7 @@ import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, 
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
 import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
+import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
@@ -191,6 +192,10 @@ export function renderArticle(text, options = {}) {
   const boxFrames = boxed.boxes.flatMap((b, i) => [{ kind: 'box-open', start: b.open.start, end: b.open.end, box: b.box, n: i + 1 },
     { kind: 'box-close', start: b.close.start, end: b.close.end }]);
   tableFrames.push(...boxFrames);
+  // Aligned text ({align center} … {align end}, align.js): its two lines frame Markdown drawn as the rest is, in a
+  // <div class="di-align di-align-center">. A block that crosses a box's edge stays text, with the problem listed.
+  const aligned = findAligns(text, { boxes: boxed.boxes });
+  tableFrames.push(...aligned.aligns.flatMap(a => [{ kind: 'align-open', start: a.open.start, end: a.open.end, align: a }, { kind: 'align-close', start: a.close.start, end: a.close.end }]));
   const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
   const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
   blocks.inCode = all.inCode;
@@ -213,7 +218,7 @@ export function renderArticle(text, options = {}) {
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
-  const crossref = [...numbered.diagnostics, ...boxed.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message }))];
+  const crossref = [...numbered.diagnostics, ...boxed.problems, ...aligned.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message }))];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
   // end. With the built-in settings nothing moves and the HTML is exactly as before.
@@ -350,6 +355,10 @@ export function renderArticle(text, options = {}) {
       if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
       emit('\n\n' + hold(BOX_CLOSE) + '\n\n');
+    } else if (b.kind === 'align-open') {
+      emit('\n\n' + hold(alignOpenHTML(b.align)) + '\n\n');
+    } else if (b.kind === 'align-close') {
+      emit('\n\n' + hold(ALIGN_CLOSE) + '\n\n');
     } else if (b.kind === 'slot') {
       emit('\n\n' + hold(slotHTML(b, options.imageURL ? { imageURL } : {})) + '\n\n');
     } else if (b.kind === 'break') {
@@ -601,6 +610,11 @@ export function mountEditor(root, options = {}) {
     characters: 'M6 19l6-14 6 14M8.3 14h7.4',
     paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3',
     box: 'M4 4h16v16H4zM7.5 8h9M7.5 12h9M7.5 16h5',
+    // Format → Align ▸: lines of text set left, centred, and right.
+    align: 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    'align-left': 'M4 6h16M4 10h10M4 14h16M4 18h10',
+    'align-center': 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    'align-right': 'M4 6h16M10 10h10M4 14h16M10 18h10',
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
@@ -1213,7 +1227,10 @@ export function mountEditor(root, options = {}) {
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // A box's opening and end lines are chips (its text in between stays text): click either to change the box.
-    for (const b of findBoxes(text, { presets: BOX_PRESETS }).boxes) out.push(...boxChips(b, plain));
+    const chipBoxes = findBoxes(text, { presets: BOX_PRESETS }).boxes;
+    for (const b of chipBoxes) out.push(...boxChips(b, plain));
+    // Aligned text: its two lines are chips, the text between stays text (align.js).
+    for (const a of findAligns(text, { boxes: chipBoxes }).aligns) out.push(...alignChips(a));
     // A header or footer block: its two lines are chips; the text between stays plain, to edit (and spell-check).
     for (const b of findSlotBlocks(text).blocks) {
       const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col === 'center' ? 'centre' : b.col}`;
@@ -1302,6 +1319,10 @@ export function mountEditor(root, options = {}) {
     if (bx) { source.setSelectionRange(at, at); editBox(bx); return; }
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
+    // An align block's line: its text is selected, for Format → Align to change, or to edit.
+    const al = findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(a => at >= a.open.start && at <= a.open.end || at >= a.close.start && at <= a.close.end);
+    if (al) { const to = al.inner.start; source.setSelectionRange(to, Math.max(to, al.inner.end - 1)); source.focus();
+      announce(`${ALIGN_SIDES.find(x => x.id === al.side)?.said.replace(/^./, c => c.toUpperCase()) || 'Aligned'} text, selected. Format, then Align, changes its side.`); return; }
     // A header or footer block's line: the cursor goes to its text, to change in place.
     const sb = findSlotBlocks(source.value).blocks.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
     if (sb) { const to = sb.inner.start; source.setSelectionRange(to, Math.max(to, sb.inner.end - 1)); source.focus();
@@ -1735,7 +1756,7 @@ export function mountEditor(root, options = {}) {
       carried.tables && count(carried.tables, 'table') + (carried.titles ? ` (${carried.titles} with ${carried.titles === 1 ? 'its title' : 'titles'})` : ''),
       carried.figures && count(carried.figures, 'figure') + (carried.captions ? ` (${carried.captions} with ${carried.captions === 1 ? 'its caption' : 'captions'})` : ''),
       carried.references && count(carried.references, 'cross-reference'), carried.links && count(carried.links, 'link'),
-      carried.breaks && count(carried.breaks, 'break'), carried.comments && count(carried.comments, 'comment')].filter(Boolean);
+      carried.breaks && count(carried.breaks, 'break'), carried.aligns && count(carried.aligns, 'align block'), carried.comments && count(carried.comments, 'comment')].filter(Boolean);
     doneText.textContent = `${name} brought in${came.length ? `, with ${came.join(', ')}` : ''}.` + (titleSaid ? ' Its title went to the page\'s title.' : '') +
       (notes.length ? ` Not carried over: ${notes.join('; ')}.` : '') + (review.length ? ` To check: ${review.join('; ')}.` : '') + ' Undo takes it out again.';
     doneBar.hidden = false; announce(doneText.textContent); checkTyped();
@@ -1857,6 +1878,9 @@ export function mountEditor(root, options = {}) {
     },
     // A box around the selected lines, or an empty one at the cursor (box-dialog.js).
     box: () => editBox(null),
+    // Format → Align ▸ Left, Centre, Right: the block the cursor is in changes its side; otherwise the selected
+    // paragraphs (or the cursor's) are wrapped in one. Left is the usual side, except on paper, where text is justified.
+    ...Object.fromEntries(ALIGN_SIDES.map(sd => ['align-' + sd.id, () => alignCommand(sd.id)])),
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
@@ -1895,6 +1919,24 @@ export function mountEditor(root, options = {}) {
     const { openBox } = await import('./box-dialog.js');
     openBox({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
       replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'box' }), announce, focus: () => source.focus() }, found, { presets: BOX_PRESETS });
+  }
+  // Format → Align ▸ (align.js): change the side of the block the cursor is in, or wrap the selected paragraphs.
+  const alignHere = (at, z = at) => findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(x => at >= x.start && z <= x.end) || null;
+  function alignCommand(side) {
+    const said = ALIGN_SIDES.find(x => x.id === side).said;
+    const [a, b] = [source.selectionStart, source.selectionEnd], here = alignHere(a, b);
+    if (here) {
+      const line = writeAlignOpen(here.open.line, side);
+      if (line === here.open.line.raw) { announce(`Already ${said}.`); return; }
+      const was = here.open.line.raw, at = p => (p > here.open.end ? p - here.open.start + line.length - was.length : Math.min(Math.max(0, p - here.open.start), line.length));
+      replaceAs('block', here.open.start, here.open.end, line, [at(a), at(b)], { block: 'align' });
+      announce(`Now ${said}.`);
+      return;
+    }
+    const ins = alignInsert(source.value, a, b, side);
+    replaceAs('block', ins.start, ins.end, ins.text, ins.caret, { block: 'align' });
+    announce(ins.around ? `The whole ${ins.around === 'quote' ? 'block quote' : 'list'} is ${said} (aligned text can’t go inside one).`
+      : `${said.replace(/^./, c => c.toUpperCase())}: the text between {align ${side}} and {align end}.`);
   }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
   // ---------- Comments (comments.js, comments-dialog.js) ----------
@@ -2763,7 +2805,7 @@ export function mountEditor(root, options = {}) {
       chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
       body: { chip, chips },
       has: { cut: !!COMMANDS.cut, copy: !!COMMANDS.copy, paste: canPaste && !!COMMANDS.paste, copyTag: canWrite, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
-        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), align: !INSERT_OFF.has('align-center'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
         table: !INSERT_OFF.has('table'), move: tidyOn && !!chip && !chip.fixed, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
     };
   }
@@ -2998,7 +3040,7 @@ export function mountEditor(root, options = {}) {
   // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS, with
   // the article's own values as rules, as print has them: boxes' and figures' (a figure's width:17% would otherwise be
   // lost in the copy, and the picture drawn at its own size: Randal, round 3, "resized the images").
-  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup)].filter(Boolean).join('\n');
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
   /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
   async function layPages(into) {
     const run = ++pagesRun;

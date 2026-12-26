@@ -21,7 +21,7 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 | A table inside a table's cell (a character sheet) | the outer table kept; the inner one flattened into its cell's text, row by row: a row of two cells as "Name: value", others joined with " · ", rows separated by "; " (named in the import notes). Nested tables are on the roadmap, under Someday |
 | Headers and footers | header and footer blocks in the text (`{header left}` … `{header end}`, [Pages layout](editor.md#pages-layout)): a paragraph's alignment says its slot (left, centre, right), and with tabs, its tab stops (Word's Header style: centre, then right); a header drawn as a table of three cells is read cell by cell. The page number and count (Word's PAGE and NUMPAGES fields) become `{page}` and `{pages}`. The first section's blocks go at the top (after the title); a later section's, where its header changes, just after its section break (an empty block clears a slot). Pictures in a header, different even-page headers, and a first page's own header are named |
 | The page: paper, margins, first page | offered in the review as page settings (**Use the file's page setup**): Letter, A4, Legal, or A5, the margins in inches, whether the first page has its header (Word's "different first page"), the first page number, and, when the file has headers or footers, the default ones (`{title}`, `{page}`) cleared, since the file's are in the text. Never put in unasked |
-| Centred and right-aligned paragraphs | their words, left-aligned, each listed in the import notes: draft has no way to centre text yet (see [Alignment](#alignment)) |
+| Centred and right-aligned paragraphs | align blocks, `{align center}` … `{align end}` and `{align right}` … `{align end}`, one for each run of consecutive paragraphs set the same way (see [Alignment](#alignment)) |
 | Images | `{figure …}` with the image's alt text (Google's Description, else its Title); kept in the browser like an upload. Its size in the file comes too, as `width:NN%` of the column it sits in (the section's page width less its margins, and one column of several): a half-inch icon in a three-inch column is `width:17%`, not its 1000 pixels. A floating picture with text wrapped round it gets `align:left` or `align:right` (the side it sat on) and `wrap:yes`. A crop is named, with how much came off each side (cropping is for later) |
 | A picture in a table of one cell (a frame) | the picture as a figure; the frame is named |
 | Page break | `{break page}` (a break inside a paragraph splits it there) |
@@ -40,7 +40,7 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 labelled caption (kept as their text), lettered and roman list numbers (written 1, 2, 3), the cropping of a picture
 (the whole picture comes in; each crop is listed), the frame round a picture, the indent at the start of a paragraph (a
 tab, which Markdown would read as code), pictures inside a line of text or a table, drawings, text boxes, charts, a
-table inside a table (flattened into its cell's text), the alignment of centred and right-aligned paragraphs,
+table inside a table (flattened into its cell's text), the alignment of centred and right-aligned list items,
 pictures in headers and footers, a numbered list that restarts with nothing between it and the list before (Markdown would join
 them), and paragraph styles the editor doesn't know (they come in as ordinary paragraphs, named with an example).
 
@@ -55,10 +55,28 @@ Ctrl+U), the toolbar's U, and the context menu's Format ▸ Underline write it.
 
 ## Alignment
 
-Markdown can't centre a paragraph, and draft has no tag for it, so a title page's centred lines come in with their
-words, left-aligned, and each is listed under **Not carried over** (its first words, and how it was aligned). Nothing is
-invented silently: a small block such as `{align center}` … `{align end}` (the shape of the other blocks) is a question
-for Randal, not something the importer writes.
+Markdown can't centre a paragraph, so centred and right-aligned paragraphs (a title page's lines, a date set flush
+right) come in as align blocks ([the data contract](data-contract.md#aligned-text-next-version); Randal, 26 Dec 2026).
+Consecutive paragraphs with the same alignment are one block; a heading among them goes in too:
+
+```
+# The Fen Road
+
+{align center}
+A module for four players
+
+by the Lantern Guild
+{align end}
+
+{align right}
+Printed in the marsh
+{align end}
+```
+
+Left (and justified, and Word's `start`) is the page's usual alignment, so it is never written. The file's Title and
+Subtitle are the page's title and subtitle, which a host may take into its own fields, so they stay out of a block. A
+run stops at a box proposal's edge (a block never crosses a box), and centred list items stay a list, their alignment
+listed under **Not carried over**. The line after the import says how many align blocks were written.
 
 ## The import review
 

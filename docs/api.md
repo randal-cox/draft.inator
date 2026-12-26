@@ -52,7 +52,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
@@ -435,12 +435,28 @@ the browser alike.
 | `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
 | `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
 | `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
-| `boxInsert(value, start, end, opener, { asIs })`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines; in a block quote or a list, around the whole of it, with `around` saying which) and Remove the box (its text stays) make |
+| `boxInsert(value, start, end, opener, { asIs, close })`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines; in a block quote or a list, around the whole of it, with `around` saying which) and Remove the box (its text stays) make; `close` is the end line (`BOX_END`; align.js passes `ALIGN_END`) |
 | `containerAround(value, start, end)` | The block quote or list a cursor or selection is in, `{ kind, start, end }`, or null at the top level |
 | `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
 | `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
 | `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
 | `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
+
+### align.js
+
+Aligned text, `{align left|center|right}` … `{align end}` ([the data contract](data-contract.md#aligned-text-next-version)).
+Pure; Node, a Worker, and the browser alike.
+
+| Export | |
+|---|---|
+| `TAG`, `SIDES`, `ALIGN_END`, `ALIGN_CLOSE` | The tag word; the sides (`{ id, label, said }`: `left`, `center` "Centre" "centred", `right`); the end line; the HTML that closes a block (`</div>`) |
+| `readAlignLine(line)`, `hasAligns(text)` | Read one line (`{ type: 'open' \| 'end', head, side, options, problems }`; `side` is `''` for a head it doesn't know, which is kept and reported; every option kept); whether a text may have any |
+| `findAligns(text, { boxes })`, `alignAt(text, pos, options)` | Every block (`{ start, end, side, open, close, inner }`) and every problem (located by line and column): not nested, at the top level, outside code, and, given the text's boxes (findBoxes), never across a box's edge; the block at an offset |
+| `writeAlignOpen(was, side)` | The opening line with only its side changed (`centre` kept when it already means centre; options and spacing kept); a new `{align center}` with no `was` |
+| `alignInsert(value, start, end, side)`, `alignUnwrap(value, a)` | The edits Format → Align makes (around the selected lines, or the cursor's paragraph; in a quote or a list, around the whole of it) and taking a block away (its text stays) |
+| `alignClasses(a)`, `alignOpenHTML(a)` | How a block is drawn: `di-align` and `di-align-<side>` (none for a side it doesn't know), and `<div class="di-align di-align-center">` |
+| `ALIGN_CSS` | The aligned-text rules of `editor.css` (screen and paper), for a page, an export, print, or Pages layout that doesn't load it |
+| `alignLabel(a)`, `alignChips(a)` | What a block is called ("Align: centre"); Tidy view's two chips (`align`, `align-end`) |
 
 ### comments.js
 
@@ -507,7 +523,9 @@ the top of `markdown`, for a host to move to its title field. `formatThreads(dat
 writes it. `UNKNOWN_RESOLVER`: who resolved an imported thread (`{ by: 'Unknown', at: '', actor: { kind: 'system' },
 imported: true }`; a file says a thread is done, not who closed it or when). Underlining comes in as `++…++`, a table
 of contents is left out, a link to a heading becomes `[text](#slug)`, and a picture gets `width:NN%` (its size in the
-file, a share of its column) and, floating with text wrapped, `align:` and `wrap:yes`. `unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
+file, a share of its column) and, floating with text wrapped, `align:` and `wrap:yes`. Centred and right-aligned
+paragraphs come in as align blocks (`{align center}` … `{align end}`, a run of the same side in one; counted in
+`carried.aligns`); centred list items stay a list and are listed in `aligned` (`{ how, text }`). `unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
 
 ### gdocs-html.js
 
@@ -702,13 +720,14 @@ ones; with no query, recent first, then menu order), `useRecent(list, id, max)`,
 
 "Explain this chip" ([editor.md](editor.md#explain-this-chip)): one plain sentence per kind of Tidy view chip, from
 the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's items; "Cites Bell 1992, page 94, shown as
-“Bell 1992, 94”."), `explainBreak(b)` (findBreaks' break), `explainBox(box)` and `explainBoxEnd(box)`,
+“Bell 1992, 94”."), `explainBreak(b)` (findBreaks' break), `explainBox(box)` and `explainBoxEnd(box)`, `explainAlign({ side, head, end })`
+(an align block's lines; "Centres the text down to its end line."),
 `explainAccess({ audience })` (for the `{access …}` passages of #134; "Only reviewers see this passage."),
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
 `explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
 `explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."), and the
 small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(locator)` ("page 94", "pages 4–6"), and
-`countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, footnoteChips, and the editor's
+`countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, alignChips, footnoteChips, and the editor's
 own chips).
 
 ### offered.js

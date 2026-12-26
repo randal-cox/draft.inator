@@ -492,6 +492,19 @@
   :where(.di-article) .di-box { print-color-adjust: exact; -webkit-print-color-adjust: exact; color: #000; }
   :where(.di-article) :is(.di-box-float-left, .di-box-float-right) { max-width: 50%; }
 }
+
+/* Aligned text ({align …} … {align end}; align.js). The same rules are in editor.css and in align.js's ALIGN_CSS (for
+   exports, paper, and Pages), and a test keeps them equal. Classes only: nothing typed in a tag becomes CSS. On paper,
+   aligned paragraphs drop the first-line indent and justification, and a paragraph split between pages keeps its side. */
+:where(.di-article) .di-align-left { text-align: left; }
+:where(.di-article) .di-align-center { text-align: center; }
+:where(.di-article) .di-align-right { text-align: right; }
+:where(.di-article) .di-align-center > :is(table, figure, .di-box:not(.di-box-float-left):not(.di-box-float-right)) { margin-inline: auto; }
+:where(.di-article) .di-align-right > :is(table, figure, .di-box:not(.di-box-float-left):not(.di-box-float-right)) { margin-left: auto; margin-right: 0; }
+.di-paper .di-align.di-align-left :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: left; text-indent: 0; }
+.di-paper .di-align.di-align-center :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: center; text-indent: 0; }
+.di-paper .di-align.di-align-right :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: right; text-indent: 0; }
+.di-paper:not(.di-ragged) .di-align p.di-split { text-align-last: auto; }
 .di-read { container: di-read / inline-size; }
 
 /* Figures, as the {figure …} tag places them. A site can use these on its own pages by giving the article the
