@@ -12,6 +12,7 @@
 // Plain browser JavaScript, no dependencies but code.js (where fenced code is); the dialog builds its elements with the editor's el() (no inline handlers).
 
 import { fenceMarks, containerMarks } from './code.js';
+import { explainBreak } from './explain.js';
 
 /** The line: up to three spaces, `{break kind}` or `{break kind | options}`, then only spaces. */
 export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}[ \t]*$/;
@@ -168,7 +169,7 @@ export function breakChip(b) {
   const label = breakLabel(b);
   const does = { page: 'a new page starts here in print and PDF', column: 'the next column starts here, inside columns',
     section: 'a new section starts here', wrap: 'what follows starts below any floated figure or box' }[b.type] || 'kept as written; this editor doesn\'t know this kind';
-  return { from: b.start, to: b.end, kind: 'break', text: label, title: `${label}: ${does}. Click, or press Enter just before it, to change it.` };
+  return { from: b.start, to: b.end, kind: 'break', text: label, explain: explainBreak(b), title: `${label}: ${does}. Click, or press Enter just before it, to change it.` };
 }
 
 /**
@@ -209,6 +210,23 @@ export function breakInsert(value, start, end = start, line = '{break page}') {
   const post = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
   const text = pre + line + post;
   return { text, caret: text.length };
+}
+
+/**
+ * Whether an offset is just after a floated figure or box, where the context menu offers "Stop wrapping here": only
+ * spaces and line endings between the end of a float (`floatEnds`: where each floated figure's line, or a floated box's
+ * {box end} line, ends) and `at`, and the next line with anything on it isn't already a {break wrap}.
+ * @param {string} text
+ * @param {number} at
+ * @param {number[]} floatEnds
+ * @returns {boolean}
+ */
+export function afterFloat(text, at, floatEnds = []) {
+  const t = String(text);
+  if (!floatEnds.some(e => e <= at && /^[ \t\n]*$/.test(t.slice(e, at)))) return false;
+  const next = t.slice(at).split('\n').find(l => l.trim()) || '';
+  const m = BREAK.exec(next);
+  return !(m && m[1] === 'wrap');
 }
 
 /**

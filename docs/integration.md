@@ -701,6 +701,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |
 | Tidy view | Off | Leave `tidy` out to keep the plain `.di-source` text box |
 | Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
+| Align (the format row's Align button, Format → Align ▸, and the context menu's: Left, Center, Right, No alignment) | On | `insert: { align: false }` if your renderer doesn't draw `{align center}` … `{align end}` ([the data contract](data-contract.md#aligned-text-next-version)) |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Toolbar ▸ (Show buttons, Customize…) | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
@@ -778,8 +779,6 @@ your own outside it.
   own buttons and menu items.
 - #134: audience passages (`{access …}`) and anonymous reviewer copies.
 - #162: Google Docs import (Google's `.docx`, paste, host sources, and the import review).
-- #163: the toolbar and menus from one command registry, with Customize toolbar.
-- #168: Revert: File → Revert to last save, Revert to a named version ▸, and a Revert button.
 - #132: a proposal, one tag language for the inator apps (for Randal's decisions).
 
 Check [the changelog](../CHANGELOG.md) before relying on any of these.

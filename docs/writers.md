@@ -133,12 +133,13 @@ form). **All versions** searches every version kept instead of your text. Escape
 | **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
 | **Zoom ▸** | **Zoom in** (⌘+ or ⌘=), **Zoom out** (⌘−), and **Actual size** (⌘0): makes the text, or the preview, bigger or smaller, from 80% to 200% in steps of 10%. Each has its own size: the keys zoom the pane you're in (click the preview to zoom it), and the menu the one you're in or were last pointing at. The status line shows the new size for a moment ("Preview 120%"). Kept while the tab is open. The keys work this way only while you're in the editor; anywhere else on the page they zoom the whole page, as usual. Pages layout keeps its own fit |
 | **Focus mode** | ⇧⌘F (Ctrl+Shift+F). The paragraph you're writing stays bright and the rest of the text fades; the line you're on stays near the middle of the pane as you type; the toolbar fades until you move the pointer (or Tab into it). Escape, or ⇧⌘F again, leaves. Works with Tidy on or off, and in Plain |
-| **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see, the note's first words on hover; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Turn it off to see the markers as written |
+| **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Rest the pointer on a chip, or put the cursor just before it, and a moment later a short sentence above it says what it does: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”, “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” A screen reader hears the same sentence as the chip's description. Escape hides it. Turn Tidy off to see the markers as written |
 | **Toolbar ▸** | **Show buttons** hides or shows the two rows of buttons (the menus stay); **Customize…** chooses which buttons each row shows, and their order. See [Customize the toolbar](#customize-the-toolbar) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
 | **Show resolved comments** | Off by default: a resolved comment's words aren't highlighted in the preview, and its chips in Tidy view are faint. Turn it on to see resolved comments as well. The Comments list's **Show resolved** is the same switch. Remembered while the tab is open |
 | **Show comments in preview** | On by default. Turn it off to read the preview as clean text, with no comment highlights at all (the comments are still there, in the list and in Tidy view). Remembered while the tab is open |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
+| **Command palette…** (⌘/; Ctrl+/ on Windows and Linux) | Find any command by typing a few letters of it, and run it. See [The command palette](#the-command-palette) |
 | **Proofread: just the prose** | Only your paragraphs, headings, list items, quotes, and footnotes, one box each, where Grammarly and the browser's spelling check can work. Citations, maths, references, and code show as grey words you can't change. **Done** (or Escape) puts your changes back into the article as one step that Undo takes back; **Discard changes** leaves without writing. If a grey word is deleted or moved, that paragraph is marked and left as it was, with **Restore this paragraph** |
 
 The editor remembers your arrangement and these switches in your browser, where the site allows it.
@@ -151,11 +152,44 @@ may leave items out, or the whole line; where the site saves your work itself, "
 shown (your draft is still kept, in case the tab closes). On a narrow screen the line shows only the word count: hover
 over it, or tap **…**, for the rest.
 
+## The command palette
+
+View → **Command palette…**, or ⌘/ (Ctrl+/ on Windows and Linux) anywhere in the editor, opens a small box near the top
+of the window: type a few letters, and every command the menus hold is filtered to the ones that match, each with its
+icon, its name, its menu path (Insert ▸ Break), and its key. It finds a command by other words too: "hr" or "line" finds
+Horizontal rule, "word" finds Count…, "image" finds Figure…, "maths" finds Equation…. Letters in order work as well
+("cmpv" for Compare versions). The commands you used last come first.
+
+Up and Down choose, **Enter** runs the command, **Escape** closes the box. A command that can't be used right now is
+shown greyed, with the reason ("put the cursor in a citation…" for Edit the block at the cursor). The box can be moved by
+its title. Only what this site offers is listed: what the menus leave out, the palette leaves out.
+
 ## Format
 
 Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrough, Superscript, Subscript; **Link**
 (⌘K), Code (inside a line), and Code block; Bulleted list, Numbered list, and Quote: the format row's order and groups. Each puts the Markdown around the
 selected words (or the lines the cursor is on), and Undo takes it off again.
+
+**Align** is one control: the Align button in the format row (its icon shows the side of the paragraph the cursor is
+in), Format → Align ▸, and the context menu's Format ▸ Align ▸ all offer Left, Center, Right, and No alignment, with
+the current one checked. Choosing a side sets the selected paragraphs, or the one the cursor is in, to that side: a
+title page, a dedication, an address. Markdown can't say it, so it writes a block around them:
+
+```
+{align center}
+**The Fen Road**
+
+A module for four players
+{align end}
+```
+
+With the cursor already in a block, it changes that block's side (only the word after `align`), and No alignment takes
+the block away, keeping its text; Undo puts either back in one step. In Tidy view the two lines are chips ("Align:
+center", "End of align"); click either (or press Enter just before it) for the same choice, which also has Select the
+text inside. Left is how text usually sits, but on paper, where
+paragraphs are justified, a left block keeps its lines ragged. A block can't go inside another, or inside a quote or a
+list (Align puts it round the whole quote or list); it can go inside a box, or hold one. Your site needs to know the
+block to show the side; otherwise the words read as usual. Try it: `demo/editor/?sample=align`.
 
 ## Insert
 
@@ -259,10 +293,10 @@ it looks on top, then the form, then What it writes, folded away (open it to che
 4. **Credit** (folded away) holds the image's **Credit**, **Licence**, and **Source**. Beside Licence, the small arrow
    lists standard licences (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public
    domain, and All rights reserved, plus any the site adds): pick one to fill the field, or type your own.
-5. **Layout** (folded away) holds **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps**
+5. **Layout** (folded away) holds **Alignment** (left, right, center, wide, full), **Width**, and whether text **wraps**
    around it; leave them for the site's usual layout. Insert.
 
-A folded group says what it holds in one line ("None given", "Centre, full width"), and the dialog remembers, until
+A folded group says what it holds in one line ("None given", "Center, full width"), and the dialog remembers, until
 you close the page, which groups you like open. If something needs fixing (no alt text, say), the dialog says so
 beside its buttons, marks the field, and opens a folded group with the problem inside.
 
@@ -475,7 +509,7 @@ View → Layout → **Pages** shows your text as it will print: pages of the pap
 columns, and a header and footer on each page. It catches up a moment after you stop typing. Print (⌘P) prints those
 pages as you see them.
 
-Every page has six places in its margins: upper left, centre, and right, and lower left, centre, and right. Set them in
+Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
 **File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** above the
 pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
 Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
@@ -624,10 +658,10 @@ press **Shift+F10** or the **menu key**: it opens at the cursor. The few things 
 rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
 
 - **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Heading 1, 2, and 3, and Normal text;
-  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, and Quote) and **Insert ▸** (Equation…,
+  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, Quote, and Align ▸) and **Insert ▸** (Equation…,
   Figure…, Table; Footnote, Citation…, Cross-reference…; Break ▸ and Box…), in the menu bar's order and groups. A citation, cross-reference, footnote,
   or figure goes just after the selected words, never in their place.
-- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, and Quote).
+- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, Quote, and Align ▸).
 - **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
   Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
   (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end
@@ -667,6 +701,7 @@ instead. A site can turn the arrangement keys off.
 | ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
 | Enter, Shift+Enter, ⌥Enter | In the Find window: next match, previous match, a new line in Find or Replace |
 | ⌘P | Print (the article alone) |
+| ⌘/ | The command palette: find any command by typing |
 | ⌘\ | Write only, and back to the preview beside it (or below it, if you were using Stacked) |
 | ⌥⌘1, ⌥⌘2, ⌥⌘3, ⌥⌘4 | Side by side, Stacked, Write only, Preview only |
 | Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |

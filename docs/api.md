@@ -54,7 +54,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `status` | `false` or `{ words?, citations?, figures?, comments?, problems?, grammarly?, kept? }` (each `true` or `false`) | The status line (`resolveStatus`): `false` hides it (its announcements still reach screen readers); an object turns items on or off, the rest at their defaults. All are on by default except `kept` ("Draft kept in this browser"), which is off where the host owns saving (`file: { save: false }`, or a versions store of the host's own): the draft is still kept under `storageKey`, only not said. Under about 500 px wide the line shows the word count, with the rest on hover or with its … button ([writers.md](writers.md#the-status-line)) |
 | `zoomKeys` | `boolean` | `false` leaves ⌘+ (⌘=), ⌘−, and ⌘0 (Ctrl elsewhere) to the browser's page zoom everywhere; View → Zoom ▸ still zooms the panes. By default the editor takes them only while focus is inside it, for the pane with focus (or under the pointer); anywhere else on the page they stay the browser's. Default `true` |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
@@ -266,9 +266,9 @@ Headers, footers, and page numbers: six slots of short templates, filled the sam
 | `inheritSlots(sections)` | Each section with `own` (its blocks' slots), `slots` (its own over the section before's, and so on back), `rich` (the laid-out HTML of slots that have it, from `ownRich`, inherited the same way), and `firstPage` (from `ownFirstPage`, a section break's `first_page:`, held until another sets one) |
 | `customPages(settings, sections)` | Whether the headers, footers, or numbering differ from the built-in, or a section sets its own (the editor then prints the drawn pages) |
 | `findSlotBlocks(text)` | The `{header right}` … `{header end}` and `{footer …}` blocks outside code: `{ blocks: [{ row, col, path, start, end, open, close, inner, text, lines, section, used }], own, sections, problems }` (`own[i]` what section i's blocks set; `sections[i]` what holds there; the first of two blocks for one slot in one section wins) |
-| `SLOT_OPEN`, `SLOT_CLOSE` | A block's opening line (`{header left\|center\|centre\|right}`) and end line (`{header end}`), `footer` alike |
+| `SLOT_OPEN`, `SLOT_CLOSE` | A block's opening line (`{header left\|center\|right}`) and end line (`{header end}`), `footer` alike |
 | `slotHTML(block, { imageURL })` | The `<template class="di-slot" data-di-slot="header.right">` a block leaves in the article's HTML (never drawn): its text, escaped, or `slotMarkup`'s HTML when it has an image or formatting |
-| `slotMarkup(lines, { imageURL })` | A block's lines laid out: `{ html, text, rich, brand }`. Plain text as before (lines joined by spaces), `**strong**` and `*emphasis*` drawn; a block whose first line starts with an image (`![Example Press](mark.svg)`) is a masthead (`brand`): the image left, vertically centred and as tall as the text beside it, the next line large and the rest small under it. Images by `imageURL` (the editor's; by default site paths and http(s) only); `text` is the plain text |
+| `slotMarkup(lines, { imageURL })` | A block's lines laid out: `{ html, text, rich, brand }`. Plain text as before (lines joined by spaces), `**strong**` and `*emphasis*` drawn; a block whose first line starts with an image (`![Example Press](mark.svg)`) is a masthead (`brand`): the image left, vertically centered and as tall as the text beside it, the next line large and the rest small under it. Images by `imageURL` (the editor's; by default site paths and http(s) only); `text` is the plain text |
 | `htmlSections(html, level)` | An article's HTML cut at its section breaks: `[{ html, title, own, ownRich, slots, rich, ownFirstPage, firstPage }]` (`ownFirstPage` from the break marker's `data-di-first-page`) |
 | `pageBoxCSS(settings, { setup, title, date, author, sections, named, pageNumbers, face })` | The CSS `@page` rules with the six slots as margin boxes (what CSS can do: the page counters from 1, fixed text, a section's title and slots by named pages) |
 | `usesSection(settings, sections)` | Whether print needs a named page for each section (a slot uses `{section}`, or a section sets slots) |
@@ -417,12 +417,13 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
+| `afterFloat(text, at, floatEnds)` | Whether `at` is just after a floated figure or box (only spaces and line endings since one of `floatEnds`, and no `{break wrap}` next), where the context menu offers Stop wrapping here |
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
 ### box.js
 
-Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
 the browser alike.
 
 | Export | |
@@ -435,17 +436,34 @@ the browser alike.
 | `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
 | `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
 | `writeBoxOpen(was, changes)` | The opener with only `changes` made (unknown options, spelling, quoting, and separators kept); byte for byte with none |
-| `boxInsert(value, start, end, opener, { asIs })`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines; in a block quote or a list, around the whole of it, with `around` saying which) and Remove the box (its text stays) make |
+| `boxInsert(value, start, end, opener, { asIs, close })`, `boxUnwrap(value, b)` | The edits Insert → Box (around the selected lines; in a block quote or a list, around the whole of it, with `around` saying which) and Remove the box (its text stays) make; `close` is the end line (`BOX_END`; align.js passes `ALIGN_END`) |
 | `containerAround(value, start, end)` | The block quote or list a cursor or selection is in, `{ kind, start, end }`, or null at the top level |
 | `boxClasses(box)`, `boxStyleVars(box)`, `boxOpenHTML(box, { id, titleHTML })` | How a box is drawn: its classes, its custom values as `--di-box-*` properties, and its opening HTML |
 | `applyBoxStyles(root)` | Sets each box's checked custom values through the CSSOM (allowed under a strict security policy); call it where the article's HTML went |
 | `BOX_CSS` | The box rules of `editor.css`, for a page or export that doesn't load it |
 | `boxLabel(box)`, `boxChips(b, plain)` | What a box is called; Tidy view's two chips |
 
+### align.js
+
+Aligned text, `{align left|center|right}` … `{align end}` ([the data contract](data-contract.md#aligned-text-next-version)).
+Pure; Node, a Worker, and the browser alike.
+
+| Export | |
+|---|---|
+| `TAG`, `SIDES`, `ALIGN_END`, `ALIGN_CLOSE` | The tag word; the sides (`{ id, label, said }`: `left`, `center` "Center" "centered", `right`); the end line; the HTML that closes a block (`</div>`) |
+| `readAlignLine(line)`, `hasAligns(text)` | Read one line (`{ type: 'open' \| 'end', head, side, options, problems }`; `side` is `''` for a head it doesn't know, which is kept and reported; every option kept); whether a text may have any |
+| `findAligns(text, { boxes })`, `alignAt(text, pos, options)` | Every block (`{ start, end, side, open, close, inner }`) and every problem (located by line and column): not nested, at the top level, outside code, and, given the text's boxes (findBoxes), never across a box's edge; the block at an offset |
+| `writeAlignOpen(was, side)` | The opening line with only its side changed (options and spacing kept); a new `{align center}` with no `was` |
+| `alignInsert(value, start, end, side)`, `alignUnwrap(value, a)` | The edits Align makes (around the selected lines, or the cursor's paragraph; in a quote or a list, around the whole of it) and taking a block away (its text stays) |
+| `alignRemove(value, a)` | No alignment: both lines taken away, the text between kept as written, as one replacement `{ start, end, text, map }` (`map(offset)`: where an offset in the old text is now) |
+| `alignClasses(a)`, `alignOpenHTML(a)` | How a block is drawn: `di-align` and `di-align-<side>` (none for a side it doesn't know), and `<div class="di-align di-align-center">` |
+| `ALIGN_CSS` | The aligned-text rules of `editor.css` (screen and paper), for a page, an export, print, or Pages layout that doesn't load it |
+| `alignLabel(a)`, `alignChips(a)` | What a block is called ("Align: center"); Tidy view's two chips (`align`, `align-end`) |
+
 ### comments.js
 
 Comments, `{comment id:…}` … `{comment end | id:…}` in the text and `{comment threads}` … `{comment end}` at its end
-([the data contract](data-contract.md#comments-unreleased)). Never published. Pure; Node, a Worker, and the browser
+([the data contract](data-contract.md#comments-060)). Never published. Pure; Node, a Worker, and the browser
 alike.
 
 | Export | |
@@ -549,10 +567,10 @@ The text's context menu, pure: `CONTEXT_ITEMS` (the editor's own, each `{ id, me
 checked?(ctx), when(ctx) }`; `labels` names an item by the kind of chip it's opened on, as Go to note on a footnote; `menu` is null for the top or the submenu it's in), `CONTEXT_SUBMENUS` (Format ▸, Insert ▸,
 and Break ▸ inside Insert ▸: `{ id, label, icon, menu, section }`), `CONTEXT_KINDS` (`selection`, `chip`, `empty`),
 `RESERVED_CONTEXT` (their ids, and the submenus'), `contextOf({ start, end, chips, hit })` (what it was opened on:
-`{ kind, chip }`), `lineContext(text, at, { tables, boxes, inCode })` (the line it was opened on: `{ heading, list,
-quote, table, box, code }`), `contextMenuItems(ctx, added)` (the items for a context, with `'separator'` between
+`{ kind, chip }`), `lineContext(text, at, { tables, boxes, aligns, inCode })` (the line it was opened on: `{ heading, list,
+quote, table, box, align, code }`), `contextMenuItems(ctx, added)` (the items for a context, with `'separator'` between
 sections, each submenu as `{ id, label, icon, submenu }`, and `checked` on items with a check; `ctx.has` says what the
-editor offers there, `ctx.line` the line, `ctx.chip` the chip, if any), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
+editor offers there, `ctx.line` the line, `ctx.chip` the chip, if any, and `ctx.afterFloat`, true where breaks.js `afterFloat` is, adds Stop wrapping here at the top), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
 text, Quote, and lists, as one replacement `{ start, end, text, select }` that changes only the lines' marks),
 `createContextItems()` (the registry other features add to: `add(item)` returns a remover, `remove(id)`, `list()`),
 `resolveContextMenu(options)` (the `contextMenu` option, checked: `{ on, items, problems }`), and
@@ -642,7 +660,33 @@ as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `r
 (a row as shown: the default, or the writer's list split at its dividers), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
 })`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
-`isChecked`).
+`isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
+"divider"; `count` is also "word", "words"; the menubar's own commands too).
+
+### palette.js
+
+The command palette's logic ([editor.md](editor.md#the-command-palette)), pure: `fold(text)` (lowercase, accents and
+punctuation off), `fuzzyScore(query, text)` (0 to 100: the whole text 100, its start 90, a word's start 80 less the
+word's place, inside a word 60, initials 55, three or more letters in order up to 50), `matchCommand(query, entry)`
+(best over the label, its synonyms ×0.9, and its menu path ×0.5; every word of a longer query must match),
+`paletteEntries(menus, { hidden, synonyms })` (the commands of the menus as drawn, `[{ name, items: [{ id, label, key?,
+icon?, disabled?, reason?, submenu?: { label, items } }] }]`, each once, with `path`, `pathText` ("Insert ▸ Break ▸ Page
+break"), `synonyms`, and `order`), `rankCommands(entries, query, recent)` (matches best first, a lift for recently used
+ones; with no query, recent first, then menu order), `useRecent(list, id, max)`, `createRecentStore({ storage, key, max })` (`get()`, `use(id)`; `localStorage` under `draft-inator:palette-recent`, else memory), `paletteShortcut(event, mac)` (⌘/ or Ctrl+/), `PATH_SEPARATOR` (`' ▸ '`), and `RECENT_MAX` (8).
+
+### explain.js
+
+"Explain this chip" ([editor.md](editor.md#explain-this-chip)): one plain sentence per kind of Tidy view chip, from
+the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's items; "Cites Bell 1992, page 94, shown as
+“Bell 1992, 94”."), `explainBreak(b)` (findBreaks' break), `explainBox(box)` and `explainBoxEnd(box)`, `explainAlign({ side, head, end })`
+(an align block's lines; "Centers the text down to its end line."),
+`explainAccess({ audience })` (for the `{access …}` passages of #134; "Only reviewers see this passage."),
+`explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
+`explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
+`explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."), and the
+small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(locator)` ("page 94", "pages 4–6"), and
+`countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, alignChips, footnoteChips, and the editor's
+own chips).
 
 ### view-modes.js
 
@@ -676,20 +720,21 @@ Exported for tests; open them through the editor, not directly.
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
 | `page-settings.js` | `pageSection({ el, rowEls, rows, id, readable, disclosure, sample, setupFor, editInText, announce })`: the Page tab's body: paper; a small page, to scale, with six buttons where the headers and footers print (each a hint of what it says, the chosen one highlighted) and its margins drawn as dashed lines (four arrow controls open the margins: ↔ in the side strips, ↕ on the top and bottom lines); the chosen place's editor beside it (a slot's text, tokens, how it reads, and Edit for this section in the text; or the four margins with units and Same on all sides); first pages; and Page numbers in a disclosure. Returns `{ element, disclosures, update(settings), focusSlot(path), select(path), selected() }`. `lengthMM(v)`: a CSS length in millimetres, or null |
-| `paginate.js` | `paginate({ html, into, settings, ctx, articleClass, cancelled, slice })`: lays a paper article out as pages of the paper's size, with their six slots; resolves `{ pages: [{ sheet, body, section, sections, blank, slots }], sections, numbers }` (rejects with `paginate.CANCELLED` when `cancelled()` says so). `sheetCSS(setup)`: the stylesheet for the sheets (after the print stylesheet's text rules) |
+| `paginate.js` | `paginate({ html, into, settings, ctx, articleClass, cancelled, slice })`: lays a paper article out as pages of the paper's size, with their six slots; resolves `{ pages: [{ sheet, body, section, sections, blank, slots }], sections, numbers }` (rejects with `paginate.CANCELLED` when `cancelled()` says so). `sheetCSS(setup)`: the stylesheet for the sheets (after the print stylesheet's text rules). `overflowPlan({ whole, placed, columns, box })`: what happens to a block that doesn't fit (`'next-page'` or `'split'`; in columns a box is split, going on in the next column and only from the last on the next page); `flowsAcrossColumns({ columns, box })`: whether a split box may break between columns (its `di-flow` class); `partAt(counts, k)`: which part of a block split across columns or pages holds its k-th word (`{ part, word }`), for following the cursor |
 | `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.focusSetting` opens the Page tab at a header, footer, or margin setting; `bridge.pageSample()` gives `{ title, date, author, pages, sections, section }` for the Page tab's small page; `bridge.pageSetup(settings, { ownMargins })` its shape and margins; `bridge.editSlot(path)` goes to or writes the section's block for a slot; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
 | `disclosure.js` | The editor's shared disclosure: `makeDisclosure(el, { key, label, summary, kids, store, open })` (a `<details class="di-disclosure">` with a one-line summary while closed, and `setSummary(text)`), `readDisclosures(store)`, `rememberDisclosure(key, open, store)`, `DISCLOSURE_KEY` (one `sessionStorage` entry for every disclosure's state) |
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
-| `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Centre, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
+| `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
 | `toolbar-dialog.js` | `openToolbarDialog(editor)` (View → Toolbar → Customize…: `editor` is `{ el, root, rows, current, defaults, save(layout \| null), announce, focus }`; a disclosure per row, lines dragged by their grips, dividers added and removed), `reorderKey(state, key, focus, name)` (the keyboard's sortable list: `state` `{ order, lifted }`; Space or Enter picks up and drops, arrows, Home, and End move, Escape puts back; returns the next state with `handled` and `message`), `moveItem(list, from, to)`, `dropIndex(mids, y)` (where a dragged line lands), `rowSummary(items)` ("11 shown, 3 hidden") |
 | `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
 | `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
+| `palette-dialog.js` | `openPalette(editor)` (the command palette: `editor` is `{ el, root, entries(), face(entry), run(id), recent, keyName(entry), announce, focus }`; a combobox and listbox, made movable by `watchDialogs`) |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |

@@ -94,6 +94,10 @@
 .di-group::before { content: ""; position: absolute; left: -.6rem; top: .2rem; bottom: .2rem; border-left: 1px solid var(--di-line); }
 .di-group:not(:has(> :not([hidden]))) { display: none; }
 .di-editor .di-toolbar button { display: inline-flex; align-items: center; gap: .35rem; min-width: 2.1rem; justify-content: center; padding: .25rem .5rem; }
+/* Align: one menu button, its icon the side of the paragraph at the cursor, and a small arrow for its choices. */
+.di-editor .di-toolbar .di-align-button { gap: .1rem; padding-right: .3rem; }
+.di-tb-caret { font-size: .7em; opacity: .7; line-height: 1; }
+.di-editor .di-toolbar .di-align-button[aria-expanded="true"] { border-color: var(--di-accent); }
 .di-icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .di-glyph { font-weight: 600; line-height: 1; }
 .di-b .di-glyph { font-weight: 800; }
@@ -468,7 +472,7 @@
 :where(.di-article) .di-box-width-full { width: auto; }
 :where(.di-article) .di-box-width-custom { width: var(--di-box-width, auto); }
 :where(.di-article) .di-box-align-left { margin-right: auto; }
-:where(.di-article) .di-box-align-centre { margin-inline: auto; }
+:where(.di-article) .di-box-align-center { margin-inline: auto; }
 :where(.di-article) .di-box-align-right { margin-left: auto; margin-right: 0; }
 /* What follows a floated box starts below it at the notes or a break; and the article ends below it. Headings stop it
    by the document's layout.clear_at (# and ## by default), with a .di-clear before them, as {break wrap} does anywhere. */
@@ -492,6 +496,19 @@
   :where(.di-article) .di-box { print-color-adjust: exact; -webkit-print-color-adjust: exact; color: #000; }
   :where(.di-article) :is(.di-box-float-left, .di-box-float-right) { max-width: 50%; }
 }
+
+/* Aligned text ({align …} … {align end}; align.js). The same rules are in editor.css and in align.js's ALIGN_CSS (for
+   exports, paper, and Pages), and a test keeps them equal. Classes only: nothing typed in a tag becomes CSS. On paper,
+   aligned paragraphs drop the first-line indent and justification, and a paragraph split between pages keeps its side. */
+:where(.di-article) .di-align-left { text-align: left; }
+:where(.di-article) .di-align-center { text-align: center; }
+:where(.di-article) .di-align-right { text-align: right; }
+:where(.di-article) .di-align-center > :is(table, figure, .di-box:not(.di-box-float-left):not(.di-box-float-right)) { margin-inline: auto; }
+:where(.di-article) .di-align-right > :is(table, figure, .di-box:not(.di-box-float-left):not(.di-box-float-right)) { margin-left: auto; margin-right: 0; }
+.di-paper .di-align.di-align-left :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: left; text-indent: 0; }
+.di-paper .di-align.di-align-center :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: center; text-indent: 0; }
+.di-paper .di-align.di-align-right :is(p, li, h1, h2, h3, h4, h5, h6) { text-align: right; text-indent: 0; }
+.di-paper:not(.di-ragged) .di-align p.di-split { text-align-last: auto; }
 .di-read { container: di-read / inline-size; }
 
 /* Figures, as the {figure …} tag places them. A site can use these on its own pages by giving the article the
@@ -501,7 +518,7 @@
 .di-article .fig figcaption { font: calc(.85rem * var(--di-preview-zoom, 1))/1.4 var(--di-sans); color: var(--di-muted); margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
-.di-article .fig.align-centre { margin-inline: auto; }
+.di-article .fig.align-center { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
 .di-article .fig.align-right:not(.wrap) { margin-left: auto; }
@@ -818,7 +835,7 @@
 .di-editor .di-counts-warn { color: var(--di-warn-ink); font-weight: 600; }
 
 /* Maths (KaTeX MathML) and cross-references. A displayed equation, as typeset papers do it: indented from the left
-   margin, its number flush right. Both are custom properties a site can change (centred: --di-eq-align: center). */
+   margin, its number flush right. Both are custom properties a site can change (centered: --di-eq-align: center). */
 .di-article { --di-eq-indent: 2.5em; --di-eq-align: left; }
 .di-article .di-equation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1rem;
   margin: 1rem 0; padding-left: var(--di-eq-indent); }
@@ -1834,3 +1851,22 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-status.di-status-narrow:not(.di-status-open):not(:hover) > :not(.di-counts):not(.di-status-more):not(.di-sr):not(.di-zoom-note) { display: none; }
 .di-status.di-status-narrow:not(.di-status-open):not(:hover) .di-counts > :not(:first-child) { display: none; }
 .di-status.di-status-narrow { justify-content: flex-start; gap: .5rem; }
+/* The command palette (palette-dialog.js): small, near the top, a search field and the commands under it. */
+.di-editor dialog.di-palette-dialog { width: min(34rem, calc(100vw - 32px)); padding: .6rem .7rem .5rem; }
+.di-editor dialog.di-palette-dialog:not(.di-moved) { margin-top: 10vh; }
+.di-editor dialog.di-palette-dialog::backdrop { background: rgb(0 0 0 / .2); }
+.di-editor dialog.di-palette-dialog h2 { font: 600 .8rem/1.2 var(--di-sans); color: var(--di-muted); margin: 0 0 .4rem; }
+.di-palette-dialog .di-pal-field { width: 100%; box-sizing: border-box; font-size: 1rem; padding: .5rem .6rem; }
+.di-palette-dialog .di-pal-list { list-style: none; margin: .4rem 0 0; padding: 0; max-height: min(22rem, 55vh); overflow-y: auto; }
+.di-palette-dialog .di-pal-item { display: flex; align-items: center; gap: .55rem; padding: .3rem .5rem; border-radius: 6px; cursor: pointer; }
+.di-palette-dialog .di-pal-item[aria-selected="true"] { background: var(--di-accent); color: var(--di-accent-ink); }
+.di-palette-dialog .di-pal-item[aria-selected="true"] :is(.di-pal-path, .di-key, .di-pal-recent, .di-pal-face) { color: inherit; opacity: .9; }
+.di-palette-dialog .di-pal-off { opacity: .55; cursor: default; }
+.di-palette-dialog .di-pal-face { display: inline-flex; justify-content: center; align-items: center; width: 1.4rem; flex: none; color: var(--di-muted); }
+.di-palette-dialog .di-pal-face .di-icon { width: 1.1rem; height: 1.1rem; }
+.di-palette-dialog .di-pal-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.di-palette-dialog .di-pal-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-palette-dialog .di-pal-path { font-size: .78rem; color: var(--di-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-palette-dialog .di-pal-recent { font-size: .72rem; color: var(--di-muted); }
+.di-palette-dialog .di-pal-status { margin: .35rem .2rem 0; font-size: .78rem; color: var(--di-muted); }
+@media (forced-colors: active) { .di-palette-dialog .di-pal-item[aria-selected="true"] { outline: 2px solid Highlight; } }

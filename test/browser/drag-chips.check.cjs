@@ -55,7 +55,7 @@ async function drag(page, from, to, { steps = 8, hold, shot } = {}) {
   await page.mouse.up();
   await page.waitForTimeout(120);
 }
-const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const middle = async loc => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 
 (async () => {
   const browser = await chromium.launch();
@@ -73,7 +73,7 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
   await check('dragging a citation chip into another sentence moves its exact text, with a drop marker', async () => {
     const t = await text(page);
     const to = await pointAt(page, t.indexOf(' Its door') - 1);   // inside "inside", snapped to its end
-    await drag(page, await centre(chip(page, 'citation')), to, {
+    await drag(page, await middle(chip(page, 'citation')), to, {
       hold: async () => {
         assert.equal(await page.locator('.di-tidy-host >> .di-tidy-drop').isVisible(), true, 'the drop marker shows');
         assert.equal(await page.locator('.di-tidy-host >> .di-tidy-dragging').count(), 1, 'the chip is marked as moving');
@@ -94,7 +94,7 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
 
   await check('Escape cancels a drag', async () => {
     const t = await text(page);
-    await drag(page, await centre(chip(page, 'citation')), await pointAt(page, t.indexOf('salt')), {
+    await drag(page, await middle(chip(page, 'citation')), await pointAt(page, t.indexOf('salt')), {
       hold: async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(50); assert.equal(await page.locator('.di-tidy-host >> .di-tidy-drop').isVisible(), false); }
     });
     assert.equal(await text(page), TEXT);
@@ -103,7 +103,7 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
 
   await check('dragging a {break page} chip moves its line to another paragraph gap', async () => {
     const t = await text(page);
-    await drag(page, await centre(chip(page, 'break')), await lineTop(page, t.indexOf('The village')));
+    await drag(page, await middle(chip(page, 'break')), await lineTop(page, t.indexOf('The village')));
     assert.equal(await text(page), 'The bell tolls twice beneath the water ' + CITE + '. Nobody answers it.\n\nThe crypt is dry inside. Its door is bent open.\n\n{break page}\n\nThe village leaves salt on the bank.\n');
   });
 
@@ -143,12 +143,12 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
     const B = 'Intro.\n\n{box note}\nInside.\n{box end}\n\nAfter the box.\n';
     await page.evaluate(t => { window.draftEditor.text = t; }, B);
     await page.waitForTimeout(150);
-    await drag(page, await centre(chip(page, 'box')), await lineTop(page, B.indexOf('After')));
+    await drag(page, await middle(chip(page, 'box')), await lineTop(page, B.indexOf('After')));
     assert.equal(await text(page), B);
     assert.match(await page.locator('.di-tidy-host >> .di-tidy-note').textContent(), /start has to stay above its end/);
     // Holding Alt moves the whole box.
     await page.keyboard.down('Alt');
-    await drag(page, await centre(chip(page, 'box')), await lineTop(page, B.length - 2));
+    await drag(page, await middle(chip(page, 'box')), await lineTop(page, B.length - 2));
     await page.keyboard.up('Alt');
     assert.equal(await text(page), 'Intro.\n\nAfter the box.\n\n{box note}\nInside.\n{box end}\n');
   });
@@ -162,7 +162,9 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
     const refs = page.locator('.di-tidy-host >> .di-tidy-footnote');
     assert.equal(await refs.count(), 2);
     assert.deepEqual(await refs.evaluateAll(els => els.map(e => e.dataset.words)), ['1', '2'], 'numbered in order of use');
-    assert.match(await refs.first().getAttribute('title'), /^Footnote 1: “The bell is cracked, they say\.”/);
+    // Its name says how to open it; its note is in its description, the tooltip shown on hover (explain.js).
+    assert.match(await refs.first().getAttribute('aria-label'), /^Footnote 1: “The bell is cracked, they say\.”/);
+    assert.match(await refs.first().getAttribute('aria-description'), /^Footnote 1, which reads “The bell is cracked, they say\.”/);
     assert.equal(await page.locator('.di-tidy-host >> .di-tidy-footnote-def').count(), 2);
     assert.deepEqual(await page.locator('.di-tidy-host >> .di-tidy-footnote-def').evaluateAll(els => els.map(e => e.dataset.words)), ['2', '1']);
     assert.equal(await text(page), FN, 'showing chips changes nothing');
@@ -195,13 +197,13 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
   });
 
   await check('a footnote chip drags like a citation, hugging the word before it; a note’s chip stays put', async () => {
-    await drag(page, await centre(chip(page, 'footnote')), await pointAt(page, FN.indexOf(' answers')));
+    await drag(page, await middle(chip(page, 'footnote')), await pointAt(page, FN.indexOf(' answers')));
     assert.equal(await text(page), FN.replace('tolls.[^b] Nobody', 'tolls. Nobody[^b]'));
     await page.keyboard.press('Control+z');
     await page.waitForTimeout(100);
     assert.equal(await text(page), FN);
     const def = page.locator('.di-tidy-host >> .di-tidy-footnote-def').first();
-    await drag(page, await centre(def), await pointAt(page, FN.indexOf('Nobody')));
+    await drag(page, await middle(def), await pointAt(page, FN.indexOf('Nobody')));
     assert.equal(await text(page), FN, 'the note’s marker isn’t moved');
   });
 

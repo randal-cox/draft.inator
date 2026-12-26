@@ -127,6 +127,9 @@
 /* A box's opening and end lines: a chip with a box's corner, so the pair reads as the top and bottom of one box. */
 .di-tidy-box { border-width: 2px; border-radius: 8px 8px 2px 2px; }
 .di-tidy-box-end { border-width: 2px; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }
+/* An align block's lines (align.js): a block's top and bottom corners, thin, so they read as a setting, not a border. */
+.di-tidy-align { border-radius: 8px 8px 2px 2px; }
+.di-tidy-align-end { border-radius: 2px 2px 8px 8px; color: var(--di-muted); }
 /* A header or footer block's lines (pages.js): dashed, like a page's margin, so they read as page furniture. */
 .di-tidy-slot { border-style: dashed; border-radius: 8px 8px 2px 2px; }
 .di-tidy-slot-end { border-style: dashed; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }
@@ -141,6 +144,13 @@
 /* A resolved thread's chips with View → Show resolved comments off: very muted, still whole tags. */
 .di-tidy-chip.di-tidy-comment-hidden { background: none; border-color: transparent; color: var(--di-muted); opacity: .45; font-size: .7em; padding: 0 .15em; }
 
-/* Focus mode (tidy.js, setFocus): lines outside the caret's paragraph dimmed; room below the last line to centre it. */
+/* Focus mode (tidy.js, setFocus): lines outside the caret's paragraph dimmed; room below the last line to center it. */
 .di-tidy .cm-line.di-focus-dim { opacity: .32; }
 :host(.di-focus-on) .di-tidy .cm-content { padding-bottom: 45vh; }
+/* Explain this chip: one sentence above the chip (explain.js), after a short delay, on hover or with the cursor just
+   before it. Fixed, so it can sit above the pane's edge; the pointer may move onto it. */
+.di-tidy-tip { position: fixed; z-index: 20; max-width: min(26rem, calc(100vw - 16px)); padding: .4em .65em; border: 1px solid var(--di-line);
+  border-radius: 6px; background: var(--di-ink, #222); color: var(--di-bg, #fff); font: .82rem/1.35 var(--di-sans, system-ui, sans-serif);
+  box-shadow: 0 4px 14px rgb(0 0 0 / .22); white-space: normal; }
+.di-tidy-tip[hidden] { display: none; }
+@media (forced-colors: active) { .di-tidy-tip { border-color: CanvasText; background: Canvas; color: CanvasText; } }

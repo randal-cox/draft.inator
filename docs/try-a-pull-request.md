@@ -9,15 +9,24 @@ to install what's missing (on a Mac, with Homebrew), always asking first.
 In the repository's folder, run:
 
 ```sh
-./bin/serve <branch> [page]
+./bin/serve 174
 ```
 
-For example, `./bin/serve feature/equation-dialog-2 '/demo/editor/?sample=equations'`. It fetches the branch,
-switches to it, and opens the page in your default browser at `http://localhost:4321/`. Only your computer can reach
-it. Every demo is that pull request's version; there's nothing to build. Press Ctrl+C when you're done, and it
-switches back to the branch you started on.
+That's pull request #174. It fetches the pull request from GitHub and opens the page its description names, at
+`http://localhost:4321/`. Only your computer can reach it. Every demo is that pull request's version; there's nothing
+to build. Press Ctrl+C when you're done, and it switches back to the branch you started on.
 
-Each pull request names its branch at the top of its page on GitHub ("wants to merge … from **branch**").
+It works after the pull request is merged too, when its branch has been deleted: GitHub keeps every pull request's
+commits under its number.
+
+Other forms:
+
+- `./bin/serve 174 '/demo/editor/?sample=columns'`: open a page of your choosing instead.
+- `./bin/serve feature/some-branch`: a branch by name. If it's gone from GitHub (usually merged), it shows main and
+  says so.
+- `./bin/serve`: the branch you're on.
+
+In zsh (the Mac's Terminal), put quotes around any page with a `?` in it, as above.
 
 ## Notes
 
@@ -25,5 +34,8 @@ Each pull request names its branch at the top of its page on GitHub ("wants to m
   Chromium for the browser tests.
 - The demo in Sveltia CMS keeps your changes in this browser for `localhost:4321`. Start fresh with Sveltia's
   Settings → Data Management → Erase All Data.
-- If port 4321 is busy: `PORT=4322 ./bin/serve <branch>`.
-- Without the script: `git fetch origin <branch>`, `git switch <branch>`, then `npm run demo`.
+- If port 4321 is busy: `PORT=4322 ./bin/serve 174`.
+- It won't switch away from changes you haven't committed. It says so and stops.
+- Without the script: `git fetch origin pull/174/head`, `git switch --detach FETCH_HEAD`, then `npm run demo`.
+
+How it works, and how to give another project the same thing: [serve-recipe.md](serve-recipe.md).

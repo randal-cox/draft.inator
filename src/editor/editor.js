@@ -25,12 +25,15 @@ import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
+import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
+import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
 import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { readZoom, zoomStep, zoomScale, zoomLabel, zoomKey, focusKey, paragraphAt, typewriterTop, resolveStatus, hostOwnsSaving, statusCounts, textareaFocusLayer } from './view-modes.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
-import { paginate, sheetCSS } from './paginate.js';
+import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
+import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
-import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
@@ -55,7 +58,7 @@ import { hasComments, stripComments, blankComments, commentPlaceholders, comment
 import { openNewComment, openThread, openCommentsList, drawCommentMarks, unmarkComments } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
-import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
+import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
 import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections, SLOTS } from './pages.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -188,6 +191,10 @@ export function renderArticle(text, options = {}) {
   const boxFrames = boxed.boxes.flatMap((b, i) => [{ kind: 'box-open', start: b.open.start, end: b.open.end, box: b.box, n: i + 1 },
     { kind: 'box-close', start: b.close.start, end: b.close.end }]);
   tableFrames.push(...boxFrames);
+  // Aligned text ({align center} … {align end}, align.js): its two lines frame Markdown drawn as the rest is, in a
+  // <div class="di-align di-align-center">. A block that crosses a box's edge stays text, with the problem listed.
+  const aligned = findAligns(text, { boxes: boxed.boxes });
+  tableFrames.push(...aligned.aligns.flatMap(a => [{ kind: 'align-open', start: a.open.start, end: a.open.end, align: a }, { kind: 'align-close', start: a.close.start, end: a.close.end }]));
   const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
   const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
   blocks.inCode = all.inCode;
@@ -210,7 +217,7 @@ export function renderArticle(text, options = {}) {
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
-  const crossref = [...numbered.diagnostics, ...boxed.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message }))];
+  const crossref = [...numbered.diagnostics, ...boxed.problems, ...aligned.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message }))];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
   // end. With the built-in settings nothing moves and the HTML is exactly as before.
@@ -344,6 +351,10 @@ export function renderArticle(text, options = {}) {
       if (b.box.float === 'left' || b.box.float === 'right') floating = true;
     } else if (b.kind === 'box-close') {
       emit('\n\n' + hold(BOX_CLOSE) + '\n\n');
+    } else if (b.kind === 'align-open') {
+      emit('\n\n' + hold(alignOpenHTML(b.align)) + '\n\n');
+    } else if (b.kind === 'align-close') {
+      emit('\n\n' + hold(ALIGN_CLOSE) + '\n\n');
     } else if (b.kind === 'slot') {
       emit('\n\n' + hold(slotHTML(b, options.imageURL ? { imageURL } : {})) + '\n\n');
     } else if (b.kind === 'break') {
@@ -597,6 +608,12 @@ export function mountEditor(root, options = {}) {
     characters: 'M6 19l6-14 6 14M8.3 14h7.4',
     paragraphs: 'M13 20V4M17 20V4M19.5 4H10a4 4 0 0 0 0 8h3',
     box: 'M4 4h16v16H4zM7.5 8h9M7.5 12h9M7.5 16h5',
+    // Align: lines of text set left, centered, and right; the button with no block, every line full.
+    align: 'M4 6h16M4 10h16M4 14h16M4 18h16',
+    'align-left': 'M4 6h16M4 10h10M4 14h16M4 18h10',
+    'align-center': 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    'align-right': 'M4 6h16M10 10h10M4 14h16M10 18h10',
+    'align-none': 'M4 6h16M4 10h16M4 14h16M4 18h16',
     // Tools → Compare versions… (a page split in two, a minus on the older side and a plus on the newer) and Who wrote
     // what (a person with a pen). Their panels' headings carry them too.
     'compare-versions': 'M4 4h16v16H4zM12 4v16M6.5 12h3M14.5 12h3M16 10.5v3',
@@ -677,7 +694,7 @@ export function mountEditor(root, options = {}) {
   // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
   // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
   const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
-    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label, { key: REG.get(id).key }))), it.icon)
+    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label, { key: REG.get(id).key, kind: REG.get(id).radio ? 'menuitemradio' : 'menuitem' }))), it.icon)
       : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key, kind: REG.get(it.id).check ? 'menuitemcheckbox' : 'menuitem' }))))]).filter(Boolean);
   const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
   // View's own commands (commands.js, the view family): Zoom ▸ (in, out, actual size) and Focus mode.
@@ -726,7 +743,8 @@ export function mountEditor(root, options = {}) {
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
     ['View', [arrangeSub, viewSub, sep(), ...viewMenu, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
-      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
+      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose'), sep(),
+      COMMENT_ONLY ? null : mi('palette', 'Command palette…', { keyText: MAC ? '⌘/' : 'Ctrl+/' })]],
     ['Format', formatMenu],
     ['Insert', insertMenu],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
@@ -772,8 +790,17 @@ export function mountEditor(root, options = {}) {
   // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
   const face = id => { const d = REG.get(id); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], buttonText(REG.get('edit'), keyName).tooltip, { disabled: true });
+  // Align: one menu button (commands.js `menuButton`), showing the side of the paragraph at the cursor; it opens the
+  // choice of Left, Center, Right, and No alignment (openAlignMenu). Drawn once, and kept when the rows are redrawn.
+  const alignButton = el('button', { type: 'button', class: 'di-align-button', 'data-cmd': 'align', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    'aria-label': 'Align', title: REG.get('align').title }, [icon('align'), el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
+  alignButton.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault(); openAlignMenu({ button: alignButton, last: e.key === 'ArrowUp' });
+  });
   const rowButton = id => {
     if (id === 'edit') return editButton;
+    if (id === 'align') return alignButton;
     const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
     return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
       { 'aria-label': t.name, ...(d.className && { class: d.className }) });
@@ -826,6 +853,12 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('keydown', () => { keyed = true; }, true);
   document.addEventListener('pointerdown', () => { keyed = false; }, true);
   document.addEventListener('mousedown', () => { keyed = false; }, true);
+  // Two ways it stayed on, or came back, without the keyboard (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue
+  // border round the whole pane). A click in the text while the ring was on left it on, since focus was already there
+  // and no focusin came: a pointer pressed in the text now takes it off. And a key pressed to leave the window (⌘Tab,
+  // ⌘⇧4 for a screenshot) counted when the browser gave focus back to the text on return: leaving the window forgets it.
+  window.addEventListener('blur', () => { keyed = false; });
+  sourceBox.addEventListener('pointerdown', () => sourceBox.classList.remove('di-ring'));
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
   // A dialog's select gets the same treatment (editor.css: its ring only with di-ring). Safari and Chromium both match
@@ -1202,7 +1235,9 @@ export function mountEditor(root, options = {}) {
           if (words) { if (chipWords.size > 2000) chipWords.clear(); chipWords.set(raw, words); }
           else { try { words = cite.toPreview(cite.fromBlock(b.match)); } catch { words = 'Citation'; } }
         }
-        out.push({ from: b.start, to: b.end, kind: 'citation', text: words, title: `Citation ${words}. Click, or press Enter just before it, to edit.` });
+        let explain = '';
+        try { explain = explainCitation(cite.fromBlock(b.match).items, { shown: words }); } catch { explain = ''; }
+        out.push({ from: b.start, to: b.end, kind: 'citation', text: words, explain, title: `Citation ${words}. Click, or press Enter just before it, to edit.` });
       }
     }
     // Every table is one chip (wrapped or bare): its icon, "Table 1", its title, and its headings or size. The table
@@ -1212,13 +1247,16 @@ export function mountEditor(root, options = {}) {
     const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // A box's opening and end lines are chips (its text in between stays text): click either to change the box.
-    for (const b of findBoxes(text, { presets: BOX_PRESETS }).boxes) out.push(...boxChips(b, plain));
+    const chipBoxes = findBoxes(text, { presets: BOX_PRESETS }).boxes;
+    for (const b of chipBoxes) out.push(...boxChips(b, plain));
+    // Aligned text: its two lines are chips, the text between stays text (align.js).
+    for (const a of findAligns(text, { boxes: chipBoxes }).aligns) out.push(...alignChips(a));
     // A header or footer block: its two lines are chips; the text between stays plain, to edit (and spell-check).
     for (const b of findSlotBlocks(text).blocks) {
-      const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col === 'center' ? 'centre' : b.col}`;
+      const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col}`;
       const trim = (a, z) => ({ from: a + /^ */.exec(text.slice(a, z))[0].length, to: z - /[ \t]*$/.exec(text.slice(a, z))[0].length });
-      out.push({ ...trim(b.open.start, b.open.end), kind: 'slot', text: where, title: `${where}: this section’s ${b.row} on every page${b.used ? '' : ' (a second one for this place in the section: ignored)'}. The text below, to the end line, is what it says; it is never part of the text.` },
-        { ...trim(b.close.start, b.close.end), kind: 'slot-end', text: `End of ${b.row}`, title: `The end of this section’s ${where.toLowerCase()} text.` });
+      out.push({ ...trim(b.open.start, b.open.end), kind: 'slot', text: where, explain: explainSlot({ row: b.row, col: b.col, used: b.used }), title: `${where}: this section’s ${b.row} on every page${b.used ? '' : ' (a second one for this place in the section: ignored)'}. The text below, to the end line, is what it says; it is never part of the text.` },
+        { ...trim(b.close.start, b.close.end), kind: 'slot-end', text: `End of ${b.row}`, explain: explainSlot({ row: b.row, col: b.col, end: true }), title: `The end of this section’s ${where.toLowerCase()} text.` });
     }
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     // Numbered exactly as the preview numbers them (numberDocument, numbering.js).
@@ -1228,6 +1266,7 @@ export function mountEditor(root, options = {}) {
     for (const t of tables) {
       const n = byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain, settings.words.tab);
       out.push({ from: t.start, to: t.end, kind: 'table', block: true, html: tableCard(t, d),
+        explain: explainTable({ name: d.name, title: d.title, columns: t.table.header.length, rows: t.table.rows.length, headings: t.table.header.map(c => plain(c)) }),
         title: `${d.description}${t.options?.caption ? '; caption: ' + plain(t.options.caption).replace(/[.\s]+$/, '') : ''}. Click, or press Enter just before it, to edit.` });
     }
     // A figure is a card too: a thumbnail of its image (as the preview finds it), "Figure 1" when it's numbered, and
@@ -1237,13 +1276,18 @@ export function mountEditor(root, options = {}) {
       let d = {}; try { d = figure.fromBlock(b.match); } catch { /* shown by its path */ }
       const n = d.label && numbers.get(d.label), name = n ? refText(d.label, numbers, names) : '';
       const what = plain(d.caption) || plain(d.alt) || d.src || 'image';
-      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what),
+      const js = /^js:([a-z][a-z0-9_-]*)$/.exec(d.src || '');
+      let settings = [];
+      if (js) { try { settings = parseFigure(b.match[0]).options.filter(x => x.key && !SHARED_OPTIONS.includes(x.key)).map(x => [x.key, x.raw]); } catch { settings = []; } }
+      const explain = explainFigure({ name, src: d.src || '', caption: plain(d.caption), settings,
+        live: js ? (figureRenderers().get(js[1])?.label || true) : null });
+      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what), explain,
         title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
     }
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, names);
-      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
+      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, explain: explainRef({ label: m.label, words }), title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
     }
     // Footnotes: a reference reads as the number the reader sees ("1", raised), a hint of its note on hover; a
     // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
@@ -1254,6 +1298,7 @@ export function mountEditor(root, options = {}) {
         const r = mathHTML(m, o.math.katex, { macros: o.math.macros });
         if (r.error) continue;
         out.push({ from: m.start, to: m.end, kind: m.display ? 'display' : 'math', html: r.html.replace(/<\/?(?:div|p)\b[^>]*>/g, ''),
+          explain: explainEquation({ tex: m.tex, display: m.display, label: m.label, number: m.label ? refText(m.label, numbers, names) || '' : '' }),
           title: `Equation ${m.tex}. Click, or press Enter just before it, to edit.` });
       }
     }
@@ -1294,6 +1339,9 @@ export function mountEditor(root, options = {}) {
     if (bx) { source.setSelectionRange(at, at); editBox(bx); return; }
     const brk = breakAt(at);
     if (brk && brk.start === at) { source.setSelectionRange(at, at); editBreak(brk); return; }
+    // An align block's line: the choice of its side (the row's Align button's), and Select the text inside.
+    const al = findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(a => at >= a.open.start && at <= a.open.end || at >= a.close.start && at <= a.close.end);
+    if (al) { source.setSelectionRange(at, at); openAlignMenu({ chip: al }); return; }
     // A header or footer block's line: the cursor goes to its text, to change in place.
     const sb = findSlotBlocks(source.value).blocks.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
     if (sb) { const to = sb.inner.start; source.setSelectionRange(to, Math.max(to, sb.inner.end - 1)); source.focus();
@@ -1732,6 +1780,12 @@ export function mountEditor(root, options = {}) {
     },
     // A box around the selected lines, or an empty one at the cursor (box-dialog.js).
     box: () => editBox(null),
+    // Align ▸ Left, Center, Right: the block the cursor is in changes its side; otherwise the selected paragraphs (or
+    // the cursor's) are wrapped in one. Left is the usual side, except on paper, where text is justified. No alignment
+    // takes the block away, keeping its text. Align (the row's button) opens the choice.
+    ...Object.fromEntries(ALIGN_SIDES.map(sd => ['align-' + sd.id, () => alignCommand(sd.id)])),
+    'align-none': () => alignCommand('none'),
+    align: () => (alignPop ? closeAlignMenu(true) : openAlignMenu(alignButton.isConnected && alignButton.getClientRects().length ? { button: alignButton } : {})),
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
@@ -1774,6 +1828,111 @@ export function mountEditor(root, options = {}) {
     const { openBox } = await import('./box-dialog.js');
     openBox({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
       replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'box' }), announce, focus: () => source.focus() }, found, { presets: BOX_PRESETS });
+  }
+  // Format → Align ▸ (align.js): change the side of the block the cursor is in, or wrap the selected paragraphs.
+  const alignHere = (at, z = at) => findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(x => at >= x.start && z <= x.end) || null;
+  function alignCommand(side) {
+    const [a, b] = [source.selectionStart, source.selectionEnd], here = alignHere(a, b);
+    if (side === 'none') {
+      if (!here) { announce('No aligned text here: nothing to take away.'); return; }
+      const r = alignRemove(source.value, here);
+      replaceAs('block', r.start, r.end, r.text, [r.map(a) - r.start, r.map(b) - r.start], { block: 'align' });
+      announce('No alignment: the block is gone, its text kept. Undo puts it back.');
+      return;
+    }
+    const said = ALIGN_SIDES.find(x => x.id === side).said;
+    if (here) {
+      const line = writeAlignOpen(here.open.line, side);
+      if (line === here.open.line.raw) { announce(`Already ${said}.`); return; }
+      const was = here.open.line.raw, at = p => (p > here.open.end ? p - here.open.start + line.length - was.length : Math.min(Math.max(0, p - here.open.start), line.length));
+      replaceAs('block', here.open.start, here.open.end, line, [at(a), at(b)], { block: 'align' });
+      announce(`Now ${said}.`);
+      return;
+    }
+    const ins = alignInsert(source.value, a, b, side);
+    replaceAs('block', ins.start, ins.end, ins.text, ins.caret, { block: 'align' });
+    announce(ins.around ? `The whole ${ins.around === 'quote' ? 'block quote' : 'list'} is ${said} (aligned text can’t go inside one).`
+      : `${said.replace(/^./, c => c.toUpperCase())}: the text between {align ${side}} and {align end}.`);
+  }
+  // ---------- Align: one control ----------
+  // The row's Align button, an align block's chip (click, or Enter just before it), and the menus (Format → Align ▸,
+  // the context menu's) all offer the same choice: Left, Center, Right, and No alignment, the current one checked. The
+  // button and the chip open it as a menu (the WAI-ARIA menu button pattern): Up, Down, Home, End, and a letter move;
+  // Enter, Space, or a click chooses; Escape goes back to the button; Tab leaves.
+  const ALIGN_CHOICES = [...ALIGN_SIDES.map(s => ({ id: s.id, label: s.label })), { id: 'none', label: 'No alignment' }];
+  /** The side of the block the selection is in: left, center, right, unknown (a side align.js doesn't know), or none. */
+  const alignSideNow = () => { const b = alignHere(source.selectionStart, source.selectionEnd); return b ? b.side || 'unknown' : 'none'; };
+  function updateAlign() {
+    const side = alignSideNow(), choice = ALIGN_CHOICES.find(c => c.id === side);
+    const path = ICONS[side === 'none' || side === 'unknown' ? 'align' : 'align-' + side];
+    alignButton.querySelector('path')?.setAttribute('d', path);
+    const now = choice ? choice.label.toLowerCase() : 'a side this editor doesn’t know';
+    alignButton.setAttribute('aria-label', `Align: ${side === 'none' ? 'none' : now}`);
+    alignButton.title = `${REG.get('align').title} (now: ${side === 'none' ? 'no alignment' : now})`;
+    for (const c of ALIGN_CHOICES) menuItems['align-' + c.id]?.setAttribute('aria-checked', String(c.id === side));
+  }
+  let alignPop = null;
+  const outsideAlign = e => { if (alignPop && !alignPop.menu.contains(e.target) && !alignPop.button?.contains(e.target)) closeAlignMenu(false); };
+  const dropAlign = () => closeAlignMenu(false);
+  function closeAlignMenu(refocus) {
+    if (!alignPop) return;
+    const { menu, button } = alignPop; alignPop = null;
+    menu.remove();
+    document.removeEventListener('pointerdown', outsideAlign, true);
+    window.removeEventListener('resize', dropAlign); window.removeEventListener('blur', dropAlign);
+    alignButton.setAttribute('aria-expanded', 'false');
+    if (refocus) (button || source).focus();
+  }
+  /**
+   * Open the choice: below the row's button (`button`), or at the caret, for a chip (`chip`: findAligns' entry, the
+   * caret already on its line), which adds Select the text inside. `last`: focus the last item (Up on the button).
+   */
+  function openAlignMenu({ button = null, chip = null, last = false } = {}) {
+    closeAlignMenu(false); closeMenu(false); closeContextMenu(false);
+    const side = alignSideNow();
+    const items = ALIGN_CHOICES.map(c => el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'data-align': c.id, 'aria-checked': String(c.id === side) },
+      [el('span', { text: c.label })]));
+    const select = chip && el('button', { type: 'button', role: 'menuitem', tabindex: '-1', 'data-align': 'select' }, [el('span', { text: 'Select the text inside' })]);
+    const menu = el('div', { class: 'di-menu di-context-menu di-align-menu', role: 'menu', tabindex: '-1', 'aria-label': chip ? 'Aligned text' : 'Align' },
+      [...items, ...(select ? [sep(), select] : [])]);
+    root.append(menu);
+    alignPop = { menu, button };
+    if (button) button.setAttribute('aria-expanded', 'true');
+    const r = button ? button.getBoundingClientRect() : null, point = r ? { x: r.left, y: r.bottom + 2 } : caretPoint();
+    const w = menu.offsetWidth, h = menu.offsetHeight, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(point.x, W - w - 4)) + 'px';
+    menu.style.top = Math.max(4, point.y + h > H - 4 ? Math.max(4, (r ? r.top - 2 : point.y) - h) : point.y) + 'px';
+    const list = () => [...menu.querySelectorAll('[role^=menuitem]')];
+    (last ? list().at(-1) : list().find(x => x.getAttribute('aria-checked') === 'true') || list()[0]).focus();
+    menu.addEventListener('keydown', e => {
+      const l = list(), i = l.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAlignMenu(true); }
+      else if (e.key === 'Tab') closeAlignMenu(false);
+      else if (e.key.length === 1 && /\S/.test(e.key)) {
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const b = e.target.closest('[data-align]'); if (!b) return;
+      const what = b.dataset.align;
+      closeAlignMenu(false);
+      if (what === 'select') {
+        const al = alignHere(source.selectionStart);
+        if (al) { const to = al.inner.start; source.setSelectionRange(to, Math.max(to, al.inner.end - 1)); }
+        source.focus();
+        announce('The aligned text, selected.');
+        return;
+      }
+      alignCommand(what);
+      updateAlign();
+      (button || source).focus();
+    });
+    document.addEventListener('pointerdown', outsideAlign, true);
+    window.addEventListener('resize', dropAlign); window.addEventListener('blur', dropAlign);
   }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
   // ---------- Comments (comments.js, comments-dialog.js) ----------
@@ -1890,8 +2049,10 @@ export function mountEditor(root, options = {}) {
       const words = (t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?') + (t?.urgent && t.open ? ' ⚑' : '');
       const about = t && t.messages.length ? threadSummary(t, 80) : 'no thread found';
       out.push({ from: a.open.start, to: a.open.end, kind: hidden ? 'comment-hidden' : t && !t.open ? 'comment-resolved' : 'comment', text: hidden ? '✓' : words,
+        explain: explainComment({ thread: t || null, point: a.point && !a.unclosed, unclosed: !!a.unclosed, id: a.id }),
         title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
       if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: hidden ? 'comment-hidden' : 'comment-end', text: hidden ? '·' : 'end',
+        explain: explainComment({ thread: t || null, end: true, id: a.id }),
         title: `The end of the comment ${a.id}. Click, or press Enter just before it, to open it.` });
     }
     return out;
@@ -1931,6 +2092,7 @@ export function mountEditor(root, options = {}) {
   // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
   function updateEditButton() {
+    updateAlign();
     const at = source.selectionStart, b = blockAt(source.value, at), m = !b && mathAt();
     const r = !b && !m && findMath(source.value).find(x => x.kind === 'ref' && at >= x.start && at <= x.end);
     const t = !b && !m && !r && tableAt(source.value, at);
@@ -2199,6 +2361,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false);
     const m = menus[k]; openIndex = k;
     if (revertItem && m.panel.contains(revertItem)) { updateRevert(); refreshRevert(); }
+    if (menuItems['align-left'] && m.panel.contains(menuItems['align-left'])) updateAlign();
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
@@ -2282,6 +2445,69 @@ export function mountEditor(root, options = {}) {
   }
   document.addEventListener('click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
   exitPlain.addEventListener('click', () => setPlain(false));
+
+  // ---------- The command palette (View → Command palette…, ⌘/ or Ctrl+/; palette.js, palette-dialog.js) ----------
+  // Every command the menus hold now, read from the menus as drawn: what a host turned off was never drawn, so it is
+  // never listed. Format and Insert come from the registry (commands.js) and run through it; the rest run as their
+  // menu items do. A command that can't run now (Edit away from a block, Revert with nothing to go back to) is listed,
+  // dimmed, with the reason.
+  const paletteRecent = createRecentStore();
+  const paletteItems = new Map();
+  const whyDisabled = (cmd, item) => {
+    if (cmd === 'edit') return 'put the cursor in a citation, figure, equation, reference, table, break, or box';
+    if (cmd === 'import') return 'turned off on this site for now';
+    if (cmd === 'revert') return revertButton?.title && !/^Go back/.test(revertButton.title) ? revertButton.title.replace(/^./, c => c.toLowerCase()) : 'nothing to go back to';
+    if (/^revert-named-/.test(cmd)) return 'the text already matches this version';
+    return item.title || 'not available now';
+  };
+  function paletteMenus() {
+    paletteItems.clear();
+    const read = nodes => [...nodes].flatMap(node => {
+      if (node.classList?.contains('di-subwrap')) {
+        const head = node.querySelector(':scope > [role=menuitem]'), menu = node.querySelector(':scope > [role=menu]');
+        if (!head || head.hidden) return [];
+        return [{ submenu: { label: head.querySelector('span:not(.di-key):not(.di-mi-icon)')?.textContent || '', items: read(menu.children) } }];
+      }
+      if (!node.matches?.('[role^=menuitem][data-cmd]')) return [];
+      const cmd = node.dataset.cmd;
+      if (cmd === 'palette' || (node.hidden && node !== editItem)) return [];
+      const pid = node.dataset.layout ? 'layout-' + node.dataset.layout : cmd;
+      const disabled = node.disabled || (cmd === 'edit' && editButton.disabled) || (REG.get(cmd) && !REG.isEnabled(cmd));
+      paletteItems.set(pid, node);
+      return [{ id: pid, label: node.querySelector('span:not(.di-mi-icon)')?.textContent || cmd, key: node.querySelector('kbd')?.textContent || '',
+        disabled, reason: disabled ? whyDisabled(cmd, node) : '' }];
+    });
+    return menus.map(m => ({ name: m.name, items: read(m.panel.children) }));
+  }
+  function runFromPalette(pid) {
+    const item = paletteItems.get(pid);
+    if (!item) return;
+    const cmd = item.dataset.cmd;
+    if (item.dataset.layout) setLayout(item.dataset.layout);
+    else if (REG.get(cmd)) REG.run(cmd);
+    else COMMANDS[cmd]?.();
+  }
+  async function openCommandPalette() {
+    if (COMMENT_ONLY || root.querySelector('.di-palette-dialog')) return;
+    closeMenu(false);
+    const { openPalette } = await import('./palette-dialog.js');
+    openPalette({ el, root, entries: () => paletteEntries(paletteMenus()), run: runFromPalette, recent: paletteRecent, announce,
+      face: e => { const f = paletteItems.get(e.id)?.querySelector('.di-mi-icon'); return f ? f.cloneNode(true) : null; },
+      keyName: e => e.key, focus: () => source.focus() });
+  }
+  COMMANDS.palette = openCommandPalette;
+  // ⌘/ (Ctrl+/) from anywhere in the editor, heard before the text pane (CodeMirror's own ⌘/ comments a line out,
+  // which Markdown has no use for); left alone while one of the editor's modal dialogs is open, or in another field.
+  if (!COMMENT_ONLY) addEventListener('keydown', e => {
+    if (e.defaultPrevented || !root.isConnected || !paletteShortcut(e, MAC)) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(root)) return;
+    let modal = false;
+    try { modal = !!root.querySelector('dialog:modal'); } catch { modal = !!root.querySelector('dialog[open]:not(.di-v-dialog)'); }
+    if (modal) return;
+    e.preventDefault(); e.stopPropagation();
+    openCommandPalette();
+  }, true);
 
   // ---------- Keys ----------
   document.addEventListener('keydown', e => {
@@ -2668,14 +2894,19 @@ export function mountEditor(root, options = {}) {
     const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
     const tidyOn = !!source.tidyOn;
     // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
-    const line = lineContext(v, a, { tables: findTables(v), boxes: findBoxes(v, { presets: BOX_PRESETS }).boxes, inCode: codeFinder(v) });
+    const boxes = findBoxes(v, { presets: BOX_PRESETS }).boxes;
+    const line = lineContext(v, a, { tables: findTables(v), boxes, aligns: findAligns(v, { boxes }).aligns, inCode: codeFinder(v) });
+    // Just after a floated figure or box (its line, or its box's {box end}, then only blank lines): Stop wrapping here.
+    const floatEnds = kind !== 'empty' ? [] : [
+      ...(figure ? blocks(v).filter(b => b.kind === 'figure').filter(b => { try { const d = figure.fromBlock(b.match); return d.wrap && (d.align === 'left' || d.align === 'right'); } catch { return false; } }).map(b => b.end) : []),
+      ...boxes.filter(b => b.box.float === 'left' || b.box.float === 'right').map(b => b.close.end)];
     return {
-      kind, line, at: off + z, text: whole(),
+      kind, line, at: off + z, text: whole(), afterFloat: floatEnds.length > 0 && afterFloat(v, a, floatEnds),
       selection: { start: off + a, end: off + z, text: v.slice(a, z) },
       chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
       body: { chip, chips },
       has: { cut: !!COMMANDS.cut, copy: !!COMMANDS.copy, paste: canPaste && !!COMMANDS.paste, copyTag: canWrite, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
-        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), align: !INSERT_OFF.has('align-center'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
         table: !INSERT_OFF.has('table'), move: tidyOn && !!chip && !chip.fixed, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
     };
   }
@@ -2696,11 +2927,14 @@ export function mountEditor(root, options = {}) {
     citation: () => { after(); COMMANDS.citation(); },
     reference: () => { after(); COMMANDS.reference(); },
     figure: () => { after(); COMMANDS.figure(); },
+    'wrap-here': () => COMMANDS['break-wrap'](),
     h1: ctx => formatLines(1, ctx), h2: ctx => formatLines(2, ctx), h3: ctx => formatLines(3, ctx), normal: ctx => formatLines(0, ctx),
     quote: ctx => formatLines('quote', ctx), ul: ctx => formatLines('ul', ctx), ol: ctx => formatLines('ol', ctx),
     'chip-edit': ctx => openChip(ctx.body.chip.from),
     'chip-remove': ctx => {
       const c = ctx.body.chip, v = source.value;
+      // An align block's line takes the other with it, keeping the text between (No alignment).
+      if (c.kind === 'align' || c.kind === 'align-end') { source.setSelectionRange(c.from, c.from); alignCommand('none'); return; }
       const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
         findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
       const r = removeChip(v, c, { pair });
@@ -2907,7 +3141,7 @@ export function mountEditor(root, options = {}) {
     return paperHTMLOf(copy.innerHTML, { notesHeading: PRINT.notesHeading });
   }
   // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS.
-  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), sheetCSS(setup)].filter(Boolean).join('\n');
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
   /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
   async function layPages(into) {
     const run = ++pagesRun;
@@ -2974,7 +3208,7 @@ export function mountEditor(root, options = {}) {
   setPageView(PAGE_VIEW.start, true);
 
   // ---------- Keep the preview with the writing ----------
-  // The preview shows the paragraph being written: where the cursor is (clicked, typed, or moved), centred, or, when
+  // The preview shows the paragraph being written: where the cursor is (clicked, typed, or moved), centered, or, when
   // the text is scrolled, the paragraph at the top of the text. Paragraphs are matched by their words, and equations
   // and figures by their order, so a long article with tall equations, figures, and endnotes stays in step.
   const words = t => (t.replace(/\{[^}]*\}|\$\$[\s\S]*?\$\$|\$[^$\n]*\$|<[^>]+>|\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
@@ -2996,18 +3230,70 @@ export function mountEditor(root, options = {}) {
     const top = e => e.getBoundingClientRect().top - readPane.getBoundingClientRect().top + readPane.scrollTop;
     return fits.sort((x, y) => Math.abs(top(x) - guess) - Math.abs(top(y) - guess))[0];
   }
+  // In Pages layout a paragraph can be split between columns and pages (paginate.js marks the parts di-split and
+  // di-cont), and a column can hold the end of one paragraph beside the start of another. The parts of the block that
+  // starts with `t`, in order; the part that starts a block that `t` goes on from; and where a block's k-th word is.
+  const WORD = /[\p{L}\p{N}]{3,}/gu;
+  const following = (a, b) => !!(a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */);
+  function splitParts(t) {
+    const parts = [t];
+    for (let cur = t; cur.classList.contains('di-split');) {
+      cur = [...shown().querySelectorAll(`${cur.localName}.di-cont`)].find(x => following(cur, x));
+      if (!cur) break;
+      parts.push(cur);
+    }
+    return parts;
+  }
+  function splitHead(t) {
+    for (let cur = t; cur.classList.contains('di-cont');) {
+      const before = [...shown().querySelectorAll(`${cur.localName}.di-split`)].filter(x => following(x, cur)).pop();
+      if (!before) return cur;
+      cur = before;
+    }
+    return t;
+  }
+  function wordRect(node, k) {
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let x = walk.nextNode(); x; x = walk.nextNode()) {
+      for (const m of x.data.matchAll(WORD)) {
+        if (k-- > 0) continue;
+        range.setStart(x, m.index); range.setEnd(x, m.index + m[0].length);
+        const r = range.getClientRects()[0];
+        return r && r.height ? r : null;
+      }
+    }
+    return null;
+  }
+  // Pages: the part of the block holding the cursor's word, and that word's line (so the column it is in).
+  function pagesSpot(t, at) {
+    const text = source.value, start = Math.max(0, text.lastIndexOf('\n\n', at - 1) + 2);
+    const parts = splitParts(t), k = words(text.slice(start, at)).length;
+    const { part, word } = partAt(parts.map(p => (p.textContent.match(WORD) || []).length), Math.max(0, k - 1));
+    return { el: parts[part], line: wordRect(parts[part], word) };
+  }
+  // A brief mark on what the preview followed to (one at a time: Pages' mark is an outline, which would otherwise stay).
+  function markHere(t) {
+    for (const x of shown().querySelectorAll('.di-here')) x.classList.remove('di-here');
+    void t.offsetWidth;
+    t.classList.add('di-here');
+  }
   let followTimer, followQuietUntil = 0, caretMovedAt = 0, previewQuietUntil = 0;
   function follow(at, where) {
     const l = root.dataset.layout;
     if (l === 'write' || l === 'preview') return;
-    const t = previewTarget(at);
+    let t = previewTarget(at);
     if (!t) return;
-    const pane = readPane.getBoundingClientRect(), r = t.getBoundingClientRect();
-    if (where === 'center' && r.top >= pane.top + 24 && r.bottom <= pane.bottom - 24) return;   // already in view: leave it
+    let r = t.getBoundingClientRect();
+    if (pageView === 'pages') { const spot = pagesSpot(t, at); t = spot.el; r = spot.line || t.getBoundingClientRect(); }
+    const pane = readPane.getBoundingClientRect();
+    if (where === 'center' && r.top >= pane.top + 24 && r.bottom <= pane.bottom - 24) {   // already in view: leave it there
+      if (pageView === 'pages') markHere(t);   // but say which column: a whole page can be in view
+      return;
+    }
     const offset = where === 'center' ? (pane.height - Math.min(r.height, pane.height)) / 2 : 16;
     followQuietUntil = Date.now() + 400; previewQuietUntil = Date.now() + 250;
     readPane.scrollTop += r.top - pane.top - offset;
-    if (where === 'center') { t.classList.remove('di-here'); void t.offsetWidth; t.classList.add('di-here'); }
+    if (where === 'center') markHere(t);
   }
   const followCaret = () => { caretMovedAt = Date.now(); clearTimeout(followTimer); followTimer = setTimeout(() => follow(source.selectionStart, 'center'), 120); };
   // The cursor moved by clicking or by moving keys: follow it. Typing is followed once the preview has caught up
@@ -3067,8 +3353,9 @@ export function mountEditor(root, options = {}) {
       if (readPane.scrollTop <= 0) { followQuietUntil = Date.now() + 400; source.scrollTop = 0; return; }
       const paneTop = readPane.getBoundingClientRect().top;
       const blocks = [...shown().querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figure, .di-equation')];
-      const first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
+      let first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
       if (!first) return;
+      if (pageView === 'pages') first = splitHead(first);   // a paragraph's part on a later page or column: its start
       const list = paragraphs(), text = source.value;
       let at = null;
       const nth = (sel, re) => { const i = [...shown().querySelectorAll(sel)].indexOf(first); const m = [...text.matchAll(re)][i]; return m ? m.index : null; };

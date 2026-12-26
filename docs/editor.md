@@ -36,7 +36,7 @@ Randal's rules for the editor's own interface (24 Dec 2026, after trying PR #106
   (container queries): the Figure dialog has two panels from 52rem; Document settings shows a tab's example beside
   its settings, above them when narrow; the Equation and Table dialogs stack their pairs below 35.5rem. CSS `resize: both` was not enough: it
   gives a small corner that the keyboard can't reach, that scrolls away with a dialog's body, and that grows a
-  centred dialog from both sides. `test/browser/resize.check.cjs` drags, reflows, reopens, and resizes by keyboard.
+  centered dialog from both sides. `test/browser/resize.check.cjs` drags, reflows, reopens, and resizes by keyboard.
 - **Show less at once.** A panel shows the few things you act on (in Versions: the button bar, the filter, and the
   list); details go in the dialog for the thing chosen.
 - **Every dialog shows what it writes.** A dialog that writes a tag shows the exact text it will put in the page,
@@ -215,10 +215,10 @@ What prints, and how:
 |---|---|
 | Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
 | Page | `@page` size and margins: the document's `page.size` and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
-| Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centred at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
+| Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centered at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
 | Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honours), never split |
-| Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centred, the title above and the caption below at the table's width; a long table repeats its header on each page |
-| Equations | Centred, their numbers flush right |
+| Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centered, the title above and the caption below at the table's width; a long table repeats its header on each page |
+| Equations | Centered, their numbers flush right |
 | Cross-references | As their numbers and words ("Figure 2", "Eq. 3"), as plain text |
 | Links | As their words. `urls: true` adds each web address after it |
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
@@ -308,11 +308,15 @@ itself, measuring as it goes. Each block goes on the page while it fits; a parag
 at a line (never inside a word, leaving at least two lines); lists, quotes, boxes, columns, notes, and tables (by rows,
 their header repeated) are split between their parts; headings, figures, equations, and code are kept whole, and a
 heading is kept with what follows. In a section with columns, the columns are balanced on each page and go on across
-the page break. Each page then gets its slots (`src/editor/pages.js`). It runs once typing pauses and the browser is
+the page break; a box that doesn't fit goes on in the next column, and only from the last column on to the next page
+(a box elsewhere moves whole to the next page if it fits there). Each page then gets its slots (`src/editor/pages.js`). It runs once typing pauses and the browser is
 idle, in steps that give way to typing, and a newer run stops an older one; the pages are built off screen and then
 swapped in, so a long document doesn't lag typing. The pages sit in a shadow root with the print stylesheet adopted
 (allowed under a strict CSP; no inline styles or handlers), scaled to the pane's width as a picture is, so their lines
-break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web.
+break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web. Moving the cursor
+follows it to the line that holds it, so to the right column and, for a paragraph split between columns or pages, the
+right part, which is marked briefly; when that line is already in view (a whole page can be), it is marked without
+scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
 A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
 Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
@@ -642,7 +646,11 @@ without you constantly having to repair it?"). Each command is defined once, and
 - **`LAYOUT`**: for each family (`format`, `insert`) its groups in order, and in each group its commands in order, each
   `on` the surfaces it appears on: `row` (a button), `menu` (the menubar's Format or Insert menu), `context` (the
   context menu's Format ▸ or Insert ▸). A separator goes between groups: a line in a menu, a divider in a row. A
-  submenu (Insert → Break ▸) stands in the menus where the row has one of its commands as a button (Page break).
+  submenu (Insert → Break ▸) stands in the menus where the row has one of its commands as a button (Page break). A
+  submenu whose own id is a command marked `menuButton` (Align) is one button in the row, a menu button that opens the
+  same choices (Left, Center, Right, No alignment, each `radio`, the current one checked); Customize… offers it as one
+  button, never its choices. editor.js draws it (`alignButton`, `openAlignMenu`), and an align block's chip opens the
+  same menu.
 - **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools. Format comes before Insert, as its row does.
 
 Because every surface is the same list filtered, a command on two of them has the same order and the same group on
@@ -720,9 +728,9 @@ frequently used things in the base of the menu and some submenus for insertions 
 
 | Opened on | Top | Format ▸ | Insert ▸ |
 |---|---|---|---|
-| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
-| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote | as on a selection |
-| A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow) | | |
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote, Align ▸ (Left, Center, Right, No alignment; the current one checked) | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
+| Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote, Align ▸ | as on a selection |
+| A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow); an align block's chip: Edit… opens the choice of side, Remove takes the block away (its text kept), and Format ▸ has Align ▸ | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
 
 Format ▸ and Insert ▸ take their order and groups from the same layout as the Format and Insert menus (see
@@ -1398,7 +1406,7 @@ A live figure is a figure drawn by the site's own JavaScript from settings writt
 know (alt text, caption, credit, licence, source, alignment, width, wrap, and a `fig:` label, numbered with images):
 
 ```text
-{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:centre | amplitude:.60 | frequency:2 | colour:blue}
+{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:center | amplitude:.60 | frequency:2 | colour:blue}
 
 See {ref fig:wave}.
 ```
@@ -1500,7 +1508,7 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
   each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
 - **Disclosures for the rest** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
   ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Credit** (credit,
-  licence, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Centre, full width", or "The
+  licence, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Center, full width", or "The
   site's defaults"), and **What it writes** (the tag). Credit and Layout start closed, since they are usually left
   alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"). A disclosure with a
   problem inside (a setting out of range, an unknown setting, any field marked) opens when the problem appears, and
@@ -1579,7 +1587,7 @@ images in one sequence.
 ## Boxes
 
 `{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
-[the data contract](data-contract.md#boxes-unreleased)). Why it is built the way it is:
+[the data contract](data-contract.md#boxes-060)). Why it is built the way it is:
 
 - **A block in the shared tag language** (PR #132): tag word first, options after `|`, `{box end}` to close, block
   lines only at the top level and never in code, unknown options kept byte for byte. The head is a preset's name
@@ -1638,7 +1646,7 @@ images in one sequence.
 ## Comments
 
 Notes on a stretch of text for the next person, with replies and a resolved state, never published (the grammar and
-the store are in [the data contract](data-contract.md#comments-unreleased)). Why it is built the way it is:
+the store are in [the data contract](data-contract.md#comments-060)). Why it is built the way it is:
 
 - **In the text, not the host** (Randal, 25 Dec 2026): comments travel with the file, its versions, and its merges,
   and a host needs nothing new. Anchors in the prose, `{comment id:k3x9}` … `{comment end | id:k3x9}` (or
@@ -1730,6 +1738,57 @@ drawn the same in the preview, `renderArticle`, print, and the HTML export (the 
 - Try it: `demo/editor/?sample=boxes`; `test/browser/clear-wrap.check.cjs` checks it in Chromium, on screen and
   with print media.
 
+## The command palette
+
+View → **Command palette…**, or ⌘/ (Ctrl+/ elsewhere) from anywhere in the editor, opens a small movable dialog near the
+top (`palette-dialog.js`): a search field and, under it, every command the menus hold, filtered as you type. Each line
+shows the command's icon (the menu item's own), its name, its menu path ("Insert ▸ Break"), and its key; Up and Down
+(Page Up, Page Down, Ctrl+Home, Ctrl+End) move, Enter runs it, Escape closes. It is the WAI-ARIA combobox pattern: focus
+stays in the field, which owns the list (`aria-controls`) and names the line chosen (`aria-activedescendant`).
+
+- **What it lists is what the menus hold.** The editor reads its menus as drawn (`paletteEntries`, palette.js), so
+  every command is there, menu-only ones (Heading 1, Code block, Header or footer ▸ places) and Tools items (a host's
+  own included), and what a host turned off (`insert`, `layouts`, `file`, `edit`, `tools`, a block not loaded) was never
+  drawn and so is never listed. Format and Insert commands run through the registry (`commands.js`); the rest run as
+  their menu items do. Nothing new to keep in step: a command added to a menu is in the palette.
+- **Matching** is plain scoring, no model (`fuzzyScore`, `matchCommand`): the whole name scores 100, its start 90, a
+  word's start 80, inside a word 60, the words' initials 55 ("cv", Compare versions), three or more letters in order up
+  to 50. Synonyms count a little less (×0.9), the menu path less again (×0.5); every word of a longer query must match
+  something. The other words are `SYNONYMS` in commands.js, by command id: "hr", "line", and "divider" for Horizontal
+  rule, "word" for Count…, and so on; add to it there.
+- **Recently used first.** The last eight commands run from the palette are kept in this browser
+  (`localStorage`, `draft-inator:palette-recent`; memory where storage is off). With nothing typed they lead the list,
+  marked "recent"; with a query they get a lift, never enough to beat a much better match.
+- **Disabled commands** are listed, dimmed, with the reason (Edit the block at the cursor away from a block; Revert with
+  nothing to go back to; Import citations… where the site turned it off). Enter on one says the reason instead.
+- **The key.** ⌘/ (Ctrl+/). ⇧⌘P, the code editors' key, was the first idea, but Firefox (and Edge) open a private
+  window on it before a page hears it. ⌘/ is free in Chrome, Firefox, and Edge, and Safari lets a page take it (its
+  Show Status Bar); it is heard on the window before the text pane, since CodeMirror's own ⌘/ comments a line out,
+  which Markdown has no use for. Not while one of the editor's modal dialogs is open, nor from another field on the
+  page, nor in comment-only mode (where the palette is left out).
+
+## Explain this chip
+
+Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
+tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
+one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and end), footnote (reference and
+note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
+#134, which have no chip yet. Examples:
+
+- “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
+- “Starts a new section on the same page, in two columns.”
+- “Stops text wrapping beside the floated figure or box above.”
+- “Comment by Mara Ellison, two replies, urgent.”
+- “Figure 2 (live: Wave), amplitude .60, frequency 2.”
+
+The sentences are built from the parsed tag by pure functions, one per kind, in `src/editor/explain.js`
+(`test/explain.test.js` has one test per kind, on synthetic tags). The rule is **no narration**: one sentence, what the
+tag does, factual; no "Click to…" (the chip's name already says how to open it) and nothing guessed (a value it
+doesn't know is named as written). A chip carries its sentence as `explain`; Tidy view sets it as the chip's
+`aria-description`, and while the tooltip shows, the chip is `aria-describedby` it (`role="tooltip"`), so a screen
+reader hears the same words. The pointer may move onto the tooltip to read it; Escape, a click, or scrolling hides it.
+A chip with a sentence no longer has the browser's own `title` tooltip, so there is never two.
+
 ## Tidy view
 
 Markers are hard to read past: `{cite turner-1969-ritual | cue:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
@@ -1814,7 +1873,7 @@ Markdown or text file, as one undoable step. If the article already has text, it
 put the file in at the cursor. A message shows while it reads. From Word it keeps
 paragraphs, headings, italics and bold, lists, and links' text, and turns **Word's equations into LaTeX** (`$…$`
 inline, `$$…$$` displayed; Google Docs exports its equations the same way). An equation set on a line of its own
-inside an ordinary paragraph, as Google Docs does it (tabs to centre it, part of it typed as text, "(Eq 3)" at the end),
+inside an ordinary paragraph, as Google Docs does it (tabs to center it, part of it typed as text, "(Eq 3)" at the end),
 becomes one displayed equation, and its number a label (`{#eq:3}`). An equation typed as plain text with a number is
 named, since it can't become maths on its own. What it can't carry (a table inside a table, pictures set inside a
 line of text or a table, text boxes, charts, and any maths it doesn't recognise) is named in the result line, never
@@ -1867,7 +1926,7 @@ nothing is sent anywhere. Take it out of File with `file: { importFile: false }`
 ## Formatted citations in the preview
 
 The preview keeps to what's being written: click or move anywhere and the same passage is brought into view in the
-preview (centred, and briefly marked), matched by its words, or for equations and figures by their order; scroll the
+preview (centered, and briefly marked), matched by its words, or for equations and figures by their order; scroll the
 text and the preview shows the passage at its top; scroll the preview and the text follows. Where each paragraph sits
 in the text is measured in a hidden copy laid out the same way, so long wrapped lines don't throw it off. It stays in step in a long article, where tall equations,
 figures, and endnotes would put a simple proportional scroll out of step.

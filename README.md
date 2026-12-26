@@ -10,7 +10,7 @@ strict Content Security Policy is fine), embeds in any web app, and also adds Ci
 
 > "Behold, my draft.inator! Now the entire Tri-State Area will have to address my reviewer comments!" (Theandra)
 
-**Status: 0.5.0, "Getting Professional"** (24 Dec 2026), with more on `main` since; see [the changelog](CHANGELOG.md).
+**Status: 0.6.0, "Writing Together"** (26 Dec 2026); see [the changelog](CHANGELOG.md).
 MIT licence.
 
 ## Start here
@@ -49,8 +49,7 @@ MIT licence.
 ## Coming
 
 Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); audience passages and anonymous
-reviewer copies (#134); Google Docs import (#162); and the toolbar and menus from one command registry, with
-Customize toolbar (#163).
+reviewer copies (#134); and Google Docs import (#162).
 
 ## Related
 

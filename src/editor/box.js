@@ -22,7 +22,7 @@
 //   radius   none, small, medium, large, or pixels (0 to 64)
 //   padding  none, small, medium, large, or a length in em, rem, or px
 //   width    fit (shrinks to its content), full (the text column), a percentage, or a length in em or ch
-//   align    left, centre (center), or right, for a box that doesn't float
+//   align    left, center, or right, for a box that doesn't float
 //   float    none, left, or right: text wraps around a floated box; below a narrow width it is full width again
 //
 // Round-trip safety: every line is kept byte for byte; writeBoxOpen() changes only the options a dialog changed, in
@@ -32,6 +32,7 @@
 // window, no document (applyBoxStyles takes the elements it's given); Node, a Worker, and the browser alike.
 
 import { codeFinder, fenceMarks, containerMarks } from './code.js';
+import { explainBox, explainBoxEnd } from './explain.js';
 
 export const TAG = 'box';
 export const BOX_LABEL = /^box:[a-z0-9][a-z0-9_-]*$/;
@@ -48,7 +49,8 @@ export const BORDERS = Object.freeze(['thin', 'medium', 'thick']);
 export const STYLES = Object.freeze(['solid', 'dashed', 'dotted', 'double', 'none']);
 export const SIZES = Object.freeze(['none', 'small', 'medium', 'large']);
 export const FLOATS = Object.freeze(['none', 'left', 'right']);
-export const ALIGNS = Object.freeze(['left', 'centre', 'right']);
+/** A box's sides when it doesn't float (center: US spelling, the only one; Randal, 26 Dec 2026). */
+export const ALIGNS = Object.freeze(['left', 'center', 'right']);
 
 /** The built-in presets. A site adds its own (or changes these) with window.DRAFT_BOXES = { presets: { … } }. */
 export const PRESETS = Object.freeze({
@@ -135,7 +137,7 @@ const CHECKS = {
     return m && +m[1] >= min && +m[1] <= max ? { ok: true, value: v, css: `${+m[1]}${m[2]}` }
       : { ok: false, message: `width: fit, full, a percentage (10% to 100%), or a length in em (5 to 80) or ch (10 to 160); not ${v || 'empty'}.` };
   },
-  align: v => (v === 'center' ? { ok: true, value: 'centre' } : ALIGNS.includes(v) ? { ok: true, value: v } : { ok: false, message: `align: left, centre, or right; not ${v || 'empty'}.` }),
+  align: v => (ALIGNS.includes(v) ? { ok: true, value: v } : { ok: false, message: `align: left, center, or right; not ${v || 'empty'}.` }),
   float: v => (FLOATS.includes(v) ? { ok: true, value: v } : { ok: false, message: `float: none, left, or right; not ${v || 'empty'}.` })
 };
 
@@ -544,7 +546,7 @@ export const BOX_CSS = `
 :where(.di-article) .di-box-width-full { width: auto; }
 :where(.di-article) .di-box-width-custom { width: var(--di-box-width, auto); }
 :where(.di-article) .di-box-align-left { margin-right: auto; }
-:where(.di-article) .di-box-align-centre { margin-inline: auto; }
+:where(.di-article) .di-box-align-center { margin-inline: auto; }
 :where(.di-article) .di-box-align-right { margin-left: auto; margin-right: 0; }
 /* What follows a floated box starts below it at the notes or a break; and the article ends below it. Headings stop it
    by the document's layout.clear_at (# and ## by default), with a .di-clear before them, as {break wrap} does anywhere. */
@@ -577,14 +579,14 @@ export const BOX_END = '{box end}';
  * Where Insert → Box goes: around the selection's whole lines (or at the cursor, with an empty line for the text),
  * with blank lines around the block as needed. With the cursor or the selection in a block quote or a list, around
  * the whole quote or list (`around` says which). Returns { start, end, text, caret: [a, b], around? } (the caret, from
- * start). `asIs` skips that widening.
+ * start). `asIs` skips that widening; `close` is the end line (BOX_END; align.js passes its own).
  */
-export function boxInsert(value, start, end, opener, { asIs = false } = {}) {
+export function boxInsert(value, start, end, opener, { asIs = false, close = BOX_END } = {}) {
   const v = String(value);
   // In a block quote or a list (the cursor, or either end of the selection): around the whole quote or list, since a
   // box can't go inside one (findBoxes refuses it there), and splitting one would split its sentences.
   const whole = !asIs && containerAround(v, start, end);
-  if (whole) return { ...boxInsert(v, whole.start, whole.end, opener, { asIs: true }), around: whole.kind };
+  if (whole) return { ...boxInsert(v, whole.start, whole.end, opener, { asIs: true, close }), around: whole.kind };
   if (start !== end) {
     let a = v.lastIndexOf('\n', start - 1) + 1, z = v.indexOf('\n', end - (v[end - 1] === '\n' ? 1 : 0));
     if (z < 0) z = v.length;
@@ -592,14 +594,14 @@ export function boxInsert(value, start, end, opener, { asIs = false } = {}) {
     const before = v.slice(0, a), after = v.slice(z);
     const pre = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
     const post = !after ? '\n' : after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
-    const text = pre + opener + '\n' + inner + '\n' + BOX_END + post;
+    const text = pre + opener + '\n' + inner + '\n' + close + post;
     const from = pre.length + opener.length + 1;
     return { start: a, end: z, text, caret: [from, from + inner.length] };
   }
   const before = v.slice(0, start), after = v.slice(end);
   const pre = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
   const post = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
-  const text = pre + opener + '\n\n' + BOX_END + post;
+  const text = pre + opener + '\n\n' + close + post;
   const from = pre.length + opener.length + 1;
   return { start, end, text, caret: [from, from] };
 }
@@ -718,9 +720,9 @@ export function boxChips(b, plain = s => s) {
   const box = { ...b.box, title: plain(b.box.title || '') };
   const label = boxLabel(box);
   return [
-    { from: b.open.start + (/^ */.exec(b.open.line.raw)[0].length), to: b.open.end - (/[ \t]*$/.exec(b.open.line.raw)[0].length), kind: 'box', text: label,
+    { from: b.open.start + (/^ */.exec(b.open.line.raw)[0].length), to: b.open.end - (/[ \t]*$/.exec(b.open.line.raw)[0].length), kind: 'box', text: label, explain: explainBox(box),
       title: `${boxLabel(box, ', ')}: the start of a box. Click, or press Enter just before it, to change it.` },
-    { from: b.close.start + (/^ */.exec(b.close.raw)[0].length), to: b.close.end - (/[ \t]*$/.exec(b.close.raw)[0].length), kind: 'box-end', text: 'End of box',
+    { from: b.close.start + (/^ */.exec(b.close.raw)[0].length), to: b.close.end - (/[ \t]*$/.exec(b.close.raw)[0].length), kind: 'box-end', text: 'End of box', explain: explainBoxEnd(box),
       title: `The end of ${box.title ? `the box “${box.title}”` : 'a box'}. Click, or press Enter just before it, to change the box.` }
   ];
 }
