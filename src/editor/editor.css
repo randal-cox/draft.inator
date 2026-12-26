@@ -1177,6 +1177,16 @@
 .di-v-same .di-v-flag { display: inline; }
 /* A changed tag's options in words ("Figure 2 (wave): frequency 2 → 3"), above its raw change (diff-view.js). */
 .di-v-flag.di-v-opts { color: var(--di-ink); font-weight: 600; margin-bottom: .15rem; }
+/* Comparing versions with comments (comments.js threadChanges): the threads said in words above the text, and each
+   anchor a small chip in the text, never the raw tag or the threads' JSON. */
+.di-v-threads-box { margin: .4rem 0 .6rem; padding: .45rem .7rem; border-left: 3px solid var(--di-comment-line, #b7791f); background: var(--di-comment, rgb(234 179 8 / .12)); border-radius: 4px; }
+.di-v-threads-h { margin: 0 0 .25rem; font: 600 .8rem/1.3 var(--di-sans); color: var(--di-ink); }
+.di-v-threads { margin: 0; padding: 0 0 0 1.1rem; font: .82rem/1.45 var(--di-sans); }
+.di-v-thread-words { color: var(--di-muted); }
+.di-v-chip.di-v-comment { display: inline-block; margin: 0 .1em; padding: 0 .35em; font: .7rem/1.4 var(--di-sans); color: var(--di-muted); vertical-align: .1em;
+  border: 1px solid var(--di-comment-line, #b7791f); border-radius: 999px 999px 999px 2px; text-decoration: none; }
+.di-v-chip.di-v-comment-end { border-radius: 999px 2px 999px 999px; }
+ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-v-fold > summary { cursor: pointer; font: .8rem/1.4 var(--di-sans); color: var(--di-muted); margin: 0 0 .8rem; }
 .di-v-source { font: .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .di-v-source del, .di-v-source ins { display: block; }
@@ -1493,6 +1503,99 @@
 .di-editor .di-v-row > .di-v-item { margin: 0; border-color: transparent; border-radius: 0; background: transparent; }
 .di-editor .di-v-row > .di-v-item[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--di-accent); }
 
+/* Comments ({comment id:…} … {comment end | id:…}, comments.js; dialogs in comments-dialog.js). The commented words
+   are tinted and underlined in the preview, in the editor only: each overlapping comment adds its own tint and a
+   thicker underline, so overlaps show. Never in print or an export (the export takes the marks out; print shows the
+   words plainly). */
+:root, [data-di-theme="light"] { --di-comment: rgb(234 179 8 / .22); --di-comment-line: #b7791f; }
+@media (prefers-color-scheme: dark) { :root:not([data-di-theme="light"]) { --di-comment: rgb(250 204 21 / .2); --di-comment-line: #e3b341; } }
+[data-di-theme="dark"] { --di-comment: rgb(250 204 21 / .2); --di-comment-line: #e3b341; }
+.di-article mark.di-comment-mark { background: var(--di-comment); color: inherit; border-bottom: 2px solid var(--di-comment-line); padding: 0; cursor: pointer; }
+.di-article mark.di-comment-mark mark.di-comment-mark { border-bottom-width: 4px; }
+.di-article mark.di-comment-mark mark.di-comment-mark mark.di-comment-mark { border-bottom-width: 6px; }
+.di-article mark.di-comment-mark.di-comment-quiet { background: none; border: 0; cursor: auto; }
+.di-article mark.di-comment-mark.di-comment-resolved:not(.di-comment-quiet) { background: none; border-bottom: 2px dotted var(--di-muted); }
+.di-article mark.di-comment-mark:focus-visible, .di-article .di-comment-point:focus-visible { outline: 2px solid var(--di-focus); outline-offset: 1px; }
+/* An urgent thread: a small flag before its first highlighted word (and on its point). */
+.di-article mark.di-comment-mark.di-comment-urgent::before, .di-article .di-comment-point.di-comment-urgent::after { content: "⚑"; color: var(--di-error); font-size: .75em; vertical-align: super; margin-right: .1em; }
+.di-article .di-comment-point.di-comment-urgent { position: relative; }
+.di-article .di-comment-point.di-comment-urgent::after { position: absolute; left: .85em; top: -.5em; }
+.di-article .di-comment-point:not(.di-comment-quiet) { display: inline-block; width: .7em; height: .7em; margin: 0 .1em; vertical-align: super; border-radius: 50% 50% 50% 0;
+  background: var(--di-comment-line); cursor: pointer; }
+@media print {
+  .di-article mark.di-comment-mark { background: none !important; border: 0 !important; }
+  .di-article .di-comment-point, .di-article .di-comment-anchor { display: none !important; }
+  .di-article mark.di-comment-mark::before { content: none !important; }
+}
+.di-editor .di-dialog.di-comment-dialog { width: min(34rem, calc(100vw - 32px)); }
+.di-editor .di-dialog.di-comment-list { width: min(40rem, calc(100vw - 32px)); }
+.di-comment-dialog .di-comment-quote { margin: 0 0 .6rem; padding: .35rem .7rem; border-left: 3px solid var(--di-comment-line); background: var(--di-comment);
+  font: italic 1rem/1.4 var(--di-serif); }
+.di-comment-dialog .di-comment-state { margin: 0 0 .5rem; color: var(--di-muted); font-size: .85rem; }
+.di-comment-dialog .di-comment-state.di-comment-resolved::before { content: "✓ "; }
+.di-comment-dialog .di-comment-messages { list-style: none; margin: 0 0 .75rem; padding: 0; max-height: 40vh; overflow: auto; }
+.di-comment-dialog .di-comment-message { padding: .5rem 0; border-top: 1px solid var(--di-line); }
+.di-comment-dialog .di-comment-message:first-child { border-top: 0; }
+.di-comment-dialog .di-comment-meta { display: flex; align-items: center; gap: .3rem; margin: 0 0 .2rem; font-size: .8rem; color: var(--di-muted); }
+.di-comment-dialog .di-comment-meta strong { color: var(--di-ink); }
+.di-comment-dialog .di-comment-who { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
+/* A message's Markdown (comments.js parseMessage, built as nodes): a safe subset, set small and plain. */
+.di-comment-dialog .di-comment-text { margin: 0 0 0 1.9rem; overflow-wrap: anywhere; }
+.di-comment-dialog .di-comment-text p { margin: 0; }
+.di-comment-dialog .di-comment-text p + p { margin-top: .45rem; }
+.di-comment-dialog .di-comment-text code { font: .88em/1 var(--di-mono, ui-monospace, monospace); padding: .05em .3em; border-radius: 4px; background: var(--di-surface); border: 1px solid var(--di-line); }
+.di-comment-dialog .di-comment-text a { color: var(--di-accent); }
+/* Avatars (people.js, avatarNode): a small round picture, or initials on a colour worked out from the name; a model's
+   is square-cornered, with a small diamond. The colours are classes (no style attributes); a host's own colour comes
+   in through the CSSOM as --di-avatar-bg. */
+.di-editor .di-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.5rem; height: 1.5rem;
+  border-radius: 50%; overflow: visible; background: var(--di-avatar-bg, #64748b); color: #fff; font: 700 .62rem/1 var(--di-sans); letter-spacing: .02em; user-select: none; }
+.di-editor .di-avatar-img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
+.di-editor .di-avatar-pic { background: var(--di-surface); box-shadow: 0 0 0 1px var(--di-line); }
+.di-editor .di-avatar-c0 { --di-avatar-bg: #2563eb; } .di-editor .di-avatar-c1 { --di-avatar-bg: #0f766e; }
+.di-editor .di-avatar-c2 { --di-avatar-bg: #b45309; } .di-editor .di-avatar-c3 { --di-avatar-bg: #7c3aed; }
+.di-editor .di-avatar-c4 { --di-avatar-bg: #be123c; } .di-editor .di-avatar-c5 { --di-avatar-bg: #4d7c0f; }
+.di-editor .di-avatar-c6 { --di-avatar-bg: #0369a1; } .di-editor .di-avatar-c7 { --di-avatar-bg: #a21caf; }
+.di-editor .di-avatar-model { border-radius: 5px; }
+.di-editor .di-avatar-model::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; transform: rotate(45deg);
+  background: var(--di-accent); border: 1.5px solid var(--di-bg); }
+.di-comment-list .di-avatar { width: 1.25rem; height: 1.25rem; font-size: .55rem; }
+/* Toggle buttons (aria-pressed): Mark urgent, Urgent only, Show resolved. Quiet like Copy report; pressed, filled. */
+.di-comment-dialog .di-toggle { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.di-comment-dialog .di-toggle[aria-pressed="true"] { background: var(--di-accent); color: var(--di-accent-ink); }
+.di-comment-dialog .di-toggle .di-icon { width: 1rem; height: 1rem; }
+.di-comment-dialog .di-comment-urgent-toggle { padding: .3rem .4rem; border-color: transparent; color: var(--di-muted); }
+.di-comment-dialog .di-comment-urgent-toggle:hover:not(:disabled) { border-color: var(--di-line); }
+.di-comment-dialog .di-comment-urgent-toggle[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--di-error); }
+.di-comment-dialog .di-comment-urgent-toggle[aria-pressed="true"] .di-icon { fill: currentColor; }
+.di-comment-dialog .di-comment-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 .5rem; }
+.di-comment-dialog .di-comment-head .di-comment-state { margin: 0; }
+.di-comment-list .di-comment-flag { display: inline-flex; vertical-align: -.15em; margin-right: .3rem; color: var(--di-error); }
+.di-comment-list .di-comment-flag .di-icon { width: .9rem; height: .9rem; fill: currentColor; }
+.di-comment-dialog textarea, .di-comment-dialog input[type="text"], .di-comment-dialog input[type="search"] { width: 100%; box-sizing: border-box; font: inherit; }
+.di-comment-dialog label { display: block; margin: .5rem 0 .2rem; font-size: .85rem; font-weight: 600; }
+.di-comment-dialog .di-actions { flex-wrap: wrap; }
+.di-comment-dialog .di-actions .di-spacer { flex: 1; }
+.di-comment-dialog .di-comment-confirm { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; padding: .5rem; border: 1px solid var(--di-error); border-radius: 8px; }
+.di-comment-dialog .di-comment-confirm[hidden] { display: none; }
+.di-comment-list .di-comment-bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.di-comment-list .di-comment-bar input[type="search"] { flex: 1; }
+.di-comment-list .di-comment-count { margin: 0 0 .4rem; color: var(--di-muted); font-size: .85rem; }
+.di-comment-list .di-comment-rows { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: 1px solid var(--di-line); border-radius: 8px; }
+.di-comment-list .di-comment-rows li + li { border-top: 1px solid var(--di-line); }
+.di-comment-list .di-comment-row { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.di-comment-list .di-comment-row:hover { background: var(--di-comment); }
+.di-comment-list .di-comment-row-quote { font: italic .95rem/1.3 var(--di-serif); }
+.di-comment-list .di-comment-row-first { display: block; font-size: .9rem; line-height: 1.45; }
+.di-comment-list .di-comment-row-first .di-comment-who { vertical-align: middle; margin-right: .4rem; }
+.di-comment-list .di-comment-row-first .di-comment-author { font-weight: 600; }
+.di-comment-list .di-comment-row-meta { font-size: .78rem; color: var(--di-muted); }
+.di-comment-list .di-comment-row.di-comment-resolved { opacity: .75; }
+.di-status .di-comment-count-button[hidden] { display: none; }
+/* Comment-only (mode: 'comment'): no formatting or insert buttons; the text reads as read only. */
+.di-editor.di-comment-only .di-row-format, .di-editor.di-comment-only .di-row-insert { display: none; }
+.di-editor.di-comment-only .di-source { background: var(--di-bg); }
+.di-comment-dialog::backdrop { background: rgb(0 0 0 / .12); }
 /* What reading a block repaired (a second cue:), said at the top of its form. */
 .di-editor .di-repair { margin: 0 0 .5rem; padding: .4rem .6rem; font-size: .88rem; color: var(--di-warn-ink); background: var(--di-warn-bg);
   border-left: 3px solid var(--di-warn-line); border-radius: 4px; }

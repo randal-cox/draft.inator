@@ -167,6 +167,9 @@ test('compareSummary: words added and removed, and paragraphs moved', () => {
   assert.equal(s.moved, 1);
   assert.equal(s.text, '+6 words, −2, 1 paragraph moved');
   assert.equal(compareSummary(compare('A.\n\nB.', 'B.\n\nA.')).text, '1 paragraph moved');
+  // Comment changes (comments.js threadChanges) are counted, never said as spacing.
+  assert.equal(compareSummary(compare('a b c', 'a b c'), { comments: 2 }).text, '2 comment changes');
+  assert.equal(compareSummary(compare('One two.', 'One two three.'), { comments: 1 }).text, '+1 word, 1 comment change');
 });
 
 test('fromCompare: blocks for the shared drawing, with the text filled in', () => {

@@ -13,7 +13,8 @@
 // Plain browser JavaScript; no inline handlers and no style attributes (colours are classes, di-ww-c0 to di-ww-c5;
 // the tooltip is placed through CSSOM custom properties, which a strict Content Security Policy allows).
 import { compare } from './merge.js';
-import { fromCompare, renderInline, renderSideBySide, moveToChange } from './diff-view.js';
+import { fromCompare, renderInline, renderSideBySide, moveToChange, commentChipNodes, renderThreadChanges } from './diff-view.js';
+import { storeless, threadChanges } from './comments.js';
 import { blame, blameText, runs, legend, describe, compareSummary, readHistory, actorLabel, personKey, dayLabel } from './authorship.js';
 import { kindLabel, whenLabel } from './versions.js';
 
@@ -85,13 +86,15 @@ export function createComparePanel({ store, getText, announce, onClose, icon }) 
   const summary = el('p', { class: 'di-v-summary', role: 'status' });
   const legendLine = el('p', { class: 'di-v-legend' }, [el('del', { text: 'only in the older' }), document.createTextNode(' · '), el('ins', { text: 'only in the newer' })]);
   const diff = el('div', { class: 'di-v-diff', role: 'region', 'aria-label': 'What changed between the two' });
+  // The comment threads: said in words (comments.js threadChanges), never compared as their JSON.
+  const threadsBox = el('div', { class: 'di-v-threads-box', role: 'region', 'aria-label': 'What changed in the comments', hidden: true });
   s.element.append(
     el('div', { class: 'di-cmp-pick' }, [
       el('label', { for: older.id }, ['Older', older]), el('label', { for: newer.id }, ['Newer', newer]), swap]),
     // Two radios drawn as a segmented control: each input comes just before its label, so the label shows its state.
     el('fieldset', { class: 'di-cmp-view' }, [el('legend', { text: 'Show' }),
       el('div', { class: 'di-seg' }, [inline, el('label', { for: inline.id, text: 'Inline' }), sbs, el('label', { for: sbs.id, text: 'Side by side' })])]),
-    el('div', { class: 'di-v-tools' }, [legendLine, prev, next]), summary, diff);
+    el('div', { class: 'di-v-tools' }, [legendLine, prev, next]), summary, threadsBox, diff);
 
   let items = [], at = -1;
   const texts = new Map();
@@ -108,9 +111,12 @@ export function createComparePanel({ store, getText, announce, onClose, icon }) 
     let ta, tb;
     try { [ta, tb] = await Promise.all([textOf(a), textOf(b)]); }
     catch (e) { s.say('That version couldn’t be read: ' + (e?.message || e)); return; }
-    const r = compare(ta, tb), blocks = fromCompare(r, ta, tb);
-    const sum = compareSummary(r, { tags: blocks.reduce((n, x) => n + (x.notes?.length || 0), 0) });
-    summary.textContent = a === b ? 'The same version on both sides.' : r.identical ? 'These two are the same.' : `From ${label(a)} to ${label(b)}: ${sum.text}.`;
+    const threads = threadChanges(ta, tb), sa = storeless(ta), sb = storeless(tb);
+    const r = compare(sa.text, sb.text), blocks = fromCompare(r, sa.text, sb.text);
+    const comments = threads.filter(c => c.kind !== 'unreadable').length;
+    const sum = compareSummary(r, { tags: blocks.reduce((n, x) => n + (x.notes?.length || 0), 0), comments });
+    renderThreadChanges(threadsBox, a === b ? [] : threads);
+    summary.textContent = a === b ? 'The same version on both sides.' : ta === tb ? 'These two are the same.' : `From ${label(a)} to ${label(b)}: ${sum.text}.`;
     const labels = { del: 'Paragraph only in the older', ins: 'Paragraph only in the newer', moved: 'Moved here in the newer', movedFrom: 'Was here in the older (moved)',
       older: 'Older: ' + label(a), newer: 'Newer: ' + label(b) };
     (sbs.checked ? renderSideBySide : renderInline)(diff, blocks, labels);
@@ -222,9 +228,9 @@ export function createAuthorshipPanel({ store, getText, actor = () => null, anno
     if (!result) return;
     for (const r of runs(result)) {
       const t = result.text.slice(r.start, r.end);
-      if (!r.attr) { textBox.append(document.createTextNode(t)); continue; }
+      if (!r.attr) { textBox.append(...commentChipNodes(t)); continue; }
       const on = matches(r.attr);
-      const span = el('span', { class: 'di-ww-run ' + (on ? cls(r.attr) : 'di-ww-dim'), 'data-i': String(spans.length), text: t });
+      const span = el('span', { class: 'di-ww-run ' + (on ? cls(r.attr) : 'di-ww-dim'), 'data-i': String(spans.length) }, commentChipNodes(t));
       textBox.append(span);
       spans.push({ span, attr: r.attr, on });
     }
@@ -233,7 +239,7 @@ export function createAuthorshipPanel({ store, getText, actor = () => null, anno
     const which = asOf.value || NOW;
     const b = blame(history.versions, { truncated: history.truncated });
     const newest = history.versions[history.versions.length - 1];
-    result = which === NOW ? blameText(newest ? b.get(newest.id) : null, getText(), { actor: actor() }) : b.get(which);
+    result = which === NOW ? blameText(newest ? b.get(newest.id) : null, storeless(getText()).text, { actor: actor() }) : b.get(which);
     if (!result) { s.say('That version couldn’t be read.'); return; }
     const lg = legend(result);
     drawLegend(lg); drawText();
@@ -290,7 +296,7 @@ export function createAuthorshipPanel({ store, getText, actor = () => null, anno
     async open() {
       s.show();
       s.say('Reading the versions…');
-      try { history = await readHistory(store); } catch (e) { s.say('The versions couldn’t be read: ' + (e?.message || e)); history = { versions: [], truncated: false }; }
+      try { history = await readHistory(store); history = { ...history, versions: history.versions.map(v => ({ ...v, text: storeless(v.text).text })) }; } catch (e) { s.say('The versions couldn’t be read: ' + (e?.message || e)); history = { versions: [], truncated: false }; }
       colours = colourMap(history.versions);
       const keep = asOf.value;
       asOf.replaceChildren(el('option', { value: NOW, text: 'The current text' }), ...[...history.versions].reverse().map(v => el('option', { value: v.id, text: versionChoiceLabel(v) })));

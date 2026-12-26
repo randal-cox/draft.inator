@@ -9,19 +9,59 @@
 // `notes`: a changed tag said in words ("Figure 2 (wave): frequency 2 → 3"), from tag-options.js, shown above the
 // paragraph's word-by-word change, since a marker is compared whole and its raw text says little on its own.
 
-import { tagChanges, describeTagChange } from './tag-options.js';
+import { tagChanges, describeTagChange, tagsIn } from './tag-options.js';
 import { numberDocument } from './numbering.js';
+import { anchorChip } from './comments.js';
 
 function el(tag, attrs = {}, kids = []) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'text') n.textContent = v;
+    if (k === 'text') n.append(...commentChipNodes(v));
     else if (k === 'class') n.className = v;
     else if (v === true) n.setAttribute(k, '');
     else if (v !== false && v != null) n.setAttribute(k, v);
   }
   for (const kid of [].concat(kids)) if (kid) n.append(kid);
   return n;
+}
+
+/**
+ * A stretch of compared text as DOM nodes, each comment anchor ({comment id:…}, {comment end | id:…}, {comment point
+ * | id:…}) a small chip ("Comment", "end", "point", its id in the title), like Tidy view's, so anchors don't read as
+ * raw tags in a comparison. Other text stays text.
+ * @param {string} text
+ * @returns {Node[]}
+ */
+export function commentChipNodes(text) {
+  const s = String(text ?? '');
+  if (!/\{[ \t\n]*comment/.test(s)) return [document.createTextNode(s)];
+  const out = [];
+  let at = 0;
+  for (const t of tagsIn(s)) {
+    const c = t.word === 'comment' && anchorChip(t.tag);
+    if (!c) continue;
+    if (t.start > at) out.push(document.createTextNode(s.slice(at, t.start)));
+    const words = { start: 'Comment', end: 'end', point: 'Comment' }[c.kind];
+    out.push(el('span', { class: 'di-v-chip di-v-comment di-v-comment-' + c.kind, title: `${c.kind === 'end' ? 'The end of the comment' : c.kind === 'point' ? 'A comment at a point' : 'The start of the comment'} ${c.id}`, text: words }));
+    at = t.end;
+  }
+  if (at < s.length) out.push(document.createTextNode(s.slice(at)));
+  return out;
+}
+
+/**
+ * What happened to the comment threads (comments.js threadChanges), drawn above a comparison: a heading and a list,
+ * each entry's new words after it. Nothing (the container emptied and hidden) when nothing changed.
+ * @param {HTMLElement} container
+ * @param {Array<{ kind: string, text: string, detail?: string }>} list
+ */
+export function renderThreadChanges(container, list) {
+  container.replaceChildren();
+  container.hidden = !list.length;
+  if (!list.length) return;
+  container.append(el('h3', { class: 'di-v-threads-h', text: 'Comments' }),
+    el('ul', { class: 'di-v-threads' }, list.map(c => el('li', { class: 'di-v-thread di-v-thread-' + c.kind },
+      [el('span', { text: c.text }), c.detail && el('span', { class: 'di-v-thread-words', text: ` “${c.detail}”` })]))));
 }
 
 /** The Versions panel's words: a version against the current text. */
@@ -78,14 +118,14 @@ const notesOf = b => (b.notes || []).map(t => el('span', { class: 'di-v-flag di-
 const partsInto = (node, parts, keep = ['same', 'del', 'ins']) => {
   for (const part of parts) {
     if (!keep.includes(part.type)) continue;
-    node.append(part.type === 'same' ? document.createTextNode(part.text) : el(part.type, { text: part.text }));
+    node.append(...(part.type === 'same' ? commentChipNodes(part.text) : [el(part.type, { text: part.text })]));
   }
   return node;
 };
 
 /** One block, inline. */
 function para(b, L) {
-  if (b.type === 'same') return el('p', { class: 'di-v-same' + (b.spacing ? ' di-v-spacing' : '') }, [document.createTextNode(b.text), b.spacing && el('span', { class: 'di-v-flag', text: ' (spacing changed)' })]);
+  if (b.type === 'same') return el('p', { class: 'di-v-same' + (b.spacing ? ' di-v-spacing' : '') }, [...commentChipNodes(b.text), b.spacing && el('span', { class: 'di-v-flag', text: ' (spacing changed)' })]);
   if (b.type === 'changed') {
     const p = partsInto(el('p', { class: 'di-v-changed', 'data-change': '', tabindex: '-1' }), b.parts);
     p.prepend(...notesOf(b));

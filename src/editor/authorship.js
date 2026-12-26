@@ -338,16 +338,18 @@ export function describe(x, { now } = {}) {
 
 /**
  * compare()'s result in a line: "+120 words, −45, 3 paragraphs moved"; with `tags`, how many tags had settings changed
- * (diff-view.js's notes: "settings changed in 1 tag"), so a change only of settings isn't said as spacing.
+ * (diff-view.js's notes: "settings changed in 1 tag"), so a change only of settings isn't said as spacing; with
+ * `comments`, how many comment threads changed (comments.js threadChanges: "2 comment changes"), likewise.
  * @param {object} r  compare(a, b)
  * @param {{ tags?: number }} [o]
  */
-export function compareSummary(r, { tags = 0 } = {}) {
-  if (r.identical) return { added: 0, removed: 0, moved: 0, text: 'No differences.' };
+export function compareSummary(r, { tags = 0, comments = 0 } = {}) {
+  if (r.identical && !comments) return { added: 0, removed: 0, moved: 0, text: 'No differences.' };
   const moved = r.blocks.filter(b => b.type === 'moved').length;
-  const words = changeLabel(r);
-  const bits = [words === 'no change in words' ? (moved || tags ? '' : 'only spacing differs') : words];
+  const words = r.identical ? 'no change in words' : changeLabel(r);
+  const bits = [words === 'no change in words' ? (moved || tags || comments ? '' : 'only spacing differs') : words];
   if (tags) bits.push(`settings changed in ${tags} tag${tags === 1 ? '' : 's'}`);
+  if (comments) bits.push(`${comments} comment change${comments === 1 ? '' : 's'}`);
   if (moved) bits.push(`${moved} paragraph${moved === 1 ? '' : 's'} moved`);
   return { added: r.added, removed: r.removed, moved, text: bits.filter(Boolean).join(', ') + (r.simplified ? ' (simplified: too long to compare word by word)' : '') };
 }
