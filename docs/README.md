@@ -40,6 +40,7 @@ Their docs arrive with them; until they merge, nothing here describes them as bu
 | #134 | Audience passages (`{access …}`) and anonymous reviewer copies |
 | #162 | Google Docs import: Google's `.docx`, paste, host sources, and the import review |
 | #163 | The toolbar and menus from one command registry, with Customize toolbar |
+| #168 | Revert: File → Revert to last save, Revert to a named version ▸, and a Revert button |
 
 ## Designs (built, kept for their reasoning)
 
