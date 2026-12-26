@@ -541,9 +541,16 @@ copy, once for reviewers.
   nothing. Each is only a suggestion: **Go to it**, **Wrap in anonymous wording** (one click; reviewers then read
   “[anonymised]” or similar, which you can change by clicking its chip), or **Dismiss**. Rules can't see everything:
   read the reviewer copy yourself too.
-- **Send it:** File → Download reviewer copy (.md) gives the reviewer copy's text, or print the preview while it shows
-  the reviewer copy. If a passage is written wrongly (a missing quote or `}`), the editor says where and makes no
-  reviewer copy until it's fixed, rather than risk sending the wrong words.
+- **Send it:** File → Download reviewer copy (.md) gives the reviewer copy's text, or print the preview (or File →
+  Export → HTML) while it shows the reviewer copy. If a passage is written wrongly (a missing quote or `}`), the editor
+  says where and makes no reviewer copy, prints nothing, and exports nothing until it's fixed, rather than risk sending
+  the wrong words.
+- **What the reviewer copy leaves out besides your wording:** the page's details (its front matter, which names the
+  authors), every comment and who wrote it (the preview shows no comment highlights while it shows the reviewer copy),
+  `{author}` in headers and footers, and the version an HTML export came from. Your words in the text are yours to
+  check: Tools → Check anonymity… helps.
+- **Counts follow the copy:** the status line, Tools → Count…, and the limit meter count the words of the copy the
+  preview shows, so a reviewer copy's word limit is checked on the reviewer copy.
 - Numbers follow the copy: a figure or footnote left out of the reviewer copy leaves no gap, and the ones after it are
   numbered again for reviewers.
 

@@ -946,7 +946,14 @@ grammar, so a preview, an export, or a server's build never carries words for ot
   menu, Insert → Anonymous wording…, the check, and the reviewer download out (the preview then draws `{access …}`
   as written, as before). Any copy but the first shows a banner over the preview (never printed). Print and Export →
   HTML print or save what the preview shows, so with Reviewer copy chosen they give the reviewer copy: that is how
-  the reviewer copy connects to Print. Export → Markdown is the source, both wordings.
+  the reviewer copy connects to Print. While a passage can't be read they refuse (it would show as written), as the
+  download does. Export → Markdown is the source, both wordings. The status line, Tools → Count…, and the meter count
+  the copy the preview shows.
+- **The anonymous copy** (a copy whose audiences include `reviewers`): no comment highlights in the preview, no
+  `{author}` in headers and footers (print and Pages), no version note in an HTML export, and, in `renderArticle`,
+  no front matter (without the Details panel the text box holds it). Who wrote what, Compare versions, the Versions
+  list, comments' threads, and the Details panel are the writer's tools and still name people: none of them goes into
+  a copy.
 - **Tidy view:** an inline passage is one chip (“Our earlier study ⇄ An earlier study”, its spoken name saying both);
   a block's marker lines are chips, and its text stays text with its own chips. Click (or Enter, or ⌘E) opens the
   Anonymous wording dialog on a reviewers/otherwise passage; other passages are changed as text.
@@ -966,7 +973,7 @@ grammar, so a preview, an export, or a server's build never carries words for ot
   the spelling), or Dismiss. Opening it switches the preview to the reviewer copy. A name inside a passage's own
   reviewer wording is listed without a wrap: change it there.
 - **File → Download reviewer copy (.md)** and `editor.audienceText('reviewers')` give the body (front matter left
-  out: it usually names the authors) for that audience, and refuse with every problem located (an `AudienceError`)
+  out: it usually names the authors; comments taken out: they name theirs) for that audience (`audienceCopy`), and refuse with every problem located (an `AudienceError`)
   while a passage can't be read. `renderArticle(text, { audience })` draws a copy without an editor.
 - **Numbering** is per copy: a figure or footnote inside a passage a copy leaves out is not in that copy, so the
   figures after it are numbered without a gap (Figure 2 in the public copy can be Figure 1 for reviewers). A
@@ -2073,7 +2080,8 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
   - **Format:** headings 1 to 3 | bold, italic, strikethrough, superscript, subscript | link, code, and code block |
     bulleted list, numbered list, and quote.
-  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break (a submenu:
+  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Anonymous wording… (with a
+    reviewer copy; menu only) | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
 - **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
   quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box),

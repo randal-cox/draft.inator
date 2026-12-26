@@ -52,6 +52,19 @@
   a note rather than a problem, while a text that mixes the two spellings still fails closed. Default unchanged.
   `audienceOffers` and `accessOptions` in `audience.js`; `findAudience`, `resolveAudience`, `audienceText`,
   `audienceZones`, `checkAnonymity`, and `renderArticle` take the same `access`.
+  **Merged with 0.6.0 and after (26 Dec 2026):** Insert → Anonymous wording… is a command in the registry
+  (`commands.js`, `needs: 'anonymous'`, a menu-only group of its own), so the guard test covers it; View → Audience
+  sits beside View → Layout; the command palette lists each copy (`audience-public`, `audience-reviewers`) and the
+  three new items; the passages' Tidy chips explain themselves (`explainAccess`, now also for an `otherwise` line, an
+  end line, and an inline passage's options). **The anonymous part, checked and tightened:** an anonymous copy (its
+  audiences include `reviewers`) leaves out the front matter (`renderArticle`), comments and their authors (the
+  reviewer preview has no comment highlights), `{author}` in headers and footers (print, Pages, `printDocument`), and
+  an HTML export's version note; the downloaded reviewer copy and `editor.audienceText` are the body only with
+  comments taken out (new `audienceCopy`, `audienceCopyText`, and `isAnonymous` in `audience.js`), which before
+  carried the comment threads' authors (and the front matter, without the Details panel); Print, Pages printing, and
+  Export → HTML refuse while a passage can't be read, as the download does (they would have shown it as written);
+  `printDocument` with `audience` throws an `AudienceError` then; Pages never reprints a copy laid out for another
+  audience; and the status line, Count…, and the meter count the preview's copy. The demo's `?sample=anonymous`.
 
 ## 0.6.0 · 2026-12-26 · Writing Together
 

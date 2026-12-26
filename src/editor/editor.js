@@ -51,7 +51,7 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
-import { findAudience, resolveAudience, audienceText as passagesFor, hasAudience, audienceChips, audienceOffers, REVIEWERS, PUBLIC } from './audience.js';
+import { findAudience, resolveAudience, hasAudience, audienceChips, audienceOffers, isAnonymous, audienceCopy, audienceCopyText, AudienceError, REVIEWERS, PUBLIC } from './audience.js';
 import { checkAnonymity, authorsFromFrontMatter, authorNames } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
@@ -162,7 +162,9 @@ export function renderArticle(text, options = {}) {
     else text = stripComments(text);
   }
   // Audience passages ({access …}, audience.js) are chosen next, so words for other readers never reach the renderer.
+  // An anonymous copy (one for `reviewers`) leaves a page's front matter out too: it names the authors.
   let audienceProblems = [];
+  if (options.audience != null && isAnonymous(options.audience)) text = splitFrontMatter(text).body;
   if (options.audience != null && hasAudience(text)) ({ text, problems: audienceProblems } = resolveAudience(text, options.audience, options.access));
   const W = globalThis.window || {};   // none on a server: printDocument and renderArticle run in Node too
   const { cite, figure } = enabledBlocks(options.blocks, options.components);
@@ -436,8 +438,12 @@ const NUMERIC_STYLES = /^(?:vancouver|ieee|ama|nature|science|nlm|numeric)/i;
  */
 export function printDocument(text, settings, options = {}) {
   const r = renderArticle(String(text ?? ''), { hoverTitles: false, ...options, document: settings });
+  // A copy for an audience is made only when every passage can be read (fails closed, as audienceText does); an
+  // anonymous copy prints no {author} in its headers and footers.
+  if (options.audience != null && r.audience?.length) throw new AudienceError(r.audience);
+  const anonymous = options.audience != null && isAnonymous(options.audience);
   const style = options.citations?.citationStyle || '';
-  return printHTML({ referencesNumbered: NUMERIC_STYLES.test(style), ...options, settings, title: options.title || r.title, article: r.html });
+  return printHTML({ referencesNumbered: NUMERIC_STYLES.test(style), ...options, ...(anonymous ? { author: '' } : {}), settings, title: options.title || r.title, article: r.html });
 }
 
 /**
@@ -685,6 +691,12 @@ export function mountEditor(root, options = {}) {
   // The host's grammar (audience.js): the audiences the site has (`access.groups`), and whether cms.inator's earlier
   // spelling is read (`access.acceptEarlier`). Every reading of {access …} in the editor uses it.
   const ACCESS = o.access || null;
+  // The copy the preview shows.
+  let audience = AUD.length ? AUD[0].id : null;
+  const audienceOf = id => AUD.find(a => a.id === id) || null;
+  // The preview shows an anonymous copy (one for reviewers): no comment highlights, no {author} in headers and footers.
+  const anonymousView = () => !!audience && isAnonymous(audienceOf(audience)?.audiences || []);
+  const viewAudiences = () => (audience == null ? undefined : audienceOf(audience).audiences);
   const toolbarSub = submenu('Toolbar', [toolbarItem, mi('toolbar-customize', 'Customize…')]);
   // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
   // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
@@ -1153,7 +1165,10 @@ export function mountEditor(root, options = {}) {
     return out;
   }
   function countWords(settings = docSettings(), selection = null) {
-    const counted = !hasComments(source.value) ? source.value : selection ? blankComments(source.value) : stripComments(source.value);
+    let counted = !hasComments(source.value) ? source.value : selection ? blankComments(source.value) : stripComments(source.value);
+    // The whole text is counted as the preview's copy reads it ({access …} passages chosen for its audience), so the
+    // status line, Tools → Count…, and the limit meter count the words that copy has. A selection counts as written.
+    if (!selection && AUD.length && hasAudience(counted)) counted = resolveAudience(counted, viewAudiences(), ACCESS).text;
     return wordCount(counted, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
   }
   const selectionNow = () => { const a = source.selectionStart, z = source.selectionEnd; return Number.isInteger(a) && Number.isInteger(z) && z > a ? { start: a, end: z } : null; };
@@ -1515,9 +1530,9 @@ export function mountEditor(root, options = {}) {
     // cite.inator's citation panel, as on the site, when the host has loaded it (citation-inspector.mjs and .css);
     // otherwise each citation's reference shows as a plain tooltip.
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
-    const r = renderArticle(full(), { comments: COMMENTS_ON ? 'mark' : 'strip', render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
+    const r = renderArticle(full(), { comments: COMMENTS_ON && !anonymousView() ? 'mark' : 'strip', render: o.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
       math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions(),
-      audience: audience == null ? undefined : audienceOf(audience).audiences, access: ACCESS });
+      audience: viewAudiences(), access: ACCESS });
     showAudience(r);
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
@@ -1831,16 +1846,24 @@ export function mountEditor(root, options = {}) {
   }
   function downloadReviewerCopy() {
     feed.flush();
-    const r = resolveAudience(source.value, REVIEW.audiences, ACCESS);
+    // The body only: front matter (it names the authors) and comments (never published; they name theirs) left out.
+    const r = audienceCopy(full(), REVIEW.audiences, ACCESS);
     if (r.problems.length) {
       saved.textContent = `Reviewer copy not made: ${r.problems.length === 1 ? 'a passage for an audience can’t' : `${r.problems.length} passages for an audience can’t`} be read (Tools → Check anonymity lists ${r.problems.length === 1 ? 'it' : 'them'}).`;
       announce(saved.textContent); return;
     }
     download(exportName({ slug: o.slug, title: docTitle() }, 'md').replace(/\.md$/, '-reviewer-copy.md'), r.text, 'text/markdown;charset=utf-8');
   }
-  // The copy the preview shows.
-  let audience = AUD.length ? AUD[0].id : null;
-  const audienceOf = id => AUD.find(a => a.id === id) || null;
+  // A copy for an audience that can't be read leaves passages as written, so it is never exported or printed:
+  // returns true (and says why) when that would happen.
+  function audienceBlocked(what) {
+    if (!AUD.length || !hasAudience(source.value)) return false;
+    const n = resolveAudience(source.value, viewAudiences(), ACCESS).problems.length;
+    if (!n) return false;
+    saved.textContent = `${what} not made: ${n === 1 ? 'a passage for an audience can’t' : `${n} passages for an audience can’t`} be read, so the ${audienceOf(audience).label.toLowerCase()} could show words meant for others. Fix ${n === 1 ? 'it' : 'them'} first (the banner over the preview says where).`;
+    announce(saved.textContent);
+    return true;
+  }
   function setAudience(id, quiet) {
     if (!audienceOf(id)) return;
     audience = id;
@@ -2481,7 +2504,9 @@ export function mountEditor(root, options = {}) {
     },
     html: async () => {
       feed.flush();
-      const version = await exportVersion();
+      if (audienceBlocked('HTML export')) return;
+      // An anonymous copy names no version (a named version may carry a person's name).
+      const version = anonymousView() ? null : await exportVersion();
       const html = standaloneHTML({ title: docTitle(), article: await articleForExport(), lang: document.documentElement.lang || 'en', articleClass: o.previewClass, version });
       download(exportName({ slug: o.slug, title: docTitle() }, 'html'), html, 'text/html;charset=utf-8');
     },
@@ -2498,7 +2523,7 @@ export function mountEditor(root, options = {}) {
     return { title: docTitle(), lang: document.documentElement.lang || 'en', settings, page: PRINT.page,
       locale: navigator.language, urls: !!PRINT.urls, justify: PRINT.justify, runningHead: PRINT.runningHead, pageNumbers: PRINT.pageNumbers,
       notesHeading: PRINT.notesHeading, referencesNumbered: PRINT.referencesNumbered ?? NUMERIC_STYLES.test(style), articleClass: o.previewClass,
-      ...frontMatterDate() };
+      ...frontMatterDate(), ...(anonymousView() ? { author: '' } : {}) };
   };
   // {date} and {author} for the CSS print: the front matter's, when the editor has it.
   function frontMatterDate() {
@@ -2508,8 +2533,8 @@ export function mountEditor(root, options = {}) {
   async function paperArticle() {
     if (typeof PRINT.render !== 'function') return articleForExport();
     feed.flush();
-    const r = renderArticle(source.value, { render: PRINT.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: false,
-      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings() });
+    const r = renderArticle(full(), { render: PRINT.render, imageURL, blocks: o.blocks, citations: o.citations, hoverTitles: false,
+      math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), audience: viewAudiences(), access: ACCESS });
     return r.html;
   }
   /** The paper document, as printHTML makes it: `css: false` leaves the stylesheet out (printCSS gives it). */
@@ -2523,7 +2548,7 @@ export function mountEditor(root, options = {}) {
   // or count a section's pages, and Firefox and Safari draw no CSS headers at all.
   const printsPages = () => pageView === 'pages' || customPages(docSettings(), htmlSections(pagesArticle()));
   async function printDrawnPages(opener) {
-    let r = pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
+    let r = pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.audience === audience && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
     if (!r) {
       const into = el('div', { class: 'di-sheets' });
       stageEl.after(into);
@@ -2562,6 +2587,7 @@ export function mountEditor(root, options = {}) {
     if (!FILE.print) return;
     const opener = document.activeElement;
     feed.flush();
+    if (audienceBlocked('Print')) return;
     if (PRINT.pages !== false && typeof PRINT.render !== 'function' && printsPages()) { await printDrawnPages(opener); return; }
     const article = await paperArticle();
     const html = await paperHTML({ css: false, article });
@@ -2950,7 +2976,8 @@ export function mountEditor(root, options = {}) {
     const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter;
     let values = {};
     try { values = fm ? readFrontMatter(fm).values : {}; } catch { /* front matter it can't read: none */ }
-    return frontMatterValues(values, { title: runningTitle({ ...printSettings(), title: docTitle() }) || docTitle(), locale: navigator.language });
+    const ctx = frontMatterValues(values, { title: runningTitle({ ...printSettings(), title: docTitle() }) || docTitle(), locale: navigator.language });
+    return anonymousView() ? { ...ctx, author: '' } : ctx;
   }
   // The preview's article, made ready for paper (no images inlined: they're on this page already).
   function pagesArticle() {
@@ -2972,7 +2999,7 @@ export function mountEditor(root, options = {}) {
     into.replaceChildren();
     try {
       const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), cancelled: () => run !== pagesRun });
-      return { ...r, setup, article, text: source.value, settings: JSON.stringify(ps.settings) };
+      return { ...r, setup, article, text: source.value, audience, settings: JSON.stringify(ps.settings) };
     } catch (e) { if (e === paginate.CANCELLED) return null; throw e; }
   }
   function pagesSoon(delay = 450) {
@@ -4122,10 +4149,10 @@ export function mountEditor(root, options = {}) {
     setLayout,
     /**
      * The article's body for an audience: an id from the Audience list ('public', 'reviewers', or the host's), or any
-     * audience name or names. Front matter is not included. Throws an AudienceError (with `problems`, each located by
+     * audience name or names. Front matter and comments are not included. Throws an AudienceError (with `problems`, each located by
      * line and column) when a passage can't be read, rather than give a copy that may hold the wrong words.
      */
-    audienceText(id = PUBLIC) { feed.flush(); return passagesFor(source.value, audienceOf(id)?.audiences || id, ACCESS); },
+    audienceText(id = PUBLIC) { feed.flush(); return audienceCopyText(full(), audienceOf(id)?.audiences || id, ACCESS); },
     /** The copy the preview shows (an Audience list id), or null without the list. Setting it changes the preview. */
     get audience() { return audience; },
     set audience(id) { if (!audienceOf(id)) throw new RangeError(`No audience '${id}': the list has ${AUD.map(a => `'${a.id}'`).join(', ') || 'none'}.`); setAudience(id, true); },

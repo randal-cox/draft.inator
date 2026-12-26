@@ -42,6 +42,8 @@
 
 import { codeFinder, fenceMarks } from './code.js';
 import { explainAccess } from './explain.js';
+import { hasComments, stripComments, blankComments } from './comments.js';
+import { splitFrontMatter } from './frontmatter.js';
 
 export const TAG = 'access';
 export const RESERVED = Object.freeze(['case', 'otherwise', 'end']);
@@ -417,6 +419,36 @@ export function resolveAudience(text, audience = PUBLIC, access) {
  */
 export function audienceText(text, audience = PUBLIC, access) {
   const r = resolveAudience(text, audience, access);
+  if (r.problems.length) throw new AudienceError(r.problems);
+  return r.text;
+}
+
+/**
+ * Whether a reader's audiences make an anonymous copy: one that includes `reviewers` (the editor's reviewer copy, or a
+ * host's copy that names it). Such a copy leaves out what names the authors outside the passages too: the front
+ * matter (author, authors), comments (their authors), and `{author}` in headers and footers.
+ */
+export function isAnonymous(audience) { return groupsOf(audience).has(REVIEWERS); }
+
+/**
+ * A copy of a whole page for an audience, as a file to send: the front matter left out (it names the authors), every
+ * comment taken out (comments are never published, and name their authors), then the passages chosen
+ * (resolveAudience). `{ text, problems, notes }`; a copy with problems must not be sent (audienceCopyText throws).
+ */
+export function audienceCopy(text, audience = PUBLIC, access) {
+  text = String(text ?? '');
+  const { frontMatter, body } = splitFrontMatter(text);
+  const copy = resolveAudience(hasComments(body) ? stripComments(body) : body, audience, access);
+  if (!copy.problems.length && !copy.notes.length || !frontMatter && !hasComments(body)) return copy;
+  // Problems and notes located in the text as given (its lines and columns): read again with the front matter and
+  // the comments blanked to spaces, so every offset stays where it was.
+  const blank = frontMatter.replace(/[^\n]/g, ' ') + (hasComments(body) ? blankComments(body) : body);
+  const located = resolveAudience(blank, audience, access);
+  return { text: copy.text, problems: located.problems, notes: located.notes };
+}
+/** audienceCopy's text, or an AudienceError (each problem located) rather than a copy that may hold the wrong words. */
+export function audienceCopyText(text, audience = PUBLIC, access) {
+  const r = audienceCopy(text, audience, access);
   if (r.problems.length) throw new AudienceError(r.problems);
   return r.text;
 }

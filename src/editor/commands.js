@@ -59,7 +59,8 @@ export const COMMAND_DEFS = Object.freeze([
   // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
   ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
   // Insert → Anonymous wording… (#134): two wordings for one passage, the public copy's and the reviewers' (audience.js).
-  { id: 'anonymous', label: 'Anonymous wording…', button: 'Anonymous', needs: 'anonymous', title: 'Anonymous wording: what the public copy says, and what reviewers read instead' },
+  // In the menu only, as it was before the registry (and in the palette); never a button.
+  { id: 'anonymous', label: 'Anonymous wording…', needs: 'anonymous', menuOnly: true },
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
   { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
     title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }

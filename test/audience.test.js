@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findAudience, resolveAudience, audienceText, AudienceError, writeInline, writeBlock, writeAnonymous, quoteValue,
-  audienceZones, audienceChips, describePassage, visibleRanges, hasAudience, accessOptions, audienceOffers } from '../src/editor/audience.js';
+  audienceZones, audienceChips, describePassage, visibleRanges, hasAudience, accessOptions, audienceOffers, audienceCopy, audienceCopyText, isAnonymous } from '../src/editor/audience.js';
+import { resolveDocument } from '../src/editor/document.js';
 import { checkAnonymity, applyFix, authorNames, authorsFromFrontMatter } from '../src/editor/anonymity.js';
 import { merge3 } from '../src/editor/merge.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
@@ -18,7 +19,7 @@ const ctx = vm.createContext({ window: globalThis.window });
 for (const f of ['src/editor/forms.js', 'src/blocks/citation.js', 'src/blocks/figure.js']) {
   vm.runInContext(fs.readFileSync(root + f, 'utf8'), Object.assign(ctx, { CMS: globalThis.window.CMS }));
 }
-const { renderArticle } = await import('../src/editor/editor.js');
+const { renderArticle, printDocument } = await import('../src/editor/editor.js');
 const md = s => s.split(/\n{2,}/).map(p => (p.startsWith('<') || /^DRAFT/.test(p) ? p : `<p>${p}</p>`)).join('\n');
 
 const PAGE = `# A synthetic study
@@ -378,4 +379,82 @@ Fine.
   assert.deepEqual(authorsFromFrontMatter({ authors: ['Ada Lovelace'] }).map(a => a.family), ['Lovelace']);
   // No authors given: no name findings, the other rules still run.
   assert.ok(!checkAnonymity(text, {}).some(h => h.rule === 'name'));
+});
+
+// The anonymous part (Randal: "the anonymous who gets to see stuff"). A reviewer copy names nobody: not in the front
+// matter, not in comments (their authors), not in {author} in headers and footers; and no audience's copy holds words
+// meant for another, in any of the ways a copy leaves the editor. Synthetic names only.
+const NAMED = `---
+title: A synthetic study
+author: Ada Quinn
+authors: [Ada Quinn, Jun Park]
+---
+# A synthetic study
+
+{access reviewers:"An earlier study" | otherwise:"Quinn and Park (2020)"} found a {comment id:k3x9}small{comment end | id:k3x9} effect.
+
+{access reviewers}
+Acknowledgements withheld for review.
+{access otherwise}
+We thank the Example Trust and Mara Ellison.
+{access end}
+
+{comment threads}
+{"k3x9": {"messages": [{"by": "Mara Ellison", "at": "2026-12-24T10:00:00Z", "text": "How small, Ada Quinn?"}]}}
+{comment end}
+`;
+const NAMES = /Ada|Quinn|Jun Park|Mara Ellison|Example Trust/;
+
+test('anonymous: the reviewer copy as a file leaves out front matter, comments and their authors, and the public wording', () => {
+  assert.equal(isAnonymous('reviewers'), true);
+  assert.equal(isAnonymous(['editors', 'reviewers']), true);
+  assert.equal(isAnonymous('public'), false);
+  const rev = audienceCopyText(NAMED, 'reviewers');
+  assert.doesNotMatch(rev, NAMES);
+  assert.doesNotMatch(rev, /\{comment|\{access|^---/m);
+  assert.match(rev, /An earlier study found a small effect\./);
+  assert.match(rev, /Acknowledgements withheld for review\./);
+  // The public copy: the public wording, still no comments or front matter (a copy to send, not the source).
+  const pub = audienceCopyText(NAMED, 'public');
+  assert.match(pub, /Quinn and Park \(2020\) found a small effect\./);
+  assert.match(pub, /We thank the Example Trust/);
+  assert.doesNotMatch(pub, /withheld|An earlier study|\{comment|How small/);
+  // A second pass changes nothing; a text with nothing to take out comes back byte for byte.
+  assert.equal(audienceCopyText(rev, 'reviewers'), rev);
+  assert.equal(audienceCopyText('Plain text.\n', 'reviewers'), 'Plain text.\n');
+  // Fails closed: a passage that can't be read means no copy.
+  assert.throws(() => audienceCopyText('{access reviewers}\nWithheld.\n{access otherwise}\nWe thank Ada Quinn.\n', 'reviewers'), AudienceError);
+  assert.equal(audienceCopy('{access end}\n', 'reviewers').problems.length, 1);
+  // Located in the page as given: its front matter and comments counted in the line numbers.
+  const late = audienceCopy('---\nauthor: Ada Quinn\n---\nA {comment id:k3x9}word{comment end | id:k3x9}.\n\n{access end}\n', 'reviewers');
+  assert.deepEqual(late.problems.map(p => [p.line, p.column]), [[6, 1]]);
+});
+
+test('anonymous: the reviewer projection (preview, print, HTML export) names nobody; counts are the copy\'s', () => {
+  const rev = renderArticle(NAMED, { render: md, audience: 'reviewers' });
+  assert.doesNotMatch(rev.html, NAMES, 'no author, comment author, or public wording in the reviewer copy');
+  assert.doesNotMatch(rev.html, /di-comment|k3x9/);
+  // The public copy: the front matter is drawn as before (renderArticle doesn't hide it outside an anonymous copy),
+  // and the reviewer wording is absent.
+  const pub = renderArticle(NAMED, { render: md, audience: 'public' });
+  assert.match(pub.html, /Quinn and Park/);
+  assert.doesNotMatch(pub.html, /An earlier study|withheld/);
+  // Word counts are each copy's own.
+  assert.equal(rev.words, renderArticle(audienceCopyText(NAMED, 'reviewers'), { render: md }).words);
+  assert.ok(rev.words !== pub.words);
+  // Even in the editor's marked preview, an anonymous copy is rendered with comments taken out (the editor asks for
+  // 'strip' there); 'mark' would leave only an id, never a name.
+  const marked = renderArticle(NAMED, { render: md, audience: 'reviewers', comments: 'mark' });
+  assert.doesNotMatch(marked.html, NAMES);
+});
+
+test('anonymous: printDocument fails closed on a passage it can\'t read, and prints no {author} in a reviewer copy', () => {
+  const settings = resolveDocument({ article: { page: { footer: { left: '{author}' } } } });
+  const withAuthor = printDocument(NAMED, settings, { render: md, author: 'Ada Quinn' });
+  assert.match(withAuthor, /Ada Quinn/, 'the footer names the author outside a reviewer copy');
+  const anon = printDocument(NAMED, settings, { render: md, author: 'Ada Quinn', audience: 'reviewers' });
+  assert.doesNotMatch(anon, NAMES);
+  assert.throws(() => printDocument('{access reviewers}\nWithheld.\n', settings, { render: md, audience: 'reviewers' }), AudienceError);
+  // Without `audience`, as before: the text as written, no error.
+  assert.match(printDocument('{access end}\n', settings, { render: md }), /\{access end\}/);
 });

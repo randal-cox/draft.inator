@@ -893,6 +893,12 @@ Everyone else reads this.
   the other passages weren't there: a figure left out of the reviewer copy leaves no gap, and the figures after it
   are renumbered. A `{ref …}` to a label the copy leaves out points at nothing; the editor's anonymity check lists
   it, and a footnote whose marker and note are split across the boundary, before a copy is made.
+- **An anonymous copy** is one whose audiences include `reviewers`. Besides its passages, it leaves out what names
+  the authors elsewhere: the page's front matter (`author`, `authors`; `renderArticle` and `audienceCopy` drop it),
+  every comment (their authors; comments are never published in any copy), and `{author}` in headers and footers
+  (`printDocument`). A copy sent as a file (`audienceCopy`, the editor's File → Download reviewer copy and
+  `editor.audienceText`) is the body only, comments taken out, for every audience. The words of the body are the
+  writer's: what still names them there is for the anonymity check to find, and a person to wrap.
 - **Not access control.** Choosing a copy in an editor hides nothing from anyone. A host that keeps words from
   readers (cms.inator) builds each audience's copy on its server and never ships restricted text in a public page.
 - **Earlier spellings** are problems, each with its `{access …}` rewriting (the editor's check offers it in one
@@ -964,6 +970,8 @@ nothing; each malformed form is a located problem; code is untouched for every a
   Earlier spellings (`{anonymous …}`, `{only …}` … `{end only}`) were never read by draft.inator; they are reported
   with their rewriting, not read, unless a host asks for the block spelling to be read (`access.acceptEarlier`, for
   cms.inator, for now). A host may declare its audiences (`access.groups`); others are then problems.
+  An anonymous copy (its audiences include `reviewers`) also leaves out the front matter, comments, and `{author}` in
+  headers and footers; `printDocument` with `audience` makes no copy while a passage can't be read.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store

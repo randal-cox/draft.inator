@@ -5,7 +5,10 @@
 // It needs Playwright (require('playwright')) with its Chromium. View → Audience → Reviewer copy shows the reviewer
 // copy with its banner; Tidy view shows a passage as a chip; Insert → Anonymous wording… prefills Public from the
 // selection and writes the passage; Tools → Check anonymity… lists suggestions and wraps one in one click; File →
-// Download reviewer copy and editor.audienceText('reviewers') give the same text. Synthetic text only.
+// Download reviewer copy and editor.audienceText('reviewers') give the same text. The anonymous part, on the demo's
+// ?sample=anonymous: the reviewer copy names nobody (no comment highlights, no comment authors, no public wording in
+// the preview, Export → HTML, or the download), counts its own words, and the palette lists each copy; a passage that
+// can't be read stops Print and Export → HTML as it stops the download. Synthetic text only.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -75,6 +78,11 @@ async function choose(page, top, ...path) {
     const chips = page.locator('.di-tidy-host').locator('.di-tidy-access');
     assert.ok(await chips.count() >= 4);
     assert.match(await chips.first().getAttribute('aria-label'), /Anonymous wording: the public copy reads “Our earlier study”/);
+    // Explain this chip (#175's explainAccess): the sentence, as the chip's description and its tooltip's text.
+    assert.equal(await chips.first().getAttribute('aria-description'), 'Reviewers read “An earlier study”; everyone else reads “Our earlier study”.');
+    await chips.first().hover();
+    await page.locator('.di-tidy-tip:not([hidden])').first().waitFor({ timeout: 3000 });
+    assert.match(await page.locator('.di-tidy-tip:not([hidden])').first().innerText(), /Reviewers read “An earlier study”/);
   });
 
   await check('Insert → Anonymous wording… prefills Public from the selection; Omit writes review:""', async () => {
@@ -119,6 +127,52 @@ async function choose(page, top, ...path) {
     assert.ok(!/Ada Lovelace|Our earlier|Example Foundation/.test(got));
   });
 
+  await check('the anonymous sample: the reviewer copy names nobody, in the preview, Export → HTML, and the download', async () => {
+    const p2 = await context.newPage();
+    p2.on('pageerror', e => errors.push(e.message));
+    await p2.goto(BASE + '?sample=anonymous&versions=off', { waitUntil: 'networkidle' });
+    await p2.waitForFunction(() => window.draftEditor);
+    await p2.evaluate(async () => { await window.draftEditor.ready; localStorage.removeItem('draft-inator:palette-recent'); });
+    const art = () => p2.locator('.di-article').innerText();
+    // The public copy: the public wording, and the comment highlighted (the editor only).
+    assert.match(await art(), /Our earlier study \(Lovelace and Hopper 2024\)/);
+    assert.ok(await p2.locator('.di-article .di-comment-mark').count() > 0, 'the public preview highlights the comment');
+    const publicWords = await p2.evaluate(() => window.draftEditor.wordCount().words);
+    await choose(p2, 'View', 'Audience', 'Reviewer copy');
+    const text = await art();
+    assert.match(text, /An earlier study \[anonymised citation\]/);
+    for (const re of [/Hopper 2024/, /Example Foundation/, /Mara Ellison/, /Jun Park/]) assert.doesNotMatch(text, re);
+    assert.equal(await p2.locator('.di-article .di-comment-mark, .di-article .di-comment-anchor, .di-article .di-comment-point').count(), 0, 'no comment highlights in the reviewer copy');
+    // The status line, Count…, and the meter count the reviewer copy's words.
+    const reviewerWords = await p2.evaluate(() => window.draftEditor.wordCount().words);
+    assert.ok(reviewerWords < publicWords, `reviewer ${reviewerWords} < public ${publicWords}`);
+    // Export → HTML follows the preview, and names nobody from the comments or the acknowledgements.
+    const [html] = await Promise.all([p2.waitForEvent('download'), choose(p2, 'File', 'Export', 'HTML (.html)')]);
+    const page = require('node:fs').readFileSync(await html.path(), 'utf8');
+    assert.match(page, /An earlier study/);
+    for (const re of [/Hopper 2024/, /Example Foundation/, /Mara Ellison/, /Jun Park/, /di-comment/, /draft-inator-version/]) assert.doesNotMatch(page, re);
+    // The download: body only, no comments, no public wording.
+    const [dl] = await Promise.all([p2.waitForEvent('download'), choose(p2, 'File', 'Download reviewer copy (.md)')]);
+    const md = require('node:fs').readFileSync(await dl.path(), 'utf8');
+    for (const re of [/\{comment/, /Mara Ellison/, /Jun Park/, /Hopper 2024/, /Example Foundation/, /\{access/]) assert.doesNotMatch(md, re);
+    assert.equal(md, await p2.evaluate(() => window.draftEditor.audienceText('reviewers')));
+    // The palette lists each copy as its own command, and runs it.
+    await p2.keyboard.press('Control+/');
+    const dlg = p2.locator('dialog.di-palette-dialog');
+    await dlg.waitFor();
+    await dlg.locator('.di-pal-field').fill('public copy');
+    const first = dlg.locator('.di-pal-item').first();
+    assert.equal(await first.getAttribute('data-cmd'), 'audience-public');
+    assert.equal(await first.locator('.di-pal-path').textContent(), 'View ▸ Audience');
+    await dlg.locator('.di-pal-field').fill('reviewer copy');
+    assert.ok(await dlg.locator('.di-pal-item[data-cmd="audience-reviewers"]').count() === 1);
+    await dlg.locator('.di-pal-field').fill('public copy');
+    await dlg.locator('.di-pal-field').press('Enter');
+    await p2.waitForFunction(() => window.draftEditor.audience === 'public');
+    assert.ok(await p2.locator('.di-article .di-comment-mark').count() > 0, 'back in the public copy, the highlight is back');
+    await p2.close();
+  });
+
   await check('a malformed passage: the banner says so, and no reviewer copy is made', async () => {
     await page.evaluate(() => { window.draftEditor.text += '\n{access reviewers:"x"\n'; });
     assert.match(await page.locator('.di-audience-bar').innerText(), /can’t be read/);
@@ -126,6 +180,15 @@ async function choose(page, top, ...path) {
     assert.match(await page.locator('.di-status').innerText(), /Reviewer copy not made/);
     const thrown = await page.evaluate(() => { try { window.draftEditor.audienceText('reviewers'); return null; } catch (e) { return [e.name, e.problems.length]; } });
     assert.deepEqual(thrown, ['AudienceError', 1]);
+    // Print and Export → HTML would show the passage as written, so they stop too.
+    await choose(page, 'File', 'Print…');
+    assert.match(await page.locator('.di-status').innerText(), /Print not made/);
+    let exported = false;
+    page.once('download', () => { exported = true; });
+    await choose(page, 'File', 'Export', 'HTML (.html)');
+    await page.waitForTimeout(300);
+    assert.equal(exported, false);
+    assert.match(await page.locator('.di-status').innerText(), /HTML export not made/);
   });
 
   await check('no errors in the console', async () => assert.deepEqual(errors, []));
