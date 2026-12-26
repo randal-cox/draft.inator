@@ -1583,7 +1583,7 @@ images in one sequence.
 ## Boxes
 
 `{box …}` … `{box end}`: a border around some Markdown, as a highlight (the grammar, options, and HTML are in
-[the data contract](data-contract.md#boxes-unreleased)). Why it is built the way it is:
+[the data contract](data-contract.md#boxes-060)). Why it is built the way it is:
 
 - **A block in the shared tag language** (PR #132): tag word first, options after `|`, `{box end}` to close, block
   lines only at the top level and never in code, unknown options kept byte for byte. The head is a preset's name
@@ -1642,7 +1642,7 @@ images in one sequence.
 ## Comments
 
 Notes on a stretch of text for the next person, with replies and a resolved state, never published (the grammar and
-the store are in [the data contract](data-contract.md#comments-unreleased)). Why it is built the way it is:
+the store are in [the data contract](data-contract.md#comments-060)). Why it is built the way it is:
 
 - **In the text, not the host** (Randal, 25 Dec 2026): comments travel with the file, its versions, and its merges,
   and a host needs nothing new. Anchors in the prose, `{comment id:k3x9}` … `{comment end | id:k3x9}` (or
