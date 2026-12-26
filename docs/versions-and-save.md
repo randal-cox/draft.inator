@@ -365,9 +365,11 @@ saved version), while the target's text is still being read, or when the text al
 (`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
 pressing it says why in the status line. It is quiet (`di-quiet`), beside Save, never primary.
 
-**Safety.** Revert asks first, in a small dialog: "Revert to the version saved at 14:32? Your changes since then are
-kept as a version you can go back to." (for a named one, "Revert to “sent out”, saved at 14:32?"), with Revert and
-Cancel (Cancel has the focus; Escape cancels). Then, as Restore does (`planRevert`):
+**Safety.** Revert asks first, in a small dialog: "Revert to the version saved at 2:32 PM? Your changes since then
+are kept as a version you can go back to." (for a named one, "Revert to “sent out”, saved at 2:32 PM?"; another day,
+"saved yesterday at 9:05 AM" or "saved on Dec 24, 6:46 PM", in the reader's locale, as the Versions list writes it),
+with Revert and Cancel (Cancel has the focus, with its ring only when the dialog was opened from the keyboard; Escape
+cancels). Then, as Restore does (`planRevert`):
 
 1. The current text becomes a version: `kind: auto`, `reason: before-revert` ("before revert" in the list). Pruning
    never removes it (`prunable`). Where the newest version already holds this exact text, the store keeps that one

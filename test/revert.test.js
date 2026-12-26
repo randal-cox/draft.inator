@@ -69,8 +69,17 @@ test('what a Revert kept is never pruned', () => {
 test('the confirm says when, and that nothing is lost', () => {
   const now = Date.parse('2026-12-26T18:00:00');
   const today = new Date('2026-12-26T14:32:00').toISOString();
-  const time = new Date(today).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const time = new Date(today).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   assert.equal(revertWhen(today, { now }), time);
+  // As the Versions list writes it (whenLabel): no leading zero on the hour (Randal, 26 Dec 2026: "06:46 PM").
+  const us = { now, locale: 'en-US' };
+  assert.equal(revertWhen(new Date('2026-12-24T18:46:00').toISOString(), us), 'Dec 24, 6:46 PM');
+  assert.equal(revertQuestion({ at: new Date('2026-12-24T18:46:00').toISOString(), kind: 'saved' }, us).question,
+    'Revert to the version saved on Dec 24, 6:46 PM?');
+  assert.equal(revertQuestion({ at: new Date('2026-12-25T09:05:00').toISOString(), kind: 'saved' }, us).question,
+    'Revert to the version saved yesterday at 9:05 AM?');
+  assert.equal(revertQuestion({ at: today, kind: 'saved' }, us).question, 'Revert to the version saved at 2:32 PM?');
+  assert.equal(revertWhen(new Date('2026-12-25T09:05:00').toISOString(), us), 'Yesterday, 9:05 AM');
   assert.deepEqual(revertQuestion({ at: today, kind: 'saved' }, { now }), {
     question: `Revert to the version saved at ${time}?`,
     note: 'Your changes since then are kept as a version you can go back to.'

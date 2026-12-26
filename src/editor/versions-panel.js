@@ -10,7 +10,7 @@
 // comparison looks. The store is the host's or the browser's (versions.js); the editor does Restore and naming (it
 // owns the text and the Undo history). Plain browser JavaScript; no inline handlers. See docs/versions-and-save.md,
 // section 5, and docs/editor.md, "Design rules".
-import { groupSittings, lineDiff, kindLabel, whenLabel, changeLabel } from './versions.js';
+import { groupSittings, lineDiff, kindLabel, whenLabel, timeLabel, changeLabel } from './versions.js';
 import { compare as compareTexts } from './merge.js';
 import { renderInline, moveToChange, renderThreadChanges } from './diff-view.js';
 import { storeless, threadChanges, threadChangesText } from './comments.js';
@@ -29,7 +29,7 @@ function el(tag, attrs = {}, kids = []) {
   for (const kid of [].concat(kids)) if (kid) n.append(kid);
   return n;
 }
-const time = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const time = iso => timeLabel(iso);
 let uid = 0;
 
 /**

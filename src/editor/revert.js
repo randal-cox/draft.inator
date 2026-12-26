@@ -5,6 +5,8 @@
 // Randal (26 Dec 2026): "We have a big Save. There should be Revert, as a button and in the File menu. I think this
 // means revert to the last 'named' save." See docs/versions-and-save.md, "Revert".
 
+import { whenLabel } from './versions.js';
+
 /** How many named versions File → Revert to a named version ▸ lists before "More…" (which opens Versions…). */
 export const REVERT_NAMED_LIMIT = 5;
 
@@ -53,30 +55,33 @@ export function planRevert({ current, target }) {
   ];
 }
 
-const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-
 /**
- * When a version was made, in the confirm's words: "14:32" today, "24 Dec, 14:32" another day this year, else with
- * the year.
+ * When a version was made, as the Versions list says it (whenLabel, versions.js), in the reader's locale: "6:46 PM"
+ * today, "Yesterday, 6:46 PM", "Dec 24, 6:46 PM" another day this year, else with the year. For the named versions
+ * in File → Revert to a named version ▸.
  */
 export function revertWhen(iso, { now = Date.now(), locale } = {}) {
-  const d = new Date(iso), n = new Date(now);
-  if (isNaN(d)) return 'an unknown time';
-  const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-  if (sameDay(d, n)) return time;
-  const day = d.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) });
-  return `${day}, ${time}`;
+  if (isNaN(new Date(iso))) return 'an unknown time';
+  return whenLabel(iso, { now, locale }).replace(/^Today, /, '');
+}
+
+/** The same, in a sentence: "at 6:46 PM" today, "yesterday at 6:46 PM", or "on Dec 24, 6:46 PM". */
+export function revertAt(iso, { now = Date.now(), locale } = {}) {
+  if (isNaN(new Date(iso))) return 'at an unknown time';
+  const w = whenLabel(iso, { now, locale });
+  if (w.startsWith('Today, ')) return 'at ' + w.slice(7);
+  if (w.startsWith('Yesterday, ')) return 'yesterday at ' + w.slice(11);
+  return 'on ' + w;
 }
 
 /**
- * The confirm's question and its note: "Revert to the version saved at 14:32?" (or "Revert to “sent to the editor”,
- * saved at 14:32?" for a named one; "saved on 24 Dec, 14:32" another day), then "Your changes since then are kept as a
- * version you can go back to."
+ * The confirm's question and its note: "Revert to the version saved at 2:32 PM?" (or "Revert to “sent to the
+ * editor”, saved at 2:32 PM?" for a named one; "saved on Dec 24, 6:46 PM" another day), then "Your changes since
+ * then are kept as a version you can go back to."
  * @returns {{ question: string, note: string }}
  */
 export function revertQuestion(target, { now = Date.now(), locale } = {}) {
-  const when = revertWhen(target?.at, { now, locale });
-  const at = /,/.test(when) ? `on ${when}` : `at ${when}`;
+  const at = revertAt(target?.at, { now, locale });
   const verb = target?.kind === 'saved' ? 'saved' : 'kept';
   const question = target?.name ? `Revert to “${target.name}”, ${verb} ${at}?` : `Revert to the version ${verb} ${at}?`;
   return { question, note: 'Your changes since then are kept as a version you can go back to.' };

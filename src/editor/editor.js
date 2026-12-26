@@ -30,11 +30,11 @@ import { paginate, sheetCSS } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
-import { revertTargets, revertState, planRevert, revertWhen, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
+import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs } from './floating.js';
-import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -822,11 +822,14 @@ export function mountEditor(root, options = {}) {
   // :focus-visible when a select is clicked, so a click drew a thick ring outside its border while the browser's own
   // menu opened over it: the select looked doubled (Randal, 25 Dec 2026). The ring now comes only from the keyboard:
   // Tab to it, or a key pressed in it (not Escape, which only closes its menu).
-  const dialogSelect = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog select');
-  document.addEventListener('focusin', e => { if (dialogSelect(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
-  document.addEventListener('pointerdown', e => { if (dialogSelect(e.target)) e.target.classList.remove('di-ring'); }, true);
+  // A dialog's buttons too: a dialog opened with the mouse puts focus on one by script (Revert's Cancel), and Safari
+  // matches :focus-visible on any focus by script when nothing had focus (it never focuses a clicked button), so a thick
+  // ring stood a gap outside the button's border, doubled, where no ring should be (Randal, 26 Dec 2026).
+  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button)');
+  document.addEventListener('focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
+  document.addEventListener('pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
   document.addEventListener('keydown', e => {
-    if (dialogSelect(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
+    if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
@@ -3275,7 +3278,7 @@ export function mountEditor(root, options = {}) {
   // Automatic versions after a pause, every few minutes while typing, on leaving, and around big changes; Save makes a
   // saved one; Restore keeps the current text first and is one Undo step. One add at a time, in order.
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace', merge: 'merge' };
-  const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const hhmm = iso => timeLabel(iso);
   let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null, revived = 0;
   const historyPanels = { compare: null, authorship: null };   // Tools → Compare versions… and Who wrote what
   const where = () => vstore?.where || 'the store';
@@ -3414,7 +3417,7 @@ export function mountEditor(root, options = {}) {
       updateRevert();
     } catch { /* the store couldn't be listed now: Revert stays as it was */ }
   }
-  const revertLabel = v => (v.name ? `“${v.name}”, ` : 'the version ') + `${v.kind === 'saved' ? 'saved' : 'kept'} ${/,/.test(revertWhen(v.at)) ? 'on' : 'at'} ${revertWhen(v.at)}`;
+  const revertLabel = v => (v.name ? `“${v.name}”, ` : 'the version ') + `${v.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(v.at)}`;
   function drawRevertNamed() {
     if (!revertNamed) return;
     const { named, more } = revertCache.targets;
@@ -3437,7 +3440,7 @@ export function mountEditor(root, options = {}) {
     if (revertButton) {
       revertButton.setAttribute('aria-disabled', String(!st.enabled));
       revertButton.title = !last ? 'Nothing saved yet to go back to'
-        : st.why === 'same' ? `The text is the version ${last.kind === 'saved' ? 'saved' : 'kept'} at ${revertWhen(last.at)}: nothing to revert`
+        : st.why === 'same' ? `The text is the version ${last.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(last.at)}: nothing to revert`
           : `Go back to ${revertLabel(last)}`;
     }
     named.forEach((v, i) => { const b = revertNamedItems[i]; if (b) b.disabled = !revertStateOf(v, current).enabled; });

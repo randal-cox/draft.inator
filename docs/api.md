@@ -506,7 +506,7 @@ reference and definition marker, numbered as the preview numbers them (code, esc
 | `planRestore({ current, latest, chosen })`, `applyReplace(text, r)` | Restore's steps |
 | `COMPARE_LIMITS`, `compareVersions(before, after)`, `lineDiff(before, after)` | Comparisons for the panel |
 | `textHash(str)`, `pack(text)`, `unpack(stored)` | Storage |
-| `whenLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
+| `whenLabel(iso)`, `timeLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
 | `countWords`, `wordDelta` | Re-exported from `words.js` |
 | `ACTOR_KINDS`, `normalizeActor(a)`, `normalizeSources(list, length)` | Who made a version (a person, a model, or the system), and the stretches others composed |
 
@@ -522,8 +522,9 @@ Revert, pure ([Revert](versions-and-save.md#revert)): `revertTargets(infos, { li
 newest saved version; the newest named versions, at most `REVERT_NAMED_LIMIT`, 5; whether there are more),
 `revertState({ target, targetText, current })` → `{ enabled, why }` (`why`: `'none'`, `'reading'`, or `'same'`),
 `planRevert({ current, target })` (the steps: a `before-revert` version, the whole text replaced, a `restored` version
-with reason `revert`), `revertWhen(iso, { now, locale })` ("14:32", or "24 Dec, 14:32"), and
-`revertQuestion(target, { now, locale })` → `{ question, note }` (the confirm's words).
+with reason `revert`), `revertWhen(iso, { now, locale })` ("6:46 PM", "Yesterday, 6:46 PM", or "Dec 24, 6:46 PM",
+as `whenLabel` writes it), `revertAt(iso, { now, locale })` ("at 6:46 PM", "yesterday at 6:46 PM", or "on Dec 24,
+6:46 PM"), and `revertQuestion(target, { now, locale })` → `{ question, note }` (the confirm's words).
 
 ### file-menu.js
 
