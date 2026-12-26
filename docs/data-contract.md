@@ -160,6 +160,11 @@ cite.inator's marker grammar (0.6), shown with the default keyword:
   `{cite evidence}`, and `{cite credit}` are not citations of a work, and the block leaves them alone. A work whose id only starts
   with one of those words (`list-2001`) is a citation. This follows citation.inator exactly and is tested against its
   `markerKind` (`test/conformance.test.js`).
+- A quoted value is read whole, as citation.inator reads it (its shared compatibility fixtures, 5ca53a5): braces
+  inside quotes are part of the value, so `{cite a | prefix:"see {ref eq:a}"}` opens in the form and goes back as
+  written but for its cue. Its `{ref …}` is part of the citation, as maths in a citation is, and isn't numbered as a
+  reference of its own. A marker with a quote left open (`{cite a cue:"unfinished}`) is malformed in citation.inator;
+  the block doesn't open it, so it stays exactly as written and saving never rewrites it.
 - A placeholder from an import, `{cite pending-… | cue:"Rivera, 2020" | comment:"Original: (Rivera, 2020) …"}`
   (cite.inator 0.6; 0.5.1 wrote `unresolved:"(Rivera, 2020)"`), is a citation of a staged work and opens in the
   form like any other; its options are kept as written.
@@ -911,5 +916,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   opening line, and the delimiter row run in linear time; they match exactly what they did.
 - 0.6.0 (a fix, approved by Randal): footnote ids are unique. Two labels that make the same id (`[^a.b]` and
   `[^a-b]`) no longer share it: the note used first keeps it, later ones add `-2`, `-3`, … (above, "The Markdown").
+- Unreleased (a fix, for Randal to approve): the Cite block reads a quoted value whole, as citation.inator's
+  `markerKind` does. A marker with braces inside a quoted value now opens; one with a quote left open no longer
+  does, so the block can't rewrite it (above, "Cite"). On text with no quote the pattern matches what it did.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

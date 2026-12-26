@@ -28,12 +28,15 @@ export const FIGURE_PATTERN = /^\{figure ((?:[^{}\\\n]|\\.|\{(?:[^{}\\\n]|\\.|\{
  * The Cite block's tag for a keyword (the same pattern as src/blocks/citation.js; a test keeps them equal). Each run of
  * spaces is taken whole (the spaces after the keyword, then each run inside, which must be followed by more of the
  * marker), so it runs in linear time: the older pattern let three quantifiers share one run of spaces, and "{cite "
- * with thousands of spaces and no closing brace took seconds. It matches exactly what the older one did, groups and
- * all (test/patterns.test.js).
+ * with thousands of spaces and no closing brace took seconds. A quoted value is read whole, as citation.inator's
+ * markerKind reads it: braces inside quotes are part of the value, and a quote left open means it isn't a marker
+ * (cite.inator's shared compatibility fixtures). The alternatives start with different characters (a plain one, a
+ * backslash, a quote, a space), and inside quotes too, so there is one way to read any text and it stays linear. On
+ * text with no quote it matches exactly what the 0.5.0 pattern did, groups and all (test/patterns.test.js).
  */
 export function citePattern(keyword = 'cite') {
   const kw = /^[a-z][a-z-]*$/.test(keyword || '') ? keyword : 'cite';
-  return new RegExp('\\{\\s*' + kw + '\\s+(?=\\S)(?!endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}]))((?:[^{}\\\\\\s]|\\\\.|\\s+(?=[^\\s}]))*)\\s*\\}');
+  return new RegExp('\\{\\s*' + kw + '\\s+(?=\\S)(?!endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}]))((?:[^{}\\\\\\s"]|\\\\.|"(?:[^"\\\\]|\\\\.)*"|\\s+(?=[^\\s}]))*)\\s*\\}');
 }
 
 const LABEL_VALUE = /^[a-z][a-z0-9]*:[a-z0-9][a-z0-9_-]*$/;

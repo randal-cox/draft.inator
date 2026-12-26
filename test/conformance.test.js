@@ -20,8 +20,21 @@ const markers = [
   // cite.inator 0.5.1: fields separated by spaces, the tags directive, directives with space-separated options.
   '{cite bell-1992-ritual locator:12}', '{cite bell-1992-ritual cue:"Bell 1992" locator:12 prefix:"see"}',
   '{cite a; b locator:3}', '{cite tags bell-1992-ritual methods:"Methods"}', '{cite endnote heading:"Notes"}',
-  '{cite local:tags}', '{cite tagsy-2001}'
+  '{cite local:tags}', '{cite tagsy-2001}',
+  // cite.inator's shared compatibility fixtures (5ca53a5): braces inside a quoted value are part of it.
+  '{cite work | prefix:"see {ref eq:a}"}', '{cite a | label:"x}" | locator:"{3}"}'
 ];
+
+// Malformed markers the block must leave as text (it would otherwise rewrite them). An unbalanced quote: from the
+// shared compatibility fixtures (5ca53a5).
+const malformed = ['{cite work cue:"unfinished}', '{cite a | prefix:"see}', '{cite a"b}', '{cite a | prefix:"x\\"}'];
+
+for (const marker of malformed) {
+  test(`${marker}: citation.inator calls it malformed, and the block doesn't open it`, () => {
+    assert.equal(markerKind(marker), 'malformed');
+    assert.equal(pattern.test(marker), false);
+  });
+}
 
 for (const marker of markers) {
   test(`${marker}: the block and citation.inator agree`, () => {

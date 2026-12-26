@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The Cite block reads quoted values as citation.inator does** (cite.inator's shared compatibility fixtures,
+  5ca53a5). `{cite work cue:"unfinished}`, a quote left open, is malformed in citation.inator; the block opened it and
+  saving wrote `cue:"\"unfinished"`, rewriting it silently. It is now left as text. `{cite work | prefix:"see
+  {ref eq:a}"}`, braces inside a quoted value, is a citation; the block now opens it and writes it back unchanged
+  but for its cue. The pattern stays linear (`citePattern` in numbering.js is the same); `test/conformance.test.js`
+  holds both, and `test/patterns.test.js` checks the pattern against a reference with quoted values.
 - **The command palette** (View → Command palette…, ⌘/ or Ctrl+/; roadmap 0.6.1). A small movable dialog near the top:
   a search field and every command the menus hold, menu-only ones and Tools items included, each with its icon, name,
   menu path ("Insert ▸ Break ▸ Page break"), and key. Matching is fuzzy and plain (new pure `src/editor/palette.js`:
