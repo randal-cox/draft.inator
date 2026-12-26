@@ -2,15 +2,16 @@
 // Serve the repository first, then run this:
 //   NO_OPEN=1 node scripts/serve.js 8849 &
 //   node test/browser/context-menu.check.cjs       (DRAFT_URL=… for another address; SHOT=file.png for a screenshot)
-// It needs Playwright (require('playwright')) with its Chromium. Under the demo's strict Content Security Policy, in
+// It needs Playwright (require('playwright')) with its Chromium (ENGINE=webkit for WebKit). Under the demo's strict Content Security Policy, in
 // Tidy view and in the plain text box: right-click on a selection, on a chip, and on empty text (each its own items);
 // Shift+F10 at the caret; arrow keys and Escape (focus back in the text); a click outside closing it; the menu kept
 // inside the window; Alt+right-click and `contextMenu: false` leaving the browser's own menu. Format ▸ and Insert ▸
 // (the menubar's submenus): on a ## heading, Heading 2 checked and changed to Heading 3; a submenu opened and closed by
 // the keyboard (Right, Left; Insert ▸ Break ▸); words selected in a heading still get Bold. A footnote's chips: Go to
 // note and back, Copy tag, Move, and Remove for a reference; no Remove or Move for a note's fixed marker.
+// Stop wrapping in Insert ▸ Break ▸, and Stop wrapping here at the top just after a floated figure (and only there).
 // SHOT2=file.png saves the menu on a heading with Format ▸ open.
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const assert = require('node:assert/strict');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8849/demo/editor/';
@@ -24,7 +25,7 @@ const TEXT = `The bell tolls twice beneath the water ${CITE}. Nobody answers it.
 
 async function open(browser, query = '', { look } = {}) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2 });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
+  if ((process.env.ENGINE || 'chromium') === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -56,7 +57,7 @@ const select = (page, a, z) => page.evaluate(([a, z]) => { const v = document.qu
 const focusName = page => page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a ? (a.className || a.tagName) + '|' + (a.getAttribute('role') || '') : ''; });
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[process.env.ENGINE || 'chromium'].launch();
   const { page, context } = await open(browser, '', { look: 'inator' });
 
   await check('Tidy: right-click on a selection: clipboard, formatting, and inserting, then Count…', async () => {
@@ -404,6 +405,47 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.deepEqual(pg.errors, []);
   });
   await plain.context.close();
+
+  // Stop wrapping (Randal, 26 Dec 2026: hard to find): in Insert ▸ Break ▸ with the other breaks, and at the top as
+  // "Stop wrapping here" only just after a floated figure or box.
+  const FIG = '{figure /uploads/red-mask.png | alt:"A mask" | caption:"A mask" | align:right | width:third | wrap:yes}';
+  const FLOAT = `${FIG}\n\nBeside the figure, a few words.\n\nStill beside it.\n`;
+  for (const query of ['', '&tidy=off']) {
+    const where = query ? 'Plain' : 'Tidy';
+    const w = await open(browser, query);
+    await check(`${where}: Stop wrapping in Insert ▸ Break ▸, and Stop wrapping here just after a floated figure`, async () => {
+      const pg = w.page;
+      await pg.evaluate(t => { window.draftEditor.text = t; }, FLOAT);
+      await pg.waitForTimeout(200);
+      // At a caret just after the figure (the start of the paragraph after it), from the keyboard (Shift+F10).
+      const caret = async at => { await pg.evaluate(n => { window.draftEditor.focus(); }, at);
+        await pg.evaluate(n => { const h = document.querySelector('.di-tidy-host'); if (h?.tidyView) h.tidyView.dispatch({ selection: { anchor: n } }); else document.querySelector('.di-source').setSelectionRange(n, n); }, at); };
+      await caret(FLOAT.indexOf('Beside'));
+      await pg.keyboard.press('Shift+F10');
+      await menu(pg).waitFor({ timeout: 2000 });
+      const top = await labels(pg);
+      assert.ok(top.includes('Stop wrapping here'), top.join(', '));
+      assert.ok(top.indexOf('Stop wrapping here') < top.indexOf('Insert ▸'), 'beside Insert ▸');
+      assert.deepEqual(await subLabels(pg, 'break'), ['Page break', 'Column break', 'Section break', 'Stop wrapping']);
+      await pg.locator('.di-context-menu [data-ctx=wrap-here]').click();
+      await pg.waitForTimeout(150);
+      assert.equal(await text(pg), FLOAT.replace('\n\nBeside', '\n\n{break wrap}\n\nBeside'), 'the break went in after the figure');
+      // There now, it isn't offered again; nor inside a paragraph, which still has it in Insert ▸ Break ▸.
+      await caret((await text(pg)).indexOf('Beside'));
+      await pg.keyboard.press('Shift+F10');
+      await menu(pg).waitFor({ timeout: 2000 });
+      assert.ok(!(await labels(pg)).includes('Stop wrapping here'), 'not with a {break wrap} already next');
+      await pg.keyboard.press('Escape');
+      await caret((await text(pg)).indexOf('few'));
+      await pg.keyboard.press('Shift+F10');
+      await menu(pg).waitFor({ timeout: 2000 });
+      assert.ok(!(await labels(pg)).includes('Stop wrapping here'), 'not inside a paragraph');
+      assert.ok((await subLabels(pg, 'break')).includes('Stop wrapping'));
+      await pg.keyboard.press('Escape');
+      assert.deepEqual(pg.errors, []);
+    });
+    await w.context.close();
+  }
 
   const off = await open(browser, '&contextmenu=off');
   await check('contextMenu: false leaves the browser\'s own menu', async () => {

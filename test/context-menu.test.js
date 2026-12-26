@@ -19,7 +19,7 @@ const lineOf = (text, at) => lineContext(text, at, { tables: findTables(text), b
 test('on a selection: Cut, Copy, Paste; Bold, Italic, Link; then Format ▸ and Insert ▸; then Count…', () => {
   assert.equal(menu({ kind: 'selection', has: ALL }),
     'cut copy paste | bold italic link | format[strike sup sub code | h1 h2 h3 normal✓ | quote ul ol] ' +
-    'insert[citation reference footnote | equation figure box table | break[break-page break-column break-section]] | count');
+    'insert[citation reference footnote | equation figure box table | break[break-page break-column break-section break-wrap]] | count');
 });
 
 test('on a chip: that chip\'s Edit…, Remove, Copy tag, and Move, and nothing for text', () => {
@@ -38,7 +38,7 @@ test('on a footnote\'s chips: Edit… names where it goes; a note\'s marker, fix
 
 test('on empty text: Paste, then Insert ▸, then Format ▸ (the line\'s heading level, Quote, lists)', () => {
   assert.equal(menu({ kind: 'empty', has: ALL }),
-    'paste | insert[citation reference footnote | equation figure box table | break[break-page break-column break-section]] ' +
+    'paste | insert[citation reference footnote | equation figure box table | break[break-page break-column break-section break-wrap]] ' +
     'format[h1 h2 h3 normal✓ | quote ul ol] | count');
 });
 
@@ -216,4 +216,16 @@ test('Remove on lines of their own: the lines and one blank line; a box\'s start
   const close = { from: b.indexOf('{/box}'), to: b.indexOf('{/box}') + 6, kind: 'box-end' };
   assert.equal(apply(b, removeChip(b, open, { pair: close })), 'Before.\n\nInside, kept.\n\nAfter.\n');
   assert.equal(apply(b, removeChip(b, close, { pair: open })), 'Before.\n\nInside, kept.\n\nAfter.\n');
+});
+
+test('Stop wrapping: in Insert ▸ Break ▸ always, and at the top as Stop wrapping here only just after a floated figure or box', () => {
+  assert.match(sub({ kind: 'empty', has: ALL }, 'insert'), /break\[break-page break-column break-section break-wrap\]/);
+  assert.ok(!ids({ kind: 'empty', has: ALL }).includes('wrap-here'), 'not offered at the top elsewhere');
+  assert.deepEqual(ids({ kind: 'empty', has: ALL, afterFloat: true }).slice(0, 5), ['paste', '|', 'wrap-here', 'insert', 'format']);
+  const it = contextMenuItems({ kind: 'empty', has: ALL, afterFloat: true }).find(x => x.id === 'wrap-here');
+  assert.equal(it.label, 'Stop wrapping here');
+  // Only at a caret, only where breaks are offered, and not in a heading, a list, a quote, a table, or code.
+  assert.ok(!ids({ kind: 'selection', has: ALL, afterFloat: true }).includes('wrap-here'));
+  assert.ok(!ids({ kind: 'empty', has: { ...ALL, break: false }, afterFloat: true }).includes('wrap-here'));
+  assert.ok(!ids({ kind: 'empty', has: ALL, afterFloat: true, line: { heading: 2 } }).includes('wrap-here'));
 });
