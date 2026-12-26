@@ -162,7 +162,9 @@ const centre = async loc => { const b = await loc.boundingBox(); return { x: b.x
     const refs = page.locator('.di-tidy-host >> .di-tidy-footnote');
     assert.equal(await refs.count(), 2);
     assert.deepEqual(await refs.evaluateAll(els => els.map(e => e.dataset.words)), ['1', '2'], 'numbered in order of use');
-    assert.match(await refs.first().getAttribute('title'), /^Footnote 1: “The bell is cracked, they say\.”/);
+    // Its name says how to open it; its note is in its description, the tooltip shown on hover (explain.js).
+    assert.match(await refs.first().getAttribute('aria-label'), /^Footnote 1: “The bell is cracked, they say\.”/);
+    assert.match(await refs.first().getAttribute('aria-description'), /^Footnote 1, which reads “The bell is cracked, they say\.”/);
     assert.equal(await page.locator('.di-tidy-host >> .di-tidy-footnote-def').count(), 2);
     assert.deepEqual(await page.locator('.di-tidy-host >> .di-tidy-footnote-def').evaluateAll(els => els.map(e => e.dataset.words)), ['2', '1']);
     assert.equal(await text(page), FN, 'showing chips changes nothing');

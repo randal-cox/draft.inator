@@ -1,0 +1,178 @@
+// draft.inator: "explain this chip". Hovering or focusing a chip in Tidy view shows one plain sentence saying what
+// it does ("Cites Bell 1992, page 94, shown as “Bell 1992, 94”."), and screen readers get the same sentence as the
+// chip's description. Each function here builds the sentence for one kind of chip from the parsed tag. They are pure
+// (no window, no document), so Node tests each one (test/explain.test.js).
+//
+// The rule is no narration: one sentence, saying what the tag does, factual. No "Click to…" (the chip's name says how
+// to open it), no "This chip…", and nothing guessed: a value this doesn't know is named as written.
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** A small count in words ("two"), a larger one in digits. */
+export const countWord = n => (Number.isInteger(n) && n >= 0 && n < NUMBER_WORDS.length ? NUMBER_WORDS[n] : String(n));
+const plural = (n, one, many = one + 's') => `${countWord(n)} ${n === 1 ? one : many}`;
+const flat = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+const quoted = s => `“${flat(s)}”`;
+/** A list in words, with the Oxford comma: "a", "a and b", "a, b, and c". */
+export function listWords(list) {
+  const xs = list.filter(Boolean);
+  if (xs.length < 3) return xs.join(' and ');
+  return `${xs.slice(0, -1).join(', ')}, and ${xs[xs.length - 1]}`;
+}
+const sentence = s => { const t = flat(s); return !t ? '' : t[0].toUpperCase() + t.slice(1) + (/[.!?][”’"]?$/.test(t) ? '' : '.'); };
+const cut = (s, n) => { const t = flat(s); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+
+/** A page or section as it reads: "page 94", "pages 4–6", or the locator as written ("chapter 3", "pp. 4–6"). */
+export function locatorWords(locator) {
+  const l = flat(locator);
+  if (!l) return '';
+  if (/^\d+$/.test(l)) return `page ${l}`;
+  if (/^\d+\s*[-–]\s*\d+$/.test(l)) return `pages ${l.replace(/\s*[-–]\s*/, '–')}`;
+  return l;
+}
+
+/**
+ * A citation: `items` as the Cite block reads them (`{ work, cue, locator, prefix, form }`), `shown` the words the
+ * chip shows ("(Bell 1992, 94)"; its outer brackets are dropped).
+ * "Cites Bell 1992, page 94, shown as “Bell 1992, 94”."
+ */
+export function explainCitation(items = [], { shown = '' } = {}) {
+  const works = (items || []).filter(Boolean).map(it => {
+    const name = flat(it.cue || it.note || it.work) || 'a work';
+    const bits = [it.prefix && `after ${quoted(it.prefix)}`, locatorWords(it.locator), it.form === 'narrative' && 'read as part of the sentence',
+      it.form === 'author' && 'by its author alone', it.form === 'year' && 'by its year alone'].filter(Boolean);
+    return [name, ...bits].join(', ');
+  });
+  if (!works.length) return 'Cites no work yet.';
+  const words = flat(shown).replace(/^\((.*)\)$/, '$1');
+  // Works are parted by semicolons, since a work's own words may hold commas ("Bell 1992, page 94; and Cox 1995").
+  const all = works.length === 1 ? works[0] : `${works.slice(0, -1).join('; ')}; and ${works[works.length - 1]}`;
+  return sentence(`Cites ${all}${words ? `, shown as ${quoted(words)}` : ''}`);
+}
+
+const STARTS = { 'new-page': 'on a new page', continuous: 'on the same page', odd: 'on the next odd page', even: 'on the next even page' };
+const FIRST = { same: 'with the same header and footer on its first page', no_header: 'with no header on its first page', blank: 'with no header or footer on its first page' };
+/**
+ * A break (breaks.js, findBreaks): `{ type, begins, columns, firstPage }`.
+ * "Starts a new section on the same page, in two columns."
+ */
+export function explainBreak(b = {}) {
+  switch (b.type) {
+    case 'page': return 'Starts a new page here in print and PDF.';
+    case 'column': return 'Starts the next column here, in a section with columns.';
+    case 'wrap': return 'Stops text wrapping beside the floated figure or box above.';
+    case 'section': {
+      const cols = b.columns > 1 ? `in ${countWord(b.columns)} columns` : '';
+      return sentence(['Starts a new section ' + (STARTS[b.begins || 'new-page'] || `starting ${quoted(b.begins)}`), cols, FIRST[b.firstPage]].filter(Boolean).join(', '));
+    }
+    default: return sentence(`A ${quoted(b.type || '?')} break, a kind this editor doesn’t know, kept as written`);
+  }
+}
+
+/**
+ * A box's opening line (box.js, findBoxes: `{ title, preset, presetLabel, float, width, fill }`, the title in plain words).
+ * "Draws a border around the text down to its end line, titled “Read aloud”, floated right."
+ */
+export function explainBox(box = {}) {
+  const bits = [box.title ? `titled ${quoted(box.title)}` : box.preset ? `in the ${box.presetLabel || box.preset} style` : '',
+    box.float && box.float !== 'none' && `floated ${box.float}, with text wrapping beside it`,
+    box.width && box.width !== 'full' && box.width !== 'fit' && `${box.width} wide`];
+  return sentence(['Draws a border around the text down to its end line', ...bits.filter(Boolean)].join(', '));
+}
+/** A box's end line: "Ends the box “Read aloud”." */
+export function explainBoxEnd(box = {}) { return box.title ? `Ends the box ${quoted(box.title)}.` : 'Ends the box opened above.'; }
+
+/**
+ * An audience passage (`{access …}`, #134): `{ audience }`, a role or a list of roles.
+ * "Only reviewers see this passage."
+ */
+export function explainAccess({ audience } = {}) {
+  const list = (Array.isArray(audience) ? audience : String(audience || '').split(/[\s,]+/)).map(flat).filter(Boolean);
+  if (!list.length) return 'Marks a passage for an audience it doesn’t name, kept as written.';
+  const who = list.map(a => ({ public: 'everyone', reviewer: 'reviewers', reviewers: 'reviewers', member: 'members', members: 'members', editor: 'editors', editors: 'editors' }[a] || a));
+  if (who.includes('everyone')) return 'Everyone sees this passage.';
+  return sentence(`Only ${listWords(who)} see this passage`);
+}
+
+/**
+ * A comment's anchor (comments.js): `thread` (`{ messages: [{ by }], open, urgent }`, or null), `point`, `unclosed`,
+ * `end` (the end line of a stretch).
+ * "Comment by Mara Ellison, 2 replies, urgent."
+ */
+export function explainComment({ thread = null, point = false, unclosed = false, end = false, id = '' } = {}) {
+  if (!thread) return sentence(`A comment${id ? ` (${id})` : ''} whose thread isn’t in this document`);
+  const by = flat(thread.messages?.[0]?.by) || 'someone';
+  if (end) return `Ends the words ${by} commented on.`;
+  const replies = Math.max(0, (thread.messages?.length || 0) - 1);
+  const head = `${thread.open === false ? 'Resolved comment' : 'Comment'}${point ? ' at a point' : ''} by ${by}`;
+  return sentence([head, replies && plural(replies, 'reply', 'replies'), thread.urgent && thread.open !== false && 'urgent', unclosed && 'with no end line'].filter(Boolean).join(', '));
+}
+
+/**
+ * A footnote: a reference (`{ n, label, note }`) or, with `definition`, the note's own label (`{ n, label, first, uses }`).
+ * "Footnote 1, which reads “The keeper’s notes say three.”" / "Holds the text of footnote 1, used twice."
+ */
+export function explainFootnote({ n = null, label = '', note = '', definition = false, first = true, uses = 1 } = {}) {
+  const name = n ? `footnote ${n}` : `the note [^${label}]`;
+  if (definition) {
+    if (!first) return `A second note labelled [^${label}]; readers see only the first.`;
+    if (!uses) return `Holds the text of the note [^${label}], which the text never uses, so readers don’t see it.`;
+    return sentence(`Holds the text of ${name}, used ${uses === 1 ? 'once' : uses === 2 ? 'twice' : countWord(uses) + ' times'}`);
+  }
+  const words = cut(String(note).replace(/\[\^[^\]\s]+\]/g, '').replace(/[*_`~]+/g, ''), 60);
+  return sentence(`${name[0].toUpperCase() + name.slice(1)}${words ? `, which reads ${quoted(words)}` : ', with no text yet'}`);
+}
+
+/**
+ * A header or footer block's line (pages.js, findSlotBlocks): `{ row, col, used, end }`.
+ * "Sets this section’s header, on the left, on every page."
+ */
+export function explainSlot({ row = 'header', col = 'left', used = true, end = false } = {}) {
+  const where = col === 'center' || col === 'centre' ? 'in the centre' : `on the ${col}`;
+  if (end) return `Ends the text of this section’s ${row}, ${where}.`;
+  if (!used) return `A second ${row} for the ${col} in this section, which is ignored.`;
+  return `Sets this section’s ${row}, ${where}, on every page.`;
+}
+
+/**
+ * Maths (crossref.js, findMath): `{ tex, display, label }`, with `number` (its "Eq. 3", where it is numbered).
+ * "Equation 3 (eq:depth), on a line of its own: E = mc^2."
+ */
+export function explainEquation({ tex = '', display = false, label = null, number = '' } = {}) {
+  const head = number ? `${number}${label ? ` (${label})` : ''}` : display ? 'An equation' : 'Maths in the line';
+  return sentence(`${head}${display ? ', on a line of its own' : ''}: ${cut(tex, 80)}`);
+}
+
+/**
+ * A cross-reference (`{ref eq:depth}`): `{ label, words }`, `words` as the preview numbers it ("Eq. 1").
+ * "Shows “Eq. 1”, the number of eq:depth, kept up to date."
+ */
+export function explainRef({ label = '', words = '' } = {}) {
+  return words ? `Shows ${quoted(words)}, the number of ${label}, kept up to date.` : `Points to ${label}, which nothing in the text is labelled.`;
+}
+
+/**
+ * A table (tables.js, tableSummary): `{ name, title, size }` and its `headings`.
+ * "Table 2, “Themes by sample”, 3 columns by 5 rows, headed Theme, Count, and Share."
+ */
+export function explainTable({ name = 'Table', title = '', columns = 0, rows = 0, headings = [] } = {}) {
+  const hs = headings.map(flat).filter(Boolean);
+  return sentence([name, title && quoted(title), `${plural(columns, 'column')} by ${plural(rows, 'row')}`,
+    hs.length && `headed ${listWords(hs.length > 4 ? [...hs.slice(0, 4), 'more'] : hs)}`].filter(Boolean).join(', '));
+}
+
+/**
+ * A figure: `{ name, src, caption, live, settings }`; `live` the renderer's label for a `js:` figure ("Wave"), or
+ * true when this page hasn't registered it; `settings` its written options, `[[key, value]]`, in the tag's order.
+ * "Figure 2 (live: Wave), frequency 2, amplitude .60."
+ */
+export function explainFigure({ name = '', src = '', caption = '', live = null, settings = [] } = {}) {
+  const head = name || 'A figure';
+  if (live) {
+    const what = typeof live === 'string' ? live : `${src.replace(/^js:/, '')}, not drawn on this page`;
+    const shown = settings.slice(0, 3).map(([k, v]) => `${k} ${flat(v)}`);
+    if (settings.length > 3) shown.push(`${plural(settings.length - 3, 'more setting')}`);
+    return sentence([`${head} (live: ${what})`, ...shown].join(', '));
+  }
+  const file = String(src || '').split('/').pop();
+  return sentence([`${head}${file ? ` (image: ${file})` : ', with no image yet'}`, caption && `captioned ${quoted(cut(caption, 70))}`].filter(Boolean).join(', '));
+}

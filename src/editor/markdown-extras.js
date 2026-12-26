@@ -15,6 +15,7 @@
 //   marked.use(markdownExtras(marked));
 
 import { fenceMarks, codeFinder } from './code.js';
+import { explainFootnote } from './explain.js';
 
 const slug = s => String(s).replace(/[^\w-]/g, '-');
 
@@ -135,6 +136,7 @@ export function footnoteChips(markdown) {
   for (const r of refs) {
     const name = r.n ? `Footnote ${r.n}` : `Footnote [^${r.label}]`;
     out.push({ from: r.start, to: r.end, kind: 'footnote', label: r.label, text: r.n ? String(r.n) : r.label,
+      explain: explainFootnote({ n: r.n, label: r.label, note: r.note }),
       title: `${name}${quoted(r.note)}. Click, or press Enter just before it, to go to the note.` });
   }
   for (const d of defs) {
@@ -142,6 +144,7 @@ export function footnoteChips(markdown) {
       : !d.uses ? `The note [^${d.label}], not used in the text, so readers won’t see it. Its text follows.`
         : `The note for footnote ${d.n}, used ${d.uses === 1 ? 'once' : d.uses + ' times'}; its text follows. Click, or press Enter just before it, to go to where it’s used.`;
     out.push({ from: d.start, to: d.end, kind: 'footnote-def', label: d.label, fixed: true,
+      explain: explainFootnote({ definition: true, n: d.n, label: d.label, first: d.first, uses: d.uses }),
       text: d.first && d.n ? String(d.n) : d.first ? 'not used' : 'repeat', title });
   }
   return out.sort((a, b) => a.from - b.from);

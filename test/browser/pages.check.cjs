@@ -9,6 +9,7 @@
 // footers ("Page {page} of {pages}", the same on the first page), a masthead block at the upper left (a synthetic mark,
 // "Example Press", and a line under it), and two sections that set a header of their own with {header right} blocks,
 // the first with no header on its first page ({break section | first_page:no_header}), the last setting it back.
+// ?sample=columns opens a note whose two-column section holds a box too tall for its first column.
 // SHOTS=dir saves paged-brand.png (a page with the masthead) and page-grid-expanded.png (a slot opened out) there.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -349,6 +350,32 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     const chips = [...await words('.di-tidy-slot'), ...await words('.di-tidy-slot-end')];
     assert.ok(chips.includes('Header, right') && chips.includes('End of header') && chips.includes('Footer, left'), JSON.stringify(chips));
     assert.equal(await page.locator('.di-tidy-host >> .cm-line', { hasText: 'Part three: {section}' }).count(), 1, 'the slot\'s text is a plain line');
+    await context.close();
+  });
+
+  await check('Columns (?sample=columns): a box that doesn\'t fit goes on in the next column, then the next page; the cursor is followed to its part', async () => {
+    const { page, context } = await open(browser, '?sample=columns&tidy=off');
+    await waitPages(page);
+    const boxes = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheet')].map(s => {
+      const body = s.querySelector('.di-sheet-body'), b = body.getBoundingClientRect(), mid = b.left + b.width / 2;
+      return [...body.querySelectorAll('.di-box')].map(x => ({ cols: [...x.getClientRects()].map(r => (r.left < mid ? 1 : 2)), over: body.scrollHeight - body.clientHeight }));
+    }));
+    assert.deepEqual(boxes[0].map(b => b.cols), [[1, 2]], 'page 1: the box starts in the first column and goes on in the second: ' + JSON.stringify(boxes));
+    assert.equal(boxes[1].length, 1, 'and only then on page 2');
+    assert.ok(boxes.flat().every(b => b.over <= 1), 'nothing runs over a page');
+    // The cursor in the box's third paragraph, which goes on to page 2: the part there is marked, one mark at a time.
+    const marked = async phrase => page.evaluate(async phrase => {
+      const ta = document.querySelector('textarea.di-source'), at = ta.value.indexOf(phrase) + phrase.length;
+      ta.focus(); ta.setSelectionRange(at, at);
+      ta.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 400));
+      return [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-here')].map(h => ({ page: h.closest('.di-sheet').dataset.page, text: h.textContent.trim().slice(0, 30) }));
+    }, phrase);
+    assert.deepEqual((await marked('The ferry at Hollowmere')).map(m => m.page), ['1']);
+    const late = await marked('these he never charged');
+    assert.equal(late.length, 1, 'one mark at a time');
+    assert.equal(late[0].page, '2', 'the part on page 2: ' + JSON.stringify(late));
+    assert.deepEqual(page.errors, []);
     await context.close();
   });
 

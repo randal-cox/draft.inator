@@ -78,7 +78,7 @@ when captions are all there is):
   style**: as in the file (`{box | border:… | style:… | fill:…}`), a preset (the site's or the built-in ones: only
   its name is written, `{box note}`), or **a box style named…** here (`{box tip | style:dotted | fill:#efefef}`: the
   name with the file's look). A style named here becomes **a site preset** (Randal: yes): the editor knows it at once,
-  and hands it to the host to keep (the `boxes` option's `save`, [data contract](data-contract.md#windowdraft_boxes-the-sites-box-presets-unreleased));
+  and hands it to the host to keep (the `boxes` option's `save`, [data contract](data-contract.md#windowdraft_boxes-the-sites-box-presets-060));
   with that, the boxes are written with the name alone (`{box tip}`) and follow the preset when the site changes it.
   A name that is already a preset's means that preset, as it is. **Use the
   bold first line as the title** where there is one ("1 of 4 have one"). **Choose one by one** opens the group into

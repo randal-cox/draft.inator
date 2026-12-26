@@ -7,13 +7,13 @@ and the host taking it.
 
 The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a theme, so a release says something.
 Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
-only the toolbar (#163) had merged by then. The older sections further down hold the detail and history.
+the toolbar (#163) and Revert (#168) merged before 0.6.0 and are in it. The older sections further down hold the detail and history.
 
 ### 0.6.1 · "Smoothing"
 
 Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 
-- [ ] Revert to last save and to a named version (#168).
+- [x] Revert to last save and to a named version (#168).
 - [x] Toolbar and menus from one definition, with Customize toolbar (#163).
 - [ ] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
 - [ ] Status line options, with "kept in this browser" off where hosts save.
@@ -22,8 +22,8 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 - [ ] Page orientation per section.
 - [ ] Column gap, divider line, and balancing.
 - [ ] The `{heading}` running-head token.
-- [ ] "Explain this chip" on hover.
-- [ ] The command palette.
+- [x] "Explain this chip" on hover.
+- [x] The command palette.
 - [ ] Google Docs import, round two, if it merges soon; it is also the seed of 0.8 (#162, #167).
 
 ### 0.7 · "Who sees what"
@@ -42,7 +42,7 @@ Import and export.
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
 - [ ] DOCX import.
 - [ ] PDF import.
-- [ ] The Bug Wars test: Bug Wars imported, checked, and written back.
+- [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
 - [ ] Grouped review decisions for imports.
 - [ ] Clean Markdown export, with a list of what's lost.
 - [ ] DOCX export, the round trip with Google and Word, with a list of what's lost.

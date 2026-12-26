@@ -1844,3 +1844,23 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor .di-resizable.di-sized { box-sizing: border-box; max-width: none; max-height: none; }
 .di-editor .di-resizable.di-sized.di-dlg-own-body > form { height: 100%; max-height: none; }
 .di-editor .di-dlg-resize > .di-sr { bottom: 0; }
+
+/* The command palette (palette-dialog.js): small, near the top, a search field and the commands under it. */
+.di-editor dialog.di-palette-dialog { width: min(34rem, calc(100vw - 32px)); padding: .6rem .7rem .5rem; }
+.di-editor dialog.di-palette-dialog:not(.di-moved) { margin-top: 10vh; }
+.di-editor dialog.di-palette-dialog::backdrop { background: rgb(0 0 0 / .2); }
+.di-editor dialog.di-palette-dialog h2 { font: 600 .8rem/1.2 var(--di-sans); color: var(--di-muted); margin: 0 0 .4rem; }
+.di-palette-dialog .di-pal-field { width: 100%; box-sizing: border-box; font-size: 1rem; padding: .5rem .6rem; }
+.di-palette-dialog .di-pal-list { list-style: none; margin: .4rem 0 0; padding: 0; max-height: min(22rem, 55vh); overflow-y: auto; }
+.di-palette-dialog .di-pal-item { display: flex; align-items: center; gap: .55rem; padding: .3rem .5rem; border-radius: 6px; cursor: pointer; }
+.di-palette-dialog .di-pal-item[aria-selected="true"] { background: var(--di-accent); color: var(--di-accent-ink); }
+.di-palette-dialog .di-pal-item[aria-selected="true"] :is(.di-pal-path, .di-key, .di-pal-recent, .di-pal-face) { color: inherit; opacity: .9; }
+.di-palette-dialog .di-pal-off { opacity: .55; cursor: default; }
+.di-palette-dialog .di-pal-face { display: inline-flex; justify-content: center; align-items: center; width: 1.4rem; flex: none; color: var(--di-muted); }
+.di-palette-dialog .di-pal-face .di-icon { width: 1.1rem; height: 1.1rem; }
+.di-palette-dialog .di-pal-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.di-palette-dialog .di-pal-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-palette-dialog .di-pal-path { font-size: .78rem; color: var(--di-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-palette-dialog .di-pal-recent { font-size: .72rem; color: var(--di-muted); }
+.di-palette-dialog .di-pal-status { margin: .35rem .2rem 0; font-size: .78rem; color: var(--di-muted); }
+@media (forced-colors: active) { .di-palette-dialog .di-pal-item[aria-selected="true"] { outline: 2px solid Highlight; } }

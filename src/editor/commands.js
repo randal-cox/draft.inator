@@ -65,6 +65,37 @@ export const COMMAND_DEFS = Object.freeze([
     title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }
 ].map(d => Object.freeze(d)));
 
+/**
+ * Other words for commands, for the command palette (palette.js): typing one finds the command ("hr" or "line" finds
+ * Horizontal rule, "word" finds Count…). By command id, for the Format and Insert commands above and for the menubar's
+ * own (File, Edit, View, Tools). Words only: they change nothing a menu or a button shows.
+ */
+export const SYNONYMS = Object.freeze({
+  h1: ['title', 'heading'], heading: ['subheading', 'h2', 'section title'], h3: ['subsection'],
+  bold: ['strong', 'emphasis'], italic: ['emphasis', 'slant', 'em'], strike: ['strikeout', 'delete', 'cross out'],
+  sup: ['superscript', 'raise', 'power'], sub: ['subscript', 'lower'], link: ['url', 'hyperlink', 'web address'],
+  code: ['monospace', 'inline code'], codeblock: ['fenced code', 'pre', 'listing'], ul: ['bullets', 'unordered list'],
+  ol: ['numbers', 'ordered list'], quote: ['blockquote', 'quotation'],
+  equation: ['maths', 'math', 'formula', 'latex', 'tex'], figure: ['image', 'picture', 'photo', 'chart', 'graphic'],
+  table: ['grid', 'rows', 'columns', 'spreadsheet'], footnote: ['note', 'endnote'],
+  citation: ['cite', 'reference', 'source', 'bibliography'], reference: ['cross-reference', 'xref', 'ref', 'see figure'],
+  comment: ['note', 'annotate', 'remark', 'feedback'], rule: ['hr', 'line', 'divider', 'separator'],
+  'break-page': ['new page', 'page break'], 'break-column': ['new column'], 'break-section': ['new section', 'columns'],
+  'break-wrap': ['clear', 'stop wrap', 'float'], box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
+  edit: ['open', 'change block'],
+  'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
+  import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
+  versions: ['history', 'snapshots'], revert: ['undo all', 'go back', 'restore'], settings: ['document settings', 'preferences', 'options'],
+  print: ['pdf', 'paper'], undo: ['back'], redo: ['again'], 'select-all': ['everything'], find: ['search', 'replace'],
+  'find-versions': ['search history'], tidy: ['chips', 'markers'], toolbar: ['buttons'], 'toolbar-customize': ['buttons', 'arrange toolbar'],
+  plain: ['focus', 'distraction free', 'just text'], proofread: ['grammar', 'spelling', 'grammarly'],
+  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'],
+  count: ['word', 'word count', 'words', 'characters', 'length', 'statistics'], comments: ['threads', 'discussion', 'review'],
+  'compare-versions': ['diff', 'changes', 'compare'], 'who-wrote-what': ['authorship', 'blame', 'authors'],
+  'check-cues': ['citations', 'cues'], 'layout-toggle': ['preview', 'side by side'], 'view-web': ['web page'], 'view-pages': ['print layout', 'pagination'],
+  palette: ['commands', 'search menus', 'actions']
+});
+
 const R = 'row', M = 'menu', C = 'context';
 const at = (id, on, extra = {}) => Object.freeze({ id, on: Object.freeze(on), ...extra });
 

@@ -27,11 +27,13 @@ import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.j
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
+import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
+import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
 import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
-import { paginate, sheetCSS } from './paginate.js';
+import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
-import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
@@ -56,7 +58,7 @@ import { hasComments, stripComments, blankComments, commentPlaceholders, comment
 import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
-import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT } from './js-figures.js';
+import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
 import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, customPages, htmlSections, SLOTS } from './pages.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -728,7 +730,8 @@ export function mountEditor(root, options = {}) {
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
     ['View', [arrangeSub, viewSub, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
-      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
+      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose'), sep(),
+      COMMENT_ONLY ? null : mi('palette', 'Command palette…', { keyText: MAC ? '⌘/' : 'Ctrl+/' })]],
     ['Format', formatMenu],
     ['Insert', insertMenu],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
@@ -828,6 +831,12 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('keydown', () => { keyed = true; }, true);
   document.addEventListener('pointerdown', () => { keyed = false; }, true);
   document.addEventListener('mousedown', () => { keyed = false; }, true);
+  // Two ways it stayed on, or came back, without the keyboard (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue
+  // border round the whole pane). A click in the text while the ring was on left it on, since focus was already there
+  // and no focusin came: a pointer pressed in the text now takes it off. And a key pressed to leave the window (⌘Tab,
+  // ⌘⇧4 for a screenshot) counted when the browser gave focus back to the text on return: leaving the window forgets it.
+  window.addEventListener('blur', () => { keyed = false; });
+  sourceBox.addEventListener('pointerdown', () => sourceBox.classList.remove('di-ring'));
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
   // A dialog's select gets the same treatment (editor.css: its ring only with di-ring). Safari and Chromium both match
@@ -1192,7 +1201,9 @@ export function mountEditor(root, options = {}) {
           if (words) { if (chipWords.size > 2000) chipWords.clear(); chipWords.set(raw, words); }
           else { try { words = cite.toPreview(cite.fromBlock(b.match)); } catch { words = 'Citation'; } }
         }
-        out.push({ from: b.start, to: b.end, kind: 'citation', text: words, title: `Citation ${words}. Click, or press Enter just before it, to edit.` });
+        let explain = '';
+        try { explain = explainCitation(cite.fromBlock(b.match).items, { shown: words }); } catch { explain = ''; }
+        out.push({ from: b.start, to: b.end, kind: 'citation', text: words, explain, title: `Citation ${words}. Click, or press Enter just before it, to edit.` });
       }
     }
     // Every table is one chip (wrapped or bare): its icon, "Table 1", its title, and its headings or size. The table
@@ -1207,8 +1218,8 @@ export function mountEditor(root, options = {}) {
     for (const b of findSlotBlocks(text).blocks) {
       const where = `${b.row === 'header' ? 'Header' : 'Footer'}, ${b.col === 'center' ? 'centre' : b.col}`;
       const trim = (a, z) => ({ from: a + /^ */.exec(text.slice(a, z))[0].length, to: z - /[ \t]*$/.exec(text.slice(a, z))[0].length });
-      out.push({ ...trim(b.open.start, b.open.end), kind: 'slot', text: where, title: `${where}: this section’s ${b.row} on every page${b.used ? '' : ' (a second one for this place in the section: ignored)'}. The text below, to the end line, is what it says; it is never part of the text.` },
-        { ...trim(b.close.start, b.close.end), kind: 'slot-end', text: `End of ${b.row}`, title: `The end of this section’s ${where.toLowerCase()} text.` });
+      out.push({ ...trim(b.open.start, b.open.end), kind: 'slot', text: where, explain: explainSlot({ row: b.row, col: b.col, used: b.used }), title: `${where}: this section’s ${b.row} on every page${b.used ? '' : ' (a second one for this place in the section: ignored)'}. The text below, to the end line, is what it says; it is never part of the text.` },
+        { ...trim(b.close.start, b.close.end), kind: 'slot-end', text: `End of ${b.row}`, explain: explainSlot({ row: b.row, col: b.col, end: true }), title: `The end of this section’s ${where.toLowerCase()} text.` });
     }
     // References ({ref eq:depth}) read as the preview numbers them: "Eq. 1". One that points nowhere stays as written.
     // Numbered exactly as the preview numbers them (numberDocument, numbering.js).
@@ -1218,6 +1229,7 @@ export function mountEditor(root, options = {}) {
     for (const t of tables) {
       const n = byStart.get(t.start), d = tableSummary(t.table, t.options, n, plain, settings.words.tab);
       out.push({ from: t.start, to: t.end, kind: 'table', block: true, html: tableCard(t, d),
+        explain: explainTable({ name: d.name, title: d.title, columns: t.table.header.length, rows: t.table.rows.length, headings: t.table.header.map(c => plain(c)) }),
         title: `${d.description}${t.options?.caption ? '; caption: ' + plain(t.options.caption).replace(/[.\s]+$/, '') : ''}. Click, or press Enter just before it, to edit.` });
     }
     // A figure is a card too: a thumbnail of its image (as the preview finds it), "Figure 1" when it's numbered, and
@@ -1227,13 +1239,18 @@ export function mountEditor(root, options = {}) {
       let d = {}; try { d = figure.fromBlock(b.match); } catch { /* shown by its path */ }
       const n = d.label && numbers.get(d.label), name = n ? refText(d.label, numbers, names) : '';
       const what = plain(d.caption) || plain(d.alt) || d.src || 'image';
-      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what),
+      const js = /^js:([a-z][a-z0-9_-]*)$/.exec(d.src || '');
+      let settings = [];
+      if (js) { try { settings = parseFigure(b.match[0]).options.filter(x => x.key && !SHARED_OPTIONS.includes(x.key)).map(x => [x.key, x.raw]); } catch { settings = []; } }
+      const explain = explainFigure({ name, src: d.src || '', caption: plain(d.caption), settings,
+        live: js ? (figureRenderers().get(js[1])?.label || true) : null });
+      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what), explain,
         title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
     }
     for (const m of maths) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, names);
-      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
+      if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, explain: explainRef({ label: m.label, words }), title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
     }
     // Footnotes: a reference reads as the number the reader sees ("1", raised), a hint of its note on hover; a
     // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
@@ -1244,6 +1261,7 @@ export function mountEditor(root, options = {}) {
         const r = mathHTML(m, o.math.katex, { macros: o.math.macros });
         if (r.error) continue;
         out.push({ from: m.start, to: m.end, kind: m.display ? 'display' : 'math', html: r.html.replace(/<\/?(?:div|p)\b[^>]*>/g, ''),
+          explain: explainEquation({ tex: m.tex, display: m.display, label: m.label, number: m.label ? refText(m.label, numbers, names) || '' : '' }),
           title: `Equation ${m.tex}. Click, or press Enter just before it, to edit.` });
       }
     }
@@ -2002,8 +2020,10 @@ export function mountEditor(root, options = {}) {
       const words = (t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?') + (t?.urgent && t.open ? ' ⚑' : '');
       const about = t && t.messages.length ? threadSummary(t, 80) : 'no thread found';
       out.push({ from: a.open.start, to: a.open.end, kind: hidden ? 'comment-hidden' : t && !t.open ? 'comment-resolved' : 'comment', text: hidden ? '✓' : words,
+        explain: explainComment({ thread: t || null, point: a.point && !a.unclosed, unclosed: !!a.unclosed, id: a.id }),
         title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
       if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: hidden ? 'comment-hidden' : 'comment-end', text: hidden ? '·' : 'end',
+        explain: explainComment({ thread: t || null, end: true, id: a.id }),
         title: `The end of the comment ${a.id}. Click, or press Enter just before it, to open it.` });
     }
     return out;
@@ -2283,6 +2303,69 @@ export function mountEditor(root, options = {}) {
   }
   document.addEventListener('click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
   exitPlain.addEventListener('click', () => setPlain(false));
+
+  // ---------- The command palette (View → Command palette…, ⌘/ or Ctrl+/; palette.js, palette-dialog.js) ----------
+  // Every command the menus hold now, read from the menus as drawn: what a host turned off was never drawn, so it is
+  // never listed. Format and Insert come from the registry (commands.js) and run through it; the rest run as their
+  // menu items do. A command that can't run now (Edit away from a block, Revert with nothing to go back to) is listed,
+  // dimmed, with the reason.
+  const paletteRecent = createRecentStore();
+  const paletteItems = new Map();
+  const whyDisabled = (cmd, item) => {
+    if (cmd === 'edit') return 'put the cursor in a citation, figure, equation, reference, table, break, or box';
+    if (cmd === 'import') return 'turned off on this site for now';
+    if (cmd === 'revert') return revertButton?.title && !/^Go back/.test(revertButton.title) ? revertButton.title.replace(/^./, c => c.toLowerCase()) : 'nothing to go back to';
+    if (/^revert-named-/.test(cmd)) return 'the text already matches this version';
+    return item.title || 'not available now';
+  };
+  function paletteMenus() {
+    paletteItems.clear();
+    const read = nodes => [...nodes].flatMap(node => {
+      if (node.classList?.contains('di-subwrap')) {
+        const head = node.querySelector(':scope > [role=menuitem]'), menu = node.querySelector(':scope > [role=menu]');
+        if (!head || head.hidden) return [];
+        return [{ submenu: { label: head.querySelector('span:not(.di-key):not(.di-mi-icon)')?.textContent || '', items: read(menu.children) } }];
+      }
+      if (!node.matches?.('[role^=menuitem][data-cmd]')) return [];
+      const cmd = node.dataset.cmd;
+      if (cmd === 'palette' || (node.hidden && node !== editItem)) return [];
+      const pid = node.dataset.layout ? 'layout-' + node.dataset.layout : cmd;
+      const disabled = node.disabled || (cmd === 'edit' && editButton.disabled) || (REG.get(cmd) && !REG.isEnabled(cmd));
+      paletteItems.set(pid, node);
+      return [{ id: pid, label: node.querySelector('span:not(.di-mi-icon)')?.textContent || cmd, key: node.querySelector('kbd')?.textContent || '',
+        disabled, reason: disabled ? whyDisabled(cmd, node) : '' }];
+    });
+    return menus.map(m => ({ name: m.name, items: read(m.panel.children) }));
+  }
+  function runFromPalette(pid) {
+    const item = paletteItems.get(pid);
+    if (!item) return;
+    const cmd = item.dataset.cmd;
+    if (item.dataset.layout) setLayout(item.dataset.layout);
+    else if (REG.get(cmd)) REG.run(cmd);
+    else COMMANDS[cmd]?.();
+  }
+  async function openCommandPalette() {
+    if (COMMENT_ONLY || root.querySelector('.di-palette-dialog')) return;
+    closeMenu(false);
+    const { openPalette } = await import('./palette-dialog.js');
+    openPalette({ el, root, entries: () => paletteEntries(paletteMenus()), run: runFromPalette, recent: paletteRecent, announce,
+      face: e => { const f = paletteItems.get(e.id)?.querySelector('.di-mi-icon'); return f ? f.cloneNode(true) : null; },
+      keyName: e => e.key, focus: () => source.focus() });
+  }
+  COMMANDS.palette = openCommandPalette;
+  // ⌘/ (Ctrl+/) from anywhere in the editor, heard before the text pane (CodeMirror's own ⌘/ comments a line out,
+  // which Markdown has no use for); left alone while one of the editor's modal dialogs is open, or in another field.
+  if (!COMMENT_ONLY) addEventListener('keydown', e => {
+    if (e.defaultPrevented || !root.isConnected || !paletteShortcut(e, MAC)) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(root)) return;
+    let modal = false;
+    try { modal = !!root.querySelector('dialog:modal'); } catch { modal = !!root.querySelector('dialog[open]:not(.di-v-dialog)'); }
+    if (modal) return;
+    e.preventDefault(); e.stopPropagation();
+    openCommandPalette();
+  }, true);
 
   // ---------- Keys ----------
   document.addEventListener('keydown', e => {
@@ -2668,9 +2751,14 @@ export function mountEditor(root, options = {}) {
     const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
     const tidyOn = !!source.tidyOn;
     // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
-    const line = lineContext(v, a, { tables: findTables(v), boxes: findBoxes(v, { presets: BOX_PRESETS }).boxes, inCode: codeFinder(v) });
+    const boxes = findBoxes(v, { presets: BOX_PRESETS }).boxes;
+    const line = lineContext(v, a, { tables: findTables(v), boxes, inCode: codeFinder(v) });
+    // Just after a floated figure or box (its line, or its box's {box end}, then only blank lines): Stop wrapping here.
+    const floatEnds = kind !== 'empty' ? [] : [
+      ...(figure ? blocks(v).filter(b => b.kind === 'figure').filter(b => { try { const d = figure.fromBlock(b.match); return d.wrap && (d.align === 'left' || d.align === 'right'); } catch { return false; } }).map(b => b.end) : []),
+      ...boxes.filter(b => b.box.float === 'left' || b.box.float === 'right').map(b => b.close.end)];
     return {
-      kind, line, at: off + z, text: whole(),
+      kind, line, at: off + z, text: whole(), afterFloat: floatEnds.length > 0 && afterFloat(v, a, floatEnds),
       selection: { start: off + a, end: off + z, text: v.slice(a, z) },
       chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
       body: { chip, chips },
@@ -2696,6 +2784,7 @@ export function mountEditor(root, options = {}) {
     citation: () => { after(); COMMANDS.citation(); },
     reference: () => { after(); COMMANDS.reference(); },
     figure: () => { after(); COMMANDS.figure(); },
+    'wrap-here': () => COMMANDS['break-wrap'](),
     h1: ctx => formatLines(1, ctx), h2: ctx => formatLines(2, ctx), h3: ctx => formatLines(3, ctx), normal: ctx => formatLines(0, ctx),
     quote: ctx => formatLines('quote', ctx), ul: ctx => formatLines('ul', ctx), ol: ctx => formatLines('ol', ctx),
     'chip-edit': ctx => openChip(ctx.body.chip.from),
@@ -2998,18 +3087,70 @@ export function mountEditor(root, options = {}) {
     const top = e => e.getBoundingClientRect().top - readPane.getBoundingClientRect().top + readPane.scrollTop;
     return fits.sort((x, y) => Math.abs(top(x) - guess) - Math.abs(top(y) - guess))[0];
   }
+  // In Pages layout a paragraph can be split between columns and pages (paginate.js marks the parts di-split and
+  // di-cont), and a column can hold the end of one paragraph beside the start of another. The parts of the block that
+  // starts with `t`, in order; the part that starts a block that `t` goes on from; and where a block's k-th word is.
+  const WORD = /[\p{L}\p{N}]{3,}/gu;
+  const following = (a, b) => !!(a.compareDocumentPosition(b) & 4 /* DOCUMENT_POSITION_FOLLOWING */);
+  function splitParts(t) {
+    const parts = [t];
+    for (let cur = t; cur.classList.contains('di-split');) {
+      cur = [...shown().querySelectorAll(`${cur.localName}.di-cont`)].find(x => following(cur, x));
+      if (!cur) break;
+      parts.push(cur);
+    }
+    return parts;
+  }
+  function splitHead(t) {
+    for (let cur = t; cur.classList.contains('di-cont');) {
+      const before = [...shown().querySelectorAll(`${cur.localName}.di-split`)].filter(x => following(x, cur)).pop();
+      if (!before) return cur;
+      cur = before;
+    }
+    return t;
+  }
+  function wordRect(node, k) {
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let x = walk.nextNode(); x; x = walk.nextNode()) {
+      for (const m of x.data.matchAll(WORD)) {
+        if (k-- > 0) continue;
+        range.setStart(x, m.index); range.setEnd(x, m.index + m[0].length);
+        const r = range.getClientRects()[0];
+        return r && r.height ? r : null;
+      }
+    }
+    return null;
+  }
+  // Pages: the part of the block holding the cursor's word, and that word's line (so the column it is in).
+  function pagesSpot(t, at) {
+    const text = source.value, start = Math.max(0, text.lastIndexOf('\n\n', at - 1) + 2);
+    const parts = splitParts(t), k = words(text.slice(start, at)).length;
+    const { part, word } = partAt(parts.map(p => (p.textContent.match(WORD) || []).length), Math.max(0, k - 1));
+    return { el: parts[part], line: wordRect(parts[part], word) };
+  }
+  // A brief mark on what the preview followed to (one at a time: Pages' mark is an outline, which would otherwise stay).
+  function markHere(t) {
+    for (const x of shown().querySelectorAll('.di-here')) x.classList.remove('di-here');
+    void t.offsetWidth;
+    t.classList.add('di-here');
+  }
   let followTimer, followQuietUntil = 0, caretMovedAt = 0, previewQuietUntil = 0;
   function follow(at, where) {
     const l = root.dataset.layout;
     if (l === 'write' || l === 'preview') return;
-    const t = previewTarget(at);
+    let t = previewTarget(at);
     if (!t) return;
-    const pane = readPane.getBoundingClientRect(), r = t.getBoundingClientRect();
-    if (where === 'center' && r.top >= pane.top + 24 && r.bottom <= pane.bottom - 24) return;   // already in view: leave it
+    let r = t.getBoundingClientRect();
+    if (pageView === 'pages') { const spot = pagesSpot(t, at); t = spot.el; r = spot.line || t.getBoundingClientRect(); }
+    const pane = readPane.getBoundingClientRect();
+    if (where === 'center' && r.top >= pane.top + 24 && r.bottom <= pane.bottom - 24) {   // already in view: leave it there
+      if (pageView === 'pages') markHere(t);   // but say which column: a whole page can be in view
+      return;
+    }
     const offset = where === 'center' ? (pane.height - Math.min(r.height, pane.height)) / 2 : 16;
     followQuietUntil = Date.now() + 400; previewQuietUntil = Date.now() + 250;
     readPane.scrollTop += r.top - pane.top - offset;
-    if (where === 'center') { t.classList.remove('di-here'); void t.offsetWidth; t.classList.add('di-here'); }
+    if (where === 'center') markHere(t);
   }
   const followCaret = () => { caretMovedAt = Date.now(); clearTimeout(followTimer); followTimer = setTimeout(() => follow(source.selectionStart, 'center'), 120); };
   // The cursor moved by clicking or by moving keys: follow it. Typing is followed once the preview has caught up
@@ -3069,8 +3210,9 @@ export function mountEditor(root, options = {}) {
       if (readPane.scrollTop <= 0) { followQuietUntil = Date.now() + 400; source.scrollTop = 0; return; }
       const paneTop = readPane.getBoundingClientRect().top;
       const blocks = [...shown().querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, figure, .di-equation')];
-      const first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
+      let first = blocks.find(b => b.getBoundingClientRect().bottom > paneTop + 8);
       if (!first) return;
+      if (pageView === 'pages') first = splitHead(first);   // a paragraph's part on a later page or column: its start
       const list = paragraphs(), text = source.value;
       let at = null;
       const nth = (sel, re) => { const i = [...shown().querySelectorAll(sel)].indexOf(first); const m = [...text.matchAll(re)][i]; return m ? m.index : null; };

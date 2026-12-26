@@ -28,6 +28,9 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  *   editable text.
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  */
+/** How long the pointer rests on a chip (or the cursor before it) before its tooltip shows, in milliseconds. */
+export const TIP_DELAY = 450;
+
 export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
@@ -37,7 +40,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
-    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title; }
+    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain; }
     toDOM() {
       const card = !!this.c.block;
       const span = document.createElement(card ? 'div' : 'span');
@@ -55,7 +58,11 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       // tools such as Grammarly read and change the page's text, and a chip is a picture of a marker, not prose. Its
       // spoken name is the aria-label below. Maths stays drawn by KaTeX.
       else { span.dataset.words = this.c.text; span.classList.add('di-tidy-words'); }
-      span.title = this.c.title;
+      // What it does, in one sentence (explain.js): shown in the chip's tooltip after a short delay, on hover and when
+      // the cursor is just before it, and given to screen readers as its description. A chip without one keeps the
+      // browser's own tooltip.
+      if (this.c.explain) { span.dataset.explain = this.c.explain; span.setAttribute('aria-description', this.c.explain); }
+      else span.title = this.c.title;
       span.setAttribute('aria-label', this.c.title);
       span.dataset.from = String(this.c.from);
       // Writing tools (Grammarly and the like) leave a chip alone: its words are a picture of a marker, not prose.
@@ -216,6 +223,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
           if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
+          if (u.selectionSet || u.docChanged || u.focusChanged) tipFromCursor(u.view);
         }),
         EditorView.domEventHandlers({
           // A press on a chip is the start of a click (its form opens on release) or of a drag: never a text selection,
@@ -417,6 +425,81 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   // Paste and drop reach the editor before CodeMirror puts the words in (capture runs first), as with a <textarea>.
   for (const type of ['paste', 'drop']) view.contentDOM.addEventListener(type, e => fire(type, e), true);
   view.scrollDOM.addEventListener('scroll', e => fire('scroll', e));
+
+  // ---------- Explain this chip: its tooltip ----------
+  // One tooltip for the pane, above the chip (below it where there's no room), after TIP_DELAY: on hover, and from
+  // the keyboard when the cursor is just before a chip (where Enter opens it). While shown, the chip is described by
+  // it (aria-describedby); Escape, typing, a click, or scrolling hides it, and the pointer may move onto it to read it.
+  const tip = document.createElement('div');
+  tip.className = 'di-tidy-tip';
+  tip.id = 'di-tidy-tip-' + Math.random().toString(36).slice(2, 8);
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  shadow.append(tip);
+  let tipTimer = 0, tipChip = null, tipWhy = null, tipPending = null;
+  function placeTip(chip) {
+    const r = chip.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+    const top = r.top - h - 6 >= 8 ? r.top - h - 6 : r.bottom + 6;
+    tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+  }
+  function showTip(chip, why, delay = TIP_DELAY) {
+    if (!chip?.dataset.explain || !chip.isConnected) return;
+    if (tipChip === chip && !tip.hidden) return;
+    clearTimeout(tipTimer);
+    tipPending = why;
+    tipTimer = setTimeout(() => {
+      tipPending = null;
+      if (!chip.isConnected) return;
+      hideTip();
+      tip.textContent = chip.dataset.explain;
+      tip.hidden = false;
+      tipChip = chip; tipWhy = why;
+      chip.setAttribute('aria-describedby', tip.id);
+      placeTip(chip);
+    }, delay);
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    if (tipChip) tipChip.removeAttribute('aria-describedby');
+    tipChip = null; tipWhy = null;
+    tip.hidden = true;
+  }
+  // The chip element for an offset: the one CodeMirror drew for the stretch starting there.
+  const chipElAt = from => {
+    for (const el of view.contentDOM.querySelectorAll('[data-explain]')) {
+      try { if (view.posAtDOM(el.closest('.di-tidy-cardwrap') || el) === from) return el; } catch { /* not placed */ }
+    }
+    return null;
+  };
+  function tipFromCursor(v) {
+    const sel = v.state.selection.main;
+    const c = v.hasFocus && sel.empty && v.state.field(tidyOn) ? chipBefore(v.state, sel.head) : null;
+    if (!c) { if (tipWhy === 'key') hideTip(); else if (tipPending === 'key') clearTimeout(tipTimer); return; }
+    // After the view has drawn this update.
+    requestAnimationFrame(() => { const el = chipElAt(c.from); if (el) showTip(el, 'key'); else if (tipWhy === 'key') hideTip(); });
+  }
+  let tipLeave = 0;
+  view.contentDOM.addEventListener('mouseover', e => {
+    const chip = e.target.closest?.('[data-explain]');
+    if (!chip) return;
+    clearTimeout(tipLeave);
+    showTip(chip, 'hover');
+  });
+  view.contentDOM.addEventListener('mouseout', e => {
+    const chip = e.target.closest?.('[data-explain]');
+    if (!chip || chip.contains(e.relatedTarget)) return;
+    if (tipChip !== chip) { clearTimeout(tipTimer); return; }
+    if (tipWhy === 'hover') tipLeave = setTimeout(hideTip, 200);
+  });
+  tip.addEventListener('mouseenter', () => clearTimeout(tipLeave));
+  tip.addEventListener('mouseleave', () => { if (tipWhy === 'hover') hideTip(); });
+  view.contentDOM.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !tip.hidden) { e.preventDefault(); e.stopPropagation(); hideTip(); }
+  });
+  view.contentDOM.addEventListener('mousedown', hideTip);
+  view.scrollDOM.addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, { passive: true });
+  view.contentDOM.addEventListener('blur', () => { if (tipWhy === 'key') hideTip(); });
 
   const src = {
     tidy: true,

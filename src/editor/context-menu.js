@@ -97,6 +97,9 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'break-column', menu: 'break', label: 'Column break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   { id: 'break-section', menu: 'break', label: 'Section break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   { id: 'break-wrap', menu: 'break', label: 'Stop wrapping', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  // Stop wrapping, offered at the top only where it does something: the caret just after a floated figure or box
+  // (`ctx.afterFloat`, breaks.js afterFloat). Randal (26 Dec 2026): it was hard to find, only in Insert → Break.
+  { id: 'wrap-here', section: 'menus', label: 'Stop wrapping here', icon: 'break-wrap', when: and(has('break', 'empty'), ctx => !!ctx.afterFloat, not('heading', 'list', 'quote', 'table', 'code')) },
   // On a chip: that chip's own actions.
   // A footnote's chips go somewhere rather than open a form: a reference to its note, a note's marker back to where
   // it's used. A note's marker is fixed to its note (tidy.js `fixed`), so it can't be removed or moved on its own.
