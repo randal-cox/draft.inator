@@ -1,8 +1,9 @@
 # draft.inator
 
-An article editor for the web, built for scholarly writing: Markdown with citations, figures, equations,
-cross-references, tables, footnotes, and page breaks, a live preview, versions you can compare and restore, prose-aware
-merging, Word import, Export, and Print. It runs in the browser as plain files (no build step, no dependencies, a
+An article editor for the web, built for scholarly writing: Markdown with citations, figures (images, or live figures
+drawn by the host), equations, cross-references, tables, footnotes, boxes, and breaks; a live preview, flowing or as
+printed pages with headers and footers; comments with replies, never published; versions you can compare, restore,
+and trace by who wrote what; prose-aware merging; Word import, Export, and Print. It runs in the browser as plain files (no build step, no dependencies, a
 strict Content Security Policy is fine), embeds in any web app, and also adds Cite and Figure blocks to
 [Sveltia CMS](https://github.com/sveltia/sveltia-cms). Citations come from
 [cite.inator](https://github.com/randal-cox/cite.inator).
@@ -31,7 +32,7 @@ MIT licence.
   [try a pull request](docs/try-a-pull-request.md).
 - **Tests:** `npm test` (Node 22 alone, nothing to install).
 
-![The editor: text with citations on the left, the formatted preview on the right](docs/images/cite-demo.png)
+![The editor in the demo: the menus and two rows of buttons, the text in Tidy view with citations as chips and a figure and a table as cards on the left, and the formatted preview on the right](docs/images/editor.png)
 
 ## What's here
 
@@ -48,8 +49,7 @@ MIT licence.
 ## Coming
 
 Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); audience passages and anonymous
-reviewer copies (#134); Google Docs import (#162); and the toolbar and menus from one command registry, with
-Customize toolbar (#163).
+reviewer copies (#134); Google Docs import (#162); and Revert, to the last save or a named version (#168).
 
 ## Related
 

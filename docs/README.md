@@ -15,10 +15,10 @@ Start with whichever describes you; every document is listed below with what it'
 
 | Document | What it is |
 |---|---|
-| [writers.md](writers.md) | For writers: every menu item, block, and shortcut in the editor, and the blocks in Sveltia |
-| [integration.md](integration.md) | For host developers: embedding the editor step by step, with collisions to avoid and upgrading from 0.4.0 |
+| [writers.md](writers.md) | For writers: what's new in 0.6, every menu item, dialog, block, and shortcut in the editor, and the blocks in Sveltia |
+| [integration.md](integration.md) | For host developers: embedding the editor step by step, with collisions to avoid, and upgrading from 0.5 and from 0.4.0 |
 | [api.md](api.md) | Reference: every export, `mountEditor` option, event, global, and CSS property (checked by `npm test`) |
-| [editor.md](editor.md) | The editor in depth: how each feature behaves and why (File menu, versions, merging, import, Tidy, Proofread, document settings) |
+| [editor.md](editor.md) | The editor in depth: the design rules, and how each feature behaves and why (menus, printing, Pages layout, versions, merging, live figures, boxes, comments, import, Tidy, Proofread, document settings) |
 | [data-contract.md](data-contract.md) | What a host provides (`DRAFT_WORKS` and the other globals) and exactly what the blocks write; the only coupling to a host |
 | [getting-started.md](getting-started.md) | Adding the Cite and Figure blocks to a Sveltia CMS site, with a pull-request check |
 | [tools.md](tools.md) | The `draft-inator` build tools: cues, tags, works, migrate, and check |
@@ -29,6 +29,19 @@ Start with whichever describes you; every document is listed below with what it'
 | [origin.md](origin.md) | What came from korazonresearch.org, and what is still site-specific |
 | [../CHANGELOG.md](../CHANGELOG.md) | Every change, by release |
 
+## Coming (open pull requests, not on main)
+
+Their docs arrive with them; until they merge, nothing here describes them as built.
+
+| Pull request | What |
+|---|---|
+| #129 | Easier embedding: `destroy()`, the editor as its own size container, a `spellcheck` option, and toolbar items for hosts |
+| #132 | Proposal: one tag language for the inator apps (for Randal's decisions) |
+| #134 | Audience passages (`{access …}`) and anonymous reviewer copies |
+| #162 | Google Docs import: Google's `.docx`, paste, host sources, and the import review |
+| #163 | The toolbar and menus from one command registry, with Customize toolbar |
+| #168 | Revert: File → Revert to last save, Revert to a named version ▸, and a Revert button |
+
 ## Designs (built, kept for their reasoning)
 
 These were proposals; most of what they describe is now built. Where they and the code differ, the code on `main`,
@@ -36,9 +49,9 @@ These were proposals; most of what they describe is now built. Where they and th
 
 | Document | Status |
 |---|---|
-| [versions-and-save.md](versions-and-save.md) | Proposal, 24 Dec 2026. Versions, Save, and the Versions panel built; some later steps open (pull request #106) |
-| [merging.md](merging.md) | Proposal, 24 Dec 2026. The merge engine and merge view built |
-| [document-settings.md](document-settings.md) | Proposal, 24 Dec 2026. Numbering and words built; the other groups not yet |
+| [versions-and-save.md](versions-and-save.md) | Proposal, 24 Dec 2026. Built: versions, Save, the Versions list, Recently deleted, Find in versions, and two tabs (0.5 and 0.6) |
+| [merging.md](merging.md) | Proposal, 24 Dec 2026. The merge engine and merge view built (0.6) |
+| [document-settings.md](document-settings.md) | Proposal, 24 Dec 2026. Built in 0.6: numbering, words, placement, citations, bundles, What counts and limits, layout, and page (headers, footers, margins); captions and the other settings it proposes not yet |
 | [import-fixture.md](import-fixture.md) | Specification of the synthetic Word file that tests combined import (with cite.inator, #35) |
 | [decisions/](decisions/) | Decisions and the tests behind them (0.3: Sveltia can carry the Figure block) |
 
