@@ -140,3 +140,21 @@ test('Delete takes out the line and one blank line', () => {
   assert.equal(del('One.\n\n{break page}\n'), 'One.\n\n');
   assert.equal(del('One.\n{break page}\nTwo.'), 'One.\nTwo.');
 });
+
+test('first_page: a section option, read, drawn as data-di-first-page, written back as written, and kept by a second pass', () => {
+  const line = '{break section | start:odd | first_page:no_header | keep:"me"}';
+  const b = findBreaks(line)[0];
+  assert.equal(b.firstPage, 'no_header');
+  assert.deepEqual(b.options.map(o => [o.raw, o.known]), [['start:odd', true], ['first_page:no_header', true], ['keep:"me"', false]]);
+  assert.equal(writeBreak(b, b), line, 'unchanged: byte for byte');
+  const again = findBreaks(writeBreak(b, b))[0];
+  assert.equal(writeBreak(again, again), line, 'a second pass changes nothing');
+  assert.equal(writeBreak({ ...b, firstPage: 'blank' }, b), '{break section | start:odd | first_page:blank | keep:"me"}');
+  assert.equal(writeBreak({ ...b, firstPage: null }, b), '{break section | start:odd | keep:"me"}', 'back to inheriting: taken out');
+  assert.equal(writeBreak({ type: 'section', firstPage: 'same' }), '{break section | first_page:same}');
+  assert.equal(findBreaks('{break section | first_page:sideways}')[0].firstPage, null, 'a value it doesn\'t know: kept as text, not used');
+  assert.equal(writeBreak(findBreaks('{break section | first_page:sideways}')[0], findBreaks('{break section | first_page:sideways}')[0]), '{break section | first_page:sideways}');
+  assert.equal(findBreaks('{break page | first_page:blank}')[0].firstPage, null, 'only a section has it');
+  assert.match(breakHTML(b), / aria-label="Section break, odd page, no header on its first page" data-di-first-page="no_header"><span>/);
+  assert.doesNotMatch(breakHTML(findBreaks('{break section}')[0]), /data-di-first-page/);
+});

@@ -48,6 +48,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
+| `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
 | `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
@@ -59,7 +60,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
 | `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
-| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered? }`, the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
+| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
@@ -91,8 +92,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `text` | Get: the whole text now. Set: replace it (a `'change'` with `source: 'api'`; with versions, a version before and after) |
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
+| `pageView` | Get or set View → Layout: `'web'` or `'pages'` (only one the `pageView` option offers) |
 | `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
-| `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function) |
+| `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function). In Pages layout, or when the document has headers, footers, or numbering of its own, it prints the drawn pages ([Pages layout](editor.md#pages-layout)) |
 | `printHTML()` | Resolves to the paper document File → Print… prints, with its stylesheet inlined: for a host that makes PDFs |
 | `on(type, fn)` | Listen; returns an unsubscribe function. Unknown `type` throws a `TypeError` |
 | `off(type, fn)` | Stop listening |
@@ -236,6 +238,36 @@ article).
 | `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
 | `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
+| `LENGTH` | The CSS lengths a margin can be (`0`, or a number with `mm`, `cm`, `in`, `pt`, `pc`, or `px`) |
+
+### pages.js
+
+Headers, footers, and page numbers: six slots of short templates, filled the same way by Pages layout, File → Print, and a server's `printHTML`. See [document settings, "Page"](document-settings.md#page).
+
+| Export | |
+|---|---|
+| `SLOTS` | The six slots in reading order: `{ path: 'header.left', row, col, label: 'Upper left', box: 'top-left' }` … `footer.right` |
+| `TOKENS` | The tokens a slot holds, in the dialog's order: `page`, `pages`, `section`, `section-page`, `section-pages`, `title`, `date`, `author`, each `{ id, label, hint }` |
+| `templateParts(template)` | `[{ text } \| { token }]`; a token this doesn't know is text |
+| `tokensIn(template)` | The tokens a template uses (a `Set`) |
+| `fillTemplate(template, values)` | The template with each token's value (missing: empty); other text as written |
+| `pageNumbers(sectionOf, settings)` | Each page's `{ page, pages, section, sectionPage, sectionPages, sectionStart }` (`sectionStart`: a section's first page, the document's first never) from its section (or `[top, …others]` for a page a continuous section starts part way down), with `page.numbering` (`start`, `from_section`, `restart_at_sections`) |
+| `pageValues(numbers, ctx)` | The token values for one page (`ctx`: `{ title, date, author, sections }`) |
+| `slotTexts(index, numbers, ctx, settings, { blank })` | `{ header: { left, center, right }, footer: { … } }` filled in for one page: the section's slots (inherited) over the document's, `first_page` applied (and on a section's first page its `first_page:` or `page.section_first_page`), nothing on a page left blank |
+| `slotsOff(index, numbers, ctx, settings, { blank })` | `{ header, footer, rule }`: whether a page's header and footer are left off, and the first-page rule that applied (`page.first_page` on page 1; a section break's `first_page:`, inherited, else `page.section_first_page`, on a section's first page) |
+| `FIRST_PAGES` | `['same', 'no_header', 'blank']`: what a first page can carry |
+| `inheritSlots(sections)` | Each section with `own` (its blocks' slots), `slots` (its own over the section before's, and so on back), `rich` (the laid-out HTML of slots that have it, from `ownRich`, inherited the same way), and `firstPage` (from `ownFirstPage`, a section break's `first_page:`, held until another sets one) |
+| `customPages(settings, sections)` | Whether the headers, footers, or numbering differ from the built-in, or a section sets its own (the editor then prints the drawn pages) |
+| `findSlotBlocks(text)` | The `{header right}` … `{header end}` and `{footer …}` blocks outside code: `{ blocks: [{ row, col, path, start, end, open, close, inner, text, lines, section, used }], own, sections, problems }` (`own[i]` what section i's blocks set; `sections[i]` what holds there; the first of two blocks for one slot in one section wins) |
+| `SLOT_OPEN`, `SLOT_CLOSE` | A block's opening line (`{header left\|center\|centre\|right}`) and end line (`{header end}`), `footer` alike |
+| `slotHTML(block, { imageURL })` | The `<template class="di-slot" data-di-slot="header.right">` a block leaves in the article's HTML (never drawn): its text, escaped, or `slotMarkup`'s HTML when it has an image or formatting |
+| `slotMarkup(lines, { imageURL })` | A block's lines laid out: `{ html, text, rich, brand }`. Plain text as before (lines joined by spaces), `**strong**` and `*emphasis*` drawn; a block whose first line starts with an image (`![Example Press](mark.svg)`) is a masthead (`brand`): the image left, vertically centred and as tall as the text beside it, the next line large and the rest small under it. Images by `imageURL` (the editor's; by default site paths and http(s) only); `text` is the plain text |
+| `htmlSections(html, level)` | An article's HTML cut at its section breaks: `[{ html, title, own, ownRich, slots, rich, ownFirstPage, firstPage }]` (`ownFirstPage` from the break marker's `data-di-first-page`) |
+| `pageBoxCSS(settings, { setup, title, date, author, sections, named, pageNumbers, face })` | The CSS `@page` rules with the six slots as margin boxes (what CSS can do: the page counters from 1, fixed text, a section's title and slots by named pages) |
+| `usesSection(settings, sections)` | Whether print needs a named page for each section (a slot uses `{section}`, or a section sets slots) |
+| `formatDate(value, locale, today)` | `{date}`: an ISO date written out long in the locale, else as written; today's when none |
+| `joinNames(list)` | "A", "A & B", "A, B, & C" |
+| `frontMatterValues(values, { title, locale, today })` | `{ title, date, author }` from front matter values (`author`, else `authors`) |
 
 ### print.js
 
@@ -243,15 +275,17 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 
 | Export | |
 |---|---|
-| `printHTML(options)` | The paper document: `{ article, title?, lang?, settings?, page?, locale?, urls?, justify?, referencesNumbered?, runningHead?, pageNumbers?, notesHeading?, css?, articleClass? }`. `css: false` leaves the stylesheet out (adopt `printCSS` yourself under a strict CSP) |
-| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS`, `BOX_CSS` and `PRINT_BOX_CSS`, the boxes' custom values (from `options.article`), then `@page` (size, margins, page number, running head) |
+| `printHTML(options)` | The paper document: `{ article, title?, lang?, settings?, page?, locale?, urls?, justify?, referencesNumbered?, runningHead?, pageNumbers?, notesHeading?, date?, author?, css?, articleClass? }`. Its sections each get a named page when the headers and footers need one. `css: false` leaves the stylesheet out (adopt `printCSS` yourself under a strict CSP) |
+| `printCSS(options)` | The whole print stylesheet: `PRINT_CSS`, `BOX_CSS` and `PRINT_BOX_CSS`, the boxes' custom values (from `options.article`), then `@page` (size and margins, and the six header and footer slots of `settings.page` as margin boxes: `pageBoxCSS`) |
 | `PRINT_CSS` | Its fixed part: paper typography for an article as `renderArticle` draws it |
 | `PRINT_BOX_CSS` | Boxes on paper, after `BOX_CSS`: fills given back (light, box.js's print palette), titles spaced, floats kept floating on a page narrower than 36rem |
 | `boxValueCSS(html)` | The boxes' custom values (`data-di-box-*`) as checked stylesheet rules, so they reach paper with no style attribute or script |
 | `paperArticle(html, { notesHeading })` | An article's HTML made ready for paper, as text: break markers emptied, citation buttons made text, a box's style attribute dropped (its `data-di-box-*` values stay), footnotes headed "Notes" and put before the references |
-| `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `page`, then `settings.page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
+| `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `settings.page` (where it says more than `auto` and the paper's own margins), then `page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
 | `PAPER` | The paper sizes by name (`a4`, `letter`, `legal`, `a5`): `{ name, width, height, margin }` |
 | `SERIF` | The serif font stack (system fonts only) |
+| `paperClass(options)` | The paper article's classes (`di-article di-paper`, then `di-refs-numbered`, `di-ragged`, and `articleClass`) |
+| `runningTitle(options)` | What `{title}` reads in print: `runningHead` (false: nothing), else the title, shortened past 70 characters |
 
 ### numbering.js
 
@@ -372,6 +406,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | Export | |
 |---|---|
 | `BREAK`, `KINDS`, `STARTS`, `MAX_COLUMNS`, `knownKind(type)` | The `{break …}` grammar |
+| `FIRST_PAGE_CHOICES` | A section break's `first_page:` values (`same`, `no_header`, `blank`), each `{ id, words, label }`; `findBreaks` gives it as `firstPage`, and `breakHTML` as `data-di-first-page` |
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
@@ -608,7 +643,9 @@ Exported for tests; open them through the editor, not directly.
 |---|---|
 | `merge-view.js` | `createMergeModel(options)`, `createMergeView(options)`, `MERGE_WORDS`, `choicesFor(c)`, `choiceDone(choice)`, `withSpacing(c, text)`, `changeKey(ch)`, `zoneNamesIn(entries, text, start, end)`, `readersText(names, label)`, `markedDiff(from, to)` |
 | `versions-panel.js` | `createVersionsPanel(options)` |
-| `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
+| `page-settings.js` | `pageSection({ el, rowEls, rows, id, readable, disclosure, sample, setupFor, editInText, announce })`: the Page tab's body: paper; a small page, to scale, with six buttons where the headers and footers print (each a hint of what it says, the chosen one highlighted) and its margins drawn as dashed lines (four arrow controls open the margins: ↔ in the side strips, ↕ on the top and bottom lines); the chosen place's editor beside it (a slot's text, tokens, how it reads, and Edit for this section in the text; or the four margins with units and Same on all sides); first pages; and Page numbers in a disclosure. Returns `{ element, disclosures, update(settings), focusSlot(path), select(path), selected() }`. `lengthMM(v)`: a CSS length in millimetres, or null |
+| `paginate.js` | `paginate({ html, into, settings, ctx, articleClass, cancelled, slice })`: lays a paper article out as pages of the paper's size, with their six slots; resolves `{ pages: [{ sheet, body, section, sections, blank, slots }], sections, numbers }` (rejects with `paginate.CANCELLED` when `cancelled()` says so). `sheetCSS(setup)`: the stylesheet for the sheets (after the print stylesheet's text rules) |
+| `document-dialog.js` | `openDocumentSettings(bridge)` (`bridge.tab` opens on a tab; `bridge.focusSetting` opens the Page tab at a header, footer, or margin setting; `bridge.pageSample()` gives `{ title, date, author, pages, sections, section }` for the Page tab's small page; `bridge.pageSetup(settings, { ownMargins })` its shape and margins; `bridge.editSlot(path)` goes to or writes the section's block for a slot; `bridge.store` remembers the tab and disclosures, default `sessionStorage`), `DOCUMENT_TABS` (each tab's groups, its disclosures' settings, and the line an empty tab shows), `tabKey(key, index, count)`, `TAB_KEY` (the session's last tab), `sourceBadge(described, path, target, setHere)` ("Set by the site", or `''` for the built-in default), `bundleChoiceLabel(described)` ("APA 7 (customized)" once a setting it sets is changed), `bundleLineText(described)` (the line under the title: "APA 7 (customized) · figures inline", `''` with no bundle), `tabExample(tab, settings, refNames)` (the Numbering and Placement tabs' live examples, as `[what, how it reads]` lines). The bridge also takes `citeSample(settings)` (the Citations tab's example: `{ inText, entry, heading }` from citation.inator, or null to leave it out), `wordCount(settings)` (What counts' example), and `confirm(message)` (asked before choosing a bundle again undoes changes) |
 | `disclosure.js` | The editor's shared disclosure: `makeDisclosure(el, { key, label, summary, kids, store, open })` (a `<details class="di-disclosure">` with a one-line summary while closed, and `setSummary(text)`), `readDisclosures(store)`, `rememberDisclosure(key, open, store)`, `DISCLOSURE_KEY` (one `sessionStorage` entry for every disclosure's state) |
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |

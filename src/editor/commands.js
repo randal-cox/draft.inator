@@ -7,6 +7,8 @@
 // To add a command: one entry in COMMAND_DEFS (its label, and its key if it has one), one place in LAYOUT (a group,
 // and the surfaces it's on), and its run in editor.js (COMMANDS). docs/editor.md, "Commands and the toolbar".
 
+import { SLOTS } from './pages.js';
+
 /** The menubar's menus, in order. Format comes before Insert, as the format row comes before the insert row. */
 export const MENUBAR_ORDER = Object.freeze(['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
 
@@ -21,7 +23,8 @@ export const ROWS = Object.freeze(['format', 'insert']);
  * `glyph`: what a button shows instead of an icon (its name then starts with it: "x², Superscript"); `key`: the
  * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
- * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`), else it's absent everywhere.
+ * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`), else it's absent everywhere;
+ * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places).
  * Icons are the editor's, by the command's id (ICONS in editor.js).
  */
 export const COMMAND_DEFS = Object.freeze([
@@ -53,6 +56,8 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'break-column', label: 'Column break' },
   { id: 'break-section', label: 'Section break' },
   { id: 'break-wrap', label: 'Stop wrapping' },
+  // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
+  ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
   { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
     title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }
@@ -84,6 +89,7 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
+      at('slot', [M], { label: 'Header or footer', submenu: Object.freeze(SLOTS.map(sl => 'slot-' + sl.path.replace('.', '-'))) }),
       at('box', [R, M, C])]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
     Object.freeze({ id: 'edit', items: Object.freeze([at('edit', [R, M])]) })
@@ -226,7 +232,7 @@ export const TOOLBAR_DIVIDER = '|';
  */
 export function rowChoices(row, { has = () => true, extra = [] } = {}) {
   const inRow = new Set(layoutFor(row, R, { has, extra }).flatMap(g => g.items.map(i => i.id)));
-  return familyCommands(row, { has, extra }).map(x => ({ ...x, shown: inRow.has(x.id) }));
+  return familyCommands(row, { has, extra }).filter(x => !DEFS.get(x.id)?.menuOnly).map(x => ({ ...x, shown: inRow.has(x.id) }));
 }
 
 /** A row's list with its dividers tidied: none at the start or the end, and never two together. */
@@ -256,7 +262,7 @@ export function normalizeToolbarLayout(value) {
   const out = {};
   for (const row of ROWS) {
     if (!Array.isArray(value[row])) continue;
-    const known = new Set(familyCommands(row).map(x => x.id)), seen = new Set();
+    const known = new Set(familyCommands(row).filter(x => !DEFS.get(x.id)?.menuOnly).map(x => x.id)), seen = new Set();
     out[row] = tidyDividers(value[row].filter(id => id === TOOLBAR_DIVIDER
       || typeof id === 'string' && known.has(id) && !seen.has(id) && seen.add(id)));
   }

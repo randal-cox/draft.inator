@@ -13,7 +13,8 @@
   - **The menubar reads File, Edit, View, Format, Insert, Tools**: Format before Insert, as its row comes first.
   - **Menus now match the rows**: Format is Heading 1–3 | Bold … Subscript | Link, Code, Code block | Bulleted list,
     Numbered list, Quote (the format row gains the same dividers, Heading in a group of its own). Insert keeps
-    Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break ▸, Box | Edit
+    Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break ▸, Header or footer ▸
+    (Pages layout, #149, now in the registry as a menu-only submenu), Box | Edit
     (Comment… joins its button's group, as #143 put the button). The context
     menu's submenus follow the same order (they were Citation-first and Strikethrough-first), and its Break ▸ gains
     Stop wrapping, as the menubar's has.
@@ -45,6 +46,66 @@
   - Kept per person across documents in `localStorage` (`draft-inator:toolbar`), or by the host through the new
     `toolbarStore` option (`{ get(), set(layout | null) }`); saving the defaults stores nothing. The menus never
     change. New `src/editor/toolbar-dialog.js`, its list logic Node-tested (`test/toolbar-dialog.test.js`).
+- **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
+  preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
+  segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the
+  browser by `src/editor/paginate.js` (lines split, never inside a word; lists, quotes, boxes, notes, and tables split
+  between parts, table headers repeated; headings kept with what follows; page and section breaks, continuous sections,
+  odd and even starts with a blank page between, and columns balanced across a page break), on idle after typing, in
+  steps that give way to typing; **Web** is the preview as before. The app chooses which it starts with and offers
+  (`pageView: { default, offer }`; `editor.pageView`); never saved in the page. New document settings, the `page`
+  group: paper size, margins, six header and footer slots (upper and lower; left, centre, and right), each a template
+  with `{page}`, `{pages}`, `{section}`, `{section-page}`, `{section-pages}`, `{title}`, `{date}`, and `{author}`; the
+  first page (same, no header, or blank); and numbering (first number, from which section, restart at each section).
+  The defaults are how printing was. A section sets its own slots with blocks in the text, `{header right}` … `{header
+  end}` and `{footer …}` … `{footer end}`, its words ordinary prose (Grammarly sees them), never drawn in the text,
+  inherited by the sections after it until one sets its own; a continuous section's take over from its next page
+  (Word's rule). Document settings' Page tab (#131's tabbed dialog; `page-settings.js`): paper; a small page, to
+  scale, with six buttons where the headers and footers print and its margins drawn as dashed lines; the chosen
+  place's editor beside it; first pages; Page numbers in a disclosure. Clicking a header or footer in Pages opens it.
+  File → Print… prints the drawn pages in Pages layout, and whenever headers, footers, or numbering are the document's
+  own (so Firefox and Safari print them too, and restarts work); otherwise as before, with the six slots as `@page`
+  margin boxes (`printCSS`, `printHTML`, `pageBoxCSS`; a section's title and blocks by named pages). New modules:
+  `pages.js` (pure), `paginate.js`, `page-settings.js`; new exports `paperClass` and `runningTitle` (print.js) and
+  `LENGTH` (document.js). Paged.js was tried first and set aside: it injects `<style>` elements, which the editor's
+  strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
+  `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
+  header and footer blocks), recorded in the data contract.
+  - **After Randal's review** (25 and 26 Dec 2026):
+    - **Headers, footers, and margins on a small page.** The Page tab's small page has six buttons where the headers
+      and footers print (each a hint of what it says, the chosen one highlighted). Choosing one reveals its editor
+      beside the page, with room to work: its text, the tokens (a click keeps the cursor in the text), how it reads on
+      page 2, a note when the section being written in has a block of its own, and **Edit for this section in the
+      text**, which goes to that block (its text selected) or writes one at the section's start from the setting's
+      text, keeping what was changed in the dialog. Simple text and tokens stay settings; richer content is written
+      in the text, with the full editor and Grammarly. Clicking a header or footer in Pages opens the tab at that slot,
+      for that page's section. The margins are drawn to scale as dashed lines on the small page; a margin clicked (the
+      side strips, or the marks on the top and bottom lines) reveals them in the same place: four sides with units,
+      the paper's own as placeholders, and **Same on all sides**; the small page follows as they're typed. No margins
+      disclosure (Randal: "real estate is expensive").
+    - **Cosmetic fixes** (Randal, 26 Dec 2026). Each margin control shows an arrow for the direction it sets, visible at
+      rest and stronger on hover and focus: ↔ in the side strips (which had been invisible), ↕ on the top and bottom
+      dashed lines (the small empty squares at the left beside the header and footer rows). The long help text
+      beside the small page is now "Choose a place on the page." The caption under the small page stays on one line,
+      cut short with an ellipsis, the whole of it on hover.
+    - **Section first pages.** `{break section | first_page:same|no_header|blank}`, a short option on the break (the
+      Break dialog has it too), and the document setting `page.section_first_page` ("Section first pages": same or no
+      header). Later sections keep a break's rule, as they keep slots, until another sets one. A document that uses
+      either prints the drawn pages. The marker carries `data-di-first-page` (data contract). Break option names may
+      now hold an underscore.
+    - **Mastheads, images, and formatting in header and footer blocks** (Randal's test: an icon, then the title in big
+      type, then a small subtitle). A block's text draws `**strong**` and `*emphasis*`; a block whose first line starts
+      with an image (`![Example Press](mark.svg)`, then `**Example Press**`, then a line) lays out as a masthead: the
+      image on the left, vertically centred, as tall as the title and lines beside it, the title large and the rest
+      small (`slotMarkup`). An ordinary `<img>`, under the page's `img-src` policy, so an SVG prints as vector; by the
+      host's `imageURL`, else site paths and http(s) only. Plain blocks are drawn exactly as before. The demo's
+      `?sample=pages` has one, with a synthetic drawn mark (`demo/editor/example-press-mark.svg`), and its second
+      section leaves the header off its first page.
+    - **Insert → Header or footer** (where Pages layout is offered) writes a block at the cursor.
+    - New exports: `slotMarkup`, `slotsOff`, and `FIRST_PAGES` (pages.js), `FIRST_PAGE_CHOICES` (breaks.js), and
+      `lengthMM` (page-settings.js). Tests: section first pages, mastheads, and the `first_page:` round trip (a second
+      pass changes nothing); the browser check adds the masthead's layout (icon height ≈ text block height), the small
+      page and its revealed editor, margins, Edit for this section in the text, and Insert → Header or footer.
 - **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
   this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
   reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or

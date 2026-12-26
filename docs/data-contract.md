@@ -99,6 +99,9 @@ The editor's preview, Tidy view, and Cross-reference dialog read it; a site's bu
 The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
 `DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
 values this version doesn't know (`profiles`, a later setting, a site's own) are ignored, not errors.
+It may carry the `page` group too (paper, margins, and headers and footers: [document settings, "Page"](document-settings.md#page)),
+which is how an app puts its branding in every page's header or footer:
+`window.DRAFT_DOCUMENT = { page: { header: { left: 'Hollowmere Review' }, footer: { center: 'Page {page} of {pages}' } } }`.
 
 ### `window.DRAFT_BOXES`: the site's box presets (unreleased)
 
@@ -318,7 +321,34 @@ document:
       paragraphs: 0
       pages: 0                  # an estimate: counted words ÷ words_per_page
     words_per_page: 500         # for the page estimate (default 500; 1 or more)
+  page:                         # print and Pages layout (unreleased); every default is how printing was before
+    size: auto                  # auto (Letter in the US and Canada, A4 elsewhere) | a4 | letter | legal | a5
+    margin:                     # each a CSS length (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, 0); empty for the paper's own
+      top: ""
+      right: ""
+      bottom: ""
+      left: ""
+    header:                     # templates: one line, up to 200 characters, with tokens (below)
+      left: ""
+      center: ""
+      right: "{title}"
+    footer:
+      left: ""
+      center: "{page}"
+      right: ""
+    first_page: no_header       # same | no_header (the footer stays) | blank
+    section_first_page: same    # each later section's first page: same | no_header (a break's first_page: wins)
+    numbering:
+      start: 1                  # the first numbered page's number (1 or more)
+      from_section: 1           # pages before this section have no number
+      restart_at_sections: false  # each section's first page gets `start` again
 ```
+
+Tokens in a header or footer: `{page}`, `{pages}` (the last page's number, without restarts), `{section}` (the section's
+first heading at `numbering.section_level`, else its first heading), `{section-page}`, `{section-pages}`, `{title}`,
+`{date}`, `{author}` (the last three from the page's front matter, the title falling back to its first heading). A
+token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, and `pageBoxCSS(…)` in
+`src/editor/pages.js` (pure) are one implementation; see "Headers and footers in the text", below, for a section's own.
 
 - **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
   (`DRAFT_DOCUMENT`), the collection (`DRAFT_DOCUMENT.collections.<name>`), and the article. The article's settings
@@ -406,6 +436,58 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 
 {break page}
 
+### Headers and footers in the text (unreleased)
+
+A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
+language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
+`right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
+with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
+`**strong**` and `*emphasis*` are drawn):
+
+```
+{header right}
+Part two: {section}
+{header end}
+
+{footer center}
+{section-page} of {section-pages}
+{footer end}
+```
+
+- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
+  anywhere in that section. A block before the first section break is the first section's. The document's `page`
+  settings are the defaults.
+- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
+  the settings. An empty block clears the slot from that section on.
+- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
+- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
+  `{section-pages}` counts every page holding any of it.
+- Never drawn in the text: renderers that know the block leave
+  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
+  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
+  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
+  the text between is the writer's.
+- **A masthead** (unreleased): a block whose first line starts with an image lays out as an icon with a title and a
+  line or two under it: the image on the left, vertically centred and as tall as the text beside it; the next line in
+  large type, the rest small.
+
+  ```
+  {header left}
+  ![Example Press](../demo/editor/example-press-mark.svg)
+  **Example Press**
+  Notes from the river towns
+  {header end}
+  ```
+
+  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
+  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
+  The template then holds the laid-out HTML instead of the text:
+  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
+  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
+  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
+- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
+  (pure).
+
 ## References
 
 {break section | start:continuous | columns:2}
@@ -428,17 +510,19 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+| `{break section \| first_page:…}` (unreleased) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
 | `{break wrap}` (unreleased) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
 - Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
   blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
 - Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
-  outside those, `start:` on a page break) is kept as written and ignored. Kinds other than page, column, and section
+  outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (unreleased) likewise, with
+  its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
   are kept as written too, for later (docs.inator may want more).
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
-  end; `start:` and `columns:` go when the kind is no longer a section.
+  end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
 - A host renders each as its own block, between paragraphs, a labelled marker:
   ```html
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
@@ -447,7 +531,8 @@ One column again, on a new page.
     aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
   ```
   The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
-  `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  `new-page` when not given). A section with `first_page:` (unreleased) also carries `data-di-first-page="no_header"`
+  (after `aria-label`), and its words say so ("Section break · new page · no header on its first page"). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
   `{break wrap}` is the exception: it is never seen or heard, only its effect is, so it renders as an empty block,
   `<div class="di-break-wrap" aria-hidden="true"></div>`, with no `di-break` class, words, or role.
 - A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
@@ -810,6 +895,15 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   `###` (set `clear_at: 3` for that).
 - Unreleased (a fix): a `{box …}` opening line that Markdown reads as part of a quote or a list item (indented under
   an item, or a lazy continuation line) is text, with a note, instead of a box that splits the quote or list.
+- Unreleased (additive, pull request "Paged preview"): the `page` group of document settings (paper size, margins,
+  six header and footer templates, the first page, and page numbering), in the `document:` key, `DRAFT_DOCUMENT`, and
+  the `document` option; and header and footer blocks in the text (`{header left|center|right}` … `{header end}`,
+  `{footer …}` … `{footer end}`), their text drawn with `**strong**` and `*emphasis*`, and a block starting with an
+  image laid out as a masthead; `page.section_first_page` and `{break section | first_page:…}` (with
+  `data-di-first-page` on the marker). A page with none of these prints as before. One change of precedence for print:
+  `pageSetup` (and so `printHTML`) now takes the document's `page.size` and margins over the host's `page` print
+  option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
+  it to the option.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 - Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that

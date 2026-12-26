@@ -203,7 +203,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     // Keyboard: Edit's grip, Space, ArrowUp twice, Space: Edit moves up past the divider and Box... then Escape test.
     const editGrip = insertLine('edit').locator('.di-tbc-grip');
     await editGrip.focus();
-    const live = () => page.evaluate(() => new Promise(r => setTimeout(() => r(document.querySelector('.di-editor [aria-live]')?.textContent || ''), 80)));
+    const live = () => page.evaluate(() => new Promise(r => setTimeout(() => r(document.querySelector('.di-editor .di-sr[role=status][aria-live]')?.textContent || ''), 80)));
     await page.keyboard.press('Space');
     assert.match(await live(), /^Edit the block at the cursor picked up/);
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
