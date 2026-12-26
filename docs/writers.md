@@ -160,6 +160,27 @@ Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrou
 (⌘K), Code (inside a line), and Code block; Bulleted list, Numbered list, and Quote: the format row's order and groups. Each puts the Markdown around the
 selected words (or the lines the cursor is on), and Undo takes it off again.
 
+**Align** is one control: the Align button in the format row (its icon shows the side of the paragraph the cursor is
+in), Format → Align ▸, and the context menu's Format ▸ Align ▸ all offer Left, Center, Right, and No alignment, with
+the current one checked. Choosing a side sets the selected paragraphs, or the one the cursor is in, to that side: a
+title page, a dedication, an address. Markdown can't say it, so it writes a block around them:
+
+```
+{align center}
+**The Fen Road**
+
+A module for four players
+{align end}
+```
+
+With the cursor already in a block, it changes that block's side (only the word after `align`), and No alignment takes
+the block away, keeping its text; Undo puts either back in one step. In Tidy view the two lines are chips ("Align:
+center", "End of align"); click either (or press Enter just before it) for the same choice, which also has Select the
+text inside. Left is how text usually sits, but on paper, where
+paragraphs are justified, a left block keeps its lines ragged. A block can't go inside another, or inside a quote or a
+list (Align puts it round the whole quote or list); it can go inside a box, or hold one. Your site needs to know the
+block to show the side; otherwise the words read as usual. Try it: `demo/editor/?sample=align`.
+
 ## Insert
 
 | Item | What it does |
@@ -262,10 +283,10 @@ it looks on top, then the form, then What it writes, folded away (open it to che
 4. **Credit** (folded away) holds the image's **Credit**, **Licence**, and **Source**. Beside Licence, the small arrow
    lists standard licences (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public
    domain, and All rights reserved, plus any the site adds): pick one to fill the field, or type your own.
-5. **Layout** (folded away) holds **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps**
+5. **Layout** (folded away) holds **Alignment** (left, right, center, wide, full), **Width**, and whether text **wraps**
    around it; leave them for the site's usual layout. Insert.
 
-A folded group says what it holds in one line ("None given", "Centre, full width"), and the dialog remembers, until
+A folded group says what it holds in one line ("None given", "Center, full width"), and the dialog remembers, until
 you close the page, which groups you like open. If something needs fixing (no alt text, say), the dialog says so
 beside its buttons, marks the field, and opens a folded group with the problem inside.
 
@@ -478,7 +499,7 @@ View → Layout → **Pages** shows your text as it will print: pages of the pap
 columns, and a header and footer on each page. It catches up a moment after you stop typing. Print (⌘P) prints those
 pages as you see them.
 
-Every page has six places in its margins: upper left, centre, and right, and lower left, centre, and right. Set them in
+Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
 **File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** above the
 pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
 Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
@@ -627,10 +648,10 @@ press **Shift+F10** or the **menu key**: it opens at the cursor. The few things 
 rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
 
 - **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Heading 1, 2, and 3, and Normal text;
-  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, and Quote) and **Insert ▸** (Equation…,
+  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, Quote, and Align ▸) and **Insert ▸** (Equation…,
   Figure…, Table; Footnote, Citation…, Cross-reference…; Break ▸ and Box…), in the menu bar's order and groups. A citation, cross-reference, footnote,
   or figure goes just after the selected words, never in their place.
-- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, and Quote).
+- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, Quote, and Align ▸).
 - **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
   Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
   (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end

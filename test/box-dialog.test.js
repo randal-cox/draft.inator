@@ -55,7 +55,7 @@ test('Layout summary: placement, width, and padding', () => {
   assert.equal(boxLayoutSummary(box('{box}')), 'Full width, normal padding');
   assert.equal(boxLayoutSummary(box('{box sidebar}')), 'Floats right, 40% wide, normal padding');
   assert.equal(boxLayoutSummary(box('{box | float:left}')), 'Floats left, 40% wide, normal padding');
-  assert.equal(boxLayoutSummary(box('{box | align:center | width:fit | padding:2em}')), 'Centred, fits the text, padding 2em');
+  assert.equal(boxLayoutSummary(box('{box | align:center | width:fit | padding:2em}')), 'Centered, fits the text, padding 2em');
   assert.equal(boxLayoutSummary(box('{box | width:full | padding:large}')), 'Full width, roomy padding');
   assert.equal(boxLayoutSummary(box('{box | align:right | width:30em | padding:none}')), 'At the right, 30em wide, no padding');
   assert.equal(boxLayoutSummary(box('{box | padding:small}')), 'Full width, tight padding');

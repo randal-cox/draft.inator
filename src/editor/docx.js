@@ -166,7 +166,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return display ? `$$ ${tex} $$` : `$${tex}$`;
   };
   // An equation set on a line of its own the way Google Docs (and many Word users) do it: maths inside an ordinary
-  // paragraph, perhaps with part of the formula typed as text ("C ≥ 1-"), tabs to centre it, and its number typed
+  // paragraph, perhaps with part of the formula typed as text ("C ≥ 1-"), tabs to center it, and its number typed
   // at the end ("(Eq 3)"). Such a paragraph becomes one displayed equation, its number a label ({#eq:3}). A paragraph
   // with words in it (three letters or more outside the maths) is prose, and its maths stays inline.
   function displayed(p) {

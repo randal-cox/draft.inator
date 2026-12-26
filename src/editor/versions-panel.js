@@ -214,7 +214,7 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     renameButton.hidden = deleted || typeof store.rename !== 'function';
     putBackButton.hidden = !deleted; purgeButton.hidden = !deleted || typeof store.remove !== 'function';
     await compare();
-    // Over the list, where it was left (or centred the first time): the list doesn't move.
+    // Over the list, where it was left (or centered the first time): the list doesn't move.
     if (!detail.open) { detail.show(); overList(detail); }
     dHeading.focus({ preventScroll: true });
   }
