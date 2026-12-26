@@ -34,6 +34,7 @@ The audience and grammar decisions that hosts are waiting on.
 - [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
+- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
 
 ### 0.8 · "In and out"
 
