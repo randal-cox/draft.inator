@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The text pane's focus ring stays keyboard-only** (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue border round
+  the whole text pane). Once the keyboard had put the ring on the text, a click in the text left it on (focus was
+  already there, so nothing took it off); and a key used to leave the window (⌘Tab, ⌘⇧4 for a screenshot) counted
+  when the browser gave focus back to the text on return. A pointer pressed in the text now takes the ring off, and
+  leaving the window forgets the keys. None of the mouse's other ways back to the text brought it (dialogs closed,
+  moved, or resized; the context menu; Find; chips dragged or clicked; comment threads; Arrangement; Pages):
+  `test/browser/focus-ring.check.cjs` now covers each, in Chromium and WebKit, and File → Open…'s Bring in dialog.
+- **Stop wrapping in the context menu.** Insert ▸ Break ▸ has it beside Page, Column, and Section (#163), and with the
+  caret just after a floated figure or box (only there) the menu offers **Stop wrapping here** at the top, beside
+  Insert ▸. New `afterFloat(text, at, floatEnds)` in `breaks.js`. Nothing a block reads or writes in a page changes.
 - **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
   **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
   plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then
