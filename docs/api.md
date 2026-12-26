@@ -61,7 +61,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
 | `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
-| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`) |
+| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `revert`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`). `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button) is on with versions, a host's store included, and absent without them: see [Revert](versions-and-save.md#revert) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
 | `import` | `{ sources: Array<{ id?, label, pick(editor) }> }` | The host's own places to import from, each a File item after Import a file… (its `label`, such as `'Google Docs…'`). `pick(editor)` → a Promise of `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or `null` (nothing chosen); the result goes through the same import as a file (suggestions asked about, Replace or Insert, the import review). draft never holds the credentials: see [Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
@@ -168,7 +168,7 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
-(`VERSION_REASONS`, and `merge`), `name`, `base`, `restoredFrom`, `actor`, `sitting`, `words`, `size`, `added`,
+(`VERSION_REASONS`: `merge`, and since Revert `before-revert` and `revert`), `name`, `base`, `restoredFrom`, `actor`, `sitting`, `words`, `size`, `added`,
 `removed`, `spacing`, `removable`, `whyNot`, `sent`. Not sent when nothing new was made.
 
 **`'document'`** `{ changes, paths, document, settings }`: only the changed keys (`null`: removed), their dotted
@@ -552,7 +552,7 @@ preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a styl
 | `planRestore({ current, latest, chosen })`, `applyReplace(text, r)` | Restore's steps |
 | `COMPARE_LIMITS`, `compareVersions(before, after)`, `lineDiff(before, after)` | Comparisons for the panel |
 | `textHash(str)`, `pack(text)`, `unpack(stored)` | Storage |
-| `whenLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
+| `whenLabel(iso)`, `timeLabel(iso)`, `changeLabel({ added, removed, spacing })`, `inWhere(where)`, `troubleText(e, where)` | Words |
 | `countWords`, `wordDelta` | Re-exported from `words.js` |
 | `ACTOR_KINDS`, `normalizeActor(a)`, `normalizeSources(list, length)` | Who made a version (a person, a model, or the system), and the stretches others composed |
 
@@ -562,9 +562,19 @@ Saving where Sveltia's editorial workflow would:
 `createWorkflowSaver({ token, owner, repo, base, labelPrefix, api, fetch })` → `{ load(entry), save({ …entry, text, sha, message }) }`; `SaveConflict` (an `Error` with
 `code: 'conflict'`); `workflowBranch(collection, slug)`. See [the editor in depth](editor.md#saving-as-a-pull-request-the-way-sveltia-does).
 
+### revert.js
+
+Revert, pure ([Revert](versions-and-save.md#revert)): `revertTargets(infos, { limit })` → `{ last, named, more }` (the
+newest saved version; the newest named versions, at most `REVERT_NAMED_LIMIT`, 5; whether there are more),
+`revertState({ target, targetText, current })` → `{ enabled, why }` (`why`: `'none'`, `'reading'`, or `'same'`),
+`planRevert({ current, target })` (the steps: a `before-revert` version, the whole text replaced, a `restored` version
+with reason `revert`), `revertWhen(iso, { now, locale })` ("6:46 PM", "Yesterday, 6:46 PM", or "Dec 24, 6:46 PM",
+as `whenLabel` writes it), `revertAt(iso, { now, locale })` ("at 6:46 PM", "yesterday at 6:46 PM", or "on Dec 24,
+6:46 PM"), and `revertQuestion(target, { now, locale })` → `{ question, note }` (the confirm's words).
+
 ### file-menu.js
 
-`resolveFileMenu(options)` (what File holds), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
+`resolveFileMenu(options)` (what File holds, `revert` included), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
 `standaloneHTML({ title, article, lang, at, articleClass })` (Export ▸ HTML's file), and `EXPORT_CSS`.
 
 ### tools-menu.js

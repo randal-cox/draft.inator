@@ -1689,6 +1689,13 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
    looked doubled (Randal, 25 Dec 2026). The ring lies over the border (offset -1px), so there is one edge, never two. */
 .di-editor dialog.di-dialog select:focus, .di-editor dialog.di-dialog select:focus-visible { outline: none; border-color: var(--di-h-edge); }
 .di-editor dialog.di-dialog select.di-ring:focus { outline: 3px solid var(--di-focus); outline-offset: -1px; border-color: var(--di-focus); }
+/* A dialog's buttons the same way (editor.js gives them di-ring from the keyboard): a dialog opened with the mouse put
+   its focus on Cancel by script, and Safari drew the thick ring 2px outside the button's border, so it looked doubled,
+   where no ring should show at all (Randal, 26 Dec 2026, Revert's confirm). From the keyboard the ring lies over the
+   border, one edge, as the selects'. :where() keeps these at the weight of the general rule, so a button with a ring of
+   its own (the resize grip, Document settings' tabs, the licence menu) keeps it. */
+.di-editor dialog.di-dialog button:focus-visible { outline: none; }
+.di-editor dialog.di-dialog button:where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: -1px; }
 .di-editor dialog.di-dialog select option { color: var(--di-ink); background: var(--di-bg); }
 .di-editor dialog.di-dialog h2, .di-editor dialog.di-dialog h3, .di-editor dialog.di-dialog h4 {
   padding: 0; border: 0; background: none; color: var(--di-ink); letter-spacing: normal; text-transform: none; text-align: left;

@@ -70,6 +70,25 @@
     (`googleDocsToMarkdown`, `isGoogleDocsHTML`, `readHTML`), `formatThreads` in docx.js, and `resolveFileMenu`'s
     `importSources`. Synthetic Google-style fixtures from `tools/gdocs-fixture.js` (`test/fixtures/gdocs-adventure.docx`),
     tests in `test/gdocs.test.js`, and a browser check, `test/browser/gdocs-import.check.cjs`.
+- **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
+  **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
+  plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then
+  More… (Versions…). Each asks first ("Revert to the version saved at 2:32 PM? Your changes since then are kept as a
+  version you can go back to."; another day, "saved on Dec 24, 6:46 PM", as the Versions list writes dates),
+  keeps the current text as a version (reason `before-revert`, never pruned), then restores the target as Restore
+  does: one Undo step, and a `restored` version (reason `revert`). Dimmed when there is nothing
+  to go back to or the text already matches it. On whenever versions are on (a host's store too, with
+  `file.save: false`); absent without them; the new `file.revert` option (`false` takes it out; a function replaces
+  it). The design choice ("last save" versus Randal's "last named save") is in `docs/versions-and-save.md`, "Revert".
+  New module `revert.js` (pure); `VERSION_REASONS` gains `before-revert` and `revert`; `prunable` keeps what a Revert
+  kept. Tests: `test/revert.test.js`, and `test/browser/revert.check.cjs` (Playwright). Nothing a block reads or
+  writes in a page changes.
+  - **A dialog's buttons: no focus ring after the mouse, and one ring over the border from the keyboard** (Randal,
+    26 Dec 2026, Safari: Revert's confirm, opened with the mouse, showed a thick ring a gap outside Cancel's border,
+    doubled). Every dialog's buttons shared it; they now get the selects' keyboard-only ring (`di-ring`, #150).
+    Times have no padded hour ("6:46 PM", not "06:46 PM"): `whenLabel` and the Versions list share a new `timeLabel`.
+    Checked in `test/browser/focus-ring.check.cjs` (Chromium and WebKit).
+
 - **The toolbar and menus come from one definition** (Randal, 26 Dec 2026: the Insert menu didn't match the insert
   row's order and separators, nor the Format menu the format buttons; "Can we make this happen automatically without
   you constantly having to repair it?"). New pure `src/editor/commands.js`: each Format and Insert command defined
@@ -114,6 +133,7 @@
   - Kept per person across documents in `localStorage` (`draft-inator:toolbar`), or by the host through the new
     `toolbarStore` option (`{ get(), set(layout | null) }`); saving the defaults stores nothing. The menus never
     change. New `src/editor/toolbar-dialog.js`, its list logic Node-tested (`test/toolbar-dialog.test.js`).
+
 - **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
   preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
   segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the

@@ -26,7 +26,7 @@ export function versionError(code, message, extra = {}) {
 // ---------- Records ----------
 
 /** Why a version was made, as `reason`. 'sitting': the text as it was at the first change of a new sitting. */
-export const VERSION_REASONS = Object.freeze(['pause', 'timer', 'leave', 'import', 'open-file', 'paste', 'replace', 'restore', 'save', 'recovered', 'sitting', 'merge', 'suggestion']);
+export const VERSION_REASONS = Object.freeze(['pause', 'timer', 'leave', 'import', 'open-file', 'paste', 'replace', 'restore', 'save', 'recovered', 'sitting', 'merge', 'suggestion', 'before-revert', 'revert']);
 /** What kind of version: made by the editor, by Save, by Restore, or a recovery copy set aside. */
 export const VERSION_KINDS = Object.freeze(['auto', 'saved', 'restored', 'set-aside']);
 
@@ -97,8 +97,8 @@ export function kindLabel(info) {
   return { auto: 'automatic', saved: 'saved', restored: 'restored', 'set-aside': 'set aside' }[info.kind] || info.kind;
 }
 
-/** Whether pruning may remove it: only automatic versions without a name. */
-export const prunable = info => info.kind === 'auto' && !info.name;
+/** Whether pruning may remove it: only automatic versions without a name, and never what a Revert kept (`before-revert`). */
+export const prunable = info => info.kind === 'auto' && !info.name && info.reason !== 'before-revert';
 
 // ---------- Words ----------
 
@@ -1115,10 +1115,16 @@ export function lineDiff(before, after, { maxCells = 400000 } = {}) {
 
 // ---------- Words for the list ----------
 
-/** "Today, 14:02", "Yesterday, 09:10", or "3 Dec, 14:02" (with the year when it isn't this one). */
+/**
+ * The time of day, in the reader's own clock: "6:46 PM", or "18:46". The hour is never padded ("06:46 PM" read oddly
+ * in Revert's confirm: Randal, 26 Dec 2026); a 24-hour clock still writes "09:05", as such clocks do.
+ */
+export const timeLabel = (iso, { locale } = {}) => new Date(iso).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+
+/** "Today, 2:02 PM", "Yesterday, 9:10 AM", or "Dec 3, 2:02 PM" (with the year when it isn't this one), in the reader's locale. */
 export function whenLabel(iso, { now = Date.now(), locale } = {}) {
   const d = new Date(iso), n = new Date(now);
-  const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const time = timeLabel(d, { locale });
   const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(n) - day(d)) / 864e5);
   if (diff === 0) return 'Today, ' + time;

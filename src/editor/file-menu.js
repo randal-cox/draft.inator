@@ -27,6 +27,10 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  *   Save out of the menu and leaves ⌘S to the page.
  * - `saveVersion` (Save a named version…), `versions` (Versions…): on when versions are on (the `versions` option);
  *   `false` takes them out. A host function shows them either way and wins (cms.inator opens its own History page).
+ * - `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button): on when versions
+ *   are on, the host's own store included (with `save: false`, Revert goes back to the versions the host saved with
+ *   editor.saveVersion()); absent when versions are off; `false` takes it out. A host function shows File → Revert…
+ *   and the button either way, and is called instead (revert.js).
  * - `settings` (Document settings…): on by default, the editor's own dialog (document-dialog.js); `false` takes it
  *   out; a host function wins.
  * - `export`: the formats, from EXPORT_FORMATS (default: all of them; `false` or `[]` for none). PDF needs Print.
@@ -45,7 +49,7 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
  * @param {object} o  mountEditor's options.
  * @returns {{ new: false|Function, open: false|Function, importFile: boolean|Function,
  *   importCitations: boolean|'disabled'|Function, save: boolean, saveVersion: boolean|Function,
- *   versions: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function, printOptions: object,
+ *   versions: boolean|Function, revert: boolean|Function, settings: boolean|Function, export: string[], print: boolean|Function, printOptions: object,
  *   more: Array<{ label, run } | { label, items }>, importSources: Array<{ id, label, pick }> }}
  */
 export function resolveFileMenu(o = {}) {
@@ -82,7 +86,7 @@ export function resolveFileMenu(o = {}) {
     ? { id: typeof x.id === 'string' && x.id ? x.id : 'source-' + (i + 1), label: x.label, pick: x.pick } : null)).filter(Boolean);
   return {
     new: hostOnly('new'), open: hostOnly('open'), importFile, importCitations, save,
-    saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), settings: onOff('settings', true),
+    saveVersion: withVersions('saveVersion'), versions: withVersions('versions'), revert: withVersions('revert'), settings: onOff('settings', true),
     export: formats, print, printOptions, more, importSources
   };
 }
