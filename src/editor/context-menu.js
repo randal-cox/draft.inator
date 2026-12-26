@@ -21,6 +21,7 @@
 // Holding Alt (Option on a Mac) while right-clicking always gives the browser's menu, with its spelling suggestions.
 
 import { isLineChip } from './chip-move.js';
+import { contextPlace, contextSections } from './commands.js';
 
 /** Where the menu was opened: on a selection, on a chip, or on empty text (a caret). */
 export const CONTEXT_KINDS = Object.freeze(['selection', 'chip', 'empty']);
@@ -34,6 +35,8 @@ const line = ctx => ctx.line || {};
 const not = (...what) => ctx => !what.some(w => (w === 'heading' ? line(ctx).heading > 0 : !!line(ctx)[w]));
 const and = (...fs) => ctx => fs.every(f => f(ctx));
 
+function placed(id) { const p = contextPlace(id); return p ? { section: p.section, order: p.order } : {}; }
+
 /**
  * The submenus, drawn with the menubar's own submenu (Insert → Break): Format ▸ and Insert ▸ at the top, Break ▸ inside
  * Insert ▸. On a selection Format ▸ comes first; on empty text, Insert ▸.
@@ -41,7 +44,7 @@ const and = (...fs) => ctx => fs.every(f => f(ctx));
 export const CONTEXT_SUBMENUS = Object.freeze([
   { id: 'format', label: 'Format', icon: 'format', menu: null, section: 'menus' },
   { id: 'insert', label: 'Insert', icon: 'insert', menu: null, section: 'menus' },
-  { id: 'break', label: 'Break', icon: 'break', menu: 'insert', section: 'lines' }
+  { id: 'break', label: 'Break', icon: 'break', menu: 'insert', ...placed('break') }
 ]);
 
 /**
@@ -53,6 +56,8 @@ export const CONTEXT_SUBMENUS = Object.freeze([
  * line (`line`: no Table inside a table, no Box inside a box).
  */
 const radio = 'menuitemradio', check = 'menuitemcheckbox';
+// Format ▸, Insert ▸, and Break ▸ take their order and their sections (groups) from the editor's one layout
+// (commands.js), as the menubar's Format and Insert menus and the rows of buttons do: they can't drift apart (placed).
 const headingOK = and(on(...TEXT), not('list', 'quote', 'table', 'code'));
 export const CONTEXT_ITEMS = Object.freeze([
   // The clipboard: the Edit menu's Cut, Copy, and Paste, where the Edit menu has them (Paste only where the browser lets
@@ -65,32 +70,32 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'italic', section: 'format', label: 'Italic', icon: 'italic', key: 'I', when: and(on('selection'), not('code')) },
   { id: 'link', section: 'format', label: 'Link', icon: 'link', key: 'K', when: and(on('selection'), not('code')) },
   // Format ▸: the rest of the formatting on a selection; the line's heading level (checked), Quote, and lists.
-  { id: 'strike', menu: 'format', section: 'inline', label: 'Strikethrough', icon: 'strike', when: and(on('selection'), not('code')) },
-  { id: 'sup', menu: 'format', section: 'inline', label: 'Superscript', icon: 'sup', when: and(on('selection'), not('code')) },
-  { id: 'sub', menu: 'format', section: 'inline', label: 'Subscript', icon: 'sub', when: and(on('selection'), not('code')) },
-  { id: 'code', menu: 'format', section: 'inline', label: 'Code', icon: 'code', when: and(on('selection'), not('code')) },
-  { id: 'h1', menu: 'format', section: 'heading', label: 'Heading 1', icon: 'h1', role: radio, checked: ctx => line(ctx).heading === 1, when: headingOK },
-  { id: 'h2', menu: 'format', section: 'heading', label: 'Heading 2', icon: 'heading', role: radio, checked: ctx => line(ctx).heading === 2, when: headingOK },
-  { id: 'h3', menu: 'format', section: 'heading', label: 'Heading 3', icon: 'h3', role: radio, checked: ctx => line(ctx).heading === 3, when: headingOK },
-  { id: 'normal', menu: 'format', section: 'heading', label: 'Normal text', icon: 'normal', role: radio, checked: ctx => !line(ctx).heading, when: headingOK },
-  { id: 'quote', menu: 'format', section: 'block', label: 'Quote', icon: 'quote', role: check, checked: ctx => !!line(ctx).quote, when: and(on(...TEXT), not('table', 'code')) },
-  { id: 'ul', menu: 'format', section: 'block', label: 'Bulleted list', icon: 'ul', role: check, checked: ctx => line(ctx).list === 'ul', when: and(on(...TEXT), not('heading', 'table', 'code')) },
-  { id: 'ol', menu: 'format', section: 'block', label: 'Numbered list', icon: 'ol', role: check, checked: ctx => line(ctx).list === 'ol', when: and(on(...TEXT), not('heading', 'table', 'code')) },
+  { id: 'strike', menu: 'format', label: 'Strikethrough', icon: 'strike', when: and(on('selection'), not('code')) },
+  { id: 'sup', menu: 'format', label: 'Superscript', icon: 'sup', when: and(on('selection'), not('code')) },
+  { id: 'sub', menu: 'format', label: 'Subscript', icon: 'sub', when: and(on('selection'), not('code')) },
+  { id: 'code', menu: 'format', label: 'Code', icon: 'code', when: and(on('selection'), not('code')) },
+  { id: 'h1', menu: 'format', label: 'Heading 1', icon: 'h1', role: radio, checked: ctx => line(ctx).heading === 1, when: headingOK },
+  { id: 'h2', menu: 'format', label: 'Heading 2', icon: 'heading', role: radio, checked: ctx => line(ctx).heading === 2, when: headingOK },
+  { id: 'h3', menu: 'format', label: 'Heading 3', icon: 'h3', role: radio, checked: ctx => line(ctx).heading === 3, when: headingOK },
+  { id: 'normal', menu: 'format', label: 'Normal text', icon: 'normal', role: radio, checked: ctx => !line(ctx).heading, when: headingOK },
+  { id: 'quote', menu: 'format', label: 'Quote', icon: 'quote', role: check, checked: ctx => !!line(ctx).quote, when: and(on(...TEXT), not('table', 'code')) },
+  { id: 'ul', menu: 'format', label: 'Bulleted list', icon: 'ul', role: check, checked: ctx => line(ctx).list === 'ul', when: and(on(...TEXT), not('heading', 'table', 'code')) },
+  { id: 'ol', menu: 'format', label: 'Numbered list', icon: 'ol', role: check, checked: ctx => line(ctx).list === 'ol', when: and(on(...TEXT), not('heading', 'table', 'code')) },
   // Insert ▸: what points elsewhere (after a selection, never in place of it), then the numbered things and blocks, each
   // only where the editor offers it (the insert option, the blocks, maths) and where it fits the line: blocks of lines
   // (a figure, a box, a table, a break) not in a heading, a list, a quote, or a table; no Box inside a box.
-  { id: 'citation', menu: 'insert', section: 'points', label: 'Citation…', icon: 'citation', when: and(has('citation', ...TEXT), not('code')) },
-  { id: 'reference', menu: 'insert', section: 'points', label: 'Cross-reference…', icon: 'reference', when: and(has('reference', ...TEXT), not('code')) },
-  { id: 'footnote', menu: 'insert', section: 'points', label: 'Footnote', icon: 'footnote', when: and(has('footnote', ...TEXT), not('code')) },
-  { id: 'equation', menu: 'insert', section: 'blocks', label: 'Equation…', icon: 'equation', key: 'M', when: and(has('equation', ...TEXT), not('code')) },
-  { id: 'figure', menu: 'insert', section: 'blocks', label: 'Figure…', icon: 'figure', when: and(has('figure', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
-  { id: 'box', menu: 'insert', section: 'blocks', label: 'Box…', icon: 'box', when: and(has('box', ...TEXT), not('heading', 'list', 'quote', 'table', 'box', 'code')) },
-  { id: 'table', menu: 'insert', section: 'blocks', label: 'Table', icon: 'table', when: and(has('table', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  { id: 'citation', menu: 'insert', label: 'Citation…', icon: 'citation', when: and(has('citation', ...TEXT), not('code')) },
+  { id: 'reference', menu: 'insert', label: 'Cross-reference…', icon: 'reference', when: and(has('reference', ...TEXT), not('code')) },
+  { id: 'footnote', menu: 'insert', label: 'Footnote', icon: 'footnote', when: and(has('footnote', ...TEXT), not('code')) },
+  { id: 'equation', menu: 'insert', label: 'Equation…', icon: 'equation', key: 'M', when: and(has('equation', ...TEXT), not('code')) },
+  { id: 'figure', menu: 'insert', label: 'Figure…', icon: 'figure', when: and(has('figure', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  { id: 'box', menu: 'insert', label: 'Box…', icon: 'box', when: and(has('box', ...TEXT), not('heading', 'list', 'quote', 'table', 'box', 'code')) },
+  { id: 'table', menu: 'insert', label: 'Table', icon: 'table', when: and(has('table', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   // Break ▸ (a submenu of Insert ▸, as in the menubar): a page, column, or section break.
-  { id: 'break-page', menu: 'break', section: 'breaks', label: 'Page break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
-  { id: 'break-column', menu: 'break', section: 'breaks', label: 'Column break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
-  { id: 'break-section', menu: 'break', section: 'breaks', label: 'Section break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
-  { id: 'break-wrap', menu: 'break', section: 'breaks', label: 'Stop wrapping', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  { id: 'break-page', menu: 'break', label: 'Page break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  { id: 'break-column', menu: 'break', label: 'Column break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  { id: 'break-section', menu: 'break', label: 'Section break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  { id: 'break-wrap', menu: 'break', label: 'Stop wrapping', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   // Stop wrapping, offered at the top only where it does something: the caret just after a floated figure or box
   // (`ctx.afterFloat`, breaks.js afterFloat). Randal (26 Dec 2026): it was hard to find, only in Insert → Break.
   { id: 'wrap-here', section: 'menus', label: 'Stop wrapping here', icon: 'break-wrap', when: and(has('break', 'empty'), ctx => !!ctx.afterFloat, not('heading', 'list', 'quote', 'table', 'code')) },
@@ -104,17 +109,12 @@ export const CONTEXT_ITEMS = Object.freeze([
   // Always at the end.
   { id: 'find', section: 'end', label: 'Find…', icon: 'find', key: 'F', when: has('find', ...ALL) },
   { id: 'count', section: 'end', label: 'Count…', icon: 'count', when: has('count', ...ALL) }
-].map(it => ({ menu: null, role: 'menuitem', ...it })));
+].map(it => ({ menu: null, role: 'menuitem', ...it, ...(it.menu && placed(it.id)) })));
 /** Ids the editor's own items and submenus use, which other items can't take. */
 export const RESERVED_CONTEXT = Object.freeze([...CONTEXT_ITEMS.map(i => i.id), ...CONTEXT_SUBMENUS.map(s => s.id)]);
 // The sections of each menu, in order. Added items go in the top's `more`: after the editor's own and the submenus,
 // before Find… and Count… (comments' Comment… goes there, on a selection).
-const SECTIONS = {
-  top: ['clipboard', 'format', 'menus', 'chip', 'more', 'end'],
-  format: ['inline', 'heading', 'block'],
-  insert: ['points', 'blocks', 'lines'],
-  break: ['breaks']
-};
+const SECTIONS = { top: ['clipboard', 'format', 'menus', 'chip', 'more', 'end'], ...contextSections() };
 
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
 const isFn = v => typeof v === 'function';
@@ -209,7 +209,7 @@ export function contextMenuItems(ctx, added = []) {
     const here = [...shown.filter(it => it.menu === menu), ...subs];
     const out = [];
     for (const s of SECTIONS[menu ?? 'top']) {
-      const part = here.filter(it => it.section === s);
+      const part = here.filter(it => it.section === s).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
       if (!part.length) continue;
       if (out.length) out.push('separator');
       out.push(...part);

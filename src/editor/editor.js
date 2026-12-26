@@ -25,15 +25,17 @@ import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { paginate, sheetCSS } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
+import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs } from './floating.js';
-import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, countWords } from './versions.js';
+import { resolveVersions, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
@@ -545,10 +547,10 @@ export function mountEditor(root, options = {}) {
   if (o.fullWindow) root.classList.add('di-full');
   root.textContent = '';
   const title = el('span', { class: 'di-title', text: '' });
-  // The menu bar: File, View, Insert, Format, and Tools hold everything; the two rows of buttons under it are shortcuts to the
+  // The menu bar: File, Edit, View, Format, Insert, and Tools hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
-  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : '⌘' + k) : 'Ctrl+' + k);
+  const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : k.startsWith('Alt+') ? '⌘⌥' + k.slice(4) : '⌘' + k) : 'Ctrl+' + k);
   // Small line icons (no fonts, no images; drawn with currentColor so they follow the theme).
   const SVG = 'http://www.w3.org/2000/svg';
   const ICONS = {
@@ -631,7 +633,7 @@ export function mountEditor(root, options = {}) {
   const toggleName = toggleLabel(OFFERED_LAYOUTS);
   const layoutToggleItem = toggleName && mi('layout-toggle', toggleName, { keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES.toggle });
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
-  const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
+  const toolbarItem = mi('toolbar', 'Show buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
   // View → Layout: the preview as a web page, or as pages (paginate.js). The app decides which it starts with and which
@@ -658,14 +660,26 @@ export function mountEditor(root, options = {}) {
     return { item, menu, items, wrap: el('div', { class: 'di-subwrap' }, [item, menu]) };
   };
   const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
-  // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
+  // Arrangement: the ways to lay out the panes, one chosen.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', [...layoutItems, sep(), layoutToggleItem].filter(Boolean));
+  // View → Toolbar ▸: the buttons shown or not, and Customize… (which buttons each row shows, in what order).
+  const toolbarSub = submenu('Toolbar', [toolbarItem, mi('toolbar-customize', 'Customize…')]);
+  // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
+  // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
+  // and groups can't drift apart. What this editor offers: the blocks the page loaded, maths, and the host's `insert`.
+  const REG = createCommandRegistry({ fallback: id => COMMANDS[id]?.() });
+  const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite, comments: COMMENTS_ON, pages: PAGE_VIEW.offer.includes('pages') };
+  const offers = id => { const d = REG.get(id); return !!d && !INSERT_OFF.has(id) && (!d.needs || NEEDS[d.needs]); };
+  const menuItems = {};
+  // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
+  // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
+  const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
+    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label))), it.icon)
+      : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key }))))]).filter(Boolean);
+  const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
-  const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
-  // Header or footer: a block for one of the six places ({header left} … {header end}), where Pages layout is offered.
-  const slotSub = PAGE_VIEW.offer.includes('pages') && submenu('Header or footer', SLOTS.map(s => mi('slot-' + s.path.replace('.', '-'), s.label)));
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
-  const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
+  const editItem = menuItems.edit || null;
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not greyed.
   const FILE = resolveFileMenu(o);
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
@@ -677,6 +691,12 @@ export function mountEditor(root, options = {}) {
   const docName = o.storageKey || versionsKey;
   let thisTab = docName ? tabId() : null;
   const EXPORT_LABELS = { markdown: 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
+  // Revert (revert.js): File → Revert to last save, and Revert to a named version ▸, whose items are drawn from the
+  // store's named versions (refreshRevert, below); a host function is one item, Revert…, called instead.
+  const revertItem = FILE.revert && mi('revert', FILE.revert === true ? 'Revert to last save' : 'Revert…', { extra: FILE.revert === true ? { disabled: true } : {} });
+  const revertNamedItems = [];
+  const revertNamed = FILE.revert === true ? makeSub('Revert to a named version', revertNamedItems, null, { disabled: true }) : null;
+  if (revertNamed) subs.push(revertNamed);
   const exportSub = FILE.export.length && submenu('Export', FILE.export.map(x => mi('export-' + x, EXPORT_LABELS[x])), 'export');
   // Tools, decided by the host (the `tools` option; tools-menu.js): Count…, then the host's own items.
   const TOOLS = resolveToolsMenu(o);
@@ -692,7 +712,7 @@ export function mountEditor(root, options = {}) {
       FILE.importFile && mi('open', 'Import a file…'),
       FILE.importCitations && mi('import', 'Import citations…', { extra: { disabled: FILE.importCitations === 'disabled' } }), sep(),
       FILE.save && mi('save', 'Save', { key: 'S' }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
-      FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
+      revertItem, revertNamed?.wrap, FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
       exportSub, FILE.print && mi('print', 'Print…', { key: 'P' })]],
@@ -700,15 +720,10 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, viewSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
+    ['View', [arrangeSub, viewSub, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
       mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
-    ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
-      mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
-      mi('rule', 'Horizontal rule'), breakSub, slotSub, mi('box', 'Box…'),
-      sep(), COMMENTS_ON && mi('comment', 'Comment…', { key: MAC ? '⌥M' : 'Alt+M' }), sep(), editItem]],
-    ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
-      mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
+    ['Format', formatMenu],
+    ['Insert', insertMenu],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
@@ -716,7 +731,8 @@ export function mountEditor(root, options = {}) {
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
     .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
-    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd) && !(x === breakSub && !INSERT.break)))]).filter(([, list]) => list.length);
+    .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd)))]).filter(([, list]) => list.length)
+    .sort(([a], [b]) => MENUBAR_ORDER.indexOf(a) - MENUBAR_ORDER.indexOf(b));
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
     const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
@@ -733,42 +749,45 @@ export function mountEditor(root, options = {}) {
   // The head's Save follows File → Save: a host with its own Save (covering its fields too) passes file: { save: false },
   // and gets neither the button nor the menu item nor ⌘S; it can call editor.saveVersion() after its own save.
   const saveButton = FILE.save && el('button', { type: 'button', class: 'di-primary', text: 'Save' });
-  head.append(...[resetButton, doneButton, saveButton].filter(Boolean));
+  // Revert, beside Save and quieter than it: back to the last saved version, asked first (File → Revert to last save).
+  // Dimmed (aria-disabled, so it can still be reached and says why) when there is nothing to go back to.
+  const revertButton = FILE.revert && el('button', { type: 'button', class: 'di-quiet di-revert', text: 'Revert',
+    ...(FILE.revert === true ? { 'aria-disabled': 'true', title: 'Nothing saved yet to go back to' } : { title: 'Go back to a saved version' }) });
+  head.append(...[resetButton, doneButton, revertButton, saveButton].filter(Boolean));
+  // What Revert can go back to (refreshRevert), and the texts of those versions, read once (a version's text never changes).
+  const revertCache = { targets: { last: null, named: [], more: false }, texts: new Map() };
+  let revertSeq = 0, revertTimer = null, reverting = false;
 
-  // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
+  // The rows of buttons, drawn from the same layout as the menus (commands.js): the format row, then the insert row,
+  // each in groups with a divider between them. The tooltip (title) may say more; the spoken name is the visible text,
+  // starting with what a glyph button shows (WCAG 2.5.3, Label in Name: "x², Superscript"; glyphName). A hint goes in
+  // the tooltip only, never in the name. A writer may choose which buttons each row shows (View → Toolbar →
+  // Customize…), kept per person (createToolbarStore: the host's `toolbarStore`, or this browser's storage).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  // A glyph button's name starts with what it shows, as the Equation palette's keys do (keyName in equation.js), so
-  // speech input and a screen reader match the key (WCAG 2.5.3, Label in Name): "x², Superscript". A name that already
-  // holds its glyph ("Bold" for B, "Italic" for I, "Strikethrough" for S, "Heading" for H) is left as it is. `hint`
-  // goes in the tooltip only, never in the name.
-  const glyphName = (glyph, label) => (!glyph || label.includes(glyph) ? label : `${glyph}, ${label}`);
-  const ib = (cmd, label, { glyph, key, hint = '', show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
-    label + (hint ? ` (${hint})` : '') + (key ? ` (${keyName(key)})` : ''), { 'aria-label': glyphName(glyph, label), ...extra });
-  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
-  const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
-    el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
-      ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
-      ib('sup', 'Superscript', { glyph: 'x²' }), ib('sub', 'Subscript', { glyph: 'x₂' })]),
-    el('div', { class: 'di-group' }, [ib('link', 'Link', { key: 'K' }), ib('code', 'Code')]),
-    el('div', { class: 'di-group' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
-  ]);
-  const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
-    // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
-    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column, section, and stop-wrapping
-    // breaks; and a box, labelled like the other insert buttons, around the selected lines).
-    el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
-      ib('table', 'Table', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
-      o.math?.katex && ib('reference', 'Cross-ref', { show: true }),
-      COMMENTS_ON && ib('comment', 'Comment', { show: true, extra: { title: `Comment on the selected words (${MAC ? '⌘⌥M' : 'Ctrl+Alt+M'})` } })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
-      ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
-    el('div', { class: 'di-group' }, [editButton])
-  ]);
-  // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
-  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
-  for (const b of insertRow.querySelectorAll('button[data-cmd]')) if (INSERT_OFF.has(b.dataset.cmd)) b.remove();
-  for (const g of insertRow.querySelectorAll(':scope > .di-group')) if (!g.children.length) g.remove();
+  // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
+  const face = id => { const d = REG.get(id); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
+  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], buttonText(REG.get('edit'), keyName).tooltip, { disabled: true });
+  const rowButton = id => {
+    if (id === 'edit') return editButton;
+    const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
+    return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
+      { 'aria-label': t.name, ...(d.className && { class: d.className }) });
+  };
+  const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' });
+  const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' });
+  const ROW_ELS = { format: formatRow, insert: insertRow };
+  let userToolbar = null;   // the writer's own layout (normalizeToolbarLayout), or null: the default
+  const toolbarStore = createToolbarStore(o.toolbarStore);
+  function drawRows() {
+    for (const row of ROWS) {
+      ROW_ELS[row].replaceChildren(...rowLayout(row, userToolbar, { has: offers, extra: REG.extra() })
+        .map(g => el('div', { class: 'di-group', 'data-group': g.group }, g.items.map(it => rowButton(it.id)))));
+    }
+  }
+  drawRows();
+  // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
+  // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
+  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, el('div', { class: 'di-row' }, [formatRow]), el('div', { class: 'di-row' }, [insertRow])]);
   // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
   // pane exists, below); Insert keeps Comment… alone.
   if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; root.classList.add('di-comment-only'); }
@@ -814,11 +833,14 @@ export function mountEditor(root, options = {}) {
   // :focus-visible when a select is clicked, so a click drew a thick ring outside its border while the browser's own
   // menu opened over it: the select looked doubled (Randal, 25 Dec 2026). The ring now comes only from the keyboard:
   // Tab to it, or a key pressed in it (not Escape, which only closes its menu).
-  const dialogSelect = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog select');
-  document.addEventListener('focusin', e => { if (dialogSelect(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
-  document.addEventListener('pointerdown', e => { if (dialogSelect(e.target)) e.target.classList.remove('di-ring'); }, true);
+  // A dialog's buttons too: a dialog opened with the mouse puts focus on one by script (Revert's Cancel), and Safari
+  // matches :focus-visible on any focus by script when nothing had focus (it never focuses a clicked button), so a thick
+  // ring stood a gap outside the button's border, doubled, where no ring should be (Randal, 26 Dec 2026).
+  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button)');
+  document.addEventListener('focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
+  document.addEventListener('pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
   document.addEventListener('keydown', e => {
-    if (dialogSelect(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
+    if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
   const readPane = el('div', { class: 'di-pane di-read' }, [preview]);
@@ -866,6 +888,11 @@ export function mountEditor(root, options = {}) {
   const nForm = el('form', { method: 'dialog' }, [nTitle, el('label', { for: nInput.id, text: 'Name' }), nInput, nHint, nError, el('div', { class: 'di-actions' }, [nCancel, nSave])]);
   const nameDialog = VERS.on && el('dialog', { class: 'di-dialog di-name-dialog', 'aria-labelledby': '' }, [nForm]);
   if (nameDialog) { nTitle.id = nInput.id + '-t'; nameDialog.setAttribute('aria-labelledby', nTitle.id); }
+  // Revert's confirm: the question, the note that nothing is lost, and Revert or Cancel (Cancel has the focus).
+  const rQuestion = el('h2', { id: nInput.id + '-rq' }), rNote = el('p', { class: 'di-hint', id: nInput.id + '-rn' });
+  const rCancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' }), rGo = el('button', { type: 'submit', class: 'di-primary', text: 'Revert' });
+  const rForm = el('form', { method: 'dialog' }, [rQuestion, rNote, el('div', { class: 'di-actions' }, [rCancel, rGo])]);
+  const revertDialog = FILE.revert === true && el('dialog', { class: 'di-dialog di-revert-dialog', 'aria-labelledby': rQuestion.id, 'aria-describedby': rNote.id }, [rForm]);
   const counts = el('span'), saved = el('span'), live = el('span', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   // A small working sign: the preview catching up with a long article, or a file being brought in.
   const updating = el('span', { class: 'di-busy-note', hidden: true }, [el('span', { class: 'di-spinner', 'aria-hidden': 'true' }), document.createTextNode('Updating the preview…')]);
@@ -936,7 +963,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, findBar?.element].filter(Boolean));
+  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   watchDialogs(root, { announce: msg => announce(msg) });
 
@@ -1694,6 +1721,7 @@ export function mountEditor(root, options = {}) {
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
+    'toolbar-customize': () => openCustomize(),
     plain: () => setPlain(true),
     // Prose only, for Grammarly: markers, maths, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
@@ -1988,6 +2016,24 @@ export function mountEditor(root, options = {}) {
     store.set('toolbar', on ? '1' : '0');
     if (!quiet) announce(on ? 'Toolbar buttons shown.' : 'Toolbar buttons hidden; the menus stay.');
   }
+  // View → Toolbar → Customize…: which buttons each row shows, in what order, and its dividers (toolbar-dialog.js). Saved per person
+  // (toolbarStore); a layout the same as the default is forgotten, so later changes to the defaults reach the writer.
+  async function openCustomize() {
+    const { openToolbarDialog } = await import('./toolbar-dialog.js');
+    const has = { has: offers, extra: REG.extra() };
+    const defaults = defaultToolbarLayout(has);
+    const current = Object.fromEntries(ROWS.map(row => [row, layoutList(rowLayout(row, userToolbar, has))]));
+    openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current,
+      rows: ROWS.map(row => ({ id: row, label: row === 'format' ? 'Format row' : 'Insert row',
+        choices: rowChoices(row, has).map(c => ({ id: c.id, label: REG.get(c.id).label.replace(/…$/, ''), face })) })),
+      save: layout => setToolbarLayout(layout) });
+  }
+  // The writer's toolbar layout: drawn at once, and kept (null: the default, and the stored one forgotten).
+  function setToolbarLayout(layout) {
+    userToolbar = layout || null;
+    drawRows(); updateEditButton();
+    toolbarStore.set(userToolbar);
+  }
   function setTidy(on, quiet) {
     if (!source.tidy) return;
     source.setTidy(on);
@@ -2023,6 +2069,7 @@ export function mountEditor(root, options = {}) {
   function openMenu(k, focusLast) {
     closeMenu(false);
     const m = menus[k]; openIndex = k;
+    if (revertItem && m.panel.contains(revertItem)) { updateRevert(); refreshRevert(); }
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
@@ -2070,6 +2117,7 @@ export function mountEditor(root, options = {}) {
   // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
   const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
   function openSub(sub, focus, group = subs) {
+    if (sub.item.disabled) return;   // Revert to a named version ▸ with none yet
     for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
     const list = subItemsOf(sub.menu);
@@ -2134,7 +2182,8 @@ export function mountEditor(root, options = {}) {
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
     const k = e.key.toLowerCase();
-    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[k];
+    // The keys are the commands' own (commands.js: Bold ⌘B, Italic ⌘I, Link ⌘K, Equation ⌘M, Edit ⌘E), where offered.
+    const cmd = REG.list().find(d => d.key && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -2402,6 +2451,9 @@ export function mountEditor(root, options = {}) {
   }
   if (FILE.saveVersion === true) COMMANDS['save-version'] = () => askName({ title: 'Save a named version', action: 'Save' });
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
+  if (FILE.revert === true) { COMMANDS.revert = () => askRevert(revertCache.targets.last); COMMANDS['revert-more'] = () => openVersions(); }
+  else if (typeof FILE.revert === 'function') COMMANDS.revert = hostItem(FILE.revert);
+  if (revertButton) revertButton.addEventListener('click', () => COMMANDS.revert());
   FILE.more.forEach((x, i) => { if (x.items) x.items.forEach((y, j) => { COMMANDS[`more-${i}-${j}`] = hostItem(y.run); }); else COMMANDS['more-' + i] = hostItem(x.run); });
   if (FILE.settings === true) COMMANDS.settings = () => openDocDialog();
   if (TOOLS.count === true) COMMANDS.count = () => openCountDialog();
@@ -3263,7 +3315,7 @@ export function mountEditor(root, options = {}) {
   // Automatic versions after a pause, every few minutes while typing, on leaving, and around big changes; Save makes a
   // saved one; Restore keeps the current text first and is one Undo step. One add at a time, in order.
   const BIG_CHANGES = { 'open-file': 'open-file', import: 'import', reset: 'replace', merge: 'merge' };
-  const hhmm = iso => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const hhmm = iso => timeLabel(iso);
   let lastWhole = '', firstChange = true, auto = null, versionsPanel = null, panelTimer = null, revived = 0;
   const historyPanels = { compare: null, authorship: null };   // Tools → Compare versions… and Who wrote what
   const where = () => vstore?.where || 'the store';
@@ -3287,6 +3339,7 @@ export function mountEditor(root, options = {}) {
       if (entry.fields.kind === 'set-aside') settingAside.forEach(a => a.sent());
       if (r.moved) auto?.made(entry.fields.text);
       if (!r.unchanged) events.emit('version', r.version);
+      if (FILE.revert === true && r.version?.id != null) { revertCache.texts.set(r.version.id, entry.fields.text); refreshRevert(); }
       if (r.newer && r.moved) { const m = `A newer version was saved elsewhere at ${hhmm(r.newer.at)}: File, then Versions…, compares them.`; saved.textContent = m; versionsPanel?.say(m); }
       if (r.full) saved.textContent = `Versions are near the room allowed ${inWhere(where())}: older automatic ones are being removed.`;
       if (versionsPanel?.isOpen) versionsPanel.refresh();
@@ -3340,6 +3393,7 @@ export function mountEditor(root, options = {}) {
       panelTimer = setTimeout(() => { versionsPanel?.textChanged(); for (const p of Object.values(historyPanels)) p?.textChanged(); }, 600);
     }
     if (!nameIt.hidden && !saving) nameIt.hidden = true;
+    if (FILE.revert === true) { clearTimeout(revertTimer); revertTimer = setTimeout(updateRevert, 150); }
   }
   // Leaving: the recovery copy is written at once (localStorage finishes while a tab closes); a version is tried too.
   function leaving() {
@@ -3371,6 +3425,127 @@ export function mountEditor(root, options = {}) {
     saved.textContent = `Restored the version of ${whenLabel(info.at)} · ` + (fields ? 'the version made just before has what you had' : 'Undo puts back what you had');
     announce(saved.textContent);
   }
+  // ---------- Revert (revert.js; docs/versions-and-save.md, "Revert") ----------
+  // What Revert can go back to: the newest saved version, and the newest named ones, read from the store (a host's
+  // too), a page at a time until both are found; then their texts, once each, so the dimmed state is a string compare.
+  async function refreshRevert() {
+    if (FILE.revert !== true || !vstore) return;
+    const seq = ++revertSeq;
+    try {
+      const all = [];
+      let before;
+      for (let page = 0; page < 20; page++) {
+        const r = await vstore.list({ ...(before ? { before } : {}), limit: 50 });
+        const items = r?.items || [];
+        all.push(...items);
+        const t = revertTargets(all);
+        if (!r?.more || !items.length || (t.last && t.more)) break;
+        before = items[items.length - 1].id;
+      }
+      if (seq !== revertSeq) return;
+      const targets = revertTargets(all);
+      for (const v of [targets.last, ...targets.named]) {
+        if (!v || revertCache.texts.has(v.id)) continue;
+        try { revertCache.texts.set(v.id, (await vstore.read(v.id)).text); } catch { /* unread: that one stays dimmed */ }
+      }
+      if (seq !== revertSeq) return;
+      revertCache.targets = targets;
+      drawRevertNamed();
+      updateRevert();
+    } catch { /* the store couldn't be listed now: Revert stays as it was */ }
+  }
+  const revertLabel = v => (v.name ? `“${v.name}”, ` : 'the version ') + `${v.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(v.at)}`;
+  function drawRevertNamed() {
+    if (!revertNamed) return;
+    const { named, more } = revertCache.targets;
+    const items = named.map((v, i) => {
+      const b = mi('revert-named-' + i, `${v.name} · ${revertWhen(v.at)}`);
+      COMMANDS['revert-named-' + i] = () => askRevert(v);
+      return b;
+    });
+    if (more) items.push(mi('revert-more', 'More…'));
+    revertNamedItems.splice(0, revertNamedItems.length, ...items);
+    revertNamed.menu.replaceChildren(...items);
+  }
+  // Dimmed when there is nothing to go back to, or the text already matches it.
+  function revertStateOf(v, current) { return revertState({ target: v, targetText: v ? revertCache.texts.get(v.id) : null, current }); }
+  function updateRevert() {
+    if (FILE.revert !== true) return;
+    const current = whole(), { last, named } = revertCache.targets;
+    const st = revertStateOf(last, current);
+    revertItem.disabled = !st.enabled;
+    if (revertButton) {
+      revertButton.setAttribute('aria-disabled', String(!st.enabled));
+      revertButton.title = !last ? 'Nothing saved yet to go back to'
+        : st.why === 'same' ? `The text is the version ${last.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(last.at)}: nothing to revert`
+          : `Go back to ${revertLabel(last)}`;
+    }
+    named.forEach((v, i) => { const b = revertNamedItems[i]; if (b) b.disabled = !revertStateOf(v, current).enabled; });
+    if (revertNamed) {
+      revertNamed.item.disabled = !named.length;
+      if (!named.length) { revertNamed.menu.hidden = true; revertNamed.item.setAttribute('aria-expanded', 'false'); }
+    }
+  }
+  // Asked first: "Revert to the version saved at 14:32? Your changes since then are kept as a version you can go back to."
+  let revertJob = null;
+  function askRevert(v) {
+    if (reverting) return;
+    const st = revertStateOf(v, whole());
+    if (!st.enabled) {
+      saved.textContent = st.why === 'none' ? 'Nothing to revert to: no version has been saved yet.'
+        : st.why === 'same' ? `Nothing to revert: the text is already ${revertLabel(v)}.` : 'Still reading the saved version: try again in a moment.';
+      announce(saved.textContent); return;
+    }
+    const q = revertQuestion(v);
+    rQuestion.textContent = q.question; rNote.textContent = q.note;
+    revertJob = v;
+    if (!revertDialog.open) revertDialog.showModal();
+    rCancel.focus();
+  }
+  if (revertDialog) {
+    rCancel.addEventListener('click', () => revertDialog.close());
+    revertDialog.addEventListener('close', () => { if (!reverting) source.focus(); });
+    rForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = revertJob; revertJob = null;
+      revertDialog.close();
+      if (v) doRevert(v);
+    });
+  }
+  // Keep what is there as a version (reason before-revert), then restore the target as Restore does: the whole text
+  // replaced as one Undo step, and a restored version (reason revert). A host's own restore(id) replaces the last two.
+  async function doRevert(v) {
+    if (reverting) return;
+    reverting = true;
+    try {
+      feed.flush();
+      await sender.settled();
+      const text = revertCache.texts.has(v.id) ? revertCache.texts.get(v.id) : (await vstore.read(v.id)).text;
+      const current = whole();
+      if (text === current) { saved.textContent = `Nothing to revert: the text is already ${revertLabel(v)}.`; announce(saved.textContent); return; }
+      const [keep, put, mark] = planRevert({ current, target: { id: v.id, text } });
+      try { await makeVersion(keep.add); }
+      catch (e) { saved.textContent = 'Not reverted: your changes couldn’t be kept as a version first. ' + versionTrouble(e); announce(saved.textContent); return; }
+      if (typeof vstore.restore === 'function') {
+        await vstore.restore(v.id, { text: whole() });
+        saved.textContent = `Reverted to ${revertLabel(v)} · what you had is the version “before revert”`;
+      } else {
+        restoreUploads(text);
+        replaceAs('restore', 0, source.value.length, load(put.replace.text));
+        try { await makeVersion(mark.add); } catch (e) { /* the text is back; the restored version will follow with the next */ }
+        saved.textContent = `Reverted to ${revertLabel(v)} · ` + (fields ? 'Undo: File → Versions (the version “before revert” has what you had)' : 'Undo puts back what you had');
+      }
+      announce(saved.textContent);
+      versionsPanel?.isOpen && versionsPanel.refresh();
+    } catch (e) {
+      saved.textContent = 'Not reverted: ' + (e?.code ? versionTrouble(e) : e?.message || e);
+      announce(saved.textContent);
+    } finally {
+      reverting = false;
+      source.focus();
+      refreshRevert();
+    }
+  }
   // The name dialog: Save a named version…, Rename (in the panel), and Name it (after Save).
   let nameJob = null;
   function askName({ title: heading, action, value = '', job = null }) {
@@ -3391,7 +3566,7 @@ export function mountEditor(root, options = {}) {
         if (nameJob) {
           const v = await vstore.rename(nameJob.id, name);
           if (nameJob.fromPanel) versionsPanel?.renamed(nameJob.id, nameJob.old || '', name);
-          versionsPanel?.refresh();
+          versionsPanel?.refresh(); refreshRevert();
           saved.textContent = name ? `Named “${v.name}”.` : 'Name removed.'; nameIt.hidden = true;
         } else {
           feed.flush();
@@ -3431,7 +3606,7 @@ export function mountEditor(root, options = {}) {
         tools: {
           fileName: () => exportName({ slug: o.slug, title: docTitle() }, 'versions.json'), title: docTitle, docKey: versionsKey,
           download: (name, content, type) => download(name, content, type, { quiet: true }),
-          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); }
+          onRemoved: () => { sender.resync().then(showSaveBlocked, () => {}); refreshRevert(); }
         },
         rename: v => askName({ title: 'Rename this version', action: 'Rename', value: v.name || '', job: { id: v.id, old: v.name || '', fromPanel: true } }),
         onClose: () => { if (!Object.values(historyPanels).some(p => p?.isOpen)) root.classList.remove('di-versions-open'); source.focus(); }
@@ -3455,13 +3630,14 @@ export function mountEditor(root, options = {}) {
     auto.baseline(given);
     lastWhole = whole();
     sender.start().then(() => {
+      refreshRevert();
       if (revived && !sender.outbox.length) { saved.textContent = `Sent the version${revived === 1 ? '' : 's'} from your last visit to ${where()}.`; announce(saved.textContent); }
     }, e => { saved.textContent = versionTrouble(e); });
     // A version added elsewhere (another tab; a body-only host's own, for its details): the newest this window knows
     // moves to it when it holds this window's text, and the panel shows it.
     // (The browser store also tells of this window's own adds, marked `local` with their key: the editor's own, sent by
     // its sender, aren't from elsewhere; a host's add through editor.versions is.)
-    vstore.subscribe?.((info, meta) => { if (!(meta?.local && sender.own(meta.key))) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); });
+    vstore.subscribe?.((info, meta) => { if (!(meta?.local && sender.own(meta.key))) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); refreshRevert(); });
     if (kept && kept.text !== given) autoVersion('recovered', kept.text);
   }
 
@@ -3678,6 +3854,7 @@ export function mountEditor(root, options = {}) {
     restoreUploads(given);
     setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);
+    toolbarStore.get().then(layout => { if (layout) { userToolbar = layout; drawRows(); updateEditButton(); } });
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
     if (COMMENTS_ON) { setShowResolved(showResolved, true); setPreviewComments(previewComments, true); }
