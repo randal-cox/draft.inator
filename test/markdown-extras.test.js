@@ -13,7 +13,7 @@ test('superscript and subscript, Pandoc style; strikethrough is still ~~', () =>
   assert.equal(r('x^a\\ b^'), '<p>x<sup>a b</sup></p>\n', 'an escaped space');
   assert.equal(r('~~gone~~'), '<p><del>gone</del></p>\n');
   assert.equal(r('2^10 and a ~ b ~ c'), '<p>2^10 and a ~ b ~ c</p>\n', 'a lone mark, or one with spaces, is text');
-  assert.equal(r('`H~2~O` and $x^2$'), '<p><code>H~2~O</code> and $x^2$</p>\n', 'code is code (maths is held by the editor before this)');
+  assert.equal(r('`H~2~O` and $x^2$'), '<p><code>H~2~O</code> and $x^2$</p>\n', 'code is code (math is held by the editor before this)');
 });
 
 test('footnotes: numbered in order of first use, with back-links, as Python-Markdown writes them', () => {

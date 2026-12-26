@@ -159,7 +159,7 @@ test('page numbers and the running head (escaped), each can be turned off; links
   assert.match(printHTML({ article: '', justify: false }), /class="di-article di-paper di-ragged"/, 'ragged right, if asked');
 });
 
-test('a page under a strict CSP: css:false leaves the stylesheet out (adopt printCSS instead); light colours always', () => {
+test('a page under a strict CSP: css:false leaves the stylesheet out (adopt printCSS instead); light colors always', () => {
   const html = printHTML({ article: '<p>x</p>', title: '<T>', css: false });
   assert.doesNotMatch(html, /<style/);
   assert.match(html, /<title>&lt;T&gt;<\/title>/);
@@ -186,7 +186,7 @@ test('File → Print… with options: an object is the editor\'s own Print, set 
 test('boxes on paper: a filled box and a floated box keep their classes and fills, and floats still float', () => {
   const text = `# Boxes
 
-{box | title:"Read aloud" | fill:parchment | colour:parchment | width:40% | float:right}
+{box | title:"Read aloud" | fill:parchment | color:parchment | width:40% | float:right}
 Black water fills the chapel.
 {box end}
 

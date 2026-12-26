@@ -139,7 +139,7 @@ export function footnoteChips(markdown) {
       title: `${name}${quoted(r.note)}. Click, or press Enter just before it, to go to the note.` });
   }
   for (const d of defs) {
-    const title = !d.first ? `A second note labelled [^${d.label}]: readers see only the first. Click, or press Enter just before it, to go to the first.`
+    const title = !d.first ? `A second note labeled [^${d.label}]: readers see only the first. Click, or press Enter just before it, to go to the first.`
       : !d.uses ? `The note [^${d.label}], not used in the text, so readers won’t see it. Its text follows.`
         : `The note for footnote ${d.n}, used ${d.uses === 1 ? 'once' : d.uses + ' times'}; its text follows. Click, or press Enter just before it, to go to where it’s used.`;
     out.push({ from: d.start, to: d.end, kind: 'footnote-def', label: d.label, fixed: true,

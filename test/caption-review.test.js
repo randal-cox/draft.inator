@@ -49,7 +49,7 @@ test('BEST-like: each figure is proposed its "Figure N" line and title, ticked, 
       ['number', `**Figure ${i + 1}**`, true],
       ['title', `*Snorkel plot ${i + 1}*`, true],
       ['legend', `*Legend for plot ${i + 1}: each dot is one zibber, with wibbles shaded.*`, true]]);
-    assert.equal(it.labelled, false);
+    assert.equal(it.labeled, false);
     assert.equal(it.alt, '');
   });
   // The sentence "as Figure 1 shows" is far from any picture: never proposed.
@@ -97,7 +97,7 @@ test('"Number it" gives a label, and only then does "Figure N" come off the capt
   const out = attachCaption(r.markdown, it, { label }, figure);
   assert.match(out.text, /\{figure \/uploads\/paper-image1\.png \| caption:"Snorkel plot 1\. Legend[^"]*" \| label:fig:1\}/);
   roundTrips(out.text);
-  // The second figure, with the first labelled: the editor would call it Figure 2 if labelled; unlabelled, it keeps its words.
+  // The second figure, with the first labeled: the editor would call it Figure 2 if labeled; unlabeled, it keeps its words.
   const [second] = propose(out.text, seed);
   assert.equal(second.number, 2);
   assert.equal(captionFor(second, {}).caption.slice(0, 18), 'Figure 2. Snorkel ');
@@ -106,7 +106,7 @@ test('"Number it" gives a label, and only then does "Figure N" come off the capt
 test('a figure that already has a label loses "Figure N" when attached, and every other option survives', () => {
   const text = '**Fig. 3:** Zorp lattice\n\n{figure "/uploads/a b.png" | width:half | zoom:2 | label:fig:zorp | credit:"Ann"}\n\nAfter.\n\nMore.\n';
   const [it] = propose(text, { figures: ['/uploads/a b.png'] });
-  assert.ok(it.labelled);
+  assert.ok(it.labeled);
   assert.match(numberNote(it), /has a label, so the editor numbers it \(“Figure 1\.”\)/);
   const out = attachCaption(text, it, {}, figure);
   assert.equal(out.text, '{figure "/uploads/a b.png" | width:half | zoom:2 | label:fig:zorp | credit:"Ann" | caption:"Zorp lattice"}\n\nAfter.\n\nMore.\n');
@@ -179,13 +179,13 @@ test('a table: "Table N" and its title become the title (numbered by the editor)
 });
 
 test('a wrapped table keeps its own options when it gets a title', () => {
-  const text = 'Table 2. Fizz by week\n\n{table style:compact | colour:teal}\n| Week | Fizz |\n| --- | --- |\n{/table}\n';
+  const text = 'Table 2. Fizz by week\n\n{table style:compact | color:teal}\n| Week | Fizz |\n| --- | --- |\n{/table}\n';
   const inner = '| Week | Fizz |\n| --- | --- |';
   const [it] = propose(text, { tables: [inner] });
   assert.equal(it.number, 1);
   assert.match(numberNote(it), /The file calls it Table 2; in this text it is the 1st numbered table/);
   const out = attachCaption(text, it, {}, figure).text;
-  assert.equal(out, '{table title:"Fizz by week" | style:compact | colour:teal}\n| Week | Fizz |\n| --- | --- |\n{/table}\n');
+  assert.equal(out, '{table title:"Fizz by week" | style:compact | color:teal}\n| Week | Fizz |\n| --- | --- |\n{/table}\n');
   assert.equal(findTables(out).length, 1);
 });
 

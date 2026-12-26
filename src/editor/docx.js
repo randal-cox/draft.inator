@@ -1,5 +1,5 @@
 // A Word file (.docx, as Word, Google Docs, and LibreOffice save it) to Markdown for the editor: paragraphs, headings,
-// italics and bold, lists, links' text, footnotes, tables, equations as LaTeX ($…$, $$…$$, from Word's maths;
+// italics and bold, lists, links' text, footnotes, tables, equations as LaTeX ($…$, $$…$$, from Word's math;
 // src/editor/omml.js), and pictures as figures ({figure …}), with their captions where Word marks them as captions.
 // What it can't carry (images inside text, text boxes, comments) is counted and named, never dropped silently; a
 // caption it can only guess at is named for a person to check, never attached. Plain JavaScript: the browser's
@@ -49,7 +49,7 @@ const andList = a => (a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ')
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 // A value in a {figure …} tag, quoted as the Figure block writes it (src/blocks/figure.js): whole {…} markers and $…$
-// maths kept as they are, " and \ escaped elsewhere, and a lone brace escaped so the tag stays one tag.
+// math kept as they are, " and \ escaped elsewhere, and a lone brace escaped so the tag stays one tag.
 function braceEnd(s, i) {
   for (let j = i, depth = 0; j < s.length; j++) {
     const c = s[j];
@@ -127,7 +127,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const doc = parseXML(new TextDecoder().decode(xml));
   const body = doc.getElementsByTagNameNS('*', 'body')[0] || (doc.documentElement && kid(doc.documentElement, 'body'));
   if (!body) throw new Error('This Word document has no body.');
-  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMaths: new Set() };
+  const lost = { tables: 0, images: 0, drawings: 0, formats: new Set(), unknownMath: new Set() };
   // Where each picture is (the relationships: rId7 → media/image1.png), and which styles are Word's Caption style.
   const rels = {};
   const relsXml = await zip.read('word/_rels/document.xml.rels');
@@ -153,22 +153,22 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   let carried = { footnotes: 0, tables: 0, scripts: 0 }, made = { figures: 0, captions: 0, titles: 0, references: 0 };   // made: named only when there are any
   // Word's fields, as a paragraph is read: a SEQ field (a caption's number) is noted; a REF field (a cross-reference to
   // a bookmark, such as a caption's) keeps its text between markers, \u0001n\u0002 … \u0003, until the end, when it
-  // becomes {ref fig:n} if the bookmark turned out to be a labelled caption's, and its own text again if not.
+  // becomes {ref fig:n} if the bookmark turned out to be a labeled caption's, and its own text again if not.
   const refs = [];   // { name, text }
   let fieldInfo = null;   // { seq: { id, n } | null } for the paragraph being read
   let equations = 0;
 
-  const maths = (m, display) => {
+  const math = (m, display) => {
     const unknown = [];
     const tex = tidyLatex(ommlToLatex(m, unknown));
-    unknown.forEach(u => lost.unknownMaths.add(u));
+    unknown.forEach(u => lost.unknownMath.add(u));
     equations++;
     return display ? `$$ ${tex} $$` : `$${tex}$`;
   };
-  // An equation set on a line of its own the way Google Docs (and many Word users) do it: maths inside an ordinary
+  // An equation set on a line of its own the way Google Docs (and many Word users) do it: math inside an ordinary
   // paragraph, perhaps with part of the formula typed as text ("C ≥ 1-"), tabs to center it, and its number typed
   // at the end ("(Eq 3)"). Such a paragraph becomes one displayed equation, its number a label ({#eq:3}). A paragraph
-  // with words in it (three letters or more outside the maths) is prose, and its maths stays inline.
+  // with words in it (three letters or more outside the math) is prose, and its math stays inline.
   function displayed(p) {
     const parts = [];
     for (const c of kids(p)) {
@@ -181,7 +181,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const tag = /\(\s*(?:Eq\.?|Equation)\s*(\d+)\s*\)\s*$/i.exec(words);
     if (tag) words = words.slice(0, tag.index);
     if (/[A-Za-z]{3,}/.test(words) || words.trim().length > 24) return null;
-    // The number's own text run(s) are dropped; everything else, text and maths, in order.
+    // The number's own text run(s) are dropped; everything else, text and math, in order.
     let tagLeft = tag ? tag[0].length : 0;
     for (let i = parts.length - 1; i >= 0 && tagLeft > 0; i--) {
       if (parts[i].text == null) break;
@@ -190,12 +190,12 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     }
     const unknown = [];
     const tex = tidyLatex(parts.map(x => (x.math ? ommlToLatex(x.math, unknown) : symbolsToLatex(x.text))).join(' '));
-    unknown.forEach(u => lost.unknownMaths.add(u));
+    unknown.forEach(u => lost.unknownMath.add(u));
     equations++;
-    if (tag) labelled.push(tag[1]);
+    if (tag) labeled.push(tag[1]);
     return `$$ ${tex} $$` + (tag ? ` {#eq:${tag[1]}}` : '');
   }
-  const labelled = [], asText = [];
+  const labeled = [], asText = [];
   // A run's text, with its emphasis. Adjacent runs with the same emphasis are joined first, so "*a**b*" can't happen.
   function inline(p, drawings = null) {
     const pieces = [];
@@ -247,7 +247,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
             else if (kk === 'pict' || kk === 'object') lost.images++;
           }
           if (t) pieces.push({ t, i, b, sc });
-        } else if (k === 'oMath') pieces.push({ raw: maths(c, false) });
+        } else if (k === 'oMath') pieces.push({ raw: math(c, false) });
         else if (k === 'fldSimple') {
           const f = { instr: attr(c, 'instr') || '', result: true, text: '' };
           stack.push(f); opened(f); walk(c); stack.pop(); closed(f);
@@ -315,7 +315,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     if (k === 'tbl') { const t = table(n); if (t) { carried.tables++; items.push({ kind: 'table', md: t, n: carried.tables }); } else lost.tables++; continue; }
     if (k !== 'p') continue;
     const para = kid(n, 'oMathPara');
-    if (para) { items.push({ kind: 'text', md: maths(para, true) }); continue; }
+    if (para) { items.push({ kind: 'text', md: math(para, true) }); continue; }
     const shown = displayed(n);
     if (shown) { items.push({ kind: 'text', md: shown }); continue; }
     const pr = kid(n, 'pPr'), style = (attr(pr && kid(pr, 'pStyle'), 'val') || '').toLowerCase();
@@ -332,7 +332,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       const f = await figure(pic);
       if (f) items.push(f);
     }
-    // An equation typed as plain text, with its number: say so, since it can't become maths on its own.
+    // An equation typed as plain text, with its number: say so, since it can't become math on its own.
     const typedEq = /\(\s*(?:Eq\.?|Equation)\s*(\d+)\s*\)\s*$/i.exec(text);
     if (typedEq && !/\$/.test(text) && !/[A-Za-z]{3,}/.test(text.slice(0, typedEq.index))) asText.push(typedEq[1]);   // no words: a formula
     if (alone) continue;
@@ -409,17 +409,17 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   });
 
   // Labels: only for a caption something in the document refers to (a REF field to its bookmark), and only when the
-  // editor's own numbering (labelled figures, in order) gives the number Word did; otherwise the reference stays text.
-  const targets = new Set(refs.map(r => r.name)), labelOf = {}, unlabelled = [];
-  let labelledFigures = 0;
+  // editor's own numbering (labeled figures, in order) gives the number Word did; otherwise the reference stays text.
+  const targets = new Set(refs.map(r => r.name)), labelOf = {}, unlabeled = [];
+  let labeledFigures = 0;
   for (const it of items) {
     if ((it.kind !== 'figure' && it.kind !== 'table') || !it.captioned) continue;
     const cap = it.captioned.cap;
     const pointed = cap.bookmarks.filter(b => targets.has(b));
     if (!pointed.length || cap.number == null) continue;
     const kind = it.kind === 'figure' ? 'fig' : 'tab';
-    if (it.kind === 'figure' && cap.number !== labelledFigures + 1) { unlabelled.push(cap.number); continue; }
-    if (it.kind === 'figure') labelledFigures++;
+    if (it.kind === 'figure' && cap.number !== labeledFigures + 1) { unlabeled.push(cap.number); continue; }
+    if (it.kind === 'figure') labeledFigures++;
     it.label = `${kind}:${cap.number}`;
     for (const b of pointed) labelOf[b] = it.label;
   }
@@ -448,7 +448,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     }
     const cap = it.captioned?.cap;
     if (cap) made.captions++;
-    // A labelled figure's number is drawn by the editor ("Figure 1."), so it leaves the caption; an unlabelled one keeps
+    // A labeled figure's number is drawn by the editor ("Figure 1."), so it leaves the caption; an unlabeled one keeps
     // its "Figure 1." as written, so nothing is lost.
     const caption = cap && oneLine(it.label ? cap.rest : it.captioned.md);
     blocks.push(`{figure ${/[\s"|{}\\;:]/.test(it.path) ? quoteValue(it.path) : it.path}${it.alt ? ` | alt:${quoteValue(it.alt.replace(/\s+/g, ' '))}` : ''}${caption ? ` | caption:${quoteValue(caption)}` : ''}${it.label ? ` | label:${it.label}` : ''}}`);
@@ -461,9 +461,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   if (lost.tables) notes.push(`${lost.tables} table${lost.tables === 1 ? '' : 's'} inside another table`);
   if (lost.images) notes.push(`${lost.images} image${plural(lost.images, '', 's')} set inside text or a table${lost.formats.size ? ` or in a format browsers can't show (${[...lost.formats].join(', ')})` : ''} (add ${plural(lost.images, 'it', 'them')} with Figure)`);
   if (lost.drawings) notes.push(`${lost.drawings} text box${plural(lost.drawings, '', 'es')}, chart${plural(lost.drawings, '', 's')}, or grouped drawing${plural(lost.drawings, '', 's')}`);
-  if (labelled.length) notes.push(`equation numbers ${labelled.join(', ')} became labels (eq:${labelled[0]}…); where the text says "Eq. ${labelled[0]}", change it to {ref eq:${labelled[0]}} to keep it in step`);
-  if (asText.length) notes.push(`equation${asText.length === 1 ? '' : 's'} ${asText.join(', ')} ${asText.length === 1 ? 'is' : 'are'} typed as text, not as Word maths: retype ${asText.length === 1 ? 'it' : 'them'} with Equation`);
-  if (lost.unknownMaths.size) notes.push(`maths the editor doesn't know (${[...lost.unknownMaths].join(', ')}) kept as text: check those equations`);
+  if (labeled.length) notes.push(`equation numbers ${labeled.join(', ')} became labels (eq:${labeled[0]}…); where the text says "Eq. ${labeled[0]}", change it to {ref eq:${labeled[0]}} to keep it in step`);
+  if (asText.length) notes.push(`equation${asText.length === 1 ? '' : 's'} ${asText.join(', ')} ${asText.length === 1 ? 'is' : 'are'} typed as text, not as Word math: retype ${asText.length === 1 ? 'it' : 'them'} with Equation`);
+  if (lost.unknownMath.size) notes.push(`math the editor doesn't know (${[...lost.unknownMath].join(', ')}) kept as text: check those equations`);
   // What a person should check: captions only guessed at (left as they were), and figures without alt text.
   for (const kind of ['figure', 'table']) {
     const these = probable.filter(p => p.kind === kind);
@@ -473,7 +473,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const said = andList([nums.length && `${Name}${plural(nums.length, '', 's')} ${andList(nums)}`, others && `${others} other ${kind} caption${plural(others, '', 's')}`].filter(Boolean));
     review.push(`${said} may be ${plural(these.length, `a ${kind}'s caption`, `${kind}s' captions`)}, left as text (${andList([...new Set(these.map(p => p.why.replace(/^it (is |sits )?/, '')))])}): if so, move ${plural(these.length, 'it', 'each')} into ${plural(these.length, 'the', 'its')} ${kind}'s caption with ${Name}`);
   }
-  if (unlabelled.length || refsAsText) review.push(`cross-references to ${unlabelled.length ? andList(unlabelled.map(n => 'Figure ' + n)) : 'captions'} were kept as their text${unlabelled.length ? " (the editor would number those figures differently)" : ''}`);
+  if (unlabeled.length || refsAsText) review.push(`cross-references to ${unlabeled.length ? andList(unlabeled.map(n => 'Figure ' + n)) : 'captions'} were kept as their text${unlabeled.length ? " (the editor would number those figures differently)" : ''}`);
   const noAlt = figures.filter(f => !f.alt).length;
   if (noAlt) review.push(`${noAlt} figure${plural(noAlt, ' has', 's have')} no alt text: describe ${plural(noAlt, 'it', 'them')} with Figure`);
   for (const [k, v] of Object.entries(made)) if (v) carried[k] = v;

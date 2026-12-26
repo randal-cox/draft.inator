@@ -5,7 +5,7 @@
 //   resolveDocument({ builtIn, site, collection, host, article })  →  one plain object of settings
 //
 // Layers, later winning key by key (Randal, 24 Dec 2026: "cascading precedence"):
-//   builtIn     today's behaviour (DEFAULTS), unless a caller passes its own
+//   builtIn     today's behavior (DEFAULTS), unless a caller passes its own
 //   site        window.DRAFT_DOCUMENT (without `collections` and `profiles`), with mountEditor's documentDefaults over it
 //   collection  DRAFT_DOCUMENT.collections[<the page's collection>]
 //   host        a body-only host's `document` option (the article's settings, kept by the host)
@@ -45,7 +45,7 @@ export const CITATION_STYLES = Object.freeze([
 /**
  * Bundles: named groups of settings a writer picks at once (`document: { bundle: apa-7 }`). Each is a **starting
  * point**, never a promise that a page meets a style guide or a journal's rules; any setting written beside it wins.
- * Only settings citation.inator and the renderer can honour are set (no note-style citations: see the roadmap).
+ * Only settings citation.inator and the renderer can honor are set (no note-style citations: see the roadmap).
  */
 export const BUNDLES = Object.freeze({
   'apa-7': {
@@ -71,7 +71,7 @@ export const BUNDLES = Object.freeze({
 
 /**
  * The parts of a text a word count can include (wordcount.js finds them), in the order the dialogs show them, and
- * whether each counts by default. Front matter, code, and displayed maths are never parts: they never count.
+ * whether each counts by default. Front matter, code, and displayed math are never parts: they never count.
  */
 export const WORD_COUNT_PARTS = [
   { id: 'body', label: 'Body text', counts: true, hint: 'Paragraphs and lists.' },
@@ -87,16 +87,16 @@ export const WORD_COUNT_PARTS = [
 
 /**
  * Every setting this version knows, in the order the dialog shows them. `path` is where it lives in a layer
- * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behaviour; `short` is how
+ * (`numbering.equations` is `document: { numbering: { equations: … } }`); `default` is today's behavior; `short` is how
  * a bundle's summary names it ("changed: figures inline").
  */
 export const SETTINGS = [
   { path: 'bundle', group: 'general', type: 'choice', default: 'none', label: 'Start from', short: 'bundle',
     choices: [{ value: 'none', label: 'None' }, ...Object.entries(BUNDLES).map(([value, b]) => ({ value, label: b.label }))],
     hint: 'A starting point, not a check that the page follows the style.' },
-  { path: 'numbering.equations', group: 'numbering', type: 'choice', default: 'labelled', label: 'Which equations are numbered', short: 'equations numbered',
-    choices: [{ value: 'labelled', label: 'Only labelled ones' }, { value: 'all', label: 'Every displayed equation' }],
-    hint: 'An unlabelled equation gets a number nothing can refer to.' },
+  { path: 'numbering.equations', group: 'numbering', type: 'choice', default: 'labeled', label: 'Which equations are numbered', short: 'equations numbered',
+    choices: [{ value: 'labeled', label: 'Only labeled ones' }, { value: 'all', label: 'Every displayed equation' }],
+    hint: 'An unlabeled equation gets a number nothing can refer to.' },
   { path: 'numbering.equation_style', group: 'numbering', type: 'choice', default: 'plain', label: 'Equation numbers', short: 'equation numbers',
     choices: [{ value: 'plain', label: 'Plain: (1), (2)' }, { value: 'by_section', label: 'By section: (2.1), restarting at each section' }] },
   { path: 'numbering.section_level', group: 'numbering', type: 'choice', default: 2, label: 'A section starts at', short: 'sections',
@@ -249,7 +249,7 @@ export function validValue(setting, v) {
   return false;
 }
 
-/** Today's behaviour, as one settings object. */
+/** Today's behavior, as one settings object. */
 export const DEFAULTS = Object.freeze(SETTINGS.reduce((o, s) => setPath(o, s.path, s.default), {}));
 
 // Every leaf path in a layer (for notes on keys this version doesn't know).

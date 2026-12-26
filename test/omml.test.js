@@ -1,4 +1,4 @@
-// Word's maths (OMML, as Word and Google Docs write it in a .docx) to LaTeX that KaTeX draws.
+// Word's math (OMML, as Word and Google Docs write it in a .docx) to LaTeX that KaTeX draws.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import katex from '../vendor/katex/katex.mjs';

@@ -110,7 +110,7 @@ test('cells pasted from a spreadsheet become a Markdown table; ordinary text doe
   assert.equal(pastedTable('a\tb\r\n"x\ny"\tz\r\n'), '| a   | b   |\n| --- | --- |\n| x y | z   |');
 });
 
-test('tables with a title or a label are numbered in order, labelled or not; bare ones and caption-only ones are not', () => {
+test('tables with a title or a label are numbered in order, labeled or not; bare ones and caption-only ones are not', () => {
   const text = [
     '{table title:"First"}\n| a |\n|---|\n| 1 |\n{/table}',
     '| bare | table |\n|---|---|\n| 1 | 2 |',
@@ -134,16 +134,16 @@ test('a label suggested from the title: a couple of its words, never one already
   assert.equal(suggestLabel('???'), '');
 });
 
-test('the preview numbers titled tables without labels, and references still find labelled ones', async () => {
+test('the preview numbers titled tables without labels, and references still find labeled ones', async () => {
   const { Marked } = await import('../demo/vendor/marked/marked.esm.js');
   const m = new Marked({ gfm: true });
   globalThis.window ??= {};
   const { renderArticle } = await import('../src/editor/editor.js');
   const text = '{table title:"No label"}\n| a |\n|---|\n| 1 |\n{/table}\n\n| bare |\n|---|\n| x |\n\n'
-    + '{table label:tab:later | title:"Labelled"}\n| a |\n|---|\n| 1 |\n{/table}\n\nSee {ref tab:later}.';
+    + '{table label:tab:later | title:"Labeled"}\n| a |\n|---|\n| 1 |\n{/table}\n\nSee {ref tab:later}.';
   const r = renderArticle(text, { render: s => m.parse(s), math: null });
   assert.match(r.html, /<figure class="di-table"><figcaption class="di-table-title"><span class="di-fig-number">Table 1\.<\/span> No label/, 'no label: numbered, no id');
-  assert.match(r.html, /<figure class="di-table" id="tab:later"><figcaption class="di-table-title"><span class="di-fig-number">Table 2\.<\/span> Labelled/);
+  assert.match(r.html, /<figure class="di-table" id="tab:later"><figcaption class="di-table-title"><span class="di-fig-number">Table 2\.<\/span> Labeled/);
   assert.match(r.html, /href="#tab:later">Table 2</, 'the reference reads the same number the table shows');
   assert.equal((r.html.match(/di-fig-number/g) || []).length, 2, 'the bare table is not numbered');
   assert.deepEqual(r.crossref, []);

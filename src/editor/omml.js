@@ -1,4 +1,4 @@
-// Word's maths (Office Math Markup, OMML: <m:oMath> in a .docx, which is also how Google Docs exports its equations)
+// Word's math (Office Math Markup, OMML: <m:oMath> in a .docx, which is also how Google Docs exports its equations)
 // to LaTeX, for draft.inator's $…$ and $$…$$. Plain JavaScript over a DOM-like tree (the browser's DOMParser, or any
 // object with the same small surface), so it runs in the editor and in the tests. What it doesn't know it keeps as
 // text, and says so: nothing is dropped silently.

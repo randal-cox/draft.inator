@@ -1,5 +1,5 @@
 // The Edit menu decided by configuration, and Find and replace (src/editor/edit-menu.js): match case, whole word,
-// regular expressions (checked, time-limited, with $1 groups), and a replace that never breaks a marker or maths.
+// regular expressions (checked, time-limited, with $1 groups), and a replace that never breaks a marker or math.
 // The Find window's option logic (Case sensitive, Entire word, Grep, Wrap around), its status line, and where it may
 // be moved (floating.js) are here; the window itself (find-dialog.js) needs a browser: the pull request says what was
 // checked there.
@@ -106,7 +106,7 @@ const rangesOf = text => {
   return out;
 };
 
-test('replace all: one change, matches inside a marker or maths left alone and counted', () => {
+test('replace all: one change, matches inside a marker or math left alone and counted', () => {
   const text = 'Smith said {cite smith2020} and $smith$ agreed with Smith.';
   const matches = findAll(text, 'smith');
   assert.equal(matches.length, 4);
@@ -117,7 +117,7 @@ test('replace all: one change, matches inside a marker or maths left alone and c
   assert.equal(r.replaced, 2);
   assert.equal(r.refused.length, 2);
   assert.equal(text.slice(0, r.start) + r.insert + text.slice(r.end), r.text, 'one stretch: a single Undo step');
-  assert.match(replaceSummary(r, 'smith'), /^Replaced 2 matches; 2 matches inside a citation marker or maths left as they are, so nothing breaks\. Undo takes them all back in one step\.$/);
+  assert.match(replaceSummary(r, 'smith'), /^Replaced 2 matches; 2 matches inside a citation marker or math left as they are, so nothing breaks\. Undo takes them all back in one step\.$/);
 });
 
 test('replace: a match across a marker’s edge is refused too; a table shown as a card is only named', () => {
@@ -135,11 +135,11 @@ test('replace: a match across a marker’s edge is refused too; a table shown as
 
 test('replace: refused as a whole when the new text would change a marker beside a match', () => {
   const text = 'cost 5 and $x$ here';
-  // Putting a "$" before the maths would pair it with the next "$" differently.
+  // Putting a "$" before the math would pair it with the next "$" differently.
   const r = replaceMatches(text, findAll(text, 'cost 5'), 'cost $5', rangesOf);
   assert.equal(r.broke, true);
   assert.equal(r.text, text);
-  assert.match(replaceSummary(r, 'cost 5'), /would change a marker or maths/);
+  assert.match(replaceSummary(r, 'cost 5'), /would change a marker or math/);
   const ok = replaceMatches('Smith', [{ start: 0, end: 5 }], '{cite smith}', rangesOf);
   assert.equal(ok.text, '{cite smith}', 'adding a marker is fine: none was broken');
 });

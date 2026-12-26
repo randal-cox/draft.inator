@@ -64,4 +64,4 @@ Kept as a record. Don't build from them without checking the roadmap.
 | [cms-inator-prd.md](cms-inator-prd.md) | Another product's requirements (22 Dec 2026): cms.inator, which uses draft.inator |
 | [explore-scholarly-writing.md](explore-scholarly-writing.md) | Exploration only (#35): a scholarly writing environment |
 | [import-sketch.md](import-sketch.md) | Feasibility sketch, 20 Nov 2026: importing typed citations (built since, with cite.inator) |
-| [requests/](requests/) | Requests to cite.inator before 21 Nov 2026; since then they are GitHub issues labelled `cite.inator` |
+| [requests/](requests/) | Requests to cite.inator before 21 Nov 2026; since then they are GitHub issues labeled `cite.inator` |

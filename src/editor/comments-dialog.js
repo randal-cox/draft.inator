@@ -44,18 +44,18 @@ export function messageNodes(text, doc = document) {
 
 /**
  * A small round avatar for a person (people.js personOf): their picture, as an <img> with the host's address (the
- * host's security policy must allow it in img-src), or their initials on their colour; a model's is square-cornered
+ * host's security policy must allow it in img-src), or their initials on their color; a model's is square-cornered
  * with a mark. Decorative (aria-hidden): the name beside it says who. A picture that fails to load gives way to the
- * initials. A host's own colour is set through the CSSOM (a custom property), never a style attribute.
- * @param {{ name, initials, colour, avatar, model }} p
+ * initials. A host's own color is set through the CSSOM (a custom property), never a style attribute.
+ * @param {{ name, initials, color, avatar, model }} p
  * @param {Document} [doc]
  */
 export function avatarNode(p, doc = document) {
   const span = doc.createElement('span');
-  const colour = typeof p.colour === 'number' ? p.colour : 0;
-  span.className = `di-avatar di-avatar-c${colour}` + (p.model ? ' di-avatar-model' : '');
+  const color = typeof p.color === 'number' ? p.color : 0;
+  span.className = `di-avatar di-avatar-c${color}` + (p.model ? ' di-avatar-model' : '');
   span.setAttribute('aria-hidden', 'true');
-  if (typeof p.colour === 'string' && globalThis.CSS?.supports?.('color', p.colour)) { span.classList.add('di-avatar-own'); span.style.setProperty('--di-avatar-bg', p.colour); }
+  if (typeof p.color === 'string' && globalThis.CSS?.supports?.('color', p.color)) { span.classList.add('di-avatar-own'); span.style.setProperty('--di-avatar-bg', p.color); }
   const initials = () => { const i = doc.createElement('span'); i.className = 'di-avatar-initials'; i.textContent = p.initials; return i; };
   if (p.avatar) {
     const img = doc.createElement('img');
@@ -303,7 +303,7 @@ export function openCommentsList(bridge) {
  * <mark class="di-comment-mark" data-di-comment="id">, nested where comments overlap (so overlapping stretches show
  * deeper); a point comment's span becomes a small marker. The first mark of each thread is the one a keyboard
  * reaches (tabindex 0, role button, named by its first message). Resolved threads aren't highlighted unless
- * `showResolved`. Text in maths (MathML, SVG) isn't wrapped.
+ * `showResolved`. Text in math (MathML, SVG) isn't wrapped.
  * @param {ParentNode} root  The preview.
  * @param {Array<object>} threads  findComments' threads.
  * @param {{ showResolved?: boolean }} [o]

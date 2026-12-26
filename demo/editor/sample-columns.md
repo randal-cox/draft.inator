@@ -24,7 +24,7 @@ The boat itself was sold to a farmer upstream, who used it as a cattle pen for t
 
 The landing posts are still there too, on both banks, with the marks the ferryman read the river by cut into the oak. The lowest is worn almost smooth by the rope; the highest is above a tall man's head, and has a date beside it that matches the long flood in the parish list.
 
-Nothing else of the ferry is left. The road that ran down to it on the east bank is a footpath now, and the inn that stood at its head, where travellers waited for the river to fall, is a private house with the old sign still over its door.
+Nothing else of the ferry is left. The road that ran down to it on the east bank is a footpath now, and the inn that stood at its head, where travelers waited for the river to fall, is a private house with the old sign still over its door.
 
 {break section}
 

@@ -259,7 +259,7 @@ const SECRET = 'This sentence is for the referee';
     await page.locator('.di-menu .di-has-sub', { hasText: 'Export' }).hover();
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.di-menu [data-cmd=export-html]').click()]);
     const html = fs.readFileSync(await download.path(), 'utf8');
-    assert.ok(html.includes('Grey water laps the lowest pews'));
+    assert.ok(html.includes('Gray water laps the lowest pews'));
     assert.ok(!html.includes(SECRET) && !/di-comment|data-di-comment|\{comment/.test(html), 'nothing of the comments');
     // Markdown export is the file itself: it keeps the comments (it's the page, for another editor).
     await menu(page, 'File').click();
@@ -349,7 +349,7 @@ const SECRET = 'This sentence is for the referee';
     await menu(page, 'View').click();
     await page.locator('.di-menu [data-cmd="preview-comments"]').click();
     assert.equal(await count(), 0, 'clean text');
-    assert.match(await page.locator('.di-article').textContent(), /Grey water laps the lowest pews/);
+    assert.match(await page.locator('.di-article').textContent(), /Gray water laps the lowest pews/);
     assert.equal(await page.locator('.di-menu [data-cmd="preview-comments"]').getAttribute('aria-checked'), 'false');
     assert.equal(await page.locator('.di-comment-count-button').isVisible(), true, 'the count stays');
     await menu(page, 'View').click();

@@ -72,13 +72,13 @@ function roundTrips(markdown) {
 test('a Caption-styled paragraph under a picture becomes its caption, with the alt text; no reference, so no label', async () => {
   const r = await load(
     p(run('Before the picture.')) +
-    p(drawing('rId1', { alt: 'A blue square on grey' })) +
+    p(drawing('rId1', { alt: 'A blue square on gray' })) +
     p('') +   // an empty paragraph between them changes nothing
     p(run('Figure 1', '<w:b/>') + run('. Wobbly ') + run('frandle', '<w:i/>') + run(' counts "per glim"'), 'Caption') +
     p(run('After it.')));
   assert.equal(r.markdown, [
     'Before the picture.', '',
-    '{figure /uploads/paper-image1.png | alt:"A blue square on grey" | caption:"**Figure 1**. Wobbly *frandle* counts \\"per glim\\""}', '',
+    '{figure /uploads/paper-image1.png | alt:"A blue square on gray" | caption:"**Figure 1**. Wobbly *frandle* counts \\"per glim\\""}', '',
     'After it.', ''].join('\n'));
   assert.deepEqual(r.media.map(m => [m.path, m.name, m.type]), [['/uploads/paper-image1.png', 'image1.png', 'image/png']]);
   assert.deepEqual({ ...r.carried }, { footnotes: 0, tables: 0, scripts: 0, figures: 1, captions: 1 });
@@ -157,7 +157,7 @@ test('a reference to a figure the editor would number differently stays as its t
   assert.deepEqual(r.review, ['cross-references to Figure 2 were kept as their text (the editor would number those figures differently)']);
 });
 
-test('Word table captions above their tables become the wrapper\'s title, labelled only when referred to', async () => {
+test('Word table captions above their tables become the wrapper\'s title, labeled only when referred to', async () => {
   const r = await load(
     p(mark('_Ref20', run('Table ') + field('SEQ Table \\* ARABIC', '1')) + run('. Glorp counts'), 'Caption') +
     tbl([['Glorp', 'Count'], ['a', '1']]) +

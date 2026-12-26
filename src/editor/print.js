@@ -82,7 +82,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper blockquote p { text-indent: 0; }
 .di-paper :is(h1, h2, h3, h4, h5, h6) { font-family: ${SERIF}; color: #000; break-after: avoid-page; break-inside: avoid; hyphens: manual;
   text-align: left; line-height: 1.25; }
-/* Keep a heading with the start of what follows (Chromium honours break-after: avoid only partly). */
+/* Keep a heading with the start of what follows (Chromium honors break-after: avoid only partly). */
 .di-paper :is(h2, h3, h4, h5, h6)::after { content: ""; display: block; height: 3.5em; margin-bottom: -3.5em; }
 .di-paper h1 { font-size: 18pt; font-weight: 600; text-align: center; margin: 0 0 1.4em; line-height: 1.2; text-wrap: balance; }
 .di-paper h2 { font-size: 12pt; font-weight: 700; margin: 1.5em 0 .5em; }
@@ -193,7 +193,7 @@ export const PRINT_BOX_CSS = `
 .di-paper .di-box-float-left.di-box-width-full, .di-paper .di-box-float-right.di-box-width-full { width: auto; max-width: 100%; }
 `.trim();
 
-const BOX_VALUE = /\sdata-di-box-(border|colour|fill|radius|padding|width)="([^"]*)"/g;
+const BOX_VALUE = /\sdata-di-box-(border|color|fill|radius|padding|width)="([^"]*)"/g;
 const unescapeAttr = v => v.replace(/&(?:quot|#34|#x22);/gi, '"').replace(/&(?:#39|#x27|apos);/gi, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /**

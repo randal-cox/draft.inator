@@ -15,7 +15,7 @@ import { SLOTS, TOKENS, slotTexts, pageNumbers } from './pages.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
 const MM = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };
-/** A CSS length ("18mm", "1in", "54pt") in millimetres; null for anything else. */
+/** A CSS length ("18mm", "1in", "54pt") in millimeters; null for anything else. */
 export function lengthMM(v) {
   const m = /^(\d+(?:\.\d+)?|0)(mm|cm|in|pt|pc|px)?$/.exec(String(v ?? '').trim());
   return m ? +m[1] * (MM[m[2] || 'mm'] ?? 1) : null;

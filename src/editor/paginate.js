@@ -8,7 +8,7 @@
 //     heading is kept with what follows it; in columns, a box that doesn't fit goes on in the next column, and only
 //     from the last column on to the next page (overflowPlan);
 //   - page breaks, section breaks (on a new page, or continuous), and odd and even starts (with a blank page between
-//     when needed, which CSS can't do) are honoured;
+//     when needed, which CSS can't do) are honored;
 //   - each page gets its six header and footer slots (pages.js): the document's settings, or a section's own blocks.
 //
 // It uses the print stylesheet (printCSS) for the text, so a page here is a page on paper. It runs in steps, giving
@@ -67,7 +67,7 @@ export function sheetCSS(setup) {
 }`;
 }
 
-const CANCELLED = Symbol('cancelled');
+const CANCELED = Symbol('canceled');
 const AVOID = 'h1, h2, h3, h4, h5, h6, figure, pre, .di-equation, aside, table, tr, thead, img, .di-missing, hr';
 const CONTAINER = 'ul, ol, blockquote, section, div:not(.di-equation):not(.di-missing):not(.di-break), aside, figure.di-table, table, tbody, li, dl';
 const BLOCK_CHILD = 'p, ul, ol, div, blockquote, table, figure, pre, section, aside, h1, h2, h3, h4, h5, h6, dl, hr';
@@ -115,12 +115,12 @@ export const flowsAcrossColumns = ({ columns, box }) => columns && box;
  * @param {object} o.settings  The document's settings (page.*, numbering.section_level).
  * @param {{ title?: string, date?: string, author?: string }} [o.ctx]  {title}, {date}, and {author}.
  * @param {string} [o.articleClass]  The classes of each page's text (print.js's paperClass).
- * @param {() => boolean} [o.cancelled]  Asked between steps: true stops the run (it rejects with paginate.CANCELLED).
+ * @param {() => boolean} [o.canceled]  Asked between steps: true stops the run (it rejects with paginate.CANCELED).
  * @param {number} [o.slice=12]  Milliseconds of work between giving way.
  * @returns {Promise<{ pages: Array<{ sheet: HTMLElement, body: HTMLElement, section: number, blank: boolean, slots: object }>,
  *   sections: Array<{ title: string, slots: object }>, numbers: object[] }>}
  */
-export async function paginate({ html, into, settings, ctx = {}, articleClass = 'di-article di-paper', cancelled = () => false, slice = 12 }) {
+export async function paginate({ html, into, settings, ctx = {}, articleClass = 'di-article di-paper', canceled = () => false, slice = 12 }) {
   const doc = into.ownerDocument, level = settings?.numbering?.section_level || 2;
   const tpl = doc.createElement('template');
   tpl.innerHTML = html;
@@ -171,10 +171,10 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   const pages = [];
   let page = null, stack = [], sec = 0, pending = null, last = performance.now();
   const pause = async () => {
-    if (cancelled()) throw CANCELLED;
+    if (canceled()) throw CANCELED;
     if (performance.now() - last < slice) return;
     await new Promise(r => setTimeout(r, 0));
-    if (cancelled()) throw CANCELLED;
+    if (canceled()) throw CANCELED;
     last = performance.now();
   };
   const el = (cls, kids = []) => { const d = doc.createElement('div'); d.className = cls; d.append(...kids); return d; };
@@ -381,7 +381,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     page = sheet();
     for (const n of nodes) await place(n);
   } catch (e) {
-    if (e === CANCELLED) { into.replaceChildren(); throw e; }
+    if (e === CANCELED) { into.replaceChildren(); throw e; }
     throw e;
   }
   if (pages.length > 1 && pages.at(-1).placed === 0 && empty(pages.at(-1).body)) { pages.at(-1).sheet.remove(); pages.pop(); }
@@ -414,4 +414,4 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   });
   return { pages, sections, numbers };
 }
-paginate.CANCELLED = CANCELLED;
+paginate.CANCELED = CANCELED;

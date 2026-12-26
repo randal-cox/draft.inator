@@ -94,7 +94,7 @@ Stable promises and help, so other apps can rely on draft.
 ### Someday
 
 - Rulers, and dragging margins on the page.
-- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalisation:
+- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalization:
   `{rule left:0.25 left:0.5 decimal:0.75 …}` … `{rule end}`, setting tab stops for the lines inside. The open problem
   is that Markdown has no tab, so a tab character or a `{tab}` token would be needed, which drifts further from plain
   Markdown.
@@ -124,7 +124,7 @@ In this order (Randal, 24 Dec 2026):
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
-Design rule (Randal, 24 Dec 2026): every tool dialog that summarises offers **Copy report** (plain text plus a simple
+Design rule (Randal, 24 Dec 2026): every tool dialog that summarizes offers **Copy report** (plain text plus a simple
 table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
 results, and the To check lists are next.
 
@@ -133,7 +133,7 @@ results, and the To check lists are next.
 - [x] Cite block: pick works, page, prefix, form, topics; note from citation.inator; round-trip safe (163 markers).
 - [x] Data contract: `DRAFT_WORKS`, `DRAFT_TOPICS`.
 - [x] Tests on Node alone: round-trip, second pass stable, quoting kept, option order kept, unknown options kept.
-- [x] Licence: MIT, as citation.inator (Randal, 21 Nov 2026).
+- [x] License: MIT, as citation.inator (Randal, 21 Nov 2026).
 - [x] A changelog.
 - [x] First tag `v0.1.0`.
 - [ ] korazonresearch.org loads the block from the release instead of its own copy.
@@ -160,9 +160,9 @@ results, and the To check lists are next.
 
 ## 0.3: Figure (released, v0.3.0, with the first of 0.4's editor)
 
-- [x] Figure block (upload or choose; alt text, caption, credit, licence, source; alignment; width; wrap), round-trip
+- [x] Figure block (upload or choose; alt text, caption, credit, license, source; alignment; width; wrap), round-trip
       tested and checked in Sveltia 0.262.4.
-- [x] Provenance in the tag (credit, licence, source), since a block can't write a second file.
+- [x] Provenance in the tag (credit, license, source), since a block can't write a second file.
 - [x] Renderer: `renderArticle()` places figures as their tags say. Moved on: `draft-inator figures` and sized copies
       (below, in 0.4).
 - [x] Sveltia, not the TipTap fallback (Randal, 21 Nov 2026; `docs/decisions/0.3-figure-in-sveltia.md`).
@@ -176,7 +176,7 @@ can grow into the editor real sites use (PRD principle 3).
 - [x] Cite and Figure open their real forms; images upload or come from the site; the draft stays in the browser.
 - [x] The preview lays out figures (alignment, width, wrap): the first figure renderer (`renderArticle`).
 - [x] A View menu for layouts, the toolbar, and plain.
-- [x] Inside a site's own page: a marked, rounded box in the site's colours (`demo/site/`; `docs/editor.md`).
+- [x] Inside a site's own page: a marked, rounded box in the site's colors (`demo/site/`; `docs/editor.md`).
 - [x] In korazonresearch.org: Edit this page, saving as a pull request (KR #23, merged 22 Nov 2026, on 0.3.0's
       editor; KR moves to 0.4.0 next, which offers a kept draft instead of loading it silently).
 - [x] Real citations and endnotes in the preview, from citation.inator's browser compiler (#14).
@@ -213,7 +213,7 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
-  the rows can be customised).
+  the rows can be customized).
 - **Edit** (done, Randal, 24 Dec 2026, PR #106): Undo, Redo, Cut, Copy, Paste (where the browser allows), Select
   all, Find… (⌘F: find and replace, match case, whole word, regular expressions, in this text or all versions; markers
   never broken), and Find in versions…, as the host's `edit` option allows.
@@ -229,7 +229,7 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   - [x] **Paper-quality printing and PDF** (the first step, for docs.inator and contamination's writing desk): File →
         Print… and ⌘P print the document set as a paper from a frame of its own (serif type, `@page` size and margins,
         page numbers, a running head, figures and tables kept whole with their captions, equation numbers flush right,
-        footnotes as notes, hanging references, breaks honoured, nothing live-only, never dark), and `printDocument`
+        footnotes as notes, hanging references, breaks honored, nothing live-only, never dark), and `printDocument`
         makes the same document without the editor, for a PDF from headless Chrome (`src/editor/print.js`;
         [Printing and PDF](editor.md#printing-and-pdf)). Next: page setup in the document settings, end figures, and
         `export: { pdf: fn }` for docs.inator's own typesetter.
@@ -326,7 +326,7 @@ draft.inator is the editor for **one text**. Managing a site's content (entries 
 and edit what, the entry list, history, media, access checks) becomes **cms.inator**, which uses draft.inator for every
 rich-text field. See [cms.inator's PRD](cms-inator-prd.md).
 
-- From 22 Dec 2026, no new CMS behaviour goes into draft.inator.
+- From 22 Dec 2026, no new CMS behavior goes into draft.inator.
 - Milestones 0.5 (except what's done), 0.6's entry list and history, 0.7, and 0.8's access checks below move to
   cms.inator. They stay listed here until cms.inator has its own roadmap.
 - What's built and moves: the Details panel, `yaml.js`, `frontmatter.js`, `picker.js`, and `github.js`.
@@ -352,7 +352,7 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
       Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md); the merge view
       shipped in 0.6.0 (#107).
-- [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+- [ ] **A decoration hook** so a host can color spans of text (who wrote what), the way Tidy view decorates markers.
       **Who wrote what started** (24 Dec): Tools → Who wrote what (a blame over the versions, with actors and a
       merge's or suggestion's `sources`; unknown stays unknown) and Tools → Compare versions…, drawn in the preview's
       place from the source text. Still to do: the hook itself, to mark the text pane or the formatted preview.
@@ -365,7 +365,7 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
       Randal's call.
-- [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
+- [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and math (the Grammarly
       switch in #66 is the first step).
 - [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
       (#122, #133; released in 0.6.0).
@@ -428,16 +428,16 @@ editor. Not started; nothing here is agreed beyond the split of work, and nothin
 
 ## Equations and cross-references (Randal, 25 Nov 2026)
 
-- [x] LaTeX maths, `$…$` and `$$…$$`, drawn by KaTeX as MathML in the preview; mistakes marked with KaTeX's message.
+- [x] LaTeX math, `$…$` and `$$…$$`, drawn by KaTeX as MathML in the preview; mistakes marked with KaTeX's message.
 - [x] Labels, never numbers: `{#eq:name}` on equations, `label:fig:name` on figures, `{ref …}` anywhere; numbered
       automatically, by kind, in order, and renumbered when things move.
-- [x] `draft-inator check` for maths that doesn't parse, missing labels, and labels used twice.
+- [x] `draft-inator check` for math that doesn't parse, missing labels, and labels used twice.
 - [ ] Rendering the same way in a site's build (`crossref.js` with KaTeX in Node), starting with korazonresearch.org.
 - [x] The Equation dialog: source and live render side by side, a palette (fractions, sums, integrals, Greek,
       matrices), the site's macros, a label field.
 - [ ] Completion for `\commands` in the text.
-- [x] Word's maths in a .docx (Word, Google Docs, LibreOffice) converted to LaTeX, with Open a file.
-- [ ] Paste maths: MathML on the clipboard (Word, Mathematica, LibreOffice) converted to LaTeX.
+- [x] Word's math in a .docx (Word, Google Docs, LibreOffice) converted to LaTeX, with Open a file.
+- [ ] Paste math: MathML on the clipboard (Word, Mathematica, LibreOffice) converted to LaTeX.
 - [ ] Footnotes and tables from a .docx; PDF through cite.inator's file reader.
 - [ ] Numbered tables (`label:tab:name`).
 
@@ -465,7 +465,7 @@ Substack as well as korazonresearch.org; Patreon is likely second.
 
 ## 0.7: The media library (images) (moving to cms.inator)
 
-- [ ] Browse and search the site's images; details with a sidecar record (alt, credit, licence, source, focal point).
+- [ ] Browse and search the site's images; details with a sidecar record (alt, credit, license, source, focal point).
 - [ ] Where each image is used; unused images; crop and rotate; upload limits; GPS data stripped.
 - [ ] `draft-inator figures`: collect each image's provenance from the tags, for hosts that keep records, and check
       for missing alt text or conflicting credits. (Moved from 0.4, Randal, 24 Nov 2026.)
@@ -500,10 +500,10 @@ Substack as well as korazonresearch.org; Patreon is likely second.
 
 ## Exploration: a scholarly writing environment ("write.inator")
 
-Not a milestone or a commitment (issue #35). The question is whether labelled figures and equations,
+Not a milestone or a commitment (issue #35). The question is whether labeled figures and equations,
 cross-references, manuscript checks, claim-to-evidence links, and a reviewer-response workflow are draft.inator
 improvements, a scholarly preset of draft.inator, or a separate product. Current recommendation: draft.inator features
-assembled as a preset, revisited after a small experiment (labelled figures, cross-references, and a check). See
+assembled as a preset, revisited after a small experiment (labeled figures, cross-references, and a check). See
 [the exploration](explore-scholarly-writing.md).
 
 ## Later, when someone needs them

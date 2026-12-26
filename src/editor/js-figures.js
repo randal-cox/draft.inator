@@ -1,7 +1,7 @@
 // draft.inator: live JavaScript figures ("trusted JS figures"). A figure's source is an image, as always, or
 // `js:<name>`, a renderer the host registered; its settings are ordinary options in the same {figure …} tag:
 //
-//   {figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"One wave." | amplitude:.60 | frequency:2 | colour:blue}
+//   {figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"One wave." | amplitude:.60 | frequency:2 | color:blue}
 //
 // The security boundary: only code the host registered runs. The page's text names a renderer and gives it typed
 // values; it never carries code, and nothing here evaluates text (no eval, no Function, no import of a URL from the
@@ -13,7 +13,7 @@
 //   parseFigure(tag) → { src, name, pieces, options }     serializeFigure(fig) → the tag, byte for byte
 //   setOption(fig, key, raw) / removeOption(fig, key)     change one option; every other byte stays
 //   readParams(fig, renderer) → { values, written, errors, warnings, unknown, missing }
-//   renderFigure(renderer, params, ctx)                   async, cancellable (ctx.signal), with a time limit
+//   renderFigure(renderer, params, ctx)                   async, cancelable (ctx.signal), with a time limit
 //   renderStatic(text, renderers) → [{ label, name, svg, … }]   one stamped SVG per js figure, for print and export
 //
 // docs/editor.md ("Live figures") says how a host registers a renderer; docs/data-contract.md has the syntax.
@@ -37,7 +37,7 @@ const KEY = /^([A-Za-z][A-Za-z0-9_-]*):([\s\S]*)$/;
 // ---------- Reading and writing the tag ----------
 
 // The tag's body in pieces at its top-level pipes, every byte kept (spaces included). The Figure block's notation
-// (src/blocks/figure.js): inside balanced {…} and $…$ maths nothing is an escape and pipes and quotes don't count;
+// (src/blocks/figure.js): inside balanced {…} and $…$ math nothing is an escape and pipes and quotes don't count;
 // elsewhere a backslash escapes the next character, and a pipe inside "…" is text.
 function braceEnd(s, i) {
   for (let j = i, depth = 0; j < s.length; j++) {
@@ -61,7 +61,7 @@ function mathEnd(s, i) {
 }
 /**
  * A tag's body split at its top-level separators (`|` by default; a citation's works are split at `;`), every byte
- * kept: a separator inside balanced {…}, $…$ maths, or "…" doesn't count, and a backslash escapes the next character.
+ * kept: a separator inside balanced {…}, $…$ math, or "…" doesn't count, and a backslash escapes the next character.
  * @param {string} s
  * @param {string} [sep]
  */
@@ -84,7 +84,7 @@ const splitPieces = s => splitTop(s, '|');
 
 /**
  * A value as written, read as text: surrounding quotes taken off and backslash escapes undone, except \{ and \},
- * which stay (a brace that is text, as the Figure block keeps it). Whole {…} markers and $…$ maths are kept as they are.
+ * which stay (a brace that is text, as the Figure block keeps it). Whole {…} markers and $…$ math are kept as they are.
  * @param {string} raw
  */
 export function readValue(raw) {
@@ -386,14 +386,14 @@ export function createFigureRegistry() {
 }
 
 function abortError(why) {
-  const e = new Error(why || 'The drawing was cancelled.');
+  const e = new Error(why || 'The drawing was canceled.');
   e.name = 'AbortError';
   return e;
 }
 
 /**
  * Draw one figure: the renderer's render (or toSVG), raced against `signal` and a time limit. Resolves to the drawing's
- * markup (an SVG string, usually); rejects with an AbortError when cancelled, or an Error when the renderer fails or
+ * markup (an SVG string, usually); rejects with an AbortError when canceled, or an Error when the renderer fails or
  * takes too long. The renderer gets `signal` too, to stop its own work.
  * @param {object} renderer
  * @param {object} params  Typed values (readParams's `values`).

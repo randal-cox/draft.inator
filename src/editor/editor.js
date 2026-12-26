@@ -183,7 +183,7 @@ export function renderArticle(text, options = {}) {
     return [{ kind: 'table-open', start: t.start, end: openEnd, options: t.options, number: numbered.byStart.get(t.start) }, { kind: 'table-close', start: closeStart, end: t.end, options: t.options }];
   });
   // Boxes ({box …} … {box end}): their opening and end lines frame Markdown that is drawn as the rest of the article
-  // is, so citations, footnotes, and maths inside are numbered in their places. A citation in a box's title belongs to
+  // is, so citations, footnotes, and math inside are numbered in their places. A citation in a box's title belongs to
   // its opening line. Boxes with a problem (never closed, inside another box) stay text, and the problem is listed.
   const presets = boxPresets(W.DRAFT_BOXES, options.boxes).presets;
   const boxed = findBoxes(text, { presets });
@@ -197,9 +197,9 @@ export function renderArticle(text, options = {}) {
   const inFrame = (a, z) => tableFrames.some(f => a >= f.start && z <= f.end);
   const blocks = all.filter(b => (b.kind === 'figure' || !figures.some(f => b.start >= f.start && b.end <= f.end)) && !inFrame(b.start, b.end));
   blocks.inCode = all.inCode;
-  // Maths and cross-references ({ref eq:n}), outside code and outside other blocks; then numbers for every label.
+  // Math and cross-references ({ref eq:n}), outside code and outside other blocks; then numbers for every label.
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
-  const maths = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
+  const math = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
   // Breaks ({break page}, a line of its own) outside code and outside other blocks.
   const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end));
   // Header and footer blocks ({header right} … {header end}, pages.js): never drawn in the text; each leaves a
@@ -212,7 +212,7 @@ export function renderArticle(text, options = {}) {
   const clearAt = Number.isInteger(settings.layout?.clear_at) ? settings.layout.clear_at : 2;
   const clears = headingClears(text, clearAt, blocks.inCode).filter(at => !inBlock(at, at + 1) && !inFrame(at, at + 1)
     && !boxed.boxes.some(x => at > x.open.start && at < x.close.end)).map(at => ({ kind: 'clear', start: at, end: at }));
-  const found = [...blocks, ...maths, ...tableFrames, ...breaks, ...clears].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
+  const found = [...blocks, ...math, ...tableFrames, ...breaks, ...clears].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
@@ -243,7 +243,7 @@ export function renderArticle(text, options = {}) {
     if (fnMode === 'section' && plan.footnotes.some(f => f.section === i)) emit(`\n\nDRAFTFNSEC${i}X\n\n`);
   };
   let last = 0, columns = false, floating = false;
-  // A caption's own citations, maths, and references, drawn the same way as the article's.
+  // A caption's own citations, math, and references, drawn the same way as the article's.
   const inline = s => {
     const marks = [];
     if (cite) for (const m of s.matchAll(new RegExp(cite.pattern.source, 'g'))) marks.push({ kind: 'citation', start: m.index, end: m.index + m[0].length, match: m });
@@ -284,7 +284,7 @@ export function renderArticle(text, options = {}) {
   function draw(b) {
     if (b.kind === 'math') {
       const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : b.display ? eqNumbers.get(b.start) : undefined, macros: options.mathMacros });
-      if (r.error) crossref.push({ code: 'math-error', at: b.start, message: `Maths that doesn't parse: ${r.error}` });
+      if (r.error) crossref.push({ code: 'math-error', at: b.start, message: `Math that doesn't parse: ${r.error}` });
       return r.html;
     }
     if (b.kind === 'ref') {
@@ -483,14 +483,14 @@ export function recoveryChoice(given, kept) {
  * @param {HTMLElement} [options.header]  The host's own element, shown above the toolbar and text (above Details).
  * @param {Record<string, Array<object>>} [options.entries]  Entries for relation fields, by collection
  *   (default `window.DRAFT_ENTRIES`).
- * @param {{ katex: object, macros?: object, refNames?: object }} [options.math]  LaTeX maths ($…$, $$…$$ {#eq:…}) drawn by
+ * @param {{ katex: object, macros?: object, refNames?: object }} [options.math]  LaTeX math ($…$, $$…$$ {#eq:…}) drawn by
  *   KaTeX (vendor/katex/katex.mjs) as MathML, with the site's macros; numbered equations and figures, and {ref …}
- *   worded by refNames (default "Eq. 3", "Figure 2"). Without it, maths shows as its source.
+ *   worded by refNames (default "Eq. 3", "Figure 2"). Without it, math shows as its source.
  * @param {{ compileHTML: Function, cache: object, citationStyle?: string }} [options.citations]  Formatted citations
  *   and endnotes in the preview: citation.inator's browser compiler (citation-compiler.mjs) and the site's citation
  *   cache. Without it the preview shows each work's note.
  * @param {object} [options.boxes]  Box presets for this editor, over window.DRAFT_BOXES and the built-in ones:
- *   { presets: { name: { label?, title?, border?, style?, colour?, fill?, radius?, padding?, width?, align?, float? } } }.
+ *   { presets: { name: { label?, title?, border?, style?, color?, fill?, radius?, padding?, width?, align?, float? } } }.
  * @param {boolean} [options.showImport]  Show the Import citations button even without an importer (disabled).
  * @param {object | (() => object)} [options.actor]  Who is writing, when the host knows: { id, name, kind: 'human' |
  *   'model' | 'system', basis }. Kept on every version made in this window (docs/editor.md, "Versions"); unknown
@@ -500,12 +500,12 @@ export function recoveryChoice(given, kept) {
  * @param {(name: string) => string} [options.zoneLabel]  A zone's readers in words, for the merge view ("members only").
  * @param {{ fetch?: Function, accepted?: Function, extraItems?: Function, onExtraItem?: Function }} [options.merge]
  *   Merging when a Save is refused with `conflict`, or a newer version arrives (docs/editor.md, "Merging").
- * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number, licences?: Array<string|{ value: string, label?: string }> }} [options.figures]
+ * @param {{ renderers?: Record<string, object>, staticSVG?: Function, timeout?: number, width?: number, licenses?: Array<string|{ value: string, label?: string }> }} [options.figures]
  *   Figures. Live figures ({figure js:<name> | …}): the host's renderers by name (with window.DraftFigures's, which
  *   these win over), `staticSVG({ name, label, tag })` → a saved SVG string to show when a figure's renderer isn't
  *   here, the time a renderer may take (default 10 s), and the width static drawings are made at (default 640).
- *   docs/editor.md, "Live figures". Only registered code runs; the text never carries code. `licences`: more choices
- *   for the Figure dialog's licence menu, after the standard ones (LICENCES, js-figure-dialog.js).
+ *   docs/editor.md, "Live figures". Only registered code runs; the text never carries code. `licenses`: more choices
+ *   for the Figure dialog's license menu, after the standard ones (LICENSES, js-figure-dialog.js).
  * @param {object} [options.importer]  Turns on Import citations: { process, describe?, siteCache?, recordId?,
  *   onRecords? } (see src/editor/importer.js). `process` is citation.inator's processImportRequest.
  * @param {{ lookup?: Function, cache?: object, describe?: Function, kept?: object }} [options.cues]  Suggested cues
@@ -683,7 +683,7 @@ export function mountEditor(root, options = {}) {
   const toolbarSub = submenu('Toolbar', [toolbarItem, mi('toolbar-customize', 'Customize…')]);
   // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
   // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
-  // and groups can't drift apart. What this editor offers: the blocks the page loaded, maths, and the host's `insert`.
+  // and groups can't drift apart. What this editor offers: the blocks the page loaded, math, and the host's `insert`.
   const REG = createCommandRegistry({ fallback: id => COMMANDS[id]?.() });
   const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite, comments: COMMENTS_ON, pages: PAGE_VIEW.offer.includes('pages') };
   const offers = id => { const d = REG.get(id); return !!d && !INSERT_OFF.has(id) && (!d.needs || NEEDS[d.needs]); };
@@ -697,7 +697,7 @@ export function mountEditor(root, options = {}) {
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = menuItems.edit || null;
-  // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not greyed.
+  // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not grayed.
   const FILE = resolveFileMenu(o);
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
   const VERS = resolveVersions(o);
@@ -831,7 +831,7 @@ export function mountEditor(root, options = {}) {
     'aria-valuemax': '100', 'aria-describedby': meterTip.id, hidden: true },
   [el('span', { class: 'di-meter-track', 'aria-hidden': 'true' }, [meterFill]), meterLabel, meterTip]);
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
-  // with citations, figures, and maths shown as chips you click to edit (tidy.js). Either way the text is the article.
+  // with citations, figures, and math shown as chips you click to edit (tidy.js). Either way the text is the article.
   const tidyChips = text => (COMMENT_ONLY ? [] : chipsIn(text)).concat(commentChips(text)).sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
@@ -885,7 +885,7 @@ export function mountEditor(root, options = {}) {
   pagesRoot.append(sheetsEl, stageEl);
   readPane.append(pagesBar, pagesHost);
   // Edit → Find… (⌘F): find and replace in the text, in a window you can move (find-dialog.js). Markers and
-  // maths are found but never broken by a replace; in Tidy view a match inside a chip says so.
+  // math are found but never broken by a replace; in Tidy view a match inside a chip says so.
   const findRanges = text => {
     const found = blocks(text), out = [];
     for (const b of found) out.push({ from: b.start, to: b.end, kind: b.kind, protect: true });
@@ -1199,7 +1199,7 @@ export function mountEditor(root, options = {}) {
 
   // ---------- Tidy view: what each chip shows ----------
   // A citation in cite.inator's own words when the editor has the site's records ((Bell 1992, 94)), else as the Cite
-  // block outlines it; a figure by its caption; maths drawn. Maths with a mistake stays as written, so it can be seen.
+  // block outlines it; a figure by its caption; math drawn. Math with a mistake stays as written, so it can be seen.
   const chipWords = new Map();
   const TABLE_CHIP_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS.table}"/></svg>`;
   const plain = t => String(t || '').replace(/\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\$[^$]*\$/g, '…').replace(/\s+/g, ' ').trim();
@@ -1227,7 +1227,7 @@ export function mountEditor(root, options = {}) {
     // editor opens it.
     const tables = findTables(text).filter(t => !found.inCode(t.start));
     const inBlock = (a, z) => found.some(b => a < b.end && z > b.start) || tables.some(t => a >= t.start && z <= t.end);
-    const maths = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
+    const math = findMath(text, found.inCode).filter(m => !inBlock(m.start, m.end));
     for (const p of findBreaks(text, found.inCode)) if (!inBlock(p.start, p.end)) out.push(breakChip(p));
     // A box's opening and end lines are chips (its text in between stays text): click either to change the box.
     const chipBoxes = findBoxes(text, { presets: BOX_PRESETS }).boxes;
@@ -1267,7 +1267,7 @@ export function mountEditor(root, options = {}) {
       out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what), explain,
         title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
     }
-    for (const m of maths) {
+    for (const m of math) {
       if (m.kind !== 'ref') continue;
       const words = refText(m.label, numbers, names);
       if (words) out.push({ from: m.start, to: m.end, kind: 'ref', text: words, explain: explainRef({ label: m.label, words }), title: `${words}, a reference to ${m.label}. Click, or press Enter just before it, to go to it or change it.` });
@@ -1276,7 +1276,7 @@ export function mountEditor(root, options = {}) {
     // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
     for (const f of footnoteChips(text)) if (!inBlock(f.from, f.to) && !found.inCode(f.from)) out.push(f);
     if (o.math?.katex) {
-      for (const m of maths) {
+      for (const m of math) {
         if (m.kind !== 'math') continue;
         const r = mathHTML(m, o.math.katex, { macros: o.math.macros });
         if (r.error) continue;
@@ -1359,7 +1359,7 @@ export function mountEditor(root, options = {}) {
   }
 
   // ---------- References: go to what one points at, or point it elsewhere ----------
-  // Everything a reference can point at, in order, with the number the preview gives it: labelled equations and
+  // Everything a reference can point at, in order, with the number the preview gives it: labeled equations and
   // figures. Labels, never numbers, are what's written (Eq. 3 is worked out each time).
   function referenceTargets(text) {
     const found = blocks(text), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
@@ -1379,7 +1379,7 @@ export function mountEditor(root, options = {}) {
   // inserts one at the cursor instead.
   function openReference(ref) {
     const targets = referenceTargets(source.value);
-    if (!targets.length) { announce('There are no labelled equations or figures to refer to yet. Give one a label first.'); return; }
+    if (!targets.length) { announce('There are no labeled equations or figures to refer to yet. Give one a label first.'); return; }
     let chosen = targets.find(t => ref && t.label === ref.label) || targets[0];
     const list = el('div', { class: 'di-ref-list', role: 'radiogroup', 'aria-label': 'Equations and figures' });
     for (const t of targets) {
@@ -1432,7 +1432,7 @@ export function mountEditor(root, options = {}) {
   // ---------- Live figures ({figure js:<name> | …}) ----------
   // Only renderers the host registered draw (o.figures.renderers, then window.DraftFigures); the text never carries
   // code. Drawings are kept by what made them (drawingKey), so the preview, redrawn at every pause in typing, shows a
-  // drawing at once once it has been made; a renderer still working when its figure leaves the text is cancelled.
+  // drawing at once once it has been made; a renderer still working when its figure leaves the text is canceled.
   const FIGS = { timeout: DEFAULT_TIMEOUT, width: 640, ...(o.figures || {}) };
   const drawings = new Map(), drawing = new Map(), warnedRenderers = new Set();
   function figureRenderers() {
@@ -1440,7 +1440,7 @@ export function mountEditor(root, options = {}) {
     for (const p of all.problems) if (!warnedRenderers.has(p.name)) { warnedRenderers.add(p.name); console.warn(`draft.inator: the renderer js:${p.name} is left out: ${p.problems.join('; ')}.`); }
     return all;
   }
-  // The preview's colours, for a renderer that wants them; renderers should draw ink with currentColor, so dark mode
+  // The preview's colors, for a renderer that wants them; renderers should draw ink with currentColor, so dark mode
   // and print follow by themselves.
   function figureTheme() {
     const cs = getComputedStyle(preview), v = k => cs.getPropertyValue(k).trim();
@@ -1526,7 +1526,7 @@ export function mountEditor(root, options = {}) {
       try { panel.cache = o.citations.cache; } catch { /* the panel is a nicety: the formatted citations stand without it */ }
     } else preview.innerHTML = r.html;
     drawFigures(r.jsFigures);
-    // Boxes' own colours and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
+    // Boxes' own colors and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
     // Comments: the commented words highlighted (in the editor only), and their count in the status line.
     drawComments();
@@ -1537,7 +1537,7 @@ export function mountEditor(root, options = {}) {
     const kw = window.DRAFT_CITATION?.keyword || 'cite';
     // cite.inator 0.6 placeholders are {cite pending-… | cue:"…" | comment:"…"}; 0.5.1's carried unresolved:.
     const unresolved = (source.value.match(new RegExp(`\\{\\s*${kw}\\s+(?:local:)?pending-[^}]*\\}|\\{\\s*${kw}\\s[^}]*\\bunresolved:`, 'g')) || []).length;
-    // Maths that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
+    // Math that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
     const fix = r.crossref || [];
     const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
     // Words by the document's word count settings (wordcount.js), as Tools → Count… counts them; over a limit,
@@ -1771,7 +1771,7 @@ export function mountEditor(root, options = {}) {
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
     'toolbar-customize': () => openCustomize(),
     plain: () => setPlain(true),
-    // Prose only, for Grammarly: markers, maths, and links kept safe (proofread.js). Done writes back as one Undo step.
+    // Prose only, for Grammarly: markers, math, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
       const { openProofread } = await import('./proofread.js');
       openProofread({ el, root, text: source.value, at: source.selectionStart, chips: chipsIn(source.value), getText: () => source.value,
@@ -1958,17 +1958,17 @@ export function mountEditor(root, options = {}) {
   }
   const commenter = name => { const a = normalizeActor(o.actor); return a?.name ? a : name; };
   // People (people.js): the host's `people` (an object keyed by actor id or name, or a function given an actor), or
-  // window.DRAFT_PEOPLE; the writer's own actor may carry avatar, initials, and colour too.
+  // window.DRAFT_PEOPLE; the writer's own actor may carry avatar, initials, and color too.
   const peopleOption = () => o.people ?? window.DRAFT_PEOPLE ?? null;
   function personFor(by, actor) {
     const people = peopleOption(), me = o.actor && typeof o.actor === 'object' ? o.actor : null, mine = normalizeActor(o.actor);
     const own = (x, k) => x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, k) ? x[k] : null;
     const isMe = who => !!(me && mine && (who.id ? who.id === mine.id : who.name === mine.name));
-    // What the host's people say wins; for the writer, their actor's avatar, initials, and colour fill in the rest.
+    // What the host's people say wins; for the writer, their actor's avatar, initials, and color fill in the rest.
     const lookup = who => {
       let g = null;
       try { g = typeof people === 'function' ? people(who) : own(people, who.id) || own(people, who.name); } catch { g = null; }
-      if (isMe(who)) g = { avatar: me.avatar, initials: me.initials, colour: me.colour ?? me.color, kind: me.kind, ...(g && typeof g === 'object' ? g : {}) };
+      if (isMe(who)) g = { avatar: me.avatar, initials: me.initials, color: me.color, kind: me.kind, ...(g && typeof g === 'object' ? g : {}) };
       return g;
     };
     return personOf(by, lookup, actor || null);
@@ -2065,7 +2065,7 @@ export function mountEditor(root, options = {}) {
     if (e.target.closest?.('dialog')) return;
     e.preventDefault(); newComment();
   });
-  // Maths the cursor is in (with the maths option): the Edit button and Ctrl+E open it in the Equation dialog.
+  // Math the cursor is in (with the math option): the Edit button and Ctrl+E open it in the Equation dialog.
   const mathAt = () => o.math?.katex && findMath(source.value).find(m => m.kind === 'math' && source.selectionStart >= m.start && source.selectionStart <= m.end);
   function updateEditButton() {
     updateAlign();
@@ -2087,7 +2087,7 @@ export function mountEditor(root, options = {}) {
   let editing = null;
   function openBlock(kind, range = null) {
     // Every figure opens the one Figure dialog (js-figure-dialog.js): an image, or, once the host has registered a
-    // renderer, a live figure, with its disclosures, its licence menu, and what it writes beside the form.
+    // renderer, a live figure, with its disclosures, its license menu, and what it writes beside the form.
     if (kind === 'figure') { openLive(range); return; }
     const component = kind === 'citation' ? cite : figure;
     const data = range ? component.fromBlock(range.match) : kind === 'citation' ? { items: [{}] } : {};
@@ -2120,7 +2120,7 @@ export function mountEditor(root, options = {}) {
     const { openJsFigure } = await import('./js-figure-dialog.js');
     openJsFigure({ el, root, figure, forms: F, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
       replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'figure' }), announce, focus: () => source.focus(),
-      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL, licences: FIGS.licences,
+      renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL, licenses: FIGS.licenses,
       labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {
@@ -2196,7 +2196,7 @@ export function mountEditor(root, options = {}) {
     tidyItem.setAttribute('aria-checked', String(on));
     updateEditButton();
     store.set('tidy', on ? '1' : '0');
-    if (!quiet) announce(on ? 'Tidy: citations, figures, and maths shown as chips. Click one, or press Enter just before it, to edit.' : 'Markers shown as written.');
+    if (!quiet) announce(on ? 'Tidy: citations, figures, and math shown as chips. Click one, or press Enter just before it, to edit.' : 'Markers shown as written.');
   }
   function setGrammarly(on, quiet) {
     const box = source.tidy ? source.view.contentDOM : source;
@@ -2210,7 +2210,7 @@ export function mountEditor(root, options = {}) {
     }
     grammarlyNote.hidden = !on || !grammarlyNote.dataset.here;
     store.set('grammarly', on ? '1' : '0');
-    if (!quiet) announce(on ? 'Grammarly may check the text. It reads markers and maths as mistakes; ignore those.' : 'Grammarly is off in the text.');
+    if (!quiet) announce(on ? 'Grammarly may check the text. It reads markers and math as mistakes; ignore those.' : 'Grammarly is off in the text.');
   }
   function setPlain(on) {
     root.classList.toggle('di-plain', on);
@@ -2916,7 +2916,7 @@ export function mountEditor(root, options = {}) {
     });
     source.addEventListener('scroll', dropContext);
   }
-  // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
+  // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honored:
   // everything on the way from <html> to the preview is marked, and in print everything beside that path is hidden
   // (editor.css, "Print"). ⌘P stays the browser's; this works for it too, and for print previews that fire no event.
   function markPrintPath() {
@@ -3013,9 +3013,9 @@ export function mountEditor(root, options = {}) {
     if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article));
     into.replaceChildren();
     try {
-      const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), cancelled: () => run !== pagesRun });
+      const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
       return { ...r, setup, article, text: source.value, settings: JSON.stringify(ps.settings) };
-    } catch (e) { if (e === paginate.CANCELLED) return null; throw e; }
+    } catch (e) { if (e === paginate.CANCELED) return null; throw e; }
   }
   function pagesSoon(delay = 450) {
     clearTimeout(pagesTimer);
@@ -4266,7 +4266,7 @@ export function mountEditor(root, options = {}) {
     openDocumentSettings() { if (FILE.settings === true) openDocDialog(); else if (typeof FILE.settings === 'function') hostItem(FILE.settings)(); },
     /**
      * The word count now, by the document's settings (wordcount.js's result: words, characters, paragraphs, each part,
-     * citations, maths, the limit), for the text in the box. `{ selection: true }` counts the selection too.
+     * citations, math, the limit), for the text in the box. `{ selection: true }` counts the selection too.
      */
     wordCount({ selection = false } = {}) { return countWords(docSettings(), selection ? selectionNow() : null); },
     /** Open Tools → Count… (the editor's own, or the host's). `openWordCount()`, its first name, does the same. */

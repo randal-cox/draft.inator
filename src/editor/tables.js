@@ -207,7 +207,7 @@ export function tableSummary(table, options, number, plain = s => String(s || ''
 export const isNumbered = t => !!(t.options && (t.options.title || TABLE_LABEL.test(t.options.label || '')));
 
 /**
- * Table numbers, in document order: Table 1, Table 2, … for every numbered table (isNumbered), labelled or not.
+ * Table numbers, in document order: Table 1, Table 2, … for every numbered table (isNumbered), labeled or not.
  * Returns { byStart: Map(start → n), byLabel: Map(label → n) }. A label used twice keeps its first table's number.
  */
 export function numberTables(tables) {

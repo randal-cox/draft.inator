@@ -103,7 +103,7 @@ test('a header or footer block', () => {
 
 test('an equation, inline and displayed and numbered', () => {
   const [inline] = findMath('So $E = mc^2$ holds.');
-  check(explainEquation(inline), 'Maths in the line: E = mc^2.');
+  check(explainEquation(inline), 'Math in the line: E = mc^2.');
   const [shown] = findMath('$$\na^2 + b^2 = c^2\n$$ {#eq:pyth}\n');
   check(explainEquation({ ...shown, number: 'Eq. 3' }), `Eq. 3 (${shown.label}), on a line of its own: a^2 + b^2 = c^2.`);
 });
@@ -111,7 +111,7 @@ test('an equation, inline and displayed and numbered', () => {
 test('a cross-reference', () => {
   const [r] = findMath('As {ref eq:depth} shows.');
   check(explainRef({ label: r.label, words: 'Eq. 1' }), 'Shows “Eq. 1”, the number of eq:depth, kept up to date.');
-  check(explainRef({ label: 'fig:none' }), 'Points to fig:none, which nothing in the text is labelled.');
+  check(explainRef({ label: 'fig:none' }), 'Points to fig:none, which nothing in the text is labeled.');
 });
 
 test('a table card', () => {

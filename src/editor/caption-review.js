@@ -17,7 +17,7 @@ const LABEL = /^[a-z][a-z0-9]*:[a-z0-9][a-z0-9_-]*$/;
 
 /**
  * The text's paragraphs (runs of lines between blank lines), each with what it is: 'figure' (a {figure …} line),
- * 'table', 'heading', 'list', 'block' (anything else the editor sets apart: a marker line, maths, code, a quote, a
+ * 'table', 'heading', 'list', 'block' (anything else the editor sets apart: a marker line, math, code, a quote, a
  * footnote), or 'text'.
  * @returns {Array<{ start: number, end: number, text: string, kind: string }>}
  */
@@ -94,7 +94,7 @@ function loneBrace(s) {
  *   chose to leave as text (their keys).
  * @returns {Array<object>} items: { key, kind, targets: [{ start, end, path?, data?, options?, inner?, ordinal }],
  *   target (index of the suggested one), paras: [{ start, end, text, role, checked }], written (the number the text
- *   gives), labelled (a figure that already has a label), number (the editor's number for it, when it gets one),
+ *   gives), labeled (a figure that already has a label), number (the editor's number for it, when it gets one),
  *   alt (the picture's alt text), blocked (why it can't be attached here, or '') }
  */
 export function proposeCaptions(text, { seed = {}, figure, left = new Set() } = {}) {
@@ -204,16 +204,16 @@ export function proposeCaptions(text, { seed = {}, figure, left = new Set() } = 
   function item(t, targets, target, l, paras) {
     const kind = kindOf(t);
     const tg = targets.map(x => (kind === 'figure'
-      ? { start: x.start, end: x.end, path: x.data.src, data: x.data, ordinal: x.ordinal, key: x.key, labelled: LABEL.test(x.data.label || '') }
+      ? { start: x.start, end: x.end, path: x.data.src, data: x.data, ordinal: x.ordinal, key: x.key, labeled: LABEL.test(x.data.label || '') }
       : { start: x.start, end: x.end, options: x.table.options, inner: x.table.inner, table: x.table.table, ordinal: x.ordinal, key: x.key }));
-    return { key: t.key, kind, targets: tg, target, paras, written: l.lead.number, alt: kind === 'figure' ? t.data.alt || '' : '', labelled: kind === 'figure' && LABEL.test(t.data.label || '') };
+    return { key: t.key, kind, targets: tg, target, paras, written: l.lead.number, alt: kind === 'figure' ? t.data.alt || '' : '', labeled: kind === 'figure' && LABEL.test(t.data.label || '') };
   }
   // The editor's numbers: figures with a label, in order; tables with a title or a label, in order (a table given a
   // title here becomes numbered).
-  const labelledBefore = at => ps.filter(p => p.kind === 'figure' && p.start < at && p.data && LABEL.test(p.data.label || '')).length;
+  const labeledBefore = at => ps.filter(p => p.kind === 'figure' && p.start < at && p.data && LABEL.test(p.data.label || '')).length;
   const numberedBefore = at => findTables(text).filter(x => x.start < at && isNumbered(x)).length;
   return items.filter(x => !left.has(x.key)).sort((a, b) => a.paras[0].start - b.paras[0].start).map(x => {
-    for (const t of x.targets) t.number = x.kind === 'figure' ? labelledBefore(t.start) + 1 : numberedBefore(t.start) + 1;
+    for (const t of x.targets) t.number = x.kind === 'figure' ? labeledBefore(t.start) + 1 : numberedBefore(t.start) + 1;
     x.number = x.targets[x.target].number;
     x.blocked = loneBrace(x.paras.map(p => p.text).join(' ')) ? 'its text has a brace that doesn\'t close, which would break the tag: attach it with Figure by hand' : '';
     return x;
@@ -239,7 +239,7 @@ export function captionFor(item, choice = {}) {
   const chosen = item.paras.filter((p, i) => include[i]);
   const tgt = item.targets[choice.target ?? item.target];
   if (item.kind === 'figure') {
-    const numbered = tgt.labelled || !!choice.label;
+    const numbered = tgt.labeled || !!choice.label;
     const pieces = chosen.map(p => unwrap(p.text));
     const all = join(pieces);
     const caption = numbered ? join([stripNumber(pieces[0] || ''), ...pieces.slice(1)].filter(Boolean)) : all;
@@ -257,12 +257,12 @@ export function captionFor(item, choice = {}) {
 /** In plain words: whether the caption keeps its "Figure 2", and why. */
 export function numberNote(item, choice = {}) {
   const N = item.written, tgt = item.targets[choice.target ?? item.target];
-  item = { ...item, labelled: tgt.labelled ?? item.labelled, number: tgt.number ?? item.number };
+  item = { ...item, labeled: tgt.labeled ?? item.labeled, number: tgt.number ?? item.number };
   if (item.kind === 'table') {
     return `The editor numbers a table that has a title, so this one will read “Table ${item.number}.” before its title, and “Table ${N}” comes off the title so it isn't said twice.` +
       (item.number !== N ? ` (The file calls it Table ${N}; in this text it is the ${ordinal(item.number)} numbered table.)` : '');
   }
-  if (item.labelled) return `This figure has a label, so the editor numbers it (“Figure ${item.number}.”): “Figure ${N}” comes off the caption so it isn't said twice.`;
+  if (item.labeled) return `This figure has a label, so the editor numbers it (“Figure ${item.number}.”): “Figure ${N}” comes off the caption so it isn't said twice.`;
   if (choice.label) {
     return `With a label (${choice.label}) the editor numbers this figure itself (“Figure ${item.number}.”), and the text can refer to it with {ref ${choice.label}}: “Figure ${N}” comes off the caption so it isn't said twice.` +
       (item.number !== N ? ` The editor counts only figures with labels, so it would be Figure ${item.number}, not ${N}, unless the figures before it get labels too.` : '');
@@ -288,10 +288,10 @@ export function attachCaption(text, item, choice = {}, figure) {
   const t = item.targets[choice.target ?? item.target];
   let tag;
   if (item.kind === 'figure') {
-    const { caption } = captionFor(item, { include, target: choice.target, label: !t.labelled && choice.label });
+    const { caption } = captionFor(item, { include, target: choice.target, label: !t.labeled && choice.label });
     const d = { ...t.data, caption };
     if (!d.alt && choice.alt && choice.alt.trim()) d.alt = choice.alt.trim().replace(/\s+/g, ' ');
-    if (!t.labelled && choice.label && LABEL.test(choice.label)) d.label = choice.label;
+    if (!t.labeled && choice.label && LABEL.test(choice.label)) d.label = choice.label;
     tag = figure.build(d);
     const back = figure.parse(tag.slice(8, -1));
     if (back.caption !== caption || /\n/.test(tag)) throw new Error('The caption would not read back as written; attach it with Figure by hand.');
@@ -351,7 +351,7 @@ export function openCaptionReview(editor) {
     if (!choices.has(it.key)) choices.set(it.key, { include: it.paras.map(p => p.checked), alt: '', number: false, label: '', target: it.target });
     const c = choices.get(it.key);
     if (c.include.length !== it.paras.length) c.include = it.paras.map(p => p.checked);
-    c.label = c.number && !it.targets[c.target].labelled ? suggestFigureLabel(editor.getText(), it.written, figure) : '';
+    c.label = c.number && !it.targets[c.target].labeled ? suggestFigureLabel(editor.getText(), it.written, figure) : '';
     return c;
   };
   const read = () => proposeCaptions(editor.getText(), { seed: editor.seed, figure, left: editor.left });
@@ -435,7 +435,7 @@ export function openCaptionReview(editor) {
       side.append(el('label', { for: `${id}-alt`, text: 'Alt text (what the picture shows, for people who can\'t see it)' }), altInput,
         el('p', { class: 'hint', id: `${id}-alt-hint`, text: 'The file gave none. You can add it later with Figure.' }));
     }
-    if (it.kind === 'figure' && !t.labelled) {
+    if (it.kind === 'figure' && !t.labeled) {
       numberBox = el('input', { type: 'checkbox', id: `${id}-num` });
       numberBox.checked = c.number;
       numberBox.addEventListener('change', () => { c.number = numberBox.checked; choiceOf(it); update(); });
