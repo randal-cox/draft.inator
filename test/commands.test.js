@@ -15,19 +15,21 @@ test('the menus and rows, drawn from the one layout', () => {
   assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page box | edit');
   assert.equal(show(layoutFor('insert', 'menu')),
     'equation figure table | footnote citation reference comment | rule break[break-page break-column break-section break-wrap] '
+    + 'space[space-nbsp space-forced space-line-break space-thin space-soft-hyphen space-nb-hyphen space-v-half space-v-1 space-v-2 space-v-custom] '
     + 'slot[slot-header-left slot-header-center slot-header-right slot-footer-left slot-footer-center slot-footer-right] box | edit');
   // Header or footer ▸ is the menu's only (Pages layout): never a button, nor offered in Customize….
   assert.ok(!rowChoices('insert').some(c => c.id.startsWith('slot-')));
   assert.equal(normalizeToolbarLayout({ insert: ['slot-header-left', 'box'] }).insert.join(' '), 'box');
   assert.equal(show(layoutFor('format', 'context', { ids: 'context' })), 'h1 h2 h3 normal | strike sup sub | code | ul ol quote');
-  assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box');
+  assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] '
+    + 'space[space-nbsp space-forced space-line-break space-thin space-soft-hyphen space-nb-hyphen space-v-half space-v-1 space-v-2 space-v-custom] box');
   assert.deepEqual(MENUBAR_ORDER, ['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
   assert.deepEqual(ROWS, ['format', 'insert'], 'Format first, as its row comes first');
 });
 
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
   const off = new Set(['equation', 'figure', 'table', 'break-page', 'break-column', 'break-section', 'break-wrap', 'rule', 'box']);
-  const has = id => !off.has(id) && !id.startsWith('slot-');
+  const has = id => !off.has(id) && !id.startsWith('slot-') && !id.startsWith('space-');
   assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment | edit');
   assert.equal(show(layoutFor('insert', 'row', { has })), 'footnote citation reference comment | edit');
 });

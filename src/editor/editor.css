@@ -363,6 +363,54 @@
 /* Stop wrapping ({break wrap}, and before a heading at layout.clear_at): what follows starts below any float, on
    screen and on paper. Both are an empty block, never seen (the writer sees {break wrap} as a chip in Tidy view). */
 :where(.di-article) :where(.di-break-wrap, .di-clear) { clear: both; height: 0; margin: 0; padding: 0; border: 0; }
+/* Forced space ({space}, spaces.js) is its own characters; it never wraps oddly. Line breaks ({break line}) are <br>.
+   Blank space ({break space 2}, {break space 1.5em}): an empty block of a height class, the same rules as VSPACE_CSS
+   in spaces.js (test/spaces.test.js checks they match). A line is --di-vspace-line, 1.6em unless a site sets it. */
+.di-vspace { display: block; margin: 0; padding: 0; border: 0; break-inside: avoid; }
+.di-vspace-l1 { height: calc(var(--di-vspace-line, 1.6em) * 0.5); }
+.di-vspace-l2 { height: calc(var(--di-vspace-line, 1.6em) * 1); }
+.di-vspace-l3 { height: calc(var(--di-vspace-line, 1.6em) * 1.5); }
+.di-vspace-l4 { height: calc(var(--di-vspace-line, 1.6em) * 2); }
+.di-vspace-l5 { height: calc(var(--di-vspace-line, 1.6em) * 2.5); }
+.di-vspace-l6 { height: calc(var(--di-vspace-line, 1.6em) * 3); }
+.di-vspace-l7 { height: calc(var(--di-vspace-line, 1.6em) * 3.5); }
+.di-vspace-l8 { height: calc(var(--di-vspace-line, 1.6em) * 4); }
+.di-vspace-l9 { height: calc(var(--di-vspace-line, 1.6em) * 4.5); }
+.di-vspace-l10 { height: calc(var(--di-vspace-line, 1.6em) * 5); }
+.di-vspace-l11 { height: calc(var(--di-vspace-line, 1.6em) * 5.5); }
+.di-vspace-l12 { height: calc(var(--di-vspace-line, 1.6em) * 6); }
+.di-vspace-e1 { height: 0.25em; }
+.di-vspace-e2 { height: 0.5em; }
+.di-vspace-e3 { height: 0.75em; }
+.di-vspace-e4 { height: 1em; }
+.di-vspace-e5 { height: 1.25em; }
+.di-vspace-e6 { height: 1.5em; }
+.di-vspace-e7 { height: 1.75em; }
+.di-vspace-e8 { height: 2em; }
+.di-vspace-e9 { height: 2.25em; }
+.di-vspace-e10 { height: 2.5em; }
+.di-vspace-e11 { height: 2.75em; }
+.di-vspace-e12 { height: 3em; }
+.di-vspace-e13 { height: 3.25em; }
+.di-vspace-e14 { height: 3.5em; }
+.di-vspace-e15 { height: 3.75em; }
+.di-vspace-e16 { height: 4em; }
+.di-vspace-e17 { height: 4.25em; }
+.di-vspace-e18 { height: 4.5em; }
+.di-vspace-e19 { height: 4.75em; }
+.di-vspace-e20 { height: 5em; }
+.di-vspace-e21 { height: 5.25em; }
+.di-vspace-e22 { height: 5.5em; }
+.di-vspace-e23 { height: 5.75em; }
+.di-vspace-e24 { height: 6em; }
+.di-vspace-e25 { height: 6.25em; }
+.di-vspace-e26 { height: 6.5em; }
+.di-vspace-e27 { height: 6.75em; }
+.di-vspace-e28 { height: 7em; }
+.di-vspace-e29 { height: 7.25em; }
+.di-vspace-e30 { height: 7.5em; }
+.di-vspace-e31 { height: 7.75em; }
+.di-vspace-e32 { height: 8em; }
 .di-columns { column-gap: 2rem; }
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }
@@ -1825,3 +1873,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-palette-dialog .di-pal-recent { font-size: .72rem; color: var(--di-muted); }
 .di-palette-dialog .di-pal-status { margin: .35rem .2rem 0; font-size: .78rem; color: var(--di-muted); }
 @media (forced-colors: active) { .di-palette-dialog .di-pal-item[aria-selected="true"] { outline: 2px solid Highlight; } }
+
+/* The Space dialog (space-dialog.js): the amount and its unit side by side. */
+.di-space-dialog .di-space-amount { display: flex; gap: .5rem; align-items: center; }
+.di-space-dialog .di-space-amount input { width: 7rem; }

@@ -173,6 +173,7 @@ selected words (or the lines the cursor is on), and Undo takes it off again.
 | **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Space ▸** | A non-breaking space, a forced space (`{space}`), a line break inside a paragraph, a thin space, a soft hyphen, a non-breaking hyphen, or blank space between paragraphs (½ line, 1 line, 2 lines, or an amount you choose). See [Spaces, line breaks, and blank space](#spaces-line-breaks-and-blank-space) |
 | **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
@@ -471,6 +472,33 @@ on that one tag, with no replies. It is kept as written and never shown.
   labelled line; in print the break happens and the line
   isn't printed. In Tidy view each is a chip: click it to change or delete it. `{break wrap}` (Stop wrapping) is the
   one that works on screen too: see [Stopping the wrap](#stopping-the-wrap).
+
+## Spaces, line breaks, and blank space
+
+Markdown folds a run of spaces into one, drops spaces at the end of a line, and throws away blank lines; some
+characters can't be seen at all. Insert → Space puts in the ones that keep what you mean, and in Tidy view each shows
+as a small chip, so you can see it. Click a chip, or press Enter just before it, to change it in place.
+
+| Chip | What it is | What it writes |
+|---|---|---|
+| `nbsp` | A **non-breaking space**: keeps "p. 94" or "10 km" together on one line | the no-break space character itself, which every Markdown renderer already understands |
+| `␣ ×3`, `␣ 2em` | A **forced space**, for space Markdown would collapse: one space, three spaces, or 2em wide (an em is the size of the text) | `{space}`, `{space 3}`, `{space 2em}` |
+| `↵` | A **line break** inside a paragraph (a new line, not a new paragraph) | a backslash at the end of the line, Markdown's own. `{break line}` says the same in words; both work |
+| `↵ spaces` | The same line break, written as two spaces at the end of the line. You can't see those spaces, so the chip shows them; they're kept as you typed them | (kept as written) |
+| `thin` | A **thin space**, narrower than a word space | the thin space character |
+| `soft -` | A **soft hyphen**: where a long word may break, with a hyphen, at the end of a line; otherwise it doesn't show | the soft hyphen character |
+| `nb -` | A **non-breaking hyphen**: the words either side stay on one line | the non-breaking hyphen character |
+| `↕ 2 lines`, `↕ 1.5em` | **Blank space** between paragraphs: half a line to six lines, or up to 8em | `{break space 2}`, `{break space 1.5em}` (`{break space}` is one line), on a line of its own |
+
+- **Changing one:** the Space dialog offers what fits: a space can become a non-breaking, thin, or forced space; a
+  forced space or blank space gets a new width or height (spaces or lines, or em); a hyphen soft or non-breaking; a
+  line break a backslash or `{break line}`. It changes only that, and anything else written in the tag stays.
+- **Widths:** a forced space is a number of spaces (1 to 24) or em in quarters (¼ to 12): `{space 3}` is three
+  spaces, `{space 0.5em}` half an em. Blank space is lines in halves (½ to 6) or em in quarters (¼ to 8). Any other
+  amount, such as `{space 2cm}`, is kept as written, drawn as one space (or one line), and shown with a question mark
+  on its chip.
+- With **Tidy** off (View → Tidy), the same stretches are tinted in the text instead, so you can still see them.
+- Try it: the demo's `?sample=spaces`.
 
 ## Pages, headers, and footers
 

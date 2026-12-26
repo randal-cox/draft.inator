@@ -176,3 +176,33 @@ export function explainFigure({ name = '', src = '', caption = '', live = null, 
   const file = String(src || '').split('/').pop();
   return sentence([`${head}${file ? ` (image: ${file})` : ', with no image yet'}`, caption && `captioned ${quoted(cut(caption, 70))}`].filter(Boolean).join(', '));
 }
+
+/**
+ * A typographic chip (spaces.js): `kind` one of nbsp, space, line-break, thin-space, soft-hyphen, nb-hyphen, vspace;
+ * `count` (a run of the same character, or `{space 3}`), `em` (`{space 2em}`, `{break space 1.5em}`), `lines`
+ * (`{break space 2}`), `width` the amount as written and `problem` (an amount this doesn't know), `form` (a line
+ * break: 'backslash', 'spaces', or 'tag').
+ * "A non-breaking space: the words either side stay on one line."
+ */
+export function explainTypographic({ kind = '', count = 1, em = null, width = null, problem = false, form = 'backslash', lines = 1 } = {}) {
+  const n = Number.isInteger(count) && count > 1 ? count : 1;
+  const some = (one, many) => (n === 1 ? `A ${one}` : `${countWord(n)[0].toUpperCase() + countWord(n).slice(1)} ${many}`);
+  switch (kind) {
+    case 'nbsp': return `${some('non-breaking space', 'non-breaking spaces')}: the words either side stay on one line.`;
+    case 'thin-space': return `${some('thin space', 'thin spaces')}, narrower than a word space.`;
+    case 'soft-hyphen': return 'A soft hyphen: a long word may break here, with a hyphen, at the end of a line; otherwise it doesn’t show.';
+    case 'nb-hyphen': return `${some('non-breaking hyphen', 'non-breaking hyphens')}: the words either side stay on one line.`;
+    case 'line-break': return form === 'spaces'
+      ? 'Starts a new line without starting a new paragraph, written as spaces at the end of the line (which are otherwise invisible).'
+      : 'Starts a new line without starting a new paragraph.';
+    case 'vspace':
+      if (problem) return sentence(`Blank space of ${quoted(width)}, an amount this editor doesn’t know, kept as written and drawn as one line`);
+      if (em) return `Leaves blank space ${em}em high between the paragraphs.`;
+      return `Leaves ${lines === 0.5 ? 'half a line' : lines === 1 ? 'one line' : Number.isInteger(lines) ? countWord(lines) + ' lines' : lines + ' lines'} of blank space between the paragraphs.`;
+    case 'space':
+      if (problem) return sentence(`A forced space of width ${quoted(width)}, which this editor doesn’t know, kept as written and drawn as one space`);
+      if (em) return `A space ${em}em wide that Markdown won’t collapse.`;
+      return n === 1 ? 'A space that Markdown won’t collapse.' : `${countWord(n)[0].toUpperCase() + countWord(n).slice(1)} spaces that Markdown won’t collapse.`;
+    default: return sentence(`A ${quoted(kind || '?')} character, kept as written`);
+  }
+}

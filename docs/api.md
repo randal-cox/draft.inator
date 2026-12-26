@@ -52,7 +52,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, space?, box? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `table: false` also stops spreadsheet cells pasting as a table; `space: false` takes out Insert ▸ Space ▸ (typographic characters, forced space, line break, and blank space) everywhere, its chips still shown and opened. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
@@ -419,6 +419,35 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
+`findBreaks` leaves out `{break line}` and `{break space …}`: spaces.js reads them.
+
+### spaces.js
+
+Typographic chips ([the data contract](data-contract.md#typographic-characters-space-and-line-and-blank-space-061)): the
+literal characters U+00A0, U+2009, U+00AD, and U+2011; `{space …}`; line breaks inside a paragraph (a backslash, two
+or more spaces, or `{break line}`); and `{break space …}`. Pure; Node and the browser alike. Nothing here rewrites
+text except `writeSpaceAmount` and `typoReplacement`, which the Space dialog uses.
+
+| Export | |
+|---|---|
+| `SPACE`, `BREAK_LINE`, `VSPACE` | The patterns: `{space}`, `{space 3}`, `{space 2em}` (options after `\|`); `{break line}` anywhere in a line; a `{break space …}` line |
+| `MAX_SPACES` (24), `MAX_EM` (12), `MAX_LINES` (6), `MAX_VEM` (8) | The largest amounts: spaces, em wide, lines (in halves), and em high (in quarters) |
+| `TYPO_CHARS`, `TYPO_KINDS`, `TYPO_GROUPS`, `typoGroup(kind)` | The literal characters (`{ kind, words, name }` by character); every chip kind; what a chip can be changed to (`space`: nbsp, thin-space, space; `hyphen`; `line-break`; `vspace`) |
+| `SPACE_INSERTS` | Insert ▸ Space ▸, in order: `{ id, label, text, kind, block? }` (`text` null for Blank space, custom…, which asks) |
+| `spaceWidth(width)`, `findSpaces(text, inCode)`, `spaceChars(s)`, `spaceHTML(s)` | A forced space's width (`{ count }`, `{ em }`, or `{ problem }`), every `{space …}` outside code, its characters (no-break spaces, or em, en, and four-per-em spaces), and its `<span class="di-space" data-di-space="2em">` |
+| `findBreakLines(text, inCode)`, `findLineBreaks(text, inCode)` | Every `{break line}`; every line break inside a paragraph, `{ start, end, form }` (`backslash`, `spaces`, or `tag`) |
+| `vspaceAmount(amount)`, `findVSpaces(text, inCode)`, `vspaceClass(v)`, `vspaceHTML(v)`, `VSPACE_CSS` | Blank space's amount (`{ lines }`, `{ em }`, or `{ problem }`), every `{break space …}` line, its height class (`di-vspace-l4`: four half lines; `di-vspace-e6`: six quarter em), its `<div class="di-vspace …" aria-hidden="true">`, and the class rules (in editor.css, print, Pages, and the HTML export too) |
+| `findTypoChars(text, inCode)`, `typographicChips(text, inCode)`, `typographicMarks(text, inCode)` | The literal characters (a run as one), every chip Tidy view shows for them all (each with its `explain`), and the same as marks for the text shown as written |
+| `spacesToText(markdown)`, `stripSpaces(markdown)` | A host's helpers: `{space}` as its characters and `{break line}` as Markdown's backslash, for any Markdown renderer (blank space left out); or all three stripped |
+| `writeSpaceAmount(raw, amount)`, `typoReplacement(text, found, choice)` | A tag with only its amount changed (options kept); what changing a chip writes, `{ start, end, text }` |
+
+### space-dialog.js
+
+The Space dialog (internal): `openSpaceDialog(editor, { kind, found })` changes a typographic chip in place (the kind of
+space or hyphen, a line break's form, a forced space's width, blank space's height) or asks for new blank space's
+height; `amountFrom(kind, number, unit)` reads its fields as the tag would (`{ amount, value }` or `{ problem }`); and
+`TYPO_LABELS` names its choices.
+
 ### box.js
 
 Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
@@ -661,7 +690,9 @@ the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's item
 `explainAccess({ audience })` (for the `{access …}` passages of #134; "Only reviewers see this passage."),
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
 `explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
-`explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."), and the
+`explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."),
+`explainTypographic({ kind, count, em, lines, width, problem, form })` (spaces.js's chips: "A non-breaking space: the
+words either side stay on one line.", "Leaves two lines of blank space between the paragraphs."), and the
 small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(locator)` ("page 94", "pages 4–6"), and
 `countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, footnoteChips, and the editor's
 own chips).
@@ -669,7 +700,7 @@ own chips).
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
-`reference`, `rule`, `break`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+`reference`, `rule`, `break`, `space`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
 commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered). The arrangement keys:
 `layoutShortcut(event, mac)` (`{ toggle: true }`, `{ layout }`, or `null`; `event` may carry `altGraph`),

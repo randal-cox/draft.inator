@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Typographic chips** (roadmap 0.9, first slice, brought forward for Randal; additive, data contract 0.6.1). What
+  Markdown's space rules hide or throw away, made visible in Tidy view as small chips, and written back exactly as it
+  came in: a **non-breaking space** (the U+00A0 character), a **thin space** (U+2009), a **soft hyphen** (U+00AD), and
+  a **non-breaking hyphen** (U+2011), passed through untouched; a **forced space**, `{space}`, `{space 3}` (three
+  spaces), or `{space 2em}`; a **line break** inside a paragraph, Markdown's backslash (and the invisible two trailing
+  spaces, kept as typed but shown), or spelled out, `{break line}`; and **blank space** between paragraphs,
+  `{break space 2}` (lines) or `{break space 1.5em}`. Clicking a chip (or Enter before it) opens the Space dialog to
+  change it in place. Insert ▸ Space ▸ (menus, context menu, palette; `insert: { space: false }` turns it off). Drawn
+  without `style` attributes (characters for `{space}`, height classes for blank space, `VSPACE_CSS`) in the preview,
+  Pages layout, print, and the HTML export; hosts get `spacesToText`, `stripSpaces`, and `vspaceHTML`. Options after
+  `|` and amounts it doesn't know are kept as written (and reported). New `src/editor/spaces.js` and
+  `space-dialog.js`; `test/spaces.test.js`, and `test/browser/spaces.check.cjs`. Demo: `?sample=spaces`. `{tab}` is
+  not in this (it waits for rulers). **For hosts:** `{break line}` and `{break space …}` were unknown kinds of break
+  before, drawn as a labelled marker; `findBreaks` now leaves them out. The data contract's Headers and footers
+  section, which had slipped inside the Breaks section's example, is back after it.
 - **The command palette** (View → Command palette…, ⌘/ or Ctrl+/; roadmap 0.6.1). A small movable dialog near the top:
   a search field and every command the menus hold, menu-only ones and Tools items included, each with its icon, name,
   menu path ("Insert ▸ Break ▸ Page break"), and key. Matching is fuzzy and plain (new pure `src/editor/palette.js`:

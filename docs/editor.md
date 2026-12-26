@@ -1768,7 +1768,8 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
 one: citation, figure, cross-reference, box (start and end), break, comment (start and end), footnote (reference and
-note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
+note), header and footer lines, equation, table card, and the typographic chips (spaces, hyphens, line breaks, and
+blank space); `explainAccess` is ready for the `{access …}` passages of
 #134, which have no chip yet. Examples:
 
 - “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
@@ -1784,6 +1785,41 @@ doesn't know is named as written). A chip carries its sentence as `explain`; Tid
 `aria-description`, and while the tooltip shows, the chip is `aria-describedby` it (`role="tooltip"`), so a screen
 reader hears the same words. The pointer may move onto the tooltip to read it; Escape, a click, or scrolling hides it.
 A chip with a sentence no longer has the browser's own `title` tooltip, so there is never two.
+
+## Typographic chips
+
+Randal (26 Dec 2026): make visible what Markdown's space rules hide or throw away, and write it back exactly as it
+came in ([the data contract](data-contract.md#typographic-characters-space-and-line-and-blank-space-061)). Pure
+finders in `src/editor/spaces.js` give Tidy view's chips (`typographicChips`): the no-break space (U+00A0), thin space
+(U+2009), soft hyphen (U+00AD), and non-breaking hyphen (U+2011), as characters, a run of the same character as one chip;
+`{space …}`; a line break inside a paragraph, written as a backslash, as two or more spaces, or as `{break line}`; and
+`{break space …}` lines. Each has its sentence (`explainTypographic`). A line break written as a backslash or spaces is
+a fixed chip (moving it would make it something else); the rest move like any chip, and Remove turns a no-break,
+thin, or forced space into an ordinary one.
+
+- **Changing a chip in place.** Clicking one, or Enter just before it, opens the Space dialog (`space-dialog.js`):
+  the kind of space (no-break, thin, or forced), a forced space's width (spaces or em), the kind of hyphen, how a line
+  break is written (backslash or `{break line}`; spaces only as written), or blank space's height (lines or em). It
+  writes only what changed (`typoReplacement`): a run keeps its length, options after `|` stay. Save is unavailable
+  until something would change.
+- **Insert ▸ Space ▸** (`SPACE_INSERTS`), in the Insert menu, the context menu's Insert ▸ (blank space only where a
+  block of lines fits: not in a heading, list, quote, or table), and the palette: Non-breaking space, Forced space
+  (`{space}`), Line break (a backslash and a new line), Thin space, Soft hyphen, Non-breaking hyphen, and Blank space,
+  ½ line, 1 line, 2 lines, and custom… (the dialog). The first three can also be buttons (View → Toolbar →
+  Customize…). A host turns them all off with `insert: { space: false }`; chips already in the text still show and open.
+- **The plain text, as written** (Tidy off): the same stretches are marks (`typographicMarks`, class
+  `di-typo-mark di-typo-mark-<kind>`), tinted, the soft hyphen with a ¬ before it. The plain `<textarea>` (no
+  CodeMirror) can't draw marks, so there they stay invisible.
+- **Rendering.** `renderArticle` draws `{space}` as `<span class="di-space" data-di-space="…">` holding its characters
+  (no-break spaces, or em, en, and four-per-em spaces), `{break line}` as `<br class="di-break-line">`, and blank space
+  as `<div class="di-vspace di-vspace-l4" aria-hidden="true">`, a height class from `VSPACE_CSS` (in editor.css, and
+  added to print, Pages layout, and the HTML export). No `style` attributes, so a strict Content Security Policy is no
+  obstacle. Amounts it doesn't know are drawn as one space or one line and listed with the other problems.
+- **Why the characters for `{space}`:** they need no CSS and survive any Markdown renderer (`spacesToText`), and their
+  widths are defined by Unicode as fractions of the em. A forced space of N spaces is N no-break spaces, so it doesn't
+  break across lines.
+- Not done: `{tab}` (it needs rulers and tab stops; on the roadmap).
+- Try it: `demo/editor/?sample=spaces`; `test/spaces.test.js`, and `test/browser/spaces.check.cjs` (Playwright).
 
 ## Tidy view
 

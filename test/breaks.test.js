@@ -36,7 +36,7 @@ Dear editor, {cite bell-1992-ritual | cue:"Bell 1992" | locator:12}.
 
   {break section|start: continuous}  
 
-{break line | thickness:2}
+{break rule | thickness:2}
 `;
 
 test('a page with breaks comes back byte for byte, and a second pass changes nothing', () => {
@@ -49,8 +49,8 @@ test('a page with breaks comes back byte for byte, and a second pass changes not
   // The finder reads each break as it is written: kind, options, and spaces included.
   const found = findBreaks(PAGE);
   assert.deepEqual(found.map(b => b.raw), ['{break page}', '{break section | start:odd | columns:2 | balance:"yes"}', '{break column}',
-    '  {break section|start: continuous}  ', '{break line | thickness:2}']);
-  assert.deepEqual(found.map(b => b.type), ['page', 'section', 'column', 'section', 'line']);
+    '  {break section|start: continuous}  ', '{break rule | thickness:2}']);
+  assert.deepEqual(found.map(b => b.type), ['page', 'section', 'column', 'section', 'rule']);
   assert.deepEqual(found.map(b => [b.begins, b.columns]), [['new-page', null], ['odd', 2], ['new-page', null], ['continuous', null], ['new-page', null]]);
   for (const b of found) assert.equal(PAGE.slice(b.start, b.end), b.raw);
   // Options it doesn't know are kept, in place.
@@ -82,7 +82,7 @@ test('each kind\'s HTML: a labelled separator, with a class for its print rule',
   assert.equal(html('{break column}'), '<div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>');
   assert.equal(html('{break section}'), '<div class="di-break di-break-section di-break-start-new-page" role="separator" aria-label="Section break, new page"><span>Section break · new page</span></div>');
   assert.equal(html('{break section | start:even | columns:3}'), '<div class="di-break di-break-section di-break-start-even" role="separator" aria-label="Section break, even page, 3 columns"><span>Section break · even page · 3 columns</span></div>');
-  assert.equal(html('{break line}'), '<div class="di-break di-break-line" role="separator" aria-label="Break: line"><span>Break: line</span></div>');
+  assert.equal(html('{break rule}'), '<div class="di-break di-break-rule" role="separator" aria-label="Break: rule"><span>Break: rule</span></div>');
   // Values it doesn't know aren't applied (kept as written): columns:9 is more than six; start:sideways isn't a start.
   assert.equal(breakLabel(findBreaks('{break section | columns:9 | start:sideways}')[0]), 'Section break · new page');
   // Section options mean nothing on a page break.
@@ -128,8 +128,8 @@ test('the dialog writes only what changed, and keeps what it doesn\'t know', () 
   assert.equal(writeBreak({ ...c, columns: 2 }, c), '{break section | start:new-page | columns:2}');
   assert.equal(writeBreak({ ...c }, c), '{break section | start:new-page | columns:x}');
   // A kind it doesn't know, kept.
-  const d = findBreaks('{break line | thickness:2}')[0];
-  assert.equal(writeBreak(d, d), '{break line | thickness:2}');
+  const d = findBreaks('{break rule | thickness:2}')[0];
+  assert.equal(writeBreak(d, d), '{break rule | thickness:2}');
   assert.deepEqual(parseBreak('section', '| start:"odd"').start, 'odd');
 });
 

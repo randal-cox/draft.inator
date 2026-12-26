@@ -165,7 +165,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     assert.equal(await dialog.locator('details[data-row=format]').getAttribute('open'), '', 'Format row open');
     assert.equal(await dialog.locator('details[data-row=insert]').getAttribute('open'), null, 'Insert row closed');
     assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '11 shown, 3 hidden');
-    assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^11 shown, 3 hidden$/);
+    assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^11 shown, 6 hidden$/);
     assert.equal(await dialog.getByRole('button', { name: /^Move .* (up|down)$/ }).count(), 0, 'no Move up / Move down');
     assert.deepEqual((await lines(dialog, 'format')).slice(0, 4), ['heading', '|', 'bold', 'italic']);
     // A click on the checkbox: no ring. Tab to it: the ring, round the whole line, and not on the box itself.

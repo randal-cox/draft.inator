@@ -436,58 +436,6 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 
 {break page}
 
-### Headers and footers in the text (0.6.0)
-
-A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
-language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
-`right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
-with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
-`**strong**` and `*emphasis*` are drawn):
-
-```
-{header right}
-Part two: {section}
-{header end}
-
-{footer center}
-{section-page} of {section-pages}
-{footer end}
-```
-
-- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
-  anywhere in that section. A block before the first section break is the first section's. The document's `page`
-  settings are the defaults.
-- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
-  the settings. An empty block clears the slot from that section on.
-- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
-- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
-  `{section-pages}` counts every page holding any of it.
-- Never drawn in the text: renderers that know the block leave
-  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
-  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
-  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
-  the text between is the writer's.
-- **A masthead** (0.6.0): a block whose first line starts with an image lays out as an icon with a title and a
-  line or two under it: the image on the left, vertically centred and as tall as the text beside it; the next line in
-  large type, the rest small.
-
-  ```
-  {header left}
-  ![Example Press](../demo/editor/example-press-mark.svg)
-  **Example Press**
-  Notes from the river towns
-  {header end}
-  ```
-
-  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
-  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
-  The template then holds the laid-out HTML instead of the text:
-  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
-  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
-  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
-- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
-  (pure).
-
 ## References
 
 {break section | start:continuous | columns:2}
@@ -519,7 +467,8 @@ One column again, on a new page.
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
   outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (0.6.0) likewise, with
   its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
-  are kept as written too, for later (docs.inator may want more).
+  are kept as written too, for later (docs.inator may want more). Two kinds are not page-level breaks (0.6.1):
+  `{break line}` and `{break space …}`, below.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
   end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
@@ -577,6 +526,114 @@ One column again, on a new page.
 
 Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
 doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
+### Typographic characters, {space}, and line and blank space (0.6.1)
+
+Markdown's space rules hide some characters and throw others away. These keep them, and the editor shows each as a
+small chip in Tidy view; nothing rewrites them unless a writer changes one (in the editor's Space dialog). All are
+the article's own Markdown, not Sveltia blocks, and all are written back exactly as they came in.
+
+| Write | For | A host renders |
+|---|---|---|
+| U+00A0, the character | a non-breaking space ("p. 94", "10 km" kept together) | nothing to do: the character itself |
+| U+2009, the character | a thin space | the character itself |
+| U+00AD, the character | a soft hyphen: a place a long word may break | the character itself |
+| U+2011, the character | a non-breaking hyphen | the character itself |
+| `\` at the end of a line, or two or more spaces there | a line break inside a paragraph (CommonMark's own) | what its Markdown renderer already does: `<br>` |
+| `{break line}` | the same line break, spelled out | `<br class="di-break-line">` where it stands |
+| `{space}`, `{space 3}`, `{space 2em}` | space Markdown would collapse: one space, three spaces, or 2em wide | its characters, in `<span class="di-space" data-di-space="2em">…</span>` or bare |
+| `{break space}`, `{break space 2}`, `{break space 1.5em}` | blank space between paragraphs, which Markdown collapses: one line, two lines, or 1.5em high | `<div class="di-vspace di-vspace-l4" data-di-vspace="2" aria-hidden="true"></div>` between blocks |
+
+- **The characters** pass through untouched: in the text, in Markdown, and in the HTML. A host need do nothing.
+- **`{space …}`** goes anywhere in a line, outside code. Its one word is the width: none (one space), a whole number
+  of spaces, 1 to 24 (`{space 3}`), or a length in `em`, in quarters, ¼ to 12 (`{space 2em}`, `{space 1.5em}`). No
+  other unit. Options after `|` are kept as written (`{space 2em | comment:"form gap"}`). A width it doesn't know
+  (`{space 2cm}`, `{space 30}`) is kept as written, reported, and drawn as one space.
+  Its characters: N no-break spaces (U+00A0) for a number; for em, an em space (U+2003) for each whole em, then an en
+  space (U+2002) for a half and a four-per-em space (U+2005) for a quarter. So it needs no CSS and no `style`
+  attribute, and survives any Markdown renderer: `spacesToText(markdown)` in `src/editor/spaces.js` replaces every
+  `{space …}` outside code with its characters before the host's renderer runs. `stripSpaces` makes each one space.
+- **`{break line}`** goes anywhere in a line (or on a line of its own), outside code; options after `|` are kept. It
+  is the same as a backslash at the end of the line: `spacesToText` writes it as one (a backslash, then the line's
+  own new line, or a new one if it was mid-line), so any CommonMark renderer draws a `<br>`. `stripSpaces` joins the
+  lines.
+- **A line break written as two or more spaces** at the end of a line is read and kept exactly as typed; the editor
+  only shows it as a chip so it can be seen. A backslash or spaces at the end of a paragraph, a heading, or a line
+  before a new block are not line breaks (CommonMark's rules), and get no chip.
+- **`{break space …}`** is a line of its own (up to three spaces before it, spaces after), outside code, as a break
+  is. Its one word is the height: none (one line), a number of lines in halves, ½ to 6 (`{break space 0.5}`,
+  `{break space 2}`), or a height in `em`, in quarters, ¼ to 8 (`{break space 1.5em}`). Options after `|` are kept.
+  An amount it doesn't know is kept as written, reported, and drawn as one line.
+  A host renders it as an empty block with a height class, never a `style` attribute: `di-vspace-l<N>` for N half
+  lines (`l1` to `l12`) and `di-vspace-e<N>` for N quarter em (`e1` to `e32`). The rules are `VSPACE_CSS` in
+  `spaces.js` (a line is `--di-vspace-line`, default `1.6em`; set it to the body's line height); `vspaceHTML(v)`
+  makes the element, and `findVSpaces(text)` finds the lines. `spacesToText` and `stripSpaces` leave the line empty,
+  for a host that doesn't draw blank space.
+- The editor's `renderArticle` does all of this, so its preview, Pages layout, print, and HTML export agree; print,
+  Pages, and the export carry `VSPACE_CSS`.
+- One regular expression each, for a host that does its own: `SPACE`, `BREAK_LINE`, and `VSPACE` in `spaces.js`:
+  ```js
+  /\{space(?:[ \t]+([^\s|{}]+))?[ \t]*(\|[^{}\n]*)?\}/                                  // {space …}, anywhere
+  /\{break[ \t]+line[ \t]*(\|[^{}\n]*)?\}/                                             // {break line}, anywhere
+  /^ {0,3}\{break[ \t]+space(?:[ \t]+([^\s|{}]+))?[ \t]*(\|[^{}\n]*)?\}[ \t]*$/        // a {break space …} line
+  ```
+  (skip code spans and fenced code: `codeFinder` in `src/editor/code.js`, or `findSpaces`, `findBreakLines`, and
+  `findVSpaces`, which do).
+
+Guarantee (tested, `test/spaces.test.js`): pages with every one of these, options they don't know, and amounts they
+don't know come back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
+### Headers and footers in the text (0.6.0)
+
+A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
+language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
+`right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
+with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
+`**strong**` and `*emphasis*` are drawn):
+
+```
+{header right}
+Part two: {section}
+{header end}
+
+{footer center}
+{section-page} of {section-pages}
+{footer end}
+```
+
+- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
+  anywhere in that section. A block before the first section break is the first section's. The document's `page`
+  settings are the defaults.
+- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
+  the settings. An empty block clears the slot from that section on.
+- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
+- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
+  `{section-pages}` counts every page holding any of it.
+- Never drawn in the text: renderers that know the block leave
+  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
+  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
+  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
+  the text between is the writer's.
+- **A masthead** (0.6.0): a block whose first line starts with an image lays out as an icon with a title and a
+  line or two under it: the image on the left, vertically centred and as tall as the text beside it; the next line in
+  large type, the rest small.
+
+  ```
+  {header left}
+  ![Example Press](../demo/editor/example-press-mark.svg)
+  **Example Press**
+  Notes from the river towns
+  {header end}
+  ```
+
+  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
+  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
+  The template then holds the laid-out HTML instead of the text:
+  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
+  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
+  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
+- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
+  (pure).
 
 ### Boxes (0.6.0)
 
@@ -911,5 +968,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   opening line, and the delimiter row run in linear time; they match exactly what they did.
 - 0.6.0 (a fix, approved by Randal): footnote ids are unique. Two labels that make the same id (`[^a.b]` and
   `[^a-b]`) no longer share it: the note used first keeps it, later ones add `-2`, `-3`, … (above, "The Markdown").
+
+- 0.6.1 (additive, not yet released): typographic characters and space (above): the characters U+00A0, U+2009,
+  U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`; `{break line}`; and
+  `{break space}`, `{break space N}`, and `{break space Nem}`, with `spacesToText`, `stripSpaces`, `vspaceHTML`, and
+  `VSPACE_CSS` for hosts. `{break line}` and `{break space …}` were before kinds of break no one knew, drawn as a
+  labelled marker ("Break: line"); no page used them. A page without these is drawn as before.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

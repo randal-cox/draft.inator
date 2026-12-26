@@ -8,6 +8,7 @@
 // and the surfaces it's on), and its run in editor.js (COMMANDS). docs/editor.md, "Commands and the toolbar".
 
 import { SLOTS } from './pages.js';
+import { SPACE_INSERTS } from './spaces.js';
 
 /** The menubar's menus, in order. Format comes before Insert, as the format row comes before the insert row. */
 export const MENUBAR_ORDER = Object.freeze(['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
@@ -56,6 +57,9 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'break-column', label: 'Column break' },
   { id: 'break-section', label: 'Section break' },
   { id: 'break-wrap', label: 'Stop wrapping' },
+  // Insert → Space ▸: typographic characters and Markdown's line break (spaces.js), each shown as a chip in Tidy view.
+  // Only the no-break space, the forced space, and the line break are offered as buttons (View → Toolbar → Customize…).
+  ...SPACE_INSERTS.map(sp => ({ id: sp.id, label: sp.label, ...(!['space-nbsp', 'space-forced', 'space-line-break'].includes(sp.id) && { menuOnly: true }) })),
   // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
   ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
@@ -79,7 +83,12 @@ export const SYNONYMS = Object.freeze({
   citation: ['cite', 'reference', 'source', 'bibliography'], reference: ['cross-reference', 'xref', 'ref', 'see figure'],
   comment: ['note', 'annotate', 'remark', 'feedback'], rule: ['hr', 'line', 'divider', 'separator'],
   'break-page': ['new page', 'page break'], 'break-column': ['new column'], 'break-section': ['new section', 'columns'],
-  'break-wrap': ['clear', 'stop wrap', 'float'], box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
+  'break-wrap': ['clear', 'stop wrap', 'float'],
+  'space-nbsp': ['nbsp', 'no-break space', 'hard space', 'keep together'], 'space-forced': ['extra space', 'gap', 'wide space', 'em space'],
+  'space-line-break': ['new line', 'soft return', 'br', 'shift enter'], 'space-thin': ['narrow space', 'hair space'],
+  'space-soft-hyphen': ['shy', 'hyphenation', 'discretionary hyphen'], 'space-nb-hyphen': ['hard hyphen', 'no-break hyphen'],
+  'space-v-half': ['vertical space', 'blank line', 'gap', 'half line'], 'space-v-1': ['vertical space', 'blank line', 'empty line'],
+  'space-v-2': ['vertical space', 'blank lines'], 'space-v-custom': ['vertical space', 'height', 'blank space'], box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
   edit: ['open', 'change block'],
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
@@ -120,6 +129,7 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
+      at('space', [M, C], { label: 'Space', icon: 'space', submenu: Object.freeze(SPACE_INSERTS.map(sp => sp.id)) }),
       at('slot', [M], { label: 'Header or footer', submenu: Object.freeze(SLOTS.map(sl => 'slot-' + sl.path.replace('.', '-'))) }),
       at('box', [R, M, C])]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
