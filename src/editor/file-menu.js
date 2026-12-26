@@ -7,6 +7,7 @@
 
 import { BOX_CSS } from './box.js';
 import { VSPACE_CSS } from './spaces.js';
+import { ALIGN_CSS } from './align.js';
 
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
@@ -125,7 +126,7 @@ main { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 2.5rem
 .di-article .fig figcaption { font: .85rem/1.4 system-ui, sans-serif; color: #5d5850; margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
-.di-article .fig.align-centre { margin-inline: auto; }
+.di-article .fig.align-center { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
 .di-article .fig.align-right:not(.wrap) { margin-left: auto; }
@@ -170,6 +171,7 @@ ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.lab
 ${EXPORT_CSS}
 ${BOX_CSS}
 ${VSPACE_CSS}
+${ALIGN_CSS}
 </style>
 </head>
 <body>

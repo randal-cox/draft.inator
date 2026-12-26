@@ -128,7 +128,11 @@ test('section blocks: the first of two wins and the second is reported; unclosed
   assert.match(findSlotBlocks('{header end}\n').problems[0].message, /no \{header …\} line/);
   assert.match(findSlotBlocks('{header left}\n{footer right}\nx\n{footer end}\n{header end}').problems[0].message, /can't go inside/);
   assert.deepEqual(findSlotBlocks('```\n{header left}\nA\n{header end}\n```\n').blocks, [], 'inside code: text');
-  assert.equal(findSlotBlocks('{header centre}\nA\n{header end}').blocks[0].path, 'header.center', 'centre or center');
+  assert.equal(findSlotBlocks('{header center}\nA\n{header end}').blocks[0].path, 'header.center');
+  // center is the only spelling: {header centre} is reported, kept as text, and its end line goes with it, unremarked.
+  const odd = findSlotBlocks('{header centre}\nA\n{header end}');
+  assert.deepEqual(odd.blocks, []);
+  assert.deepEqual(odd.problems.map(p => p.message), ['“centre” isn\'t a place for a header (left, center, or right). Kept as text.']);
   assert.ok(SLOT_OPEN.test('{footer right}') && SLOT_CLOSE.test('{footer end}') && !SLOT_OPEN.test('{header top}') && !SLOT_OPEN.test('text {header left}'));
   assert.equal(findSlotBlocks('{header right}\n  Two  \n  lines\n{header end}').blocks[0].text, 'Two lines', 'lines joined by spaces');
 });

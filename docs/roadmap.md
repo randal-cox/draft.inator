@@ -34,6 +34,7 @@ The audience and grammar decisions that hosts are waiting on.
 - [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
+- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
 
 ### 0.8 · "In and out"
 
@@ -95,6 +96,10 @@ Stable promises and help, so other apps can rely on draft.
 ### Someday
 
 - Rulers, and dragging margins on the page.
+- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalisation:
+  `{rule left:0.25 left:0.5 decimal:0.75 …}` … `{rule end}`, setting tab stops for the lines inside. The open problem
+  is that Markdown has no tab, so a tab character or a `{tab}` token would be needed, which drifts further from plain
+  Markdown.
 - Real-time co-editing, live and concurrent rather than merge-based.
 - Edit replay (#126).
 - Diagrams as live figures (Mermaid-style), and simple drawing.

@@ -8,7 +8,7 @@
 import { writeTableBlock, parsePastedGrid, tableAt, findTables, suggestLabel, TABLE_LABEL, TABLE_STYLES } from './tables.js';
 
 const STYLE_NAMES = { '': 'The site\'s usual', compact: 'Compact', striped: 'Striped rows', plain: 'Plain (no lines)' };
-const ALIGN_NAMES = { left: 'Left', center: 'Centre', right: 'Right' };
+const ALIGN_NAMES = { left: 'Left', center: 'Center', right: 'Right' };
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
 const ALT = MAC ? '⌥' : 'Alt+';
 

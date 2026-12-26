@@ -130,7 +130,7 @@ export function settingsSummary(renderer, extra) {
   return said.join(', ') || 'No settings';
 }
 
-/** The layout in a line, for its closed disclosure: "Centre, full width, text wraps", or "The site's defaults". */
+/** The layout in a line, for its closed disclosure: "Center, full width, text wraps", or "The site's defaults". */
 export function layoutSummary(data) {
   const width = { third: 'a third of the width', half: 'half width', 'two-thirds': 'two-thirds width', full: 'full width' };
   const bits = [data.align && data.align[0].toUpperCase() + data.align.slice(1), data.width && (width[data.width] || data.width),
