@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **The toolbar and menus come from one definition** (Randal, 26 Dec 2026: the Insert menu didn't match the insert
+  row's order and separators, nor the Format menu the format buttons; "Can we make this happen automatically without
+  you constantly having to repair it?"). New pure `src/editor/commands.js`: each Format and Insert command defined
+  once (`COMMAND_DEFS`: label, button name, icon or glyph, key), and one `LAYOUT` of groups per family, each command
+  marked with the surfaces it's on (row, menu, context). The Format and Insert menus, both rows of buttons, the
+  shortcut keys, and the context menu's Format ▸ and Insert ▸ (#145) are all drawn from it, so where a command is on
+  two of them its order and group are the same. Host commands plug into a `host` group (`createCommandRegistry`'s
+  `define`; #129's toolbar items, not yet merged, can use it). The `data-cmd` names are unchanged.
+  - **The menubar reads File, Edit, View, Format, Insert, Tools**: Format before Insert, as its row comes first.
+  - **Menus now match the rows**: Format is Heading 1–3 | Bold … Subscript | Link, Code, Code block | Bulleted list,
+    Numbered list, Quote (the format row gains the same dividers, Heading in a group of its own). Insert keeps
+    Equation, Figure, Table | Footnote, Citation, Cross-reference | Horizontal rule, Break ▸, Box | Edit. The context
+    menu's submenus follow the same order (they were Citation-first and Strikethrough-first), and its Break ▸ gains
+    Stop wrapping, as the menubar's has.
+  - **A guard test** (`test/commands.test.js`) fails if the Format or Insert menu disagrees with the rows in order or
+    groups for commands on both (`compareSurfaces`), for every combination of the `insert` option, or if editor.js
+    writes a Format or Insert item or button by hand; `test/browser/toolbar.check.cjs` compares the menus and rows as
+    drawn. docs/editor.md, "Commands and the toolbar", says how to add a command once.
+- **The toolbar wraps on small screens** instead of scrolling sideways. Under 40rem each row used to scroll, which hid
+  Box (#146's labelled button) off the right edge; it was there all along at wider widths. Now a row wraps at its
+  group dividers, never inside a group, and a divider is never drawn at the start of a line (the row's frame clips
+  it). Checked at 1280, 900, 600, and 400 px: every button in view; at 400 px the rows take two and three lines, so no
+  overflow "…" menu is needed.
+- **Customize the toolbar** (View → Toolbar ▸ → Customize…; "Toolbar buttons" is now Toolbar ▸ → Show buttons): a list
+  per row with a checkbox for each command it can hold (menu-only ones too, such as Heading 1 or Code block), Move up
+  and Move down (or drag), Restore defaults, Cancel, and Save. Kept per person across documents in `localStorage`
+  (`draft-inator:toolbar`), or by the host through the new `toolbarStore` option (`{ get(), set(layout | null) }`);
+  saving the defaults stores nothing. The menus never change. New `src/editor/toolbar-dialog.js`.
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
   contract); with no settings every page looks exactly as before.

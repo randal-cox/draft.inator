@@ -10,7 +10,7 @@ browser storage. A working copy of everything below is in [`examples/embed/`](..
 repository and open `http://localhost:4321/examples/embed/`.
 
 **What the editor is.** One text, in Markdown with draft.inator's blocks (citations, figures, equations, tables,
-breaks), with a live preview, menus (File, View, Insert, Format), versions, merging, Word import, Export, and Print.
+breaks), with a live preview, menus (File, Edit, View, Format, Insert, Tools), versions, merging, Word import, Export, and Print.
 **What it isn't.** It doesn't load or save anything on its own, has no list of documents, no sign-in, and no idea who
 may read what. The host does those, through the options and events below.
 
@@ -528,7 +528,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 
 | New in 0.5 | Default | For a host with its own storage, preview, and exports |
 |---|---|---|
-| A menu bar (File, View, Insert, Format) above the buttons | On | Stays; a menu whose items are all turned off disappears |
+| A menu bar (File, Edit, View, Format, Insert, Tools) above the buttons | On | Stays; a menu whose items are all turned off disappears |
 | File → Import a file… (Word, Markdown, text; read in the browser) | On | `file: { importFile: false }` if you don't want it |
 | File → Document settings… | On | `file: { settings: false }` |
 | File → Export ▸ Markdown, HTML, PDF | On | `file: { export: [] }` |
@@ -540,7 +540,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
-| View → Proofread, Plain, Toolbar buttons | On | Not configurable yet |
+| View → Proofread, Plain, Toolbar ▸ (Show buttons, Customize…) | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
 | The superscript, subscript, and strikethrough buttons | On | Not configurable yet (Format menu and buttons) |
 
 **Events instead of `.di-source`.** Prefer `editor.on('change', ({ text, source }) => …)`: it reports every change,

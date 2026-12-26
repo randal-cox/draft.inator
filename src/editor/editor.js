@@ -25,6 +25,7 @@ import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
@@ -512,7 +513,7 @@ export function mountEditor(root, options = {}) {
   if (o.fullWindow) root.classList.add('di-full');
   root.textContent = '';
   const title = el('span', { class: 'di-title', text: '' });
-  // The menu bar: File, View, Insert, Format, and Tools hold everything; the two rows of buttons under it are shortcuts to the
+  // The menu bar: File, Edit, View, Format, Insert, and Tools hold everything; the two rows of buttons under it are shortcuts to the
   // ones used most. It sits just above those buttons, not in the head, so it stays with them.
   const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
   const keyName = k => k && (MAC ? (k.startsWith('Shift+') ? '⇧⌘' + k.slice(6) : '⌘' + k) : 'Ctrl+' + k);
@@ -588,7 +589,7 @@ export function mountEditor(root, options = {}) {
   const INSERT = resolveInsert(o), INSERT_OFF = hiddenCommands(INSERT), OFFERED_LAYOUTS = resolveLayouts(o);
   const layoutItems = LAYOUTS.filter(l => OFFERED_LAYOUTS.includes(l.id)).map(l => mi('layout', l.label, { kind: 'menuitemradio', extra: { 'data-layout': l.id } }));
   const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
-  const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
+  const toolbarItem = mi('toolbar', 'Show buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
@@ -601,11 +602,25 @@ export function mountEditor(root, options = {}) {
     return { item, menu, items, wrap: el('div', { class: 'di-subwrap' }, [item, menu]) };
   };
   const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
-  // Arrangement: the ways to lay out the panes, one chosen. Break: a page, column, or section break, each its own line.
+  // Arrangement: the ways to lay out the panes, one chosen.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', layoutItems);
-  const breakSub = submenu('Break', BREAK_KINDS.map(k => mi('break-' + k.id, k.label)), 'break');
+  // View → Toolbar ▸: the buttons shown or not, and Customize… (which buttons each row shows, in what order).
+  const toolbarSub = submenu('Toolbar', [toolbarItem, mi('toolbar-customize', 'Customize…')]);
+  // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
+  // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
+  // and groups can't drift apart. What this editor offers: the blocks the page loaded, maths, and the host's `insert`.
+  const REG = createCommandRegistry({ fallback: id => COMMANDS[id]?.() });
+  const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite };
+  const offers = id => { const d = REG.get(id); return !!d && !INSERT_OFF.has(id) && (!d.needs || NEEDS[d.needs]); };
+  const menuItems = {};
+  // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
+  // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
+  const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
+    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label))), it.icon)
+      : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key }))))]).filter(Boolean);
+  const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
-  const editItem = mi('edit', 'Edit the block at the cursor', { key: 'E' });
+  const editItem = menuItems.edit || null;
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not greyed.
   const FILE = resolveFileMenu(o);
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
@@ -640,20 +655,16 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
-    ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
-      mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
-      mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
-      sep(), editItem]],
-    ['Format', [mi('h1', 'Heading 1'), mi('heading', 'Heading 2'), mi('h3', 'Heading 3'), sep(),
-      mi('bold', 'Bold', { key: 'B' }), mi('italic', 'Italic', { key: 'I' }), mi('strike', 'Strikethrough'), mi('sup', 'Superscript'), mi('sub', 'Subscript'), sep(),
-      mi('link', 'Link', { key: 'K' }), mi('code', 'Code'), mi('codeblock', 'Code block'), mi('quote', 'Quote'), mi('ul', 'Bulleted list'), mi('ol', 'Numbered list')]],
+    ['View', [arrangeSub, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
+    ['Format', formatMenu],
+    ['Insert', insertMenu],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
       cuesItem, sep(),
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
-  ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd) && !(x === breakSub && !INSERT.break)))]).filter(([, list]) => list.length);
+  ].map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd)))]).filter(([, list]) => list.length)
+    .sort(([a], [b]) => MENUBAR_ORDER.indexOf(a) - MENUBAR_ORDER.indexOf(b));
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
   const menus = MENUS.map(([name, list], k) => {
     const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
@@ -672,39 +683,36 @@ export function mountEditor(root, options = {}) {
   const saveButton = FILE.save && el('button', { type: 'button', class: 'di-primary', text: 'Save' });
   head.append(...[resetButton, doneButton, saveButton].filter(Boolean));
 
-  // The tooltip (title) may say more; the spoken name is the visible text, except for one-letter buttons (`name`).
+  // The rows of buttons, drawn from the same layout as the menus (commands.js): the format row, then the insert row,
+  // each in groups with a divider between them. The tooltip (title) may say more; the spoken name is the visible text,
+  // starting with what a glyph button shows (WCAG 2.5.3, Label in Name: "x², Superscript"; glyphName). A hint goes in
+  // the tooltip only, never in the name. A writer may choose which buttons each row shows (View → Toolbar →
+  // Customize…), kept per person (createToolbarStore: the host's `toolbarStore`, or this browser's storage).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
-  // A glyph button's name starts with what it shows, as the Equation palette's keys do (keyName in equation.js), so
-  // speech input and a screen reader match the key (WCAG 2.5.3, Label in Name): "x², Superscript". A name that already
-  // holds its glyph ("Bold" for B, "Italic" for I, "Strikethrough" for S, "Heading" for H) is left as it is. `hint`
-  // goes in the tooltip only, never in the name.
-  const glyphName = (glyph, label) => (!glyph || label.includes(glyph) ? label : `${glyph}, ${label}`);
-  const ib = (cmd, label, { glyph, key, hint = '', show = false, extra = {} } = {}) => tb(cmd, [glyph ? el('span', { class: 'di-glyph', text: glyph }) : icon(cmd), show && el('span', { class: 'di-tb-label', text: label })].filter(Boolean),
-    label + (hint ? ` (${hint})` : '') + (key ? ` (${keyName(key)})` : ''), { 'aria-label': glyphName(glyph, label), ...extra });
-  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], 'Put the cursor in a citation, figure, equation, reference, break, or box (' + keyName('E') + ')', { disabled: true });
-  const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' }, [
-    el('div', { class: 'di-group' }, [ib('heading', 'Heading', { glyph: 'H' }), ib('bold', 'Bold', { glyph: 'B', key: 'B', extra: { class: 'di-b' } }),
-      ib('italic', 'Italic', { glyph: 'I', key: 'I', extra: { class: 'di-i' } }), ib('strike', 'Strikethrough', { glyph: 'S', extra: { class: 'di-s' } }),
-      ib('sup', 'Superscript', { glyph: 'x²' }), ib('sub', 'Subscript', { glyph: 'x₂' })]),
-    el('div', { class: 'di-group' }, [ib('link', 'Link', { key: 'K' }), ib('code', 'Code')]),
-    el('div', { class: 'di-group' }, [ib('ul', 'Bulleted list'), ib('ol', 'Numbered list'), ib('quote', 'Quote')])
-  ]);
-  const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' }, [
-    // Three groups (Randal): the numbered things (equation, figure, table); the things that point elsewhere (footnote,
-    // citation, cross-reference); and layout (a rule, a page break: Insert → Break has column, section, and stop-wrapping
-    // breaks; and a box, labelled like the other insert buttons, around the selected lines).
-    el('div', { class: 'di-group' }, [o.math?.katex && ib('equation', 'Equation', { show: true, key: 'M' }), figure && ib('figure', 'Figure', { show: true }),
-      ib('table', 'Table', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('footnote', 'Footnote', { show: true }), cite && ib('citation', 'Citation', { show: true }),
-      o.math?.katex && ib('reference', 'Cross-ref', { show: true })].filter(Boolean)),
-    el('div', { class: 'di-group' }, [ib('rule', 'Horizontal rule'), ib('break-page', 'Page break', { hint: 'Insert, then Break, has column and section breaks' }),
-      ib('box', 'Box', { show: true, extra: { title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' } })]),
-    el('div', { class: 'di-group' }, [editButton])
-  ]);
-  // Opening a file and importing citations are in File only: things done now and then, not shortcuts.
-  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, formatRow, insertRow]);
-  for (const b of insertRow.querySelectorAll('button[data-cmd]')) if (INSERT_OFF.has(b.dataset.cmd)) b.remove();
-  for (const g of insertRow.querySelectorAll(':scope > .di-group')) if (!g.children.length) g.remove();
+  // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
+  const face = id => { const d = REG.get(id); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
+  const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], buttonText(REG.get('edit'), keyName).tooltip, { disabled: true });
+  const rowButton = id => {
+    if (id === 'edit') return editButton;
+    const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
+    return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
+      { 'aria-label': t.name, ...(d.className && { class: d.className }) });
+  };
+  const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' });
+  const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' });
+  const ROW_ELS = { format: formatRow, insert: insertRow };
+  let userToolbar = null;   // the writer's own layout (normalizeToolbarLayout), or null: the default
+  const toolbarStore = createToolbarStore(o.toolbarStore);
+  function drawRows() {
+    for (const row of ROWS) {
+      ROW_ELS[row].replaceChildren(...rowLayout(row, userToolbar, { has: offers, extra: REG.extra() })
+        .map(g => el('div', { class: 'di-group', 'data-group': g.group }, g.items.map(it => rowButton(it.id)))));
+    }
+  }
+  drawRows();
+  // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
+  // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
+  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, el('div', { class: 'di-row' }, [formatRow]), el('div', { class: 'di-row' }, [insertRow])]);
   // The limit meter (limits.js): a thin bar between the menus and the text, shown only when the document has a limit
   // (words, characters, paragraphs, or pages, from any layer of its settings), and not at all with `meter: false`.
   // It shows the limit closest to full, as a bar and a small percent; hovering or focusing it shows every limit, in
@@ -1540,6 +1548,7 @@ export function mountEditor(root, options = {}) {
     reference: () => openReference(null),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
+    'toolbar-customize': () => openCustomize(),
     plain: () => setPlain(true),
     // Prose only, for Grammarly: markers, maths, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
@@ -1674,6 +1683,24 @@ export function mountEditor(root, options = {}) {
     toolbarItem.setAttribute('aria-checked', String(on));
     store.set('toolbar', on ? '1' : '0');
     if (!quiet) announce(on ? 'Toolbar buttons shown.' : 'Toolbar buttons hidden; the menus stay.');
+  }
+  // View → Toolbar → Customize…: which buttons each row shows, in what order (toolbar-dialog.js). Saved per person
+  // (toolbarStore); a layout the same as the default is forgotten, so later changes to the defaults reach the writer.
+  async function openCustomize() {
+    const { openToolbarDialog } = await import('./toolbar-dialog.js');
+    const has = { has: offers, extra: REG.extra() };
+    const defaults = defaultToolbarLayout(has);
+    const current = Object.fromEntries(ROWS.map(row => [row, rowLayout(row, userToolbar, has).flatMap(g => g.items.map(i => i.id))]));
+    openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current,
+      rows: ROWS.map(row => ({ id: row, label: row === 'format' ? 'Format row' : 'Insert row',
+        choices: rowChoices(row, has).map(c => ({ id: c.id, label: REG.get(c.id).label.replace(/…$/, ''), face })) })),
+      save: layout => setToolbarLayout(layout) });
+  }
+  // The writer's toolbar layout: drawn at once, and kept (null: the default, and the stored one forgotten).
+  function setToolbarLayout(layout) {
+    userToolbar = layout || null;
+    drawRows(); updateEditButton();
+    toolbarStore.set(userToolbar);
   }
   function setTidy(on, quiet) {
     if (!source.tidy) return;
@@ -1817,7 +1844,8 @@ export function mountEditor(root, options = {}) {
   source.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    const cmd = { b: 'bold', i: 'italic', k: 'link', e: 'edit', ...(o.math?.katex && INSERT.equation && { m: 'equation' }) }[k];
+    // The keys are the commands' own (commands.js: Bold ⌘B, Italic ⌘I, Link ⌘K, Equation ⌘M, Edit ⌘E), where offered.
+    const cmd = REG.list().find(d => d.key && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -3177,6 +3205,7 @@ export function mountEditor(root, options = {}) {
     restoreUploads(given);
     setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);
+    toolbarStore.get().then(layout => { if (layout) { userToolbar = layout; drawRows(); updateEditButton(); } });
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
     // A body kept before the panel was turned on would replace the front matter with nothing: never offered.

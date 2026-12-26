@@ -82,12 +82,17 @@
 .di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; }
 .di-key { font: inherit; font-size: .8em; color: var(--di-muted); }
 
-/* Two rows of buttons: formatting, then what can be inserted. On a narrow screen each row scrolls sideways. */
+/* Two rows of buttons: formatting, then what can be inserted, each in groups with a quiet divider between them
+   (commands.js, LAYOUT). When narrow, a row wraps onto new lines at its dividers, never inside a group, and a divider
+   is never drawn at the start of a line: each group draws its divider in the gap before it (::before), and the row's
+   frame (di-row, overflow hidden) clips the one of a group that starts a line, which sits just outside the frame
+   (the row is pulled left by one gap, and each group pushed right by one). Nothing scrolls sideways or is hidden. */
 .di-toolbars { border-bottom: 1px solid var(--di-line); background: var(--di-bg); }
-.di-toolbar { display: flex; flex-wrap: wrap; gap: .3rem .9rem; padding: .3rem .9rem; }
-.di-toolbar + .di-toolbar { padding-top: 0; }
-.di-group { display: flex; gap: .25rem; flex: none; }
-@media (max-width: 40rem) { .di-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } }
+.di-row { overflow: hidden; margin-left: .5rem; padding: .2rem .9rem .2rem 0; }
+.di-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; row-gap: .3rem; margin-left: -1.2rem; padding-left: .4rem; }
+.di-group { position: relative; display: flex; flex-wrap: wrap; gap: .25rem; flex: none; max-width: calc(100% - 1.2rem); margin-left: 1.2rem; }
+.di-group::before { content: ""; position: absolute; left: -.6rem; top: .2rem; bottom: .2rem; border-left: 1px solid var(--di-line); }
+.di-group:not(:has(> :not([hidden]))) { display: none; }
 .di-editor .di-toolbar button { display: inline-flex; align-items: center; gap: .35rem; min-width: 2.1rem; justify-content: center; padding: .25rem .5rem; }
 .di-icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .di-glyph { font-weight: 600; line-height: 1; }
@@ -96,7 +101,7 @@
 .di-s .di-glyph { text-decoration: line-through; }
 .di-tb-label { font-size: .85rem; }
 .di-note-on { color: var(--di-accent); font-weight: 600; }
-.di-no-toolbar .di-toolbar { display: none; }
+.di-no-toolbar .di-row { display: none; }
 .di-no-toolbar .di-menubar { padding-bottom: .25rem; }
 /* The Arrangement submenu opens to the right of its item. */
 .di-subwrap { position: relative; display: grid; }
@@ -1441,9 +1446,17 @@
 .di-v-two select { width: auto; max-width: 100%; }
 .di-v-two .di-v-actions label { margin: 0; font-size: .85rem; }
 
-/* The insert row's groups (numbered things, things that point elsewhere, layout) with a quiet divider between them. */
-.di-row-insert .di-group + .di-group { border-left: 1px solid var(--di-line); padding-left: .6rem; }
-.di-row-insert .di-group:not(:has(> :not([hidden]))) { display: none; }
+/* View → Toolbar → Customize… (toolbar-dialog.js): a list per row, each line a checkbox, Move up, and Move down. */
+.di-editor .di-toolbar-dialog { width: min(46rem, calc(100vw - 32px)); }
+.di-toolbar-dialog .di-tbc-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; }
+.di-toolbar-dialog .di-tbc-row { margin: 0; padding: .4rem .6rem; border: 1px solid var(--di-line); border-radius: 6px; min-width: 0; }
+.di-toolbar-dialog .di-tbc-row legend { font-weight: 600; padding: 0 .3rem; }
+.di-toolbar-dialog .di-tbc-list { margin: 0; padding: 0; list-style: none; display: grid; gap: .1rem; max-height: 55vh; overflow-y: auto; }
+.di-toolbar-dialog .di-tbc-list li { display: flex; align-items: center; gap: .3rem; padding: .05rem .1rem; border-radius: 4px; }
+.di-toolbar-dialog .di-tbc-list li.di-tbc-dragging { opacity: .5; }
+.di-toolbar-dialog .di-tbc-name { flex: 1; display: flex; align-items: center; gap: .45rem; margin: 0; font-weight: normal; cursor: grab; }
+.di-toolbar-dialog .di-tbc-face { display: inline-flex; justify-content: center; min-width: 1.6rem; color: var(--di-muted); }
+.di-editor .di-toolbar-dialog .di-tbc-move { padding: .05rem .45rem; min-width: 0; line-height: 1.2; }
 .di-editor .di-v-row > .di-v-item { margin: 0; border-color: transparent; border-radius: 0; background: transparent; }
 .di-editor .di-v-row > .di-v-item[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--di-accent); }
 
