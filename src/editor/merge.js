@@ -23,6 +23,7 @@
 import { findMath } from './crossref.js';
 import { findTables } from './tables.js';
 import { BREAK } from './breaks.js';
+import { hasComments, separateStores } from './comments.js';
 import { WORD, spaceless, countWords, isWord, similar, similarity, myers, budgetOf } from './words.js';
 
 /** Bounds, so a merge never freezes the page; over them a paragraph is treated whole and `simplified` says so. */
@@ -408,6 +409,18 @@ function stableOf(n, bToA, budget) {
  */
 export function merge3(base, mine, theirs, options = {}) {
   base = String(base ?? ''); mine = String(mine ?? ''); theirs = String(theirs ?? '');
+  // Comment threads ({comment threads} … {comment end}, comments.js) are merged as data, thread by thread and message
+  // by message, never as words: replies both sides added are all kept, in time order. The prose is merged without
+  // them, and the merged store goes back at the end. A store that can't be read is merged as text, as written.
+  if (hasComments(base) || hasComments(mine) || hasComments(theirs)) {
+    const sep = separateStores(base, mine, theirs);
+    if (sep && sep.data) {
+      const r = merge3(sep.texts[0], sep.texts[1], sep.texts[2], options);
+      const text = sep.append(r.text);
+      if (r.sources?.length && text.length > r.text.length) r.sources.push({ start: r.text.length, end: text.length, from: 'both' });
+      return { ...r, text };
+    }
+  }
   const ctx = { within: options.within === 'word' ? 'word' : 'sentence', budget: budgetOf(options.maxWork ?? MERGE_LIMITS.maxWork), spacing: 0, simplified: false };
   const B = splitUnits(base), M = splitUnits(mine), T = splitUnits(theirs);
   const tooBig = base.length + mine.length + theirs.length > MERGE_LIMITS.maxCharacters * 1.5;

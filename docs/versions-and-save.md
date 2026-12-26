@@ -1,8 +1,18 @@
 # Versions, Undo, Save, and the File menu (proposal, 24 Dec 2026)
 
 Status: **agreed with Randal; partly built.** Build steps 1 to 3 (the storage interface, the browser store, automatic
-versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". The
-rest is not built yet. The direction was agreed with Randal on 24 Dec
+versions, Save, Save a named version, the Versions panel, and Set aside) are built: `docs/editor.md`, "Versions". So
+are actors on versions (the `actor` option; `actor` and `sources` on VersionInfo) and, in the Tools menu, Compare
+versions… and Who wrote what (24 Dec 2026, Randal: "highlighting who wrote what … mark by person or compare two
+versions"): `docs/editor.md`, "The Tools menu". Since then (pull request `feature/versions-extras`): Find in versions
+(the Find window's All versions), the list in the inator style (a checkbox on every row, select all that cycles all,
+none, and as before; Undo, Redo, Delete, Export, Import, Compare, and Restore in a bar; a filter; who made each
+version, where the store knows), the Edit menu with its movable Find window, the two-tabs warning with per-tab
+recovery copies, the offline outbox kept in IndexedDB across a reload (for a host's store), every export naming its
+version, and the demo's note about the shared GitHub Pages origin. The bar's Compare and Tools → Compare versions…
+draw a comparison the same way (`src/editor/diff-view.js`), and undoing one version's changes opens the merge view.
+Revert (File → Revert to last save, Revert to a named version ▸, and a Revert button beside Save) is built: section "Revert". Not built yet: "Forget everything in this browser", New and Open for the standalone page, the KR and github.js side,
+and the rest of section 11's later steps. The direction was agreed with Randal on 24 Dec
 2026; this writes it out, fills in the details, and names the pitfalls. Nothing in it changes what a block reads or
 writes in a page, and the data contract is untouched: the storage interface below is editor API (`docs/editor.md`),
 like the host hooks in PR #74.
@@ -20,7 +30,7 @@ cms.inator's PRD, sections 6 and 6a; PR #74's host hooks (`src/editor/host.js` o
 
 | Thing | Today |
 |---|---|
-| **Undo and Redo** | The text pane's own: the browser's for the plain text box, CodeMirror's in Tidy view. Every insert (a block, Open a file, an import, Restore of a kept draft) is one undoable step. Lost on reload. No Edit menu |
+| **Undo and Redo** | The text pane's own: the browser's for the plain text box, CodeMirror's in Tidy view. Every insert (a block, Open a file, an import, Restore of a kept draft) is one undoable step. Lost on reload. Also in the Edit menu (since PR #106) |
 | **Recovery copy** | Only when the host passes `storageKey`. 400 ms after typing stops, the whole text goes to `localStorage` as `{ text, base, at }`, and the status line says "Draft kept in this browser". On opening, the page's own text always loads; a kept copy that differs is offered (Restore them or Discard), with a warning if the page changed since. A successful Save forgets it. Uploads under 1.5 MB are kept beside it |
 | **Versions** | None in the editor. KR has `admin/history.html` (a file's commits on `main`, a comparison of any two, and Restore that opens a pull request) |
 | **Save** | A button, only when the host passes `save(text)`. Refuses when nothing changed or when citations typed by hand wait to be imported. No keyboard shortcut, and not in the File menu |
@@ -34,7 +44,7 @@ button looked like autosaving every keystroke). Keep them apart, in the code and
 
 | Layer | What it's for | How long it lasts | Where it lives | What the writer sees |
 |---|---|---|---|---|
-| **1. Undo and Redo** | Taking back the last few changes | This sitting; gone on reload | The text pane, in memory | ⌘Z and ⇧⌘Z; later an Edit menu |
+| **1. Undo and Redo** | Taking back the last few changes | This sitting; gone on reload | The text pane, in memory | ⌘Z and ⇧⌘Z, and Edit → Undo and Redo |
 | **2. Recovery copy** | A crash, a closed tab, a dead battery | Until the next version, Save, or Discard | This browser (`localStorage`), one copy, overwritten | "Kept in this browser"; Recover or set aside on return |
 | **3. Versions** | Going back days later; seeing what changed; "what I sent Christopher" | Until pruned (automatic ones) or removed by the writer | The host (the site, a server, or this browser) | File → Versions…: a list, a comparison word by word, Restore, a name |
 
@@ -113,6 +123,8 @@ such as the endnotes heading, as a Citations group). It is placed here, not desi
 | — | | | |
 | Save | ⌘S | Button exists; menu item and shortcut new | Makes a version; and the host's save, if any |
 | Save a named version… | none | New | |
+| Revert to last save | none | **Built** (26 Dec 2026) | Back to the newest saved version, asked first; also the head's Revert button. See "Revert" |
+| Revert to a named version ▸ | none | **Built** (26 Dec 2026) | The five newest named versions, then More… (Versions…) |
 | Versions… | none | New | Opens the Versions panel |
 | — | | | |
 | Document settings… | none | Proposed (#80) | See [document settings](document-settings.md) |
@@ -122,11 +134,13 @@ such as the endnotes heading, as a Citations group). It is placed here, not desi
 | Export ▸ PDF | none | New | Print, with "Save as PDF" chosen by the writer; the print rules breaks already use |
 | Print… | ⌘P | New | The article as the preview draws it, without the editor around it |
 
-Later, from the roadmap: Check the article, and Word count. An Edit menu (Undo, Redo, Cut, Copy, Paste, Find) is
-still "perhaps, later".
+Later, from the roadmap: Check the article, and Word count. The Edit menu (Undo, Redo, Cut, Copy, Paste, Select all,
+Find…, and Find in versions…) came with PR #106: `docs/editor.md`, "The Edit menu".
 
 Every export names the version it came from (its time, and its name if it has one) in the file: in the HTML's
-`<meta>` and a line at the end, so a copy sent out can be traced back (the desk's rule).
+`<meta>` and a line at the end, so a copy sent out can be traced back (the desk's rule). **Built:** with versions on, both say
+which version, or "unsaved changes" since the newest; the Markdown says it in an HTML comment added as its last line
+(so the Markdown is no longer exactly the text when versions are on).
 
 ### Shortcuts the browser already uses
 
@@ -158,7 +172,10 @@ const store = {
   async add({ text, kind, reason, name, base, restoredFrom, sitting, at, age, key }),
                                           // → { version: VersionInfo, newer: VersionInfo | null }
   async rename(id, name),                 // optional → VersionInfo
-  async remove(id),                       // optional → nothing
+  async remove(id),                       // optional → nothing (deletes at once; from Recently deleted too)
+  async trash(id),                        // optional, with untrash and deleted → VersionInfo with deletedAt
+  async untrash(id),                      // optional → VersionInfo (back in the list, in its place by time)
+  async deleted(),                        // optional → { items: [VersionInfo with deletedAt] }, most recently deleted first
   subscribe(fn)                           // optional: fn(VersionInfo) when another tab, person, or the host adds one; returns unsubscribe
 };
 ```
@@ -168,6 +185,13 @@ place in time (order the list by it); `key` is an idempotency key, made once per
 so a store ignores a second copy whose first answer was lost; `base` is captured once and kept on retries. A version
 heard through `subscribe` whose text is the editor's own (a body-only host's version for its title or audience)
 becomes the newest the editor knows.
+
+Added 24 Dec 2026 (Randal, after PR #106; additive): **Recently deleted.** A store with `trash`, `untrash`, and
+`deleted` keeps a deleted version for a while (the browser store: `limits.keepDeletedDays`, 30) instead of removing it:
+`list` leaves it out, `read` still reads it, `deleted()` lists it with `deletedAt` (ISO), `untrash` puts it back, and
+`remove` deletes it for good. The panel's Delete then uses `trash`, and only Recently deleted's Delete permanently
+uses `remove`. A store without them works as before: Delete removes at once, asked first, and Undo puts versions back
+where the store has `import`.
 
 Added after cms.inator's second review: `age` is the milliseconds from capture to this send, recomputed on every
 retry, so a store shared between computers times a version by its own clock (its now minus `age`) rather than trusting
@@ -182,15 +206,17 @@ which version is its newest and for comparing versions it hears. A store with on
 | `id` | Opaque string |
 | `at` | ISO time it was made |
 | `kind` | `auto`, `saved`, `restored`, or `set-aside` |
-| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered` |
+| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`; since Revert, `before-revert` and `revert` |
 | `name` | The writer's name for it, or none |
 | `base` | The version the text was edited from (its parent) |
 | `restoredFrom` | For `restored`: the version whose text this is |
-| `actor` | `{ id, name, basis }` when the host knows who: `basis` is `signed-in`, `declared`, or `this-browser`. Null when unknown, never guessed |
+| `actor` | `{ id, name, kind, basis }` when the host knows who: `kind` is `human`, `model`, or `system` (left out when the host didn't say); `basis` is `signed-in`, `declared`, or `this-browser`. Null when unknown, never guessed. Built (the `actor` option) |
+| `sources` | Optional (built): `[{ start, end, version?, actor? }]`, where stretches of this version's text came from: a merge's other side (`version`), or a composer the version's actor accepted (`actor`, such as a model's suggestion) |
 | `sitting` | Opaque id grouping versions of one sitting |
 | `words`, `size` | For the list; optional |
 | `removable` | Whether `remove` will truly remove it; `whyNot` says why not ("On the site's public history") |
 | `sent` | Optional: the host's save that carried it (a pull request, a commit) |
+| `deletedAt` | Only in Recently deleted (`deleted()`, `trash`): the ISO time it was deleted |
 
 **Rules for `add`:**
 
@@ -207,7 +233,7 @@ which version is its newest and for comparing versions it hears. A store with on
 
 | `code` | Meaning | What the editor does |
 |---|---|---|
-| `offline` | Can't reach the store now | Keeps the version in the outbox (in memory, in this tab) and sends it again, unchanged (`at`, `key`, `base`; `age` recomputed), on `online` and before the next version. A retried text older than the newest known doesn't become the newest. "Can't reach the site: versions are kept in this tab until you're back online" |
+| `offline` | Can't reach the store now | Keeps the version in the outbox (in this tab, and in IndexedDB for a host's store, so it survives a reload) and sends it again, unchanged (`at`, `key`, `base`; `age` recomputed), on `online` and before the next version. A retried text older than the newest known doesn't become the newest. "Can't reach the site: versions are kept in this tab until you're back online" |
 | `conflict` | Saved version refused: `error.newer` is what's there | As above |
 | `full` | No room | Says so plainly; the recovery copy goes on |
 | `forbidden` | Not allowed (signed out, no rights) | Says so once, and stops automatic versions for the rest of the sitting; Save still tries and reports it; a Save that gets through starts them again |
@@ -218,9 +244,11 @@ which version is its newest and for comparing versions it hears. A store with on
 version waiting in the outbox that meets one is dropped, and the writer is told once.
 
 A version going to a server as the tab closes can't count on `fetch` with `keepalive` (its body is limited to 64 KB)
-or `sendBeacon`. So leaving only writes the recovery copy; the outbox lives in the tab, so a version still waiting
-there when the tab closes is lost, and the recovery copy (where the host keeps one) brings the text back on the next
-visit.
+or `sendBeacon`. So leaving only writes the recovery copy. **Built:** the outbox is also kept in IndexedDB (its own
+database, `draft-inator-outbox`, keyed by the document), so a version still waiting when the tab closes is sent on the
+next load, unchanged (`at`, `base`, `key`; `age` from its capture), and the store's idempotency key keeps a second copy
+out. A host can keep it in memory only (`versions: { store, outbox: false }`); then a waiting version is lost with the
+tab, and the recovery copy (where the host keeps one) brings the text back. The browser store needs no outbox.
 
 **New on the editor** (beside PR #74's `on`, `flush`, and `insert`): a `'version'` event with the VersionInfo made,
 and `editor.saveVersion({ name })`, so a host can make one (before publishing, say).
@@ -239,7 +267,7 @@ is a thin layer over a key-value store, so tests use an in-memory one.
 | Room per document | 20 MB compressed (a 10,000-word article is about 20 KB compressed, so this is hundreds of versions) |
 | Room in all | 200 MB, or half of what `navigator.storage.estimate()` says is free, whichever is less |
 | When over | Remove the oldest automatic versions first |
-| Never pruned | Named versions, saved versions, set-aside versions, and the newest version |
+| Never pruned | Named versions, saved versions, set-aside versions, what a Revert kept (`before-revert`), and the newest version |
 | Still over | Stop making automatic versions and say so; Save still tries and reports `full` |
 
 Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
@@ -247,12 +275,17 @@ Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
 - **It isn't safe storage.** Clearing site data wipes it; a private window drops it on close; Safari may delete a
   site's storage after seven days without a visit; any browser may evict it under pressure unless the site asked for
   persistent storage (`navigator.storage.persist()`, requested the first time a writer names a version). So the
-  panel offers **Download all versions** (one JSON file) and **Load versions from a file**.
+  panel offers **Download all versions** (one JSON file) and **Load versions from a file**. **Built** as the list's
+  **Export** (the selected versions, or all) and **Import** (a file chosen or dropped on the button): Import skips
+  versions already here (by id, idempotency key, or the same time and text), keeps fields it doesn't know, asks first
+  only for a file from another document, never replaces a version, and Undo takes it back.
 - **Same origin, same storage.** Every page on an origin can read it. The demo lives on `randal-cox.github.io`,
   which all of Randal's GitHub Pages projects share, so the demo says not to keep confidential writing there.
+  **Built:** the demo says so once on `*.github.io`, until the writer chooses OK (`?pagesnote=1` shows it anywhere).
 - **Two tabs, one document.** They'd overwrite each other's recovery copy. Each tab keys its recovery copy by a tab id,
   and a `BroadcastChannel` message lets the second tab say "This document is open in another tab". Both tabs' versions
-  are kept.
+  are kept. **Built:** both tabs say it once; on reopening, each kept copy is offered in turn, never one a tab open now
+  is keeping.
 - **Images aren't versioned.** A version holds text; figures name images by path. Uploads kept in the browser stay
   only as today (under 1.5 MB). A restored version whose image is gone shows the figure as missing, and says so.
 
@@ -309,6 +342,52 @@ saves don't duplicate), not for its file storage, which is a local server's.
 A restored version keeps its words' history: the person who restores becomes the version's actor, not the author of
 the restored words (section 7).
 
+## Revert
+
+Randal (26 Dec 2026): "We have a big Save. There should be Revert, as a button and in the File menu. I think this
+means revert to the last 'named' save." **Built** (pull request `feature/revert`; `src/editor/revert.js`, pure, with
+`test/revert.test.js` and `test/browser/revert.check.cjs`).
+
+**What "the last save" means.** A plain Save makes a *saved* version too, so "the last named save" and "the last save"
+differ. Built as recommended, and open to Randal's choice:
+
+- **File → Revert to last save**, and the head's **Revert** button: the newest version of kind `saved`, whether Save
+  made it, Save a named version… did, or a host's `editor.saveVersion()`. A named save counts. Automatic, restored, and
+  set-aside versions never do, so reverting twice goes back to the same save, not to what the first Revert made.
+- **File → Revert to a named version ▸**: the five newest named versions, of any kind (`REVERT_NAMED_LIMIT`), newest
+  first, each with its time; **More…**, when there are more, opens Versions…. Greyed when there are none.
+
+If Randal means named saves only, the change is one line (`revertTargets`: `last` from the named list) and the button
+would follow it.
+
+**Dimmed.** Revert to last save, the button, and each named item are dimmed when there is nothing to go back to (no
+saved version), while the target's text is still being read, or when the text already matches the target
+(`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
+pressing it says why in the status line. It is quiet (`di-quiet`), beside Save, never primary.
+
+**Safety.** Revert asks first, in a small dialog: "Revert to the version saved at 2:32 PM? Your changes since then
+are kept as a version you can go back to." (for a named one, "Revert to “sent out”, saved at 2:32 PM?"; another day,
+"saved yesterday at 9:05 AM" or "saved on Dec 24, 6:46 PM", in the reader's locale, as the Versions list writes it),
+with Revert and Cancel (Cancel has the focus, with its ring only when the dialog was opened from the keyboard; Escape
+cancels). Then, as Restore does (`planRevert`):
+
+1. The current text becomes a version: `kind: auto`, `reason: before-revert` ("before revert" in the list). Pruning
+   never removes it (`prunable`). Where the newest version already holds this exact text, the store keeps that one
+   instead of a copy (identical text never makes a second version), so the text is in the list either way.
+2. The whole text is replaced by the target's, as **one Undo step** (the `'change'` event's `source` is `restore`), so
+   ⌘Z puts back what was there. With the Details panel (whole files), Undo covers the body only, so the status line
+   says "Undo: File → Versions" instead.
+3. A version `kind: restored`, `reason: revert`, `restoredFrom` the target.
+
+If step 1 fails (the store refuses it), nothing is reverted, and the status line says why.
+
+**Hosts.** On whenever versions are on, a host's own store included: with `file: { save: false }` and its own store,
+Revert reads the store's versions, so it goes back to the versions the host saved with `editor.saveVersion()` after
+its own save. A store with its own `restore(id)` (cms.inator's whole files) gets step 1, then its `restore`. Without
+versions there is nothing to revert to, and the items and the button are absent. `file: { revert: false }` takes them
+out; a function shows File → Revert… and the button, and is called instead. New VersionInfo reasons, additive:
+`before-revert` and `revert`.
+
 ## 6. Hosts
 
 | Host | Automatic versions | Save (⌘S) | The list shows | Remove |
@@ -360,8 +439,13 @@ Three questions, three records, kept apart (cms.inator 6a; the desk's section 5)
   (`basis: this-browser` at most): a name typed into a browser isn't evidence of who wrote.
 - Restoring, setting aside, and recovering keep the words' lineage; the person who restores is the actor of the
   restore only. Unknown origins stay unknown.
-- Colouring who wrote what is a separate view (the roadmap's decoration hook), drawn over the host's records, not
-  read out of versions.
+- Colouring who wrote what: **built as Tools → Who wrote what**, read out of the versions after all (Randal, 24 Dec),
+  because they hold what it needs: each version's actor, what it was edited from, and a merge's or a suggestion's
+  `sources`. Composed-by (the source's actor) and accepted-by (the version's actor) are kept apart. Words whose
+  version names no actor, or that came in by a paste or Import a file, show as unknown. The provenance events stay
+  the host's; joining them in (to say where a pasted passage came from) is for later. The decoration hook for
+  colouring the text pane or the formatted preview is still to come: the view draws the source text in the preview's
+  place.
 
 ## 8. Privacy and deletion
 
@@ -372,8 +456,12 @@ and their risk.
   browser" or "Removed from the server"). Named versions too; pruning never removes them, but the writer can.
 - **Remove a passage everywhere:** "Find in versions…" lists every version containing some words, to remove those
   versions together. The recovery copy and the Undo history are cleared too, or the writer is told to reload.
+  **Built** (Find in versions, at the top of the panel, then Select the N versions found and Delete): the writer is
+  told that the text, Undo, and the recovery copy may still hold the words.
 - **Remove everything:** "Remove all versions of this document" (and, on the standalone page, "Forget everything in
-  this browser").
+  this browser"). **Built:** select all, then Delete, whose question names the count ("Remove all 40 versions…"),
+  with a second question when any is named or saved; Undo in the panel puts them back (Randal, 24 Dec 2026: Remove all
+  "can simply become select-all + Delete").
 - **Hosts must honour removal** of anything they mark `removable`: removed from the store, from caches and search
   indexes, and from backups within a period the host states. A host that can't remove something marks it
   `removable: false` with `whyNot`, and the panel says so before the writer relies on it.
@@ -395,7 +483,6 @@ and their risk.
 - Versioned images and media (cms.inator's media library).
 - Several documents versioned together (the desk's letter plus model).
 - Signed or tamper-evident history.
-- The Edit menu.
 
 ## 10. Questions for Randal
 

@@ -106,12 +106,15 @@ test('works: works.js loads in a browser context and is stable', () => {
   assert.equal(worksJs({ ...buildWorks(settings), topics: topicsFrom(settings) }), text);
 });
 
-test('the Cite block and the notes check agree, so saving in the editor never makes a note stale', () => {
+test('the Cite block and the cues check agree, so saving in the editor never makes a cue stale', () => {
   const { settings, read } = site();
   const { components } = loadBlock(path.join(here, '../src/blocks/citation.js'), buildWorks(settings).works);
   const file = path.join(settings.content[0], 'essays/ritual.md');
   fs.writeFileSync(file, roundtrip(components.citation, read('ritual.md')));
-  assert.equal(checkCues(settings).stale, 0);
+  // The missing cue is written; the one cue that differs from its work's note is the writer's own (#122), kept, and
+  // still reported by the check (for draft-inator cues --write, a person's explicit choice).
+  const after = checkCues(settings);
+  assert.deepEqual(after.files.flatMap(f => f.stale.map(s => [s.was, s.now])), [['cue:"Bell 1991"', 'cue:"Bell 1992"']]);
 });
 
 test('command line: cues exits 1 when stale, 0 after --write; works --check', () => {

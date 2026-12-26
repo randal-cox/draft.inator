@@ -1,4 +1,4 @@
-# The data contract (0.5)
+# The data contract (0.6)
 
 draft.inator's blocks run in the browser and know nothing about the host site's build. The host gives them data as
 globals, written by its build into one script loaded after Sveltia and before the blocks.
@@ -83,7 +83,7 @@ hand-typed check look for it, and every call into citation.inator passes it as `
 keyword, with no alias (cite.inator 0.5.1; issue #33). `draft-inator migrate` moves a site's pages from an old
 keyword. The block reports the keyword it uses as `window.DRAFT_CITATION.keyword`.
 
-### `window.DRAFT_DOCUMENT`: the site's document settings (unreleased, next 0.x)
+### `window.DRAFT_DOCUMENT`: the site's document settings (0.6.0)
 
 ```js
 window.DRAFT_DOCUMENT = {
@@ -94,11 +94,30 @@ window.DRAFT_DOCUMENT = {
 };
 ```
 
-Optional. How a page is **numbered and worded** when it says nothing itself ([document settings](document-settings.md)).
+Optional. How a page is **numbered, worded, and counted** when it says nothing itself ([document settings](document-settings.md)).
 The editor's preview, Tidy view, and Cross-reference dialog read it; a site's build must number the same way (below).
 The same shape as the front matter's `document:` key, plus `collections` (by collection name, as in
 `DRAFT_COLLECTIONS`). `mountEditor`'s `documentDefaults` option, when given, is merged over it, key by key. Keys and
 values this version doesn't know (`profiles`, a later setting, a site's own) are ignored, not errors.
+It may carry the `page` group too (paper, margins, and headers and footers: [document settings, "Page"](document-settings.md#page)),
+which is how an app puts its branding in every page's header or footer:
+`window.DRAFT_DOCUMENT = { page: { header: { left: 'Hollowmere Review' }, footer: { center: 'Page {page} of {pages}' } } }`.
+
+### `window.DRAFT_BOXES`: the site's box presets (0.6.0)
+
+```js
+window.DRAFT_BOXES = {
+  presets: {
+    spell: { label: 'Spell', title: 'Spell', border: 'thin', colour: 'lilac', fill: 'lilac', width: '40%', float: 'right' },
+    note: { fill: 'mint' }                                 // replaces the built-in note
+  }
+};
+```
+
+Optional. Named bundles of [box](#boxes-060) options, so a page can write `{box spell}`. Each is the box
+options below (and `label`, the name the dialog shows); a value is checked exactly as the option is, and one that
+isn't valid is dropped with a note, so a site's preset can't put other CSS on a page either. A site's preset replaces
+a built-in one of the same name. `mountEditor`'s `boxes` option is merged over it.
 
 ## What the blocks write
 
@@ -113,9 +132,12 @@ cite.inator's marker grammar (0.6), shown with the default keyword:
 - Several works are separated by `;`, options by `|`; cite.inator 0.5.1 also reads options separated by whitespace
   alone (`{cite bell-1992-ritual locator:12}`). The block keeps the separators a marker was written with, and writes
   pipes in a new marker. Values with `;|"{}\:` or edge spaces are quoted; `\` escapes.
-- `cue:` is always written and always quoted; it is refreshed from `DRAFT_WORKS[].note` on every save. A work
-  `DRAFT_WORKS` doesn't describe (an import placeholder) keeps the cue it has. Readers see a cue only while its work
-  is unresolved, flagged as such; once the work is resolved, the formatted citation replaces it (cite.inator 0.6).
+- `cue:` is always written and always quoted. A marker with no cue, a newly chosen work, and a changed work get
+  `DRAFT_WORKS[].note` (or the work's id, when `DRAFT_WORKS` doesn't describe it). A cue the marker already has is
+  kept as written (0.6.0, #122): equal to the note, it is the generated cue; different, it is the writer's own,
+  and draft.inator's editor suggests the note for the writer to Use or keep. No option in the marker records which
+  is which. Readers see a cue only while its work is unresolved, flagged as such; once the work is resolved, the
+  formatted citation replaces it (cite.inator 0.6).
 - `note:` is what cite.inator called the cue before 0.6, and a marker with `note:` is malformed in 0.6. The block reads
   it as the cue and writes it back as `cue:`, in the same place; `draft-inator cues --write` (or `migrate --write`)
   moves a whole site at once. If a marker has both, its `cue:` wins and the old `note:` is dropped.
@@ -191,6 +213,36 @@ second pass changes nothing.
 - `label:fig:depth` (0.5.0) names the figure for cross-references. It's read only when it's a valid label
   (`kind:name`, lowercase letters, digits, and hyphens); anything else is kept as another option, as before.
 
+#### Live figures: `js:` sources (0.6.0)
+
+A figure's first part may name a renderer instead of an image: `js:` and a name (lowercase letters, digits, `-`, and
+`_`, starting with a letter), written bare. Its settings are ordinary options in the same tag, after or among the
+Figure's own:
+
+```
+{figure js:contamination | label:fig:contrast | alt:"Group difference across infiltration levels." |
+ caption:"With and without screening." | align:centre | width:full | wrap:no | chart:difference | b0:.60 | … | seed:1992}
+```
+
+- Everything above holds unchanged: `alt`, `caption`, `credit`, `licence`, `source`, `align`, `width`, `wrap`, and
+  `label` mean what they mean for an image, js figures and images share one numbering, and `{ref fig:…}` reads the
+  same for both. A renderer can't declare a setting by one of those nine names.
+- A setting is `name:value`, the name letters, digits, `-`, and `_` (case kept: `N:202`). Values follow the notation
+  above. Every option is kept in its place with its exact text; a number keeps its spelling (`.60` stays `.60`,
+  `1e-3` and `-0` too), and an option changes only when an author changes it.
+- The text never carries code: only a renderer the host registered draws (docs/editor.md, "Live figures"). Where the
+  renderer isn't registered (another site, a server, a build without it), a host shows the figure's saved static SVG
+  if it has one, else its alt text and caption, and keeps the tag as written.
+- For a registered renderer, a setting it doesn't know, one written twice, or a value its type doesn't allow is an
+  error, shown, never dropped or corrected; a setting not written uses the renderer's default (or is an error if the
+  renderer marks it required). A new figure is written with every setting, so a later default can't change it.
+- Static output: a drawing is an SVG stamped with what made it: `data-draft-figure` (the renderer),
+  `data-draft-label`, `data-draft-fingerprint`, `role="img"`, `aria-label` (the alt text), a `<title>`, and a
+  `<metadata>` holding JSON `{ "draft-figure": 1, renderer, label, fingerprint, tag, params }`, `tag` being the whole
+  `{figure …}` line. Where a host keeps these files is the host's choice; the label names each one.
+- Reading, writing, checking, and drawing are one pure module hosts import: `src/editor/js-figures.js`
+  (`parseFigure`, `serializeFigure`, `setOption`, `readParams`, `renderStatic`, `stampSVG`, `readStamp`).
+
 ### Equations and cross-references (0.5.0)
 
 The article's own Markdown, not a block, so Sveltia leaves it as text and nothing round-trips through a form:
@@ -223,7 +275,7 @@ didn't have is left out; new keys go at the end. A value that would read as some
 Guarantee (tested, `test/yaml.test.js` and `test/details.test.js`): writing a page's own values back changes nothing,
 and one change touches only that key's lines.
 
-### Document settings: the `document:` key (unreleased, next 0.x)
+### Document settings: the `document:` key (0.6.0)
 
 A page may say how it's numbered and worded in its front matter. Only what differs from the site is written:
 
@@ -238,7 +290,65 @@ document:
     tab: Table                  # default Table
     eq: Equation                # default Eq.; empty for a bare (3)
     separator: ":"              # after a caption's number; default "."
+  bundle: apa-7                 # none (default) | apa-7 | chicago-author-date: a starting point, below
+  placement:
+    figures: end                # inline (default) | section | end | end_placeholder | end_thumbnail
+    tables: end                 # inline (default) | section | end | end_placeholder
+    footnotes: section          # end (default) | section | inline | page_foot
+    end_order: [references, footnotes, tables, figures, appendices]   # default [appendices, references, footnotes, tables, figures]
+  print:
+    new_page_before: [references, tables]   # any of the five; default none
+  citations:
+    style: apa                  # site (default) | apa | chicago-author-date | harvard | mla | vancouver | default
+    heading: References         # what the list of works is called; empty (default): citation.inator's own
+  layout:
+    clear_at: 2                 # 0–6: a # heading of this level or above starts below a floated figure or box
+                                # (default 2, # and ##); 0 for never (only {break wrap} stops the wrapping)
+  word_count:                   # what the editor's word count includes (Tools → Count…; the status line)
+    body: true                  # paragraphs and lists (default true)
+    headings: true              # default true
+    abstract: true              # a section headed exactly "Abstract" (default true)
+    quotes: true                # block quotes (default true)
+    captions: false             # figure captions, table titles and captions (default false)
+    tables: false               # table cells (default false)
+    footnotes: false            # default false
+    references: false           # the works cited list, and a section headed References, Bibliography, … (default false)
+    citations: false            # citations count as their cue words (default false)
+    limit: 0                    # words: a whole number; 0 for none (default). limits.words is another way to write it
+    limits:                     # limits in other units, each counted by the rules above; 0 for none (default)
+      characters: 0             # characters with spaces
+      characters_no_spaces: 0
+      paragraphs: 0
+      pages: 0                  # an estimate: counted words ÷ words_per_page
+    words_per_page: 500         # for the page estimate (default 500; 1 or more)
+  page:                         # print and Pages layout (0.6.0); every default is how printing was before
+    size: auto                  # auto (Letter in the US and Canada, A4 elsewhere) | a4 | letter | legal | a5
+    margin:                     # each a CSS length (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, 0); empty for the paper's own
+      top: ""
+      right: ""
+      bottom: ""
+      left: ""
+    header:                     # templates: one line, up to 200 characters, with tokens (below)
+      left: ""
+      center: ""
+      right: "{title}"
+    footer:
+      left: ""
+      center: "{page}"
+      right: ""
+    first_page: no_header       # same | no_header (the footer stays) | blank
+    section_first_page: same    # each later section's first page: same | no_header (a break's first_page: wins)
+    numbering:
+      start: 1                  # the first numbered page's number (1 or more)
+      from_section: 1           # pages before this section have no number
+      restart_at_sections: false  # each section's first page gets `start` again
 ```
+
+Tokens in a header or footer: `{page}`, `{pages}` (the last page's number, without restarts), `{section}` (the section's
+first heading at `numbering.section_level`, else its first heading), `{section-page}`, `{section-pages}`, `{title}`,
+`{date}`, `{author}` (the last three from the page's front matter, the title falling back to its first heading). A
+token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, and `pageBoxCSS(…)` in
+`src/editor/pages.js` (pure) are one implementation; see "Headers and footers in the text", below, for a section's own.
 
 - **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
   (`DRAFT_DOCUMENT`), the collection (`DRAFT_DOCUMENT.collections.<name>`), and the article. The article's settings
@@ -272,6 +382,48 @@ document:
   - A reference reads as the word and the number: `"{words.fig} 2"`, `"{words.tab} 1"`, `"{words.eq} 2.1"`, or `"(2.1)"`
     when `words.eq` is empty; a caption's number is followed by `words.separator`. A host's own `refNames` win over the
     words, as before.
+- **Bundles** (`bundle:`, at any layer) set a group of settings at once; each is a starting point, never a claim that
+  a page follows a style guide. A bundle expands at its layer before that layer's own keys, so anything written beside
+  it wins; a bundle named at a stronger layer (or `none`) replaces a weaker one, and what the weaker one set (and
+  nothing since changed) goes back to the value before it. What each sets is `BUNDLES` in `src/editor/document.js`
+  (and docs/document-settings.md); a host that lays a page out itself takes the resolved settings, never the bundle's
+  name.
+- **Placement rules a host must follow** to match the preview (one implementation: `numberDocument(body,
+  settings).placement`, pure; and `placeFootnotesHTML` in `src/editor/placement.js` for a renderer's footnote list):
+  - Numbers never change with placement: they follow where each thing is written.
+  - A section is cut at each ATX heading of exactly `numbering.section_level`, outside code, and at the appendices.
+    `section` places a figure or table just before the end of the section it's written in; footnotes at the end of
+    the section that first refers to each; `inline` footnotes after the block (paragraph, list item, table cell,
+    caption, or heading) that first refers to each. Moved notes keep their numbers (`<li value="3">`). `page_foot`
+    means the foot of the page each is referred on: a typesetter that can do it (docs.inator's PDF) does; a browser
+    can't, on screen or in print, so it draws them as `section` does, marked as below.
+  - **Appendices** are the text from the first ATX heading of `section_level` or higher, outside code, whose words begin
+    "Appendix" or "Appendices" (any case), to the end. They stay where they are when `end_order` puts them first.
+  - `end_order` is read as written, then any part it leaves out: appendices first, the others after in the default
+    order. Each part is drawn only when it has something; References written at `{cite endnote}` stay there.
+  - At the end, figures are drawn without `align`, `width`, or `wrap`, inside `<section class="di-end-figures"
+    aria-label="Figures">`; tables inside `<section class="di-end-tables" aria-label="Tables">`; things at a section's
+    end inside `<div class="di-section-end">`. Where a moved thing was: `end_placeholder` draws
+    `<p class="di-placeholder"><a href="#fig:x">[Figure 2 about here]</a></p>` (no link for an unlabelled one);
+    `end_thumbnail` draws `<p class="di-thumb-wrap"><a class="di-thumb" href="#fig:x" aria-label="Figure 2, at the end"><img src="…" alt=""></a></p>`
+    for a labelled figure with an image, else the placeholder. Footnotes at a section's end are
+    `<div class="footnote di-notes-section"><ol>…`; inline, `<aside class="footnote di-notes-inline" aria-label="Notes"><ol>…`.
+    With `page_foot`, `<div class="footnote di-notes-section di-notes-page-foot"><p class="di-notes-said">At the foot
+    of each page in a typeset PDF; in a browser, here.</p><ol>…`; the `.di-notes-said` line is for the screen, and print
+    hides it.
+  - A new page from `print.new_page_before`: `<div class="di-break di-break-page di-break-settings page-break"
+    role="separator" aria-label="New page (from the document settings)">…</div>` before the part, the same print rule
+    as `{break page}` (below).
+- **Citations**: `citations.style` (other than `site`) is passed to citation.inator's compiler as `citationStyle`, and a
+  non-empty `citations.heading` as `endnotesHeading` (`citationOptions(settings, site)`); draft.inator formats nothing
+  itself. The in-text form and the list's order come with the style.
+- **The word count** (`word_count:`) changes nothing a reader sees; it says what the editor counts. A host that shows
+  a count of its own and wants it to match counts with `wordCount(body, settings)` in `src/editor/wordcount.js` (pure,
+  like `numberDocument`); its rules are in docs/editor.md, "Count". The limits (`limit`, and `limits:` in other
+  units) are read by `limitStatus(wordCount(…), settings, from)` in `src/editor/limits.js` (pure): each limit is
+  taken from the strongest layer that sets it, so a site or collection can set them for every page and an article
+  can change one; `0` takes one away. `limits.words` is read as `limit` (in one layer, `limit` wins), never written.
+  Pages are an estimate, never a measurement: counted words ÷ `words_per_page`.
 - Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
@@ -283,6 +435,58 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 …the last paragraph before References.
 
 {break page}
+
+### Headers and footers in the text (0.6.0)
+
+A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
+language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
+`right`; `centre` is read as `center`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
+with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
+`**strong**` and `*emphasis*` are drawn):
+
+```
+{header right}
+Part two: {section}
+{header end}
+
+{footer center}
+{section-page} of {section-pages}
+{footer end}
+```
+
+- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
+  anywhere in that section. A block before the first section break is the first section's. The document's `page`
+  settings are the defaults.
+- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
+  the settings. An empty block clears the slot from that section on.
+- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
+- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
+  `{section-pages}` counts every page holding any of it.
+- Never drawn in the text: renderers that know the block leave
+  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
+  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
+  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
+  the text between is the writer's.
+- **A masthead** (0.6.0): a block whose first line starts with an image lays out as an icon with a title and a
+  line or two under it: the image on the left, vertically centred and as tall as the text beside it; the next line in
+  large type, the rest small.
+
+  ```
+  {header left}
+  ![Example Press](../demo/editor/example-press-mark.svg)
+  **Example Press**
+  Notes from the river towns
+  {header end}
+  ```
+
+  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
+  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
+  The template then holds the laid-out HTML instead of the text:
+  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
+  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
+  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
+- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
+  (pure).
 
 ## References
 
@@ -306,16 +510,19 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+| `{break section \| first_page:…}` (0.6.0) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
+| `{break wrap}` (0.6.0) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
 - Alone on its line (up to three spaces before it, spaces after). Inside a paragraph (`Type {break page} here`), in a
   blockquote, or in code, it's text. The kind is lowercase letters, digits, and hyphens, right after `break`.
 - Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
-  outside those, `start:` on a page break) is kept as written and ignored. Kinds other than page, column, and section
+  outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (0.6.0) likewise, with
+  its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
   are kept as written too, for later (docs.inator may want more).
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
-  end; `start:` and `columns:` go when the kind is no longer a section.
+  end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
 - A host renders each as its own block, between paragraphs, a labelled marker:
   ```html
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
@@ -324,7 +531,10 @@ One column again, on a new page.
     aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
   ```
   The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
-  `new-page` when not given). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  `new-page` when not given). A section with `first_page:` (0.6.0) also carries `data-di-first-page="no_header"`
+  (after `aria-label`), and its words say so ("Section break · new page · no header on its first page"). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  `{break wrap}` is the exception: it is never seen or heard, only its effect is, so it renders as an empty block,
+  `<div class="di-break-wrap" aria-hidden="true"></div>`, with no `di-break` class, words, or role.
 - A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
   article, in `<div class="di-columns di-columns-N">…</div>`, after its marker. Each section break closes the wrapper
   before it, so wrappers never nest. A class, not a `style` attribute, so a strict Content Security Policy is no
@@ -341,11 +551,24 @@ One column again, on a new page.
     .di-break-start-even { break-after: left; page-break-after: left; }
     .di-break-column { break-after: column; }
   }
+  .di-break-wrap, .di-clear { clear: both; }   /* on screen and in print */
   ```
   (Not `display: none`: a box that isn't drawn can't break a page.) `right` and `left` are for left-to-right pages;
   Chromium (Chrome, Edge, and Playwright's PDFs) treats them as a plain page break and adds no blank page, so in those
   `odd` and `even` start a new page, not necessarily the right one. On screen, a site may show the markers (the editor
   draws a labelled rule: dashed for a page, dotted for a column, double for a section) or hide them.
+- **Stopping text wrapping** (0.6.0). Text wraps beside a floated figure (`align:left` or `right` with
+  `wrap:yes`) or box (`float:left` or `right`) until one of these:
+  - a `{break wrap}` line, anywhere at the top level;
+  - a heading written with `#`s, at the top level, of the document's `layout.clear_at` level or above (2 by default:
+    `#` and `##`; 0 for never). Headings inside a box don't count (they would end the box's own float). Setext
+    headings (underlined with `===` or `---`) aren't counted;
+  - the notes, and the end of the article (as before).
+
+  Before such a heading, and only when a float has come before it since the last stop, a host writes an empty
+  `<div class="di-clear" aria-hidden="true"></div>`, between blocks; nothing is added to a page without floats. The
+  editor's `renderArticle` does this, so the preview, print, and the HTML export agree; `headingClears(text, level)`
+  in `breaks.js` gives the headings, and `CLEAR_HTML` the element.
 - A host that doesn't know a kind keeps the line in the file, may leave it out of screen output, and breaks nothing
   in print (a kind it doesn't know might not be a page-level break). A host that knows the kinds but not the options
   draws a `{break section …}` as a page break.
@@ -354,6 +577,178 @@ One column again, on a new page.
 
 Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
 doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
+### Boxes (0.6.0)
+
+A border around some text, as a highlight: a sidebar, a callout, a note, a warning, a game module's read-aloud text.
+The article's own Markdown, a block in the shared tag language ([proposal](https://github.com/randal-cox/draft.inator/pull/132)):
+an opening line, Markdown, and `{box end}`, each a line of its own.
+
+```
+{box | title:"Read aloud" | border:2 | style:solid | fill:parchment | width:fit | float:right}
+Black water fills the chapel to the knees of the saints. As you watch, it *shivers*.[^1]
+{box end}
+
+{box read-aloud | label:box:toll}
+The bell tolls once, and the water stills.
+{box end}
+```
+
+- **Block lines.** Each line alone on its line (up to three spaces before it, spaces or tabs after), at the top level
+  (not in a list item, a quote, or a table), outside code. In code, a code span, or a line of other text it's text;
+  the editor notes a box line found inside a line, a list, or a quote. One line each: the opening line doesn't span
+  lines.
+- **At the top level, as Markdown reads it** (0.6.0, a fix). An opening line that Markdown reads as part of a
+  quote or a list item is text, with a note: one indented under a list item, or one straight after a quote's or an
+  item's text with no blank line between (a lazy continuation line: `> The quote begins` then `{box note}` is one
+  paragraph of the quote). Its `{box end}` is text too. Before, such a box was drawn, splitting the quote or list,
+  and the sentence, around it. An end line straight after a quote or list closes its box as before, so a box may
+  hold a whole quote or list (`{box}`, `> A quote.`, `{box end}`), which is what Insert → Box writes when the cursor
+  is in one.
+- **Head:** optional, the name of a preset (lowercase letters, digits, and hyphens; a host's may be namespaced,
+  `kr:aside`). Built in: `sidebar`, `note`, `warning`, and `read-aloud`; a site adds or changes them in
+  `window.DRAFT_BOXES`. A name with no preset is kept and noted, and the box is drawn by its own options. `end` (and
+  `otherwise` and `case:`, which boxes don't use) are structural words, never a preset.
+- **Options**, after `|`, each optional, each over the preset's:
+
+  | Option | Values |
+  |---|---|
+  | `title` | Text (may hold citations and maths): a heading on the box's top line, and its accessible name |
+  | `label` | `box:name`, so `{ref box:name}` can point at it |
+  | `border` | `thin`, `medium`, `thick`, or pixels, `0` to `16` (`2` or `2px`) |
+  | `style` | `solid`, `dashed`, `dotted`, `double`, or `none` |
+  | `colour` (`color` is read too, and kept as written) | The border's colour: `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`, or a CSS colour |
+  | `fill` | `none`, `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, or a CSS colour |
+  | `radius` | `none`, `small`, `medium`, `large`, or pixels, `0` to `64` |
+  | `padding` | `none`, `small`, `medium`, `large`, or a length in `em` or `rem` (to 6) or `px` (to 96) |
+  | `width` | `fit` (shrinks to the text), `full` (the column), a percentage (10 to 100), or a length in `em` (5 to 80) or `ch` (10 to 160) |
+  | `align` | `left`, `centre` (or `center`), or `right`, for a box that doesn't float |
+  | `float` | `none`, `left`, or `right`: text wraps around the box |
+
+- **A CSS colour** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
+  numbers, and CSS's named colours: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
+  that isn't valid (a fill that isn't a colour, `width:300%`) is kept as written, reported, and never reaches the
+  page. Options a box doesn't know, `comment:`, and positional flags are kept as written. If an option is given twice,
+  the first is used.
+- **Nothing rewrites a line** except the editor's Box dialog when a writer changes a box. It writes only what changed:
+  a changed option keeps its place, its key's spelling (`color`), and the separators around it; a removed one goes; a
+  new one goes at the end. New values are written bare when they are a plain word, number, length, or hex colour,
+  otherwise quoted, with `"` and `\` escaped, whole tags and maths kept as they are, and any other brace escaped.
+- **Not numbered.** `{ref box:name}` reads as the box's title in quotes (“Read aloud”), or "the box" when it has none.
+  A label used twice keeps its first box, and the second is reported. Citations, footnotes, equations, figures, and
+  tables inside a box are numbered in their places, as if the box weren't there.
+- **No nesting.** A box opened inside an open box is a problem: its lines stay text. A box never closed, a
+  `{box end}` with none open, and an option that doesn't parse (a quote not closed) are problems too, located by line
+  and column; an unclosed box is shown as written.
+- **A host renders** each box around its Markdown, the opening line as
+  ```html
+  <aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-colour-parchment
+    di-box-fill-parchment di-box-radius-small di-box-titled" id="box:toll" aria-labelledby="box:toll-title">
+  <p class="di-box-title" id="box:toll-title">Read aloud</p>
+  ```
+  and `{box end}` as `</aside>`. Each word value is a class, `di-box-<option>-<value>` (`di-box-preset-<name>` only
+  for a preset it has; `di-box-align-<value>` only when the box doesn't float; `di-box-float-none` never). A custom
+  value is the class `di-box-<option>-custom` and an attribute `data-di-box-<option>="2px"` (border and radius in
+  pixels, colours lower-cased), never a `style` attribute, which a strict Content Security Policy refuses; the page
+  turns the attributes into `--di-box-<option>` properties through the CSSOM (`applyBoxStyles` in `box.js`), after
+  checking them again. The `id` is the label; with no label the editor's title id is `di-box-<n>-title`. A box with no
+  title is named by `aria-label`: its preset's name, or "Box". The title's citations and maths are drawn as in a
+  caption.
+- **The look** is `BOX_CSS` in `box.js` (the same rules as `editor.css`): the palette as `--di-fill-<name>` and
+  `--di-line-<name>` variables with light, dark, and print values (a site may set its own); a custom fill mixed with
+  the page in a dark scheme and with white on paper, so text stays readable; floats clear at the notes or a break, and
+  the article ends below them (headings clear them through `.di-clear`, by `layout.clear_at`, above; before
+  0.6.0, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
+  a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
+
+### Comments (0.6.0)
+
+Notes left on a stretch of text for the next person, with replies going back and forth. **Never published.** Two
+parts, both in the page's own text, so comments travel with the file, its versions, and its merges (Randal, 25 Dec
+2026: not stored by the host; not inside the anchor tag):
+
+```
+The road ends at a flooded nave. {comment id:k3x9}Grey water laps the lowest pews{comment end | id:k3x9}.
+The villagers leave salt on the bank.{comment point | id:r2d5}
+
+{comment threads}
+{
+  "k3x9": {
+    "messages": [
+      { "by": "Mara Ellison", "at": "2026-12-24T10:02:00Z", "text": "Is the bell *visible* from the nave?" },
+      { "by": "Jun Park", "at": "2026-12-24T11:15:00Z", "text": "Only heard.", "actor": { "id": "jun-park" } }
+    ],
+    "resolved": { "by": "Mara Ellison", "at": "2026-12-24T12:00:00Z" }
+  },
+  "r2d5": { "messages": [ { "by": "Ada Quinn", "at": "2026-12-24T13:40:00Z", "text": "Three stories here?" } ], "tags": ["urgent"] }
+}
+{comment end}
+```
+
+- **Anchors** are inline tags anywhere in the prose (not only on lines of their own), outside code, maths, HTML
+  comments, and other tags: `{comment id:ID}` opens a stretch, `{comment end | id:ID}` ends it (`{comment end id:ID}`
+  is read too), and `{comment point | id:ID}` marks a point. `comment` is a tag with no head (`head: 'none'` in the
+  tag language), so `id:` is an option. An id is a letter or digit, then letters, digits, `_`, and `-`, at most 32
+  (`3`, `k3x9`); the editor makes four-character ids so that two people adding comments at once don't collide.
+- **Paired by id, never by nesting.** Comments may cross (`{comment id:3} A {comment id:4} B {comment end | id:3} C
+  {comment end | id:4}`), cover the same words, and start in one paragraph, box, or audience block and end in
+  another. An opener with no end, an end with no opener, an id used twice, an anchor with no thread, and a thread with
+  no anchor are problems, located by line and column, and kept as written.
+- **The store** is one block at the end of the text: `{comment threads}` and `{comment end}`, each a line of its own,
+  around a JSON object keyed by id. Each thread holds `messages` (each `{ by, at, text }`, plus `actor: { id, kind? }`
+  when the host named the writer), and `resolved: { by, at }` when resolved, or `reopened: { by, at }` when reopened.
+  `at` is ISO 8601 in UTC; `text` is Markdown and never holds a tag (the editor writes braces as `\u007b` and
+  `\u007d`). The editor shows a safe subset of the Markdown: `*emphasis*`, `**strong**`, `` `code` ``,
+  `[links](https://…)` (http and https only), line breaks, and paragraphs; everything else, HTML included, shows as
+  text.
+- **Tags** (added 25 Dec 2026): a thread may hold `tags`, a list of strings. The editor reads and writes one,
+  `"urgent"` (Mark urgent in its dialogs), and keeps every other tag as written, in order, so the list can grow into a
+  tag system. A thread with no tags has no `tags` key. A `tags` that isn't a list is kept as written, and the editor
+  won't change it. Merging treats tags as a set: a tag either side added is on, one either side took off is off. Keys this doesn't know, in a thread or a message, are kept, in order. A store that isn't
+  valid JSON is reported, kept as written, and not changed by the editor until someone fixes it.
+- **Not edited by hand in the editor.** The editor keeps the store out of the text box and Tidy view, and puts it
+  back byte for byte wherever the whole text is read (Save, `editor.text`, versions, merges, a Markdown export).
+  Only the comment dialogs change it, and they rewrite only the JSON (formatted one message per line).
+- **Never published.** A host removes comments before rendering: `stripComments(text)` (`comments.js`) takes out
+  every `{comment …}` tag (known or not; a tag alone on its line goes with its line) and the store with the blank
+  lines before it; an unclosed store is taken out to the end of the text (fails closed). `renderArticle` does this by
+  default and checks its HTML (`assertNoComments`), throwing `CommentLeakError` if a tag, the store, the editor's
+  highlights, or a message's words would reach the page. A build can run the same check on its output. Comments
+  aren't an audience: no `{access …}` passage shows them to anyone.
+- **The comment: option** that any tag may carry (`{figure … | comment:"check the licence"}`) is a different thing: a
+  writer's private note on that one tag, with no thread, kept as written by that tag's own block. Nothing here reads
+  or writes it.
+- **Merging** treats the store as data: replies either side added are all kept, in time order; a thread one side
+  deleted is gone unless the other side added to it; resolving and reopening take the later change. Anchors merge as
+  part of the prose (each tag one atom).
+
+#### People (added 25 Dec 2026)
+
+Who wrote each message, as the host knows them, so the editor can show a small picture beside each name. Nothing
+about people is written into the page: a message keeps only `by` (the name) and `actor.id`. The host passes people to
+the editor, as mountEditor's `people` option or `window.DRAFT_PEOPLE` (the option wins):
+
+```js
+people: {
+  'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.png' },   // by actor id …
+  'Jun Park': { initials: 'JP', colour: '#0f766e' },                      // … or by name
+  'review-bot': { name: 'Review bot', kind: 'model' }
+}
+// or a function, given { id, name, kind }, returning the same shape (or null):
+people: actor => directory.lookup(actor.id)
+```
+
+- Each person is `{ name?, avatar?, initials?, colour?, kind? }`, all optional. A message is looked up by its
+  `actor.id`, then by its `by`. The `actor` option (`{ id, name, kind }`) is the writer's own entry and may carry the
+  same `avatar`, `initials`, and `colour`; what `people` says wins.
+- `avatar` is an image address: `http(s):`, a path on the site, `blob:`, or `data:image/…`. Any other scheme is refused.
+  It is shown in an `<img>` with `alt=""` and `referrerpolicy="no-referrer"`, so the host's Content Security Policy
+  must allow its origin in `img-src`. A picture that fails to load gives way to the initials.
+- With no picture: `initials` (or the first letters of the first and last words of the name) on `colour` (any CSS
+  colour, set through the CSSOM as `--di-avatar-bg`, never a style attribute), or on one of eight colours worked out
+  from the name, the same every time.
+- `kind: 'model'` (on the person, or on a message's `actor`) gives a square-cornered avatar with a small mark, and
+  "(model)" for screen readers.
 
 ## The Markdown (0.5.0)
 
@@ -373,6 +768,11 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 `marked.use(markdownExtras(marked))`. Copy `src/editor/markdown-extras.js` and `src/editor/code.js` (which it imports,
 to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
 not Markdown: they're held before it is read.
+
+A note's id (`fn:…`, `fnref:…`) is its label with everything but letters, digits, `_`, and `-` made `-`. Two labels
+that come out the same (`[^a.b]` and `[^a-b]`; `[^café]` and `[^cafè]`) no longer share one id (0.6.0, approved by
+Randal): the note used first keeps it, and the next ones add `-2`, `-3`, … (`fn:a-b`, `fn:a-b-2`), in order of first
+use, with each reference and back-link using the note's own id. Labels that don't collide keep the ids they had.
 
 ## Tables with titles and captions (0.5.0)
 
@@ -537,20 +937,73 @@ nothing; each malformed form is a located problem; code is untouched for every a
 - 0.5.0 (additive): breaks for print and PDF, a line of its own: `{break page}`, `{break column}`, and
   `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
   proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
-- Unreleased (additive, next 0.x): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
+- 0.6.0 (additive): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
   with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
   section; the words for figures, tables, and equations). With no settings, everything is as before.
-- Unreleased (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
+- 0.6.0 (additive): the `document:` key and `DRAFT_DOCUMENT` take a `word_count` group (which parts
+  of the text the editor's word count includes, whether citations count, and a limit). It changes nothing a reader
+  sees; with no settings the count is what the status line counted before.
+- 0.6.0 (additive): `word_count` takes `limits:` (`characters`, `characters_no_spaces`,
+  `paragraphs`, and `pages`, each a whole number, 0 for none; `words` as another way to write `limit`) and
+  `words_per_page` (default 500), for the editor's limit meter and Count. Nothing a reader sees changes; with none set,
+  nothing shows. Unknown keys under `limits:` are kept as written, like any other.
+- 0.6.0 (additive): placement, citations, and bundles in the `document:` key and `DRAFT_DOCUMENT`:
+  `placement.figures`, `placement.tables`, `placement.footnotes`, `placement.end_order` (with appendices),
+  `print.new_page_before`, `citations.style`, `citations.heading`, and `bundle` (`apa-7`, `chicago-author-date`,
+  `none`); the placement rules and markers above, and `numberDocument(…).placement` and `.footnotes`. With no
+  settings, everything is as before. Then (Randal, 25 Dec 2026): `page_foot`, a fourth value of
+  `placement.footnotes`, with `di-notes-page-foot` and `di-notes-said` (above).
+- 0.6.0 (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
+- 0.6.0 (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
+  `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
+  host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
 - Unreleased (additive, next 0.x): audience passages, `{access …}` inline, as a block, and in cases (above), chosen
   before rendering; the editor's reviewer copy reads as the audience `reviewers`. Pages without them are unchanged.
   Earlier spellings (`{anonymous …}`, `{only …}` … `{end only}`) were never read by draft.inator; they are reported
   with their rewriting, not read, unless a host asks for the block spelling to be read (`access.acceptEarlier`, for
   cms.inator, for now). A host may declare its audiences (`access.groups`); others are then problems.
 
-Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
-- Unreleased (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
+- 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
+  without them works as before.
+- 0.6.0 (additive): boxes, `{box …}` … `{box end}`, with `window.DRAFT_BOXES` for a site's presets, and
+  `{ref box:name}`, which reads as the box's title (`numberDocument` returns `boxes`; `documentNames` and `REF_NAMES`
+  gain `box`). A page with no boxes is drawn as before.
+- 0.6.0 (additive): comments, `{comment id:…}` … `{comment end | id:…}` and `{comment point | id:…}` in the text,
+  with the threads as JSON in `{comment threads}` … `{comment end}` at its end (above). Never published: a host runs
+  `stripComments` before rendering, as `renderArticle` does. A page with no comments is drawn as before. (The tag-language
+  proposal, #132, reserved `comment:` as an option and proposed no comment tag; this adds the tag, with id-paired
+  anchors, for Randal's decision.)
+
+- 0.6.0 (additive): live figures. A figure's first part may be `js:<name>`, a renderer the host
+  registered, with its typed settings as options in the same tag; static drawings are stamped SVGs (above). The Figure
+  block writes a `js:` source bare (before, a typed `js:name` would have been quoted, which no page relied on). Hosts
+  register renderers with mountEditor's `figures.renderers` or `window.DraftFigures.register(name, renderer)`.
+- 0.6.0 (additive): `{break wrap}`, stop wrapping, and the document setting `layout.clear_at` (default 2): a
+  heading of that level or above after a floated figure or box gets `<div class="di-clear" aria-hidden="true"></div>`
+  before it, and `{break wrap}` renders as the empty `<div class="di-break-wrap" aria-hidden="true"></div>`
+  (no words or marker); hosts add `.di-break-wrap, .di-clear { clear: both; }`. A page without floats is drawn as before; one
+  with a floated figure now stops wrapping at `#` and `##` headings, and one with a floated box no longer stops at
+  `###` (set `clear_at: 3` for that).
+- 0.6.0 (a fix): a `{box …}` opening line that Markdown reads as part of a quote or a list item (indented under
+  an item, or a lazy continuation line) is text, with a note, instead of a box that splits the quote or list.
+- 0.6.0 (additive, #149): the `page` group of document settings (paper size, margins,
+  six header and footer templates, the first page, and page numbering), in the `document:` key, `DRAFT_DOCUMENT`, and
+  the `document` option; and header and footer blocks in the text (`{header left|center|right}` … `{header end}`,
+  `{footer …}` … `{footer end}`), their text drawn with `**strong**` and `*emphasis*`, and a block starting with an
+  image laid out as a masthead; `page.section_first_page` and `{break section | first_page:…}` (with
+  `data-di-first-page` on the marker). A page with none of these prints as before. One change of precedence for print:
+  `pageSetup` (and so `printHTML`) now takes the document's `page.size` and margins over the host's `page` print
+  option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
+  it to the option.
+
+- 0.6.0 (a fix, stated more clearly): code is found by CommonMark's rules (above). Before, only ``` fences that
   closed were code, so headings and equations in `~~~` fences, in fences of four or more backticks, and in a fence
   never closed were numbered, and markers in them were drawn as blocks. The Cite block's pattern, the wrapped table's
   opening line, and the delimiter row run in linear time; they match exactly what they did.
+- 0.6.0 (a fix, approved by Randal): footnote ids are unique. Two labels that make the same id (`[^a.b]` and
+  `[^a-b]`) no longer share it: the note used first keeps it, later ones add `-2`, `-3`, … (above, "The Markdown").
+
+Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

@@ -2,8 +2,9 @@
 // mountEditor itself needs a browser; these are its pure parts (the pull request says what was checked in one).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields } from '../src/editor/host.js';
+import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo } from '../src/editor/host.js';
 import { splitFrontMatter } from '../src/editor/frontmatter.js';
+import { splitStore } from '../src/editor/comments.js';
 
 test('on() returns an unsubscribe; off() removes; a listener that throws stops nothing', () => {
   const errors = [], heard = [];
@@ -127,7 +128,8 @@ const FRONT_MATTER_LIKE = [
   '\ufeff---\ntitle: B\n...\nBody after a YAML end marker.',
   '---\n---\n',
   '---\ntitle: unterminated\n\nNo closing line, so it is all body.',
-  'Body first.\n\n---\n\nA thematic break, then more.'
+  'Body first.\n\n---\n\nA thematic break, then more.',
+  'A {comment id:a}word{comment end | id:a}.\n\n{comment threads}\n{ "a": { "messages": [] } }\n{comment end}\n'
 ];
 
 test('body-only mode: no Details panel without fields, or with bodyOnly whatever fields say', () => {
@@ -141,14 +143,64 @@ test('body-only mode: no Details panel without fields, or with bodyOnly whatever
 });
 
 test('body-only mode: front matter-like text reaches the text box byte for byte', async () => {
-  // load() in mountEditor, exactly: `if (!fields) return text;` before anything splits it.
+  // load() in mountEditor, exactly: `if (!fields) return liftStore(text);` before anything splits it. liftStore only
+  // keeps comment threads at the end beside the text box (comments.js), and whole() puts them back: byte for byte.
   const src = (await import('node:fs')).readFileSync(new URL('../src/editor/editor.js', import.meta.url), 'utf8');
-  assert.match(src, /function load\(text\) \{\n\s+if \(!fields\) return text;/, 'load() returns the text untouched without fields');
+  assert.match(src, /function load\(text\) \{\n\s+if \(!fields\) return liftStore\(text\);/, 'load() returns the text untouched without fields');
+  assert.match(src, /const whole = \(\) => frontMatter \+ full\(\);/);
+  assert.match(src, /const full = \(\) => source\.value \+ commentStore;/);
   assert.match(src, /const fields = detailsFields\(o, /, 'fields come from detailsFields (null in body-only mode)');
   for (const text of FRONT_MATTER_LIKE) {
     const fields = detailsFields({ bodyOnly: true, collection: 'essays' }, [{ name: 'essays', fields: [] }]);
     const load = t => (!fields ? t : splitFrontMatter(t).body);   // the same rule
     assert.equal(load(text), text);
     assert.equal(load(load(text)), text, 'a second pass changes nothing');
+    const lifted = splitStore(text);
+    assert.equal(lifted.body + lifted.store, text, 'the comment threads go back byte for byte');
   }
+});
+
+test("'input' hears every change at once, typing included; 'change' still waits for the pause", () => {
+  const c = clock(), sent = [], heard = [];
+  let text = 'a';
+  const feed = changeFeed(p => sent.push(p), { read: () => text, input: p => heard.push(p), ...c });
+  feed.baseline('a');
+  for (const t of ['ab', 'abc']) { text = t; feed.changed('typing'); }
+  feed.changed('typing');   // the same text twice: heard once
+  assert.deepEqual(heard, [{ text: 'ab', source: 'typing' }, { text: 'abc', source: 'typing' }]);
+  assert.deepEqual(sent, []);
+  c.advance(300);
+  assert.deepEqual(sent, [{ text: 'abc', source: 'typing' }]);
+  text = 'abc{cite a}'; feed.changed('block');
+  assert.deepEqual(heard.at(-1), { text: 'abc{cite a}', source: 'block' });
+});
+
+test("'input' reads nothing while nobody listens", () => {
+  let reads = 0;
+  const feed = changeFeed(() => {}, { read: () => { reads++; return 'x'; }, input: () => {}, wantsInput: () => false, wait: 0 });
+  feed.baseline('');
+  feed.changed('api');
+  assert.equal(reads, 1, 'only the change itself read the text');
+});
+
+test('changeDelay: a wait of 0 reports typing at once', () => {
+  const c = clock(), sent = [];
+  let text = '';
+  const feed = changeFeed(p => sent.push(p), { read: () => text, wait: 0, ...c });
+  text = 'a'; feed.changed('typing');
+  text = 'ab'; feed.changed('typing');
+  assert.deepEqual(sent, [{ text: 'a', source: 'typing' }, { text: 'ab', source: 'typing' }]);
+  const later = [];
+  const slow = changeFeed(p => later.push(p), { read: () => text, wait: 1000, ...c });
+  text = 'abc'; slow.changed('typing'); c.advance(999);
+  assert.deepEqual(later, []);
+  c.advance(1);
+  assert.equal(later.length, 1);
+});
+
+test("selectionInfo: a 'selection' event's offsets, in order and in range, with the caret's line", () => {
+  assert.deepEqual(selectionInfo('ab\ncd\nef', 4, 4), { start: 4, end: 4, line: 2 });
+  assert.deepEqual(selectionInfo('ab\ncd\nef', 7, 1), { start: 1, end: 7, line: 3 });
+  assert.deepEqual(selectionInfo('ab', -3, 99), { start: 0, end: 2, line: 1 });
+  assert.deepEqual(selectionInfo('ab\n', 3, 3), { start: 3, end: 3, line: 2 });
 });

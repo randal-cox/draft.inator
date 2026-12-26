@@ -18,7 +18,9 @@ const REF = new RegExp(String.raw`\{ref (${LABEL})\}`, 'g');
 
 /** How a reference reads, by the label's kind, with the built-in words. A site can pass its own; see also
  * documentNames(settings) in document.js, which words them from the document's settings. */
-export const REF_NAMES = { eq: n => `Eq. ${n}`, fig: n => `Figure ${n}`, tab: n => `Table ${n}` };
+export const REF_NAMES = { eq: n => `Eq. ${n}`, fig: n => `Figure ${n}`, tab: n => `Table ${n}`, box: boxName };
+/** How a reference to a box reads: boxes aren't numbered, so it is the box's title in quotes, or "the box". */
+export function boxName(title) { return title ? `“${title}”` : 'the box'; }
 export { documentNames, sectionStarts };
 export { resolveDocument } from './document.js';
 

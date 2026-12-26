@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><!-- A drawn, generic avatar for the demo's Ada Quinn (not a photo of anyone). -->
+<rect width="64" height="64" fill="#e9dcfb"/>
+<path d="M13 64c1-12 8-19 19-19s18 7 19 19z" fill="#7c3aed"/>
+<circle cx="32" cy="28" r="11" fill="#c08a64"/>
+<path d="M19 30c-2-11 4-18 13-18s15 7 13 18c-2-6-6-10-13-10s-11 4-13 10z" fill="#c2410c"/>
+<circle cx="32" cy="12" r="5" fill="#c2410c"/>
+</svg>

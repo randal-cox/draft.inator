@@ -30,24 +30,38 @@ export function createEmitter({ onError = (e, type) => console.error(`draft.inat
 
 /**
  * The events a host can listen for: 'change', 'provenance', 'version', and 'document' (the writer changed the
- * article's document settings: { changes, paths, document, settings }; see docs/editor.md, "Document settings").
+ * article's document settings: { changes, paths, document, settings }; see docs/editor.md, "Document settings");
+ * 'input' (the text changed: every keystroke, at once, { text, source }); and 'selection' (the caret or selection
+ * moved: { start, end, line }, offsets in the editor's `text`), for a host that aligns its own preview.
  */
-export const HOST_EVENTS = Object.freeze(['change', 'provenance', 'version', 'document']);
+export const HOST_EVENTS = Object.freeze(['change', 'provenance', 'version', 'document', 'input', 'selection']);
 
 /** Changes made as the writer types: reported once per pause, not per keystroke. */
 export const DEBOUNCED = new Set(['typing', 'details']);
 
 /**
- * The 'change' event's timing. Typing (and the Details panel) is reported once it pauses for `wait` ms; anything else
- * at once, taking any typing still waiting with it. Nothing is reported when the text is the same as last reported
- * (a change undone before the pause, or the same change seen twice).
+ * The 'change' event's timing. Typing (and the Details panel) is reported once it pauses for `wait` ms (0: at once,
+ * like anything else); anything else at once, taking any typing still waiting with it. Nothing is reported when the
+ * text is the same as last reported (a change undone before the pause, or the same change seen twice).
+ * `input`, if given, hears every change at once, typing included, with the same payload ('input' event); `wantsInput`
+ * says whether anyone is listening, so the text isn't read for nobody.
  * @param {(payload: { text: string, source: string }) => void} emit
  * @param {object} options
  * @param {() => string} options.read  The text now (the editor's `text`).
  * @param {number} [options.wait=300]
+ * @param {(payload: { text: string, source: string }) => void} [options.input]
+ * @param {() => boolean} [options.wantsInput]
  */
-export function changeFeed(emit, { read, wait = 300, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  let timer = null, pending = null, last = null;
+export function changeFeed(emit, { read, wait = 300, input = null, wantsInput = () => true, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let timer = null, pending = null, last = null, lastInput = null;
+  wait = Number.isFinite(+wait) && +wait > 0 ? +wait : 0;
+  function heard(source) {
+    if (!input || !wantsInput()) return;
+    const text = read();
+    if (text === lastInput) return;
+    lastInput = text;
+    input({ text, source });
+  }
   function send(source) {
     const text = read();
     if (text === last) return;
@@ -57,7 +71,8 @@ export function changeFeed(emit, { read, wait = 300, setTimer = setTimeout, clea
   const feed = {
     /** The text changed; `source` says why. */
     changed(source) {
-      if (DEBOUNCED.has(source)) {
+      heard(source);
+      if (DEBOUNCED.has(source) && wait) {
         pending = source;
         clearTimer(timer);
         timer = setTimer(() => { timer = null; const s = pending; pending = null; send(s); }, wait);
@@ -73,9 +88,27 @@ export function changeFeed(emit, { read, wait = 300, setTimer = setTimeout, clea
       const s = pending; pending = null; send(s);
     },
     /** The text as loaded, which isn't a change. */
-    baseline(text) { last = text; }
+    baseline(text) { last = text; lastInput = text; }
   };
   return feed;
+}
+
+/**
+ * A 'selection' event's payload: where the caret or selection is in `text` (the editor's whole text), and the line
+ * (counted from 1) the caret's end is on, for a host that scrolls its own preview to match. `start` ≤ `end`; a caret
+ * has `start === end`.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @returns {{ start: number, end: number, line: number }}
+ */
+export function selectionInfo(text, start, end) {
+  const t = String(text ?? ''), clamp = n => Math.max(0, Math.min(t.length, Number.isInteger(n) ? n : 0));
+  let a = clamp(start), b = clamp(end);
+  if (b < a) [a, b] = [b, a];
+  let line = 1;
+  for (let i = t.indexOf('\n'); i >= 0 && i < b; i = t.indexOf('\n', i + 1)) line++;
+  return { start: a, end: b, line };
 }
 
 /**

@@ -41,6 +41,7 @@
 // The one module that reads and writes the grammar, so it can follow the shared tag-language spec as that settles.
 
 import { codeFinder, fenceMarks } from './code.js';
+import { explainAccess } from './explain.js';
 
 export const TAG = 'access';
 export const RESERVED = Object.freeze(['case', 'otherwise', 'end']);
@@ -551,19 +552,19 @@ export function audienceChips(text, found = findAudience(text)) {
         : it.options.map(o => `${who(o.key)}: ${words(o.value) || '(nothing)'}`).join(' · ');
       const said = d.simple ? `Anonymous wording: the public copy reads “${words(d.public)}”; ${d.reviewers ? `the reviewer copy reads “${words(d.reviewers)}”` : 'the reviewer copy leaves it out'}`
         : `Wording by audience: ${it.options.map(o => `${who(o.key)} ${o.value ? `reads “${words(o.value)}”` : 'reads nothing'}`).join('; ')}`;
-      out.push({ from: it.start, to: it.end, kind: 'access', text: label, title: `${said}. Click, or press Enter just before it, to change it.` });
+      out.push({ from: it.start, to: it.end, kind: 'access', text: label, explain: explainAccess({ options: it.options.map(o => ({ key: o.key, value: words(o.value) })) }), title: `${said}. Click, or press Enter just before it, to change it.` });
       continue;
     }
     const d = describePassage(it, text);
     it.cases.forEach((c, i) => {
       const list = c.audiences.join(', ');
       const label = d.simple ? `Reviewers read${c.part.end > c.part.start ? '' : ': nothing'}` : `${i ? 'Or ' : ''}${list} read${c.audiences.length === 1 && !/s$/.test(list) ? 's' : ''}`;
-      out.push({ from: c.line.start, to: c.line.end, kind: 'access', text: label,
+      out.push({ from: c.line.start, to: c.line.end, kind: 'access', text: label, explain: explainAccess({ audience: c.audiences }),
         title: `${i ? 'The next case' : 'The start of a passage'}: what ${list} read${c.part.end > c.part.start ? ' follows' : ' is nothing'}. Click, or press Enter just before it, to change it.` });
     });
-    if (it.otherwise) out.push({ from: it.otherwise.line.start, to: it.otherwise.line.end, kind: 'access', text: d.simple ? 'Public copy reads' : 'Everyone else reads',
+    if (it.otherwise) out.push({ from: it.otherwise.line.start, to: it.otherwise.line.end, kind: 'access', text: d.simple ? 'Public copy reads' : 'Everyone else reads', explain: explainAccess({ otherwise: true }),
       title: `{access otherwise}: what everyone else${d.simple ? ', the public copy included,' : ''} reads follows. Click to change the passage.` });
-    out.push({ from: it.close.start, to: it.close.end, kind: 'access', text: 'End of passage by audience', title: '{access end}: the end of the passage. Click to change it.' });
+    out.push({ from: it.close.start, to: it.close.end, kind: 'access', text: 'End of passage by audience', explain: explainAccess({ end: true }), title: '{access end}: the end of the passage. Click to change it.' });
   }
   return out;
 }
