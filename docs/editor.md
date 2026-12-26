@@ -202,8 +202,8 @@ What prints, and how:
 | | On paper |
 |---|---|
 | Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
-| Page | `@page` size and margins: `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then a `page` group in the settings if one is ever added, then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
-| Page numbers | Centred in the footer, from an `@page` margin box (Chromium 131 and later). The title, shortened, as a running head from page 2. `pageNumbers: false`, `runningHead: false` or a string |
+| Page | `@page` size and margins: the document's `page.size` and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centred at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
 | Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honours), never split |
 | Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centred, the title above and the caption below at the table's width; a long table repeats its header on each page |
 | Equations | Centred, their numbers flush right |
@@ -229,12 +229,14 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
   `numberDocument(…).placement` (each footnote's `place` is `page_foot`).
 - **Odd and even page starts** (`{break section | start:odd}`): `break-after: right` and `left` break the page but
   don't add a blank page to reach the right side, so they act as a plain page break.
-- **A section break that changes margins, page size, running heads, or headers and footers**: `@page` rules can't be
-  started from a break in the text without a named page per section; not done yet.
-- **Running heads that follow the sections** (`string-set`): not in Chromium. The running head is the title throughout.
+- **Restarting or offsetting page numbers, and counting a section's pages**: `counter-reset: page` in an `@page`
+  rule resets every page it applies to, and on an element it is ignored (tested, Chromium 159). So `printHTML`'s
+  `{page}` always counts from 1, and `{section-page}` and `{section-pages}` work only with one section. The editor
+  prints the drawn pages when a document needs these (Pages layout, below).
+- **Running heads that follow each heading** (`string-set`): not in Chromium. A section's title, and a section's own
+  header and footer blocks, work by named pages, which start each section on a new page in `printHTML`.
 - **A column break in Firefox** (`{break column}`): Firefox doesn't support `break-before: column`, so it ignores the
-  break and the column fills as usual. Column breaks work in Chromium and Safari, and will in the drawn pages once
-  #149 lands.
+  break and the column fills as usual. Column breaks work in Chromium and Safari.
 - **Page numbers in Firefox and Safari**, which don't draw `@page` margin boxes: the browser's own "Headers and
   footers" option is the fallback, and so is headless Chrome's footer template (below).
 - **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may
@@ -278,6 +280,46 @@ number pages with its own footer instead: `page.pdf({ …, displayHeaderFooter: 
 footerTemplate: '<div style="font: 9pt serif; width: 100%; text-align: center"><span class="pageNumber"></span></div>' })`
 with `printDocument(…, { pageNumbers: false })`. `test/browser/print.check.cjs` makes the demo's sample article into a
 PDF this way and checks its pages, captions, and equation numbers.
+
+## Pages layout
+
+View → Layout → **Pages** shows the preview as pages of the paper's size, as they print: the print stylesheet, the
+document's paper and margins, and its six header and footer slots, with page and column breaks, sections (on a new
+page, continuous, or on an odd or even page, with a blank page between when needed), and sections in columns. **Web**
+is the preview as before, flowing as a site shows it. Which one the editor starts with, and which it offers, is the
+app's choice, not the document's: `pageView: { default: 'web' | 'pages', offer: ['web', 'pages'] }` (a CMS: Web; a
+paper app such as docs.inator: Pages). The writer can switch; it's never saved in the page. `editor.pageView` reads and
+sets it.
+
+Browsers don't show CSS paged media on screen, so `src/editor/paginate.js` lays the paper article into page boxes
+itself, measuring as it goes. Each block goes on the page while it fits; a paragraph or list item that doesn't is split
+at a line (never inside a word, leaving at least two lines); lists, quotes, boxes, columns, notes, and tables (by rows,
+their header repeated) are split between their parts; headings, figures, equations, and code are kept whole, and a
+heading is kept with what follows. In a section with columns, the columns are balanced on each page and go on across
+the page break. Each page then gets its slots (`src/editor/pages.js`). It runs once typing pauses and the browser is
+idle, in steps that give way to typing, and a newer run stops an older one; the pages are built off screen and then
+swapped in, so a long document doesn't lag typing. The pages sit in a shadow root with the print stylesheet adopted
+(allowed under a strict CSP; no inline styles or handlers), scaled to the pane's width as a picture is, so their lines
+break as they print. Scrolling the text and the pages keeps them roughly in step, as in Web.
+
+A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
+Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
+section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
+editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
+than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
+small line under it). Insert → Header or footer writes a block at the cursor. A section break's `first_page:`
+(`same`, `no_header`, or `blank`) and the document's "Section first pages" say what each section's first page carries.
+See [document settings, "Page"](document-settings.md#page).
+
+**Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
+are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
+of paper (`@page { margin: 0 }`), so Firefox and Safari, which draw no CSS margin boxes, print the same headers and
+footers, and restarts and section counts work. Otherwise it prints as before (above). `file: { print: { pages: false
+} }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
+header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
+
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
+latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
 
 ## The Edit menu
 

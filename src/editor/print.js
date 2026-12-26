@@ -9,11 +9,15 @@
 // settings, options) renders the Markdown and calls printHTML in one step. See docs/editor.md, "Printing and PDF".
 //
 // What CSS can't do (Chromium, Dec 2026): notes at the foot of their page (no `float: footnote`), so footnotes print
-// where the settings draw them on screen (with `placement.footnotes: page_foot`, at the end of their section); a blank page to reach an odd or even page (break-after: right and left break the page, nothing more);
-// a running head that changes with each section (no string-set); and page numbers in browsers without @page margin
-// boxes (Firefox, Safari), where the browser's own header and footer are the fallback.
+// where the settings draw them on screen (with `placement.footnotes: page_foot`, at the end of their section); a blank
+// page to reach an odd or even page (break-after: right and left break the page, nothing more); a running head that
+// follows each heading (no string-set; a section's title works, by named pages: pages.js); restarting or offsetting
+// page numbers, or counting a section's pages; and page numbers in browsers without @page margin boxes (Firefox,
+// Safari), where the browser's own header and footer are the fallback. The editor's Pages layout (paginate.js) draws
+// pages itself, and File → Print prints those when a document needs what CSS can't do.
 
 import { BOX_CSS, checkBoxOption } from './box.js';
+import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // A string for a CSS `content:` value: quotes and backslashes escaped, line breaks and controls dropped.
@@ -32,20 +36,22 @@ const LETTER_REGIONS = new Set(['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 
 const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:mm|cm|in|pt|pc|px))$/;
 
 /**
- * The page: its size and margins. From the given page (a host's print options), then the document's settings if they
- * carry a `page` group (not a setting yet: docs/document-settings.md lists page setup under "Not now"), then the
- * locale: Letter in the US, Canada, and the other countries that use it, A4 everywhere else.
+ * The page: its size and margins. From the document's settings (`page.size` and `page.margin.*`, docs/document-settings.md,
+ * "Page"), where they say more than "auto" and "the paper's own"; then the given page (a host's print options); then
+ * the locale: Letter in the US, Canada, and the other countries that use it, A4 everywhere else.
  * @param {{ page?: { size?: string, margin?: string | { top, right, bottom, left } }, settings?: object, locale?: string }} [given]
  * @returns {{ size: string, width: string, height: string, margin: { top: string, right: string, bottom: string, left: string } }}
  */
 export function pageSetup({ page, settings, locale } = {}) {
-  const want = { ...(settings && typeof settings.page === 'object' ? settings.page : {}), ...(page && typeof page === 'object' ? page : {}) };
+  const doc = settings && typeof settings.page === 'object' && settings.page ? settings.page : {};
+  const host = page && typeof page === 'object' ? page : {};
   const region = (/[-_]([A-Za-z]{2})\b/.exec(String(locale || '')) || [])[1];
   const byLocale = region && LETTER_REGIONS.has(region.toUpperCase()) ? 'letter' : 'a4';
-  const paper = PAPER[String(want.size || '').toLowerCase()] || PAPER[byLocale];
-  const m = want.margin, sides = ['top', 'right', 'bottom', 'left'];
+  const paper = PAPER[String(doc.size || '').toLowerCase()] || PAPER[String(host.size || '').toLowerCase()] || PAPER[byLocale];
+  const sides = ['top', 'right', 'bottom', 'left'];
   const ok = v => typeof v === 'string' && LENGTH.test(v.trim()) ? v.trim() : null;
-  const margin = Object.fromEntries(sides.map(s => [s, ok(typeof m === 'object' && m ? m[s] : m) || (typeof paper.margin === 'object' ? paper.margin[s] : paper.margin)]));
+  const side = (m, s) => ok(typeof m === 'object' && m ? m[s] : m);
+  const margin = Object.fromEntries(sides.map(s => [s, side(doc.margin, s) || side(host.margin, s) || (typeof paper.margin === 'object' ? paper.margin[s] : paper.margin)]));
   return { size: paper.name, width: paper.width, height: paper.height, margin };
 }
 
@@ -206,26 +212,40 @@ export function boxValueCSS(html) {
   return [...rules].join('\n');
 }
 
+/** The running title ({title} in a header or footer): the runningHead given (false: none), else the title, shortened. */
+export function runningTitle(o = {}) {
+  const head = o.runningHead === false ? '' : String(o.runningHead || o.title || '').trim();
+  return head.length > 70 ? head.slice(0, 68).replace(/\s+\S*$/, '') + '…' : head;
+}
+
+// The article's sections, when the headers and footers need them in CSS (a slot uses {section}, or a section break
+// sets slots of its own): each gets a named page.
+function printSections(o) {
+  const level = o.settings?.numbering?.section_level || 2;
+  const sections = htmlSections(paperArticle(o.article, o), level);
+  return { sections, named: sections.length > 1 && usesSection(o.settings, sections) };
+}
+
 /**
- * The whole print stylesheet: PRINT_CSS, then the page (size, margins, page numbers in the footer, the title as a
- * running head from the second page).
- * @param {object} [o]  As printHTML's options: page, settings, locale, title, runningHead (false: none), pageNumbers
- *   (false: none), and article (its boxes' custom values become rules: boxValueCSS).
+ * The whole print stylesheet: PRINT_CSS, then the page: its size and margins, and the six header and footer slots of
+ * the document's settings (`page.header.*` and `page.footer.*`) as @page margin boxes (pages.js, pageBoxCSS). The
+ * built-in slots are the title at the upper right from the second page and the page number at the foot.
+ * @param {object} [o]  As printHTML's options: page, settings, locale, title, date, author, runningHead (false: none),
+ *   pageNumbers (false: none), and article (its boxes' custom values become rules: boxValueCSS; its sections, named pages).
  */
 export function printCSS(o = {}) {
   const p = pageSetup(o);
   const m = p.margin;
-  const head = o.runningHead === false ? '' : String(o.runningHead || o.title || '').trim();
-  const short = head.length > 70 ? head.slice(0, 68).replace(/\s+\S*$/, '') + '…' : head;
   const face = SERIF.replace(/"/g, "'");
   const values = boxValueCSS(o.article);
+  const { sections, named } = printSections(o);
+  const pages = pageBoxCSS(o.settings, { setup: p, title: runningTitle(o), date: formatDate(o.date, o.locale), author: o.author || '',
+    sections, named, pageNumbers: o.pageNumbers !== false, face });
+  const sectionRules = named ? '\n' + sections.slice(1).map((x, i) => `.di-paper .di-section-${i + 1} { page: di-section-${i + 1}; }`).join('\n') : '';
   return `${PRINT_CSS}
 ${BOX_CSS.trim()}
-${PRINT_BOX_CSS}${values ? '\n' + values : ''}
-@page { size: ${p.width} ${p.height}; margin: ${m.top} ${m.right} ${m.bottom} ${m.left};${o.pageNumbers === false ? '' : `
-  @bottom-center { content: counter(page); font: 9pt/1 ${face}; color: #000; vertical-align: top; padding-top: 6mm; }`}${short ? `
-  @top-right { content: ${cssString(short)}; vertical-align: bottom; padding-bottom: 5mm; font: italic 8.5pt/1 ${face}; color: #333; }` : ''} }
-@page :first { @top-right { content: none; } }
+${PRINT_BOX_CSS}${values ? '\n' + values : ''}${sectionRules}
+${pages}
 @media screen {
   html { background: #e9e7e3; }
   body { box-sizing: border-box; width: ${p.width}; min-height: ${p.height}; margin: 2rem auto; padding: ${m.top} ${m.right} ${m.bottom} ${m.left};
@@ -245,8 +265,8 @@ ${PRINT_BOX_CSS}${values ? '\n' + values : ''}
 export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
   let out = String(html ?? '');
   // A break's marker: <div class="di-break …" role="separator" aria-label="Page break"><span>Page break</span></div>.
-  out = out.replace(/<div class="(di-break[^"]*)" role="separator" aria-label="[^"]*"><span>[^<]*<\/span><\/div>/g,
-    (m, cls) => `<div class="${cls}" aria-hidden="true"></div>`);
+  out = out.replace(/<div class="(di-break[^"]*)" role="separator" aria-label="[^"]*"((?: data-di-[a-z-]+="[^"]*")*)><span>[^<]*<\/span><\/div>/g,
+    (m, cls, slots) => `<div class="${cls}" aria-hidden="true"${slots}></div>`);
   out = out.replace(/<\/?citation-inspector\b[^>]*>/g, '');
   // A box copied from the preview carries its custom values twice: as data-di-box-* (kept: printCSS turns them into
   // rules) and as the style attribute applyBoxStyles set there, which a strict CSP refuses in the print frame.
@@ -279,16 +299,20 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
  * @param {boolean} [o.referencesNumbered]  The references as a numbered list (numeric citation styles); default a
  *   list with hanging indents and no numbers.
  * @param {boolean} [o.justify]  Justified text, hyphenated (default true); false: ragged right.
- * @param {string|false} [o.runningHead]  The running head (default: the title; false: none).
- * @param {boolean} [o.pageNumbers]  Page numbers in the footer (default true).
+ * @param {string|false} [o.runningHead]  What {title} reads in a header or footer (default: the title; false: nothing).
+ * @param {boolean} [o.pageNumbers]  Page numbers in headers and footers (default true; false: {page} and the other
+ *   numbers read as nothing).
+ * @param {string} [o.date]  {date}: an ISO date is written out long, in the locale (default: today).
+ * @param {string} [o.author]  {author}.
  * @param {string} [o.notesHeading]  The footnotes' heading (default "Notes").
  * @param {boolean} [o.css]  Inline the stylesheet (default true).
  * @param {string} [o.articleClass]  More classes for the article (the site's previewClass).
  */
 export function printHTML(o = {}) {
   const css = o.css === false ? '' : `<style>\n${printCSS(o)}\n</style>\n`;
-  const cls = ['di-article', 'di-paper', o.referencesNumbered && 'di-refs-numbered', o.justify === false && 'di-ragged',
-    ...String(o.articleClass || '').split(/\s+/).filter(c => /^[\w-]+$/.test(c) && !['di-article', 'di-paper'].includes(c))].filter(Boolean).join(' ');
+  const cls = paperClass(o);
+  const { sections, named } = printSections(o);
+  const body = named ? sections.map((x, i) => `<div class="di-section di-section-${i}">${x.html}</div>`).join('') : paperArticle(o.article, o);
   return `<!DOCTYPE html>
 <html lang="${esc(o.lang || 'en')}" data-di-theme="light"${o.urls ? ' class="di-urls"' : ''}>
 <head>
@@ -298,9 +322,15 @@ export function printHTML(o = {}) {
 ${css}</head>
 <body>
 <article class="${esc(cls)}">
-${paperArticle(o.article, o)}
+${body}
 </article>
 </body>
 </html>
 `;
+}
+
+/** The paper article's classes: di-article di-paper, then di-refs-numbered, di-ragged, and the site's own (articleClass). */
+export function paperClass(o = {}) {
+  return ['di-article', 'di-paper', o.referencesNumbered && 'di-refs-numbered', o.justify === false && 'di-ragged',
+    ...String(o.articleClass || '').split(/\s+/).filter(c => /^[\w-]+$/.test(c) && !['di-article', 'di-paper'].includes(c))].filter(Boolean).join(' ');
 }

@@ -13,11 +13,12 @@
 // Content Security Policy is strict.
 import { SETTINGS, LAYER_NAMES, BUNDLES, END_PARTS, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue, sameValue, shortValue, inTextKind, endOrder, appendicesMove } from './document.js';
 import { makeDisclosure } from './disclosure.js';
+import { pageSection } from './page-settings.js';
 
 /**
  * The dialog's tabs, in order: the setting groups (document.js `group`) each holds, and the settings that go in a
  * disclosure, closed by default, below the common ones. A tab whose groups have no settings yet shows `empty`: Layout
- * fills when the `layout` group lands (#146's `layout.clear_at`), Page when the paged preview adds a `page` group.
+ * fills when the `layout` group lands (#146's `layout.clear_at`). Page holds the `page` group, arranged by page-settings.js.
  * A group added to SETTINGS shows in its tab with no change here.
  */
 export const DOCUMENT_TABS = Object.freeze([
@@ -166,6 +167,14 @@ const LONG_HINT = 70;
  *   null (or none given) leaves the example out.
  * @param {(message: string) => boolean} [bridge.confirm]  Asks before choosing a bundle again undoes changes
  *   (default: the browser's confirm).
+ * @param {string} [bridge.focusSetting]  A Page setting's path to open at (a header or footer clicked in Pages): the
+ *   Page tab, that slot chosen and its text focused.
+ * @param {() => object} [bridge.pageSample]  { title, date, author, pages, sections, section } for the Page tab's
+ *   small page and its notes on the section being written in (page-settings.js).
+ * @param {(settings: object, o?: { ownMargins?: boolean }) => object} [bridge.pageSetup]  The page these settings give
+ *   (print.js's pageSetup), for the Page tab's small page; `ownMargins`: without the document's own margins.
+ * @param {(path: string) => void} [bridge.editSlot]  Go to, or write, the block for a header or footer slot in the
+ *   section being written in ("Edit for this section in the text"); called after the dialog closes.
  * @param {string} [bridge.tab]  The tab to open on (a DOCUMENT_TABS id); else the session's last, else General.
  * @param {Storage|null} [bridge.store]  Where the last tab and the disclosures are remembered (sessionStorage).
  */
@@ -309,10 +318,15 @@ export function openDocumentSettings(bridge) {
     } else {
       const listId = rid + '-list';
       const list = el('datalist', { id: listId }, (s.suggestions || []).filter(Boolean).map(w => el('option', { value: w })));
-      control = el('input', { type: 'text', id: rid, class: 'di-short', list: listId, maxlength: String(s.max), autocomplete: 'off', spellcheck: 'false', 'aria-describedby': describedBy, disabled: !readable });
+      // A word, a length (page.margin.*), or a header or footer's template (page.header.*, page.footer.*).
+      control = el('input', { type: 'text', id: rid, class: s.type === 'template' ? 'di-slot-input' : 'di-short', list: s.suggestions ? listId : null, maxlength: String(s.max), autocomplete: 'off',
+        spellcheck: s.type === 'template' ? 'true' : 'false', placeholder: s.placeholder || null, 'aria-describedby': describedBy, disabled: !readable });
       control.addEventListener('input', () => {
-        const v = control.value;
-        if (!validValue(s, v)) { note.textContent = s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.'; note.hidden = false; control.setAttribute('aria-invalid', 'true'); return; }
+        const v = s.type === 'length' ? control.value.trim() : control.value;
+        if (!validValue(s, v)) {
+          note.textContent = s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
+          note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
+        }
         control.removeAttribute('aria-invalid');
         changed(s, v);
       });
@@ -379,6 +393,7 @@ export function openDocumentSettings(bridge) {
     };
     return { box, draw, tab };
   }
+  let pageUI = null;
   const tabs = DOCUMENT_TABS.map(t => {
     const tab = el('button', { type: 'button', role: 'tab', id: `${id}-tab-${t.id}`, 'aria-controls': `${id}-panel-${t.id}`, 'aria-selected': 'false', tabindex: '-1', text: t.label, class: 'di-doc-tab', 'data-tab': t.id });
     const panel = el('div', { role: 'tabpanel', id: `${id}-panel-${t.id}`, 'aria-labelledby': tab.id, class: 'di-doc-panel', hidden: true, 'data-tab': t.id });
@@ -389,7 +404,15 @@ export function openDocumentSettings(bridge) {
     // The settings, and beside them (above them in a narrow dialog) the tab's live example, if it has one.
     const body = el('div', { class: 'di-doc-settings' });
     if (!mine.length) body.append(el('p', { class: 'di-hint di-doc-empty', text: t.empty || 'Nothing to set here yet.' }));
-    if (t.id === 'counts') {
+    if (t.id === 'page' && mine.length) {
+      // Page: paper, the headers and footers chosen on a small page, first pages, then margins and numbering tucked
+      // away (page-settings.js).
+      pageUI = pageSection({ el, rowEls: new Map(mine.map(s => [s.path, row(s)])), rows, id, readable, sample: bridge.pageSample, setupFor: bridge.pageSetup, announce: bridge.announce,
+        disclosure: o => makeDisclosure(el, { ...o, key: 'document-settings:' + o.key, store }),
+        editInText: typeof bridge.editSlot === 'function' ? path => editSlot(path) : null });
+      for (const d of pageUI.disclosures) disclosures.push(d);
+      body.append(pageUI.element);
+    } else if (t.id === 'counts') {
       // Which parts count: a compact grid of checkboxes, then the word limit and the rest.
       const parts = common.filter(s => s.type === 'flag');
       if (parts.length) body.append(el('fieldset', { class: 'di-doc-group di-doc-parts' }, [el('legend', { text: 'Counted in the word count' }), ...parts.map(row)]));
@@ -489,7 +512,18 @@ export function openDocumentSettings(bridge) {
     if (dirty) { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     else { save.setAttribute('aria-disabled', 'true'); save.title = readable ? 'Nothing has changed yet' : 'These settings can’t be changed here'; }
     error.textContent = '';
+    pageUI?.update(r.settings);
     bridge.preview(draft);
+  }
+  // "Edit for this section in the text" (Page): what was changed here is kept (saved or applied), then the dialog
+  // closes and the editor goes to the block.
+  function editSlot(path) {
+    const dirty = readable && documentChanges(original, draft).paths.length > 0;
+    if (dirty) {
+      try { bridge.save(draft); } catch (err) { error.textContent = (saves ? 'Not saved: ' : 'Not applied: ') + (err?.message || err); return; }
+    }
+    close(dirty);
+    bridge.editSlot(path);
   }
 
   let closed = false;
@@ -518,12 +552,14 @@ export function openDocumentSettings(bridge) {
   // The tab to open on: the one asked for, else the session's last, else General.
   let remembered = null;
   try { remembered = store?.getItem(TAB_KEY); } catch { /* none */ }
-  const want = [bridge.tab, remembered].map(k => tabs.findIndex(x => x.t.id === k)).find(i => i >= 0);
+  const asked = bridge.focusSetting && pageUI && bridge.focusSetting.startsWith('page.') ? 'page' : bridge.tab;
+  const want = [asked, remembered].map(k => tabs.findIndex(x => x.t.id === k)).find(i => i >= 0);
   showTab(want ?? 0, false);
 
   bridge.root.append(dialog);
   sync();
   dialog.showModal();
-  tabs[current].tab.focus({ preventScroll: true });
+  if (bridge.focusSetting && rows.has(bridge.focusSetting) && pageUI && tabs[current].t.id === 'page') pageUI.focusSlot(bridge.focusSetting);
+  else tabs[current].tab.focus({ preventScroll: true });
   return dialog;
 }
