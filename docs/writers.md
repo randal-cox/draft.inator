@@ -9,12 +9,33 @@ A site chooses what its editor offers, so some items below may be missing from y
 prints its own way leaves those out of File, and Equation appears only where maths is on). ⌘ means Ctrl on Windows
 and Linux.
 
-Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · [Edit](#edit) · [View](#view) · [Format](#format) ·
-[Insert](#insert) · [Customize the toolbar](#customize-the-toolbar) · [Citations](#citations) · [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) ·
-[Tables](#tables) · [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) ·
-[Saving and versions](#saving-and-versions) · [When someone else saved too](#when-someone-else-saved-too) ·
-[Bringing in a Word file](#bringing-in-a-word-file) · [Importing typed citations](#importing-typed-citations) ·
-[Keys](#keys) · [In Sveltia CMS](#in-sveltia-cms) · [If something looks wrong](#if-something-looks-wrong)
+Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the-editor-at-a-glance) · [File](#file) ·
+[Edit](#edit) · [View](#view) · [Format](#format) · [Insert](#insert) · [Tools](#tools) · [Customize the toolbar](#customize-the-toolbar) · [Citations](#citations) ·
+[Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) · [Tables](#tables) ·
+[Count](#count) · [Compare versions and who wrote what](#compare-versions-and-who-wrote-what) · [Boxes](#boxes) ·
+[Comments](#comments) · [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) ·
+[Pages, headers, and footers](#pages-headers-and-footers) · [Saving and versions](#saving-and-versions) ·
+[When someone else saved too](#when-someone-else-saved-too) · [Bringing in a Word file](#bringing-in-a-word-file) ·
+[Importing typed citations](#importing-typed-citations) · [The context menu](#the-context-menu) · [Keys](#keys) ·
+[In Sveltia CMS](#in-sveltia-cms) · [If something looks wrong](#if-something-looks-wrong)
+
+## What's new in 0.6
+
+- **Writing with others:** [comments](#comments) on a stretch of text, with replies, urgent flags, and pictures;
+  [Compare versions and Who wrote what](#compare-versions-and-who-wrote-what); a
+  [Versions list](#saving-and-versions) with Recently deleted.
+- **Counting:** [Tools → Count…](#count), word and other limits, and a live limit meter above the text.
+- **Finding:** an [Edit menu](#edit) and a Find window you can move, with every match marked.
+- **Pages:** View → Layout → [Pages](#pages-headers-and-footers), with headers, footers, and page numbers, and the
+  Page tab in [Document settings](#file); [Print](#file) prints the article as a paper.
+- **Boxes and wrapping:** [boxes](#boxes) around text, with Padding, and [Stop wrapping](#stopping-the-wrap).
+- **Figures:** one [Figure dialog](#figures) that shows what it writes, with a licence menu, and
+  [live figures](#live-figures) drawn by the site.
+- **Moving things:** drag chips, or Alt+Shift+Arrow, and footnotes as chips, in [Tidy view](#view); a
+  [right-click menu](#the-context-menu) in the text.
+- **Citations:** a [Cue field](#citations), and suggestions that never replace your own cue.
+- **Dialogs** can all be [moved and resized](#the-editor-at-a-glance), and [keys](#keys) switch the arrangement
+  (⌘\, ⌥⌘1 to ⌥⌘4).
 
 ## The editor at a glance
 
@@ -29,7 +50,9 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
   readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
 - **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
   [The context menu](#the-context-menu).
-- **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
+- **The status line** at the bottom counts words, citations, comments ("3 comments": click for the list), and anything
+  to fix ("2 to fix": hover for the list). Where the page has a limit, a thin [meter](#count) above the text fills as
+  you write.
 - **Every dialog can be moved and resized.** Drag its title bar to move it (or Tab to the title bar and use the arrow
   keys). Drag the grip in its bottom-right corner, or its right or bottom edge, to make it bigger or smaller: on a large
   screen, give the Figure dialog more room and it spreads into two panels, or Document settings and a tab's example
@@ -52,7 +75,7 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 | **Export ▸ Markdown (.md)** | Downloads the text exactly as written |
 | **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and maths as the preview shows them, and its pictures inside it |
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
-| **Print…** (⌘P) | Prints just the article, without the editor around it, honouring page, column, and section breaks |
+| **Print…** (⌘P) | Prints the article as a paper, without the editor around it: page, column, and section breaks honoured, with page numbers. In Pages layout, or when the page has headers and footers of its own, it prints the pages as Pages shows them |
 
 **Document settings…** says how this text is numbered, worded, placed, cited, and counted, without touching what you
 wrote. Its tabs run down the left (across the top in a narrow window; the arrow keys move between them), and it
@@ -71,7 +94,8 @@ opens on the tab you last used:
 - **What counts:** what the word count includes, and a word limit.
 - **Layout:** the heading level at which text stops wrapping beside a floated figure or box (`##` and above by
   default; or never, leaving it to `{break wrap}`). See [Stopping the wrap](#stopping-the-wrap).
-- **Page:** nothing to set yet.
+- **Page:** the paper size, the headers and footers, the margins, first pages, and page numbers. See
+  [Pages, headers, and footers](#pages-headers-and-footers).
 
 Settings you rarely change are tucked into a closed box at the foot of each tab, such as **More numbering options**
 (where a section starts, the equation word, and what follows the number in a caption), with a one-line summary of
@@ -134,6 +158,7 @@ selected words (or the lines the cursor is on), and Undo takes it off again.
 | **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
 | **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
@@ -153,6 +178,18 @@ also add ones that are only in the menus, such as Heading 1, Code block, or Colu
 **Save** keeps it all; **Cancel** forgets it. The menus never change, so everything is still there.
 
 Your toolbar is kept in this browser for every document (or by the site, if it keeps it for you).
+
+## Tools
+
+| Item | What it does |
+|---|---|
+| **Count…** | Words, characters, paragraphs, and the things in your text, with any limits. See [Count](#count) |
+| **Comments…** | Every comment, with a filter. See [Comments](#comments) |
+| **Compare versions…** | Two versions side by side or inline. See [Compare versions and who wrote what](#compare-versions-and-who-wrote-what) |
+| **Who wrote what** | Your text underlined by who brought each stretch in |
+| **Check cues…** | Citations whose cue the site would word differently, with Use and Keep mine. See [Citations](#citations) |
+
+Compare and Who wrote what are there where the site keeps versions; a site may add tools of its own after these.
 
 ## Citations
 
@@ -204,18 +241,18 @@ it looks on top, then the form, then What it writes, folded away (open it to che
 
 1. Put the cursor on an empty line where the image belongs, and choose **Figure**.
 2. At the top, under **Image**, choose one the site already has, or **Upload an image**.
-3. Give it a **Label** (`fig:depth`), also at the top, to number it ("Figure 1") and refer to it with a
-   cross-reference.
-4. Under **Description** (open), fill in **Alt text**: what the image shows, for someone who can't see it. It's
-   required. Add a **Caption**.
-5. **Credit** (folded away) holds the image's **Credit**, **Licence**, and **Source**. Beside Licence, the small arrow
+3. Fill in **Alt text**: what the image shows, for someone who can't see it. It's required. Add a **Caption**, and a
+   **Label** (`fig:depth`) to number it ("Figure 1") and refer to it with a cross-reference. These are always at the
+   top, never folded away.
+4. **Credit** (folded away) holds the image's **Credit**, **Licence**, and **Source**. Beside Licence, the small arrow
    lists standard licences (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public
    domain, and All rights reserved, plus any the site adds): pick one to fill the field, or type your own.
-6. **Layout** (folded away) holds **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps**
+5. **Layout** (folded away) holds **Alignment** (left, right, centre, wide, full), **Width**, and whether text **wraps**
    around it; leave them for the site's usual layout. Insert.
 
 A folded group says what it holds in one line ("None given", "Centre, full width"), and the dialog remembers, until
-you close the page, which groups you like open.
+you close the page, which groups you like open. If something needs fixing (no alt text, say), the dialog says so
+beside its buttons, marks the field, and opens a folded group with the problem inside.
 
 The preview shows the image at once, before it's published. A caption can hold a citation, a cross-reference, and
 maths, written as in the article; citations in captions count as cited.
@@ -226,7 +263,8 @@ Where the site has its own drawings (a chart, a diagram drawn from numbers), the
 **Image** or **Live figure**. A live figure is drawn by the site's code from a few settings you choose; only the
 settings are written in your text.
 
-1. Choose **Figure**, then **Live figure**, and under **What it draws** pick one of the site's drawings.
+1. Choose **Figure**, then **Live figure**, and under **What it draws** pick one of the site's drawings (with only one,
+   the dialog names it: "Draws: Wave").
 2. Open **Settings** and change what you like (amplitude, frequency, colour, …). The figure is drawn as you type, and a
    value that won't do is marked where you typed it.
 3. Fill in the label, description, and credit as for an image. **Layout** (alignment, width, wrap) is folded away,
@@ -413,7 +451,9 @@ on that one tag, with no replies. It is kept as written and never shown.
 - **Breaks**, for a page that will be printed or saved as a PDF: Insert → Break puts one on a line of its own.
   `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
   (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
-  `{break column}` starts the next column. On screen each is a labelled line; in print the break happens and the line
+  `{break column}` starts the next column. A section break can also leave the header off its first page, or leave that
+  page blank (`first_page:no_header`, `first_page:blank`; in the Break dialog, "The section’s first page"). On screen each is a
+  labelled line; in print the break happens and the line
   isn't printed. In Tidy view each is a chip: click it to change or delete it. `{break wrap}` (Stop wrapping) is the
   one that works on screen too: see [Stopping the wrap](#stopping-the-wrap).
 
@@ -424,13 +464,20 @@ columns, and a header and footer on each page. It catches up a moment after you 
 pages as you see them.
 
 Every page has six places in its margins: upper left, centre, and right, and lower left, centre, and right. Set them in
-File → Document settings… → Page (or click a header or footer on a page, or **Headers and footers…** above the pages).
-Each place holds a little text, and tokens, which the buttons below the six boxes put in at the cursor:
-`{page}` (the page number), `{pages}` (how many), `{section}` (the section's title), `{section-page}` and
-`{section-pages}` (the page within its section, and how many the section has), `{title}`, `{date}`, and `{author}`. So
-"Page {page} of {pages}" reads "Page 3 of 12". The little page in the dialog shows them filled in. There too: the paper
-size, the margins, whether the first page has a header, and the page numbers (where they start, and whether they
-start again at each section).
+**File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** above the
+pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
+Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
+`{pages}` (how many), `{section}` (the section's title), `{section-page}` and `{section-pages}` (the page within its
+section, and how many the section has), `{title}`, `{date}`, and `{author}`. So "Page {page} of {pages}" reads "Page 3
+of 12"; the tab shows how it reads on page 2.
+
+The margins are the dashed lines on the small page: click one (the arrows show where) to set all four, with units
+(`20mm`, `0.75in`), or **Same on all sides**. Below the page: the paper size, **On the first page** (the same, no header,
+or blank), **Section first pages**, and, under **Page numbers**, the first number, the section numbering starts from,
+and whether it starts again at each section.
+
+For a logo, formatting, or anything more than a line, choose **Edit for this section in the text**: it goes to the
+section's block for that place, or writes one, so you can use the whole editor.
 
 A section (the part after a section break, Insert → Break) can have its own header or footer. Put a block anywhere in
 the section: the place on a line, the words on the next lines, and an end line.
@@ -441,9 +488,21 @@ Part two: {section}
 {header end}
 ```
 
-It holds for that section, and the sections after it keep it until one sets its own. It never shows in your text, only
-in the page margins, and it isn't counted as words. In Tidy view the two lines are chips and the words between are
-ordinary text. A section that starts part way down a page takes its header from the next page.
+**Insert → Header or footer** writes one at the cursor. It holds for that section, and the sections after it keep it
+until one sets its own. It shows only in the page margins, never in the preview's text, and it isn't counted as words.
+In Tidy view the two lines are chips and the words between are ordinary text. A section that starts part way down a
+page takes its header from the next page.
+
+A block can use `**bold**` and `*italic*`. One that starts with an image is laid out as a masthead: the image on the
+left, then a title in large type and a smaller line under it.
+
+```
+{header left}
+![Example Press](mark.svg)
+**Example Press**
+Working papers
+{header end}
+```
 
 ## Saving and versions
 
@@ -481,8 +540,6 @@ paste, Restore).
   already here; **Compare** compares one with your text now, or two with each other; **Restore** brings one back.
   **Undo** and **Redo** take back a delete, a rename, an import, or a put-back, until you leave the page (closing the
   list keeps them). To delete every version, tick the top checkbox on each page, then Delete.
-- Every window the editor opens (Find, a version, Document settings, a table, a citation, and the rest) can be moved:
-  drag its title, or Tab to the title and use the arrow keys.
 - If the same page is open in two tabs, both say so once. Each tab keeps its own changes, and its own versions, so
   neither overwrites the other. When you come back, the editor offers what each closed tab kept, one at a time.
 - An export (File → Export) says which version it came from, or "unsaved changes", at its end.
@@ -583,10 +640,13 @@ instead. A site can turn the arrangement keys off.
 | ⌘⌥M (Ctrl+Alt+M) | Comment on the selection |
 | ⌘Z, ⇧⌘Z | Undo, Redo |
 | ⌘F, ⌘G, ⇧⌘G | Find; next and previous match |
+| Enter, Shift+Enter, ⌥Enter | In the Find window: next match, previous match, a new line in Find or Replace |
 | ⌘P | Print (the article alone) |
 | ⌘\ | Write only, and back to the preview beside it (or below it, if you were using Stacked) |
 | ⌥⌘1, ⌥⌘2, ⌥⌘3, ⌥⌘4 | Side by side, Stacked, Write only, Preview only |
 | Shift+F10, or the menu key | The context menu at the cursor (Alt or Option with a right-click: the browser's own) |
+| ⌥⇧ and an arrow (Alt+Shift+Arrow) | In Tidy view: move the chip just after the cursor (Left and Right a word, Up and Down a block) |
+| Arrows on a dialog's title bar or corner grip | Move it, or resize it (Shift for bigger steps); Enter on the grip puts back its size |
 | Escape | Close a menu or dialog; leave Plain |
 | Arrows in the menu bar | Move between menus and items |
 
