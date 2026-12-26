@@ -42,7 +42,7 @@ Import and export.
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
 - [ ] DOCX import.
 - [ ] PDF import.
-- [ ] The Bug Wars test: Bug Wars imported, checked, and written back.
+- [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
 - [ ] Grouped review decisions for imports.
 - [ ] Clean Markdown export, with a list of what's lost.
 - [ ] DOCX export, the round trip with Google and Word, with a list of what's lost.
