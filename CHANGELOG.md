@@ -11,7 +11,17 @@
   them off. Pure parts in `src/editor/offered.js` (`layoutShortcut`, `toggleLayout`, `toggleLabel`,
   `layoutKeyNames`); `test/browser/arrangement-keys.check.cjs`; the demo takes `?layouts=` and `?layoutkeys=off`.
   The layout announcement no longer starts with "Layout:".
-
+- **Every dialog can be resized** (Randal, 25 Dec 2026: "all dialogs should be resizable so users can get a little
+  more space on a large screen"). The movable-dialogs hook (`watchDialogs`, floating.js) now also gives every dialog,
+  and the Find window, a grip in its bottom-right corner and resizable right and bottom edges, with pointer events;
+  from the keyboard, the grip's arrow keys resize it (Shift for 50 pixels) and the new size is said. It stays between
+  280 by 160 pixels and the window; its size is remembered for the session beside its place; a double-click on the
+  grip, or Enter on it, puts back its usual size. Its heading and buttons stay in view while the middle scrolls, at
+  any size (in dialogs that scrolled as a whole, such as Citation and Box, they used to scroll away). Columns follow
+  the dialog's width: the Figure dialog's two panels and Document settings' example as before, and the Equation and
+  Table dialogs' pairs stacked when narrow. Pure tests for clamping, keys,
+  edges, and the remembered size (test/dialogs.test.js); a browser check (test/browser/resize.check.cjs), passing in
+  Chromium and WebKit. Nothing a block reads or writes changes.
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
   contract); with no settings every page looks exactly as before.

@@ -29,6 +29,12 @@ Contents: [The editor at a glance](#the-editor-at-a-glance) · [File](#file) · 
 - **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
   [The context menu](#the-context-menu).
 - **The status line** at the bottom counts words, citations, and anything to fix ("2 to fix": hover for the list).
+- **Every dialog can be moved and resized.** Drag its title bar to move it (or Tab to the title bar and use the arrow
+  keys). Drag the grip in its bottom-right corner, or its right or bottom edge, to make it bigger or smaller: on a large
+  screen, give the Figure dialog more room and it spreads into two panels, or Document settings and a tab's example
+  sits beside its settings. From the keyboard, Tab to the grip and use the arrow keys (Shift for bigger steps). Double-click the grip, or press Enter on it, to put
+  back its usual size. Each kind of dialog opens again where you left it, at the size you left it, until you close the
+  page. However small you make it, its heading and its buttons stay in view, and the middle scrolls.
 
 ## File
 
@@ -82,7 +88,7 @@ Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste, and Select all; Undo reaches back
 is in File → Versions…. **Find…** (⌘F) and **Find in versions…** open the Find window.
 
 **The Find window** stays open while you write. Move it out of the way by dragging its title bar (or Tab to the title
-bar and use the arrow keys). Type what to find; Enter or **Next** goes to the next match, Shift+Enter or **Previous**
+bar and use the arrow keys), and resize it by its corner grip like any dialog. Type what to find; Enter or **Next** goes to the next match, Shift+Enter or **Previous**
 back, and ⌘G works from anywhere. Every match is marked in your text in yellow, and the one you're on in orange, with
 the preview marked too; untick **Show matches** to mark only the one you're on. **Case sensitive**, **Entire word**,
 and **Grep** (a pattern, for those who know them; `$1` in Replace puts back what its first brackets matched) change
