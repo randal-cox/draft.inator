@@ -20,6 +20,54 @@
   `aria-describedby` the tooltip while it shows); Escape hides it. A chip with a sentence drops its browser `title`
   tooltip, so there are never two. Nothing a block reads or writes changes. `test/explain.test.js`, one test per kind.
 
+## 0.6.0 · 2026-12-26 · Writing Together
+
+**Upgrading:** everything is additive, but a few pages can look different. A heading `#` or `##` after a floated
+figure or box now starts below it (the new document setting `layout.clear_at`, default 2; set 0 for never, or 3 for
+what boxes did before); add `.di-break-wrap, .di-clear { clear: both; }` to the site's CSS. Footnotes whose labels
+made the same id (`[^a.b]` and `[^a-b]`) now get `-2`, `-3`, … ids; others keep theirs. The Cite block replaces a
+stray second `cue:` instead of writing two. **Comments** are never published: a page may now carry `{comment …}` tags
+and a `{comment threads}` … `{comment end}` block at its end, so a host that renders pages without `renderArticle`
+(which strips them by default) must run `stripComments` first, and may check its output with `assertNoComments`. The
+editor now takes ⌘\ and ⌥⌘1 to ⌥⌘4 (Ctrl+\, Ctrl+Alt+1 to 4) for the arrangement; a host that uses those keys can pass
+`layoutKeys: false`. Boxes are spaced a little more roomily (padding `1em 1.25em`, was `.85rem 1.1rem`, and floated
+boxes keep 1.25rem from the text): a site that copied `BOX_CSS` or styles `.di-box` itself may want to update. **Pages
+layout** is offered by default (View → Layout: Web or Pages); the new `pageView` option ({ default, offer }) chooses
+which the editor starts with and offers. Documents may now carry a `page` group of settings (paper size, margins, six
+header and footer slots, first pages, and numbering) and `{header …}` … `{header end}` and `{footer …}` … `{footer
+end}` blocks in the text, which `renderArticle` turns into `<template class="di-slot">` elements; a host with its own
+renderer should know them before writers use them, or their lines show as text. One change of precedence for print: a
+document's own `page.size` and margins now beat the host's `page` print option (`auto` and empty margins still leave
+it to the option). The menubar now reads File, Edit, View, Format, Insert, Tools (Format before Insert), and a
+person's toolbar layout is kept in `localStorage` (`draft-inator:toolbar`) unless the host passes the new
+`toolbarStore` option. With versions on, File gains Revert and a Revert button sits beside Save (the new `file.revert`
+option, `false` to take it out). See docs/data-contract.md, whose additions since 0.5.0 are labelled 0.6.0.
+
+Writing with others, and for a page: **comments** on a stretch of text, with replies, resolving, avatars, and urgent
+flags, never published; **Tools → Count**, word and other limits, and a **live limit meter**; an **Edit menu**, a
+movable **Find window**, an inator-style **Versions list** with **Recently deleted**, and **Revert** to the last save
+or a named version; **Compare versions** and **Who wrote what**; the **merge view** when two saves meet; **`{box}`**
+borders and **`{break wrap}`** to stop wrapping; **live JavaScript figures** (`js:<name>`) and **one Figure dialog**
+for images and live figures, with a licence menu; **printing and PDF as a paper**; a **Pages layout** with headers and
+footers, page numbers, and a Page tab in Document settings; **movable and resizable dialogs**; **the toolbar and menus
+from one command registry**, Format before Insert, rows that wrap on small screens, and **Customize toolbar**; **keys
+for the arrangement** (⌘\ for Write only and back, ⌥⌘1–4); a **reworked Box dialog** with a Padding field; **drag
+chips**, **footnote chips**, and a **right-click menu** in the text (with Stop wrapping here after a floated figure or
+box); **cue suggestions**, which keep a writer's own cue, with a Cue field; **host options and events** for embedding
+(`insert`, `layouts`, and the `input` and `selection` events); **document settings** (placement of figures, tables,
+and footnotes, citation styles, and bundles, in a tabbed dialog), Word import with figure captions, the demo's **look
+switch**, and **bin/serve** by pull request number.
+
+- **The text pane's focus ring stays keyboard-only** (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue border round
+  the whole text pane). Once the keyboard had put the ring on the text, a click in the text left it on (focus was
+  already there, so nothing took it off); and a key used to leave the window (⌘Tab, ⌘⇧4 for a screenshot) counted
+  when the browser gave focus back to the text on return. A pointer pressed in the text now takes the ring off, and
+  leaving the window forgets the keys. None of the mouse's other ways back to the text brought it (dialogs closed,
+  moved, or resized; the context menu; Find; chips dragged or clicked; comment threads; Arrangement; Pages):
+  `test/browser/focus-ring.check.cjs` now covers each, in Chromium and WebKit, and File → Open…'s Bring in dialog.
+- **Stop wrapping in the context menu.** Insert ▸ Break ▸ has it beside Page, Column, and Section (#163), and with the
+  caret just after a floated figure or box (only there) the menu offers **Stop wrapping here** at the top, beside
+  Insert ▸. New `afterFloat(text, at, floatEnds)` in `breaks.js`. Nothing a block reads or writes in a page changes.
 - **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
   **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
   plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then

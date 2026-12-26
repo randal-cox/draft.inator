@@ -415,12 +415,13 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
 | `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n)`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
+| `afterFloat(text, at, floatEnds)` | Whether `at` is just after a floated figure or box (only spaces and line endings since one of `floatEnds`, and no `{break wrap}` next), where the context menu offers Stop wrapping here |
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
 ### box.js
 
-Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-unreleased)). Pure; Node, a Worker, and
+Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
 the browser alike.
 
 | Export | |
@@ -443,7 +444,7 @@ the browser alike.
 ### comments.js
 
 Comments, `{comment id:…}` … `{comment end | id:…}` in the text and `{comment threads}` … `{comment end}` at its end
-([the data contract](data-contract.md#comments-unreleased)). Never published. Pure; Node, a Worker, and the browser
+([the data contract](data-contract.md#comments-060)). Never published. Pure; Node, a Worker, and the browser
 alike.
 
 | Export | |
@@ -550,7 +551,7 @@ and Break ▸ inside Insert ▸: `{ id, label, icon, menu, section }`), `CONTEXT
 `{ kind, chip }`), `lineContext(text, at, { tables, boxes, inCode })` (the line it was opened on: `{ heading, list,
 quote, table, box, code }`), `contextMenuItems(ctx, added)` (the items for a context, with `'separator'` between
 sections, each submenu as `{ id, label, icon, submenu }`, and `checked` on items with a check; `ctx.has` says what the
-editor offers there, `ctx.line` the line, `ctx.chip` the chip, if any), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
+editor offers there, `ctx.line` the line, `ctx.chip` the chip, if any, and `ctx.afterFloat`, true where breaks.js `afterFloat` is, adds Stop wrapping here at the top), `lineFormat(text, start, end, what)` (Format ▸'s heading levels, Normal
 text, Quote, and lists, as one replacement `{ start, end, text, select }` that changes only the lines' marks),
 `createContextItems()` (the registry other features add to: `add(item)` returns a remover, `remove(id)`, `list()`),
 `resolveContextMenu(options)` (the `contextMenu` option, checked: `{ on, items, problems }`), and

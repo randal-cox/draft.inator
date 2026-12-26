@@ -31,7 +31,7 @@ import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, de
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { paginate, sheetCSS } from './paginate.js';
 import { readFrontMatter } from './yaml.js';
-import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML } from './breaks.js';
+import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
@@ -824,6 +824,12 @@ export function mountEditor(root, options = {}) {
   document.addEventListener('keydown', () => { keyed = true; }, true);
   document.addEventListener('pointerdown', () => { keyed = false; }, true);
   document.addEventListener('mousedown', () => { keyed = false; }, true);
+  // Two ways it stayed on, or came back, without the keyboard (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue
+  // border round the whole pane). A click in the text while the ring was on left it on, since focus was already there
+  // and no focusin came: a pointer pressed in the text now takes it off. And a key pressed to leave the window (⌘Tab,
+  // ⌘⇧4 for a screenshot) counted when the browser gave focus back to the text on return: leaving the window forgets it.
+  window.addEventListener('blur', () => { keyed = false; });
+  sourceBox.addEventListener('pointerdown', () => sourceBox.classList.remove('di-ring'));
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
   // A dialog's select gets the same treatment (editor.css: its ring only with di-ring). Safari and Chromium both match
@@ -2609,9 +2615,14 @@ export function mountEditor(root, options = {}) {
     const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
     const tidyOn = !!source.tidyOn;
     // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
-    const line = lineContext(v, a, { tables: findTables(v), boxes: findBoxes(v, { presets: BOX_PRESETS }).boxes, inCode: codeFinder(v) });
+    const boxes = findBoxes(v, { presets: BOX_PRESETS }).boxes;
+    const line = lineContext(v, a, { tables: findTables(v), boxes, inCode: codeFinder(v) });
+    // Just after a floated figure or box (its line, or its box's {box end}, then only blank lines): Stop wrapping here.
+    const floatEnds = kind !== 'empty' ? [] : [
+      ...(figure ? blocks(v).filter(b => b.kind === 'figure').filter(b => { try { const d = figure.fromBlock(b.match); return d.wrap && (d.align === 'left' || d.align === 'right'); } catch { return false; } }).map(b => b.end) : []),
+      ...boxes.filter(b => b.box.float === 'left' || b.box.float === 'right').map(b => b.close.end)];
     return {
-      kind, line, at: off + z, text: whole(),
+      kind, line, at: off + z, text: whole(), afterFloat: floatEnds.length > 0 && afterFloat(v, a, floatEnds),
       selection: { start: off + a, end: off + z, text: v.slice(a, z) },
       chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
       body: { chip, chips },
@@ -2637,6 +2648,7 @@ export function mountEditor(root, options = {}) {
     citation: () => { after(); COMMANDS.citation(); },
     reference: () => { after(); COMMANDS.reference(); },
     figure: () => { after(); COMMANDS.figure(); },
+    'wrap-here': () => COMMANDS['break-wrap'](),
     h1: ctx => formatLines(1, ctx), h2: ctx => formatLines(2, ctx), h3: ctx => formatLines(3, ctx), normal: ctx => formatLines(0, ctx),
     quote: ctx => formatLines('quote', ctx), ul: ctx => formatLines('ul', ctx), ol: ctx => formatLines('ol', ctx),
     'chip-edit': ctx => openChip(ctx.body.chip.from),
