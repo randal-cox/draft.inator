@@ -27,7 +27,11 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', comments: 'sample-comments.md' };
+// ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
+// stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
+// sample comment-only: the text is read only, and comments can still be added, answered, and resolved.
+const commentSample = sample === 'comments';
 const fetchSample = async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
 
 // ?sample=history: the essay with a made-up history (history.js): versions by Mara Ellison, Jun Park, Ada Quinn, and
@@ -117,6 +121,7 @@ const SAMPLES = [
   { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
   { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
   { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' },
+  { href: '?sample=comments', label: 'The same room with comments from Mara, Jun, and Ada (Tools → Comments…; ?mode=comment for comment-only)' },
   { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' }
 ];
 function openList() {
@@ -180,6 +185,16 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   reset: historySample ? () => { try { sessionStorage.setItem(HISTORY_RESET, '1'); } catch { /* reloads all the same */ } location.reload(); return new Promise(() => {}); } : load,
   // Who is writing: the demo's history sample says Mara Ellison (declared, not signed in); the others don't say.
   ...(historySample && { actor: PEOPLE.mara }),
+  ...(commentSample && { actor: PEOPLE.ada }),
+  // People's pictures beside comment authors (the `people` option): drawn, generic avatars under demo/editor/avatars/.
+  // The review bot has none, so it shows its initials, with a model's mark.
+  ...(commentSample && { people: {
+    [PEOPLE.mara.name]: { avatar: new URL('avatars/mara.svg', import.meta.url).href },
+    [PEOPLE.jun.name]: { avatar: new URL('avatars/jun.svg', import.meta.url).href },
+    [PEOPLE.ada.name]: { avatar: new URL('avatars/ada.svg', import.meta.url).href },
+    [PEOPLE.bot.id]: { name: PEOPLE.bot.name, kind: 'model' }
+  } }),
+  ...(new URLSearchParams(location.search).get('mode') === 'comment' && { mode: 'comment' }),
   // Save: the demo's stand-in for a host's save (nothing is sent; ?save=host says how much a real save would change),
   // refused with `conflict` after File → Simulate someone else's save, until the writer merges.
   save: hostSave,
@@ -222,11 +237,14 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     documentDefaults: { page: { size: 'a5', margin: { top: '22mm' }, first_page: 'same', header: { left: 'Example Press', right: '{section}' }, footer: { center: 'Page {page} of {pages}' } } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
   contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
+  // ?layouts=split,write: only those arrangements, as a host's `layouts` would; ?layoutkeys=off: no arrangement keys.
+  ...(new URLSearchParams(location.search).get('layouts') && { layouts: new URLSearchParams(location.search).get('layouts').split(',') }),
+  ...(new URLSearchParams(location.search).get('layoutkeys') === 'off' && { layoutKeys: false }),
   images: SAMPLE_IMAGES,
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.
   figures: { renderers: { wave }, licences: ['Used with permission'] },
-  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

@@ -2,13 +2,14 @@
 // (floating.js, watchDialogs on the editor's root), so each must open inside the editor where the hook sees it; ⌘F,
 // ⌘G, and ⇧⌘G heard on the window (edit-menu.js, findShortcut); the Versions list's pages (list-select.js); and
 // Recently deleted in the browser store (versions.js). Dragging and the arrow keys on a real dialog need a browser:
-// test/browser/find-and-versions.check.cjs opens the editor's dialogs and checks each is movable.
+// test/browser/find-and-versions.check.cjs opens the editor's dialogs and checks each is movable, and
+// test/browser/resize.check.cjs resizes them (the pure parts of resizing are tested here).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dialogKey } from '../src/editor/floating.js';
+import { dialogKey, clampSize, nudgeSize, edgeAt, sizeKey, readSize, writeSize, RESIZE } from '../src/editor/floating.js';
 import { findShortcut } from '../src/editor/edit-menu.js';
 import { pageOf, pageWith, listFooter, PAGE_SIZES, DEFAULT_PAGE_SIZE, headerState, cycleSelectAll } from '../src/editor/list-select.js';
 import { createBrowserVersions, memoryStore } from '../src/editor/versions.js';
@@ -59,6 +60,64 @@ test('a dialog’s place is remembered by its kind', () => {
   assert.equal(dialogKey({ className: 'di-v-dialog di-v-detail' }), 'draft-inator:dialog:di-v-dialog');
   assert.equal(dialogKey({ className: 'di-dialog' }, 'di-ask-title'), 'draft-inator:dialog:di-ask-title');
   assert.equal(dialogKey({ className: '' }), 'draft-inator:dialog:dialog');
+});
+
+test('a dialog’s size: never below the minimum, never past the window (from its corner, or fitting it anywhere)', () => {
+  const view = { width: 1400, height: 900 };
+  assert.deepEqual(clampSize({ width: 700.4, height: 500.6 }, view), { width: 700, height: 501 }, 'whole pixels');
+  assert.deepEqual(clampSize({ width: 10, height: -40 }, view), { width: RESIZE.minWidth, height: RESIZE.minHeight }, 'the minimum');
+  assert.deepEqual(clampSize({ width: 5000, height: 5000 }, view), { width: 1400 - 16, height: 900 - 16 }, 'the window less a margin each side');
+  assert.deepEqual(clampSize({ width: 5000, height: 5000 }, view, { at: { left: 220, top: 115 } }), { width: 1400 - 8 - 220, height: 900 - 8 - 115 }, 'from its top-left corner to the far edges');
+  assert.deepEqual(clampSize({ width: 600, height: 400 }, { width: 200, height: 120 }), { width: 184, height: 104 }, 'a window smaller than the minimum wins');
+  assert.deepEqual(clampSize({ width: 600, height: 400 }, view, { at: { left: 1395, top: 895 } }), { width: 0, height: 0 }, 'no room is no size, never negative');
+  assert.deepEqual(clampSize({ width: NaN, height: undefined }, view), { width: RESIZE.minWidth, height: RESIZE.minHeight });
+  assert.deepEqual(clampSize({ width: 300, height: 300 }, view, { minWidth: 400, minHeight: 100, margin: 0 }), { width: 400, height: 300 });
+});
+
+test('a dialog’s size from the keyboard: Right and Left wider and narrower, Down and Up taller and shorter, Shift further', () => {
+  const s = { width: 600, height: 400 };
+  assert.deepEqual(nudgeSize(s, 'ArrowRight'), { width: 610, height: 400 });
+  assert.deepEqual(nudgeSize(s, 'ArrowLeft', { shift: true }), { width: 550, height: 400 });
+  assert.deepEqual(nudgeSize(s, 'ArrowDown'), { width: 600, height: 410 });
+  assert.deepEqual(nudgeSize(s, 'ArrowUp', { shift: true }), { width: 600, height: 350 });
+  assert.equal(nudgeSize(s, 'Enter'), null);
+  assert.equal(nudgeSize(s, 'a'), null);
+});
+
+test('a dialog’s edges: the right, the bottom, and the corner where they meet', () => {
+  const box = { right: 800, bottom: 600 };
+  assert.equal(edgeAt({ x: 798, y: 300 }, box), 'e');
+  assert.equal(edgeAt({ x: 400, y: 595 }, box), 's');
+  assert.equal(edgeAt({ x: 795, y: 599 }, box), 'se');
+  assert.equal(edgeAt({ x: 790, y: 300 }, box), '', 'not near enough');
+  assert.equal(edgeAt({ x: 801, y: 300 }, box), '', 'past the edge (a scroll bar, or outside)');
+  assert.equal(edgeAt({ x: 790, y: 300 }, box, 12), 'e', 'a wider band');
+});
+
+test('a dialog’s size is remembered for the session beside its place, and forgotten for its usual size', () => {
+  const store = new Map();
+  const storage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const key = dialogKey({ className: 'di-dialog di-jsfig-dialog di-resizable di-dlg-own-body di-sized' });
+  assert.equal(key, 'draft-inator:dialog:di-jsfig-dialog', 'the classes resizing adds never change its name');
+  assert.equal(sizeKey(key), 'draft-inator:dialog:di-jsfig-dialog:size', 'beside its place’s key');
+  assert.equal(readSize(storage, key), null, 'never resized');
+  assert.equal(writeSize(storage, key, { width: 1100.4, height: 699.6 }), true);
+  assert.deepEqual(readSize(storage, key), { width: 1100, height: 700 });
+  store.set(key, JSON.stringify({ left: 18, top: 58 }));
+  assert.deepEqual(readSize(storage, key), { width: 1100, height: 700 }, 'its place is kept apart');
+  assert.deepEqual(JSON.parse(store.get(key)), { left: 18, top: 58 }, 'and untouched');
+  assert.equal(writeSize(storage, key, null), true);
+  assert.equal(readSize(storage, key), null, 'forgotten: back to its usual size');
+  assert.equal(store.has(key), true, 'its place stays');
+  for (const bad of ['{', 'null', '{"width":0,"height":5}', '{"width":"a","height":5}', '[1,2]']) {
+    store.set(sizeKey(key), bad);
+    assert.equal(readSize(storage, key), null, bad);
+  }
+  assert.equal(readSize(null, key), null, 'no storage');
+  assert.equal(writeSize(null, key, { width: 1, height: 1 }), false);
+  const full = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); }, removeItem: () => { throw new Error('denied'); } };
+  assert.equal(readSize(full, key), null, 'private mode: not read');
+  assert.equal(writeSize(full, key, { width: 1, height: 1 }), false, 'private mode: not kept, and no error');
 });
 
 test('⌘F, ⌘G, and ⇧⌘G on the window: taken in the editor or from the page’s body, left alone elsewhere', () => {

@@ -429,7 +429,7 @@
 }
 :where(.di-article) .di-box {
   display: flow-root; box-sizing: border-box; max-width: 100%; margin: 1.25rem 0;
-  padding: var(--di-box-padding, var(--di-box-p, .85rem 1.1rem));
+  padding: var(--di-box-padding, var(--di-box-p, 1em 1.25em));
   border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-colour, var(--di-box-line, var(--di-line, #c9c3b8)));
   border-radius: var(--di-box-radius, var(--di-box-r, 6px));
   background: var(--di-box-bg, transparent);
@@ -437,13 +437,13 @@
 }
 :where(.di-article) .di-box > :first-child { margin-top: 0; }
 :where(.di-article) .di-box > :last-child { margin-bottom: 0; }
-:where(.di-article) .di-box-title { margin: 0 0 .5rem; font: 700 .78rem/1.3 var(--di-sans, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; }
+:where(.di-article) .di-box-title { margin: 0 0 .65rem; font: 700 .78rem/1.3 var(--di-sans, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; }
 .di-box-border-thin { --di-box-bw: 1px; } .di-box-border-medium { --di-box-bw: 2px; } .di-box-border-thick { --di-box-bw: 4px; }
 .di-box-style-solid { --di-box-style: solid; } .di-box-style-dashed { --di-box-style: dashed; } .di-box-style-dotted { --di-box-style: dotted; }
 .di-box-style-double { --di-box-style: double; --di-box-bw: 3px; } .di-box-style-double.di-box-border-thick { --di-box-bw: 5px; }
 .di-box-style-none { --di-box-style: none; }
 .di-box-radius-none { --di-box-r: 0; } .di-box-radius-small { --di-box-r: 3px; } .di-box-radius-medium { --di-box-r: 6px; } .di-box-radius-large { --di-box-r: 14px; }
-.di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .45rem .65rem; } .di-box-padding-medium { --di-box-p: .85rem 1.1rem; } .di-box-padding-large { --di-box-p: 1.4rem 1.75rem; }
+.di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .55em .8em; } .di-box-padding-medium { --di-box-p: 1em 1.25em; } .di-box-padding-large { --di-box-p: 1.5em 1.85em; }
 .di-box-colour-parchment { --di-box-line: var(--di-line-parchment); } .di-box-colour-sky { --di-box-line: var(--di-line-sky); }
 .di-box-colour-mint { --di-box-line: var(--di-line-mint); } .di-box-colour-rose { --di-box-line: var(--di-line-rose); }
 .di-box-colour-lilac { --di-box-line: var(--di-line-lilac); } .di-box-colour-stone { --di-box-line: var(--di-line-stone); }
@@ -454,9 +454,10 @@
 .di-box-fill-mint { --di-box-bg: var(--di-fill-mint); } .di-box-fill-rose { --di-box-bg: var(--di-fill-rose); }
 .di-box-fill-lilac { --di-box-bg: var(--di-fill-lilac); } .di-box-fill-stone { --di-box-bg: var(--di-fill-stone); }
 .di-box-fill-custom { --di-box-bg: color-mix(in srgb, var(--di-box-fill, transparent) var(--di-box-mix, 100%), var(--di-box-under, #ffffff)); }
-/* Floats first, so a width given beside them wins. */
-:where(.di-article) .di-box-float-left { float: left; width: 40%; max-width: 60%; margin: .3rem 1.5rem 1rem 0; }
-:where(.di-article) .di-box-float-right { float: right; width: 40%; max-width: 60%; margin: .3rem 0 1rem 1.5rem; }
+/* Floats first, so a width given beside them wins. A floated box keeps the same 1.25rem from the text beside and
+   below it as a box that doesn't float keeps above and below. */
+:where(.di-article) .di-box-float-left { float: left; width: 40%; max-width: 60%; margin: .3rem 1.25rem 1.25rem 0; }
+:where(.di-article) .di-box-float-right { float: right; width: 40%; max-width: 60%; margin: .3rem 0 1.25rem 1.25rem; }
 :where(.di-article) .di-box-width-fit { width: fit-content; }
 :where(.di-article) .di-box-width-full { width: auto; }
 :where(.di-article) .di-box-width-custom { width: var(--di-box-width, auto); }
@@ -832,7 +833,9 @@
 .di-equation-dialog .di-eq-palette { gap: .35rem; margin: .5rem 0; }
 .di-editor .di-equation-dialog .di-eq-keys button { padding: .15rem .4rem; }
 .di-eq-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: stretch; }
-@media (max-width: 40rem) { .di-eq-sides { grid-template-columns: 1fr; } }
+/* Side by side while the dialog is wide enough (its own width, so a resized dialog reflows); stacked when narrow. */
+.di-eq-form { container-type: inline-size; }
+@container (max-width: 35.5rem) { .di-eq-sides { grid-template-columns: 1fr; } }
 .di-eq-sides label, .di-eq-caption { display: block; font-weight: 600; margin-bottom: .3rem; }
 .di-eq-tex { width: 100%; box-sizing: border-box; font: .95rem/1.5 var(--di-mono, ui-monospace, monospace); padding: .5rem; }
 /* safe center: a long equation starts at the left edge and scrolls, rather than being cut off at both ends. */
@@ -864,17 +867,46 @@
 /* The preview catching up with a long article. */
 .di-editor .di-article.di-updating { opacity: .72; transition: opacity .15s .1s; }
 .di-ask { max-width: 32rem; }
-/* The Box dialog: two columns of choices, a live preview with text around the box, and what it writes. */
-.di-editor .di-dialog.di-box-dialog { width: min(48rem, calc(100vw - 32px)); max-width: none; }
-.di-box-dialog .di-box-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0 1.5rem; }
-.di-box-dialog .di-box-field { display: grid; gap: .2rem; align-content: start; margin: .3rem 0; }
-.di-box-dialog .di-box-field .hint { margin: 0; min-height: 1.1em; }
-.di-box-dialog .di-box-field input[type=text] { margin-top: .25rem; }
+/* The Box dialog (box-dialog.js), built like the Figure dialog: the form on the left (Preset, Title, and Label always in
+   view, then the Border & fill and Layout disclosures); on the right the Preview above What it writes. Stacked when
+   the body is narrow (a container query on the dialog's own width): the preview on top, the form, then What it writes.
+   The dialog never scrolls as a whole, so its heading and buttons stay in view; only the body scrolls. */
+.di-editor .di-dialog.di-box-dialog { width: min(60rem, calc(100vw - 32px)); max-width: none; overflow: hidden; }
+.di-boxdlg-form { display: flex; flex-direction: column; max-height: calc(100vh - 32px - 2rem - 2px); min-height: 0; }
+.di-boxdlg-form > h2, .di-boxdlg-form > .di-actions { flex: none; }
+.di-boxdlg-form > .di-actions { margin-top: 0; padding-top: .75rem; border-top: 1px solid var(--di-line); align-items: center; }
+.di-boxdlg-form > .di-actions > .di-boxdlg-problem { flex: 1 1 14rem; margin: 0; font-weight: 600; }
+.di-boxdlg-form > .di-actions > .di-boxdlg-problem:empty { flex-basis: 0; }
+.di-boxdlg-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 4px .75rem; margin: 0 -4px; container-type: inline-size; }
+.di-boxdlg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem 1.5rem; align-items: start; }
+.di-boxdlg-fields, .di-boxdlg-look, .di-boxdlg-side { min-width: 0; }
+.di-boxdlg-fields { display: grid; gap: .75rem; }
+.di-boxdlg-side { display: contents; }
+.di-boxdlg-look { order: -1; }
+.di-boxdlg-side > .di-boxdlg-writes { order: 1; }
+@container (min-width: 46rem) {
+  .di-boxdlg-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .di-boxdlg-fields { grid-column: 1; grid-row: 1; }
+  .di-boxdlg-side { display: flex; flex-direction: column; gap: .75rem; grid-column: 2; grid-row: 1; position: sticky; top: 0; }
+  .di-boxdlg-look, .di-boxdlg-side > .di-boxdlg-writes { order: 0; }
+}
+.di-boxdlg-top { display: grid; gap: .65rem; }
+.di-boxdlg-pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .65rem 1rem; }
+.di-boxdlg-field { display: grid; gap: .3rem; align-content: start; min-width: 0; }
+.di-editor dialog.di-dialog .di-boxdlg-field > label { margin: 0; }
+.di-editor dialog.di-dialog .di-boxdlg-field > [hidden] { display: none; }
+.di-boxdlg-error { margin: 0; font-size: .85rem; }
 .di-box-dialog [aria-invalid=true] { border-color: var(--di-error); }
-.di-box-dialog .di-box-stage { border: 1px dashed var(--di-line); border-radius: 8px; padding: .75rem 1rem; background: var(--di-bg); max-height: 16rem; overflow: auto; font-size: .9rem; }
-.di-box-dialog .di-box-stage .di-box { margin: .5rem 0; }
-.di-box-dialog .di-box-stage .di-box-float-left, .di-box-dialog .di-box-stage .di-box-float-right { margin-block: .2rem .5rem; }
-.di-box-dialog .di-box-filler { color: var(--di-muted); margin: 0; }
+/* A select left at Default shows what the preset gives, muted, as a placeholder would be. */
+.di-editor dialog.di-dialog select.di-boxdlg-default { color: var(--di-muted); }
+.di-boxdlg-kept, .di-boxdlg-around { margin: 0 0 .5rem; }
+.di-editor dialog.di-dialog h3[id$="-look"] { margin: 0 0 .3rem; font: 600 .95rem/1.3 var(--di-sans); }
+.di-box-dialog .di-box-stage { border: 1px dashed var(--di-line); border-radius: 8px; padding: 1rem 1.1rem; background: var(--di-bg); max-height: 26rem; overflow: auto; font-size: .92rem; line-height: 1.55; }
+/* The preview draws the box as the page does: the dialogs' own paragraph defaults mustn't reach its title. */
+.di-editor dialog.di-dialog .di-box-stage .di-box-title { letter-spacing: .07em; text-transform: uppercase; }
+.di-boxdlg-filler { color: var(--di-muted); margin: 0; }
+.di-editor dialog.di-dialog output.di-boxdlg-tag { display: block; margin: 0; padding: .5rem .6rem; border: 1px solid var(--di-line); border-radius: 6px;
+  background: var(--di-surface); color: var(--di-ink); font: 400 .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .di-break-dialog .di-break-columns { display: grid; gap: .25rem; margin: .5rem 0; }
 .di-break-dialog .di-break-columns select { justify-self: start; }
 .di-editor .di-danger { color: var(--di-error, #b3261e); }
@@ -1016,7 +1048,8 @@
 .di-tab-field .hint { margin: .2rem 0 0; font-size: .8rem; }
 .di-editor .di-tab-field input, .di-editor .di-tab-field select, .di-editor .di-tab-field textarea { width: 100%; box-sizing: border-box; }
 .di-tab-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
-@media (max-width: 40rem) { .di-tab-meta { grid-template-columns: 1fr; } }
+.di-tab-form { container-type: inline-size; }
+@container (max-width: 35.5rem) { .di-tab-meta { grid-template-columns: 1fr; } }
 .di-tab-area { margin: .7rem 0 .2rem; }
 /* Room on the right and below for the last column's and last row's "+". */
 .di-tab-scroll { overflow: auto; max-width: 100%; max-height: 55vh; padding: 0 .8rem .8rem 0; }
@@ -1144,6 +1177,16 @@
 .di-v-same .di-v-flag { display: inline; }
 /* A changed tag's options in words ("Figure 2 (wave): frequency 2 → 3"), above its raw change (diff-view.js). */
 .di-v-flag.di-v-opts { color: var(--di-ink); font-weight: 600; margin-bottom: .15rem; }
+/* Comparing versions with comments (comments.js threadChanges): the threads said in words above the text, and each
+   anchor a small chip in the text, never the raw tag or the threads' JSON. */
+.di-v-threads-box { margin: .4rem 0 .6rem; padding: .45rem .7rem; border-left: 3px solid var(--di-comment-line, #b7791f); background: var(--di-comment, rgb(234 179 8 / .12)); border-radius: 4px; }
+.di-v-threads-h { margin: 0 0 .25rem; font: 600 .8rem/1.3 var(--di-sans); color: var(--di-ink); }
+.di-v-threads { margin: 0; padding: 0 0 0 1.1rem; font: .82rem/1.45 var(--di-sans); }
+.di-v-thread-words { color: var(--di-muted); }
+.di-v-chip.di-v-comment { display: inline-block; margin: 0 .1em; padding: 0 .35em; font: .7rem/1.4 var(--di-sans); color: var(--di-muted); vertical-align: .1em;
+  border: 1px solid var(--di-comment-line, #b7791f); border-radius: 999px 999px 999px 2px; text-decoration: none; }
+.di-v-chip.di-v-comment-end { border-radius: 999px 2px 999px 999px; }
+ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-v-fold > summary { cursor: pointer; font: .8rem/1.4 var(--di-sans); color: var(--di-muted); margin: 0 0 .8rem; }
 .di-v-source { font: .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .di-v-source del, .di-v-source ins { display: block; }
@@ -1447,6 +1490,99 @@
 .di-editor .di-v-row > .di-v-item { margin: 0; border-color: transparent; border-radius: 0; background: transparent; }
 .di-editor .di-v-row > .di-v-item[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--di-accent); }
 
+/* Comments ({comment id:…} … {comment end | id:…}, comments.js; dialogs in comments-dialog.js). The commented words
+   are tinted and underlined in the preview, in the editor only: each overlapping comment adds its own tint and a
+   thicker underline, so overlaps show. Never in print or an export (the export takes the marks out; print shows the
+   words plainly). */
+:root, [data-di-theme="light"] { --di-comment: rgb(234 179 8 / .22); --di-comment-line: #b7791f; }
+@media (prefers-color-scheme: dark) { :root:not([data-di-theme="light"]) { --di-comment: rgb(250 204 21 / .2); --di-comment-line: #e3b341; } }
+[data-di-theme="dark"] { --di-comment: rgb(250 204 21 / .2); --di-comment-line: #e3b341; }
+.di-article mark.di-comment-mark { background: var(--di-comment); color: inherit; border-bottom: 2px solid var(--di-comment-line); padding: 0; cursor: pointer; }
+.di-article mark.di-comment-mark mark.di-comment-mark { border-bottom-width: 4px; }
+.di-article mark.di-comment-mark mark.di-comment-mark mark.di-comment-mark { border-bottom-width: 6px; }
+.di-article mark.di-comment-mark.di-comment-quiet { background: none; border: 0; cursor: auto; }
+.di-article mark.di-comment-mark.di-comment-resolved:not(.di-comment-quiet) { background: none; border-bottom: 2px dotted var(--di-muted); }
+.di-article mark.di-comment-mark:focus-visible, .di-article .di-comment-point:focus-visible { outline: 2px solid var(--di-focus); outline-offset: 1px; }
+/* An urgent thread: a small flag before its first highlighted word (and on its point). */
+.di-article mark.di-comment-mark.di-comment-urgent::before, .di-article .di-comment-point.di-comment-urgent::after { content: "⚑"; color: var(--di-error); font-size: .75em; vertical-align: super; margin-right: .1em; }
+.di-article .di-comment-point.di-comment-urgent { position: relative; }
+.di-article .di-comment-point.di-comment-urgent::after { position: absolute; left: .85em; top: -.5em; }
+.di-article .di-comment-point:not(.di-comment-quiet) { display: inline-block; width: .7em; height: .7em; margin: 0 .1em; vertical-align: super; border-radius: 50% 50% 50% 0;
+  background: var(--di-comment-line); cursor: pointer; }
+@media print {
+  .di-article mark.di-comment-mark { background: none !important; border: 0 !important; }
+  .di-article .di-comment-point, .di-article .di-comment-anchor { display: none !important; }
+  .di-article mark.di-comment-mark::before { content: none !important; }
+}
+.di-editor .di-dialog.di-comment-dialog { width: min(34rem, calc(100vw - 32px)); }
+.di-editor .di-dialog.di-comment-list { width: min(40rem, calc(100vw - 32px)); }
+.di-comment-dialog .di-comment-quote { margin: 0 0 .6rem; padding: .35rem .7rem; border-left: 3px solid var(--di-comment-line); background: var(--di-comment);
+  font: italic 1rem/1.4 var(--di-serif); }
+.di-comment-dialog .di-comment-state { margin: 0 0 .5rem; color: var(--di-muted); font-size: .85rem; }
+.di-comment-dialog .di-comment-state.di-comment-resolved::before { content: "✓ "; }
+.di-comment-dialog .di-comment-messages { list-style: none; margin: 0 0 .75rem; padding: 0; max-height: 40vh; overflow: auto; }
+.di-comment-dialog .di-comment-message { padding: .5rem 0; border-top: 1px solid var(--di-line); }
+.di-comment-dialog .di-comment-message:first-child { border-top: 0; }
+.di-comment-dialog .di-comment-meta { display: flex; align-items: center; gap: .3rem; margin: 0 0 .2rem; font-size: .8rem; color: var(--di-muted); }
+.di-comment-dialog .di-comment-meta strong { color: var(--di-ink); }
+.di-comment-dialog .di-comment-who { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
+/* A message's Markdown (comments.js parseMessage, built as nodes): a safe subset, set small and plain. */
+.di-comment-dialog .di-comment-text { margin: 0 0 0 1.9rem; overflow-wrap: anywhere; }
+.di-comment-dialog .di-comment-text p { margin: 0; }
+.di-comment-dialog .di-comment-text p + p { margin-top: .45rem; }
+.di-comment-dialog .di-comment-text code { font: .88em/1 var(--di-mono, ui-monospace, monospace); padding: .05em .3em; border-radius: 4px; background: var(--di-surface); border: 1px solid var(--di-line); }
+.di-comment-dialog .di-comment-text a { color: var(--di-accent); }
+/* Avatars (people.js, avatarNode): a small round picture, or initials on a colour worked out from the name; a model's
+   is square-cornered, with a small diamond. The colours are classes (no style attributes); a host's own colour comes
+   in through the CSSOM as --di-avatar-bg. */
+.di-editor .di-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.5rem; height: 1.5rem;
+  border-radius: 50%; overflow: visible; background: var(--di-avatar-bg, #64748b); color: #fff; font: 700 .62rem/1 var(--di-sans); letter-spacing: .02em; user-select: none; }
+.di-editor .di-avatar-img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
+.di-editor .di-avatar-pic { background: var(--di-surface); box-shadow: 0 0 0 1px var(--di-line); }
+.di-editor .di-avatar-c0 { --di-avatar-bg: #2563eb; } .di-editor .di-avatar-c1 { --di-avatar-bg: #0f766e; }
+.di-editor .di-avatar-c2 { --di-avatar-bg: #b45309; } .di-editor .di-avatar-c3 { --di-avatar-bg: #7c3aed; }
+.di-editor .di-avatar-c4 { --di-avatar-bg: #be123c; } .di-editor .di-avatar-c5 { --di-avatar-bg: #4d7c0f; }
+.di-editor .di-avatar-c6 { --di-avatar-bg: #0369a1; } .di-editor .di-avatar-c7 { --di-avatar-bg: #a21caf; }
+.di-editor .di-avatar-model { border-radius: 5px; }
+.di-editor .di-avatar-model::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; transform: rotate(45deg);
+  background: var(--di-accent); border: 1.5px solid var(--di-bg); }
+.di-comment-list .di-avatar { width: 1.25rem; height: 1.25rem; font-size: .55rem; }
+/* Toggle buttons (aria-pressed): Mark urgent, Urgent only, Show resolved. Quiet like Copy report; pressed, filled. */
+.di-comment-dialog .di-toggle { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.di-comment-dialog .di-toggle[aria-pressed="true"] { background: var(--di-accent); color: var(--di-accent-ink); }
+.di-comment-dialog .di-toggle .di-icon { width: 1rem; height: 1rem; }
+.di-comment-dialog .di-comment-urgent-toggle { padding: .3rem .4rem; border-color: transparent; color: var(--di-muted); }
+.di-comment-dialog .di-comment-urgent-toggle:hover:not(:disabled) { border-color: var(--di-line); }
+.di-comment-dialog .di-comment-urgent-toggle[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--di-error); }
+.di-comment-dialog .di-comment-urgent-toggle[aria-pressed="true"] .di-icon { fill: currentColor; }
+.di-comment-dialog .di-comment-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 .5rem; }
+.di-comment-dialog .di-comment-head .di-comment-state { margin: 0; }
+.di-comment-list .di-comment-flag { display: inline-flex; vertical-align: -.15em; margin-right: .3rem; color: var(--di-error); }
+.di-comment-list .di-comment-flag .di-icon { width: .9rem; height: .9rem; fill: currentColor; }
+.di-comment-dialog textarea, .di-comment-dialog input[type="text"], .di-comment-dialog input[type="search"] { width: 100%; box-sizing: border-box; font: inherit; }
+.di-comment-dialog label { display: block; margin: .5rem 0 .2rem; font-size: .85rem; font-weight: 600; }
+.di-comment-dialog .di-actions { flex-wrap: wrap; }
+.di-comment-dialog .di-actions .di-spacer { flex: 1; }
+.di-comment-dialog .di-comment-confirm { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; padding: .5rem; border: 1px solid var(--di-error); border-radius: 8px; }
+.di-comment-dialog .di-comment-confirm[hidden] { display: none; }
+.di-comment-list .di-comment-bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.di-comment-list .di-comment-bar input[type="search"] { flex: 1; }
+.di-comment-list .di-comment-count { margin: 0 0 .4rem; color: var(--di-muted); font-size: .85rem; }
+.di-comment-list .di-comment-rows { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: 1px solid var(--di-line); border-radius: 8px; }
+.di-comment-list .di-comment-rows li + li { border-top: 1px solid var(--di-line); }
+.di-comment-list .di-comment-row { display: grid; gap: .1rem; width: 100%; padding: .5rem .7rem; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.di-comment-list .di-comment-row:hover { background: var(--di-comment); }
+.di-comment-list .di-comment-row-quote { font: italic .95rem/1.3 var(--di-serif); }
+.di-comment-list .di-comment-row-first { display: block; font-size: .9rem; line-height: 1.45; }
+.di-comment-list .di-comment-row-first .di-comment-who { vertical-align: middle; margin-right: .4rem; }
+.di-comment-list .di-comment-row-first .di-comment-author { font-weight: 600; }
+.di-comment-list .di-comment-row-meta { font-size: .78rem; color: var(--di-muted); }
+.di-comment-list .di-comment-row.di-comment-resolved { opacity: .75; }
+.di-status .di-comment-count-button[hidden] { display: none; }
+/* Comment-only (mode: 'comment'): no formatting or insert buttons; the text reads as read only. */
+.di-editor.di-comment-only .di-row-format, .di-editor.di-comment-only .di-row-insert { display: none; }
+.di-editor.di-comment-only .di-source { background: var(--di-bg); }
+.di-comment-dialog::backdrop { background: rgb(0 0 0 / .12); }
 /* What reading a block repaired (a second cue:), said at the top of its form. */
 .di-editor .di-repair { margin: 0 0 .5rem; padding: .4rem .6rem; font-size: .88rem; color: var(--di-warn-ink); background: var(--di-warn-bg);
   border-left: 3px solid var(--di-warn-line); border-radius: 4px; }
@@ -1589,3 +1725,29 @@
 .di-doc-dialog .di-margin-editor .di-doc-row[hidden] { display: none; }
 .di-editor .di-doc-dialog .di-margin-editor input.di-short { width: 100%; box-sizing: border-box; font-family: var(--di-mono); }
 @media (max-width: 44rem) { .di-doc-dialog .di-page-slots { grid-template-columns: minmax(0, 1fr); } }
+/* Every dialog can be resized (floating.js, resizable): a grip in its bottom-right corner, and its right and bottom
+   edges. Its heading and its last row of buttons stay in view while the middle scrolls, at any size: in a dialog that
+   scrolls as a whole they are sticky, and its bottom padding becomes the strip that holds the grip (so the grip sits
+   in the corner however far it is scrolled); the Figure and Count dialogs scroll their own middle, and fill a resized
+   dialog. Resized, its columns follow its width (container queries). */
+.di-editor .di-resizable.di-dlg-scrolls { padding-bottom: 0; overflow: auto; }
+.di-editor .di-resizable .di-dlg-resize { position: sticky; bottom: 0; z-index: 3; height: var(--di-dlg-pb, 0px); min-height: 0;
+  margin: 0 calc(-1 * var(--di-dlg-pr, 0px)) 0 calc(-1 * var(--di-dlg-pl, 0px)); background: var(--di-dlg-bg, var(--di-bg)); }
+.di-editor .di-resizable.di-dlg-own-body > .di-dlg-resize { position: absolute; inset: auto 0 0 auto; width: 16px; height: 16px; margin: 0; background: none; }
+.di-editor .di-resizable .di-dlg-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0 0 10px 0; background: transparent; color: var(--di-muted); cursor: nwse-resize; touch-action: none; }
+.di-editor .di-resizable .di-dlg-grip::before { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px;
+  background: linear-gradient(135deg, transparent 0 45%, currentColor 45% 52%, transparent 52% 64%, currentColor 64% 71%, transparent 71% 83%, currentColor 83% 90%, transparent 90%); }
+.di-editor .di-resizable .di-dlg-grip:hover { color: var(--di-ink); background: transparent; }
+.di-editor .di-resizable .di-dlg-grip:focus { outline: none; }
+.di-editor .di-resizable .di-dlg-grip:focus-visible { outline: 3px solid var(--di-focus); outline-offset: -3px; color: var(--di-ink); }
+.di-editor .di-resizable[data-di-edge="e"] { cursor: ew-resize; }
+.di-editor .di-resizable[data-di-edge="s"] { cursor: ns-resize; }
+.di-editor .di-resizable[data-di-edge="se"] { cursor: nwse-resize; }
+.di-editor .di-resizable.di-resizing { user-select: none; }
+.di-editor .di-resizable .di-dlg-head { position: sticky; top: 0; z-index: 3; background: var(--di-dlg-bg, var(--di-bg));
+  box-shadow: 0 calc(-1 * var(--di-dlg-pt, 0px)) 0 0 var(--di-dlg-bg, var(--di-bg)); }
+.di-editor .di-resizable .di-actions.di-dlg-foot { position: sticky; bottom: var(--di-dlg-pb, 0px); z-index: 3; background: var(--di-dlg-bg, var(--di-bg)); }
+.di-editor .di-resizable.di-sized { box-sizing: border-box; max-width: none; max-height: none; }
+.di-editor .di-resizable.di-sized.di-dlg-own-body > form { height: 100%; max-height: none; }
+.di-editor .di-dlg-resize > .di-sr { bottom: 0; }

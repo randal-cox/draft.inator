@@ -130,3 +130,13 @@
 /* A header or footer block's lines (pages.js): dashed, like a page's margin, so they read as page furniture. */
 .di-tidy-slot { border-style: dashed; border-radius: 8px 8px 2px 2px; }
 .di-tidy-slot-end { border-style: dashed; border-radius: 2px 2px 8px 8px; color: var(--di-muted); }
+/* Comments: the anchors are chips (a speech-bubble corner); the commented words are tinted and underlined, deeper where
+   comments overlap. The words stay editable. */
+.di-tidy-cm { background: var(--di-comment, rgb(234 179 8 / .22)); border-bottom: 2px solid var(--di-comment-line, #b7791f); }
+.di-tidy-cm .di-tidy-cm { border-bottom-width: 4px; }
+.di-tidy-cm-resolved { background: none; border-bottom: 2px dotted var(--di-muted); }
+.di-tidy-chip.di-tidy-comment, .di-tidy-chip.di-tidy-comment-resolved { background: var(--di-comment, rgb(234 179 8 / .22)); border-color: var(--di-comment-line, #b7791f); border-radius: 999px 999px 999px 2px; border-bottom-width: 1px; font-size: .8em; }
+.di-tidy-chip.di-tidy-comment-resolved { background: none; color: var(--di-muted); }
+.di-tidy-chip.di-tidy-comment-end { border-color: var(--di-comment-line, #b7791f); border-radius: 999px 2px 999px 999px; color: var(--di-muted); font-size: .75em; }
+/* A resolved thread's chips with View → Show resolved comments off: very muted, still whole tags. */
+.di-tidy-chip.di-tidy-comment-hidden { background: none; border-color: transparent; color: var(--di-muted); opacity: .45; font-size: .7em; padding: 0 .15em; }
