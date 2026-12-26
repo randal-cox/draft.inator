@@ -291,18 +291,24 @@ insert row). With the cursor in a block quote or a list, the box goes around the
 so): a box can't go inside one. The dialog shows the box as it will look, with text around it, and what it will
 write:
 
-- **Preset:** a named look (Sidebar, Note, Warning, Read aloud, and any your site adds). The other choices change it
-  for this box only.
-- **Title:** a heading on the box's top line. Screen readers announce the box by it.
-- **Border**, **Border style**, **Border colour**, and **Fill:** thin, medium, or thick (or pixels); solid, dashed,
-  dotted, double, or none; a colour from the palette, which looks right in light and dark mode and prints lightly, or
-  a CSS colour of your own (`#f6edd6`). A value that isn't a colour is refused.
-- **Width:** fit the text, the full column, a share of it (40%), or a length (30em).
-- **Float:** left or right, and the text wraps around the box. It stops wrapping at the next heading of level 2 or
-  above (`#` or `##`; the document setting **Layout**, below), or where you put a `{break wrap}` line, and on a
-  narrow screen the box is full width.
-- **Label:** `box:name`, if you want to refer to it: `{ref box:name}` reads as the box's title. Boxes aren't
-  numbered.
+- **Preset**, **Title**, and **Label**, always at the top. The preset is a named look (Sidebar, Note, Warning,
+  Read aloud, and any your site adds); everything below changes it for this box only, and a field left at its default
+  shows what the preset gives, greyed ("Default: the preset's sky"). The title is a heading on the box's top line,
+  which screen readers announce it by. The label, `box:name`, is only for referring to the box: `{ref box:name}`
+  reads as its title (boxes aren't numbered).
+- **Border & fill** (closed, with a line saying what it holds, such as "thin solid sky, fill sky"): **Border** thin,
+  medium, or thick (or pixels); **Border style** solid, dashed, dotted, double, or none; **Border colour** and
+  **Fill**, a colour from the palette, which looks right in light and dark mode and prints lightly, or a CSS colour
+  of your own (`#f6edd6`). A value that isn't a colour is refused.
+- **Layout** (closed, "Floats right, 40% wide, normal padding"): **Width**, fit the text, the full column, a share of
+  it (40%), or a length (30em); **Float**, left or right, and the text wraps around the box. It stops wrapping at the
+  next heading of level 2 or above (`#` or `##`; the document setting **Layout**, below), or where you put a
+  `{break wrap}` line, and on a narrow screen the box is full width; **Align**, for a box that doesn't float;
+  **Padding**, the room between the border and the text: None, Tight, Normal (the default), Roomy, or a length of
+  your own (`1.5em`).
+
+Hover over a field for a hint. On a wide screen the choices are on the left and the preview and the line it writes
+are on the right; on a narrow one they're stacked, with the preview first.
 
 In the text, a box is a line above and a line below, with ordinary Markdown between them (paragraphs, lists,
 emphasis, citations, maths, and footnotes, which are numbered as if the box weren't there):

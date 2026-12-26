@@ -49,7 +49,7 @@ const boxesOf = (page, sels) => page.evaluate(list => Object.fromEntries(list.ma
     await button.click();
     const dialog = page.locator('dialog.di-box-dialog');
     await dialog.waitFor();
-    assert.equal(await dialog.locator('.di-box-around').count(), 0);
+    assert.equal(await dialog.locator('.di-boxdlg-around').count(), 0);
     await dialog.getByLabel('Preset').selectOption('note');
     await dialog.getByRole('button', { name: 'Insert' }).click();
     await page.waitForTimeout(200);
@@ -67,7 +67,7 @@ const boxesOf = (page, sels) => page.evaluate(list => Object.fromEntries(list.ma
     await page.locator('.di-row-insert button[data-cmd=box]').click();
     const dialog = page.locator('dialog.di-box-dialog');
     await dialog.waitFor();
-    assert.match(await dialog.locator('.di-box-around').textContent(), /around the whole quote/);
+    assert.match(await dialog.locator('.di-boxdlg-around').textContent(), /around the whole quote/);
     assert.ok((await dialog.getAttribute('aria-describedby')).endsWith('-around'));
     await dialog.getByRole('button', { name: 'Insert' }).click();
     await page.waitForTimeout(200);

@@ -4,8 +4,9 @@
 //   node test/browser/box.check.cjs       (DRAFT_URL=… for another address)
 // It needs Playwright (require('playwright')) with its Chromium. The demo's ?sample=boxes page, under its strict
 // Content Security Policy: boxes drawn with their classes and checked custom values, a floated box with text beside
-// it, Insert → Box… wrapping the selected lines, a chip opening the dialog, a change writing only that option, and
-// nothing refused by the policy.
+// it, Insert → Box… wrapping the selected lines, a chip opening the dialog, a change writing only that option, the
+// dialog's layout (Preset, Title, and Label at the top; Border & fill and Layout closed with their summaries; two
+// panels when wide, stacked when narrow, the buttons always in view), Padding, and nothing refused by the policy.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -68,13 +69,15 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     await dialog.waitFor();
     assert.equal(await dialog.getAttribute('aria-labelledby') !== null, true);
     await dialog.getByLabel('Preset').selectOption('read-aloud');
+    await dialog.locator('details.di-disclosure', { hasText: 'Layout' }).locator('summary').click();
     await dialog.getByLabel('Float').selectOption('right');
     assert.equal(await dialog.locator('output').textContent(), '{box read-aloud | float:right}');
     assert.match(await dialog.locator('.di-box-stage .di-box').getAttribute('class'), /di-box-float-right/);
+    await dialog.locator('details.di-disclosure', { hasText: 'Border & fill' }).locator('summary').click();
     await dialog.getByLabel('Fill', { exact: true }).selectOption({ label: 'A CSS colour…' });
     await page.keyboard.type('url(x)');
     await dialog.getByRole('button', { name: 'Insert' }).click();
-    assert.match(await dialog.locator('.di-error').textContent(), /fill:/, 'an unsafe colour is refused');
+    assert.match(await dialog.locator('.di-boxdlg-problem').textContent(), /fill:/, 'an unsafe colour is refused');
     await dialog.locator('input[aria-label="fill, custom value"]').fill('#e8f0d8');
     await dialog.getByRole('button', { name: 'Insert' }).click();
     await page.waitForTimeout(200);
@@ -93,6 +96,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     const dialog = page.locator('dialog.di-box-dialog');
     await dialog.waitFor();
     assert.equal(await dialog.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled'), 'true', 'nothing changed yet');
+    await dialog.locator('details.di-disclosure', { hasText: 'Layout' }).locator('summary').click();
     await dialog.getByLabel('Float').selectOption('left');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await page.waitForTimeout(200);
@@ -105,6 +109,52 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     assert.equal(await page.evaluate(() => window.draftEditor.text), after);
     assert.deepEqual(page.errors, []);
     await context.close();
+  });
+
+  await check('the dialog: Preset, Title, and Label on top; closed disclosures with summaries; two panels, then stacked; no narrating hints', async () => {
+    const { page, context } = await open(browser, '?sample=boxes&versions=off');
+    await page.locator('.di-tidy-host').locator('css=.di-tidy-box').nth(1).click();   // {box note | title:… | label:box:tolls | fill:sky}
+    const dialog = page.locator('dialog.di-box-dialog');
+    await dialog.waitFor();
+    const top = await dialog.locator('.di-boxdlg-top label').allTextContents();
+    assert.deepEqual(top, ['Preset', 'Title', 'Label']);
+    const groups = await dialog.locator('.di-boxdlg-fields details.di-disclosure').evaluateAll(ds => ds.map(d => ({
+      label: d.querySelector('.di-disclosure-label').textContent, open: d.open, sum: d.querySelector('.di-disclosure-sum').textContent,
+      fields: [...d.querySelectorAll('.di-boxdlg-field > label')].map(l => l.textContent) })));
+    assert.deepEqual(groups, [
+      { label: 'Border & fill', open: false, sum: 'thin solid sky, fill sky', fields: ['Border', 'Border style', 'Border colour', 'Fill'] },
+      { label: 'Layout', open: false, sum: 'Full width, normal padding', fields: ['Width', 'Float', 'Align', 'Padding'] }]);
+    assert.equal(await dialog.getByLabel('Title', { exact: true }).getAttribute('placeholder'), 'Default: the preset’s “Note”');
+    assert.equal(await dialog.locator('.hint').count(), 0, 'no help lines under the fields');
+    // Wide: the form on the left, Preview and What it writes on the right.
+    const r = await page.evaluate(() => { const b = s => document.querySelector('dialog.di-box-dialog ' + s).getBoundingClientRect();
+      return { form: b('.di-boxdlg-fields'), look: b('.di-boxdlg-look'), writes: b('.di-boxdlg-writes') }; });
+    assert.ok(r.look.left > r.form.right && r.writes.top > r.look.top, 'two panels');
+    // Padding: Roomy writes padding:large and the preview has more room inside.
+    const inner = () => dialog.locator('.di-box-stage .di-box').evaluate(b => parseFloat(getComputedStyle(b).paddingLeft));
+    const before = await inner();
+    await dialog.locator('details.di-disclosure', { hasText: 'Layout' }).locator('summary').click();
+    await dialog.getByLabel('Padding', { exact: true }).selectOption({ label: 'Roomy' });
+    assert.match(await dialog.locator('output').textContent(), /\| padding:large\}$/);
+    assert.ok(await inner() > before, 'roomy padding is wider');
+    await dialog.getByLabel('Padding', { exact: true }).selectOption({ label: 'Other…' });
+    await page.keyboard.type('9em');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    assert.match(await dialog.locator('.di-boxdlg-problem').textContent(), /padding:/);
+    await dialog.locator('input[aria-label="padding, custom value"]').fill('2em');
+    assert.equal(await dialog.locator('.di-boxdlg-problem').textContent(), '', 'the complaint goes when fixed');
+    await page.keyboard.press('Escape');
+    await context.close();
+    // Narrow: stacked, the preview on top, and the buttons in view.
+    const n = await open(browser, '?sample=boxes&versions=off', { viewport: { width: 560, height: 700 } });
+    await n.page.locator('.di-tidy-host').locator('css=.di-tidy-box').first().click();
+    await n.page.locator('dialog.di-box-dialog').waitFor();
+    const s = await n.page.evaluate(() => { const b = q => document.querySelector('dialog.di-box-dialog ' + q).getBoundingClientRect();
+      return { look: b('.di-boxdlg-look'), form: b('.di-boxdlg-fields'), save: b('.di-actions .di-primary'), h: innerHeight }; });
+    assert.ok(s.look.bottom <= s.form.top + 1, 'the preview above the form');
+    assert.ok(s.save.bottom <= s.h, 'Save in view');
+    assert.deepEqual(n.page.errors, []);
+    await n.context.close();
   });
 
   await browser.close();

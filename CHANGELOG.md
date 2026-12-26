@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **The Box dialog, reworked like the Figure dialog** (Randal's review, 26 Dec 2026). Changes the dialog and how a box
+  is spaced; nothing a block reads or writes (`padding:` and its words were already in the grammar).
+  - Preset, Title, and Label at the top, always in view (Label was at the bottom).
+  - **Border & fill** (border, border style, border colour, fill) and **Layout** (width, float, align, and a new
+    **Padding** field) are the shared disclosures, closed by default, with one-line summaries ("thin solid sky, fill
+    sky"; "Floats right, 40% wide, normal padding").
+  - **Padding**: None, Tight, Normal, Roomy (`padding:none`, `small`, `medium`, `large`), or a custom length.
+  - The narrating help lines are gone: hints are hover titles and placeholders, and what a preset gives is a muted
+    "Default: the preset's …" in the field.
+  - Two panels when wide (form left; Preview and What it writes right), stacked when narrow; the buttons stay in view.
+  - **Spacing**: padding in `em`, a little roomier by default (`1em 1.25em`, was `.85rem 1.1rem`; `small` and `large`
+    likewise); a floated box keeps 1.25rem from the text beside and below it, like a box that doesn't float; titles a
+    touch further from the text. The dialog's preview now uses the page's margins and draws the title in capitals.
+  - Fixes: a custom value's input showed even when its select wasn't on Other… (a dialog rule's `display: block` beat
+    `hidden`); the dialog's field ids (`di-box-1-title`) could collide with a box's own title id in the preview, so a
+    label could point at the wrong element. New exports: `BOX_TOP_FIELDS`, `BOX_GROUPS`, `PADDINGS`,
+    `boxBorderSummary`, `boxLayoutSummary` (`box-dialog.js`). Tests: `test/box-dialog.test.js`; the browser check
+    `test/browser/box.check.cjs` covers the layout, Padding, and the stacked dialog.
+
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
   contract); with no settings every page looks exactly as before.
