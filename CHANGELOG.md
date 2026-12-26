@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
+  `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
+  `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
+  and HTML export draw it as `<div class="di-align di-align-center">` with the rules in `ALIGN_CSS` (also in
+  editor.css; classes only, no style attribute); on paper an aligned paragraph drops its indent and justification,
+  and one split between pages keeps its side. Options it doesn't know are kept; a side it doesn't know is kept,
+  reported, and drawn as usual; blocks don't nest and never cross a box's edge (a box may hold one, or sit in one).
+  **Format → Align ▸ Left, Centre, Right** (and the context menu's Format ▸ Align ▸), three entries in the command
+  registry (menus only), wrap the selected paragraphs (or the cursor's; a whole quote or list) or change the side of
+  the block the cursor is in; a host whose renderer doesn't draw blocks turns them off with `insert: { align: false }`.
+  Tidy view shows the two lines as chips ("Align: centre", "End of align") with an explain sentence (`explainAlign`).
+  `boxInsert` takes a `close` option (the end line), which align.js uses. The demo has `?sample=align`. Split out of
+  #162 so it can land first; the Word and Google Docs import writing align blocks stays on #162. Tests:
+  `test/align.test.js` (round trip through the Cite and Figure blocks, a second pass unchanged, unknown options kept)
+  and `test/browser/align.check.cjs`. Roadmap, Someday: rulers and tab stops, `{rule …}`.
 - **The command palette** (View → Command palette…, ⌘/ or Ctrl+/; roadmap 0.6.1). A small movable dialog near the top:
   a search field and every command the menus hold, menu-only ones and Tools items included, each with its icon, name,
   menu path ("Insert ▸ Break ▸ Page break"), and key. Matching is fuzzy and plain (new pure `src/editor/palette.js`:

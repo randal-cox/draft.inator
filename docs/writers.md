@@ -160,6 +160,24 @@ Heading 1, Heading 2, Heading 3; **Bold** (⌘B), **Italic** (⌘I), Strikethrou
 (⌘K), Code (inside a line), and Code block; Bulleted list, Numbered list, and Quote: the format row's order and groups. Each puts the Markdown around the
 selected words (or the lines the cursor is on), and Undo takes it off again.
 
+**Align** ▸ Left, Centre, or Right (in the Format menu and the context menu's Format ▸) sets the selected paragraphs,
+or the one the cursor is in, to that side: a title page, a dedication, an address. Markdown can't say it, so it writes
+a block around them:
+
+```
+{align center}
+**The Fen Road**
+
+A module for four players
+{align end}
+```
+
+With the cursor already in a block, it changes that block's side. In Tidy view the two lines are chips ("Align:
+centre", "End of align"); click either to select the text inside. Left is how text usually sits, but on paper, where
+paragraphs are justified, a left block keeps its lines ragged. A block can't go inside another, or inside a quote or a
+list (Align puts it round the whole quote or list); it can go inside a box, or hold one. Your site needs to know the
+block to show the side; otherwise the words read as usual. Try it: `demo/editor/?sample=align`.
+
 ## Insert
 
 | Item | What it does |
@@ -627,10 +645,10 @@ press **Shift+F10** or the **menu key**: it opens at the cursor. The few things 
 rest are in two submenus, **Format ▸** and **Insert ▸**, as in the menu bar. It holds only what fits where you are:
 
 - **On a selection:** Cut, Copy, Paste; Bold, Italic, Link; then **Format ▸** (Heading 1, 2, and 3, and Normal text;
-  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, and Quote) and **Insert ▸** (Equation…,
+  Strikethrough, Superscript, Subscript; Code; Bulleted list, Numbered list, Quote, and Align ▸) and **Insert ▸** (Equation…,
   Figure…, Table; Footnote, Citation…, Cross-reference…; Break ▸ and Box…), in the menu bar's order and groups. A citation, cross-reference, footnote,
   or figure goes just after the selected words, never in their place.
-- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, and Quote).
+- **On empty text:** Paste, then **Insert ▸**, then **Format ▸** (the line's heading level, lists, Quote, and Align ▸).
 - **On a chip** (a citation, maths, a reference, a figure, a table, a break, a box's start or end): Edit…, Remove,
   Copy tag (the marker exactly as written, options and all), and, in Tidy view, Move, which says how to move it
   (Alt+Shift+Arrow, or drag it). Remove takes the marker and the space beside it, nothing else; a box's start or end

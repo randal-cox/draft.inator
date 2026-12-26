@@ -15,6 +15,7 @@ test('the commands an item stands for: Break is every break, stop wrapping too; 
   assert.deepEqual([...hiddenCommands(resolveInsert({ insert: { break: false, table: false } }))].sort(),
     ['break-column', 'break-page', 'break-section', 'break-wrap', 'table']);
   assert.deepEqual([...hiddenCommands(resolveInsert({ insert: { box: false } }))], ['box']);
+  assert.deepEqual([...hiddenCommands(resolveInsert({ insert: { align: false } }))], ['align-left', 'align-center', 'align-right'], 'Format → Align ▸ too');
   assert.equal(resolveInsert({ insert: false }).box, false);
   assert.equal(hiddenCommands(resolveInsert({})).size, 0);
 });

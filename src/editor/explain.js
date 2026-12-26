@@ -82,6 +82,20 @@ export function explainBox(box = {}) {
 export function explainBoxEnd(box = {}) { return box.title ? `Ends the box ${quoted(box.title)}.` : 'Ends the box opened above.'; }
 
 /**
+ * An align block's line (align.js, findAligns): `{ side, head, end }`, `side` left, center, right, or '' for a head
+ * this doesn't know (`head`, as written).
+ * "Centres the text down to its end line." / "Ends the centred text."
+ */
+export function explainAlign({ side = '', head = '', end = false } = {}) {
+  const said = { left: 'left-aligned', center: 'centred', right: 'right-aligned' }[side];
+  if (end) return said ? `Ends the ${said} text.` : 'Ends the aligned text opened above.';
+  if (side === 'center') return 'Centres the text down to its end line.';
+  if (side === 'right') return 'Sets the text flush right, down to its end line.';
+  if (side === 'left') return 'Sets the text flush left, down to its end line, as the page usually is.';
+  return sentence(`${head ? `Aligns the text ${quoted(head)}, a side this editor doesn’t know` : 'Aligns the text, but names no side'}, kept as written; the text is drawn as usual`);
+}
+
+/**
  * An audience passage (`{access …}`, #134): `{ audience }`, a role or a list of roles.
  * "Only reviewers see this passage."
  */

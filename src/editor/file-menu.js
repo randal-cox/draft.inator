@@ -6,6 +6,7 @@
 // configuration to take care of deciding what is on the table." See docs/editor.md, "The File menu".
 
 import { BOX_CSS } from './box.js';
+import { ALIGN_CSS } from './align.js';
 
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
 export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
@@ -168,6 +169,7 @@ ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.lab
 <style>
 ${EXPORT_CSS}
 ${BOX_CSS}
+${ALIGN_CSS}
 </style>
 </head>
 <body>
