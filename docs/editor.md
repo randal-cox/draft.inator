@@ -399,7 +399,13 @@ citation, a figure, a table) changed whole, never cut. **Inline** shows one colu
 the Versions panel does (both are drawn by `diff-view.js`); **Side by side** is a table, the older text on the left and
 the newer on the right, with column headers a screen reader names. **Previous change** and **Next change** move
 between changes, and a summary line says how much changed ("+120 words, −45, 3 paragraphs moved"; `compareSummary` in
-`authorship.js`). It changes nothing and makes no version. (The Versions panel's **Compare two…** does the same in
+`authorship.js`). It changes nothing and makes no version. Comments are compared as threads, not as their JSON: the
+`{comment threads}` block is taken out of both sides first (`storeless`, comments.js), and `threadChanges` diffs the
+two stores by thread and message into a list headed Comments above the text ("Comment k3x9: Jun Park replied",
+"Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”", "Comment k3x9 deleted");
+the summary line counts them ("2 comment changes"), so a change only to comments isn't called spacing. Anchors stay in
+the compared text as atoms and are drawn as small chips (`commentChipNodes`, diff-view.js), as in Tidy view. Who wrote
+what and the Versions panel read the text the same way; the Versions panel's **Exact source** still shows every byte. (The Versions panel's **Compare two…** does the same in
 one column, inside the panel; this is the roomier view, with side by side.) `editor.openCompare({ older, newer })` opens it with
 version ids (or `'now'`).
 
@@ -1489,6 +1495,17 @@ the store are in [the data contract](data-contract.md#comments-unreleased)). Why
   `<mark>`s, nested where comments overlap (each adds a tint and a thicker underline). Resolved threads aren't
   highlighted unless Show resolved is on. In Tidy view the anchors are chips and the words are tinted (the `marks`
   option of `tidySource`). The text box alone can't highlight; the preview still does.
+- **What's in view** (Randal, 26 Dec 2026). **View → Show resolved comments**, off by default: a resolved thread's
+  words aren't highlighted in the preview or Tidy view, and its Tidy chips are very muted (`comment-hidden`: still
+  whole chips, so a tag can't be half deleted); the Comments list's Show resolved is the same setting. **View → Show
+  comments in preview**, on by default: off, the preview has no highlights at all (`unmarkComments`), for reading
+  clean text. Both are kept for the session (`sessionStorage`, `draft.inator:comments-view`).
+  Why the second is the preview's only, not the text's too: in Tidy view the chips are how a writer sees where a
+  comment's tags are, so they don't cut or move words without knowing; with them gone, the tags would still be there,
+  unseen. The preview is where one reads, so that's where clean text is wanted. Show resolved comments covers both,
+  because a resolved thread no longer needs attention anywhere.
+- **The context menu** (context-menu.js, through `contextItems`): **Comment…** on a selection, and **Open comment
+  thread** when the selection or cursor is inside a highlighted stretch (the innermost, where comments overlap).
 - **Never published.** Print shows the words plainly (the marks have no colour in print). An HTML export takes the
   marks out and is checked (`assertNoComments`); a Markdown export is the file, comments and all. The word count
   leaves comments out.

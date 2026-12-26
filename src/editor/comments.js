@@ -673,6 +673,97 @@ export function separateStores(base, mine, theirs) {
   return { texts: parts.map(p => p.text), data, append: text => writeStore(text, data) };
 }
 
+// ---------- Comparing versions (history-panels.js, versions-panel.js) ----------
+// Randal (26 Dec 2026): "Compare versions looks wild with comment JSON." Compare versions… and Who wrote what work on
+// words, so the threads block came out as raw JSON. They compare the text without it (storeless), and say what
+// happened to the threads in words (threadChanges), diffed by thread and message; the anchors stay in the text and are
+// drawn as small chips (diff-view.js commentChipNodes), like Tidy view's.
+
+/**
+ * The text without its threads block (and the blank lines before it), and the block's data: { text, data, error }.
+ * `error`: the block couldn't be read (then `text` keeps it, as written, so nothing is hidden). No block: data {}.
+ */
+export function storeless(text) {
+  text = String(text ?? '');
+  if (!hasComments(text)) return { text, data: {}, error: null };
+  const { store } = findComments(text);
+  if (!store) return { text, data: {}, error: null };
+  if (store.error || store.more) return { text, data: null, error: store.error || 'More than one {comment threads} block.' };
+  let a = store.start; while (a > 0 && /\s/.test(text[a - 1])) a--;
+  const z = Math.min(text.length, store.end + (text[store.end] === '\n' ? 1 : 0));
+  const rest = text.slice(0, a) + (text.slice(z).trim() ? '\n\n' + text.slice(z).replace(/^\s+/, '') : (/\n$/.test(text) ? '\n' : ''));
+  return { text: rest, data: store.data || {}, error: null };
+}
+
+const cut = (t, n) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+const names = list => (list.length < 3 ? list.join(' and ') : list.slice(0, -1).join(', ') + ', and ' + list[list.length - 1]);
+
+/**
+ * What happened to the comment threads between two versions of a text, in words, thread by thread and message by
+ * message: "New comment by Mara Ellison on “masks were carved”", "Comment k3x9: Jun Park replied", "Comment r2d5
+ * resolved by Ada Quinn", "Comment r2d5 reopened by Jun Park", "Comment k3x9 marked urgent", "Comment k3x9 deleted",
+ * "Comment k3x9: its words were deleted". Each: { id, kind, text, detail? } (`detail`: the words of the new
+ * message(s), plain). Threads in the newer text's order, then those deleted. A block that can't be read on either
+ * side gives one entry (kind 'unreadable') and nothing else.
+ * @param {string} before
+ * @param {string} after
+ * @returns {Array<{ id: string|null, kind: string, text: string, detail?: string }>}
+ */
+export function threadChanges(before, after) {
+  const A = storeless(before), B = storeless(after);
+  if (A.error || B.error) return [{ id: null, kind: 'unreadable', text: `The comment threads couldn’t be read in the ${A.error ? 'older' : 'newer'} version, so they are compared as text.` }];
+  const fa = findComments(String(before ?? '')), fb = findComments(String(after ?? ''));
+  const ta = new Map(fa.threads.map(t => [t.id, t])), tb = new Map(fb.threads.map(t => [t.id, t]));
+  const out = [], push = (id, kind, text, detail) => out.push({ id, kind, text, ...(detail ? { detail } : {}) });
+  const plain = m => cut(messagePlain(m.text), 80);
+  for (const t of fb.threads) {
+    if (!t.data && !t.messages.length) continue;   // an anchor with no thread, in both or only here: not a thread change
+    const o = ta.get(t.id), name = `Comment ${t.id}`;
+    if (!o || (!o.data && !o.messages.length)) {
+      const first = t.messages[0], quote = t.anchor ? quoteOf(String(after), t.anchor, 60) : '';
+      push(t.id, 'new', `New comment${first?.by ? ' by ' + first.by : ''}${quote ? ` on “${quote}”` : t.anchor?.point ? ' at a point' : ''}`, first ? plain(first) : '');
+      const replies = t.messages.slice(1);
+      if (replies.length) push(t.id, 'reply', `${name}: ${names([...new Set(replies.map(m => m.by || 'someone'))])} replied`, replies.map(plain).join(' / '));
+      if (t.resolved) push(t.id, 'resolved', `${name} resolved${t.resolved.by ? ' by ' + t.resolved.by : ''}`);
+      if (t.urgent) push(t.id, 'tag', `${name} marked urgent`);
+      continue;
+    }
+    const had = new Set(o.messages.map(mkey)), has = new Set(t.messages.map(mkey));
+    const added = t.messages.filter(m => !had.has(mkey(m))), gone = o.messages.filter(m => !has.has(mkey(m)));
+    if (added.length) push(t.id, 'reply', `${name}: ${names([...new Set(added.map(m => m.by || 'someone'))])} ${added.length > 1 && new Set(added.map(m => m.by)).size === 1 ? `replied (${added.length})` : 'replied'}`, added.map(plain).join(' / '));
+    if (gone.length) push(t.id, 'removed-message', `${name}: ${gone.length === 1 ? `a message by ${gone[0].by || 'someone'}` : `${gone.length} messages`} taken out`);
+    if (o.open && !t.open) push(t.id, 'resolved', `${name} resolved${t.resolved?.by ? ' by ' + t.resolved.by : ''}`);
+    else if (!o.open && t.open) push(t.id, 'reopened', `${name} reopened${t.reopened?.by ? ' by ' + t.reopened.by : ''}`);
+    for (const g of t.tags.filter(x => !o.tags.includes(x))) push(t.id, 'tag', g === URGENT ? `${name} marked urgent` : `${name} tagged “${g}”`);
+    for (const g of o.tags.filter(x => !t.tags.includes(x))) push(t.id, 'tag', g === URGENT ? `${name} no longer urgent` : `${name}: tag “${g}” taken off`);
+    if (o.anchor && !t.anchor) push(t.id, 'unanchored', `${name}: its words were deleted`);
+    else if (!o.anchor && t.anchor) push(t.id, 'anchored', `${name}: back on “${quoteOf(String(after), t.anchor, 60)}”`);
+    else if (o.anchor && t.anchor && !o.anchor.point && !t.anchor.point) {
+      const qa = quoteOf(String(before), o.anchor, 60), qb = quoteOf(String(after), t.anchor, 60);
+      if (qa !== qb) push(t.id, 'words', `${name}: now on “${qb}”`);
+    }
+  }
+  for (const o of fa.threads) {
+    if (tb.has(o.id) && (tb.get(o.id).data || tb.get(o.id).messages.length)) continue;
+    if (!o.data && !o.messages.length) continue;
+    push(o.id, 'deleted', `Comment ${o.id} deleted`, o.messages[0] ? `${o.messages[0].by}: ${plain(o.messages[0])}` : '');
+  }
+  return out;
+}
+
+/** threadChanges' list in a line, for a summary: "2 comment changes" (empty for none). */
+export const threadChangesText = list => { const n = list.filter(c => c.kind !== 'unreadable').length; return n ? `${n} comment change${n === 1 ? '' : 's'}` : ''; };
+
+/**
+ * A comment anchor's words for a chip in a comparison (diff-view.js): { kind: 'start' | 'end' | 'point', id }, or null
+ * when the text isn't one comment anchor.
+ */
+export function anchorChip(raw) {
+  const t = readCommentTag(String(raw ?? ''));
+  if (!t || !t.id || !['open', 'end', 'point'].includes(t.type)) return null;
+  return { kind: t.type === 'open' ? 'start' : t.type, id: t.id };
+}
+
 // ---------- A message's Markdown, a safe subset ----------
 // Messages are stored as Markdown and shown with a little of it: *emphasis* (or _emphasis_), **strong** (or
 // __strong__), `code`, [links](https://…) (http and https only), line breaks, and paragraphs (a blank line). Nothing

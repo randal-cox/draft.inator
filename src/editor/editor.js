@@ -618,6 +618,10 @@ export function mountEditor(root, options = {}) {
   const toolbarItem = mi('toolbar', 'Toolbar buttons', { kind: 'menuitemcheckbox' });
   // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
   const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
+  // Comments in view (Randal, 26 Dec 2026): resolved threads hidden unless asked for, and a way to read the preview
+  // without any highlights. Both remembered for the session.
+  const showResolvedItem = COMMENTS_ON && mi('show-resolved', 'Show resolved comments', { kind: 'menuitemcheckbox' });
+  const previewCommentsItem = COMMENTS_ON && mi('preview-comments', 'Show comments in preview', { kind: 'menuitemcheckbox' });
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
   // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
@@ -667,7 +671,8 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
+    ['View', [arrangeSub, sep(), tidyItem, toolbarItem, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
+      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose')]],
     ['Insert', [o.math?.katex && mi('equation', 'Equation…', { key: 'M' }), figure && mi('figure', 'Figure…'), mi('table', 'Table'), sep(),
       mi('footnote', 'Footnote'), cite && mi('citation', 'Citation…'), o.math?.katex && mi('reference', 'Cross-reference…'), sep(),
       mi('rule', 'Horizontal rule'), breakSub, mi('box', 'Box…'),
@@ -1604,6 +1609,8 @@ export function mountEditor(root, options = {}) {
         replace: (a, b, t, sel) => replaceAs('proofread', a, b, t, sel, {}), announce, focus: () => source.focus() });
     },
     grammarly: () => setGrammarly(grammarlyItem.getAttribute('aria-checked') !== 'true'),
+    'show-resolved': () => setShowResolved(!showResolved),
+    'preview-comments': () => setPreviewComments(!previewComments),
     import: async () => {
       typed.reviewed = true;
       const { openImport } = await import('./importer.js');
@@ -1635,7 +1642,24 @@ export function mountEditor(root, options = {}) {
   // beside it); the text box gets only the change to its own words (one undoable step), and the threads are kept
   // again. Undo in the text undoes anchors only: a thread whose anchors are undone shows in the list as having lost
   // its words, to delete or keep.
-  let showResolved = false;
+  // View → Show resolved comments (off) and Show comments in preview (on), kept for the session (sessionStorage).
+  const SESSION_VIEW = 'draft.inator:comments-view';
+  const viewKept = () => { try { return JSON.parse(sessionStorage.getItem(SESSION_VIEW) || '{}') || {}; } catch { return {}; } };
+  const keepView = () => { try { sessionStorage.setItem(SESSION_VIEW, JSON.stringify({ resolved: showResolved, preview: previewComments })); } catch { /* not kept */ } };
+  let showResolved = viewKept().resolved === true, previewComments = viewKept().preview !== false;
+  function setShowResolved(on, quiet) {
+    showResolved = !!on;
+    showResolvedItem?.setAttribute('aria-checked', String(showResolved));
+    keepView();
+    if (source.tidy) source.refresh?.();
+    if (!quiet) { render(); announce(showResolved ? 'Resolved comments shown.' : 'Resolved comments hidden.'); }
+  }
+  function setPreviewComments(on, quiet) {
+    previewComments = !!on;
+    previewCommentsItem?.setAttribute('aria-checked', String(previewComments));
+    keepView();
+    if (!quiet) { render(); announce(previewComments ? 'Comments shown in the preview.' : 'No comments in the preview: the text reads clean.'); }
+  }
   const COMMENTER = 'draft.inator:commenter';
   function writable(fn) {
     if (!COMMENT_ONLY) return fn();
@@ -1703,7 +1727,7 @@ export function mountEditor(root, options = {}) {
       source.focus(); source.setSelectionRange(a.inner.start, a.inner.end);
       announce(a.point ? 'At the comment.' : 'The commented words are selected.');
     },
-    showResolved: { get: () => showResolved, set: v => { showResolved = !!v; render(); } },
+    showResolved: { get: () => showResolved, set: v => { setShowResolved(v, true); render(); } },
     copyReport: r => copyReport(r, { announce })
   });
   function newComment() {
@@ -1722,11 +1746,13 @@ export function mountEditor(root, options = {}) {
     for (const a of anchors) {
       if (a.end > text.length) continue;
       const t = threads.find(x => x.id === a.id), n = t ? t.messages.length : 0;
+      // A resolved thread's chips, with Show resolved comments off: very muted (still chips, so the tag stays whole).
+      const hidden = t && !t.open && !showResolved;
       const words = (t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?') + (t?.urgent && t.open ? ' ⚑' : '');
       const about = t && t.messages.length ? threadSummary(t, 80) : 'no thread found';
-      out.push({ from: a.open.start, to: a.open.end, kind: t && !t.open ? 'comment-resolved' : 'comment', text: words,
+      out.push({ from: a.open.start, to: a.open.end, kind: hidden ? 'comment-hidden' : t && !t.open ? 'comment-resolved' : 'comment', text: hidden ? '✓' : words,
         title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
-      if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: 'comment-end', text: 'end',
+      if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: hidden ? 'comment-hidden' : 'comment-end', text: hidden ? '·' : 'end',
         title: `The end of the comment ${a.id}. Click, or press Enter just before it, to open it.` });
     }
     return out;
@@ -1736,13 +1762,15 @@ export function mountEditor(root, options = {}) {
     const { anchors, threads } = findComments(text + commentStore);
     return anchors.filter(a => !a.point && a.inner.end <= text.length && a.inner.end > a.inner.start).map(a => {
       const t = threads.find(x => x.id === a.id);
+      if (t && !t.open && !showResolved) return null;
       return { from: a.inner.start, to: a.inner.end, class: 'di-tidy-cm' + (t && !t.open ? ' di-tidy-cm-resolved' : ''), title: t ? threadSummary(t, 100) : 'A comment' };
-    });
+    }).filter(Boolean);
   }
   function drawComments() {
     if (!COMMENTS_ON) { commentCount.hidden = true; return; }
     const threads = hasComments(full()) ? threadsNow() : [];
-    drawCommentMarks(preview, threads, { showResolved });
+    // View → Show comments in preview off: no highlights at all, so the text reads clean.
+    if (previewComments) drawCommentMarks(preview, threads, { showResolved }); else unmarkComments(preview);
     commentCount.hidden = !threads.length;
     commentCount.textContent = countText(threads);
     commentCount.title = 'Open the comments list';
@@ -2263,6 +2291,22 @@ export function mountEditor(root, options = {}) {
   const CTX = resolveContextMenu(o);
   for (const p of CTX.problems) console.warn('draft.inator: ' + p);
   const contextItems = createContextItems();
+  // Comments: Comment… on a selection; Open comment thread inside a highlighted stretch (the innermost, where comments
+  // overlap; a resolved one only while resolved comments are shown).
+  const commentIn = (start, end) => {
+    if (!COMMENTS_ON || !hasComments(full())) return null;
+    const { anchors, threads } = findComments(full());
+    const a = Math.min(start, end) - frontMatter.length, z = Math.max(start, end) - frontMatter.length;
+    const hits = anchors.filter(x => !x.point && x.inner.start <= a && z <= x.inner.end && x.inner.end > x.inner.start)
+      .filter(x => { const t = threads.find(y => y.id === x.id); return t && (t.open || showResolved); })
+      .sort((p, q) => (p.inner.end - p.inner.start) - (q.inner.end - q.inner.start));
+    return hits[0]?.id || null;
+  };
+  if (COMMENTS_ON) {
+    contextItems.add({ id: 'comment', label: 'Comment…', icon: 'comment', key: MAC ? '⌘⌥M' : 'Ctrl+Alt+M', when: ctx => ctx.kind === 'selection', run: () => newComment() });
+    contextItems.add({ id: 'comment-thread', label: 'Open comment thread', icon: 'comments', when: ctx => ctx.kind !== 'chip' && !!commentIn(ctx.selection.start, ctx.selection.end),
+      run: ctx => { const id = commentIn(ctx.selection.start, ctx.selection.end); if (id) openComment(id); } });
+  }
   const canWrite = !!(globalThis.navigator?.clipboard?.writeText && window.isSecureContext);
   let ctxMenu = null, ctxKeyHeld = false;
   const keyText = k => (k && k.length === 1 ? keyName(k) : k);
@@ -3373,6 +3417,7 @@ export function mountEditor(root, options = {}) {
     setToolbar(store.get('toolbar') !== '0', true);
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
+    if (COMMENTS_ON) { setShowResolved(showResolved, true); setPreviewComments(previewComments, true); }
     // A body kept before the panel was turned on would replace the front matter with nothing: never offered.
     const drafts = !o.storageKey ? [] : readDrafts().filter(d => !(fields && splitFrontMatter(given).frontMatter && !splitFrontMatter(d.draft.text).frontMatter));
     if (VERS.on) startVersions(given, null);

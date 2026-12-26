@@ -42,6 +42,19 @@
     - Comment boxes follow View → Grammarly, as the text does (`data-gramm` and the like set to `false` unless it's on).
     - The comment dialogs are made movable by `watchDialogs` (#106), like every other dialog, so they remember their
       place for the session; the stopgap `movableDialog` is gone.
+  - **Randal's review (26 Dec 2026).**
+    - **View → Show resolved comments**, off by default and kept for the session: resolved threads aren't highlighted
+      in the preview or Tidy view, and their Tidy chips are very muted. The Comments list's Show resolved follows it.
+    - **View → Show comments in preview**, on by default and kept for the session: off, the preview shows no comment
+      highlights at all. It is the preview's only: in Tidy view the chips show where comments' tags are.
+    - **Compare versions, Who wrote what, and the Versions panel** no longer show the `{comment threads}` JSON: they
+      compare the text without it and list what happened to the threads in words ("Comment k3x9: Jun Park replied",
+      "Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”"), diffed by thread
+      and message. Anchors show as small chips. New in comments.js: `storeless`, `threadChanges`,
+      `threadChangesText`, `anchorChip`; in diff-view.js: `commentChipNodes`, `renderThreadChanges`;
+      `compareSummary` takes `comments`.
+    - **Context menu:** Comment… on a selection, and Open comment thread inside a highlighted stretch, added through
+      `contextItems`.
 
 - **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
   docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data

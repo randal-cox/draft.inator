@@ -1144,6 +1144,16 @@
 .di-v-same .di-v-flag { display: inline; }
 /* A changed tag's options in words ("Figure 2 (wave): frequency 2 → 3"), above its raw change (diff-view.js). */
 .di-v-flag.di-v-opts { color: var(--di-ink); font-weight: 600; margin-bottom: .15rem; }
+/* Comparing versions with comments (comments.js threadChanges): the threads said in words above the text, and each
+   anchor a small chip in the text, never the raw tag or the threads' JSON. */
+.di-v-threads-box { margin: .4rem 0 .6rem; padding: .45rem .7rem; border-left: 3px solid var(--di-comment-line, #b7791f); background: var(--di-comment, rgb(234 179 8 / .12)); border-radius: 4px; }
+.di-v-threads-h { margin: 0 0 .25rem; font: 600 .8rem/1.3 var(--di-sans); color: var(--di-ink); }
+.di-v-threads { margin: 0; padding: 0 0 0 1.1rem; font: .82rem/1.45 var(--di-sans); }
+.di-v-thread-words { color: var(--di-muted); }
+.di-v-chip.di-v-comment { display: inline-block; margin: 0 .1em; padding: 0 .35em; font: .7rem/1.4 var(--di-sans); color: var(--di-muted); vertical-align: .1em;
+  border: 1px solid var(--di-comment-line, #b7791f); border-radius: 999px 999px 999px 2px; text-decoration: none; }
+.di-v-chip.di-v-comment-end { border-radius: 999px 2px 999px 999px; }
+ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-v-fold > summary { cursor: pointer; font: .8rem/1.4 var(--di-sans); color: var(--di-muted); margin: 0 0 .8rem; }
 .di-v-source { font: .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .di-v-source del, .di-v-source ins { display: block; }

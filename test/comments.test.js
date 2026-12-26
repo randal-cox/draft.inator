@@ -425,3 +425,52 @@ test('tags: urgent on and off, other tags kept in order, round trip, a second pa
   assert.deepEqual(merged.c1.tags, ['x-house', 'urgent']);
   assert.equal(C.commentsReport(on).sections[0].heading, 'On “word” (open, urgent)');
 });
+
+test('comparing versions: the threads block out of the text, and its changes said thread by thread and message by message', async () => {
+  const { compare } = await import('../src/editor/merge.js');
+  const { createContextItems } = await import('../src/editor/context-menu.js');
+  const v1 = C.addComment('The masks were carved from driftwood. The bell tolls.\n', { start: 4, end: 21, by: 'Mara Ellison', text: 'Which *wood*?', at: '2026-12-24T10:00:00Z', id: 'k3x9' }).text;
+  // storeless: the text without the block (byte for byte otherwise), the block's data beside it; no block, unchanged.
+  const s1 = C.storeless(v1);
+  assert.equal(s1.text, 'The {comment id:k3x9}masks were carved{comment end | id:k3x9} from driftwood. The bell tolls.\n');
+  assert.deepEqual(Object.keys(s1.data), ['k3x9']);
+  assert.deepEqual(C.storeless('Plain.\n'), { text: 'Plain.\n', data: {}, error: null });
+  // New, reply, resolve, a second new comment, urgent; then reopen, a deleted thread, words lost.
+  assert.deepEqual(C.threadChanges('The masks were carved from driftwood. The bell tolls.\n', v1).map(c => c.text), ['New comment by Mara Ellison on “masks were carved”']);
+  assert.equal(C.threadChanges('x', v1)[0].detail, 'Which wood?', 'the new words, plain');
+  let v2 = C.replyTo(v1, 'k3x9', { by: 'Jun Park', text: 'Oak.', at: '2026-12-24T11:00:00Z' }).text;
+  v2 = C.addComment(v2, { start: v2.indexOf('bell'), end: v2.indexOf('bell') + 4, by: 'Ada Quinn', text: 'Which bell?', at: '2026-12-24T11:30:00Z', id: 'r2d5' }).text;
+  v2 = C.setResolved(v2, 'r2d5', true, { by: 'Ada Quinn', at: '2026-12-24T12:00:00Z' }).text;
+  v2 = C.setTag(v2, 'k3x9', C.URGENT, true).text;
+  const ch = C.threadChanges(v1, v2);
+  assert.deepEqual(ch.map(c => c.text), ['Comment k3x9: Jun Park replied', 'Comment k3x9 marked urgent', 'New comment by Ada Quinn on “bell”', 'Comment r2d5 resolved by Ada Quinn']);
+  assert.deepEqual(ch.map(c => c.kind), ['reply', 'tag', 'new', 'resolved']);
+  assert.equal(C.threadChangesText(ch), '4 comment changes');
+  assert.equal(C.threadChangesText([]), '');
+  let v3 = C.setResolved(v2, 'r2d5', false, { by: 'Jun Park', at: '2026-12-24T13:00:00Z' }).text;
+  v3 = C.deleteThread(v3, 'k3x9').text;
+  assert.deepEqual(C.threadChanges(v2, v3).map(c => c.text), ['Comment r2d5 reopened by Jun Park', 'Comment k3x9 deleted']);
+  const lost = v2.replace(/\{comment id:k3x9\}masks were carved\{comment end \| id:k3x9\}/, 'masks');
+  assert.deepEqual(C.threadChanges(v2, lost).map(c => c.text), ['Comment k3x9: its words were deleted']);
+  assert.deepEqual(C.threadChanges(v2, v2), [], 'the same text: nothing');
+  // A block that can't be read is said once and left in the text (nothing hidden).
+  const broken = v1.replace('"messages"', 'messages');
+  assert.equal(C.threadChanges(v1, broken)[0].kind, 'unreadable');
+  assert.equal(C.storeless(broken).text, broken);
+  // Compared without the block: no JSON in any block of the comparison, and a reply alone changes no text.
+  const r = compare(C.storeless(v1).text, C.storeless(v2).text);
+  assert.ok(!JSON.stringify(r.blocks).includes('"messages"') && !JSON.stringify(r.blocks).includes('comment threads'));
+  const onlyReply = C.replyTo(v1, 'k3x9', { by: 'Jun Park', text: 'Oak.', at: '2026-12-24T11:00:00Z' }).text;
+  assert.equal(compare(C.storeless(v1).text, C.storeless(onlyReply).text).identical, true);
+  // Anchors as chips: what each says; anything else is not one.
+  assert.deepEqual(C.anchorChip('{comment id:k3x9}'), { kind: 'start', id: 'k3x9' });
+  assert.deepEqual(C.anchorChip('{comment end | id:k3x9}'), { kind: 'end', id: 'k3x9' });
+  assert.deepEqual(C.anchorChip('{comment point | id:p}'), { kind: 'point', id: 'p' });
+  assert.equal(C.anchorChip('{comment threads}'), null);
+  assert.equal(C.anchorChip('{cite bell-1992}'), null);
+  // The context menu's comment items are valid registry items (not the editor's own ids).
+  const reg = createContextItems();
+  reg.add({ id: 'comment', label: 'Comment…', when: () => true, run: () => {} });
+  reg.add({ id: 'comment-thread', label: 'Open comment thread', when: () => true, run: () => {} });
+  assert.deepEqual(reg.list().map(i => i.id), ['comment', 'comment-thread']);
+});

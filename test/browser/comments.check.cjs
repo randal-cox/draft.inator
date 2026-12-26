@@ -8,7 +8,10 @@
 // resolved (a toggle button); overlapping highlights; avatars beside authors (pictures, and initials with a mark for a
 // model); messages' Markdown built as nodes, injection kept as text; the urgent toggle, its flags, and Urgent only;
 // the toolbar's Comment button and the menu icons; Grammarly off in comment boxes; chips in Tidy view; comment-only
-// mode; and the preview's print and an HTML export holding nothing of the comments.
+// mode; the preview's print and an HTML export holding nothing of the comments; resolved threads hidden by default
+// and View → Show resolved comments (with the list's Show resolved, kept for the session); View → Show comments in
+// preview off; the context menu's Comment… and Open comment thread; and Compare versions and Who wrote what with the
+// threads said in words, never their JSON (SHOT_COMPARE=path saves a screenshot of Compare).
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -299,6 +302,123 @@ const SECRET = 'This sentence is for the referee';
     assert.ok(t);
     assert.ok(await page.evaluate(id => document.querySelector('.di-source').value.includes(`{comment id:${id}}cold but shallow{comment end | id:${id}}`), t.id));
     assert.equal(await page.evaluate(() => document.querySelector('.di-source').readOnly), true, 'still read only');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('resolved threads hidden by default; View → Show resolved comments shows them, follows the list, and is kept for the session', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    const state = () => page.evaluate(() => { const t = document.querySelector('.di-tidy-host').shadowRoot; return {
+      item: document.querySelector('.di-menu [data-cmd="show-resolved"]').getAttribute('aria-checked'),
+      preview: !!document.querySelector('.di-article mark.di-comment-mark[data-di-comment="p4n8"]:not(.di-comment-quiet)'),
+      tidyMark: !!t.querySelector('.di-tidy-cm-resolved'),
+      hiddenChip: t.querySelectorAll('.di-tidy-chip.di-tidy-comment-hidden').length,
+      resolvedChip: t.querySelectorAll('.di-tidy-chip.di-tidy-comment-resolved').length }; });
+    let s = await state();
+    assert.deepEqual([s.item, s.preview, s.tidyMark, s.resolvedChip], ['false', false, false, 0], 'off by default: no highlight in the preview or Tidy view');
+    assert.equal(s.hiddenChip, 2, 'its two chips very muted');
+    await menu(page, 'View').click();
+    await page.locator('.di-menu [data-cmd="show-resolved"]').click();
+    s = await state();
+    assert.deepEqual([s.item, s.preview, s.tidyMark, s.hiddenChip, s.resolvedChip], ['true', true, true, 0, 1]);
+    // The Comments list's Show resolved follows the same setting, both ways.
+    await page.locator('.di-comment-count-button').click();
+    const sr = page.locator('dialog.di-comment-list').getByRole('button', { name: 'Show resolved' });
+    assert.equal(await sr.getAttribute('aria-pressed'), 'true');
+    await sr.click();
+    await page.keyboard.press('Escape');
+    s = await state();
+    assert.deepEqual([s.item, s.preview], ['false', false]);
+    // Kept for the session: on again, reload, still on.
+    await menu(page, 'View').click();
+    await page.locator('.di-menu [data-cmd="show-resolved"]').click();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.draftEditor);
+    await page.evaluate(() => window.draftEditor.ready);
+    s = await state();
+    assert.deepEqual([s.item, s.preview], ['true', true]);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('View → Show comments in preview: off, the preview has no highlights at all; on again, they are back', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
+    const count = () => page.locator('.di-article mark.di-comment-mark, .di-article .di-comment-point, .di-article .di-comment-anchor').count();
+    assert.equal(await page.locator('.di-menu [data-cmd="preview-comments"]').getAttribute('aria-checked'), 'true');
+    assert.ok(await count() > 0);
+    await menu(page, 'View').click();
+    await page.locator('.di-menu [data-cmd="preview-comments"]').click();
+    assert.equal(await count(), 0, 'clean text');
+    assert.match(await page.locator('.di-article').textContent(), /Grey water laps the lowest pews/);
+    assert.equal(await page.locator('.di-menu [data-cmd="preview-comments"]').getAttribute('aria-checked'), 'false');
+    assert.equal(await page.locator('.di-comment-count-button').isVisible(), true, 'the count stays');
+    await menu(page, 'View').click();
+    await page.locator('.di-menu [data-cmd="preview-comments"]').click();
+    assert.ok(await count() > 0);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('context menu: Comment… on a selection; Open comment thread inside a highlighted stretch', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
+    await page.evaluate(() => { const s = document.querySelector('.di-source'); const at = s.value.indexOf('The crypt door'); s.focus(); s.setSelectionRange(at, at + 14); });
+    await page.keyboard.press('Shift+F10');
+    const cm = page.locator('.di-context-menu');
+    await cm.waitFor();
+    assert.equal(await cm.locator('[data-ctx="comment"]').count(), 1);
+    assert.equal(await cm.locator('[data-ctx="comment-thread"]').count(), 0, 'not inside a comment');
+    await cm.locator('[data-ctx="comment"]').click();
+    await page.locator('dialog.di-comment-new').waitFor();
+    assert.equal(await page.locator('dialog.di-comment-new .di-comment-quote').textContent(), 'The crypt door');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { const s = document.querySelector('.di-source'); const at = s.value.indexOf('lowest pews'); s.focus(); s.setSelectionRange(at, at); });
+    await page.keyboard.press('Shift+F10');
+    await cm.waitFor();
+    assert.equal(await cm.locator('[data-ctx="comment"]').count(), 0, 'no selection: no Comment…');
+    await cm.locator('[data-ctx="comment-thread"]').click();
+    const td = page.locator('dialog.di-comment-thread');
+    await td.waitFor();
+    assert.match(await td.textContent(), /Is the bell/);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Compare versions and Who wrote what: the threads said in words, never their JSON; anchors as chips', async () => {
+    const { page, context } = await open(browser, '?sample=comments&tidy=off', { deviceScaleFactor: 2 });
+    await page.evaluate(() => window.draftEditor.saveVersion('before the replies'));
+    // Ada replies to k3x9 and resolves it; and comments on new words.
+    await page.locator('.di-article mark.di-comment-mark[data-di-comment="k3x9"]').first().click();
+    const td = page.locator('dialog.di-comment-thread');
+    await td.waitFor();
+    await td.getByLabel('Reply').fill('Done: it matches the box now.');
+    await td.getByRole('button', { name: 'Reply' }).click();
+    await td.getByRole('button', { name: 'Resolve' }).click();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { const s = document.querySelector('.di-source'); const at = s.value.indexOf('The crypt door'); s.focus(); s.setSelectionRange(at, at + 14); });
+    await page.keyboard.press('Control+Alt+KeyM');
+    await page.locator('dialog.di-comment-new textarea').fill('Which door?');
+    await page.locator('dialog.di-comment-new').getByRole('button', { name: 'Comment' }).click();
+    await page.evaluate(async () => { const e = window.draftEditor, saved = (await e.versions.list({ limit: 20 })).items.find(v => v.reason === 'save'); await e.openCompare({ older: saved.id, newer: 'now' }); });
+    await page.waitForSelector('.di-history .di-v-threads li');
+    const items = await page.locator('.di-history .di-v-threads li > span:first-child').allTextContents();
+    assert.deepEqual(items, ['Comment k3x9: Ada Quinn replied', 'Comment k3x9 resolved by Ada Quinn', 'New comment by Ada Quinn on “The crypt door”']);
+    const diffText = await page.locator('.di-history .di-v-diff').textContent();
+    assert.ok(!/"messages"|comment threads|\{comment/.test(diffText), 'no JSON and no raw anchors in the comparison');
+    assert.ok(await page.locator('.di-history .di-v-diff .di-v-chip.di-v-comment').count() > 0, 'anchors drawn as chips');
+    assert.match(await page.locator('.di-history .di-v-summary').textContent(), /: 3 comment changes\.$/);
+    await page.locator('.di-history .di-v-threads-box').scrollIntoViewIfNeeded();
+    if (process.env.SHOT_COMPARE) await page.screenshot({ path: process.env.SHOT_COMPARE });
+    // Side by side, too.
+    await page.locator('.di-history label[for$=-sbs]').click();
+    assert.ok(!/"messages"|\{comment/.test(await page.locator('.di-history .di-v-diff').textContent()));
+    await page.keyboard.press('Escape');
+    // Who wrote what: no JSON, anchors as chips.
+    await menu(page, 'Tools').click();
+    await page.locator('.di-menu [data-cmd="who-wrote-what"]').click();
+    await page.waitForSelector('.di-ww-text .di-ww-run');
+    const ww = await page.locator('.di-ww-text').textContent();
+    assert.ok(!/"messages"|comment threads|\{comment/.test(ww), 'Who wrote what holds no JSON and no raw anchors');
+    assert.ok(await page.locator('.di-ww-text .di-v-chip.di-v-comment').count() > 0);
     assert.deepEqual(page.errors, []);
     await context.close();
   });

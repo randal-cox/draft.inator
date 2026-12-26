@@ -12,7 +12,8 @@
 // section 5, and docs/editor.md, "Design rules".
 import { groupSittings, lineDiff, kindLabel, whenLabel, changeLabel } from './versions.js';
 import { compare as compareTexts } from './merge.js';
-import { renderInline, moveToChange } from './diff-view.js';
+import { renderInline, moveToChange, renderThreadChanges } from './diff-view.js';
+import { storeless, threadChanges, threadChangesText } from './comments.js';
 import { actorLabel } from './authorship.js';
 import { createVersionsTools } from './versions-tools.js';
 import { allVersionInfo } from './versions-extras.js';
@@ -240,17 +241,23 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
     const r = comparison(selectedText, now);
     const words = ` The current text has ${currentWords()} words.`;
     if (r.identical) { summary.textContent = 'This version is the same as the current text.' + words; return; }
-    summary.textContent = (r.spacingOnly ? 'Only spacing differs from the current text.' : `Since this version: ${changeLabel(r)}; ${r.changed} paragraph${r.changed === 1 ? '' : 's'} changed.`) + words +
+    summary.textContent = (r.textSame ? 'The text is the same as the current text.' : r.spacingOnly ? 'Only spacing differs from the current text.' : `Since this version: ${changeLabel(r)}; ${r.changed} paragraph${r.changed === 1 ? '' : 's'} changed.`) + commentsLine(r) + words +
       (r.simplified ? ' The comparison was simplified (too long to compare word by word): changed paragraphs are shown whole.' : '');
     drawBlocks(diff, r.blocks, LABELS.now);
+    withThreads(diff, r);
   }
   // merge.js's compare, with each block's text (the panel shows it) and a spacing-only flag.
+  // The comment threads are compared as threads (comments.js threadChanges), not as their JSON.
   function comparison(a, b) {
+    const threads = threadChanges(a, b);
+    a = storeless(a).text; b = storeless(b).text;
     const r = compareTexts(a, b);
     const blocks = r.blocks.map(x => (x.text != null || x.parts ? x : { ...x, text: b.slice(x.b[0], x.b[1]) }));
     const spacingOnly = !r.identical && blocks.every(x => x.type === 'same');
-    return { ...r, blocks, spacingOnly, spacing: spacingOnly };
+    return { ...r, identical: r.identical && !threads.length, textSame: r.identical, blocks, spacingOnly, spacing: spacingOnly, threads, threadsText: threadChangesText(threads) };
   }
+  const commentsLine = r => (r.threadsText ? ` ${r.threadsText[0].toUpperCase() + r.threadsText.slice(1)}.` : '');
+  const withThreads = (into, r) => { if (!r.threads.length) return; const box = el('div', { class: 'di-v-threads-box' }); renderThreadChanges(box, r.threads); into.prepend(box); };
   const LABELS = {
     now: { del: 'Paragraph only in this version', ins: 'Paragraph only in the current text', moved: 'Moved here since this version', from: 'Was here in this version (moved)' },
     two: { del: 'Paragraph only in the first', ins: 'Paragraph only in the second', moved: 'Moved here in the second', from: 'Was here in the first (moved)' }
@@ -344,9 +351,10 @@ export function createVersionsPanel({ store, getText, restore, rename, announce,
       const b = toSel.value ? (await store.read(toSel.value)).text : getText();
       const r = comparison(a, b);
       if (r.identical) { twoSummary.textContent = 'The two are the same.'; twoDiff.replaceChildren(); return; }
-      twoSummary.textContent = (r.spacingOnly ? 'Only spacing differs.' : `From the first to the second: ${changeLabel(r)}; ${r.changed} paragraph${r.changed === 1 ? '' : 's'} changed.`) +
+      twoSummary.textContent = (r.textSame ? 'The text is the same.' : r.spacingOnly ? 'Only spacing differs.' : `From the first to the second: ${changeLabel(r)}; ${r.changed} paragraph${r.changed === 1 ? '' : 's'} changed.`) + commentsLine(r) +
         (r.simplified ? ' Simplified: changed paragraphs are shown whole.' : '');
       drawBlocks(twoDiff, r.blocks, LABELS.two);
+      withThreads(twoDiff, r);
     } catch (e) { twoSummary.textContent = 'Those versions couldn’t be read: ' + (e?.message || e); }
   });
   // Delete here does as Delete in the bar does (with this version as the selection): to Recently deleted, or asked
