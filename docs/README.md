@@ -23,7 +23,8 @@ Start with whichever describes you; every document is listed below with what it'
 | [getting-started.md](getting-started.md) | Adding the Cite and Figure blocks to a Sveltia CMS site, with a pull-request check |
 | [tools.md](tools.md) | The `draft-inator` build tools: cues, tags, works, migrate, and check |
 | [citation-inator.md](citation-inator.md) | How draft.inator and cite.inator divide the work |
-| [try-a-pull-request.md](try-a-pull-request.md) | Running a branch's demos on your own computer |
+| [try-a-pull-request.md](try-a-pull-request.md) | Trying a pull request on your own computer: `./bin/serve <number>` |
+| [serve-recipe.md](serve-recipe.md) | How `bin/setup` and `bin/serve` work, and how another project can adopt them |
 | [roadmap.md](roadmap.md) | Milestones and what's next |
 | [prd.md](prd.md) | Product requirements (21 Nov 2026): who it's for, what it does, what it won't do |
 | [origin.md](origin.md) | What came from korazonresearch.org, and what is still site-specific |
