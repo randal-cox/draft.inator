@@ -467,8 +467,8 @@ One column again, on a new page.
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
   outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (0.6.0) likewise, with
   its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
-  are kept as written too, for later (docs.inator may want more). Two kinds are not page-level breaks (0.6.1):
-  `{break line}` and `{break space …}`, below.
+  are kept as written too, for later (docs.inator may want more). One kind is not a page-level break (0.6.1):
+  `{break line …}`, a line break, below.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
   end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
@@ -527,58 +527,68 @@ One column again, on a new page.
 Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
 doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
 
-### Typographic characters, {space}, and line and blank space (0.6.1)
+### Spaces and line breaks (0.6.1)
 
 Markdown's space rules hide some characters and throw others away. These keep them, and the editor shows each as a
-small chip in Tidy view; nothing rewrites them unless a writer changes one (in the editor's Space dialog). All are
-the article's own Markdown, not Sveltia blocks, and all are written back exactly as they came in.
+small chip in Tidy view; nothing rewrites them unless a writer changes one (in the editor's Space, Line break, or Hyphen
+dialog). They are two things, a **space** (across the line) and a **line break** (down the page), plus two hyphens.
+All are the article's own Markdown, not Sveltia blocks, and all are written back exactly as they came in.
 
 | Write | For | A host renders |
 |---|---|---|
-| U+00A0, the character | a non-breaking space ("p. 94", "10 km" kept together) | nothing to do: the character itself |
-| U+2009, the character | a thin space | the character itself |
+| U+00A0, the character | one non-breaking space ("p. 94", "10 km" kept together) | nothing to do: the character itself |
+| U+2009, U+202F, the characters | a thin space, and a thin one that keeps the words together | the characters themselves |
+| `{space}`, `{space 3}`, `{space 2em}` | a space Markdown won't collapse: one space, three spaces, or 2em wide; a line may wrap after it | its characters, in `<span class="di-space" data-di-space="2em">…</span>` or bare |
+| `{space 3 nobreak}`, `{space 2em nobreak}` | the same, and the words either side stay on one line | the same, with `data-di-space="3 nobreak"` |
+| `\` at the end of a line, or two or more spaces there | a single line break inside a paragraph (CommonMark's own) | what its Markdown renderer already does: `<br>` |
+| `{break line}` | the same single line break, spelled out | `<br class="di-break-line">` where it stands |
+| `{break line 1.5}`, `{break line 2}` | a line break and line spacing: the next line starts 1.5 or 2 lines down (2 is double: a blank line) | `<br class="di-break-line" data-di-break="2"><span class="di-break-gap di-gap-l4" aria-hidden="true"></span>` |
+| `{break line 12pt}`, `{break line 1em}` | a line break and that much blank space after it | `<br …><span class="di-break-gap di-gap-p12" aria-hidden="true"></span>` |
 | U+00AD, the character | a soft hyphen: a place a long word may break | the character itself |
 | U+2011, the character | a non-breaking hyphen | the character itself |
-| `\` at the end of a line, or two or more spaces there | a line break inside a paragraph (CommonMark's own) | what its Markdown renderer already does: `<br>` |
-| `{break line}` | the same line break, spelled out | `<br class="di-break-line">` where it stands |
-| `{space}`, `{space 3}`, `{space 2em}` | space Markdown would collapse: one space, three spaces, or 2em wide | its characters, in `<span class="di-space" data-di-space="2em">…</span>` or bare |
-| `{break space}`, `{break space 2}`, `{break space 1.5em}` | blank space between paragraphs, which Markdown collapses: one line, two lines, or 1.5em high | `<div class="di-vspace di-vspace-l4" data-di-vspace="2" aria-hidden="true"></div>` between blocks |
 
 - **The characters** pass through untouched: in the text, in Markdown, and in the HTML. A host need do nothing.
-- **`{space …}`** goes anywhere in a line, outside code. Its one word is the width: none (one space), a whole number
-  of spaces, 1 to 24 (`{space 3}`), or a length in `em`, in quarters, ¼ to 12 (`{space 2em}`, `{space 1.5em}`). No
-  other unit. Options after `|` are kept as written (`{space 2em | comment:"form gap"}`). A width it doesn't know
-  (`{space 2cm}`, `{space 30}`) is kept as written, reported, and drawn as one space.
-  Its characters: N no-break spaces (U+00A0) for a number; for em, an em space (U+2003) for each whole em, then an en
-  space (U+2002) for a half and a four-per-em space (U+2005) for a quarter. So it needs no CSS and no `style`
-  attribute, and survives any Markdown renderer: `spacesToText(markdown)` in `src/editor/spaces.js` replaces every
-  `{space …}` outside code with its characters before the host's renderer runs. `stripSpaces` makes each one space.
-- **`{break line}`** goes anywhere in a line (or on a line of its own), outside code; options after `|` are kept. It
-  is the same as a backslash at the end of the line: `spacesToText` writes it as one (a backslash, then the line's
-  own new line, or a new one if it was mid-line), so any CommonMark renderer draws a `<br>`. `stripSpaces` joins the
-  lines.
-- **A line break written as two or more spaces** at the end of a line is read and kept exactly as typed; the editor
-  only shows it as a chip so it can be seen. A backslash or spaces at the end of a paragraph, a heading, or a line
-  before a new block are not line breaks (CommonMark's rules), and get no chip.
-- **`{break space …}`** is a line of its own (up to three spaces before it, spaces after), outside code, as a break
-  is. Its one word is the height: none (one line), a number of lines in halves, ½ to 6 (`{break space 0.5}`,
-  `{break space 2}`), or a height in `em`, in quarters, ¼ to 8 (`{break space 1.5em}`). Options after `|` are kept.
-  An amount it doesn't know is kept as written, reported, and drawn as one line.
-  A host renders it as an empty block with a height class, never a `style` attribute: `di-vspace-l<N>` for N half
-  lines (`l1` to `l12`) and `di-vspace-e<N>` for N quarter em (`e1` to `e32`). The rules are `VSPACE_CSS` in
-  `spaces.js` (a line is `--di-vspace-line`, default `1.6em`; set it to the body's line height); `vspaceHTML(v)`
-  makes the element, and `findVSpaces(text)` finds the lines. `spacesToText` and `stripSpaces` leave the line empty,
-  for a host that doesn't draw blank space.
+- **`{space …}`** goes anywhere in a line, outside code. Its words, in either order: the width, none (one space), a
+  whole number of spaces, 1 to 24 (`{space 3}`), or a length in `em`, in quarters, ¼ to 12 (`{space 1.5em}`); and
+  `nobreak`, to keep the words either side together. No other unit and no other word. Options after `|` are kept as
+  written (`{space 2em | comment:"form gap"}`). A width or word it doesn't know (`{space 2cm}`, `{space 30}`,
+  `{space 2 wide}`) is kept as written, reported, and drawn as one space.
+  Its characters: for a number, N no-break spaces (U+00A0) and then a zero-width space (U+200B), so a line may wrap
+  after them but they never collapse; with `nobreak`, no zero-width space. For em, an em space (U+2003) for each
+  whole em, then an en space (U+2002) for a half and a four-per-em space (U+2005) for a quarter; with `nobreak`, held
+  together by word joiners (U+2060). So it needs no CSS and no `style` attribute, and survives any Markdown renderer:
+  `spacesToText(markdown)` in `src/editor/spaces.js` replaces every `{space …}` outside code with its characters
+  before the host's renderer runs. `stripSpaces` makes each one space.
+- **The editor writes** one space kept together as the literal U+00A0, thin spaces as their characters, and anything
+  else as `{space …}`; a `{space …}` with options stays a tag (`{space nobreak | …}`), so no option is dropped.
+- **`{break line …}`** goes anywhere in a line, outside code; options after `|` are kept. Its one word is the space
+  after it: none (single), line spacing as a number of lines in quarters, 1 to 6 (`{break line 1.5}`,
+  `{break line 2}`), or blank space after it in whole points, 1 to 72 (`{break line 12pt}`), or in `em`, in quarters,
+  ¼ to 6 (`{break line 1em}`). An amount it doesn't know is kept as written, reported, and drawn as a single line
+  break. On a line of its own between blank lines it adds the same space between the paragraphs
+  (`<div class="di-break-gap di-gap-l8" data-di-break="3" aria-hidden="true"></div>`; nothing for a single one).
+  A host draws the space with a gap class, never a `style` attribute: `di-gap-l<N>` for N quarter lines added (`l1`
+  to `l20`; line spacing 2 adds four), `di-gap-p<N>` for N points (`p1` to `p72`), and `di-gap-e<N>` for N quarter em
+  (`e1` to `e24`). The rules are `LINE_BREAK_CSS` in `spaces.js` (a line is `--di-line-pitch`, default `1.6em`; set it
+  to the body's line height); `lineBreakHTML(b)` makes the elements, and `findBreakLines(text)` finds the tags.
+  `spacesToText` writes a single one as Markdown's backslash (then the line's own new line, or a new one if it was
+  mid-line), so any CommonMark renderer draws a `<br>`, and one with space after it as its HTML (which needs
+  `LINE_BREAK_CSS`); `stripSpaces` joins the lines.
+- **A line break written as a backslash or two or more spaces** at the end of a line is read and kept exactly as typed;
+  the editor only shows it as a chip so it can be seen. Given space after it in the editor, it becomes
+  `{break line …}` in its place. A backslash or spaces at the end of a paragraph, a heading, or a line before a new
+  block are not line breaks (CommonMark's rules), and get no chip.
+- `{break space …}`, in an earlier draft of 0.6.1 that was never released, is no longer a tag of its own: blank space
+  is a line break's space after it. `{break space}` is a kind of break no one knows, as any other.
 - The editor's `renderArticle` does all of this, so its preview, Pages layout, print, and HTML export agree; print,
-  Pages, and the export carry `VSPACE_CSS`.
-- One regular expression each, for a host that does its own: `SPACE`, `BREAK_LINE`, and `VSPACE` in `spaces.js`:
+  Pages, and the export carry `LINE_BREAK_CSS`.
+- One regular expression each, for a host that does its own: `SPACE` and `BREAK_LINE` in `spaces.js`:
   ```js
-  /\{space(?:[ \t]+([^\s|{}]+))?[ \t]*(\|[^{}\n]*)?\}/                                  // {space …}, anywhere
-  /\{break[ \t]+line[ \t]*(\|[^{}\n]*)?\}/                                             // {break line}, anywhere
-  /^ {0,3}\{break[ \t]+space(?:[ \t]+([^\s|{}]+))?[ \t]*(\|[^{}\n]*)?\}[ \t]*$/        // a {break space …} line
+  /\{space((?:[ \t]+[^\s|{}]+)*)[ \t]*(\|[^{}\n]*)?\}/                                   // {space …}, anywhere
+  /\{break[ \t]+line(?:[ \t]+([^\s|{}]+))?[ \t]*(\|[^{}\n]*)?\}/                         // {break line …}, anywhere
   ```
-  (skip code spans and fenced code: `codeFinder` in `src/editor/code.js`, or `findSpaces`, `findBreakLines`, and
-  `findVSpaces`, which do).
+  (skip code spans and fenced code: `codeFinder` in `src/editor/code.js`, or `findSpaces` and `findBreakLines`, which
+  do).
 
 Guarantee (tested, `test/spaces.test.js`): pages with every one of these, options they don't know, and amounts they
 don't know come back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
@@ -1034,10 +1044,11 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   know, `{align centre}` is a block with a side it doesn't know, and `{header centre}` is reported and kept as text.
   Nothing maps it to `center`. The classes are `di-box-align-center` and `fig align-center`.
 
-- 0.6.1 (additive, not yet released): typographic characters and space (above): the characters U+00A0, U+2009,
-  U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`; `{break line}`; and
-  `{break space}`, `{break space N}`, and `{break space Nem}`, with `spacesToText`, `stripSpaces`, `vspaceHTML`, and
-  `VSPACE_CSS` for hosts. `{break line}` and `{break space …}` were before kinds of break no one knew, drawn as a
-  labelled marker ("Break: line"); no page used them. A page without these is drawn as before.
+- 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
+  U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
+  `nobreak`; and `{break line}`, `{break line N}`, `{break line Npt}`, and `{break line Nem}`, with `spacesToText`,
+  `stripSpaces`, `lineBreakHTML`, and `LINE_BREAK_CSS` for hosts. `{break line}` was before a kind of break no one
+  knew, drawn as a labelled marker ("Break: line"); no page used it. A page without these is drawn as before. (An
+  unreleased draft had `{break space …}` for blank space; it is folded into `{break line …}`.)
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

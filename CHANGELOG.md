@@ -2,21 +2,33 @@
 
 ## Unreleased
 
-- **Typographic chips** (roadmap 0.9, first slice, brought forward for Randal; additive, data contract 0.6.1). What
-  Markdown's space rules hide or throw away, made visible in Tidy view as small chips, and written back exactly as it
-  came in: a **non-breaking space** (the U+00A0 character), a **thin space** (U+2009), a **soft hyphen** (U+00AD), and
-  a **non-breaking hyphen** (U+2011), passed through untouched; a **forced space**, `{space}`, `{space 3}` (three
-  spaces), or `{space 2em}`; a **line break** inside a paragraph, Markdown's backslash (and the invisible two trailing
-  spaces, kept as typed but shown), or spelled out, `{break line}`; and **blank space** between paragraphs,
-  `{break space 2}` (lines) or `{break space 1.5em}`. Clicking a chip (or Enter before it) opens the Space dialog to
-  change it in place. Insert ▸ Space ▸ (menus, context menu, palette; `insert: { space: false }` turns it off). Drawn
-  without `style` attributes (characters for `{space}`, height classes for blank space, `VSPACE_CSS`) in the preview,
-  Pages layout, print, and the HTML export; hosts get `spacesToText`, `stripSpaces`, and `vspaceHTML`. Options after
-  `|` and amounts it doesn't know are kept as written (and reported). New `src/editor/spaces.js` and
-  `space-dialog.js`; `test/spaces.test.js`, and `test/browser/spaces.check.cjs`. Demo: `?sample=spaces`. `{tab}` is
-  not in this (it waits for rulers). **For hosts:** `{break line}` and `{break space …}` were unknown kinds of break
-  before, drawn as a labelled marker; `findBreaks` now leaves them out. The data contract's Headers and footers
-  section, which had slipped inside the Breaks section's example, is back after it.
+- **Spaces and line breaks** (roadmap 0.9, "Typographic chips", first slice, brought forward for Randal; additive, data
+  contract 0.6.1). What Markdown's space rules hide or throw away, made visible in Tidy view as small chips, and
+  written back exactly as it came in. Two separate things (Randal, 26 Dec 2026). A **space**: `{space}`, `{space 3}`,
+  or `{space 2em}`, a space Markdown won't collapse, with `nobreak` to keep the words either side together
+  (`{space 3 nobreak}`); one space kept together is the literal U+00A0, and thin spaces the literal U+2009 (or U+202F,
+  kept together). A **line break**, whose setting is the space after it: single (Markdown's backslash, kept as typed,
+  and the invisible two trailing spaces, shown; or `{break line}`), `{break line 1.5}`, `{break line 2}` (double), or a
+  custom amount in lines, points (`{break line 12pt}`), or em. Insert ▸ Space… and Insert ▸ Line break… open small
+  dialogs, the usual choice ready (Enter puts it in); clicking a chip (or Enter before it) opens the same dialog to
+  change or delete it. Space is on the insert row; Line break can be added under Customize toolbar. **Soft and
+  non-breaking hyphens** (U+00AD, U+2011) are chips too, with their own small dialog, inserted from Insert ▸ Special
+  character ▸. A host turns these off with `insert: { space: false }`, `{ lineBreak: false }`, and
+  `{ special: false }`. Drawn without `style` attributes (characters for `{space}`, a `<br>` and a gap class for space
+  after a line break, `LINE_BREAK_CSS`) in the preview, Pages layout, print, and the HTML export; hosts get
+  `spacesToText`, `stripSpaces`, and `lineBreakHTML`. Options after `|` and amounts it doesn't know are kept as
+  written (and reported). New `src/editor/spaces.js` and `space-dialog.js`; `test/spaces.test.js`, and
+  `test/browser/spaces.check.cjs`. Demo: `?sample=spaces`. `{tab}` is not in this (it waits for rulers). **For
+  hosts:** `{break line}` was an unknown kind of break before, drawn as a labelled marker; `findBreaks` now leaves it
+  out. The data contract's Headers and footers section, which had slipped inside the Breaks section's example, is back
+  after it.
+- **A saved toolbar gets new default buttons.** A writer's own toolbar (View → Toolbar → Customize…) listed only the
+  buttons there when it was saved, so a button added to a default row later, the editor's or a host's, never reached
+  anyone who had customized. It now keeps the buttons it knew (`known`), and a default button it didn't know joins it
+  beside its neighbors; one the writer took out stays out. A guard test fails if a command that can be a button never
+  reaches a row or Customize toolbar.
+- **Radios and checkboxes in every dialog** show the focus ring only from the keyboard, shaped to the control (round for
+  a radio), never the browser's square box after a click (Randal, 26 Dec 2026, the Break dialog).
 - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
   `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
   `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,

@@ -697,6 +697,12 @@ and Save.
   it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
   out of the list.
 - *Restore defaults* is per row: with more rows to come (see below), restoring one shouldn't undo the others.
+- *New buttons reach a saved toolbar.* A kept layout also holds `known`, the buttons offered when it was saved
+  (`toolbarKnown`). When the editor or a host later adds a button to a default row, `rowLayout` puts it into the
+  writer's row too (`withNewDefaults`: beside a neighbor from its own group, or in a group of its own), while a button
+  the writer took out stays out. A layout kept before `known` existed gets `ROW_ADDITIONS` (Space). The guard test
+  (`test/commands.test.js`) fails if a command that can be a button (no `menuOnly`) never reaches a row or Customize
+  toolbar, for every combination of what a host turns off.
 
 A writer's layout is `{ format: [ids], insert: [ids] }`, the buttons each row shows in order, with `'|'`
 (`TOOLBAR_DIVIDER`) where a divider goes (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
@@ -1773,7 +1779,7 @@ Resting the pointer on a chip in Tidy view, or putting the cursor just before on
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
 one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and
 end), footnote (reference and note), header and footer lines, equation, table card, and the typographic chips (spaces,
-hyphens, line breaks, and blank space); `explainAccess` is ready for the `{access …}` passages of
+line breaks, and hyphens); `explainAccess` is ready for the `{access …}` passages of
 #134, which have no chip yet. Examples:
 
 - “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
@@ -1790,38 +1796,51 @@ doesn't know is named as written). A chip carries its sentence as `explain`; Tid
 reader hears the same words. The pointer may move onto the tooltip to read it; Escape, a click, or scrolling hides it.
 A chip with a sentence no longer has the browser's own `title` tooltip, so there is never two.
 
-## Typographic chips
+## Typographic chips: spaces and line breaks
 
 Randal (26 Dec 2026): make visible what Markdown's space rules hide or throw away, and write it back exactly as it
-came in ([the data contract](data-contract.md#typographic-characters-space-and-line-and-blank-space-061)). Pure
-finders in `src/editor/spaces.js` give Tidy view's chips (`typographicChips`): the no-break space (U+00A0), thin space
-(U+2009), soft hyphen (U+00AD), and non-breaking hyphen (U+2011), as characters, a run of the same character as one chip;
-`{space …}`; a line break inside a paragraph, written as a backslash, as two or more spaces, or as `{break line}`; and
-`{break space …}` lines. Each has its sentence (`explainTypographic`). A line break written as a backslash or spaces is
-a fixed chip (moving it would make it something else); the rest move like any chip, and Remove turns a no-break,
-thin, or forced space into an ordinary one.
+came in ([the data contract](data-contract.md#spaces-and-line-breaks-061)). Then, after trying it: "we mean two
+separate things: spaces and line breaks", and on line breaks "a configuration is the amount of space". Pure finders in
+`src/editor/spaces.js` give Tidy view's chips (`typographicChips`):
 
-- **Changing a chip in place.** Clicking one, or Enter just before it, opens the Space dialog (`space-dialog.js`):
-  the kind of space (no-break, thin, or forced), a forced space's width (spaces or em), the kind of hyphen, how a line
-  break is written (backslash or `{break line}`; spaces only as written), or blank space's height (lines or em). It
-  writes only what changed (`typoReplacement`): a run keeps its length, options after `|` stay. Save is unavailable
-  until something would change.
-- **Insert ▸ Space ▸** (`SPACE_INSERTS`), in the Insert menu, the context menu's Insert ▸ (blank space only where a
-  block of lines fits: not in a heading, list, quote, or table), and the palette: Non-breaking space, Forced space
-  (`{space}`), Line break (a backslash and a new line), Thin space, Soft hyphen, Non-breaking hyphen, and Blank space,
-  ½ line, 1 line, 2 lines, and custom… (the dialog). The first three can also be buttons (View → Toolbar →
-  Customize…). A host turns them all off with `insert: { space: false }`; chips already in the text still show and open.
+- **Space** (across the line): `{space …}` (`{space}`, `{space 3}`, `{space 2em}`, and `nobreak` to keep the words
+  either side together), the no-break space (U+00A0), and the thin spaces (U+2009, and U+202F kept together), as
+  characters, a run of the same character as one chip.
+- **Line break** (down the page): Markdown's backslash at the end of a line, two or more spaces there, or
+  `{break line …}`, whose one word is the space after it (`{break line 2}` double, `{break line 12pt}`).
+- **Hyphens**, soft (U+00AD) and non-breaking (U+2011): neither, but chips too.
+
+Each has its sentence (`explainTypographic`). A line break written as a backslash or spaces is a fixed chip (moving it
+would make it something else); the rest move like any chip, and Remove turns a no-break, thin, or `{space}` space into
+an ordinary one.
+
+- **Changing a chip in place.** Clicking one, or Enter just before it, opens its dialog (`space-dialog.js`), laid out
+  as the Break dialog is (radios with hints, What it writes, Delete, Cancel, Save): the **Space** dialog (an amount in
+  spaces, em, or thin spaces, and Keep words together; `writeSpace`), the **Line break** dialog (Single, 1.5, and
+  Double as one-click choices, or Custom with a number and a unit, lines, points, or em; `writeLineBreak`), or the
+  **Hyphen** dialog (soft or non-breaking). Each writes only what changed: options after `|` stay, a run of characters
+  keeps its length, and Single leaves a backslash or trailing spaces exactly as typed. Save is unavailable until
+  something would change.
+- **Insert ▸ Space…** and **Insert ▸ Line break…** (commands `space` and `line-break`, in the Insert menu, the
+  context menu's Insert ▸, and the palette) open the same dialogs for a new one, the usual choice ready, so Enter puts
+  it in: `{space}`, or Markdown's backslash and a new line. Opening the dialog, rather than putting in the default at
+  once, costs one Enter and makes the other choices (double, keep together) one click away. Space is a button on the
+  insert row by default; Line break is offered under Customize toolbar. **Insert ▸ Special character ▸** holds the
+  hyphens (menus, context menu, and palette only). A host turns them off with `insert: { space: false }`,
+  `{ lineBreak: false }`, and `{ special: false }`; chips already in the text still show and open.
 - **The plain text, as written** (Tidy off): the same stretches are marks (`typographicMarks`, class
   `di-typo-mark di-typo-mark-<kind>`), tinted, the soft hyphen with a ¬ before it. The plain `<textarea>` (no
   CodeMirror) can't draw marks, so there they stay invisible.
-- **Rendering.** `renderArticle` draws `{space}` as `<span class="di-space" data-di-space="…">` holding its characters
-  (no-break spaces, or em, en, and four-per-em spaces), `{break line}` as `<br class="di-break-line">`, and blank space
-  as `<div class="di-vspace di-vspace-l4" aria-hidden="true">`, a height class from `VSPACE_CSS` (in editor.css, and
-  added to print, Pages layout, and the HTML export). No `style` attributes, so a strict Content Security Policy is no
-  obstacle. Amounts it doesn't know are drawn as one space or one line and listed with the other problems.
-- **Why the characters for `{space}`:** they need no CSS and survive any Markdown renderer (`spacesToText`), and their
-  widths are defined by Unicode as fractions of the em. A forced space of N spaces is N no-break spaces, so it doesn't
-  break across lines.
+- **Rendering.** `renderArticle` draws `{space}` as `<span class="di-space" data-di-space="…">` holding its characters,
+  and `{break line …}` as `<br class="di-break-line">` and, for space after it, an empty
+  `<span class="di-break-gap di-gap-l4" aria-hidden="true">` (`display: block`, a gap class from `LINE_BREAK_CSS`, in
+  editor.css, and added to print, Pages layout, and the HTML export); alone between paragraphs, the gap as a block.
+  No `style` attributes, so a strict Content Security Policy is no obstacle. Amounts it doesn't know are drawn as one
+  space or a single line break and listed with the other problems.
+- **Why characters for `{space}`:** they need no CSS and survive any Markdown renderer (`spacesToText`), and their
+  widths are defined by Unicode as fractions of the em. N spaces are N no-break spaces and a zero-width space, so a
+  line may wrap after them; `nobreak` leaves the zero-width space out (or, for em, holds the spaces with word joiners).
+  Points aren't offered for a space: characters can't make an arbitrary width without CSS.
 - Not done: `{tab}` (it needs rulers and tab stops; on the roadmap).
 - Try it: `demo/editor/?sample=spaces`; `test/spaces.test.js`, and `test/browser/spaces.check.cjs` (Playwright).
 
@@ -2075,7 +2094,7 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
   - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
 - **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
-  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box),
+  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Box),
   with Edit when Tidy is off. Both are drawn from the menus' own layout, so they keep the menus' order and groups, and
   the menu items show the same icons (see Commands and the toolbar). On a narrow screen a row wraps at its dividers.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a

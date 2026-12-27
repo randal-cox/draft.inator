@@ -8,7 +8,7 @@
 // and the surfaces it's on), and its run in editor.js (COMMANDS). docs/editor.md, "Commands and the toolbar".
 
 import { SLOTS } from './pages.js';
-import { SPACE_INSERTS } from './spaces.js';
+import { SPECIAL_INSERTS } from './spaces.js';
 
 /** The menubar's menus, in order. Format comes before Insert, as the format row comes before the insert row. */
 export const MENUBAR_ORDER = Object.freeze(['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
@@ -67,9 +67,14 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'break-column', label: 'Column break' },
   { id: 'break-section', label: 'Section break' },
   { id: 'break-wrap', label: 'Stop wrapping' },
-  // Insert → Space ▸: typographic characters and Markdown's line break (spaces.js), each shown as a chip in Tidy view.
-  // Only the no-break space, the forced space, and the line break are offered as buttons (View → Toolbar → Customize…).
-  ...SPACE_INSERTS.map(sp => ({ id: sp.id, label: sp.label, ...(!['space-nbsp', 'space-forced', 'space-line-break'].includes(sp.id) && { menuOnly: true }) })),
+  // Spaces and line breaks (spaces.js), two things (Randal, 26 Dec 2026): Space… (a space Markdown keeps, as wide as
+  // chosen, and whether the words either side stay together) and Line break… (single, 1.5, double, or a custom amount
+  // of space after it). Each opens its dialog, the usual choice ready, so Enter puts it in. Space is on the insert row by
+  // default (Randal looked for it there); Line break can be added under Customize toolbar.
+  { id: 'space', label: 'Space…', button: 'Space', title: 'Space: one Markdown won’t collapse, as wide as you choose, or keeping the words either side together' },
+  { id: 'line-break', label: 'Line break…', button: 'Line break', title: 'Line break: a new line in the same paragraph, single, 1.5, double, or with space you choose after it' },
+  // Insert → Special character ▸: the hyphens, which are neither spaces nor line breaks.
+  ...SPECIAL_INSERTS.map(sp => ({ id: sp.id, label: sp.label, menuOnly: true })),
   // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
   ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
@@ -96,11 +101,10 @@ export const SYNONYMS = Object.freeze({
   comment: ['note', 'annotate', 'remark', 'feedback'], rule: ['hr', 'line', 'divider', 'separator'],
   'break-page': ['new page', 'page break'], 'break-column': ['new column'], 'break-section': ['new section', 'columns'],
   'break-wrap': ['clear', 'stop wrap', 'float'],
-  'space-nbsp': ['nbsp', 'no-break space', 'hard space', 'keep together'], 'space-forced': ['extra space', 'gap', 'wide space', 'em space'],
-  'space-line-break': ['new line', 'soft return', 'br', 'shift enter'], 'space-thin': ['narrow space', 'hair space'],
-  'space-soft-hyphen': ['shy', 'hyphenation', 'discretionary hyphen'], 'space-nb-hyphen': ['hard hyphen', 'no-break hyphen'],
-  'space-v-half': ['vertical space', 'blank line', 'gap', 'half line'], 'space-v-1': ['vertical space', 'blank line', 'empty line'],
-  'space-v-2': ['vertical space', 'blank lines'], 'space-v-custom': ['vertical space', 'height', 'blank space'], box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
+  space: ['nbsp', 'non-breaking space', 'no-break space', 'hard space', 'keep together', 'extra space', 'gap', 'wide space', 'em space', 'thin space', 'narrow space'],
+  'line-break': ['new line', 'soft return', 'br', 'shift enter', 'double space', 'line spacing', 'blank line', 'vertical space'],
+  'soft-hyphen': ['shy', 'hyphenation', 'discretionary hyphen', 'special character'], 'nb-hyphen': ['hard hyphen', 'no-break hyphen', 'special character'],
+  box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
   edit: ['open', 'change block'],
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
@@ -142,7 +146,8 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
-      at('space', [M, C], { label: 'Space', icon: 'space', submenu: Object.freeze(SPACE_INSERTS.map(sp => sp.id)) }),
+      at('space', [R, M, C]), at('line-break', [M, C]),
+      at('special', [M, C], { label: 'Special character', icon: 'special', submenu: Object.freeze(SPECIAL_INSERTS.map(sp => sp.id)) }),
       at('slot', [M], { label: 'Header or footer', submenu: Object.freeze(SLOTS.map(sl => 'slot-' + sl.path.replace('.', '-'))) }),
       at('box', [R, M, C])]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
@@ -321,18 +326,67 @@ export function normalizeToolbarLayout(value) {
     out[row] = tidyDividers(value[row].filter(id => id === TOOLBAR_DIVIDER
       || typeof id === 'string' && known.has(id) && !seen.has(id) && seen.add(id)));
   }
-  return Object.keys(out).length ? out : null;
+  if (!Object.keys(out).length) return null;
+  // The buttons the editor offered when it was saved (toolbarKnown), so buttons added since can join it (rowLayout).
+  if (Array.isArray(value.known)) out.known = [...new Set(value.known.filter(id => typeof id === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(id)))];
+  return out;
+}
+
+/**
+ * Buttons added to a default row after toolbar layouts were first kept (0.6.0). A kept layout that doesn't say which
+ * buttons it knew (no `known`, from before 0.6.1) gets these as new; one that does gets every default button it didn't
+ * know (withNewDefaults).
+ */
+export const ROW_ADDITIONS = Object.freeze(['space']);
+
+/** Every button a writer could choose now, in both rows (hosts' too): kept with a layout as its `known`. */
+export function toolbarKnown({ extra = [] } = {}) {
+  return ROWS.flatMap(row => familyCommands(row, { extra }).filter(x => !DEFS.get(x.id)?.menuOnly).map(x => x.id));
+}
+
+/**
+ * A writer's row with the default buttons added since they saved it (Randal, 26 Dec 2026: Space "does not seem to show
+ * up in the insert bar"): a kept layout listed only what was there when it was saved, so a button that joined the
+ * default row later, the editor's or a host's, never reached anyone who had customized. Each default button the layout
+ * didn't know (`known`; without it, ROW_ADDITIONS) goes in beside a neighbor from its own default group that the
+ * writer's row has (after the one before it, or before the one after it), or else in a group of its own where the
+ * default row has it. One the writer took out stays out: it
+ * was known.
+ * @param {string} row
+ * @param {string[]} mine  The writer's row, with dividers.
+ * @param {string[]|undefined} known
+ */
+export function withNewDefaults(row, mine, known, { has = () => true, extra = [] } = {}) {
+  const def = layoutList(layoutFor(row, R, { has, extra })), knew = Array.isArray(known) ? new Set(known) : null;
+  const out = mine.slice();
+  def.forEach((id, i) => {
+    if (id === TOOLBAR_DIVIDER || out.includes(id) || (knew ? knew.has(id) : !ROW_ADDITIONS.includes(id))) return;
+    // Beside a neighbor from its own group, if the writer's row has one; else a group of its own, after the run that
+    // holds the nearest button before it (or first, when there is none).
+    const a = def.lastIndexOf(TOOLBAR_DIVIDER, i) + 1, z = def.indexOf(TOOLBAR_DIVIDER, i) < 0 ? def.length : def.indexOf(TOOLBAR_DIVIDER, i);
+    const present = x => x !== TOOLBAR_DIVIDER && out.includes(x);
+    const before = def.slice(a, i).reverse().find(present), after = def.slice(i + 1, z).find(present);
+    if (before) out.splice(out.indexOf(before) + 1, 0, id);
+    else if (after) out.splice(out.indexOf(after), 0, id);
+    else {
+      const prev = def.slice(0, i).reverse().find(present);
+      if (!prev) { out.unshift(id, TOOLBAR_DIVIDER); return; }
+      const end = out.indexOf(TOOLBAR_DIVIDER, out.indexOf(prev));
+      out.splice(end < 0 ? out.length : end, 0, TOOLBAR_DIVIDER, id);
+    }
+  });
+  return tidyDividers(out);
 }
 
 /**
  * A row's groups as shown: the default (the layout's row surface, a divider between its groups), or the writer's own
  * list (`user[row]`, from normalizeToolbarLayout) in their order, split at their dividers. Commands the editor doesn't
  * offer here are left out either way, and so is a group left empty. A writer's group is named for its first command's
- * group in the layout.
+ * group in the layout. Default buttons added since the writer saved their list join it (withNewDefaults).
  * @returns {Array<{ group: string, items: Array<{ id }> }>}
  */
 export function rowLayout(row, user, { has = () => true, extra = [] } = {}) {
-  const mine = user && Array.isArray(user[row]) ? user[row] : null;
+  const mine = user && Array.isArray(user[row]) ? withNewDefaults(row, user[row], user.known, { has, extra }) : null;
   if (!mine) return layoutFor(row, R, { has, extra });
   const out = [];
   let open = false;

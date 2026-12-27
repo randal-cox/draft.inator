@@ -192,31 +192,36 @@ export function explainFigure({ name = '', src = '', caption = '', live = null, 
 }
 
 /**
- * A typographic chip (spaces.js): `kind` one of nbsp, space, line-break, thin-space, soft-hyphen, nb-hyphen, vspace;
- * `count` (a run of the same character, or `{space 3}`), `em` (`{space 2em}`, `{break space 1.5em}`), `lines`
- * (`{break space 2}`), `width` the amount as written and `problem` (an amount this doesn't know), `form` (a line
- * break: 'backslash', 'spaces', or 'tag').
+ * A typographic chip (spaces.js): `kind` one of nbsp, space, thin-space, thin-nbsp, line-break, soft-hyphen,
+ * nb-hyphen; `count` (a run of the same character, or `{space 3}`), `em` (`{space 2em}`, `{break line 1em}`), `keep`
+ * (`{space … nobreak}`), `lines` and `pt` (a line break's spacing), `alone` (a `{break line …}` between paragraphs),
+ * `width` the amount as written and `problem` (an amount this doesn't know), `form` (a line break: 'backslash',
+ * 'spaces', or 'tag').
  * "A non-breaking space: the words either side stay on one line."
  */
-export function explainTypographic({ kind = '', count = 1, em = null, width = null, problem = false, form = 'backslash', lines = 1 } = {}) {
+export function explainTypographic({ kind = '', count = 1, em = null, keep = false, width = null, problem = false, form = 'backslash', lines = 1, pt = null, alone = false } = {}) {
   const n = Number.isInteger(count) && count > 1 ? count : 1;
-  const some = (one, many) => (n === 1 ? `A ${one}` : `${countWord(n)[0].toUpperCase() + countWord(n).slice(1)} ${many}`);
+  const Count = k => countWord(k)[0].toUpperCase() + countWord(k).slice(1);
+  const some = (one, many) => (n === 1 ? `A ${one}` : `${Count(n)} ${many}`);
+  const together = keep ? '; the words either side stay on one line' : '';
   switch (kind) {
     case 'nbsp': return `${some('non-breaking space', 'non-breaking spaces')}: the words either side stay on one line.`;
     case 'thin-space': return `${some('thin space', 'thin spaces')}, narrower than a word space.`;
+    case 'thin-nbsp': return `${some('thin non-breaking space', 'thin non-breaking spaces')}, narrower than a word space: the words either side stay on one line.`;
     case 'soft-hyphen': return 'A soft hyphen: a long word may break here, with a hyphen, at the end of a line; otherwise it doesn’t show.';
     case 'nb-hyphen': return `${some('non-breaking hyphen', 'non-breaking hyphens')}: the words either side stay on one line.`;
-    case 'line-break': return form === 'spaces'
-      ? 'Starts a new line without starting a new paragraph, written as spaces at the end of the line (which are otherwise invisible).'
-      : 'Starts a new line without starting a new paragraph.';
-    case 'vspace':
-      if (problem) return sentence(`Blank space of ${quoted(width)}, an amount this editor doesn’t know, kept as written and drawn as one line`);
-      if (em) return `Leaves blank space ${em}em high between the paragraphs.`;
-      return `Leaves ${lines === 0.5 ? 'half a line' : lines === 1 ? 'one line' : Number.isInteger(lines) ? countWord(lines) + ' lines' : lines + ' lines'} of blank space between the paragraphs.`;
+    case 'line-break': {
+      if (form === 'spaces') return 'Starts a new line without starting a new paragraph, written as spaces at the end of the line (which are otherwise invisible).';
+      if (problem) return sentence(`A line break with space after it of ${quoted(width)}, which this editor doesn’t know, kept as written and drawn as a single line break`);
+      const after = pt ? `${pt}pt of space` : em ? `${em}em of space` : lines === 2 ? 'a blank line' : lines === 1.5 ? 'half a line of space' : lines > 1 ? `${lines - 1} lines of space` : '';
+      if (alone) return after ? `Adds ${after} between the paragraphs.` : 'A single line break between paragraphs, which adds nothing.';
+      if (!after) return 'Starts a new line without starting a new paragraph.';
+      return `Starts a new line without starting a new paragraph, with ${after} before it${lines === 2 && !pt && !em ? ' (double spacing)' : lines > 1 && !pt && !em ? ` (${lines} line spacing)` : ''}.`;
+    }
     case 'space':
-      if (problem) return sentence(`A forced space of width ${quoted(width)}, which this editor doesn’t know, kept as written and drawn as one space`);
-      if (em) return `A space ${em}em wide that Markdown won’t collapse.`;
-      return n === 1 ? 'A space that Markdown won’t collapse.' : `${countWord(n)[0].toUpperCase() + countWord(n).slice(1)} spaces that Markdown won’t collapse.`;
+      if (problem) return sentence(`A space of ${quoted(width)}, which this editor doesn’t know, kept as written and drawn as one space`);
+      if (em) return `A space ${em}em wide that Markdown won’t collapse${together}.`;
+      return n === 1 ? `A space that Markdown won’t collapse${together}.` : `${Count(n)} spaces that Markdown won’t collapse${together}.`;
     default: return sentence(`A ${quoted(kind || '?')} character, kept as written`);
   }
 }

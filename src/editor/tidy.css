@@ -151,15 +151,13 @@
 .di-tidy-tip[hidden] { display: none; }
 @media (forced-colors: active) { .di-tidy-tip { border-color: CanvasText; background: Canvas; color: CanvasText; } }
 
-/* Typographic chips (spaces.js): small, quiet, and squarer than a citation's, so a no-break space, a forced space, a
-   line break, a thin space, soft and no-break hyphens, and blank space read as marks in the text, not as things cited. */
-.di-tidy-nbsp, .di-tidy-space, .di-tidy-line-break, .di-tidy-thin-space, .di-tidy-soft-hyphen, .di-tidy-nb-hyphen, .di-tidy-vspace {
+/* Typographic chips (spaces.js): small, quiet, and squarer than a citation's, so spaces, line breaks, and hyphens read
+   as marks in the text, not as things cited. */
+.di-tidy-nbsp, .di-tidy-space, .di-tidy-line-break, .di-tidy-thin-space, .di-tidy-thin-nbsp, .di-tidy-soft-hyphen, .di-tidy-nb-hyphen {
   font-size: .68em; line-height: 1.2; padding: 0 .3em; margin: 0 .08em; border-radius: 3px; border-style: dotted;
   color: var(--di-muted); vertical-align: .12em; letter-spacing: .02em; }
 .di-tidy-space { border-style: solid; color: var(--di-accent); }
 .di-tidy-line-break { border-style: solid; }
-/* Blank space ({break space 2}) is a line of its own: a little larger, dashed like a break. */
-.di-tidy-vspace { font-size: .78em; border-style: dashed; color: var(--di-accent); }
 /* With the markers shown as written, the same stretches tinted, so the invisible ones can still be seen. */
 .di-typo-mark { background: color-mix(in srgb, var(--di-accent) 16%, transparent); border-radius: 2px; }
 .di-typo-mark-line-break { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--di-accent) 55%, transparent); }

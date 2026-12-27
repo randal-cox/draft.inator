@@ -52,7 +52,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, space?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table; `space: false` takes out Insert ▸ Space ▸ (typographic characters, forced space, line break, and blank space) everywhere, its chips still shown and opened. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, space?, lineBreak?, special?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table; `space: false` takes out Insert ▸ Space…, `lineBreak: false` Insert ▸ Line break…, and `special: false` Insert ▸ Special character ▸ (the soft and non-breaking hyphens), everywhere (menu, row, Customize toolbar, context menu, palette), their chips still shown and opened. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
@@ -419,34 +419,37 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
-`findBreaks` leaves out `{break line}` and `{break space …}`: spaces.js reads them.
+`findBreaks` leaves out `{break line …}`: a line break, which spaces.js reads.
 
 ### spaces.js
 
-Typographic chips ([the data contract](data-contract.md#typographic-characters-space-and-line-and-blank-space-061)): the
-literal characters U+00A0, U+2009, U+00AD, and U+2011; `{space …}`; line breaks inside a paragraph (a backslash, two
-or more spaces, or `{break line}`); and `{break space …}`. Pure; Node and the browser alike. Nothing here rewrites
-text except `writeSpaceAmount` and `typoReplacement`, which the Space dialog uses.
+Spaces and line breaks ([the data contract](data-contract.md#spaces-and-line-breaks-061)): the literal characters
+U+00A0, U+2009, U+202F, U+00AD, and U+2011; `{space …}`; and line breaks (a backslash, two or more spaces, or
+`{break line …}`, with the space after it). Pure; Node and the browser alike. Nothing here rewrites text except
+`writeSpace` and `writeLineBreak`, which the dialogs use.
 
 | Export | |
 |---|---|
-| `SPACE`, `BREAK_LINE`, `VSPACE` | The patterns: `{space}`, `{space 3}`, `{space 2em}` (options after `\|`); `{break line}` anywhere in a line; a `{break space …}` line |
-| `MAX_SPACES` (24), `MAX_EM` (12), `MAX_LINES` (6), `MAX_VEM` (8) | The largest amounts: spaces, em wide, lines (in halves), and em high (in quarters) |
-| `TYPO_CHARS`, `TYPO_KINDS`, `TYPO_GROUPS`, `typoGroup(kind)` | The literal characters (`{ kind, words, name }` by character); every chip kind; what a chip can be changed to (`space`: nbsp, thin-space, space; `hyphen`; `line-break`; `vspace`) |
-| `SPACE_INSERTS` | Insert ▸ Space ▸, in order: `{ id, label, text, kind, block? }` (`text` null for Blank space, custom…, which asks) |
-| `spaceWidth(width)`, `findSpaces(text, inCode)`, `spaceChars(s)`, `spaceHTML(s)` | A forced space's width (`{ count }`, `{ em }`, or `{ problem }`), every `{space …}` outside code, its characters (no-break spaces, or em, en, and four-per-em spaces), and its `<span class="di-space" data-di-space="2em">` |
-| `findBreakLines(text, inCode)`, `findLineBreaks(text, inCode)` | Every `{break line}`; every line break inside a paragraph, `{ start, end, form }` (`backslash`, `spaces`, or `tag`) |
-| `vspaceAmount(amount)`, `findVSpaces(text, inCode)`, `vspaceClass(v)`, `vspaceHTML(v)`, `VSPACE_CSS` | Blank space's amount (`{ lines }`, `{ em }`, or `{ problem }`), every `{break space …}` line, its height class (`di-vspace-l4`: four half lines; `di-vspace-e6`: six quarter em), its `<div class="di-vspace …" aria-hidden="true">`, and the class rules (in editor.css, print, Pages, and the HTML export too) |
-| `findTypoChars(text, inCode)`, `typographicChips(text, inCode)`, `typographicMarks(text, inCode)` | The literal characters (a run as one), every chip Tidy view shows for them all (each with its `explain`), and the same as marks for the text shown as written |
-| `spacesToText(markdown)`, `stripSpaces(markdown)` | A host's helpers: `{space}` as its characters and `{break line}` as Markdown's backslash, for any Markdown renderer (blank space left out); or all three stripped |
-| `writeSpaceAmount(raw, amount)`, `typoReplacement(text, found, choice)` | A tag with only its amount changed (options kept); what changing a chip writes, `{ start, end, text }` |
+| `SPACE`, `BREAK_LINE`, `NOBREAK` | The patterns: `{space}`, `{space 3}`, `{space 2em nobreak}` (options after `\|`); `{break line}`, `{break line 2}`, `{break line 12pt}` anywhere in a line; and the word `nobreak` |
+| `MAX_SPACES` (24), `MAX_EM` (12), `MAX_LINES` (6), `MAX_PT` (72), `MAX_VEM` (6) | The largest amounts: spaces, em wide; a line break's spacing in lines (quarters, from 1), points, and em (quarters) |
+| `LINE_SPACINGS` | The Line break dialog's one-click choices, `{ id, amount, label, hint }`: Single, 1.5, Double |
+| `TYPO_CHARS`, `TYPO_KINDS`, `SPACE_KINDS`, `HYPHEN_KINDS` | The literal characters (`{ kind, words, name }` by character); every chip kind; the kinds the Space dialog and the Hyphen dialog open for (the line break has its own) |
+| `SPECIAL_INSERTS` | Insert ▸ Special character ▸, in order: `{ id, label, text }` (the soft and non-breaking hyphens) |
+| `spaceWidth(words)`, `findSpaces(text, inCode)`, `spaceChars(s)`, `spaceHTML(s)` | A space's words read (`{ count }` or `{ em }`, `keep`, and `problem`), every `{space …}` outside code, its characters (no-break spaces and a zero-width space, or em, en, and four-per-em spaces; kept together without the zero-width space, or with word joiners), and its `<span class="di-space" data-di-space="2em">` |
+| `lineAmount(amount)`, `findBreakLines(text, inCode)`, `gapClass(b)`, `lineBreakHTML(b)`, `LINE_BREAK_CSS` | A line break's amount (`{ lines }`, `{ pt }`, `{ em }`, or `{ lines: 1, problem }`), every `{break line …}` (`alone`: between paragraphs), its gap class (`di-gap-l4`: four quarter lines added; `di-gap-p12`; `di-gap-e4`; none for single), its `<br>` and gap span (alone, a `<div>`), and the class rules (in editor.css, print, Pages, and the HTML export too) |
+| `findLineBreaks(text, inCode)` | Every line break, `{ start, end, form }` (`backslash`, `spaces`, or `tag`, with its amount) |
+| `findTypoChars(text, inCode)`, `typographicChips(text, inCode)`, `typographicMarks(text, inCode)`, `lineWords(b)` | The literal characters (a run as one), every chip Tidy view shows for them all (each with its `explain`), the same as marks for the text shown as written, and a line break's amount in words ("double", "12pt") |
+| `spacesToText(markdown)`, `stripSpaces(markdown)` | A host's helpers: `{space}` as its characters, a single `{break line}` as Markdown's backslash, and one with space after it as its HTML, for any Markdown renderer; or all stripped |
+| `spaceSetting(found)`, `writeSpace(s, raw)`, `checkSpace(s)` | The Space dialog's setting from what's written (`{ unit: 'spaces'\|'em'\|'thin', number, keep }`), what a setting writes (U+00A0 for one space kept together, thin spaces as characters, else `{space …}`, options kept; `{ text }` or `{ problem }`), and a setting checked |
+| `lineSetting(found)`, `lineAmountOf(s)`, `writeLineBreak(text, found, amount)` | The Line break dialog's setting (`{ choice, number, unit }`), its amount as written, and what a new amount writes, `{ start, end, text }` (single keeps a backslash or spaces as typed; options kept) |
 
 ### space-dialog.js
 
-The Space dialog (internal): `openSpaceDialog(editor, { kind, found })` changes a typographic chip in place (the kind of
-space or hyphen, a line break's form, a forced space's width, blank space's height) or asks for new blank space's
-height; `amountFrom(kind, number, unit)` reads its fields as the tag would (`{ amount, value }` or `{ problem }`); and
-`TYPO_LABELS` names its choices.
+The Space, Line break, and Hyphen dialogs (internal): `openSpaceDialog(editor, { found })` (an amount in spaces, em,
+or thin spaces, and Keep words together), `openLineBreakDialog(editor, { found })` (Single, 1.5, Double, or a custom
+amount in lines, points, or em), and `openHyphenDialog(editor, { found })` (soft or non-breaking); with no `found`, the
+first two insert a new one. Each has Delete for a chip. `shown(text)` names the invisible characters in What it
+writes; `SPACE_UNITS`, `LINE_UNITS`, and `HYPHENS` are their choices.
 
 ### box.js
 
@@ -681,8 +684,10 @@ group, items }]`, what isn't offered left out), `familyCommands(family, { has, e
 (the guard: the problems, in words, where two surfaces' order or groups disagree over the commands both have),
 `rowChoices(row, { has, extra })` (what a row may show, `{ id, group, shown }`), `TOOLBAR_DIVIDER` (`'|'`, a divider
 in a stored row), `tidyDividers(list)` (none at either end, never two together), `layoutList(groups)` (a row's groups
-as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `rowLayout(row, user, { has, extra })`
-(a row as shown: the default, or the writer's list split at its dividers), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
+as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a kept layout checked, with `known`: the buttons offered when it was saved),
+`rowLayout(row, user, { has, extra })` (a row as shown: the default, or the writer's list split at its dividers, with
+default buttons added since it was saved: `withNewDefaults(row, list, known, { has, extra })`, `toolbarKnown({ extra })`,
+and `ROW_ADDITIONS`, the buttons a layout from before `known` gets), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
 })`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
 `isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
@@ -709,8 +714,9 @@ the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's item
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
 `explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
 `explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."),
-`explainTypographic({ kind, count, em, lines, width, problem, form })` (spaces.js's chips: "A non-breaking space: the
-words either side stay on one line.", "Leaves two lines of blank space between the paragraphs."), and the
+`explainTypographic({ kind, count, em, keep, lines, pt, alone, width, problem, form })` (spaces.js's chips: "A
+non-breaking space: the words either side stay on one line.", "Starts a new line without starting a new paragraph,
+with a blank line before it (double spacing)."), and the
 small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(locator)` ("page 94", "pages 4–6"), and
 `countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, alignChips, footnoteChips, and the editor's
 own chips).
@@ -718,7 +724,7 @@ own chips).
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
-`reference`, `rule`, `break`, `space`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+`reference`, `rule`, `break`, `space`, `lineBreak`, `special`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
 commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered). The arrangement keys:
 `layoutShortcut(event, mac)` (`{ toggle: true }`, `{ layout }`, or `null`; `event` may carry `altGraph`),

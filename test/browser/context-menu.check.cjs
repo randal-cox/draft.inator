@@ -70,7 +70,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Format ▸', 'Insert ▸', 'Comment…', 'Find…', 'Count…']);
     // In the Format and Insert menus' order and groups (commands.js, LAYOUT).
     assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Strikethrough', 'Superscript', 'Subscript', 'Code', 'Bulleted list', 'Numbered list', 'Quote', 'Align ▸']);
-    assert.deepEqual(await subLabels(page, 'insert'), ['Equation…', 'Figure…', 'Table', 'Footnote', 'Citation…', 'Cross-reference…', 'Break ▸', 'Space ▸', 'Box…']);
+    assert.deepEqual(await subLabels(page, 'insert'), ['Equation…', 'Figure…', 'Table', 'Footnote', 'Citation…', 'Cross-reference…', 'Break ▸', 'Space…', 'Line break…', 'Special character ▸', 'Box…']);
     assert.equal(await page.locator('.di-context-menu [data-ctx-sub=format]').getAttribute('aria-haspopup'), 'menu');
     assert.equal(await menu(page).getAttribute('role'), 'menu');
     assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the selection');
@@ -319,7 +319,8 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.equal(await active(page), 'equation', 'Right on an item that is no submenu does nothing');
     await page.keyboard.press('Escape');
     assert.equal(await active(page), 'insert ▸', 'Escape in a submenu goes back one level');
-    // Back in, then a submenu inside a submenu: on a plain line, Insert ▸ ends with Break ▸, Space ▸, and Box….
+    // Back in, then a submenu inside a submenu: on a plain line, Insert ▸ ends with Break ▸, Space…, Line break…,
+    // Special character ▸, and Box….
     await page.keyboard.press('Escape');
     assert.equal(await menu(page).count(), 0, 'Escape at the top closes the menu');
     const plainAt = HEAD.indexOf('tolls');
@@ -327,7 +328,11 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.keyboard.press('Shift+F10');
     await menu(page).waitFor({ timeout: 2000 });
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('End'); await page.keyboard.press('ArrowUp');
-    assert.equal(await active(page), 'space ▸');
+    assert.equal(await active(page), 'special ▸');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await active(page), 'line-break');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await active(page), 'space');
     await page.keyboard.press('ArrowUp');
     assert.equal(await active(page), 'break ▸');
     await page.keyboard.press('ArrowRight');

@@ -28,7 +28,7 @@ const importSample = sample === 'import';
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
 const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', comments: 'sample-comments.md', spaces: 'sample-spaces.md' };
-// ?sample=spaces: typographic chips (no-break, thin, and forced spaces, line breaks, hyphens, and blank space).
+// ?sample=spaces: typographic chips (spaces, no-break and thin spaces, line breaks with space after them, and hyphens).
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
 // stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
 // sample comment-only: the text is read only, and comments can still be added, answered, and resolved.
@@ -126,7 +126,7 @@ const SAMPLES = [
   { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' },
   { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' },
   { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' },
-  { href: '?sample=spaces', label: 'Spaces you can see: no-break and forced spaces, line breaks, and blank space as chips (Insert, then Space)' }
+  { href: '?sample=spaces', label: 'Spaces and line breaks you can see, as chips: spaces, kept together or not, and line breaks with space after them (Insert, then Space… or Line break…)' }
 ];
 function openList() {
   const close = document.createElement('button');

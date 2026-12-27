@@ -367,54 +367,126 @@
 /* Stop wrapping ({break wrap}, and before a heading at layout.clear_at): what follows starts below any float, on
    screen and on paper. Both are an empty block, never seen (the writer sees {break wrap} as a chip in Tidy view). */
 :where(.di-article) :where(.di-break-wrap, .di-clear) { clear: both; height: 0; margin: 0; padding: 0; border: 0; }
-/* Forced space ({space}, spaces.js) is its own characters; it never wraps oddly. Line breaks ({break line}) are <br>.
-   Blank space ({break space 2}, {break space 1.5em}): an empty block of a height class, the same rules as VSPACE_CSS
-   in spaces.js (test/spaces.test.js checks they match). A line is --di-vspace-line, 1.6em unless a site sets it. */
-.di-vspace { display: block; margin: 0; padding: 0; border: 0; break-inside: avoid; }
-.di-vspace-l1 { height: calc(var(--di-vspace-line, 1.6em) * 0.5); }
-.di-vspace-l2 { height: calc(var(--di-vspace-line, 1.6em) * 1); }
-.di-vspace-l3 { height: calc(var(--di-vspace-line, 1.6em) * 1.5); }
-.di-vspace-l4 { height: calc(var(--di-vspace-line, 1.6em) * 2); }
-.di-vspace-l5 { height: calc(var(--di-vspace-line, 1.6em) * 2.5); }
-.di-vspace-l6 { height: calc(var(--di-vspace-line, 1.6em) * 3); }
-.di-vspace-l7 { height: calc(var(--di-vspace-line, 1.6em) * 3.5); }
-.di-vspace-l8 { height: calc(var(--di-vspace-line, 1.6em) * 4); }
-.di-vspace-l9 { height: calc(var(--di-vspace-line, 1.6em) * 4.5); }
-.di-vspace-l10 { height: calc(var(--di-vspace-line, 1.6em) * 5); }
-.di-vspace-l11 { height: calc(var(--di-vspace-line, 1.6em) * 5.5); }
-.di-vspace-l12 { height: calc(var(--di-vspace-line, 1.6em) * 6); }
-.di-vspace-e1 { height: 0.25em; }
-.di-vspace-e2 { height: 0.5em; }
-.di-vspace-e3 { height: 0.75em; }
-.di-vspace-e4 { height: 1em; }
-.di-vspace-e5 { height: 1.25em; }
-.di-vspace-e6 { height: 1.5em; }
-.di-vspace-e7 { height: 1.75em; }
-.di-vspace-e8 { height: 2em; }
-.di-vspace-e9 { height: 2.25em; }
-.di-vspace-e10 { height: 2.5em; }
-.di-vspace-e11 { height: 2.75em; }
-.di-vspace-e12 { height: 3em; }
-.di-vspace-e13 { height: 3.25em; }
-.di-vspace-e14 { height: 3.5em; }
-.di-vspace-e15 { height: 3.75em; }
-.di-vspace-e16 { height: 4em; }
-.di-vspace-e17 { height: 4.25em; }
-.di-vspace-e18 { height: 4.5em; }
-.di-vspace-e19 { height: 4.75em; }
-.di-vspace-e20 { height: 5em; }
-.di-vspace-e21 { height: 5.25em; }
-.di-vspace-e22 { height: 5.5em; }
-.di-vspace-e23 { height: 5.75em; }
-.di-vspace-e24 { height: 6em; }
-.di-vspace-e25 { height: 6.25em; }
-.di-vspace-e26 { height: 6.5em; }
-.di-vspace-e27 { height: 6.75em; }
-.di-vspace-e28 { height: 7em; }
-.di-vspace-e29 { height: 7.25em; }
-.di-vspace-e30 { height: 7.5em; }
-.di-vspace-e31 { height: 7.75em; }
-.di-vspace-e32 { height: 8em; }
+/* Spaces ({space}, spaces.js) are their own characters. A line break ({break line 2}, {break line 12pt}) is a <br> and,
+   for space after it, an empty span of a gap class: the same rules as LINE_BREAK_CSS in spaces.js (test/spaces.test.js
+   checks they match). A line is --di-line-pitch, 1.6em unless a site sets it. */
+.di-break-gap { display: block; margin: 0; padding: 0; border: 0; break-inside: avoid; }
+.di-gap-l1 { height: calc(var(--di-line-pitch, 1.6em) * 0.25); }
+.di-gap-l2 { height: calc(var(--di-line-pitch, 1.6em) * 0.5); }
+.di-gap-l3 { height: calc(var(--di-line-pitch, 1.6em) * 0.75); }
+.di-gap-l4 { height: calc(var(--di-line-pitch, 1.6em) * 1); }
+.di-gap-l5 { height: calc(var(--di-line-pitch, 1.6em) * 1.25); }
+.di-gap-l6 { height: calc(var(--di-line-pitch, 1.6em) * 1.5); }
+.di-gap-l7 { height: calc(var(--di-line-pitch, 1.6em) * 1.75); }
+.di-gap-l8 { height: calc(var(--di-line-pitch, 1.6em) * 2); }
+.di-gap-l9 { height: calc(var(--di-line-pitch, 1.6em) * 2.25); }
+.di-gap-l10 { height: calc(var(--di-line-pitch, 1.6em) * 2.5); }
+.di-gap-l11 { height: calc(var(--di-line-pitch, 1.6em) * 2.75); }
+.di-gap-l12 { height: calc(var(--di-line-pitch, 1.6em) * 3); }
+.di-gap-l13 { height: calc(var(--di-line-pitch, 1.6em) * 3.25); }
+.di-gap-l14 { height: calc(var(--di-line-pitch, 1.6em) * 3.5); }
+.di-gap-l15 { height: calc(var(--di-line-pitch, 1.6em) * 3.75); }
+.di-gap-l16 { height: calc(var(--di-line-pitch, 1.6em) * 4); }
+.di-gap-l17 { height: calc(var(--di-line-pitch, 1.6em) * 4.25); }
+.di-gap-l18 { height: calc(var(--di-line-pitch, 1.6em) * 4.5); }
+.di-gap-l19 { height: calc(var(--di-line-pitch, 1.6em) * 4.75); }
+.di-gap-l20 { height: calc(var(--di-line-pitch, 1.6em) * 5); }
+.di-gap-p1 { height: 1pt; }
+.di-gap-p2 { height: 2pt; }
+.di-gap-p3 { height: 3pt; }
+.di-gap-p4 { height: 4pt; }
+.di-gap-p5 { height: 5pt; }
+.di-gap-p6 { height: 6pt; }
+.di-gap-p7 { height: 7pt; }
+.di-gap-p8 { height: 8pt; }
+.di-gap-p9 { height: 9pt; }
+.di-gap-p10 { height: 10pt; }
+.di-gap-p11 { height: 11pt; }
+.di-gap-p12 { height: 12pt; }
+.di-gap-p13 { height: 13pt; }
+.di-gap-p14 { height: 14pt; }
+.di-gap-p15 { height: 15pt; }
+.di-gap-p16 { height: 16pt; }
+.di-gap-p17 { height: 17pt; }
+.di-gap-p18 { height: 18pt; }
+.di-gap-p19 { height: 19pt; }
+.di-gap-p20 { height: 20pt; }
+.di-gap-p21 { height: 21pt; }
+.di-gap-p22 { height: 22pt; }
+.di-gap-p23 { height: 23pt; }
+.di-gap-p24 { height: 24pt; }
+.di-gap-p25 { height: 25pt; }
+.di-gap-p26 { height: 26pt; }
+.di-gap-p27 { height: 27pt; }
+.di-gap-p28 { height: 28pt; }
+.di-gap-p29 { height: 29pt; }
+.di-gap-p30 { height: 30pt; }
+.di-gap-p31 { height: 31pt; }
+.di-gap-p32 { height: 32pt; }
+.di-gap-p33 { height: 33pt; }
+.di-gap-p34 { height: 34pt; }
+.di-gap-p35 { height: 35pt; }
+.di-gap-p36 { height: 36pt; }
+.di-gap-p37 { height: 37pt; }
+.di-gap-p38 { height: 38pt; }
+.di-gap-p39 { height: 39pt; }
+.di-gap-p40 { height: 40pt; }
+.di-gap-p41 { height: 41pt; }
+.di-gap-p42 { height: 42pt; }
+.di-gap-p43 { height: 43pt; }
+.di-gap-p44 { height: 44pt; }
+.di-gap-p45 { height: 45pt; }
+.di-gap-p46 { height: 46pt; }
+.di-gap-p47 { height: 47pt; }
+.di-gap-p48 { height: 48pt; }
+.di-gap-p49 { height: 49pt; }
+.di-gap-p50 { height: 50pt; }
+.di-gap-p51 { height: 51pt; }
+.di-gap-p52 { height: 52pt; }
+.di-gap-p53 { height: 53pt; }
+.di-gap-p54 { height: 54pt; }
+.di-gap-p55 { height: 55pt; }
+.di-gap-p56 { height: 56pt; }
+.di-gap-p57 { height: 57pt; }
+.di-gap-p58 { height: 58pt; }
+.di-gap-p59 { height: 59pt; }
+.di-gap-p60 { height: 60pt; }
+.di-gap-p61 { height: 61pt; }
+.di-gap-p62 { height: 62pt; }
+.di-gap-p63 { height: 63pt; }
+.di-gap-p64 { height: 64pt; }
+.di-gap-p65 { height: 65pt; }
+.di-gap-p66 { height: 66pt; }
+.di-gap-p67 { height: 67pt; }
+.di-gap-p68 { height: 68pt; }
+.di-gap-p69 { height: 69pt; }
+.di-gap-p70 { height: 70pt; }
+.di-gap-p71 { height: 71pt; }
+.di-gap-p72 { height: 72pt; }
+.di-gap-e1 { height: 0.25em; }
+.di-gap-e2 { height: 0.5em; }
+.di-gap-e3 { height: 0.75em; }
+.di-gap-e4 { height: 1em; }
+.di-gap-e5 { height: 1.25em; }
+.di-gap-e6 { height: 1.5em; }
+.di-gap-e7 { height: 1.75em; }
+.di-gap-e8 { height: 2em; }
+.di-gap-e9 { height: 2.25em; }
+.di-gap-e10 { height: 2.5em; }
+.di-gap-e11 { height: 2.75em; }
+.di-gap-e12 { height: 3em; }
+.di-gap-e13 { height: 3.25em; }
+.di-gap-e14 { height: 3.5em; }
+.di-gap-e15 { height: 3.75em; }
+.di-gap-e16 { height: 4em; }
+.di-gap-e17 { height: 4.25em; }
+.di-gap-e18 { height: 4.5em; }
+.di-gap-e19 { height: 4.75em; }
+.di-gap-e20 { height: 5em; }
+.di-gap-e21 { height: 5.25em; }
+.di-gap-e22 { height: 5.5em; }
+.di-gap-e23 { height: 5.75em; }
+.di-gap-e24 { height: 6em; }
 .di-columns { column-gap: 2rem; }
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }
@@ -1060,7 +1132,7 @@
 /* The radio itself stays plain; the whole row shows focus, so there's no square ring around a round button. */
 .di-editor .di-ref-option input[type=radio] { width: 1rem; height: 1rem; margin: 0; accent-color: var(--di-accent); }
 .di-editor .di-ref-option input[type=radio]:focus-visible { outline: none; box-shadow: none; }
-.di-editor .di-ref-option:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+.di-editor .di-ref-option:has(input.di-ring:focus) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-ref-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
 /* The host's own fields (the header option), above the Details panel and the text. */
@@ -1426,7 +1498,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* Document settings: a radio's focus ring goes round its whole choice (the browser's square box around a round
    button looked broken). */
 .di-editor .di-doc-radio input[type=radio]:focus-visible { outline: none; box-shadow: none; }
-.di-editor .di-doc-radio:has(input:focus-visible) { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 6px; }
+.di-editor .di-doc-radio:has(input.di-ring:focus) { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 6px; }
 .di-doc-radio { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .3rem; }
 
 /* Tools → Compare versions… and Who wrote what (history-panels.js): in the preview's place, like the Versions panel. */
@@ -1557,7 +1629,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* View → Toolbar → Customize… (toolbar-dialog.js): a disclosure per row; in each, a list of lines, each a grip and a
    checkbox, or a divider. Dragged by the grip (pointer events: touch-action none, so a finger drags rather than
    scrolls), with a drop line where it will land. The checkbox is the editor's own (accent colour, 1rem); its focus ring
-   goes round the whole line, only from the keyboard (:focus-visible), as the radios' does. */
+   goes round the whole line, only from the keyboard (di-ring, from editor.js), as the radios' does. */
 .di-editor .di-toolbar-dialog { width: min(34rem, calc(100vw - 32px)); }
 .di-toolbar-dialog .di-tbc-rows { display: grid; gap: .6rem; max-height: min(60vh, 34rem); overflow-y: auto; padding: 4px; margin: 0 -4px; }
 .di-toolbar-dialog .di-tbc-row .di-disclosure-label { font-weight: 600; }
@@ -1568,7 +1640,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
   border-radius: 6px; background: var(--di-surface, var(--di-bg)); border: 1px solid transparent; }
 .di-toolbar-dialog .di-tbc-item:hover { border-color: var(--di-line); }
 .di-editor dialog.di-dialog .di-tbc-item input[type=checkbox]:focus-visible { outline: none; }
-.di-toolbar-dialog .di-tbc-item:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 1px; }
+.di-toolbar-dialog .di-tbc-item:has(input.di-ring:focus) { outline: 3px solid var(--di-focus); outline-offset: 1px; }
 .di-editor dialog.di-dialog .di-tbc-name { flex: 1; display: flex; align-items: center; gap: .5rem; margin: 0; padding: .2rem 0; font-weight: normal; cursor: pointer; min-width: 0; }
 .di-toolbar-dialog .di-tbc-face { display: inline-flex; justify-content: center; min-width: 1.6rem; color: var(--di-muted); }
 .di-toolbar-dialog .di-tbc-off .di-tbc-name { color: var(--di-muted); }
@@ -1736,6 +1808,14 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
    its own (the resize grip, Document settings' tabs, the licence menu) keeps it. */
 .di-editor dialog.di-dialog button:focus-visible { outline: none; }
 .di-editor dialog.di-dialog button:where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: -1px; }
+/* A dialog's radios and checkboxes the same way, in every dialog (editor.js gives them di-ring from the keyboard): a
+   click on a radio drew the browser's square ring round the round button (Randal, 26 Dec 2026, the Break dialog).
+   From the keyboard the ring follows the control's shape: round for a radio, the box's corners for a checkbox. One
+   whose whole line shows the ring instead (references, Document settings, Customize toolbar) keeps that. */
+.di-editor dialog.di-dialog input:is([type=radio], [type=checkbox]):focus,
+.di-editor dialog.di-dialog input:is([type=radio], [type=checkbox]):focus-visible { outline: none; box-shadow: none; }
+.di-editor dialog.di-dialog input[type=radio]:not(:is(.di-ref-option, .di-doc-radio, .di-tbc-item, .di-seg) *):where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: 2px; border-radius: 50%; }
+.di-editor dialog.di-dialog input[type=checkbox]:not(:is(.di-ref-option, .di-doc-radio, .di-tbc-item, .di-seg) *):where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: 2px; border-radius: 3px; }
 .di-editor dialog.di-dialog select option { color: var(--di-ink); background: var(--di-bg); }
 .di-editor dialog.di-dialog h2, .di-editor dialog.di-dialog h3, .di-editor dialog.di-dialog h4 {
   padding: 0; border: 0; background: none; color: var(--di-ink); letter-spacing: normal; text-transform: none; text-align: left;
@@ -1891,6 +1971,8 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-palette-dialog .di-pal-status { margin: .35rem .2rem 0; font-size: .78rem; color: var(--di-muted); }
 @media (forced-colors: active) { .di-palette-dialog .di-pal-item[aria-selected="true"] { outline: 2px solid Highlight; } }
 
-/* The Space dialog (space-dialog.js): the amount and its unit side by side. */
-.di-space-dialog .di-space-amount { display: flex; gap: .5rem; align-items: center; }
-.di-space-dialog .di-space-amount input { width: 7rem; }
+/* The Space and Line break dialogs (space-dialog.js): the amount and its unit side by side, as the Break dialog's
+   fields are laid out. */
+:is(.di-space-dialog, .di-line-break-dialog) .di-space-amount { display: flex; gap: .5rem; align-items: center; }
+:is(.di-space-dialog, .di-line-break-dialog) .di-space-amount input { width: 7rem; }
+.di-space-dialog .di-space-keep { margin: .8rem 0 .2rem; }

@@ -168,7 +168,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     // Align is one line (the one menu button), never its four choices.
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd="align"]').count(), 1);
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd^="align-"]').count(), 0);
-    assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^11 shown, 6 hidden$/);
+    assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^12 shown, 4 hidden$/);
     assert.equal(await dialog.getByRole('button', { name: /^Move .* (up|down)$/ }).count(), 0, 'no Move up / Move down');
     assert.deepEqual((await lines(dialog, 'format')).slice(0, 4), ['heading', '|', 'bold', 'italic']);
     // A click on the checkbox: no ring. Tab to it: the ring, round the whole line, and not on the box itself.
@@ -272,7 +272,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await again.getByRole('button', { name: 'Save' }).click();
     cmds = await rowCmds(page);
     assert.ok(cmds.includes('strike') && !cmds.includes('h1') && cmds.indexOf('box') > cmds.indexOf('rule'), 'the defaults again');
-    assert.deepEqual(await insertGroups(page), ['equation figure table', 'footnote citation reference comment', 'rule break-page box', 'edit']);
+    assert.deepEqual(await insertGroups(page), ['equation figure table', 'footnote citation reference comment', 'rule break-page space box', 'edit']);
     assert.equal(await page.evaluate(() => localStorage.getItem('draft-inator:toolbar')), null, 'the stored layout forgotten');
     assert.deepEqual(page.errors, []);
     await page.close();
