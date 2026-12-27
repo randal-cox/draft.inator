@@ -24,7 +24,7 @@ export const ROWS = Object.freeze(['format', 'insert']);
  * `glyph`: what a button shows instead of an icon (its name then starts with it: "x², Superscript"); `key`: the
  * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
- * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`), else it's absent everywhere;
+ * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`, `access`), else it's absent everywhere;
  * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places); `radio`: a choice
  * among its submenu's, drawn checked or not; `menuButton`: a row button that opens its layout entry's submenu (Align).
  * Icons are the editor's, by the command's id (ICONS in editor.js).
@@ -79,6 +79,9 @@ export const COMMAND_DEFS = Object.freeze([
   ...SPECIAL_INSERTS.map(sp => ({ id: sp.id, label: sp.label, menuOnly: true })),
   // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
   ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
+  // Insert → Access… (#134): wording for some readers only, by the conditions the app declares (access.js).
+  // In the menu only, as it was before the registry (and in the palette); never a button.
+  { id: 'access', label: 'Access…', needs: 'access', menuOnly: true },
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
   { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
     title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }
@@ -107,7 +110,9 @@ export const SYNONYMS = Object.freeze({
   'line-break': ['new line', 'soft return', 'br', 'shift enter', 'double space', 'line spacing', 'blank line', 'vertical space'],
   'soft-hyphen': ['shy', 'hyphenation', 'discretionary hyphen', 'special character'], 'nb-hyphen': ['hard hyphen', 'no-break hyphen', 'special character'],
   box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
-  edit: ['open', 'change block'],
+  edit: ['open', 'change block'], access: ['audience', 'reviewer', 'restrict', 'only', 'condition', 'blind review', 'members'],
+  'access-copy': ['download', 'reviewer copy', 'copy for', 'audience'], reveals: ['anonymize', 'blind review', 'self-citation', 'identity', 'reveal'],
+  'access-bar': ['audience', 'preview as', 'condition', 'view as'],
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
   versions: ['history', 'snapshots'], revert: ['undo all', 'go back', 'restore'], settings: ['document settings', 'preferences', 'options'],
@@ -146,6 +151,8 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'numbered', items: Object.freeze([at('equation', [R, M, C]), at('figure', [R, M, C]), at('table', [R, M, C])]) }),
     // Comment… with them (Randal's review of #143); in the context menu it's an added item at the top (comments.js).
     Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
+    // Access… (#134): a group of its own in the Insert menu, as the passage is for some readers only.
+    Object.freeze({ id: 'access', items: Object.freeze([at('access', [M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
       at('space', [R, M, C]), at('line-break', [R, M, C]),
@@ -449,7 +456,10 @@ export function createToolbarStore(host, { storage = globalThis.localStorage, ke
  * The commands themselves, for one editor: each definition with `run`, `isEnabled`, and `isChecked` bound by the
  * editor (`bind(id, { run, isEnabled, isChecked })`; by default `run` calls `fallback(id)`, and a command is enabled
  * and unchecked). `define(def, { family, group, on })` adds a host's command to a group of the layout (the `host`
- * groups), on the surfaces given (default row and menu); its id must be new.
+ * groups), on the surfaces given (default row and menu); its id must be new. `family: null` adds a command that is in
+ * neither row nor the Format and Insert menus (a host's item in File, Edit, View, Tools, or a menu of its own), so it
+ * still runs, and is enabled, through the registry. A host's toolbar items (toolbar.js) are `host:<id>`.
+ * `remove(id)` takes an added command away again (never one of the editor's own).
  */
 export function createCommandRegistry({ fallback = () => {} } = {}) {
   const cmds = new Map(COMMAND_DEFS.map(d => [d.id, { ...d, group: null }]));
@@ -461,13 +471,21 @@ export function createCommandRegistry({ fallback = () => {} } = {}) {
     extra: () => extra.slice(),
     bind(id, fns = {}) { const c = cmds.get(id); if (!c) throw new TypeError(`No command "${id}".`); Object.assign(c, fns); return c; },
     define(def, { family: fam = 'insert', group = 'host', on = [R, M] } = {}) {
-      if (!def || typeof def.id !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(def.id)) throw new TypeError('A command needs an id of lowercase letters, numbers, and hyphens.');
+      if (!def || typeof def.id !== 'string' || !/^(?:[a-z][a-z0-9-]{0,39}|host:[A-Za-z0-9][\w-]{0,39})$/.test(def.id)) throw new TypeError('A command needs an id of lowercase letters, numbers, and hyphens.');
       if (cmds.has(def.id)) throw new TypeError(`The command "${def.id}" is already defined.`);
       if (typeof def.label !== 'string' || !def.label.trim()) throw new TypeError(`The command "${def.id}" needs a label.`);
+      if (fam === null) { cmds.set(def.id, { ...def, group: null, added: true }); return cmds.get(def.id); }
       if (!family(fam).some(g => g.id === group)) throw new TypeError(`No group "${group}" in ${fam}.`);
-      cmds.set(def.id, { ...def, group });
+      cmds.set(def.id, { ...def, group, added: true });
       extra.push(Object.freeze({ id: def.id, family: fam, group, on: Object.freeze(on.filter(s => s !== C)) }));
       return cmds.get(def.id);
+    },
+    remove(id) {
+      if (!cmds.get(id)?.added) return false;
+      cmds.delete(id);
+      const at = extra.findIndex(x => x.id === id);
+      if (at >= 0) extra.splice(at, 1);
+      return true;
     },
     run(id) { const c = cmds.get(id); if (!c || !api.isEnabled(id)) return undefined; return c.run ? c.run() : fallback(id); },
     isEnabled(id) { const c = cmds.get(id); return !!c && (typeof c.isEnabled === 'function' ? !!c.isEnabled() : true); },

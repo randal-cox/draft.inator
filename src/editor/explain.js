@@ -96,15 +96,30 @@ export function explainAlign({ side = '', head = '', end = false } = {}) {
 }
 
 /**
- * An audience passage (`{access …}`, #134): `{ audience }`, a role or a list of roles.
- * "Only reviewers see this passage."
+ * An access passage (`{access …}`, access.js). A block's case line: `{ terms, next }`, its selector's terms
+ * ({ condition, values, conditionLabel?, labels? }), `next` for a later case ("Only readers whose audience is Reviewer
+ * or Editor and whose medium is Print see this passage."). Its `{access otherwise}` line: `{ otherwise: true }`; its
+ * end line: `{ end: true }`. An inline passage: `{ options: [{ terms, otherwise, value }] }`, its options as written
+ * ("Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.").
  */
-export function explainAccess({ audience } = {}) {
-  const list = (Array.isArray(audience) ? audience : String(audience || '').split(/[\s,]+/)).map(flat).filter(Boolean);
-  if (!list.length) return 'Marks a passage for an audience it doesn’t name, kept as written.';
-  const who = list.map(a => ({ public: 'everyone', reviewer: 'reviewers', reviewers: 'reviewers', member: 'members', members: 'members', editor: 'editors', editors: 'editors' }[a] || a));
-  if (who.includes('everyone')) return 'Everyone sees this passage.';
-  return sentence(`Only ${listWords(who)} see this passage`);
+const orWords = list => { const xs = list.filter(Boolean); return xs.length < 3 ? xs.join(' or ') : `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1]}`; };
+function accessWho(terms) {
+  const parts = (terms || []).map(t => {
+    const vals = orWords((t.labels || t.values || []).map(flat));
+    return t.condition ? `whose ${flat(t.conditionLabel || t.condition).toLowerCase()} is ${vals}` : `with ${vals} (no condition named)`;
+  });
+  return parts.length ? `readers ${listWords(parts)}` : 'readers it doesn’t name';
+}
+export function explainAccess({ terms = null, next = false, otherwise = false, end = false, options = null } = {}) {
+  if (end) return 'Ends the access passage.';
+  if (otherwise) return 'Readers no case above matches see this passage.';
+  if (Array.isArray(options) && options.length) {
+    const reads = options.map(o => (o.otherwise ? `everyone else reads ${flat(o.value) ? quoted(cut(o.value, 60)) : 'nothing here'}`
+      : `${accessWho(o.terms)} read ${flat(o.value) ? quoted(cut(o.value, 60)) : 'nothing here'}`));
+    return sentence(reads.join('; '));
+  }
+  if (!terms || !terms.length) return 'Marks a passage for readers it doesn’t name, kept as written.';
+  return sentence(`${next ? 'Otherwise, ' : 'Only '}${accessWho(terms)} see this passage`);
 }
 
 /**

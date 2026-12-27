@@ -1,0 +1,443 @@
+// Access passages ({access …}; src/editor/access.js) and Check what this copy reveals (src/editor/reveals.js): the
+// grammar, the host's conditions, the one evaluator (AND across conditions, OR within one, first match), fail-closed
+// problems, conceal, code left alone, the round trip through the Cite and Figure blocks, numbering per copy, earlier
+// spellings, merge zones, and the check's rules. Synthetic text only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeInline, writeBlock, writeAlternative, quoteValue,
+  accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
+  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords } from '../src/editor/access.js';
+import { resolveDocument } from '../src/editor/document.js';
+import { checkReveals, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
+import { merge3 } from '../src/editor/merge.js';
+import { loadBlock, roundtripMarkdown } from './harness.js';
+
+const root = new URL('..', import.meta.url).pathname;
+const works = JSON.parse(fs.readFileSync(root + 'test/fixtures/works.json', 'utf8'));
+globalThis.window = { DRAFT_WORKS: works };
+const ctx = vm.createContext({ window: globalThis.window });
+for (const f of ['src/editor/forms.js', 'src/blocks/citation.js', 'src/blocks/figure.js']) {
+  vm.runInContext(fs.readFileSync(root + f, 'utf8'), Object.assign(ctx, { CMS: globalThis.window.CMS }));
+}
+const { renderArticle, printDocument } = await import('../src/editor/editor.js');
+const md = s => s.split(/\n{2,}/).map(p => (p.startsWith('<') || /^DRAFT/.test(p) ? p : `<p>${p}</p>`)).join('\n');
+
+// The demo's two condition sets: audience (public, reviewer, editor) and medium (web, print).
+const HOST = {
+  defaultCondition: 'audience',
+  conditions: [
+    { id: 'audience', label: 'Audience', default: 'public', values: [{ id: 'public', label: 'Public' },
+      { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] }, { id: 'editor', label: 'Editor' }] },
+    { id: 'medium', label: 'Medium', default: 'web', values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }
+  ]
+};
+const R = { audience: ['reviewer'], medium: ['web'] }, P = { audience: ['public'], medium: ['web'] };
+
+const PAGE = `# A synthetic study
+
+{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"} found a small effect {cite bell-1992-ritual | cue:"Bell 1992"}.
+Code is available{access reviewer:"" | otherwise:" on [GitHub](https://example.org/tool)"}.
+
+{access audience:reviewer:"as reported" | otherwise:"as we showed {cite turner-1969-ritual | cue:"Turner 1969"}"}, the effect holds.
+
+{access audience:reviewer}
+Acknowledgements are withheld for review.
+{access otherwise}
+## Acknowledgements
+
+We thank the Example Foundation (grant 0000).
+{access end}
+
+{access case: audience:editor | color:"green"}
+Editors read this.
+{access case: audience:reviewer medium:print}
+Reviewers on paper read this.
+{access otherwise}
+Everyone else reads this.
+{access end}
+
+\`{access audience:reviewer:"x"}\` in code, and:
+
+\`\`\`
+{access audience:reviewer}
+not a passage
+{access end}
+\`\`\`
+
+{figure /uploads/a.png | alt:"A mask" | caption:"A mask {cite bell-1992-ritual | cue:"Bell 1992"}"}
+`;
+
+test('a page with passages comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing', () => {
+  for (const id of ['citation', 'figure']) {
+    const block = loadBlock(root + `src/blocks/${id}.js`, works).components[id];
+    const once = roundtripMarkdown(block, PAGE);
+    assert.equal(once, PAGE, `${id}: unchanged`);
+    assert.equal(roundtripMarkdown(block, once), once, `${id}: a second pass changes nothing`);
+  }
+  const found = findAccess(PAGE, HOST);
+  assert.deepEqual(found.problems, []);
+  // The editor's own writer, given what it read and nothing changed, writes each inline passage as it was.
+  for (const it of found.items.filter(x => x.kind === 'inline')) assert.equal(writeInline(Object.fromEntries(it.options.map(o => [o.key, o.value])), it), it.raw);
+});
+
+test('selectors: qualified and bare terms, AND across conditions, OR within one', () => {
+  assert.deepEqual(parseSelector('audience:reviewer,editor medium:print').terms.map(t => [t.condition, t.values, t.qualified]),
+    [['audience', ['reviewer', 'editor'], true], ['medium', ['print'], true]]);
+  assert.deepEqual(parseSelector('members, studio').terms.map(t => [t.condition, t.values]), [[null, ['members', 'studio']]]);
+  assert.deepEqual(parseSelector('audience: reviewer , editor').terms[0].values, ['reviewer', 'editor']);
+  for (const bad of ['', 'Audience:x', 'audience:', 'a:b,', 'a:b;c:d', 'a:re\u200bv']) assert.ok(parseSelector(bad).error, JSON.stringify(bad));
+  assert.equal(selectorText(parseSelector('audience:reviewer,editor medium:print').terms), 'audience:reviewer,editor medium:print');
+  assert.equal(selectorText(parseSelector('members,studio').terms), 'members, studio');
+  assert.equal(selectorWords(parseSelector('audience:reviewer,editor medium:print').terms, HOST), 'Audience Reviewer or Editor · Medium Print');
+});
+
+test('the grammar: inline options, blocks, cases, otherwise, and options kept as written', () => {
+  const { items } = findAccess(PAGE, HOST);
+  assert.deepEqual(items.map(i => i.kind), ['inline', 'inline', 'inline', 'block', 'block']);
+  assert.deepEqual(items[0].options.map(o => [o.key, o.value]), [['audience:reviewer', 'An earlier study'], ['otherwise', 'Our earlier study']]);
+  assert.deepEqual(items[1].options[0].bound, [{ condition: 'audience', values: ['reviewer'], bare: true }]);
+  assert.equal(items[2].options[1].value, 'as we showed {cite turner-1969-ritual | cue:"Turner 1969"}');
+  assert.deepEqual(items[4].cases.map(c => [c.key, c.options, c.form]), [['audience:editor', ['color:"green"'], 'case'], ['audience:reviewer medium:print', [], 'case']]);
+  // Escapes: \" and \\ are the value's; any other backslash (Markdown's \*, an escaped pipe or brace) is kept.
+  const t = String.raw`{access audience:reviewer:"a \"b\" c\\d \| e \{f\} 5 \* 3" | otherwise:"x y"}`;
+  assert.equal(findAccess(t, HOST).items[0].options[0].value, String.raw`a "b" c\d \| e \{f\} 5 \* 3`);
+  assert.equal(findAccess('{access reviewer:"a | b" | otherwise:"c"}', HOST).items[0].options[0].value, 'a | b');
+  for (const v of ['plain', 'say "hi"', String.raw`back\slash`, 'end\\', String.raw`md \* and \[x\]`, 'see {cite a | cue:"B 1"} now', 'lone { brace', 'and } too', '']) {
+    const w = writeInline({ 'audience:reviewer': v, otherwise: 'o' });
+    const back = findAccess(w, HOST).items[0].options[0].value;
+    assert.equal(back, v.replace(/(^|[^\\])([{}])(?![^{]*\})/g, (m, a, b) => (v.includes('{cite') ? m : a + '\\' + b)), `value ${JSON.stringify(v)} via ${w}`);
+  }
+  assert.equal(quoteValue('a"b'), '"a\\"b"');
+});
+
+test('one evaluator: first match, set-valued contexts, defaults, and an explanation of which case matched', () => {
+  const text = '{access case: audience:editor}\nE\n{access case: audience:reviewer}\nR\n{access otherwise}\nO\n{access end}\n';
+  assert.equal(accessText(text, { audience: ['reviewer', 'editor'] }, HOST), 'E\n');
+  assert.equal(accessText(text, { audience: 'reviewer' }, HOST), 'R\n');
+  assert.equal(accessText(text, {}, HOST), 'O\n', 'audience defaults to public; medium to web');
+  const it = findAccess(text, HOST).items[0];
+  assert.equal(explainMatch(it, { audience: ['reviewer', 'editor'] }, HOST), 'Case 1 matched: audience is Editor.');
+  assert.equal(explainMatch(it, { audience: 'reviewer' }, HOST), 'Case 2 matched, the first that does: audience is Reviewer.');
+  assert.equal(explainMatch(it, {}, HOST), 'No case matched, so the otherwise part is shown.');
+  // AND across conditions.
+  const both = 'A.\n\n{access audience:reviewer,editor medium:print}\nPaper.\n{access end}\n\nB.\n';
+  assert.equal(accessText(both, { audience: 'editor', medium: 'print' }, HOST), 'A.\n\nPaper.\n\nB.\n');
+  assert.equal(accessText(both, { audience: 'editor', medium: 'web' }, HOST), 'A.\n\nB.\n');
+  // The reader context: unknown conditions and values are errors; a declared default fills a gap.
+  assert.deepEqual(readerContext({ audience: 'reviewer' }, HOST).values.get('medium'), new Set(['web']));
+  assert.equal(readerContext({ region: 'north' }, HOST).problems.length, 1);
+  assert.equal(readerContext({ audience: 'reveiwer' }, HOST).problems.length, 1);
+});
+
+test('fail closed: a passage with a problem is left out for every reader, never replaced by its otherwise part', () => {
+  const noDefault = { conditions: HOST.conditions.map(c => ({ ...c, default: undefined })) };
+  const cases = [
+    [HOST, '{access region:north}\nN\n{access otherwise}\nO\n{access end}\n', 'unknown-condition'],
+    [HOST, 'A {access audience:reviwer:"r" | otherwise:"o"} B', 'unknown-value'],
+    [noDefault, '{access reviewer}\nR\n{access otherwise}\nO\n{access end}\n', 'bare-without-default'],
+    [{ ...HOST, conditions: [...HOST.conditions, { id: 'editor', values: [{ id: 'yes' }] }] }, '{access editor}\nE\n{access otherwise}\nO\n{access end}\n', 'bare-clash'],
+    [{ ...HOST, forms: ['block', 'qualified'] }, 'A {access audience:reviewer:"r" | otherwise:"o"} B', 'form'],
+    [{ ...HOST, forms: ['block', 'inline', 'qualified'] }, '{access reviewer}\nR\n{access otherwise}\nO\n{access end}\n', 'form'],
+    [noDefault, '{access medium:print}\nP\n{access otherwise}\nO\n{access end}\n', 'missing-context']
+  ];
+  for (const [host, text, code] of cases) {
+    const r = resolveAccess(text, { audience: 'public' }, host);
+    assert.ok(r.problems.some(p => p.code === code), `${code}: ${JSON.stringify(r.problems)}`);
+    assert.doesNotMatch(r.text, /\bO\b|\bo\b|\bN\b|\bR\b|\bE\b|\bP\b|\br\b/, `${code}: nothing of the passage, not even otherwise: ${JSON.stringify(r.text)}`);
+    assert.throws(() => accessText(text, { audience: 'public' }, host), AccessError);
+  }
+  // Problems with the host's declaration leave every passage out and refuse every copy.
+  const bad = { conditions: [{ id: 'audience', values: [{ id: 'reviewer', conceal: ['authors', 'shoe-size'] }] }] };
+  assert.equal(accessCatalog(bad).problems.length, 1);
+  assert.throws(() => accessText('x {access audience:reviewer:"r" | otherwise:"o"}', { audience: 'reviewer' }, bad), /shoe-size/);
+  for (const h of [{ conditions: [{ id: 'Bad', values: [] }] }, { defaultCondition: 'nope', conditions: [] }, { conditions: [{ id: 'a', default: 'z', values: [{ id: 'y' }] }] }]) assert.ok(accessCatalog(h).problems.length, JSON.stringify(h));
+});
+
+test('malformed, nested, misplaced, and near-miss passages are problems, located by line and column', () => {
+  const cases = [
+    ['{access audience:reviewer:"a" | otherwise:"b"', /no closing \}/],
+    ['{access audience:reviewer:"a}', /closing brace .* no opening one/],
+    ['x {access audience:reviewer:"a {access audience:editor:"q"}" | otherwise:"b"} y', /can't be nested/],
+    ['{access audience:reviewer}\n{access audience:reviewer:"a" | otherwise:"b"}\n{access end}', /can't be nested/],
+    ['{access audience:public}\n{access audience:editor}\n{access end}', /can't be nested/],
+    ['{figure /a.png | caption:"{access audience:reviewer:"x" | otherwise:"y"}"}', /inside another marker/],
+    ['Maths $x {access audience:reviewer:"b"}$ here', /inside math/],
+    ['<!-- {access audience:reviewer:"b"} -->', /inside math or an HTML comment/],
+    ['{access audience:reviewer}\nx', /never closed/],
+    ['{access otherwise}', /no \{access …\} line before it/],
+    ['{access end}', /no \{access …\} line before it/],
+    ['a {access end} b', /must be on a line of its own/],
+    ['a {access audience:reviewer} b', /must be on a line of its own/],
+    ['{access audience:reviewer:"a" | audience:reviewer:"b"}', /given twice/],
+    ['{access audience:reviewer:a}', /second colon|Quote the wording/],
+    ['{access audience:reviewer:"a\n\nb"}', /runs past the end of its paragraph/],
+    ['{access}', /Expected who reads it/],
+    ['{access case:"x"}', /line of its own|part of the block form/],
+    ['{access audience:public}\n{access otherwise}\n{access case: audience:editor}\n{access end}', /otherwise part comes last/],
+    ['{access audience:public}\n{access otherwise}\n{access otherwise}\n{access end}', /second \{access otherwise\}/],
+    ['{Access audience:reviewer}\nS\n{access end}', /isn’t written exactly/],
+    ['{ access audience:reviewer}\nS\n{access end}', /isn’t written exactly/],
+    ['{acc\u200bess audience:reviewer}\nS\n{access end}', /isn’t written exactly/],
+    ['{access audience:revie\u200bwer}\nS\n{access end}', /invisible character/]
+  ];
+  for (const [text, re] of cases) {
+    const { problems } = findAccess(text, HOST);
+    assert.ok(problems.length, `a problem in ${JSON.stringify(text)}`);
+    assert.match(problems[0].message, re, JSON.stringify(text));
+    assert.ok(problems[0].line >= 1 && problems[0].column >= 1 && problems[0].code);
+    assert.throws(() => accessText(text, R, HOST), AccessError);
+    assert.doesNotMatch(resolveAccess(text, R, HOST).text, /\bS\b/, 'a near miss never shows what it holds');
+  }
+  const p = findAccess('Fine.\n\nThen {access audience:reviewer:"a" | otherwise:"b"', HOST).problems[0];
+  assert.deepEqual([p.line, p.column], [3, 51]);   // just past the end, where } was wanted
+  try { accessText('x\n{access end}', R, HOST); assert.fail(); } catch (e) { assert.match(e.message, /^2:1 /); assert.equal(e.problems.length, 1); }
+});
+
+test('code is never read: spans and fences stay as written, for every reader', () => {
+  const text = 'A `{access audience:reviewer:"x" | otherwise:"y"}` span.\n\n```\n{access audience:reviewer}\n{access end}\n```\n\n~~~~\n{access a:"b"}\n~~~~\n';
+  assert.deepEqual(findAccess(text, HOST).items, []);
+  assert.deepEqual(findAccess(text, HOST).problems, []);
+  for (const c of [R, P, { audience: 'editor' }]) assert.equal(accessText(text, c, HOST), text);
+  assert.equal(resolveAccess('Plain text.\n', R, HOST).text, 'Plain text.\n');
+  assert.equal(hasAccess('Plain {cite x}'), false);
+});
+
+test('accessText: each reader gets their own wording; omitted text takes its space; blocks keep one blank line', () => {
+  const pub = accessText(PAGE, P, HOST), rev = accessText(PAGE, R, HOST), ed = accessText(PAGE, { audience: 'editor' }, HOST);
+  assert.match(pub, /^Our earlier study found a small effect/m);
+  assert.match(pub, /Code is available on \[GitHub\]\(https:\/\/example\.org\/tool\)\./);
+  assert.match(pub, /## Acknowledgements\n\nWe thank the Example Foundation \(grant 0000\)\.\n\nEveryone else reads this\./);
+  assert.match(rev, /^An earlier study found a small effect/m);
+  assert.match(rev, /Code is available\.\n/);
+  assert.match(rev, /as reported, the effect holds\.\n\nAcknowledgements are withheld for review\.\n\nEveryone else reads this\.\n/);
+  assert.match(accessText(PAGE, { audience: 'reviewer', medium: 'print' }, HOST), /Reviewers on paper read this\./);
+  assert.ok(!/Acknowledgements\n|Example Foundation|GitHub|Our earlier/.test(rev));
+  assert.match(ed, /Editors read this\./);
+  for (const t of [pub, rev, ed]) assert.equal(accessText(t, R, HOST), t, 'a resolved copy has no passages left');
+  assert.equal(accessText('A.\n\n{access audience:public}\nP\n{access end}\n\nB.\n', R, HOST), 'A.\n\nB.\n');
+  assert.equal(accessText('{access audience:public}\nP\n{access end}\n\nB.', R, HOST), 'B.');
+  assert.equal(accessText('One {access reviewer:"" | otherwise:"two"} three.', R, HOST), 'One three.');
+  assert.equal(accessText('One {access reviewer:"" | otherwise:"two"}.', R, HOST), 'One.');
+  assert.equal(accessText('X{access editor:"m"}Y', P, HOST), 'XY');
+  // The copy maps back to the source (for Go to it).
+  const src = 'ab {access reviewer:"RR" | otherwise:"P"} cd';
+  const r = resolveAccess(src, R, HOST);
+  assert.equal(r.text, 'ab RR cd');
+  assert.equal(sourceOffset(r.segments, 3), src.indexOf('RR'));
+  assert.equal(sourceOffset(r.segments, 5), src.indexOf('} cd') + 1);
+});
+
+test('conceal: restrictive across values; an unknown kind is an error; renderArticle and printDocument honour it', () => {
+  const host = { conditions: [{ id: 'audience', values: [{ id: 'public' }, { id: 'reviewer', conceal: ['authors', 'comments'] }, { id: 'editor', conceal: ['versions', 'field:affiliation'] }] }] };
+  assert.deepEqual([...concealFor({ audience: ['public', 'reviewer', 'editor'] }, host)].sort(), ['authors', 'comments', 'field:affiliation', 'versions']);
+  assert.deepEqual([...concealFor({ audience: ['public'] }, host)], []);
+});
+
+test('numbering per copy: a left-out figure or footnote is gone, the rest renumbered, and the check says so', () => {
+  const text = `Intro.
+
+{access audience:public}
+{figure /uploads/a.png | alt:"Our lab" | caption:"Our lab" | label:fig:lab}
+
+The lab[^1] is ours.
+
+[^1]: At Example University.
+{access end}
+
+{figure /uploads/b.png | alt:"Results" | caption:"Results" | label:fig:results}
+
+See {ref fig:results} and {ref fig:lab}.
+`;
+  const pub = renderArticle(text, { render: md, access: P, conditions: HOST }), rev = renderArticle(text, { render: md, access: R, conditions: HOST });
+  assert.match(pub.html, /Figure 2/);
+  assert.ok(!/Our lab|Example University/.test(rev.html));
+  assert.match(rev.html, /Figure 1/);
+  assert.ok(rev.crossref.some(d => d.code === 'ref-missing' && d.label === 'fig:lab'));
+  assert.deepEqual(checkReveals(text, { context: R, host: HOST }).findings.filter(h => h.rule === 'numbering').map(h => h.text), ['{ref fig:lab}']);
+  const fn = 'Text[^2].\n\n{access audience:public}\n[^2]: Funded by us.\n{access end}\n';
+  assert.deepEqual(checkReveals(fn, { context: R, host: HOST }).findings.filter(h => h.rule === 'numbering').map(h => h.text), ['[^2]']);
+  // Fails closed in renderArticle too: a passage with a problem is left out and listed in `access` and crossref.
+  const bad = renderArticle('a {access region:north:"y" | otherwise:"z"} b', { render: md, access: P, conditions: HOST });
+  assert.doesNotMatch(bad.html, /\{access|"y"|\bz\b/);
+  assert.ok(bad.access.length && bad.crossref.some(d => d.code === 'access'));
+  // No reader context and no defaults: a passage is an error, never drawn as written.
+  const none = renderArticle('a {access audience:reviewer:"y" | otherwise:"z"} b', { render: md });
+  assert.doesNotMatch(none.html, /\{access|\by\b|\bz\b/);
+  assert.ok(none.access.length);
+  // A text with no passages draws as before.
+  assert.equal(renderArticle('Plain.', { render: md }).access.length, 0);
+});
+
+test('earlier spellings are problems with their {access …} rewriting, and what they hold is left out', () => {
+  const t = '{anonymous public:"Our \\"own\\" study" | review:"A study"} found.\n\n{only members, editors}\nM\n{otherwise}\nO\n{end only}\n';
+  const { problems } = findAccess(t, HOST);
+  assert.deepEqual(problems.map(p => p.rewrite?.replace), ['{access audience:reviewer:"A study" | otherwise:"Our \\"own\\" study"}', '{access members, editors}', '{access otherwise}', '{access end}']);
+  assert.ok(problems.every(p => p.code === 'earlier-spelling'));
+  assert.equal(resolveAccess(t, P, HOST).text, 'found.\n');
+  let fixed = t;
+  for (const p of [...problems].reverse()) fixed = fixed.slice(0, p.rewrite.start) + p.rewrite.replace + fixed.slice(p.rewrite.end);
+  const groups = { defaultCondition: 'audience', conditions: [{ id: 'audience', default: 'public', values: [{ id: 'public' }, { id: 'reviewer' }, { id: 'members' }, { id: 'editors' }] }] };
+  assert.equal(accessText(fixed, { audience: 'reviewer' }, groups), 'A study found.\n\nO\n');
+  assert.equal(accessText(fixed, { audience: 'public' }, groups), 'Our "own" study found.\n\nO\n');
+  assert.equal(accessText(fixed, { audience: 'members' }, groups), 'Our "own" study found.\n\nM\n');
+  // Without a reviewer value in the catalog, the rewriting names audience:reviewer, which the writer then fixes.
+  assert.match(findAccess(t, { conditions: [{ id: 'tier', values: [{ id: 'gold' }] }] }).problems[0].rewrite.replace, /^\{access audience:reviewer:/);
+  const hit = checkReveals(t, { context: R, host: HOST }).findings.find(h => h.rule === 'spelling');
+  assert.ok(applyFix(t, hit).text.startsWith('{access audience:reviewer:"A study"'));
+});
+
+test('writing: a phrase inline, more than a phrase as a block; the selector as written', () => {
+  assert.equal(writeAlternative('audience:reviewer', 'Our study', 'A study'), '{access audience:reviewer:"A study" | otherwise:"Our study"}');
+  assert.equal(writeAlternative('audience:reviewer', '## Acknowledgements\n\nWe thank X.', ''), '{access audience:reviewer}\n{access otherwise}\n## Acknowledgements\n\nWe thank X.\n{access end}');
+  assert.equal(writeBlock({ cases: [{ selector: 'audience:editor', text: 'E' }, { selector: 'audience:reviewer medium:print', text: 'R' }], otherwise: 'O' }),
+    '{access case: audience:editor}\nE\n{access case: audience:reviewer medium:print}\nR\n{access otherwise}\nO\n{access end}');
+  const was = findAccess('{access reviewer:"One" | otherwise:"Our"  | editor:"n"}', HOST).items[0];
+  assert.equal(writeInline({ reviewer: 'Someone', otherwise: 'Our' }, was), '{access reviewer:"Someone" | otherwise:"Our" | editor:"n"}');
+  assert.equal(writeInline({ reviewer: null, 'audience:editor medium:print': 'P' }, was), '{access audience:editor medium:print:"P" | otherwise:"Our" | editor:"n"}');
+  const d = describePassage(findAccess(PAGE, HOST).items[4], PAGE);
+  assert.deepEqual(d.cases.map(c => [c.selector, c.text]), [['audience:editor', 'Editors read this.'], ['audience:reviewer medium:print', 'Reviewers on paper read this.']]);
+  assert.equal(d.otherwise, 'Everyone else reads this.');
+});
+
+test('chips name the condition and values, and say what they do; merge zones follow the syntax alone', () => {
+  const chips = accessChips(PAGE, findAccess(PAGE, HOST));
+  assert.equal(chips[0].text, 'Access: Audience Reviewer “An earlier study” · otherwise “Our earlier study”');
+  assert.equal(chips[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
+  const block = chips.filter(c => c.from >= PAGE.indexOf('{access case: audience:editor'));
+  assert.deepEqual(block.map(c => c.text), ['Access: Audience Editor', 'Or Audience Reviewer · Medium Print', 'Otherwise', 'End of access passage']);
+  assert.equal(block[1].explain, 'Otherwise, readers whose audience is Reviewer and whose medium is Print see this passage.');
+  assert.ok(chips.every(c => c.kind === 'access' && /Click/.test(c.title)));
+  assert.ok(accessChips('{access region:x}\ny\n{access end}\n', findAccess('{access region:x}\ny\n{access end}\n', HOST))[0].bad);
+  const base = 'A.\n\n{access members}\n\nG.\n\n{access end}\n\nZ.\n', mine = base.replace('G.', 'G. S.'), theirs = 'A.\n\nG.\n\nZ.\n';
+  assert.deepEqual(accessZones(base).filter(e => e.zone).map(e => e.zone), ['access:members']);
+  assert.deepEqual(merge3(base, mine, theirs).conflicts, []);
+  assert.deepEqual(merge3(base, mine, theirs, { zones: accessZones }).conflicts.map(c => c.kind), ['audience']);
+  assert.deepEqual(parseAccess('{access region:x}\ny\n{access end}\n').problems, [], 'zones never depend on the host');
+});
+
+test('Check what this copy reveals: names, self-citations (flagged, not removed), phrases, sections, sites, fields', () => {
+  const text = `# A synthetic paper
+
+Ada Lovelace and G. Hopper wrote this. In our previous work we previously showed it {cite 10.1177/1363460704040142 | cue:"Cox 1995"} and {cite bell-1992-ritual | cue:"Bell 1992"}.
+The code is at [the repository](https://github.com/ada-example/tool), not \`Lovelace\` in code. We work at Example University.
+
+{access audience:reviewer:"Hopper" | otherwise:"Lovelace"} again.
+
+{access audience:reviewer}
+{access otherwise}
+Lovelace thanks nobody here; it is left out.
+{access end}
+
+## Funding
+
+This work was supported by the Example Foundation.
+
+## Results
+
+Fine.
+`;
+  const identity = { names: ['Ada Lovelace', { given: 'Grace', family: 'Hopper' }, 'Cox, Robin'], sites: ['github.com/ada-example'] };
+  const host = { ...HOST, conditions: [{ ...HOST.conditions[0], values: HOST.conditions[0].values.map(v => (v.id === 'reviewer' ? { ...v, conceal: [...v.conceal, 'field:affiliation'] } : v)) }, HOST.conditions[1]] };
+  const run = t => checkReveals(t, { context: R, host, identity, works, frontMatter: { affiliation: 'Example University' } });
+  const { findings: hits, conceal } = run(text);
+  assert.ok(conceal.includes('authors'));
+  const by = r => hits.filter(h => h.rule === r).map(h => h.text);
+  assert.deepEqual(by('name'), ['Ada Lovelace', 'Hopper', 'Hopper']);
+  assert.ok(hits.find(h => h.rule === 'name' && h.text === 'Hopper' && h.start > text.indexOf('{access')).fix === null, 'inside this copy\'s wording: change it there');
+  assert.deepEqual(by('self-citation'), ['{cite 10.1177/1363460704040142 | cue:"Cox 1995"}']);
+  assert.equal(hits.find(h => h.rule === 'self-citation').fix, null, 'self-citations are flagged, never removed');
+  assert.deepEqual(by('phrase'), ['our previous work', 'we previously showed']);
+  assert.deepEqual(by('section').map(t => t.split('\n')[0]), ['## Funding']);
+  assert.deepEqual(by('site'), ['[the repository](https://github.com/ada-example/tool)']);
+  assert.deepEqual(by('field'), ['Example University']);
+  assert.ok(!hits.some(h => /thanks nobody|`Lovelace`/.test(h.text)));
+  // One click each: this copy then no longer has it; the public copy is unchanged.
+  let t = text;
+  for (const h of hits.filter(x => x.fix).sort((a, b) => b.start - a.start)) { const r = applyFix(t, h); assert.ok(r, h.text); t = r.text; }
+  assert.deepEqual(findAccess(t, host).problems, []);
+  assert.equal(accessText(t, P, host), accessText(text, P, host));
+  assert.deepEqual(run(t).findings.filter(h => h.fix).map(h => h.rule), []);
+  assert.ok(!/Ada Lovelace|our previous work|Example Foundation|github\.com\/ada-example|Example University/.test(accessText(t, R, host)));
+  assert.equal(applyFix('changed', hits.find(h => h.fix)), null, 'a stale finding is refused');
+  // A copy that conceals nothing about authors isn't searched for names.
+  assert.ok(!checkReveals(text, { context: P, host, identity }).findings.some(h => h.rule === 'name'));
+  assert.equal(concealingSelector(R, host), 'audience:reviewer');
+  assert.deepEqual(personNames(['Lovelace, Ada', { name: 'Grace Hopper' }]), [{ full: 'Ada Lovelace', family: 'Lovelace' }, { full: 'Grace Hopper', family: 'Hopper' }]);
+  assert.deepEqual(namesFromFrontMatter({ authors: ['Ada Lovelace'] }).map(a => a.family), ['Lovelace']);
+});
+
+test('the app\'s findings are bound to the revision they were made for; stale ones are dropped', () => {
+  const text = 'Alpha {access reviewer:"beta" | otherwise:"gamma"} delta.';
+  const rev = accessRevision(text, R);
+  assert.notEqual(rev, accessRevision(text + ' ', R));
+  assert.notEqual(rev, accessRevision(text, P));
+  assert.equal(rev, accessRevision(text, { medium: ['web'], audience: 'reviewer' }));
+  const copy = resolveAccess(text, R, HOST);
+  const got = hostFindings([{ message: 'Links to a restricted page', start: copy.text.indexOf('beta'), end: copy.text.indexOf('beta') + 4 }, { nope: 1 }, { message: '' }], { segments: copy.segments, source: text }, rev);
+  assert.equal(got.length, 1);
+  assert.equal(text.slice(got[0].start, got[0].end), 'beta');
+  assert.equal(got[0].revision, rev);
+  const all = checkReveals(text, { context: R, host: HOST, findings: got });
+  assert.ok(all.findings.some(h => h.rule === 'host' && h.revision === all.revision));
+});
+
+// A page that names people outside its passages: front matter, comments, {author}.
+const NAMED = `---
+title: A synthetic study
+author: Ada Quinn
+authors: [Ada Quinn, Jun Park]
+affiliation: Example University
+---
+# A synthetic study
+
+{access audience:reviewer:"An earlier study" | otherwise:"Quinn and Park (2020)"} found a {comment id:k3x9}small{comment end | id:k3x9} effect.
+
+{access audience:reviewer}
+Acknowledgements withheld for review.
+{access otherwise}
+We thank the Example Trust and Mara Ellison.
+{access end}
+
+{comment threads}
+{"k3x9": {"messages": [{"by": "Mara Ellison", "at": "2026-12-24T10:00:00Z", "text": "How small, Ada Quinn?"}]}}
+{comment end}
+`;
+const NAMES = /Ada|Quinn|Jun Park|Mara Ellison|Example Trust/;
+
+test('a copy as a file leaves out front matter, comments and their authors, and the other readers\' wording', () => {
+  const rev = accessCopyText(NAMED, R, HOST);
+  assert.doesNotMatch(rev, NAMES);
+  assert.doesNotMatch(rev, /\{comment|\{access|^---/m);
+  assert.match(rev, /An earlier study found a small effect\./);
+  const pub = accessCopyText(NAMED, P, HOST);
+  assert.match(pub, /Quinn and Park \(2020\) found a small effect\./);
+  assert.doesNotMatch(pub, /withheld|An earlier study|\{comment|How small/);
+  assert.equal(accessCopyText(rev, R, HOST), rev);
+  assert.equal(accessCopyText('Plain text.\n', R, HOST), 'Plain text.\n');
+  assert.throws(() => accessCopyText('{access audience:reviewer}\nWithheld.\n{access otherwise}\nWe thank Ada Quinn.\n', R, HOST), AccessError);
+  const late = accessCopy('---\nauthor: Ada Quinn\n---\nA {comment id:k3x9}word{comment end | id:k3x9}.\n\n{access end}\n', R, HOST);
+  assert.deepEqual(late.problems.map(p => [p.line, p.column]), [[6, 1]]);
+});
+
+test('renderArticle and printDocument: a copy that conceals authors names nobody; counts are the copy\'s', () => {
+  const rev = renderArticle(NAMED, { render: md, access: R, conditions: HOST });
+  assert.doesNotMatch(rev.html, NAMES);
+  assert.doesNotMatch(rev.html, /di-comment|k3x9/);
+  assert.match(rev.html, /Example University/, 'only the author fields go: affiliation is not concealed by this host');
+  const field = { ...HOST, conditions: [{ ...HOST.conditions[0], values: [{ id: 'public' }, { id: 'reviewer', conceal: ['authors', 'field:affiliation'] }] }, HOST.conditions[1]] };
+  assert.doesNotMatch(renderArticle(NAMED, { render: md, access: R, conditions: field }).html, /Example University/);
+  assert.doesNotMatch(renderArticle(NAMED, { render: md, access: R, conditions: { conditions: [{ id: 'audience', values: [{ id: 'reviewer', conceal: ['front-matter'] }] }, HOST.conditions[1]] } }).html, /Example University|Ada Quinn/);
+  const pub = renderArticle(NAMED, { render: md, access: P, conditions: HOST });
+  assert.match(pub.html, /Quinn and Park/);
+  assert.doesNotMatch(pub.html, /An earlier study|withheld/);
+  assert.equal(rev.words, renderArticle(accessCopyText(NAMED, R, HOST), { render: md }).words);
+  assert.ok(rev.words !== pub.words);
+  assert.doesNotMatch(renderArticle(NAMED, { render: md, access: R, conditions: HOST, comments: 'mark' }).html, NAMES, 'conceal comments wins over mark');
+  const settings = resolveDocument({ article: { page: { footer: { left: '{author}' } } } });
+  assert.match(printDocument(NAMED, settings, { render: md, author: 'Ada Quinn', access: P, conditions: HOST }), /Ada Quinn/);
+  assert.doesNotMatch(printDocument(NAMED, settings, { render: md, author: 'Ada Quinn', access: R, conditions: HOST }), NAMES);
+  assert.throws(() => printDocument('{access audience:reviewer}\nWithheld.\n', settings, { render: md, access: R, conditions: HOST }), AccessError);
+  assert.doesNotThrow(() => printDocument('Plain.\n', settings, { render: md }));
+});

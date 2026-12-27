@@ -63,6 +63,43 @@
   reaches a row or Customize toolbar.
 - **Radios and checkboxes in every dialog** show the focus ring only from the keyboard, shaped to the control (round for
   a radio), never the browser's square box after a click (Randal, 26 Dec 2026, the Break dialog).
+
+- **Easier to embed** (four problems the documentation refresh found; Randal's rule: where draft's standard hurts host
+  apps in general, draft fixes itself). Host API, added only:
+  - `editor.destroy()`: every listener `mountEditor` adds on `document` and `window` now goes through one place and
+    is removed, with the Grammarly observer, the editor's timers, CodeMirror (`tidySource(…).destroy()`), the version
+    store's subscription and, for this browser's store, its `BroadcastChannel`; open menus, dialogs, panels, and the
+    merge view close (`openMerge()` resolves `{ accepted: false }`), and the host element is emptied and loses the
+    editor's classes. It keeps the text as leaving the page does, and resolves once versions still being sent are kept.
+  - The editor is its own size container (`container: di-editor / inline-size`), so the `@container (max-width: 700px)`
+    rule, which never applied, now stacks side by side in a narrow box on a wide window. Its width must come from its
+    parent, not its content (integration guide, §11).
+  - A `spellcheck` option (default `true`) and `editor.setSpellcheck(on)` / `editor.spellcheck`: spelling marks,
+    autocorrect, and autocapitalize together, in the text box and in Tidy view (a CodeMirror compartment, so it stays
+    as set when Tidy is turned off and on).
+  - Toolbar items for hosts: a `toolbar: { items }` option and `editor.addToolbarItem(item)` (returns a remover),
+    `removeToolbarItem(id)`, and `refreshToolbar()`. Each item (`id`, `label`, `onClick(editor)`, and optionally
+    `icon`, `glyph`, `title`, `key`, `row`, `group`, `menu`, `isEnabled(editor)`) becomes a button in the format or
+    insert row and/or an item in a menu. Each is a command in the command registry (`commands.js`, `host:<id>`), as
+    the editor's own Format and Insert commands are: its button is drawn from the one layout (in the group it names,
+    else the `host` group: last in the format row, before Edit in the insert row), so Customize… and the command
+    palette offer it, and clicks, menu items, and the palette run it through the registry, which asks `isEnabled`
+    first. In Format or Insert its menu item sits where its group is; in another menu, at the end after a line; a menu
+    the editor lacks is made in the menubar's order and goes with its last item. The registry gains `remove(id)` and
+    `define(def, { family: null })` (a command in no row or Format and Insert menu). The pure part is
+    `src/editor/toolbar.js` (`normalizeToolbarItem`, `placeItem`).
+  Tests: `test/toolbar.test.js`, `test/destroy.test.js`, and a browser check, `test/browser/host-hardening.check.cjs`
+  (20 mounts and destroys return listeners, observers, timers, and channels to the baseline; a 600 px box in a 1600 px
+  window stacks; spelling; toolbar items by keyboard). Listeners held while a menu is open (Align, the context menu)
+  are taken away too. Nothing a block reads or writes changes.
+
+- **The Cite block reads quoted values as citation.inator does** (cite.inator's shared compatibility fixtures,
+  5ca53a5). `{cite work cue:"unfinished}`, a quote left open, is malformed in citation.inator; the block opened it and
+  saving wrote `cue:"\"unfinished"`, rewriting it silently. It is now left as text. `{cite work | prefix:"see
+  {ref eq:a}"}`, braces inside a quoted value, is a citation; the block now opens it and writes it back unchanged
+  but for its cue. The pattern stays linear (`citePattern` in numbering.js is the same); `test/conformance.test.js`
+  holds both, and `test/patterns.test.js` checks the pattern against a reference with quoted values.
+
 - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
   `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
   `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
@@ -219,7 +256,7 @@
   shows one plain sentence above it after a short delay: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”,
   “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” Built from
   the parsed tag by pure functions, one per kind (new `src/editor/explain.js`: citation, figure, cross-reference, box,
-  break, comment, footnote, header and footer, equation, table, and `{access …}` ready for #134), with no narration (no
+  break, comment, footnote, header and footer, equation, table, and `{access …}`), with no narration (no
   "Click to…"). Screen readers get the same sentence as the chip's description (`aria-description`, and
   `aria-describedby` the tooltip while it shows); Escape hides it. A chip with a sentence drops its browser `title`
   tooltip, so there are never two. Nothing a block reads or writes changes. `test/explain.test.js`, one test per kind.
@@ -235,6 +272,34 @@
   part on a later page brings its start to the top of the text. Demo: `demo/editor/?sample=columns`. Tests:
   `test/pages.test.js`, and `test/browser/pages.check.cjs` (Playwright). Nothing a block reads or writes in a page
   changes.
+- **Access conditions: passages for app-defined audiences, with an Access preview bar** (#134, #119; Randal,
+  26 Dec 2026, shaped with cms.inator and docs.inator). `{access …}` passages name values of conditions **the app
+  declares** (mountEditor's `access: { conditions, defaultCondition, forms, identity, findings }`); nothing is built
+  in, and documents never declare conditions. A block, `{access audience:reviewer,editor medium:print}` …
+  `{access otherwise}` … `{access end}` (AND across conditions, OR within one); cases, `{access case: …}`, first match
+  wins, with `explainMatch` saying which and why; inline, `{access audience:reviewer:"…" | otherwise:"…"}`; and the bare
+  form, `{access members}`, only for an explicit `defaultCondition` (a clash with a condition id is reported). One pure
+  evaluator (`src/editor/access.js`) for the preview, Print, Pages, export, counts, downloads, `renderArticle(text,
+  { access, conditions })`, and `printDocument`. **Fails closed:** a passage with any problem (syntax, an unknown
+  condition or value, a form the app doesn't accept, a missing context condition with no declared default, a near
+  miss such as `{Access …}` or an invisible character) is left out for every reader, never replaced by its otherwise
+  part, and reported with a location and a stable `code`; Print, Export → HTML, and Download this copy refuse while
+  one remains, and saving the exact source still works. A reader context is a set of values per condition. **`conceal`**
+  on a value (`authors`, `comments`, `versions`, `running`, `front-matter`, `field:<name>`), combined restrictively,
+  replaces the built-in reviewer copy; an unknown kind is an error. In the editor: **the Access bar** over the preview
+  (one dropdown per condition, not saved, with a note that a view isn't access control); chips that name the condition
+  and values, with `explainAccess` sentences, opened in place; **Insert → Access…** (only the app's `forms`, through
+  `commands.js`; `insert: { access: false }`); **Tools → Check what this copy reveals…** (`src/editor/reveals.js`:
+  the bar's copy, the app's `identity` terms and `findings`, self-citations flagged and never removed, findings bound
+  to the text revision so stale ones are dropped); **File → Download this copy (.md)**; Find's **This copy**; Export →
+  **Markdown, the exact source**; `editor.access`, `editor.accessText(context)`, and `editor.checkReveals()`.
+  Earlier spellings (`{anonymous …}`, `{only …}`) stay problems with a one-click rewrite. **Shared cases:**
+  `test/fixtures/access-cases.json` with `docs/access-cases.md`, runnable by any host. The demo's `?sample=access`
+  (audience and medium at once) replaces `?sample=anonymous`. #134's unreleased `audiences`, `anonymity`,
+  `access.groups`, `access.acceptEarlier`, `insert.anonymous`, View → Audience, and the `audience.js` and
+  `anonymity.js` exports are gone, with no compatibility. Kept from #134: the parser, its fail-closed checks, and all
+  nine leak fixes, with their tests. Data contract: "Access conditions (next version)", additive. **Also:** a context
+  menu opened with Shift+F10 is no longer closed by the text box's own scroll to the caret a moment later.
 
 ## 0.6.0 · 2026-12-26 · Writing Together
 
