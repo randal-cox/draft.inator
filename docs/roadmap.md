@@ -31,7 +31,7 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 The audience and grammar decisions that hosts are waiting on.
 
 - [ ] `{access …}` and reviewer copies, plus cms.inator's host options (#134).
-- [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
+- [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
@@ -280,6 +280,9 @@ that changes paper or margins, notes at the foot of their page, and line numbers
 
 ## On the list (Randal, 24 Dec 2026; not started)
 
+- **One tag language** for cite, draft, cms, docs, and the hosts: tag word first, `{tag …}` … `{tag otherwise}` …
+  `{tag end}` blocks with `case:`, `{access …}` for audiences, and tags draft recognises but others enforce. The
+  spec, with an audit of every tag in use and Randal's decisions (27 Dec 2026), is [tag-language.md](tag-language.md).
 - **A launcher for people who'd rather not use the command line.** Christopher needs the local setup (`bin/serve`
   and its relatives, for KR web above all) but isn't at home in Terminal; Randal would use it too ("Set up #93").
   The idea: a very small Mac app (a menu-bar item) that Claude can drive by sending it a request, such as "serve
