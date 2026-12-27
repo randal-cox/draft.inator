@@ -396,7 +396,7 @@ out; a function shows File → Revert… and the button, and is called instead. 
 | **KR and other github.js sites** (`/admin/edit.html`) | This browser | A saved version in this browser, **and** a commit to the entry's draft pull request (as today) | This browser's versions, then the commits on the draft branch, then `main`'s commits for the file (as `admin/history.js` reads them) | Browser versions: yes. Commits: no (below) |
 | **Sveltia itself** | None | Sveltia's own | Nothing: the blocks live inside Sveltia's editor, which owns saving | Not draft.inator's |
 | **cms.inator** (corrected by cms.inator, 24 Dec) | This browser for automatic versions, for now. It stores no texts in D1 or R2; server-side automatic versions would be new stored data and an amendment to its PRD, Randal's call | A commit to the entry's draft branch, in one draft pull request, which other editors can see (as KR does) | Its own History page, which compares and restores whole files (front matter and body); `file.versions` opens it | Browser versions: yes. Git: no |
-| **docs.inator** (later) | Its local store, on the desk's `store.mjs` semantics | A saved version | Its store | Yes |
+| **docs.inator** | None: its revisions are the history (`versions: { store, readOnly: true }`, next version) | Its own revision-aware Save (`file: { save: false }`) | Its revisions, through the read-only store | Not through draft |
 
 **Why automatic versions are never commits.** On KR every push to a pull request builds a Cloudflare preview and
 updates the test site. A commit every five minutes would flood the pull request, the builds, and reviewers. So git
@@ -424,6 +424,33 @@ writers do today.
 - **Server versions** for cms.inator would amend its PRD (section 6 says "'Saved' is never inferred from a timer"):
   that's for Randal. Until then, browser-only automatic versions fit it best. Question 3's answer (automatic versions
   visible only to the writer until Save) holds either way.
+
+### Read-only history (next version)
+
+For a host whose own revisions are the history (docs.inator: one revision authority; 0015 asked for it). Before this,
+the safe seam was `versions: false` plus `file.versions`, `tools.compare`, and `tools.authorship` callbacks that mount
+the exported panels (`createVersionsPanel`, `createComparePanel`, `createAuthorshipPanel`). That works, but those are
+internal modules (docs/api.md, "Internal modules"), so it isn't a supported seam. The supported one is a switch:
+
+```js
+mountEditor(el, {
+  file: { save: false },                           // the host's own Save, with its expected-revision check
+  versions: { store: hostHistory, readOnly: true } // list(), read(id), and, optionally, restore(id, { text }), subscribe(fn)
+});
+```
+
+- **Reads only.** File → Versions…, Tools → Compare versions…, and Who wrote what read `list` and `read`. The panels get
+  a read-only view of the store (`readOnlyStore`): no Rename, Delete, Recently deleted, or Import, even if the host's
+  store has those methods.
+- **Writes nothing.** The editor never calls `add`: no automatic versions while typing or on leaving, no saved version
+  on Save, no versions around a merge or a big paste. File → Save a named version… and Revert are absent (a host's
+  own function for either still shows), and `editor.saveVersion()` throws. Kept recovery copies offer Discard, not Set
+  aside. No `'version'` events.
+- **Restore.** With a `restore(id, { text })` on the store, Restore in the panel calls it (the host decides what
+  happens: docs.inator's confirmed Restore through its ordinary revision-aware Save). Without one, the editor replaces
+  the text with that version's as one Undo step and writes nothing; the host's Save keeps it like any other change.
+- **The host's revision id is authoritative** (Randal, 26 Dec 2026, #180): version ids in the store are the host's,
+  opaque to draft, and draft never makes its own.
 
 ## 7. Authorship and provenance
 
