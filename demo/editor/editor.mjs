@@ -28,7 +28,8 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', comments: 'sample-comments.md', access: 'sample-access.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md' };
+// ?sample=spaces: typographic chips (spaces, no-break and thin spaces, line breaks with space after them, and hyphens).
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
 // stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
 // sample comment-only: the text is read only, and comments can still be added, answered, and resolved.
@@ -149,7 +150,8 @@ const SAMPLES = [
   { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' },
   { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' },
   { href: '?host=items', label: 'The sample essay in a host that adds its own toolbar items (Word of the day, and one in Tools) and a Browser spellcheck switch' },
-  { href: '?sample=cite-quotes', label: 'Two citations with quoted values: a quote left open (left as text) and braces inside a quote (opens in the Cite form)' }
+  { href: '?sample=cite-quotes', label: 'Two citations with quoted values: a quote left open (left as text) and braces inside a quote (opens in the Cite form)' },
+  { href: '?sample=spaces', label: 'Spaces and line breaks you can see, as chips: spaces, kept together or not, and line breaks with space after them (Insert, then Space… or Line break…)' }
 ];
 function openList() {
   const close = document.createElement('button');

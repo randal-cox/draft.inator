@@ -43,7 +43,7 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
   Escape closes it; each item shows its shortcut.
 - **Two rows of buttons** under it are shortcuts, in the same order and groups as the Format and Insert menus: the
   first formats (Heading | Bold, Italic, Underline, Strikethrough, Superscript, Subscript | Link, Code | lists, Quote); the second
-  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box), with **Edit**
+  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Line break, Box), with **Edit**
   for the block at the cursor. On a narrow screen a row wraps onto more lines, between groups, so every button stays in
   view. View → Toolbar → **Customize…** chooses which buttons each row shows; see [Customize the toolbar](#customize-the-toolbar).
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
@@ -195,6 +195,9 @@ block to show the side; otherwise the words read as usual. Try it: `demo/editor/
 | **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Space…** | A space Markdown won't collapse, as wide as you choose (spaces, em, or thin spaces), and whether the words either side stay together. See [Spaces and line breaks](#spaces-and-line-breaks) |
+| **Line break…** | A new line in the same paragraph: single, 1.5, double, or a custom amount of space after it (lines, points, or em). See [Spaces and line breaks](#spaces-and-line-breaks) |
+| **Special character ▸** | A soft hyphen (where a long word may break) or a non-breaking hyphen |
 | **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
 | **Access…** | Wording for some readers only, by the conditions your site declares (who reads it, and on what). Select words first and they fill in the first case. Only where the site uses access conditions. See [Passages for some readers](#passages-for-some-readers) |
@@ -212,6 +215,8 @@ also add ones that are only in the menus, such as Heading 1, Code block, or Colu
 - **Dividers** ("──── divider") mark where a row may wrap onto a new line on a narrow screen. **Add divider** puts one
   after the shown buttons; drag it where you want it. Remove one with its **×**, or drag it out of the list.
 - **Restore defaults** puts back a row's own buttons and dividers.
+- **New buttons:** when a later version adds a button to a row (as Space was), it appears in your row too, beside its
+  neighbors. A button you took out stays out.
 
 **Save** keeps it all; **Cancel** forgets it. The menus never change, so everything is still there.
 
@@ -497,6 +502,48 @@ on that one tag, with no replies. It is kept as written and never shown.
   labeled line; in print the break happens and the line
   isn't printed. In Tidy view each is a chip: click it to change or delete it. `{break wrap}` (Stop wrapping) is the
   one that works on screen too: see [Stopping the wrap](#stopping-the-wrap).
+
+## Spaces and line breaks
+
+Markdown folds a run of spaces into one, drops spaces at the end of a line, and throws away blank lines; some
+characters can't be seen at all. Insert → **Space…** and Insert → **Line break…** put in what keeps what you mean, and
+in Tidy view each shows as a small chip, so you can see it. Click a chip, or press Enter just before it, to change it
+in place, or to delete it.
+
+**Spaces** (across the line):
+
+| Chip | What it is | What it writes |
+|---|---|---|
+| `␣`, `␣ ×3`, `␣ 2em` | A **space** Markdown won't collapse: one space, three spaces, or 2em wide (an em is the size of the text) | `{space}`, `{space 3}`, `{space 2em}` |
+| `␣ ×3 nb` | The same, **keeping the words together** on one line | `{space 3 nobreak}` |
+| `nbsp` | One **non-breaking space**: keeps "p. 94" or "10 km" together | the no-break space character itself, which every Markdown renderer already understands |
+| `thin`, `thin nb` | A **thin space**, narrower than a word space, and one that keeps the words together | the thin space characters |
+
+The **Space** dialog has an amount (spaces, em, or thin spaces) and **Keep words together**. One space kept together is
+written as the non-breaking space character.
+
+**Line breaks** (down the page):
+
+| Chip | What it is | What it writes |
+|---|---|---|
+| `↵` | A **line break** inside a paragraph (a new line, not a new paragraph) | a backslash at the end of the line, Markdown's own. `{break line}` says the same in words; both work |
+| `↵ spaces` | The same line break, written as two spaces at the end of the line. You can't see those spaces, so the chip shows them; they're kept as you typed them | (kept as written) |
+| `↵ 1.5`, `↵ double` | A line break with **line spacing**: the next line starts 1.5 or 2 lines down | `{break line 1.5}`, `{break line 2}` |
+| `↵ 12pt`, `↵ 1em` | A line break with that much **space after it** | `{break line 12pt}`, `{break line 1em}` |
+
+The **Line break** dialog offers Single, 1.5, and Double with one click, or Custom: a number and a unit (lines, points,
+or em). Single keeps a backslash or spaces exactly as you typed them. A `{break line 2}` on a line of its own, between
+paragraphs, adds the same space between them.
+
+**Hyphens** (Insert → Special character): `soft -`, a **soft hyphen**, where a long word may break, with a hyphen, at
+the end of a line (otherwise it doesn't show); and `nb -`, a **non-breaking hyphen**: the words either side stay on one
+line. Click one to change it to the other.
+
+- **Amounts:** a space is 1 to 24 spaces or em in quarters (¼ to 12). A line break's spacing is lines in quarters (1
+  to 6), whole points (1 to 72), or em in quarters (¼ to 6). Any other amount, such as `{space 2cm}`, is kept as
+  written, drawn as one space (or a single line break), and shown with a question mark on its chip.
+- With **Tidy** off (View → Tidy), the same stretches are tinted in the text instead, so you can still see them.
+- Try it: the demo's `?sample=spaces`.
 
 ## Pages, headers, and footers
 

@@ -17,6 +17,7 @@
 // pages itself, and File → Print prints those when a document needs what CSS can't do.
 
 import { BOX_CSS, checkBoxOption } from './box.js';
+import { LINE_BREAK_CSS } from './spaces.js';
 import { figureWidthCSS } from './figure-width.js';
 import { ALIGN_CSS } from './align.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
@@ -247,6 +248,7 @@ export function printCSS(o = {}) {
   return `${PRINT_CSS}
 ${BOX_CSS.trim()}
 ${PRINT_BOX_CSS}
+${LINE_BREAK_CSS}
 ${ALIGN_CSS.trim()}${values ? '\n' + values : ''}${sectionRules}
 ${pages}
 @media screen {

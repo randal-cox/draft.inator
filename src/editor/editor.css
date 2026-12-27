@@ -383,6 +383,126 @@
 /* Stop wrapping ({break wrap}, and before a heading at layout.clear_at): what follows starts below any float, on
    screen and on paper. Both are an empty block, never seen (the writer sees {break wrap} as a chip in Tidy view). */
 :where(.di-article) :where(.di-break-wrap, .di-clear) { clear: both; height: 0; margin: 0; padding: 0; border: 0; }
+/* Spaces ({space}, spaces.js) are their own characters. A line break ({break line 2}, {break line 12pt}) is a <br> and,
+   for space after it, an empty span of a gap class: the same rules as LINE_BREAK_CSS in spaces.js (test/spaces.test.js
+   checks they match). A line is --di-line-pitch, 1.6em unless a site sets it. */
+.di-break-gap { display: block; margin: 0; padding: 0; border: 0; break-inside: avoid; }
+.di-gap-l1 { height: calc(var(--di-line-pitch, 1.6em) * 0.25); }
+.di-gap-l2 { height: calc(var(--di-line-pitch, 1.6em) * 0.5); }
+.di-gap-l3 { height: calc(var(--di-line-pitch, 1.6em) * 0.75); }
+.di-gap-l4 { height: calc(var(--di-line-pitch, 1.6em) * 1); }
+.di-gap-l5 { height: calc(var(--di-line-pitch, 1.6em) * 1.25); }
+.di-gap-l6 { height: calc(var(--di-line-pitch, 1.6em) * 1.5); }
+.di-gap-l7 { height: calc(var(--di-line-pitch, 1.6em) * 1.75); }
+.di-gap-l8 { height: calc(var(--di-line-pitch, 1.6em) * 2); }
+.di-gap-l9 { height: calc(var(--di-line-pitch, 1.6em) * 2.25); }
+.di-gap-l10 { height: calc(var(--di-line-pitch, 1.6em) * 2.5); }
+.di-gap-l11 { height: calc(var(--di-line-pitch, 1.6em) * 2.75); }
+.di-gap-l12 { height: calc(var(--di-line-pitch, 1.6em) * 3); }
+.di-gap-l13 { height: calc(var(--di-line-pitch, 1.6em) * 3.25); }
+.di-gap-l14 { height: calc(var(--di-line-pitch, 1.6em) * 3.5); }
+.di-gap-l15 { height: calc(var(--di-line-pitch, 1.6em) * 3.75); }
+.di-gap-l16 { height: calc(var(--di-line-pitch, 1.6em) * 4); }
+.di-gap-l17 { height: calc(var(--di-line-pitch, 1.6em) * 4.25); }
+.di-gap-l18 { height: calc(var(--di-line-pitch, 1.6em) * 4.5); }
+.di-gap-l19 { height: calc(var(--di-line-pitch, 1.6em) * 4.75); }
+.di-gap-l20 { height: calc(var(--di-line-pitch, 1.6em) * 5); }
+.di-gap-p1 { height: 1pt; }
+.di-gap-p2 { height: 2pt; }
+.di-gap-p3 { height: 3pt; }
+.di-gap-p4 { height: 4pt; }
+.di-gap-p5 { height: 5pt; }
+.di-gap-p6 { height: 6pt; }
+.di-gap-p7 { height: 7pt; }
+.di-gap-p8 { height: 8pt; }
+.di-gap-p9 { height: 9pt; }
+.di-gap-p10 { height: 10pt; }
+.di-gap-p11 { height: 11pt; }
+.di-gap-p12 { height: 12pt; }
+.di-gap-p13 { height: 13pt; }
+.di-gap-p14 { height: 14pt; }
+.di-gap-p15 { height: 15pt; }
+.di-gap-p16 { height: 16pt; }
+.di-gap-p17 { height: 17pt; }
+.di-gap-p18 { height: 18pt; }
+.di-gap-p19 { height: 19pt; }
+.di-gap-p20 { height: 20pt; }
+.di-gap-p21 { height: 21pt; }
+.di-gap-p22 { height: 22pt; }
+.di-gap-p23 { height: 23pt; }
+.di-gap-p24 { height: 24pt; }
+.di-gap-p25 { height: 25pt; }
+.di-gap-p26 { height: 26pt; }
+.di-gap-p27 { height: 27pt; }
+.di-gap-p28 { height: 28pt; }
+.di-gap-p29 { height: 29pt; }
+.di-gap-p30 { height: 30pt; }
+.di-gap-p31 { height: 31pt; }
+.di-gap-p32 { height: 32pt; }
+.di-gap-p33 { height: 33pt; }
+.di-gap-p34 { height: 34pt; }
+.di-gap-p35 { height: 35pt; }
+.di-gap-p36 { height: 36pt; }
+.di-gap-p37 { height: 37pt; }
+.di-gap-p38 { height: 38pt; }
+.di-gap-p39 { height: 39pt; }
+.di-gap-p40 { height: 40pt; }
+.di-gap-p41 { height: 41pt; }
+.di-gap-p42 { height: 42pt; }
+.di-gap-p43 { height: 43pt; }
+.di-gap-p44 { height: 44pt; }
+.di-gap-p45 { height: 45pt; }
+.di-gap-p46 { height: 46pt; }
+.di-gap-p47 { height: 47pt; }
+.di-gap-p48 { height: 48pt; }
+.di-gap-p49 { height: 49pt; }
+.di-gap-p50 { height: 50pt; }
+.di-gap-p51 { height: 51pt; }
+.di-gap-p52 { height: 52pt; }
+.di-gap-p53 { height: 53pt; }
+.di-gap-p54 { height: 54pt; }
+.di-gap-p55 { height: 55pt; }
+.di-gap-p56 { height: 56pt; }
+.di-gap-p57 { height: 57pt; }
+.di-gap-p58 { height: 58pt; }
+.di-gap-p59 { height: 59pt; }
+.di-gap-p60 { height: 60pt; }
+.di-gap-p61 { height: 61pt; }
+.di-gap-p62 { height: 62pt; }
+.di-gap-p63 { height: 63pt; }
+.di-gap-p64 { height: 64pt; }
+.di-gap-p65 { height: 65pt; }
+.di-gap-p66 { height: 66pt; }
+.di-gap-p67 { height: 67pt; }
+.di-gap-p68 { height: 68pt; }
+.di-gap-p69 { height: 69pt; }
+.di-gap-p70 { height: 70pt; }
+.di-gap-p71 { height: 71pt; }
+.di-gap-p72 { height: 72pt; }
+.di-gap-e1 { height: 0.25em; }
+.di-gap-e2 { height: 0.5em; }
+.di-gap-e3 { height: 0.75em; }
+.di-gap-e4 { height: 1em; }
+.di-gap-e5 { height: 1.25em; }
+.di-gap-e6 { height: 1.5em; }
+.di-gap-e7 { height: 1.75em; }
+.di-gap-e8 { height: 2em; }
+.di-gap-e9 { height: 2.25em; }
+.di-gap-e10 { height: 2.5em; }
+.di-gap-e11 { height: 2.75em; }
+.di-gap-e12 { height: 3em; }
+.di-gap-e13 { height: 3.25em; }
+.di-gap-e14 { height: 3.5em; }
+.di-gap-e15 { height: 3.75em; }
+.di-gap-e16 { height: 4em; }
+.di-gap-e17 { height: 4.25em; }
+.di-gap-e18 { height: 4.5em; }
+.di-gap-e19 { height: 4.75em; }
+.di-gap-e20 { height: 5em; }
+.di-gap-e21 { height: 5.25em; }
+.di-gap-e22 { height: 5.5em; }
+.di-gap-e23 { height: 5.75em; }
+.di-gap-e24 { height: 6em; }
 .di-columns { column-gap: 2rem; }
 .di-columns-2 { column-count: 2; } .di-columns-3 { column-count: 3; } .di-columns-4 { column-count: 4; }
 .di-columns-5 { column-count: 5; } .di-columns-6 { column-count: 6; }
@@ -1907,6 +2027,12 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* The insert row's groups (numbered things, things that point elsewhere, layout) with a quiet divider between them. */
 .di-row-insert .di-group + .di-group { border-left: 1px solid var(--di-line); padding-left: .6rem; }
 .di-row-insert .di-group:not(:has(> :not([hidden]))) { display: none; }
+
+/* The Space and Line break dialogs (space-dialog.js): the amount and its unit side by side, as the Break dialog's
+   fields are laid out. */
+:is(.di-space-dialog, .di-line-break-dialog) .di-space-amount { display: flex; gap: .5rem; align-items: center; }
+:is(.di-space-dialog, .di-line-break-dialog) .di-space-amount input { width: 7rem; }
+.di-space-dialog .di-space-keep { margin: .8rem 0 .2rem; }
 /* The Access bar over the preview (access.js): one dropdown per condition the app declares, and a note that a view
    isn't access control; never printed. Then the Access dialog and Tools → Check what this copy reveals. */
 .di-access-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem;

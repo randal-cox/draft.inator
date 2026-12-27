@@ -22,6 +22,7 @@
 
 import { isLineChip } from './chip-move.js';
 import { contextPlace, contextSections } from './commands.js';
+import { SPECIAL_INSERTS } from './spaces.js';
 
 /** Where the menu was opened: on a selection, on a chip, or on empty text (a caret). */
 export const CONTEXT_KINDS = Object.freeze(['selection', 'chip', 'empty']);
@@ -45,6 +46,7 @@ export const CONTEXT_SUBMENUS = Object.freeze([
   { id: 'format', label: 'Format', icon: 'format', menu: null, section: 'menus' },
   { id: 'insert', label: 'Insert', icon: 'insert', menu: null, section: 'menus' },
   { id: 'break', label: 'Break', icon: 'break', menu: 'insert', ...placed('break') },
+  { id: 'special', label: 'Special character', icon: 'special', menu: 'insert', ...placed('special') },
   { id: 'align', label: 'Align', icon: 'align', menu: 'format', ...placed('align') }
 ]);
 
@@ -104,6 +106,10 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'break-column', menu: 'break', label: 'Column break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   { id: 'break-section', menu: 'break', label: 'Section break', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
   { id: 'break-wrap', menu: 'break', label: 'Stop wrapping', icon: null, when: and(has('break', ...TEXT), not('heading', 'list', 'quote', 'table', 'code')) },
+  // Space… and Line break… (spaces.js), anywhere but code; each opens its dialog. Special character ▸: the hyphens.
+  { id: 'space', menu: 'insert', label: 'Space…', icon: 'space', when: and(has('space', ...TEXT), not('code')) },
+  { id: 'line-break', menu: 'insert', label: 'Line break…', icon: 'line-break', when: and(has('lineBreak', ...TEXT), not('heading', 'table', 'code')) },
+  ...SPECIAL_INSERTS.map(sp => ({ id: sp.id, menu: 'special', label: sp.label, icon: sp.id, when: and(has('special', ...TEXT), not('code')) })),
   // Stop wrapping, offered at the top only where it does something: the caret just after a floated figure or box
   // (`ctx.afterFloat`, breaks.js afterFloat). Randal (26 Dec 2026): it was hard to find, only in Insert → Break.
   { id: 'wrap-here', section: 'menus', label: 'Stop wrapping here', icon: 'break-wrap', when: and(has('break', 'empty'), ctx => !!ctx.afterFloat, not('heading', 'list', 'quote', 'table', 'code')) },
@@ -302,7 +308,8 @@ const lineEnd = (t, at) => { const z = t.indexOf('\n', at); return z < 0 ? t.len
  * and the space or blank line that would be left over: a chip in a line takes one space beside it with it (not two
  * left, not a space before punctuation); a chip on lines of its own (a break, a figure, a table) takes its lines and
  * one blank line. A box's start or end takes both of the box's lines (`pair`: the other one, { from, to }), keeping
- * the text between them.
+ * the text between them. A no-break, thin, or forced space (spaces.js) leaves an ordinary space, unless there is
+ * already one beside it.
  */
 export function removeChip(text, chip, { pair = null } = {}) {
   const t = String(text);
@@ -322,6 +329,11 @@ export function removeChip(text, chip, { pair = null } = {}) {
   }
   let a = chip.from, z = chip.to;
   const before = t[a - 1], after = t[z];
+  // A no-break, thin, or forced space becomes an ordinary space (the words either side stay apart), unless one is there.
+  if (chip.kind === 'nbsp' || chip.kind === 'thin-space' || chip.kind === 'thin-nbsp' || chip.kind === 'space') {
+    const spaced = /[ \t\n]/.test(before || '\n') || /[ \t\n]/.test(after || '\n');
+    return { start: a, end: z, text: spaced ? '' : ' ' };
+  }
   if (before === ' ' && (after === undefined || after === ' ' || after === '\n' || /[.,;:!?)\]}”’»…]/.test(after))) a--;
   else if ((before === undefined || before === '\n') && after === ' ') z++;
   return { start: a, end: z, text: '' };

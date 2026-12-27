@@ -75,6 +75,7 @@ export function parseBreak(kind, text = '') {
 
 /**
  * The breaks in Markdown, outside fenced code (``` and ~~~, by CommonMark's rules: code.js) and outside inline code.
+ * `{break line …}` is left out: a line break, which spaces.js reads (findBreakLines).
  * @param {string} text
  * @param {(at: number) => boolean} [inCode]  Another test for code (the editor's), checked as well.
  * @returns {Array<{ kind: 'break', type: string, start: number, end: number, raw: string, options: Array,
@@ -89,7 +90,8 @@ export function findBreaks(text, inCode = () => false) {
   for (const [i, line] of lines.entries()) {
     if (!fenced[i]) {
       const m = BREAK.exec(line);
-      if (m && !inCode(at)) {
+      // {break line} is spaces.js's: a line break, not a page, column, or section break.
+      if (m && !inCode(at) && m[1] !== 'line') {
         const b = parseBreak(m[1], m[2] || '');
         found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage });
       }
@@ -104,7 +106,7 @@ export const knownKind = type => KINDS.some(k => k.id === type);
 
 /**
  * What a break is called, in the order a reader wants it: "Page break", "Section break · new page · 2 columns".
- * A kind this doesn't know reads "Break: line".
+ * A kind this doesn't know reads "Break: rule".
  * @param {{ type: string, begins?: string, columns?: number|null }} b
  * @param {string} [joiner]  ' · ' to show, ', ' to say.
  */

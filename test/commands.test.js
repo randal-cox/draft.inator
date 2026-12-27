@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { COMMAND_DEFS, LAYOUT, MENUBAR_ORDER, ROWS, layoutFor, compareSurfaces, rowChoices, rowLayout, normalizeToolbarLayout,
-  defaultToolbarLayout, createToolbarStore, createCommandRegistry, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
+  defaultToolbarLayout, toolbarKnown, toolbarDefaults, withNewDefaults, ROW_ADDITIONS, createToolbarStore, createCommandRegistry, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
 import { contextMenuItems } from '../src/editor/context-menu.js';
 
 const show = groups => groups.map(g => g.items.map(i => (i.submenu ? `${i.id}[${i.submenu.join(' ')}]` : i.id)).join(' ')).join(' | ');
@@ -17,21 +17,23 @@ test('the menus and rows, drawn from the one layout', () => {
   assert.equal(rowChoices('format').filter(c => c.id === 'align').length, 1);
   assert.ok(commandDef('align').menuButton);
   assert.deepEqual(['align-left', 'align-center', 'align-right', 'align-none'].map(id => commandDef(id).label), ['Left', 'Center', 'Right', 'No alignment']);
-  assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page box | edit');
+  assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page space line-break box | edit');
   assert.equal(show(layoutFor('insert', 'menu')),
     'equation figure table | footnote citation reference comment | access | rule break[break-page break-column break-section break-wrap] '
+    + 'space line-break special[soft-hyphen nb-hyphen] '
     + 'slot[slot-header-left slot-header-center slot-header-right slot-footer-left slot-footer-center slot-footer-right] box | edit');
   // Header or footer ▸ is the menu's only (Pages layout): never a button, nor offered in Customize….
   assert.ok(!rowChoices('insert').some(c => c.id.startsWith('slot-')));
   assert.equal(normalizeToolbarLayout({ insert: ['slot-header-left', 'box'] }).insert.join(' '), 'box');
   assert.equal(show(layoutFor('format', 'context', { ids: 'context' })), 'h1 h2 h3 normal | underline strike sup sub | code | ul ol quote align[align-left align-center align-right align-none]');
-  assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box');
+  assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] '
+    + 'space line-break special[soft-hyphen nb-hyphen] box');
   assert.deepEqual(MENUBAR_ORDER, ['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
   assert.deepEqual(ROWS, ['format', 'insert'], 'Format first, as its row comes first');
 });
 
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
-  const off = new Set(['equation', 'figure', 'table', 'break-page', 'break-column', 'break-section', 'break-wrap', 'rule', 'box']);
+  const off = new Set(['equation', 'figure', 'table', 'break-page', 'break-column', 'break-section', 'break-wrap', 'rule', 'box', 'space', 'line-break', 'soft-hyphen', 'nb-hyphen']);
   const has = id => !off.has(id) && !id.startsWith('slot-');
   assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment | access | edit');
   // Access… (#134) is the menu's only, there with the app's access conditions (needs: 'access'); its group goes with it.
@@ -109,7 +111,7 @@ test('the registry: run, isEnabled, isChecked bound by the editor; a host\'s com
   assert.equal(reg.isChecked('edit'), true); assert.equal(reg.isChecked('bold'), false);
   assert.throws(() => reg.bind('nope', {}), /No command/);
   reg.define({ id: 'define', label: 'Look up', run: () => ran.push('define') });
-  assert.equal(show(layoutFor('insert', 'row', { extra: reg.extra() })), 'equation figure table | footnote citation reference comment | rule break-page box | define | edit');
+  assert.equal(show(layoutFor('insert', 'row', { extra: reg.extra() })), 'equation figure table | footnote citation reference comment | rule break-page space line-break box | define | edit');
   assert.equal(show(layoutFor('insert', 'menu', { extra: reg.extra() })).split(' | ')[4], 'define');
   assert.deepEqual(compareSurfaces(layoutFor('insert', 'menu', { extra: reg.extra() }), layoutFor('insert', 'row', { extra: reg.extra() })), []);
   assert.throws(() => reg.define({ id: 'box', label: 'Box' }), /already defined/);
@@ -130,15 +132,68 @@ test('a writer\'s toolbar: which commands each row shows, in their order, split 
   assert.equal(show(rowLayout('format', { format: ['bold', 'italic', 'strike'] })), 'bold italic strike', 'no dividers: one group');
   assert.deepEqual(rowLayout('format', { format: ['heading', '|', 'bold'] }).map(g => g.group), ['headings', 'emphasis'], 'each named for its first command\'s group');
   assert.equal(show(rowLayout('insert', user)), show(layoutFor('insert', 'row')), 'a row left out is the default');
-  assert.equal(show(rowLayout('insert', { insert: ['box', '|', 'figure', '|', 'equation', 'citation'] }, { has: id => id !== 'figure' })), 'box | equation citation',
+  assert.equal(show(rowLayout('insert', { insert: ['box', '|', 'figure', '|', 'equation', 'citation'], defaults: toolbarDefaults() }, { has: id => id !== 'figure' })), 'box | equation citation',
     'a group left empty by a command the editor doesn\'t offer goes, with its divider');
-  for (const bad of [null, 'x', [], { format: 'x' }]) assert.equal(normalizeToolbarLayout(bad), null);
-  assert.deepEqual(defaultToolbarLayout().insert, ['equation', 'figure', 'table', '|', 'footnote', 'citation', 'reference', 'comment', '|', 'rule', 'break-page', 'box', '|', 'edit']);
+  for (const bad of [null, 'x', [], { format: 'x' }, { known: ['bold'] }, { defaults: ['bold'] }]) assert.equal(normalizeToolbarLayout(bad), null);
+  assert.deepEqual(defaultToolbarLayout().insert, ['equation', 'figure', 'table', '|', 'footnote', 'citation', 'reference', 'comment', '|', 'rule', 'break-page', 'space', 'line-break', 'box', '|', 'edit']);
   assert.deepEqual(defaultToolbarLayout().format, layoutList(layoutFor('format', 'row')));
   // The default, stored and read back, draws the default row.
   for (const row of ROWS) assert.equal(show(rowLayout(row, normalizeToolbarLayout(defaultToolbarLayout()))), show(layoutFor(row, 'row')));
   assert.deepEqual(tidyDividers(['|', '|']), []);
   assert.deepEqual(tidyDividers(['a', '|', '|', 'b', '|']), ['a', '|', 'b']);
+});
+
+// The guard for auto-population (Randal, 26 Dec 2026: Space "does not seem to show up in the insert bar"): every command
+// that can be a button (a definition without menuOnly, the editor's or a host's) reaches a row by default or Customize
+// toolbar's list, on every combination of what a host turns off; and a default button added after a writer saved
+// their own toolbar still reaches them.
+test('guard: every command that can be a button reaches a row or Customize toolbar, and new default buttons reach a saved toolbar', () => {
+  const reg = createCommandRegistry();
+  reg.define({ id: 'host-tool', label: 'Host tool' });
+  const extra = reg.extra();
+  const buttons = reg.list().filter(c => !c.menuOnly).map(c => c.id);
+  const optional = ['space', 'line-break', 'box', 'rule', 'break-page', 'equation', 'comment'];
+  for (let mask = 0; mask < 1 << optional.length; mask++) {
+    const off = new Set(optional.filter((_, i) => mask & (1 << i)));
+    const has = id => !off.has(id);
+    for (const id of buttons.filter(has)) {
+      const row = ROWS.find(r => familyCommands(r, { extra }).some(x => x.id === id));
+      assert.ok(row, `${id} is placed in a family`);
+      const inRow = layoutList(layoutFor(row, 'row', { has, extra })).includes(id);
+      const offered = rowChoices(row, { has, extra }).some(c => c.id === id);
+      assert.ok(inRow || offered, `${id} reaches the ${row} row or Customize toolbar, without ${[...off]}`);
+      assert.ok(offered, `${id} is in Customize toolbar's list`);
+      assert.ok(toolbarKnown({ extra }).includes(id), `${id} is known to a saved toolbar`);
+    }
+  }
+  // Space and Line break are both on the insert row by default (Randal, 27 Dec 2026: "I do not see a button for
+  // vertical spaces"), and in Customize toolbar's list.
+  assert.ok(defaultToolbarLayout().insert.includes('space'));
+  assert.ok(defaultToolbarLayout().insert.includes('line-break') && rowChoices('insert').some(c => c.id === 'line-break' && c.shown));
+  assert.deepEqual(ROW_ADDITIONS, ['space', 'line-break']);
+  // A toolbar saved before Space and Line break existed (main's form: rows only, no `defaults`): both join it, beside
+  // Box in its own group.
+  const old = normalizeToolbarLayout({ insert: ['equation', 'citation', '|', 'rule', 'box'] });
+  assert.equal(show(rowLayout('insert', old)), 'equation citation | rule space line-break box');
+  // One saved with Space on the default row, without it: the writer took it out, so it stays out; Line break, on the
+  // row then too, stays as the writer left it.
+  const mine = normalizeToolbarLayout({ insert: ['equation', '|', 'line-break', 'box'], defaults: toolbarDefaults() });
+  assert.equal(show(rowLayout('insert', mine)), 'equation | line-break box');
+  // One saved while Line break was only in Customize toolbar's list (on the row since): it joins; Space, removed then,
+  // stays out.
+  const before = toolbarDefaults().filter(id => id !== 'line-break');
+  assert.equal(show(rowLayout('insert', { insert: ['equation', '|', 'rule', 'box'], defaults: before })), 'equation | rule line-break box');
+  // A host's button that joins its row's default after the writer saved: it reaches them, in a group of its own where
+  // the default row has it.
+  const later = { insert: ['equation', 'figure', '|', 'edit'], defaults: toolbarDefaults() };
+  assert.equal(show(rowLayout('insert', later, { extra })), 'equation figure | host-tool | edit');
+  assert.deepEqual(withNewDefaults('insert', ['citation'], toolbarDefaults().filter(id => id !== 'edit')), ['citation', '|', 'edit']);
+  assert.deepEqual(withNewDefaults('insert', ['edit'], toolbarDefaults().filter(id => id !== 'equation')), ['equation', '|', 'edit']);
+  // `defaults` is kept through storage; the unreleased `known` isn't read; a layout without rows is none.
+  assert.deepEqual(normalizeToolbarLayout({ format: ['bold'], defaults: ['bold', 3, 'Bad id', 'bold'] }), { format: ['bold'], defaults: ['bold'] });
+  assert.deepEqual(normalizeToolbarLayout({ insert: ['box'], known: toolbarKnown() }), { insert: ['box'] });
+  assert.equal(show(rowLayout('insert', normalizeToolbarLayout({ insert: ['equation', '|', 'box'], known: toolbarKnown() }))), 'equation | space line-break box',
+    'a layout from before `defaults` gets ROW_ADDITIONS');
 });
 
 test('the toolbar store: this browser\'s storage, or the host\'s; Restore defaults forgets it', async () => {

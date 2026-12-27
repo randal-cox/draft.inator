@@ -22,6 +22,7 @@ import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails, applyDetail } from './details.js';
 import { isGoogleDocsHTML, googleDocsToMarkdown } from './gdocs-html.js';
 import { tidySource } from './tidy.js';
+import { findSpaces, spaceHTML, findBreakLines, lineBreakHTML, LINE_BREAK_CSS, findLineBreaks, findTypoChars, typographicChips, typographicMarks, SPECIAL_INSERTS, SPACE_KINDS, HYPHEN_KINDS } from './spaces.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
@@ -29,7 +30,7 @@ import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortc
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
-import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, toolbarDefaults, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
@@ -228,6 +229,13 @@ export function renderArticle(text, options = {}) {
   const math = findMath(text, blocks.inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
   // Breaks ({break page}, a line of its own) outside code and outside other blocks.
   const breaks = findBreaks(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end));
+  // Spaces ({space}, {space 3}, {space 2em nobreak}; spaces.js), outside code and other blocks: each a span holding its
+  // characters. A width this doesn't know is drawn as one space and reported.
+  const spaces = findSpaces(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end)).map(p => ({ ...p, kind: 'space' }));
+  // {break line …}: a <br> where it stands, and the space after it as an empty span of a gap class (LINE_BREAK_CSS);
+  // alone between paragraphs, the gap as a block of its own. An amount this doesn't know is drawn as a single break.
+  const lineBreaks = findBreakLines(text, blocks.inCode).filter(p => !inBlock(p.start, p.end) && !inFrame(p.start, p.end)).map(p => ({ ...p, kind: p.alone ? 'break-gap' : 'break-line' }));
+  spaces.push(...lineBreaks);
   // Header and footer blocks ({header right} … {header end}, pages.js): never drawn in the text; each leaves a
   // <template> for the page margins (Pages layout and print). Nothing inside one is drawn in the text either.
   const slotted = findSlotBlocks(text);
@@ -238,11 +246,11 @@ export function renderArticle(text, options = {}) {
   const clearAt = Number.isInteger(settings.layout?.clear_at) ? settings.layout.clear_at : 2;
   const clears = headingClears(text, clearAt, blocks.inCode).filter(at => !inBlock(at, at + 1) && !inFrame(at, at + 1)
     && !boxed.boxes.some(x => at > x.open.start && at < x.close.end)).map(at => ({ kind: 'clear', start: at, end: at }));
-  const found = [...blocks, ...math, ...tableFrames, ...breaks, ...clears].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
+  const found = [...blocks, ...math, ...tableFrames, ...breaks, ...spaces, ...clears].filter(b => !inSlot(b.start, b.end)).concat(slots).sort((x, y) => x.start - y.start);
   found.inCode = blocks.inCode;
   for (const b of blocks) if (b.kind === 'figure') b.data = figure.fromBlock(b.match);
   const { numbers, byStart: eqNumbers } = numbered;
-  const crossref = [...numbered.diagnostics, ...boxed.problems, ...aligned.problems, ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message })),
+  const crossref = [...numbered.diagnostics, ...boxed.problems, ...aligned.problems, ...spaces.filter(p => p.problem).map(p => ({ code: 'space', at: p.start, message: `${p.problem}; drawn as ${p.kind === 'space' ? 'one space' : 'a single line break'}.` })), ...slotted.problems.map(p => ({ code: 'slot', at: p.start, message: p.message })),
     ...accessProblems.map(p => ({ code: 'access', at: p.start, message: p.line ? `Line ${p.line}, column ${p.column}: ${p.message}` : p.message }))];
   const hold = html => `DRAFTPH${parts.push(html) - 1}X`;
   // Placement (numbering.js, placeDocument): where each figure, table, and footnote is drawn, and what collects at the
@@ -275,6 +283,8 @@ export function renderArticle(text, options = {}) {
     const marks = [];
     if (cite) for (const m of s.matchAll(new RegExp(cite.pattern.source, 'g'))) marks.push({ kind: 'citation', start: m.index, end: m.index + m[0].length, match: m });
     for (const m of findMath(s, () => false)) if (m.kind !== 'math' || !m.display) if (!marks.some(x => m.start < x.end && m.end > x.start)) marks.push(m);
+    for (const m of findSpaces(s, () => false)) if (!marks.some(x => m.start < x.end && m.end > x.start)) marks.push({ ...m, kind: 'space' });
+    for (const m of findBreakLines(s, () => false)) if (!marks.some(x => m.start < x.end && m.end > x.start)) marks.push({ ...m, alone: false, kind: 'break-line' });
     marks.sort((x, y) => x.start - y.start);
     // A figure's value holds \{ and \} for braces that are text, not a marker (figure.js): they show as braces.
     const text = t => esc(t.replace(/\\([{}])/g, '$1'));
@@ -309,6 +319,8 @@ export function renderArticle(text, options = {}) {
     return `<div class="di-jsfig di-jsfig-pending" data-di-jsfig-key="${esc(key)}" role="img" aria-label="${alt}" aria-busy="true"><p class="di-jsfig-note">Drawing ${need}…</p></div>`;
   }
   function draw(b) {
+    if (b.kind === 'space') return spaceHTML(b);
+    if (b.kind === 'break-line') return lineBreakHTML(b);
     if (b.kind === 'math') {
       const r = mathHTML(b, options.math || null, { number: b.label ? numbers.get(b.label) : b.display ? eqNumbers.get(b.start) : undefined, macros: options.mathMacros });
       if (r.error) crossref.push({ code: 'math-error', at: b.start, message: `Math that doesn't parse: ${r.error}` });
@@ -394,6 +406,9 @@ export function renderArticle(text, options = {}) {
       emit('\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : ''));
       if (section) columns = starts;
       if (b.type === 'wrap') floating = false;
+    } else if (b.kind === 'break-gap') {
+      const gap = lineBreakHTML(b);
+      emit('\n\n' + (gap ? hold(gap) + '\n\n' : ''));
     } else if (b.kind === 'clear') {
       // A heading that stops the wrapping: an empty block with clear: both just before it.
       if (floating) emit('\n\n' + hold(CLEAR_HTML) + '\n\n');
@@ -674,6 +689,10 @@ export function mountEditor(root, options = {}) {
     'break-section': 'M4 4h16v5H4zM4 15h7v5H4zM13 15h7v5h-7zM3 12h2M8 12h2M14 12h2M19 12h2',
     // Stop wrapping: a float on the left, lines beside it, and a full-width line below it.
     'break-wrap': 'M4 4h6v7H4zM13 5h7M13 8h7M13 11h7M4 15h16M4 19h16',
+    // Insert → Space… (spaces.js): an open box (a space); Line break…: a return arrow; Special character ▸: Ω; a broken
+    // hyphen (soft), and a hyphen held between bars (no-break hyphen).
+    space: 'M5 11v4h14v-4', 'line-break': 'M19 5v7H6M9 9l-3 3 3 3', special: 'M7 19h3.5v-2.5A6 6 0 1 1 13.5 16.5V19H17',
+    'soft-hyphen': 'M6 12h3M15 12h3', 'nb-hyphen': 'M8 12h8M6 8v8M18 8v8',
     // Tools → Count… (a tally, four and a stroke), and its dialog's words, characters, and paragraphs.
     count: 'M6 5v14M10 5v14M14 5v14M18 5v14M3.5 15.5l17-7',
     // The Edit menu (and its keys): undo and redo arrows, scissors, two sheets, a clipboard, a dashed frame, a lens.
@@ -946,7 +965,7 @@ export function mountEditor(root, options = {}) {
   const tidyChips = text => (COMMENT_ONLY ? [] : chipsIn(text)).concat(commentChips(text)).sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: text => commentMarksIn(text), spellcheck: o.spellcheck !== false })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: (text, tidyOn) => tidyOn ? commentMarksIn(text) : [...(commentMarksIn(text) || []), ...typographicMarks(text)], spellcheck: o.spellcheck !== false })
     : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': 'The article, in Markdown' });
   // Spelling (the spellcheck option, editor.setSpellcheck): the browser's spelling marks, and on phones autocorrect and
   // autocapitalize, on or off together, in the text box and in Tidy view alike.
@@ -1419,6 +1438,9 @@ export function mountEditor(root, options = {}) {
     // Footnotes: a reference reads as the number the reader sees ("1", raised), a hint of its note on hover; a
     // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
     for (const f of footnoteChips(text)) if (!inBlock(f.from, f.to) && !found.inCode(f.from)) out.push(f);
+    // Typographic chips (spaces.js): a no-break space, {space}, a line break, a thin space, soft and no-break hyphens.
+    // One inside another chip (a citation's locator) is that chip's: the overlap filter below drops it.
+    for (const c of typographicChips(text, found.inCode)) if (!inBlock(c.from, c.to)) out.push(c);
     if (o.math?.katex) {
       for (const m of math) {
         if (m.kind !== 'math') continue;
@@ -1482,6 +1504,12 @@ export function mountEditor(root, options = {}) {
       announce(`${sb.row === 'header' ? 'Header' : 'Footer'} text for this section, selected: type to change it.`); return; }
     const ref = findMath(source.value).find(m => m.kind === 'ref' && m.start === at);
     if (ref) { openReference(ref); return; }
+    // A typographic chip: its dialog changes it in place (a space's amount, a line break's spacing, the kind of hyphen).
+    const typo = typographicChips(source.value).find(c => c.from === at);
+    if (typo) {
+      const found = typoFound(source.value, typo);
+      if (found) { source.setSelectionRange(at, at); openSpace({ kind: typo.kind, found }); return; }
+    }
     if (findTables(source.value).some(t => t.start === at)) { source.setSelectionRange(at, at); COMMANDS.table(); return; }
     if (openFootnote(at)) return;
     source.setSelectionRange(at + 1, at + 1);
@@ -2001,6 +2029,11 @@ export function mountEditor(root, options = {}) {
       const a = source.selectionStart, b = source.selectionEnd, p = breakInsert(source.value, a, b, `{break ${k.id}}`);
       replaceAs('block', a, b, p.text, [p.caret, p.caret], { block: 'break' }); announce(`${k.label} inserted. ${k.hint}${source.tidyOn ? ' Click its chip to change it.' : ''}`);
     }])),
+    // Insert → Space… and Line break…: their dialogs, the usual choice ready (Enter puts it in at the cursor).
+    space: () => openSpace({ kind: 'space' }),
+    'line-break': () => openSpace({ kind: 'line-break' }),
+    // Insert → Special character ▸: the hyphen's character at the cursor, in place of a selection.
+    ...Object.fromEntries(SPECIAL_INSERTS.map(sp => [sp.id, () => insertSpace(sp.text, sp.label)])),
     // A header or footer block for this section, its own paragraph at the cursor, the cursor on its empty middle line.
     ...Object.fromEntries(SLOTS.map(s => ['slot-' + s.path.replace('.', '-'), () => {
       const open = `{${s.row} ${s.col}}`, a = source.selectionStart, b = source.selectionEnd;
@@ -2192,6 +2225,29 @@ export function mountEditor(root, options = {}) {
     const { openBox } = await import('./box-dialog.js');
     openBox({ el, root, getText: () => source.value, getSelection: () => [source.selectionStart, source.selectionEnd],
       replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'box' }), announce, focus: () => source.focus() }, found, { presets: BOX_PRESETS });
+  }
+  // Put in a typographic character or tag at the cursor, in place of a selection.
+  function insertSpace(text, label) {
+    const a = source.selectionStart, b = source.selectionEnd;
+    replace(a, b, text, [text.length, text.length]);
+    announce(`${label.replace(/…$/, '')} inserted.${source.tidyOn ? ' Click its chip to change it.' : ''}`);
+  }
+  // A typographic chip's stretch as its dialog needs it (spaces.js's finders), with its text as it is now.
+  function typoFound(v, chip) {
+    const inCode = codeFinder(v);
+    const f = chip.kind === 'space' ? findSpaces(v, inCode).find(x => x.start === chip.from)
+      : chip.kind === 'line-break' ? findLineBreaks(v, inCode).find(x => x.start === chip.from)
+      : findTypoChars(v, inCode).find(x => x.start === chip.from);
+    return f ? { ...f, kind: chip.kind, raw: v.slice(f.start, f.end) } : null;
+  }
+  // The Space, Line break, or Hyphen dialog (space-dialog.js): a chip changed in place (`found`), or a new one.
+  async function openSpace({ kind, found = null }) {
+    const d = await import('./space-dialog.js');
+    const bridge = { el, root, getText: () => source.value, announce, focus: () => source.focus(),
+      replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'space' }), insert: (text, label) => insertSpace(text, label) };
+    if (kind === 'line-break') d.openLineBreakDialog(bridge, { found });
+    else if (HYPHEN_KINDS.includes(kind)) d.openHyphenDialog(bridge, { found });
+    else if (SPACE_KINDS.includes(kind)) d.openSpaceDialog(bridge, { found });
   }
   // Format → Align ▸ (align.js): change the side of the block the cursor is in, or wrap the selected paragraphs.
   const alignHere = (at, z = at) => findAligns(source.value, { boxes: findBoxes(source.value, { presets: BOX_PRESETS }).boxes }).aligns.find(x => at >= x.start && z <= x.end) || null;
@@ -2585,7 +2641,8 @@ export function mountEditor(root, options = {}) {
   }
   // The writer's toolbar layout: drawn at once, and kept (null: the default, and the stored one forgotten).
   function setToolbarLayout(layout) {
-    userToolbar = layout || null;
+    // Kept with what the default rows hold now, so a button added to a default row later still reaches this writer.
+    userToolbar = layout ? { ...layout, defaults: toolbarDefaults({ extra: REG.extra() }) } : null;
     drawRows(); updateEditButton();
     toolbarStore.set(userToolbar);
   }
@@ -3301,7 +3358,7 @@ export function mountEditor(root, options = {}) {
       chip: chip && { kind: chip.kind, fixed: !!chip.fixed, start: off + chip.from, end: off + chip.to, text: v.slice(chip.from, chip.to) },
       body: { chip, chips },
       has: { cut: !!COMMANDS.cut, copy: !!COMMANDS.copy, paste: canPaste && !!COMMANDS.paste, copyTag: canWrite, citation: !!cite && !INSERT_OFF.has('citation'), reference: !!o.math?.katex && !INSERT_OFF.has('reference'),
-        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), align: !INSERT_OFF.has('align-center'), break: !!INSERT.break, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
+        footnote: !INSERT_OFF.has('footnote'), box: !INSERT_OFF.has('box'), align: !INSERT_OFF.has('align-center'), break: !!INSERT.break, space: !!INSERT.space, lineBreak: !!INSERT.lineBreak, special: !!INSERT.special, equation: !!o.math?.katex && !INSERT_OFF.has('equation'), figure: !!figure && !INSERT_OFF.has('figure'),
         table: !INSERT_OFF.has('table'), move: tidyOn && !!chip && !chip.fixed, find: typeof COMMANDS.find === 'function', count: typeof COMMANDS.count === 'function' }
     };
   }
@@ -3351,7 +3408,7 @@ export function mountEditor(root, options = {}) {
     const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
       ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
     if (!list.length) return false;
-    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note', nbsp: 'non-breaking space', space: 'space', 'line-break': 'line break', 'thin-space': 'thin space', 'thin-nbsp': 'thin non-breaking space', 'soft-hyphen': 'soft hyphen', 'nb-hyphen': 'non-breaking hyphen' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
     // Items and submenus (Format ▸, Insert ▸, Break ▸), drawn as the menubar's are: a submenu with makeSub, an item
     // with a check (Heading 2 ✓) as a menuitemradio or menuitemcheckbox, its check where the icon would be.
     const ctxSubs = [], byId = new Map();
@@ -3547,7 +3604,7 @@ export function mountEditor(root, options = {}) {
   // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS, with
   // the article's own values as rules, as print has them: boxes' and figures' (a figure's width:17% would otherwise be
   // lost in the copy, and the picture drawn at its own size: Randal, round 3, "resized the images").
-  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, LINE_BREAK_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
   /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
   async function layPages(into) {
     const run = ++pagesRun;

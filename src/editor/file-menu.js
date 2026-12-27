@@ -7,6 +7,7 @@
 
 import { figureWidthCSS } from './figure-width.js';
 import { BOX_CSS } from './box.js';
+import { LINE_BREAK_CSS } from './spaces.js';
 import { ALIGN_CSS } from './align.js';
 
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
@@ -182,6 +183,7 @@ ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.lab
 <style>
 ${EXPORT_CSS}${figureWidthCSS(article).replace(/\.di-paper /g, '.di-article ')}
 ${BOX_CSS}
+${LINE_BREAK_CSS}
 ${ALIGN_CSS}
 </style>
 </head>

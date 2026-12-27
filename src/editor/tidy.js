@@ -23,9 +23,9 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  *   footnote's "[^1]:", whose note would be left behind).
  * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
- * @param {(text: string) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
- *   Stretches to underline or tint (commented words), shown whether or not chips are; they may overlap, and stay
- *   editable text.
+ * @param {(text: string, tidy: boolean) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
+ *   Stretches to underline or tint (commented words; with chips off, no-break spaces and the like), shown whether or
+ *   not chips are (`tidy` says which); they may overlap, and stay editable text.
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  * @param {boolean} [options.spellcheck=true]  Ask the browser to check spelling (and, on phones, to correct and
  *   capitalize); setSpellcheck() changes it later.
@@ -114,7 +114,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   const markDeco = state => {
     if (typeof marks !== 'function') return Decoration.none;
     const ranges = [];
-    for (const m of marks(state.doc.toString()) || []) {
+    for (const m of marks(state.doc.toString(), state.field(tidyOn)) || []) {
       if (!(m.to > m.from) || m.to > state.doc.length) continue;
       ranges.push(Decoration.mark({ class: m.class, attributes: m.title ? { title: m.title } : {} }).range(m.from, m.to));
     }

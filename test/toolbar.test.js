@@ -76,7 +76,7 @@ test('a host item in the registry: in the rows and menus where its place says, r
   reg.define({ id: 'host:' + item.id, label: item.label, host: item, run: () => ran.push(item.id), isEnabled: () => enabled }, p);
   const extra = reg.extra();
   const ids = groups => groups.map(g => g.items.map(i => i.id).join(' ')).join(' | ');
-  assert.equal(ids(layoutFor('insert', 'row', { extra })), 'equation figure table | footnote citation reference comment | rule break-page box | host:Count_words | edit');
+  assert.equal(ids(layoutFor('insert', 'row', { extra })), 'equation figure table | footnote citation reference comment | rule break-page space line-break box | host:Count_words | edit');
   assert.equal(ids(rowLayout('insert', null, { extra })), ids(layoutFor('insert', 'row', { extra })));
   assert.ok(rowChoices('insert', { extra }).some(c => c.id === 'host:Count_words' && c.shown), 'Customize… offers it');
   // The guard holds with it: the Insert menu and the insert row agree.
@@ -90,7 +90,7 @@ test('a host item in the registry: in the rows and menus where its place says, r
   assert.throws(() => reg.define({ id: 'host:tidy', label: 'Again' }, { family: null }), /already defined/);
   assert.equal(reg.remove('host:Count_words'), true);
   assert.equal(reg.get('host:Count_words'), null);
-  assert.equal(ids(layoutFor('insert', 'row', { extra: reg.extra() })), 'equation figure table | footnote citation reference comment | rule break-page box | edit');
+  assert.equal(ids(layoutFor('insert', 'row', { extra: reg.extra() })), 'equation figure table | footnote citation reference comment | rule break-page space line-break box | edit');
   assert.equal(reg.remove('bold'), false, 'never one of the editor\'s own');
   assert.ok(reg.get('bold'));
 });
