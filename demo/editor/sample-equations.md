@@ -1,7 +1,7 @@
 # How many interviews are enough?
 
 A study that samples people one at a time keeps meeting the same ideas, and now and then a new one. This sample
-shows draft.inator's maths: LaTeX between dollar signs, numbered equations with labels, and references that always
+shows draft.inator's math: LaTeX between dollar signs, numbered equations with labels, and references that always
 match. Move {ref eq:at-least-once} below {ref eq:depth} and watch every number, and every reference, follow.
 
 Suppose an idea is held by a share $p$ of the population. After $n$ independent interviews, the chance of never
@@ -32,4 +32,4 @@ example needs no number: with $C = 0.95$ and $p = 0.10$,
 $$ n \ge \frac{\ln 0.05}{\ln 0.90} \approx 28.4 $$
 
 so 29 interviews. Prices stay prose: it cost $5 and $10 to print. A reference to a label that doesn't exist, such as
-{ref eq:missing}, is marked, and so is maths with a mistake, such as $\frac{a}{b$.
+{ref eq:missing}, is marked, and so is math with a mistake, such as $\frac{a}{b$.

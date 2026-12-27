@@ -1,5 +1,5 @@
 /* draft.inator editor. Everything is scoped to .di-editor so it can sit inside a site's page without touching it.
-   Colours are --di- tokens: a site can set them on .di-editor to match itself. Preview text styles use :where(), so a
+   Colors are --di- tokens: a site can set them on .di-editor to match itself. Preview text styles use :where(), so a
    site's own article class (the previewClass option) wins. */
 .di-editor {
   --di-bg: #fbfaf7; --di-surface: #ffffff; --di-ink: #1d1b18; --di-muted: #5d5850; --di-line: #d9d4ca;
@@ -79,7 +79,7 @@
 /* An item's icon sits where a check mark would, so labels line up. */
 .di-menu .di-mi-icon { position: absolute; left: .45rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; font-size: .8rem; text-align: center; color: var(--di-muted); }
 .di-menu .di-glyph.di-mi-icon { width: auto; min-width: 1rem; }
-.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; }
+.di-menu .di-glyph.di-b { font-weight: 800; } .di-menu .di-glyph.di-i { font-style: italic; font-family: var(--di-serif); } .di-menu .di-glyph.di-s { text-decoration: line-through; } .di-menu .di-glyph.di-u { text-decoration: underline; }
 .di-key { font: inherit; font-size: .8em; color: var(--di-muted); }
 
 /* Two rows of buttons: formatting, then what can be inserted, each in groups with a quiet divider between them
@@ -103,6 +103,7 @@
 .di-b .di-glyph { font-weight: 800; }
 .di-i .di-glyph { font-style: italic; font-family: var(--di-serif); }
 .di-s .di-glyph { text-decoration: line-through; }
+.di-u .di-glyph { text-decoration: underline; }
 .di-tb-label { font-size: .85rem; }
 .di-note-on { color: var(--di-accent); font-weight: 600; }
 .di-no-toolbar .di-row { display: none; }
@@ -146,7 +147,7 @@
   opacity: .4; background: transparent; color: var(--di-muted); font-size: .78rem; padding: .25rem .6rem; }
 .di-editor .di-exit-plain:hover, .di-editor .di-exit-plain:focus-visible { opacity: 1; }
 
-/* The limit meter (limits.js): a thin bar between the menus and the text, its percent small at the end. Its colours are
+/* The limit meter (limits.js): a thin bar between the menus and the text, its percent small at the end. Its colors are
    custom properties drawn from the host's own (docs/api.md): normal, near the limit (90% or more), and over it. */
 .di-editor { --di-meter: var(--di-focus); --di-meter-near: var(--di-warn-line); --di-meter-over: var(--di-error); --di-meter-track: var(--di-line); }
 .di-meter { position: relative; z-index: 5; flex: none; display: flex; align-items: center; gap: .5rem; padding: 0 .9rem; height: .95rem;
@@ -357,7 +358,7 @@
 :where(.di-article) :where(a.cite) { color: var(--di-accent); text-decoration: none; border-bottom: 1px dotted var(--di-accent); }
 :where(.di-article) :where(code) { font-size: .88em; background: var(--di-surface); padding: .05rem .25rem; border-radius: 3px; }
 :where(.di-article) :where(.endnotes) { clear: both; margin-top: 2rem; border-top: 1px solid var(--di-line); padding-top: .75rem; font-size: calc(.92rem * var(--di-preview-zoom, 1)); }
-/* Breaks ({break page}, {break column}, {break section}): a labelled rule on screen (dashed for a page, dotted for a
+/* Breaks ({break page}, {break column}, {break section}): a labeled rule on screen (dashed for a page, dotted for a
    column, double for a section); in print, the break and no marker. A section with columns:N wraps what follows. */
 :where(.di-article) :where(.di-break) { clear: both; display: flex; align-items: center; gap: .6rem; margin: 1.5rem 0; break-inside: avoid;
   color: var(--di-muted); font: .78rem/1 var(--di-sans, system-ui, sans-serif); letter-spacing: .04em; text-transform: uppercase; }
@@ -396,7 +397,7 @@
    every element from <html> down to the preview (.di-print-path) and the preview itself (.di-print-target); everything
    beside that path is hidden, and the editor's boxes on it lose their frames, heights, and scrolling so the article
    flows across pages. Only when the host leaves Print on (the file option's print), and only while the editor is shown:
-   a site that hides it (the hidden attribute) prints its own page. Light colours on paper. */
+   a site that hides it (the hidden attribute) prints its own page. Light colors on paper. */
 @media print {
   html:has(.di-editor.di-print-path:not([hidden])) .di-print-path > :not(.di-print-path):not(.di-print-target) { display: none !important; }
   .di-editor.di-print-path:not([hidden]), .di-editor:not([hidden]) .di-print-path {
@@ -412,8 +413,8 @@
 :where(.di-article) :where(.unresolved) { color: var(--di-muted); font-style: italic; }
 
 /* Boxes ({box …} … {box end}; box.js). The same rules are in editor.css and in box.js's BOX_CSS (for exports and
-   paper), and a test keeps them equal. Named fills and border colours are --di-fill-* and --di-line-* variables, with
-   light, dark, and print values; a site may set its own. A custom value (a CSS colour, pixels, a length) arrives as
+   paper), and a test keeps them equal. Named fills and border colors are --di-fill-* and --di-line-* variables, with
+   light, dark, and print values; a site may set its own. A custom value (a CSS color, pixels, a length) arrives as
    a --di-box-* property set through the CSSOM (applyBoxStyles), never as a style attribute. In a dark scheme a custom
    fill is mixed with the page (--di-box-mix), so text stays readable; on paper it is mixed with white. */
 :root, [data-di-theme="light"] {
@@ -440,7 +441,7 @@
 :where(.di-article) .di-box {
   display: flow-root; box-sizing: border-box; max-width: 100%; margin: 1.25rem 0;
   padding: var(--di-box-padding, var(--di-box-p, 1em 1.25em));
-  border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-colour, var(--di-box-line, var(--di-line, #c9c3b8)));
+  border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-color, var(--di-box-line, var(--di-line, #c9c3b8)));
   border-radius: var(--di-box-radius, var(--di-box-r, 6px));
   background: var(--di-box-bg, transparent);
   break-inside: avoid; page-break-inside: avoid;
@@ -454,11 +455,11 @@
 .di-box-style-none { --di-box-style: none; }
 .di-box-radius-none { --di-box-r: 0; } .di-box-radius-small { --di-box-r: 3px; } .di-box-radius-medium { --di-box-r: 6px; } .di-box-radius-large { --di-box-r: 14px; }
 .di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .55em .8em; } .di-box-padding-medium { --di-box-p: 1em 1.25em; } .di-box-padding-large { --di-box-p: 1.5em 1.85em; }
-.di-box-colour-parchment { --di-box-line: var(--di-line-parchment); } .di-box-colour-sky { --di-box-line: var(--di-line-sky); }
-.di-box-colour-mint { --di-box-line: var(--di-line-mint); } .di-box-colour-rose { --di-box-line: var(--di-line-rose); }
-.di-box-colour-lilac { --di-box-line: var(--di-line-lilac); } .di-box-colour-stone { --di-box-line: var(--di-line-stone); }
-.di-box-colour-ink { --di-box-line: var(--di-ink, currentColor); } .di-box-colour-muted { --di-box-line: var(--di-muted, #5d5850); }
-.di-box-colour-accent { --di-box-line: var(--di-accent, #7a2e1f); }
+.di-box-color-parchment { --di-box-line: var(--di-line-parchment); } .di-box-color-sky { --di-box-line: var(--di-line-sky); }
+.di-box-color-mint { --di-box-line: var(--di-line-mint); } .di-box-color-rose { --di-box-line: var(--di-line-rose); }
+.di-box-color-lilac { --di-box-line: var(--di-line-lilac); } .di-box-color-stone { --di-box-line: var(--di-line-stone); }
+.di-box-color-ink { --di-box-line: var(--di-ink, currentColor); } .di-box-color-muted { --di-box-line: var(--di-muted, #5d5850); }
+.di-box-color-accent { --di-box-line: var(--di-accent, #7a2e1f); }
 .di-box-fill-none { --di-box-bg: transparent; }
 .di-box-fill-parchment { --di-box-bg: var(--di-fill-parchment); } .di-box-fill-sky { --di-box-bg: var(--di-fill-sky); }
 .di-box-fill-mint { --di-box-bg: var(--di-fill-mint); } .di-box-fill-rose { --di-box-bg: var(--di-fill-rose); }
@@ -518,6 +519,7 @@
 .di-article .fig figcaption { font: calc(.85rem * var(--di-preview-zoom, 1))/1.4 var(--di-sans); color: var(--di-muted); margin-top: .35rem; }
 .di-article .fig.width-third { width: 33.333%; } .di-article .fig.width-half { width: 50%; }
 .di-article .fig.width-two-thirds { width: 66.666%; } .di-article .fig.width-full { width: 100%; }
+.di-article .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; }
 .di-article .fig.align-center { margin-inline: auto; }
 .di-article .fig.align-left.wrap { float: left; margin: .3rem 1.25rem .75rem 0; }
 .di-article .fig.align-right.wrap { float: right; margin: .3rem 0 .75rem 1.25rem; }
@@ -639,23 +641,23 @@
 .di-editor dialog.di-dialog output.di-jsfig-tag { display: block; margin: 0; padding: .5rem .6rem; border: 1px solid var(--di-line); border-radius: 6px;
   background: var(--di-surface); color: var(--di-ink); font: 400 .82rem/1.5 var(--di-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .di-jsfig-writes .di-jsfig-sum { font-family: var(--di-mono); font-size: .78rem; }
-/* The licence's quick menu: a small chevron button at the field's end, and the standard licences below it. */
-.di-licence-row { position: relative; display: flex; gap: .35rem; align-items: stretch; }
-.di-editor dialog.di-dialog .di-licence-row > input { flex: 1 1 auto; }
-.di-editor dialog.di-dialog .di-licence-button { flex: none; width: 2.25rem; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--di-h-edge);
+/* The license's quick menu: a small chevron button at the field's end, and the standard licenses below it. */
+.di-license-row { position: relative; display: flex; gap: .35rem; align-items: stretch; }
+.di-editor dialog.di-dialog .di-license-row > input { flex: 1 1 auto; }
+.di-editor dialog.di-dialog .di-license-button { flex: none; width: 2.25rem; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--di-h-edge);
   border-radius: 6px; background: var(--di-bg); color: var(--di-muted); cursor: pointer; display: grid; place-items: center; }
-.di-editor dialog.di-dialog .di-licence-button::before { content: ""; width: .42rem; height: .42rem; border-right: 2px solid currentColor;
+.di-editor dialog.di-dialog .di-license-button::before { content: ""; width: .42rem; height: .42rem; border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor; transform: translateY(-.12rem) rotate(45deg); }
-.di-editor dialog.di-dialog .di-licence-button:hover, .di-editor dialog.di-dialog .di-licence-button[aria-expanded=true] { border-color: var(--di-accent); color: var(--di-ink); }
-.di-editor dialog.di-dialog .di-licence-button:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
-.di-licence-menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; min-width: 14rem; max-height: 16rem; overflow: auto; padding: .25rem;
+.di-editor dialog.di-dialog .di-license-button:hover, .di-editor dialog.di-dialog .di-license-button[aria-expanded=true] { border-color: var(--di-accent); color: var(--di-ink); }
+.di-editor dialog.di-dialog .di-license-button:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+.di-license-menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; min-width: 14rem; max-height: 16rem; overflow: auto; padding: .25rem;
   border: 1px solid var(--di-h-edge); border-radius: 8px; background: var(--di-bg); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
-.di-licence-menu[hidden] { display: none; }
-.di-editor dialog.di-dialog .di-licence-menu > button { display: block; width: 100%; margin: 0; padding: .35rem .6rem .35rem 1.6rem; border: 0; border-radius: 5px;
+.di-license-menu[hidden] { display: none; }
+.di-editor dialog.di-dialog .di-license-menu > button { display: block; width: 100%; margin: 0; padding: .35rem .6rem .35rem 1.6rem; border: 0; border-radius: 5px;
   background: transparent; color: var(--di-ink); font: 400 .9rem/1.3 var(--di-sans); text-align: left; cursor: pointer; position: relative; }
-.di-editor dialog.di-dialog .di-licence-menu > button:hover, .di-editor dialog.di-dialog .di-licence-menu > button:focus { background: var(--di-surface); outline: none; }
-.di-editor dialog.di-dialog .di-licence-menu > button:focus-visible { box-shadow: inset 0 0 0 2px var(--di-focus); }
-.di-editor dialog.di-dialog .di-licence-menu > button[aria-checked=true]::before { content: "✓"; position: absolute; left: .5rem; color: var(--di-accent); }
+.di-editor dialog.di-dialog .di-license-menu > button:hover, .di-editor dialog.di-dialog .di-license-menu > button:focus { background: var(--di-surface); outline: none; }
+.di-editor dialog.di-dialog .di-license-menu > button:focus-visible { box-shadow: inset 0 0 0 2px var(--di-focus); }
+.di-editor dialog.di-dialog .di-license-menu > button[aria-checked=true]::before { content: "✓"; position: absolute; left: .5rem; color: var(--di-accent); }
 .di-card-live { font: 600 .75rem/1 var(--di-sans); letter-spacing: .04em; text-transform: uppercase; }
 
 /* Import citations: the review dialog. */
@@ -834,7 +836,7 @@
 /* Unresolved placeholders in the article: counted in the status line until finished. */
 .di-editor .di-counts-warn { color: var(--di-warn-ink); font-weight: 600; }
 
-/* Maths (KaTeX MathML) and cross-references. A displayed equation, as typeset papers do it: indented from the left
+/* Math (KaTeX MathML) and cross-references. A displayed equation, as typeset papers do it: indented from the left
    margin, its number flush right. Both are custom properties a site can change (centered: --di-eq-align: center). */
 .di-article { --di-eq-indent: 2.5em; --di-eq-align: left; }
 .di-article .di-equation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1rem;
@@ -1004,7 +1006,7 @@
 /* Tidy view (tidy.js): the text pane is drawn inside a shadow root, styled by tidy.css; these set its frame. */
 .di-editor .di-tidy-host { padding: 0; overflow: hidden; }
 .di-editor.di-plain .di-tidy-host { --di-tidy-measure: 44rem; --di-tidy-top: 3.5rem; --di-tidy-font: 1rem; --di-tidy-leading: 1.8; }
-/* The reference chooser: each labelled equation and figure, with its number. */
+/* The reference chooser: each labeled equation and figure, with its number. */
 .di-ref-dialog { max-width: 36rem; }
 .di-ref-list { display: grid; gap: .25rem; max-height: 50vh; overflow: auto; margin: .5rem 0 1rem; }
 .di-editor .di-ref-option { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: .6rem; padding: .35rem .5rem;
@@ -1145,7 +1147,7 @@
 .di-paste-what { color: var(--di-muted); font-size: .8rem; margin-left: .2rem; }
 
 /* Versions (File → Versions…): the panel takes the preview's place; deleted words struck through, inserted ones
-   underlined, never colour alone; screen readers hear where each starts and ends (the ::before and ::after text). */
+   underlined, never color alone; screen readers hear where each starts and ends (the ::before and ::after text). */
 .di-editor { --di-del-bg: #fbe3df; --di-del-ink: #8a1c12; --di-ins-bg: #dff1e3; --di-ins-ink: #1d5a2c; }
 @media (prefers-color-scheme: dark) {
   .di-editor:not([data-di-theme="light"]) { --di-del-bg: #4a1f1a; --di-del-ink: #ffb4a8; --di-ins-bg: #193a24; --di-ins-ink: #a8e0b6; }
@@ -1376,6 +1378,34 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-cap-note { margin: .35rem 0 0; }
 .di-editor .di-cap-buttons { margin-top: .5rem; }
 .di-cap-actions { position: sticky; bottom: -1rem; background: var(--di-bg); padding: .6rem 0 .2rem; }
+/* The import review's boxes and notes (import-review.js), and the suggested-changes question before an import. */
+.di-review-preview { margin: 0; max-height: 12rem; overflow: hidden; padding: .35rem .55rem; font: .8rem/1.35 var(--di-serif); border-width: 2px; }
+.di-review-preview p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.di-editor dialog.di-dialog .di-review-box .di-cap-check label { font-weight: 400; margin: 0; }
+.di-review-opener { font: .8rem/1.4 var(--di-mono); overflow-wrap: anywhere; }
+.di-review-group > legend { font-weight: 600; }
+.di-review-example { border: 0; background: none; max-height: none; }
+.di-review-example .di-review-preview { max-height: 10rem; }
+/* The box as the file drew it: drawn by the box rules (.di-article .di-box), in a small page of its own. */
+.di-review-look-page { max-height: 12rem; overflow: hidden; padding: .4rem; font: .8rem/1.35 var(--di-serif); background: var(--di-bg); border: 1px dashed var(--di-line); border-radius: 4px; }
+.di-review-look-page .di-box { margin: 0; padding: .45em .6em; }
+.di-review-look-page .di-box p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.di-review-look-said { margin: .25rem 0 0; font-size: .75rem; }
+.di-review-count { margin: 0 0 .25rem; font-size: .75rem; color: var(--di-muted, inherit); }
+.di-review-style, .di-review-named { display: grid; gap: .2rem; margin: .4rem 0; }
+.di-review-style[hidden], .di-review-named[hidden] { display: none; }
+.di-review-style select, .di-review-named input { max-width: 22rem; }
+.di-review-named .hint { margin: 0; }
+.di-review-title-offer, .di-review-page-offer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .3rem 0; }
+.di-review-title-offer p, .di-review-page-offer p { margin: 0; flex: 1 1 16rem; }
+.di-review-notes { border-top: 1px solid var(--di-line); padding-top: .5rem; }
+.di-review-notes h3 { margin: .2rem 0 .3rem; font-size: 1rem; }
+.di-review-notes h4 { margin: .6rem 0 .2rem; font-size: .9rem; }
+.di-review-notes ul { margin: .2rem 0; padding-left: 1.2rem; }
+.di-review-notes li { margin: .15rem 0; }
+.di-suggest-list { max-height: 16rem; overflow: auto; margin: .3rem 0 .6rem; padding-left: 1.2rem; }
+.di-suggest-list li { margin: .2rem 0; }
+.di-editor .di-paste-what { max-width: 30rem; }
 /* Document settings: a radio's focus ring goes round its whole choice (the browser's square box around a round
    button looked broken). */
 .di-editor .di-doc-radio input[type=radio]:focus-visible { outline: none; box-shadow: none; }
@@ -1418,8 +1448,8 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-diff-sbs .di-diff-foldrow > td { padding: .2rem 0; }
 .di-diff-moved td + td { border-left: 3px dashed var(--di-accent); }
 
-/* Who wrote what: a colour and a line style for each person (never colour alone), with a label in the legend and
-   words in the tooltip. Okabe and Ito's colour-blind-safe set, lighter in dark mode. Models are hatched too. */
+/* Who wrote what: a color and a line style for each person (never color alone), with a label in the legend and
+   words in the tooltip. Okabe and Ito's color-blind-safe set, lighter in dark mode. Models are hatched too. */
 .di-editor { --di-ww-0: #0b5c99; --di-ww-1: #b34700; --di-ww-2: #00775a; --di-ww-3: #a1407e; --di-ww-4: #8a6100; --di-ww-5: #5a4ca8; --di-ww-unknown: #6b665e; }
 @media (prefers-color-scheme: dark) { .di-editor:not([data-di-theme="light"]) { --di-ww-0: #7cc0ff; --di-ww-1: #ff9a5c; --di-ww-2: #4fd6a8; --di-ww-3: #f0a0d0; --di-ww-4: #f2c14e; --di-ww-5: #b8adff; --di-ww-unknown: #a8a196; } }
 .di-editor[data-di-theme="dark"] { --di-ww-0: #7cc0ff; --di-ww-1: #ff9a5c; --di-ww-2: #4fd6a8; --di-ww-3: #f0a0d0; --di-ww-4: #f2c14e; --di-ww-5: #b8adff; --di-ww-unknown: #a8a196; }
@@ -1453,7 +1483,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-v-actor { color: var(--di-ink); }
 /* The merge view (merge-view.js; docs/merging.md, section 4): in the preview's place, like Versions. Each conflict
    shows yours, theirs, and the original side by side (stacked when narrow), the words that differ marked as in the
-   Versions panel, and its choices. Colours are the editor's tokens, so light and dark both follow. */
+   Versions panel, and its choices. Colors are the editor's tokens, so light and dark both follow. */
 .di-editor.di-merge-open .di-read { display: none; }
 .di-editor.di-merge-open[data-layout="write"] .di-panes { grid-template-columns: 1fr 1fr; }
 .di-editor.di-merge-open[data-layout="write"] .di-write { border-right: 1px solid var(--di-line); }
@@ -1509,7 +1539,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 
 /* View → Toolbar → Customize… (toolbar-dialog.js): a disclosure per row; in each, a list of lines, each a grip and a
    checkbox, or a divider. Dragged by the grip (pointer events: touch-action none, so a finger drags rather than
-   scrolls), with a drop line where it will land. The checkbox is the editor's own (accent colour, 1rem); its focus ring
+   scrolls), with a drop line where it will land. The checkbox is the editor's own (accent color, 1rem); its focus ring
    goes round the whole line, only from the keyboard (:focus-visible), as the radios' does. */
 .di-editor .di-toolbar-dialog { width: min(34rem, calc(100vw - 32px)); }
 .di-toolbar-dialog .di-tbc-rows { display: grid; gap: .6rem; max-height: min(60vh, 34rem); overflow-y: auto; padding: 4px; margin: 0 -4px; }
@@ -1575,6 +1605,15 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
   .di-article mark.di-comment-mark::before { content: none !important; }
 }
 .di-editor .di-dialog.di-comment-dialog { width: min(34rem, calc(100vw - 32px)); }
+.di-comment-dialog .di-comment-as { margin: .35rem 0 0; font-size: .85rem; color: var(--di-muted); }
+.di-comment-dialog .di-comment-name[hidden], .di-comment-dialog .di-comment-as[hidden] { display: none; }
+/* The comments bar (openCommentWalk): above the text, one comment at a time. */
+.di-comment-walk { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; padding: .5rem .9rem; background: var(--di-comment, var(--di-surface));
+  border-bottom: 2px solid var(--di-comment-line, var(--di-accent)); }
+.di-comment-walk-text { flex: 1 1 24rem; min-width: 0; }
+.di-comment-walk-pos { margin: 0; font-weight: 600; font-size: .9rem; }
+.di-comment-walk-words { margin: .1rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+.di-comment-walk .di-actions { margin: 0; }
 .di-editor .di-dialog.di-comment-list { width: min(40rem, calc(100vw - 32px)); }
 .di-comment-dialog .di-comment-quote { margin: 0 0 .6rem; padding: .35rem .7rem; border-left: 3px solid var(--di-comment-line); background: var(--di-comment);
   font: italic 1rem/1.4 var(--di-serif); }
@@ -1592,8 +1631,8 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-comment-dialog .di-comment-text p + p { margin-top: .45rem; }
 .di-comment-dialog .di-comment-text code { font: .88em/1 var(--di-mono, ui-monospace, monospace); padding: .05em .3em; border-radius: 4px; background: var(--di-surface); border: 1px solid var(--di-line); }
 .di-comment-dialog .di-comment-text a { color: var(--di-accent); }
-/* Avatars (people.js, avatarNode): a small round picture, or initials on a colour worked out from the name; a model's
-   is square-cornered, with a small diamond. The colours are classes (no style attributes); a host's own colour comes
+/* Avatars (people.js, avatarNode): a small round picture, or initials on a color worked out from the name; a model's
+   is square-cornered, with a small diamond. The colors are classes (no style attributes); a host's own color comes
    in through the CSSOM as --di-avatar-bg. */
 .di-editor .di-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.5rem; height: 1.5rem;
   border-radius: 50%; overflow: visible; background: var(--di-avatar-bg, #64748b); color: #fff; font: 700 .62rem/1 var(--di-sans); letter-spacing: .02em; user-select: none; }
@@ -1686,7 +1725,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
    its focus on Cancel by script, and Safari drew the thick ring 2px outside the button's border, so it looked doubled,
    where no ring should show at all (Randal, 26 Dec 2026, Revert's confirm). From the keyboard the ring lies over the
    border, one edge, as the selects'. :where() keeps these at the weight of the general rule, so a button with a ring of
-   its own (the resize grip, Document settings' tabs, the licence menu) keeps it. */
+   its own (the resize grip, Document settings' tabs, the license menu) keeps it. */
 .di-editor dialog.di-dialog button:focus-visible { outline: none; }
 .di-editor dialog.di-dialog button:where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: -1px; }
 .di-editor dialog.di-dialog select option { color: var(--di-ink); background: var(--di-bg); }

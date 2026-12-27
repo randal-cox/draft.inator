@@ -19,7 +19,7 @@ export function zip(files) {
   return new Uint8Array(Buffer.concat([...parts, cd, end]));
 }
 
-// A one-colour PNG, w × h, that browsers draw.
+// A one-color PNG, w × h, that browsers draw.
 const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc = b => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const chunk = (type, data) => { const len = Buffer.alloc(4), tc = Buffer.concat([Buffer.from(type), data]), c = Buffer.alloc(4); len.writeUInt32BE(data.length); c.writeUInt32BE(crc(tc)); return Buffer.concat([len, tc, c]); };
@@ -52,13 +52,13 @@ export function docx(body, images = []) {
  * No Caption style, no SEQ field, no alt text.
  */
 export function bestLike(n = 4) {
-  const colours = [[200, 60, 40], [40, 120, 200], [60, 160, 80], [220, 180, 40], [120, 60, 160]];
+  const colors = [[200, 60, 40], [40, 120, 200], [60, 160, 80], [220, 180, 40], [120, 60, 160]];
   let body = p(run('Glorp counts rose in every zibber we visited, as Figure 1 shows.')) + p(run('The wibble rate held steady.')) + pageBreak;
   for (let i = 1; i <= n; i++) {
     body += p(run(`Figure ${i}`, '<w:b/>')) + p(run(`Snorkel plot ${i}`, '<w:i/>')) + p(drawing('rId' + i)) +
       p(run(`Legend for plot ${i}: each dot is one zibber, with wibbles shaded.`, '<w:i/>'));
   }
-  return docx(body, colours.slice(0, n).map(c => png(c)));
+  return docx(body, colors.slice(0, n).map(c => png(c)));
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()) && process.argv[2]) fs.writeFileSync(process.argv[2], bestLike());

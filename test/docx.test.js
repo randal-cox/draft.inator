@@ -45,9 +45,10 @@ test('a Word file becomes Markdown, with its equations as LaTeX that KaTeX draws
     'The chance of *not* meeting it after $n$ samples costs \\$5 (Bell, 1992).[^1]', '',
     '$$ n \\ge \\frac{\\log(1-C)}{\\log(1-p)} $$', '',
     '- first', '- **second**', '',
-    '| cell |', '| --- |', '',
+    'cell', '',
     "[^1]: (This note's text wasn't in the file.)", ''].join('\n'));
   assert.equal(r.equations, 2);
+  assert.deepEqual(r.boxes.map(b => [b.from, b.text]), [['table', 'cell']], 'a one-cell table with words is proposed as a box, never made one');
   assert.deepEqual(r.notes, ["1 note's text (not in the file)"], 'a note the file lacks is said, never dropped');
   for (const m of findMath(r.markdown).filter(x => x.kind === 'math')) katex.renderToString(m.tex, { output: 'mathml', throwOnError: true });
 });
@@ -57,7 +58,7 @@ test('something that isn\'t a Word file is refused with a reason', async () => {
   await assert.rejects(docxToMarkdown(zip({ 'a.txt': 'x' }), { parseXML }), /no word\/document\.xml/);
 });
 
-test('an equation on a line of its own, Google Docs style, becomes a displayed, labelled equation', async () => {
+test('an equation on a line of its own, Google Docs style, becomes a displayed, labeled equation', async () => {
   const p1 = `<w:p><w:r><w:tab/><w:t xml:space="preserve">C ≥ 1- </w:t></w:r><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub>${mr('k=0')}</m:sub><m:sup>${mr('O-1')}</m:sup></m:nary><m:sSub><m:e>${mr('x')}</m:e><m:sub/></m:sSub></m:oMath><w:r><w:tab/><w:t>(Eq 3)</w:t></w:r></w:p>`;
   const p2 = `<w:p>${run('Words around it: ')}<m:oMath>${mr('𝑛')}</m:oMath>${run(' are prose (Eq 9)')}</w:p>`;
   const p3 = `<w:p>${run('R ± zC * SE(R)')}<w:r><w:tab/><w:t>(Eq 6)</w:t></w:r></w:p>`;

@@ -83,7 +83,9 @@
     if (spec.widget === 'select') {
       var select = el('select', { id: id });
       var options = (typeof spec.options === 'function' ? spec.options(item || {}) : spec.options).map(function (o) { return typeof o === 'string' ? { label: o, value: o } : o; });
-      if (value && !options.some(function (o) { return o.value === value; })) options.unshift({ label: value + ' (not in the works list)', value: value });
+      // A value the choices don't list is kept and shown: as the field's `unlisted` says ("As imported ({value})"), or as
+      // a work the works list doesn't have.
+      if (value && !options.some(function (o) { return o.value === value; })) options.unshift({ label: spec.unlisted ? spec.unlisted.replace('{value}', value) : value + ' (not in the works list)', value: value });
       if ((!value || spec.required === false) && !options.some(function (o) { return o.value === ''; })) select.appendChild(el('option', { value: '', text: spec.required === false ? '(none)' : 'Choose…', selected: !value }));
       options.forEach(function (o) { select.appendChild(el('option', { value: o.value, text: o.label, selected: o.value === (value || '') })); });
       select.addEventListener('change', function () { change(select.value); });

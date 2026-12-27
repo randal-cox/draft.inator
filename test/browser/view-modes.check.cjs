@@ -132,8 +132,8 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
         const cur = await page.locator('.di-focus-layer .di-focus-current').innerText();
         assert.ok(cur.length > 10 && value.includes(cur.trim()), 'the caret\'s paragraph drawn bright');
         assert.ok(!cur.includes('\n\n'), 'one paragraph');
-        const colours = await page.evaluate(() => [getComputedStyle(document.querySelector('textarea.di-source')).color, getComputedStyle(document.querySelector('.di-focus-current')).color]);
-        assert.notEqual(colours[0], colours[1], 'the rest dimmed');
+        const colors = await page.evaluate(() => [getComputedStyle(document.querySelector('textarea.di-source')).color, getComputedStyle(document.querySelector('.di-focus-current')).color]);
+        assert.notEqual(colors[0], colors[1], 'the rest dimmed');
         // Typewriter: the caret's line near the middle.
         const mid = await page.evaluate(() => { const t = document.querySelector('textarea.di-source'), c = document.querySelector('.di-focus-caret'); return { off: c.offsetTop - t.scrollTop, h: t.clientHeight, top: t.scrollTop }; });
         if (mid.top > 0) assert.ok(Math.abs(mid.off - mid.h / 2) < mid.h * 0.2, `caret line near the middle (${mid.off} of ${mid.h})`);

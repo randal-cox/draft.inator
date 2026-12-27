@@ -1,14 +1,17 @@
 /* draft.inator: the Figure block. In the text editor, a "Figure" block places an image with its alt text, caption,
-   credit, licence, and source, and how it sits on the page (alignment, width, wrap). It writes one line:
+   credit, license, and source, and how it sits on the page (alignment, width, wrap). It writes one line:
      {figure /uploads/mask.jpg | alt:"A carved mask" | caption:"Mask, 1910" | credit:"Ann Cox" | licence:"CC BY 4.0" |
       source:"https://example.org/mask" | align:right | width:half | wrap:yes}
-   The image's provenance (credit, licence, source) lives in the tag, so it shows in every diff; the host's build
+   The image's provenance (credit, license, source) lives in the tag, so it shows in every diff; the host's build
    renders the tag and can collect the provenance from it (draft-inator figures). Any option the form doesn't show is
    kept as it was, where it was. The grammar is citation.inator's marker notation, as in the Cite block. */
 (function () {
   if (!window.CMS) return;
   var ALIGN = ['left', 'right', 'center', 'wide', 'full'];
   var WIDTH = ['third', 'half', 'two-thirds', 'full'];
+  // A width as a share of the column (width:17%), as an import writes the size a picture had in its file.
+  var PERCENT = /^(100|[1-9][0-9]?)%$/;
+  var widthOK = function (v) { return WIDTH.indexOf(v) >= 0 || PERCENT.test(v); };
   var TEXT = ['alt', 'caption', 'credit', 'licence', 'source'];
   var SHOWN = TEXT.concat(['align', 'width', 'wrap', 'label']);
   // A label names the figure for cross-references ({ref fig:depth} reads "Figure 2"); numbers are never written.
@@ -17,12 +20,12 @@
   // figures"); its settings are options like any other this form doesn't show, kept as written, where they were.
   var JS_SOURCE = /^js:([a-z][a-z0-9_-]*)$/;
   // A figure is a block: a line of its own (the m flag tells Sveltia so). Braces may nest two deep inside it: a
-  // citation, or maths such as \frac{a}{b}, in a caption. Any other brace is escaped.
+  // citation, or math such as \frac{a}{b}, in a caption. Any other brace is escaped.
   var PATTERN = /^\{figure ((?:[^{}\\\n]|\\.|\{(?:[^{}\\\n]|\\.|\{(?:[^{}\\\n]|\\.)*\})*\})*)\}$/m;
 
-  // A value may hold whole markers and maths, kept exactly as written (Randal, 26 Nov 2026): a caption such as
+  // A value may hold whole markers and math, kept exactly as written (Randal, 26 Nov 2026): a caption such as
   //   caption:"Sample size against $p$ {cite guest-2006 | cue:"Guest et al. 2006"}"
-  // Inside balanced {…} and inside $…$ maths nothing is an escape, and quotes and pipes don't end anything. Elsewhere
+  // Inside balanced {…} and inside $…$ math nothing is an escape, and quotes and pipes don't end anything. Elsewhere
   // a backslash escapes the next character (citation.inator's notation; as in the Cite block). A brace that isn't part
   // of a whole marker is written escaped, \{ or \}, or the tag's own pattern would no longer find the figure.
   function braceEnd(s, i, deep) {   // s[i] is "{": the index after its matching "}", or -1 (unbalanced, across a line,
@@ -35,7 +38,7 @@
     }
     return -1;
   }
-  function mathEnd(s, i) {    // s[i] is "$": the index after the closing "$" (Pandoc's rule, so "$5 and $10" isn't maths)
+  function mathEnd(s, i) {    // s[i] is "$": the index after the closing "$" (Pandoc's rule, so "$5 and $10" isn't math)
     if (s[i + 1] === '$' || !s[i + 1] || /\s/.test(s[i + 1])) return -1;
     for (var j = i + 1; j < s.length; j++) {
       var c = s[j];
@@ -115,7 +118,7 @@
     }
     return out;
   }
-  // Escape the braces in s that don't pair up (\x skipped): for maths that would otherwise unbalance the tag.
+  // Escape the braces in s that don't pair up (\x skipped): for math that would otherwise unbalance the tag.
   function escapeLoneBraces(s) {
     var open = [], lone = {};
     for (var i = 0; i < s.length; i++) {
@@ -128,7 +131,7 @@
   }
   function needsQuotes(v) { return /[;|"{}\\:]|^\s|\s$|^$/.test(v); }
   // `how` (see build): 'bare' leaves lone braces bare, as before; 'strict' also escapes markers nested more than two
-  // deep, and lone braces inside maths.
+  // deep, and lone braces inside math.
   function quoteAlways(v, how) {
     var out = '', strict = how === 'strict', special = how === 'bare' ? /["\\]/ : /["\\{}]/;
     walk(String(v), 'form', function (t) {
@@ -147,7 +150,7 @@
       var m = /^([a-z-]+):([\s\S]*)$/.exec(b), key = m && m[1], raw = m && m[2];
       var value = m ? unquote(raw) : '';
       var known = m && SHOWN.indexOf(key) >= 0 && !(key in data) &&
-        (key === 'align' ? ALIGN.indexOf(value) >= 0 : key === 'width' ? WIDTH.indexOf(value) >= 0 :
+        (key === 'align' ? ALIGN.indexOf(value) >= 0 : key === 'width' ? widthOK(value) :
          key === 'wrap' ? value === 'yes' || value === 'no' : key === 'label' ? LABEL.test(value) : true);
       if (known) {
         data[key] = key === 'wrap' ? value === 'yes' : value;
@@ -160,8 +163,8 @@
   }
 
   // Write the tag: lone braces escaped, so the block's own pattern finds the figure again and reads the same values.
-  // Where it wouldn't (maths and a marker interleaved, "$a{$ b}", which the pattern reads one way and a value another),
-  // the braces are left as written if that is found and reads the same; failing both (maths with a lone brace, or a
+  // Where it wouldn't (math and a marker interleaved, "$a{$ b}", which the pattern reads one way and a value another),
+  // the braces are left as written if that is found and reads the same; failing both (math with a lone brace, or a
   // marker nested three deep, typed in the form), those braces are escaped too.
   function build(d) {
     var tag = write(d, 'escape');
@@ -186,7 +189,7 @@
       parts[k] = k + ':' + (bare && !quoted(k) ? d[k] : quoteAlways(d[k], how));
     });
     if (d.align && ALIGN.indexOf(d.align) >= 0) parts.align = 'align:' + d.align;
-    if (d.width && WIDTH.indexOf(d.width) >= 0) parts.width = 'width:' + d.width;
+    if (d.width && widthOK(d.width)) parts.width = 'width:' + d.width;
     if (d.label && LABEL.test(d.label)) parts.label = 'label:' + (quoted('label') ? quoteAlways(d.label) : d.label);
     if (d.wrap === true) parts.wrap = 'wrap:yes';
     else if (d.wrap === false && wrapWas === 'no') parts.wrap = 'wrap:no';
@@ -210,7 +213,7 @@
     return '{figure ' + [src].concat(out).join(' | ') + '}';
   }
 
-  function escapeLoose(s) {   // an option as the tag writes it: braces outside whole markers and maths escaped
+  function escapeLoose(s) {   // an option as the tag writes it: braces outside whole markers and math escaped
     var out = '';
     walk(s, true, function (t) { out += t.raw || t.esc || (/[{}]/.test(t.ch) ? '\\' + t.ch : t.ch); });
     return out;
@@ -231,12 +234,13 @@
       { name: 'alt', label: 'Alt text: what the image shows, for people who can\'t see it', widget: 'string', rows: 2 },
       { name: 'caption', label: 'Caption', widget: 'string', required: false, rows: 2 },
       { name: 'credit', label: 'Credit (who made it)', widget: 'string', required: false },
-      { name: 'licence', label: 'Licence (such as "CC BY 4.0", or "Used with permission")', widget: 'string', required: false },
+      { name: 'licence', label: 'License (such as "CC BY 4.0", or "Used with permission")', widget: 'string', required: false },
       { name: 'source', label: 'Source (where it came from: a web address or a collection)', widget: 'string', required: false },
       { name: 'align', label: 'Alignment', widget: 'select', required: false,
         options: [{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }, { label: 'Center', value: 'center' },
                   { label: 'Wide (wider than the text)', value: 'wide' }, { label: 'Full width of the page', value: 'full' }] },
-      { name: 'width', label: 'Width', widget: 'select', required: false,
+      // A percentage (from an import) isn't one of the choices: the form offers it as it is, "As imported (17%)".
+      { name: 'width', label: 'Width', widget: 'select', required: false, unlisted: 'As imported ({value})',
         options: [{ label: 'A third', value: 'third' }, { label: 'Half', value: 'half' },
                   { label: 'Two thirds', value: 'two-thirds' }, { label: 'Full', value: 'full' }] },
       { name: 'wrap', label: 'Let the text wrap around it', widget: 'boolean', required: false },

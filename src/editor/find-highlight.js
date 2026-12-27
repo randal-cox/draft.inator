@@ -5,7 +5,7 @@
 //     stay crisp on top), the same size, font, and wrapping as the box, scrolled with it;
 //   - Tidy view: CodeMirror marks (tidy.js, findMarks);
 //   - the preview: the CSS Custom Highlight API, where the browser has it (nothing is added to the page's HTML).
-// Colours are the --di-hit-* variables (editor.css), light and dark. Plain browser JavaScript; no inline handlers.
+// Colors are the --di-hit-* variables (editor.css), light and dark. Plain browser JavaScript; no inline handlers.
 
 /**
  * The layer behind a plain <textarea>.

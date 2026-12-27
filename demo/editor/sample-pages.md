@@ -66,7 +66,7 @@ Hollowmere · appendix
 
 ## Appendix: the survey form
 
-Each bridge was surveyed on the same form, so the reports can be compared across the years. The surveyor recorded the bridge's name and the date, then walked it from bank to bank, noting for each pier its lean, if any; the state of its cutwater; any cracks in the arches it carried, with their length and width; and the condition of the parapets and the road surface. A final line asked for the surveyor's judgement in one word: sound, watch, repair, or rebuild.
+Each bridge was surveyed on the same form, so the reports can be compared across the years. The surveyor recorded the bridge's name and the date, then walked it from bank to bank, noting for each pier its lean, if any; the state of its cutwater; any cracks in the arches it carried, with their length and width; and the condition of the parapets and the road surface. A final line asked for the surveyor's judgment in one word: sound, watch, repair, or rebuild.
 
 The form's strength was its plainness. It asked for what a person could see and measure from the bank and the deck, and nothing that needed instruments the parish didn't have. Its weakness was the same: it could say that a pier leaned, but not why, and it took several surveys, years apart, to tell a pier that had settled once from one that was still moving.
 
