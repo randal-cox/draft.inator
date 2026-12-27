@@ -197,7 +197,8 @@ block to show the side; otherwise the words read as usual. Try it: `demo/editor/
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
 | **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
-| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+| **Access…** | Wording for some readers only, by the conditions your site declares (who reads it, and on what). Select words first and they fill in the first case. Only where the site uses access conditions. See [Passages for some readers](#passages-for-some-readers) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, box, or access passage the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Customize the toolbar
 
@@ -543,6 +544,45 @@ left, then a title in large type and a smaller line under it.
 Working papers
 {header end}
 ```
+
+## Passages for some readers
+
+Some sites let a page say different things to different readers: a reviewer and the public, members and everyone
+else, the printed copy and the web page. **The site decides what the choices are** (its *conditions*, such as
+Audience or Medium, and their values); the editor shows you those and nothing else. Where a site has none, none of
+this appears.
+
+- **See a copy:** the **Access** bar above the preview has one menu per condition (Audience: Public ▾, Medium: Web
+  page ▾). Choose values and the preview shows that copy. Print, Pages, File → Export → HTML, File → Download this copy,
+  word counts and the limit meter, and Find's **This copy** all follow it. It isn't saved with the page, and it hides
+  nothing from anyone: it's a way to see a copy, not to protect one. Your own tools (the text, Versions, Who wrote
+  what, comments, Export → Markdown, and Find's **This text**) keep showing everything.
+- **Write a passage:** select the words and choose Insert → Access…. Tick who reads them (any of the values you tick
+  for one condition, and all the conditions you tick: Reviewer or Editor, *and* Print), and, if you like, what
+  everyone else reads instead. **Add a case** gives a second group different wording; the first case that matches a
+  reader wins. The dialog shows what it will write, and a sentence for each case. In Tidy view the passage is a chip
+  that names who reads it (“Access: Audience Reviewer · Medium Print”); click it to change it.
+- **As written:** a phrase is `{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}`. A longer
+  passage puts `{access audience:reviewer,editor medium:print}` on a line of its own before it and `{access end}` after
+  it, with `{access otherwise}` between the two wordings if everyone else reads something. If your site has a main
+  condition, you can name its values alone: `{access members}`.
+- **If a passage is written wrongly** (a missing quote, a value your site doesn't have, a near miss such as
+  `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
+  and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
+  still works, so you can fix it later.
+- **Check a copy:** Tools → Check what this copy reveals… looks at the copy the bar shows. Where that copy conceals
+  who wrote it (a reviewer copy, say), it lists your names (from the page's authors, or as the site knows them),
+  citations of your own work (flagged, never removed: cite it in the third person, or keep it), phrases like “our
+  previous work”, acknowledgement and funding sections, links to your own sites, and references or footnotes the copy
+  would leave pointing at nothing; your site can add findings of its own. Each is only a suggestion: **Go to it**,
+  **Withhold in this copy** (one click; that copy then reads “[Author]” or similar, which you change by clicking its
+  chip), or **Dismiss**. Rules can't see everything: read the copy yourself too.
+- **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
+  page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in
+  headers and footers, and the version an HTML export came from. The editor can only leave out what it holds: the
+  copy is only as private as the place that makes it keeps it.
+- Numbers follow the copy: a figure or footnote left out of a copy leaves no gap, and the ones after it are numbered
+  again for that copy.
 
 ## Saving and versions
 
