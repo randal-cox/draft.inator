@@ -179,7 +179,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     await page.exposeFunction('countChange', () => { changes++; });
     await page.evaluate(() => window.draftEditor.on('document', () => window.countChange()));
     const dialog = await openCountFromMenu(page);
-    // Only the notes that apply to the sample (it has citations and figures; no maths, code, or front matter).
+    // Only the notes that apply to the sample (it has citations and figures; no math, code, or front matter).
     const notes = await dialog.locator('.di-wc-more').nth(1).locator('li').allInnerTexts();
     assert.ok(notes.some(t => /citations? \(/.test(t)), notes.join(' | '));
     const fm = await page.evaluate(() => window.draftEditor.text.startsWith('---'));

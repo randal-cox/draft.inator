@@ -10,7 +10,7 @@
 // Then (Randal, 26 Dec 2026, Safari: a thick blue border round the whole text pane), after keys were used: none of
 // the mouse's ways back to the text brings it (a dialog's Cancel, after moving and resizing it; the context menu closed
 // by a click outside or by an item, Insert ▸ Break ▸ too; the Find window closed; a chip dragged, or clicked and its
-// dialog cancelled; a comment's thread closed; View → Arrangement; the arrangement keys and a click; a click in Pages);
+// dialog canceled; a comment's thread closed; View → Arrangement; the arrangement keys and a click; a click in Pages);
 // a click in the text takes off a ring the keyboard put there; and leaving the window with a key (⌘Tab, ⌘⇧4) and
 // coming back doesn't bring it. File → Open…'s Bring in dialog (a Word file from Google Docs, or Markdown) shares the
 // dialogs' buttons' rule. ENGINE=webkit runs it in WebKit.
@@ -96,7 +96,7 @@ const MOUSE_PATHS = {
     await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 3, c.y, { steps: 2 });
     await page.mouse.move(c.x + 120, c.y + 60, { steps: 10 }); await page.mouse.up();
   }],
-  'a chip clicked and its dialog cancelled': ['', async page => {
+  'a chip clicked and its dialog canceled': ['', async page => {
     const c = await chipAt(page); await page.mouse.click(c.x, c.y); await page.waitForTimeout(400); await cancel(page.locator('dialog[open]'));
   }],
   'a comment\'s thread opened and closed': ['?sample=comments', async page => {

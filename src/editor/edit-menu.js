@@ -1,6 +1,6 @@
 // draft.inator: the Edit menu, decided by configuration (the `edit` option of mountEditor), and the parts of Find
 // and replace that don't need a page: the pattern (match case, whole word), where the matches are, which of them are
-// inside a marker or maths (found, but never broken by a replace), and the text after Replace or Replace all. Kept
+// inside a marker or math (found, but never broken by a replace), and the text after Replace or Replace all. Kept
 // apart from editor.js and find-dialog.js so Node can test them (test/edit-menu.test.js). Plain browser JavaScript; also
 // runs in Node.
 //
@@ -127,12 +127,12 @@ export function expandReplacement(rep, match, text) {
 }
 
 /** What a protected stretch is called, for the Find window’s messages. */
-export const RANGE_NAMES = { citation: 'a citation marker', figure: 'a figure marker', math: 'maths', ref: 'a cross-reference', break: 'a break marker', 'table-marker': 'a table’s opening or closing line', table: 'a table' };
+export const RANGE_NAMES = { citation: 'a citation marker', figure: 'a figure marker', math: 'math', ref: 'a cross-reference', break: 'a break marker', 'table-marker': 'a table’s opening or closing line', table: 'a table' };
 
 /**
  * Which match is inside (or partly inside) one of `ranges`: each match comes back with `inside`, the range it
  * touches, or null. Ranges: [{ from, to, kind, protect? }]; `protect` marks the ones a replace may not touch
- * (markers and maths); others (a table shown as a card in Tidy view) are only named.
+ * (markers and math); others (a table shown as a card in Tidy view) are only named.
  */
 export function placeMatches(matches, ranges = []) {
   const sorted = [...ranges].sort((a, b) => a.from - b.from);
@@ -201,13 +201,13 @@ const keepsMarkers = (before, after) => [...before].every(([s, n]) => (after.get
 /**
  * Replace some of the matches with `replacement` (taken literally, or with `regex`, its `$1` groups filled in from
  * each match: expandReplacement), never one inside or across a
- * marker or maths, and never so that a marker or maths stops being what it was (a `$` or brace put in beside one).
+ * marker or math, and never so that a marker or math stops being what it was (a `$` or brace put in beside one).
  * The result is one change, the stretch from the first replaced match to the last (`start`, `end`, `insert`), so the
  * editor puts it in as a single Undo step.
  * @param {string} text
  * @param {Array<{ start, end }>} matches  The ones to replace (all, for Replace all; one, for Replace).
  * @param {string} replacement
- * @param {(text: string) => Array<{ from, to, kind, protect? }>} [rangesOf]  The markers and maths in a text.
+ * @param {(text: string) => Array<{ from, to, kind, protect? }>} [rangesOf]  The markers and math in a text.
  * @returns {{ text: string, replaced: number, refused: Array<{ start, end, inside }>, broke: boolean,
  *   start?: number, end?: number, insert?: string }}  `broke`: refused as a whole, as it would have changed a marker.
  */
@@ -230,7 +230,7 @@ export function replaceMatches(text, matches, replacement, rangesOf = () => [], 
 /** What Replace all says it did. */
 export function replaceSummary({ replaced, refused = [], broke = false }, query) {
   const n = (k, w) => `${k} ${w}${k === 1 ? '' : 'es'}`;
-  if (broke) return `Nothing replaced: the new text would change a marker or maths beside a match. Edit those by hand.`;
+  if (broke) return `Nothing replaced: the new text would change a marker or math beside a match. Edit those by hand.`;
   if (!replaced && !refused.length) return `No matches for “${query}”.`;
   const kinds = [...new Set(refused.map(m => RANGE_NAMES[m.inside?.kind] || 'a marker'))];
   const left = refused.length ? `${refused.length === 1 ? 'one match' : `${refused.length} matches`} inside ${kinds.join(' or ')} left as ${refused.length === 1 ? 'it is' : 'they are'}, so nothing breaks` : '';

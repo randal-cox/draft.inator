@@ -126,7 +126,7 @@ export function readCommentTag(raw) {
 export const hasComments = text => /\{[ \t\n]*comment(?=[ \t\n|}])/.test(String(text ?? ''));
 
 /**
- * Every comment tag outside code, maths, HTML comments, and other tags, in order: { start, end, raw, tag }; and the
+ * Every comment tag outside code, math, HTML comments, and other tags, in order: { start, end, raw, tag }; and the
  * store block, found by its lines; and problems. The store's insides (JSON) are never read as tags.
  */
 function scan(text) {
@@ -467,7 +467,7 @@ export const commentOpen = id => `{${TAG} id:${id}}`;
 export const commentClose = id => `{${TAG} end | id:${id}}`;
 export const commentPoint = id => `{${TAG} point | id:${id}}`;
 
-// Where a selection's ends may go: never inside a tag, a code span, or maths; never before a line's Markdown marks
+// Where a selection's ends may go: never inside a tag, a code span, or math; never before a line's Markdown marks
 // (a heading's #, a list's -, a quote's >), so the line keeps its meaning.
 function settle(text, start, end) {
   const inCode = codeFinder(text);
@@ -934,7 +934,7 @@ export function commentsReport(text, { title = 'Comments', date = '', resolved =
   return {
     title, date,
     sections: shown.map(t => ({
-      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by}, ${whenText(t.resolved.at)}`}${t.urgent ? ', urgent' : ''})`,
+      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ''}`}${t.urgent ? ', urgent' : ''})`,
       rows: t.messages.map(m => [`${m.by}, ${whenText(m.at)}`, m.text.replace(/\s+/g, ' ')])
     })),
     notes: [shown.length ? countText(shown) + '.' : 'No comments.']

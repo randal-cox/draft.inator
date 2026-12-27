@@ -46,7 +46,7 @@ test('branch names follow Sveltia', () => {
   assert.equal(workflowBranch('pages', 'about/us'), 'cms/pages/about%2Fus');
 });
 
-test('first save: a branch from main, a commit, and one draft pull request labelled for Sveltia', async () => {
+test('first save: a branch from main, a commit, and one draft pull request labeled for Sveltia', async () => {
   const gh = fakeGitHub({ [PATH]: '---\ntitle: Masks\n---\nOld — text\n' });
   const saver = createWorkflowSaver({ token: 'T', owner: 'o', repo: 'r', fetch: gh.fetch });
   const loaded = await saver.load(ENTRY);

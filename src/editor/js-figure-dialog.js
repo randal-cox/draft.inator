@@ -1,6 +1,6 @@
 /* draft.inator: the Figure dialog, for an image or a live figure ({figure js:<name> | …}), once the host has registered
    a renderer (without one, a figure opens the plain block dialog, as before). One dialog for both: a segmented choice
-   at the top, Image or Live figure, and switching keeps what the two share (alt text, caption, credit, licence,
+   at the top, Image or Live figure, and switching keeps what the two share (alt text, caption, credit, license,
    source, label, and layout). An image has the Figure block's image field. A live figure has a renderer to choose
    (when inserting; a select only for two or more, one is named in plain text, "Draws: Wave"), its settings as a form drawn from the renderer's parameters (typed inputs with their ranges and
    help, choices as selects), and the figure drawn as the settings change.
@@ -13,7 +13,7 @@
    live figure), the alt text, the caption, and the label: alt text and label are required and the caption nearly so,
    and a disclosure never hides a required field (Randal, 25 Dec 2026). The rest are disclosures, each with a one-line
    summary when closed: Settings (live figures; open when inserting and closed when editing, Randal: "don't mess with
-   it"), Credit (credit, licence, and source, closed; the licence has a quick menu of standard licences beside it, and
+   it"), Credit (credit, license, and source, closed; the license has a quick menu of standard licenses beside it, and
    free text still works), and Layout (align, width, wrap, closed). Their open or closed state is remembered for the
    session. A field with a problem inside a closed disclosure opens it, and its summary is marked "Needs a fix". What
    Save complains about is said beside the buttons, which are always in view, and the field is marked.
@@ -43,7 +43,7 @@ export function shortLabels(kind) {
   return {
     alt: { label: 'Alt text', placeholder: alt, title: alt },
     credit: { label: 'Credit', placeholder: 'Who made it', title: 'Who made it' },
-    licence: { label: 'Licence', placeholder: 'Such as \u201cCC BY 4.0\u201d, or \u201cUsed with permission\u201d', title: 'Such as \u201cCC BY 4.0\u201d, or \u201cUsed with permission\u201d' },
+    licence: { label: 'License', placeholder: 'Such as \u201cCC BY 4.0\u201d, or \u201cUsed with permission\u201d', title: 'Such as \u201cCC BY 4.0\u201d, or \u201cUsed with permission\u201d' },
     source: { label: 'Source', placeholder: 'A web address or a collection', title: 'Where it came from: a web address or a collection' },
     label: { label: 'Label', placeholder: 'fig:depth', title: 'To refer to it as {ref fig:\u2026}, such as fig:depth; it is numbered automatically' },
     wrap: { label: 'Let text wrap around it' },
@@ -70,18 +70,18 @@ export const TOP_FIELDS = Object.freeze(['alt', 'caption', 'label']);
 export const GROUPS = Object.freeze({ credit: Object.freeze(['credit', 'licence', 'source']), layout: LAYOUT_FIELDS });
 /** Where the disclosures' open or closed state is kept for the session (sessionStorage). */
 export const DISCLOSURE_KEY = 'draft-inator:figure-dialog';
-/** The licence quick menu's standard licences, in order; a host adds its own with mountEditor's `figures.licences`. */
-export const LICENCES = Object.freeze(['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC0 1.0', 'Public domain', 'All rights reserved']);
+/** The license quick menu's standard licenses, in order; a host adds its own with mountEditor's `figures.licenses`. */
+export const LICENSES = Object.freeze(['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC0 1.0', 'Public domain', 'All rights reserved']);
 
 /**
- * The licence quick menu's choices: the standard ones (LICENCES), then the host's (strings, or { value, label }), each
+ * The license quick menu's choices: the standard ones (LICENSES), then the host's (strings, or { value, label }), each
  * once (a host's entry with a standard one's value, in any case, replaces nothing and isn't repeated).
  * @param {Array<string|{ value: string, label?: string }>} [extra]
  * @returns {{ value: string, label: string }[]}
  */
-export function licenceChoices(extra = []) {
+export function licenseChoices(extra = []) {
   const out = [], seen = new Set();
-  for (const c of [...LICENCES, ...(Array.isArray(extra) ? extra : [])]) {
+  for (const c of [...LICENSES, ...(Array.isArray(extra) ? extra : [])]) {
     const value = String(typeof c === 'object' && c ? c.value ?? '' : c ?? '').trim();
     if (!value || seen.has(value.toLowerCase())) continue;
     seen.add(value.toLowerCase());
@@ -113,7 +113,7 @@ export function rememberDisclosure(store, which, open) {
 }
 
 /**
- * A renderer's settings in a line, for the closed disclosure: "amplitude .60, frequency 2, colour blue". Each as written
+ * A renderer's settings in a line, for the closed disclosure: "amplitude .60, frequency 2, color blue". Each as written
  * in the figure, or its default (marked) when it isn't written; settings the renderer doesn't know follow, as written.
  * @param {object|null} renderer
  * @param {string} extra  The figure's other options, as the Figure block holds them ("amplitude:.60 | frequency:2").
@@ -167,7 +167,7 @@ export function switchKind(data, target) {
  * @param {object} editor  The editor's bridge: { el, root, getText, getSelection, replace(a, b, text, sel), announce,
  *   focus, figure (the Figure block), forms (window.DraftForms), renderers() → Map, theme() → object, timeout?,
  *   labelsTaken(exceptStart) → Set, store? (sessionStorage), imageURL?(path) → string|null (where the image is shown
- *   from), licences? (the host's extra licences for the quick menu) }.
+ *   from), licenses? (the host's extra licenses for the quick menu) }.
  * @param {{ start: number, end: number, match: string[] } | null} range  The figure to edit, or null to insert.
  * @param {{ kind?: 'image'|'live' }} [o]  Which kind a new figure starts as (live, when the page has a renderer).
  */
@@ -273,23 +273,23 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     draw(['label'], labelBox);
     for (const g of ['credit', 'layout']) draw(GROUPS[g], G[g].box);
     draw(kind === 'image' ? ['extra'] : [], extraBox);
-    licenceMenu();
+    licenseMenu();
   }
 
-  // The licence's quick menu: a small chevron button beside the field, listing standard licences (and the host's).
+  // The license's quick menu: a small chevron button beside the field, listing standard licenses (and the host's).
   // Choosing one fills the field, as typing would; the field still takes any text.
-  const choices = licenceChoices(editor.licences);
-  function licenceMenu() {
+  const choices = licenseChoices(editor.licenses);
+  function licenseMenu() {
     const row = G.credit.box.children[GROUPS.credit.indexOf('licence')];
     const input = row?.querySelector('input, textarea');
     if (!input) return;
-    const menuId = 'di-jsfig-licences';
-    const button = el('button', { type: 'button', class: 'di-licence-button', 'aria-label': 'Standard licences', title: 'Standard licences',
+    const menuId = 'di-jsfig-licenses';
+    const button = el('button', { type: 'button', class: 'di-license-button', 'aria-label': 'Standard licenses', title: 'Standard licenses',
       'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': menuId });
-    const menu = el('div', { class: 'di-licence-menu', id: menuId, role: 'menu', 'aria-label': 'Standard licences', hidden: true });
+    const menu = el('div', { class: 'di-license-menu', id: menuId, role: 'menu', 'aria-label': 'Standard licenses', hidden: true });
     const items = choices.map(c => el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'data-value': c.value, text: c.label }));
     menu.append(...items);
-    const wrap = el('div', { class: 'di-licence-row' });
+    const wrap = el('div', { class: 'di-license-row' });
     input.replaceWith(wrap);
     wrap.append(input, button, menu);
     const isOpen = () => !menu.hidden;
@@ -305,7 +305,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
       input.value = b.dataset.value;
       input.dispatchEvent(new Event('input', { bubbles: true }));   // forms.js's own handler stores it
       shut(false); input.focus();
-      editor.announce(`Licence: ${b.dataset.value}.`);
+      editor.announce(`License: ${b.dataset.value}.`);
     };
     button.addEventListener('click', () => (isOpen() ? shut() : show()));
     button.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); show(e.key === 'ArrowUp' ? 'last' : 'current'); } });
@@ -451,7 +451,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     if (url) shown.append(el('img', { src: url, alt: '' }));   // the alt text is in the form beside it
     else shown.append(el('p', { class: 'di-jsfig-note', text: data.src ? `${data.src} can't be shown here.` : 'Choose or upload an image to see it here.' }));
   }
-  // Draw it, cancelling a drawing still under way. A slow or failing renderer says so here; the editor goes on.
+  // Draw it, canceling a drawing still under way. A slow or failing renderer says so here; the editor goes on.
   function drawLook(p) {
     controller?.abort();
     const r = renderers.get(name);
@@ -492,6 +492,10 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   kindLive.addEventListener('change', () => { if (kindLive.checked) setKind('live'); });
 
   function check() {
+    // An upload the host is still importing, or one it couldn't: nothing is written until the image is the app's.
+    const importing = kind === 'image' ? imageBox.querySelector('[data-di-import]') : null;
+    if (importing?.getAttribute('data-di-import') === 'pending') return 'Wait: the image is still being imported.';
+    if (importing?.getAttribute('data-di-import') === 'failed') return (importing.querySelector('.di-import-note')?.textContent || 'The image couldn’t be imported.') + ' Choose an image, or upload it again.';
     if (kind === 'image' && !data.src) return 'Choose or upload an image.';
     if (kind === 'live' && Object.keys(fieldErrors).length) return 'Fix the settings marked: ' + Object.values(fieldErrors).join('; ') + '.';
     if (!String(data.alt || '').trim()) return `Add alt text: what the ${kind === 'image' ? 'image' : 'figure'} shows, for people who can't see it.`;
@@ -529,7 +533,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
       close();
       editor.replace(a, b, text, null);
     }
-    editor.announce(`${kind === 'live' ? 'Live figure' : 'Figure'} ${range ? 'saved' : 'inserted'}${data.label ? `, labelled ${data.label}` : ''}.`);
+    editor.announce(`${kind === 'live' ? 'Live figure' : 'Figure'} ${range ? 'saved' : 'inserted'}${data.label ? `, labeled ${data.label}` : ''}.`);
   });
 
   showKind(); drawShared(); drawParams(); update();

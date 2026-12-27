@@ -48,11 +48,44 @@
         if (loadable) thumb.src = url; else { thumb.removeAttribute('src'); drawn.textContent = v ? 'Not an image file: ' + v : ''; }
       }
       show(value);
-      pick.addEventListener('change', function () { show(pick.value); change(pick.value); });
+      // What an upload is doing, said beside it (and to a screen reader): importing, or why it couldn't be.
+      var importNote = el('p', { class: 'hint di-import-note', id: 'f' + (++uid), 'aria-live': 'polite', hidden: true });
+      function importState(state, words) {
+        if (state) wrap.setAttribute('data-di-import', state); else wrap.removeAttribute('data-di-import');
+        importNote.hidden = !words; importNote.textContent = words || '';
+        importNote.className = 'hint di-import-note' + (state === 'failed' ? ' di-error' : '');
+        importNote.setAttribute('role', state === 'failed' ? 'alert' : 'status');
+        if (state === 'pending') wrap.setAttribute('aria-busy', 'true'); else wrap.removeAttribute('aria-busy');
+        pick.disabled = state === 'pending'; file.disabled = state === 'pending';
+        upload.setAttribute('aria-disabled', String(state === 'pending'));
+      }
+      pick.addEventListener('change', function () { importState(null, ''); show(pick.value); change(pick.value); });
       var fid = 'f' + (++uid), file = el('input', { type: 'file', id: fid, accept: 'image/*', class: 'visually-hidden' });
+      var importing = 0;
       file.addEventListener('change', function () {
         var f = file.files && file.files[0];
         if (!f) return;
+        file.value = '';
+        // The host keeps uploads (mountEditor's images.import): nothing is chosen until it answers with the image to
+        // write; while it works the upload says so, and if it fails the field says why and keeps what it had.
+        var hostImport = window.DraftForms.importImage;
+        if (typeof hostImport === 'function') {
+          var mine = ++importing;
+          importState('pending', 'Importing ' + f.name + '…');
+          Promise.resolve().then(function () { return hostImport(f); }).then(function (img) {
+            if (mine !== importing) return;
+            if (img.url) assets[img.path] = img.url;
+            if (!sources.some(function (s) { return s.path === img.path; })) sources.push({ label: img.label, path: img.path });
+            if (!Array.prototype.some.call(pick.options, function (o) { return o.value === img.path; })) pick.appendChild(el('option', { value: img.path, text: img.label }));
+            importState(null, '');
+            importNote.hidden = false; importNote.textContent = f.name + ' imported.';
+            pick.value = img.path; show(img.path); change(img.path);
+          }, function (e) {
+            if (mine !== importing) return;
+            importState('failed', f.name + ' couldn’t be imported: ' + String((e && e.message) || e || 'no reason given').replace(/[.!?]$/, '') + '.');
+          });
+          return;
+        }
         var path = (window.DraftForms.publicFolder || '/uploads') + '/' + f.name.replace(/[^\w.-]+/g, '-');
         assets[path] = URL.createObjectURL(f);
         if (!sources.some(function (s) { return s.path === path; })) { sources.push({ label: f.name + ' (uploaded)', path: path }); pick.appendChild(el('option', { value: path, text: f.name + ' (uploaded)' })); }
@@ -61,6 +94,7 @@
       });
       var upload = el('label', { for: fid, class: 'button quiet', text: 'Upload an image' });
       wrap.appendChild(el('div', { class: 'image-row' }, [thumb, drawn, el('div', {}, [pick, file, upload])]));
+      wrap.appendChild(importNote);
       return wrap;
     }
     if (spec.widget === 'select' && spec.multiple) {
@@ -83,7 +117,9 @@
     if (spec.widget === 'select') {
       var select = el('select', { id: id });
       var options = (typeof spec.options === 'function' ? spec.options(item || {}) : spec.options).map(function (o) { return typeof o === 'string' ? { label: o, value: o } : o; });
-      if (value && !options.some(function (o) { return o.value === value; })) options.unshift({ label: value + ' (not in the works list)', value: value });
+      // A value the choices don't list is kept and shown: as the field's `unlisted` says ("As imported ({value})"), or as
+      // a work the works list doesn't have.
+      if (value && !options.some(function (o) { return o.value === value; })) options.unshift({ label: spec.unlisted ? spec.unlisted.replace('{value}', value) : value + ' (not in the works list)', value: value });
       if ((!value || spec.required === false) && !options.some(function (o) { return o.value === ''; })) select.appendChild(el('option', { value: '', text: spec.required === false ? '(none)' : 'Choose…', selected: !value }));
       options.forEach(function (o) { select.appendChild(el('option', { value: o.value, text: o.label, selected: o.value === (value || '') })); });
       select.addEventListener('change', function () { change(select.value); });

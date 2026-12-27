@@ -42,7 +42,7 @@ const watchPrint = page => page.evaluate(() => {
     n.contentWindow.print = () => {
       const d = n.contentDocument, a = d.querySelector('article'), cs = getComputedStyle(a);
       window.__printed = { sheets: d.adoptedStyleSheets.length, styles: d.querySelectorAll('style, link[rel=stylesheet]').length,
-        font: cs.fontFamily, colour: cs.color, background: getComputedStyle(d.body).backgroundColor, scheme: cs.colorScheme,
+        font: cs.fontFamily, color: cs.color, background: getComputedStyle(d.body).backgroundColor, scheme: cs.colorScheme,
         markers: d.querySelectorAll('.di-break span, [role=separator]').length, breaks: d.querySelectorAll('.di-break-page').length,
         breakAfter: d.querySelector('.di-break-page') && getComputedStyle(d.querySelector('.di-break-page')).breakAfter,
         buttons: d.querySelectorAll('button, [role=button], citation-inspector').length,
@@ -89,7 +89,7 @@ const pdftotext = (file, page) => {
     await page.locator('[data-cmd=print]').click();
     await page.waitForFunction(() => window.__printed, null, { timeout: 8000 });
     const p = await page.evaluate(() => window.__printed);
-    assert.equal(p.colour, 'rgb(0, 0, 0)');
+    assert.equal(p.color, 'rgb(0, 0, 0)');
     assert.equal(p.background, 'rgb(255, 255, 255)');
     assert.match(p.scheme, /light/);
     assert.deepEqual(page.errors, []);

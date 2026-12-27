@@ -241,7 +241,7 @@ test('moved by one side, deleted by the other: a conflict', () => {
 
 // ---------- Atoms ----------
 
-test('tokenize keeps markers, maths, code, footnotes, links, tags, and URLs whole', () => {
+test('tokenize keeps markers, math, code, footnotes, links, tags, and URLs whole', () => {
   const t = tokenize('See {cite smith2020 | page:94 | cue:"a {b}"} and $x^2 + y$ with `a b` [^n1] [a link](https://x.org/a b) <em>hi</em> https://x.org/p?q=1. {ref eq:n}').map(x => x.text);
   for (const atom of ['{cite smith2020 | page:94 | cue:"a {b}"}', '$x^2 + y$', '`a b`', '[^n1]', '<em>', '</em>', 'https://x.org/p?q=1', '{ref eq:n}']) assert.ok(t.includes(atom), atom + ' in ' + JSON.stringify(t));
   const blocks = tokenize('Text before.\n{figure img/a.png | width:half | caption:"A {cite b}"}\n{break page}\n$$\na = b\n$$ {#eq:a}\nafter.').filter(x => x.kind === 'block').map(x => x.text);

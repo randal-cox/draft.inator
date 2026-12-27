@@ -50,7 +50,7 @@ test('a report\'s date reads as the house writes dates', () => {
   assert.equal(reportDate(new Date(2027, 0, 1)), '1 Jan 2027');
 });
 
-test('copyReport: both flavours where it can, plain text where only that works, by hand where nothing does', async () => {
+test('copyReport: both flavors where it can, plain text where only that works, by hand where nothing does', async () => {
   const said = [];
   const announce = m => said.push(m);
   const had = globalThis.ClipboardItem;

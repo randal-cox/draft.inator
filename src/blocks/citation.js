@@ -46,7 +46,7 @@
   // The one keyword this site writes and reads (cite.inator 0.5.1: one configured keyword, default cite; #33).
   var KEYWORD = /^[a-z][a-z-]*$/.test(window.DRAFT_CITATION_KEYWORD || '') ? window.DRAFT_CITATION_KEYWORD : 'cite';
 
-  // Split on a separator outside quotes, honouring backslash escapes (citation.inator's notation).
+  // Split on a separator outside quotes, honoring backslash escapes (citation.inator's notation).
   function split(s, sep) {
     var out = [], cur = '', q = false;
     for (var i = 0; i < s.length; i++) {
@@ -61,7 +61,7 @@
   }
   // One work's text, split into its id and fields, keeping each separator exactly as written: a pipe (with any spaces
   // around it), or, since cite.inator 0.5.1, plain whitespace before the next field name. Quotes and escapes are
-  // honoured, so a quoted value may hold anything.
+  // honored, so a quoted value may hold anything.
   function splitParts(s) {
     var parts = [], seps = [], cur = '', q = false, i = 0, m;
     s = s.trim();

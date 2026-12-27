@@ -595,12 +595,12 @@ test('Export then Import: the versions JSON round-trips, unknown fields kept; ex
   c.t += 60e3;
   await a.add({ text: 'Two.', kind: 'saved', name: 'sent' });
   // A version from another tool, with fields this editor doesn't know, at the top level and nested.
-  await a.import([{ id: 'ext-1', at: '2026-12-24T09:00:00.000Z', kind: 'auto', text: 'From elsewhere.', reviewer: 'Ana', meta: { colour: 'teal', n: [1, 2] } }]);
+  await a.import([{ id: 'ext-1', at: '2026-12-24T09:00:00.000Z', kind: 'auto', text: 'From elsewhere.', reviewer: 'Ana', meta: { color: 'teal', n: [1, 2] } }]);
   const all = await collectVersions(a);
   assert.equal(all.length, 3);
   const ext = all.find(v => v.id === 'ext-1');
   assert.equal(ext.reviewer, 'Ana', 'export keeps a field the store doesn’t know');
-  assert.deepEqual(ext.meta, { colour: 'teal', n: [1, 2] });
+  assert.deepEqual(ext.meta, { color: 'teal', n: [1, 2] });
   // Export the selection (two of three), or everything when nothing is selected.
   assert.deepEqual(exportChoice(all, ['ext-1']).map(v => v.id), ['ext-1']);
   assert.equal(exportChoice(all).length, 3);

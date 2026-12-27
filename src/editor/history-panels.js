@@ -6,11 +6,11 @@
 // paragraphs aligned first, so a moved paragraph shows as moved; markers whole), inline or side by side, drawn by
 // diff-view.js (the Versions panel's own drawing), with Next change and Previous change and a summary.
 //
-// Who wrote what: the current text (or any version), each stretch underlined in its composer's colour and line style
+// Who wrote what: the current text (or any version), each stretch underlined in its composer's color and line style
 // (authorship.js's blame), a legend (people, words, share), filters (one person; people or models), and on hover or
 // focus what's known ("Ada Quinn, 20 Dec, replaced Jun Park's wording"). Unknown stays unknown.
 //
-// Plain browser JavaScript; no inline handlers and no style attributes (colours are classes, di-ww-c0 to di-ww-c5;
+// Plain browser JavaScript; no inline handlers and no style attributes (colors are classes, di-ww-c0 to di-ww-c5;
 // the tooltip is placed through CSSOM custom properties, which a strict Content Security Policy allows).
 import { compare } from './merge.js';
 import { fromCompare, renderInline, renderSideBySide, moveToChange, commentChipNodes, renderThreadChanges } from './diff-view.js';
@@ -160,15 +160,15 @@ export function createComparePanel({ store, getText, announce, onClose, icon }) 
   };
 }
 
-/** How many colours (and line styles) the panel has; more people than this share them, told apart by their labels. */
+/** How many colors (and line styles) the panel has; more people than this share them, told apart by their labels. */
 export const PALETTE_SIZE = 6;
 
 /**
- * Who gets which colour: people in order of first appearance in the history (so a colour doesn't move as the text
- * changes), models and humans alike; unknown is always its own (grey, dotted).
- * @returns {Map<string, number>}  personKey → colour index
+ * Who gets which color: people in order of first appearance in the history (so a color doesn't move as the text
+ * changes), models and humans alike; unknown is always its own (gray, dotted).
+ * @returns {Map<string, number>}  personKey → color index
  */
-export function colourMap(versions) {
+export function colorMap(versions) {
   const m = new Map();
   const see = a => { const k = personKey(a); if (k !== 'unknown' && !m.has(k)) m.set(k, m.size % PALETTE_SIZE); };
   for (const v of versions) { see(v.actor); for (const s of v.sources || []) if (s.actor) see(s.actor); }
@@ -185,19 +185,19 @@ export function createAuthorshipPanel({ store, getText, actor = () => null, anno
   const asOf = el('select', { id: id + '-of' });
   const show = el('select', { id: id + '-show' });
   const legendTable = el('table', { class: 'di-ww-legend' });
-  const explain = el('p', { class: 'di-v-legend', text: 'Each stretch is underlined in the colour and line of the person whose version brought it in. Hover or focus a stretch (Tab to the text, then the arrow keys) to see who, when, and how. Words whose origin isn’t recorded are marked unknown, never guessed.' });
+  const explain = el('p', { class: 'di-v-legend', text: 'Each stretch is underlined in the color and line of the person whose version brought it in. Hover or focus a stretch (Tab to the text, then the arrow keys) to see who, when, and how. Words whose origin isn’t recorded are marked unknown, never guessed.' });
   const textBox = el('div', { class: 'di-ww-text', role: 'region', tabindex: '0', 'aria-label': 'The text, marked by who wrote each stretch. Arrow keys move between stretches.' });
   const tip = el('div', { class: 'di-ww-tip', role: 'tooltip', id: id + '-tip', hidden: true });
   s.element.append(
     el('div', { class: 'di-cmp-pick' }, [el('label', { for: asOf.id }, ['Text', asOf]), el('label', { for: show.id }, ['Show', show])]),
     legendTable, explain, textBox, tip);
 
-  let history = { versions: [], truncated: false }, result = null, colours = new Map(), spans = [], focusAt = -1;
+  let history = { versions: [], truncated: false }, result = null, colors = new Map(), spans = [], focusAt = -1;
 
   const cls = x => {
     const k = personKey(x?.who);
     if (k === 'unknown') return 'di-ww-unknown';
-    return `di-ww-c${colours.get(k) ?? 0}` + (x.who.kind === 'model' ? ' di-ww-model' : '');
+    return `di-ww-c${colors.get(k) ?? 0}` + (x.who.kind === 'model' ? ' di-ww-model' : '');
   };
   function matches(x) {
     const f = show.value;
@@ -208,7 +208,7 @@ export function createAuthorshipPanel({ store, getText, actor = () => null, anno
   }
   function drawLegend(lg) {
     const row = p => {
-      const sample = el('span', { class: 'di-ww-swatch ' + (p.key === 'unknown' ? 'di-ww-unknown' : `di-ww-c${colours.get(p.key) ?? 0}` + (p.kind === 'model' ? ' di-ww-model' : '')), 'aria-hidden': 'true', text: 'Abc' });
+      const sample = el('span', { class: 'di-ww-swatch ' + (p.key === 'unknown' ? 'di-ww-unknown' : `di-ww-c${colors.get(p.key) ?? 0}` + (p.kind === 'model' ? ' di-ww-model' : '')), 'aria-hidden': 'true', text: 'Abc' });
       const name = p.key === 'unknown' ? 'Unknown' : actorLabel(p.actor);
       const kind = p.key === 'unknown' ? 'not recorded' : p.kind === 'model' ? 'model' : p.kind === 'system' ? 'system' : 'person';
       return el('tr', {}, [el('th', { scope: 'row' }, [sample, ' ', name]), el('td', { text: kind }),
@@ -297,7 +297,7 @@ export function createAuthorshipPanel({ store, getText, actor = () => null, anno
       s.show();
       s.say('Reading the versions…');
       try { history = await readHistory(store); history = { ...history, versions: history.versions.map(v => ({ ...v, text: storeless(v.text).text })) }; } catch (e) { s.say('The versions couldn’t be read: ' + (e?.message || e)); history = { versions: [], truncated: false }; }
-      colours = colourMap(history.versions);
+      colors = colorMap(history.versions);
       const keep = asOf.value;
       asOf.replaceChildren(el('option', { value: NOW, text: 'The current text' }), ...[...history.versions].reverse().map(v => el('option', { value: v.id, text: versionChoiceLabel(v) })));
       if ([...asOf.options].some(o => o.value === keep)) asOf.value = keep;
