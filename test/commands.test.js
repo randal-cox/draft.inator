@@ -27,7 +27,7 @@ test('the menus and rows, drawn from the one layout', () => {
   assert.equal(show(layoutFor('format', 'context', { ids: 'context' })), 'h1 h2 h3 normal | underline strike sup sub | code | ul ol quote align[align-left align-center align-right align-none]');
   assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] box');
   assert.deepEqual(MENUBAR_ORDER, ['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
-  assert.deepEqual(ROWS, ['format', 'insert'], 'Format first, as its row comes first');
+  assert.deepEqual(ROWS, ['format', 'insert', 'view'], 'Format first, as its row comes first; then Insert; then View');
 });
 
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
@@ -74,7 +74,8 @@ test('guard: editor.js draws the Format and Insert menus and the rows from the l
   assert.match(src, /\['Format', formatMenu\]/);
   assert.match(src, /\['Insert', insertMenu\]/);
   assert.match(src, /const formatMenu = menuFrom\('format'\), insertMenu = menuFrom\('insert'\)/);
-  assert.match(src, /const viewMenu = menuFrom\('view'\)/, 'View\'s commands (zoom, focus mode) from the registry');
+  assert.match(src, /const viewMenu = menuFrom\('view', \{ arrangement: arrangeSub, 'page-layout': viewSub \}\)/, 'the View menu from the registry');
+  assert.match(src, /\['View', viewMenu\]/, 'and nothing else in it');
   assert.match(src, /rowLayout\(row, userToolbar/);
   const ids = COMMAND_DEFS.map(d => d.id.replace(/-/g, '\\-')).join('|');
   assert.doesNotMatch(src, new RegExp(`\\bmi\\('(${ids})'`), 'no Format or Insert menu item written by hand');
@@ -165,17 +166,54 @@ test('the toolbar store: this browser\'s storage, or the host\'s; Restore defaul
   assert.equal(await broken.get(), null); assert.equal(await broken.set({ format: [] }), false);
 });
 
-test('View\'s own commands: Zoom ▸ and Focus mode, in the menu only, from the registry', () => {
+test('the view row: the View menu\'s commands, each that can be a button, in the menu\'s order', () => {
   assert.deepEqual(FAMILIES, ['format', 'insert', 'view']);
-  assert.equal(show(layoutFor('view', 'menu')), 'zoom[zoom-in zoom-out zoom-reset] | focus-mode');
-  assert.equal(show(layoutFor('view', 'row')), '', 'never a button');
-  assert.ok(commandDef('focus-mode').check);
+  assert.equal(show(layoutFor('view', 'menu')),
+    'arrangement page-layout | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy toolbar-menu[toolbar toolbar-customize] grammarly | show-resolved preview-comments | plain proofread | palette');
+  assert.equal(show(layoutFor('view', 'row')), 'arrangement pages | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy | show-resolved preview-comments | plain proofread | palette');
+  assert.deepEqual(defaultToolbarLayout().view, ['arrangement', 'pages', '|', 'zoom', '|', 'focus-mode', '|', 'tidy', '|', 'show-resolved', 'preview-comments', '|', 'plain', 'proofread', '|', 'palette']);
+  // Zoom is one control (a menu button), its steps never buttons of their own; Focus mode a toggle with its key.
+  assert.ok(commandDef('zoom').menuButton && commandDef('arrangement').menuButton);
+  for (const id of ['zoom-in', 'zoom-out', 'zoom-reset']) assert.ok(commandDef(id).menuOnly, id);
+  assert.ok(commandDef('focus-mode').check && commandDef('focus-mode').toggle);
   assert.equal(commandDef('focus-mode').key, 'Shift+F');
-  for (const id of ['zoom-in', 'zoom-out', 'zoom-reset', 'focus-mode']) assert.ok(commandDef(id).view, id);
-  // Not offered in Customize…, nor kept in a toolbar layout.
-  for (const row of ROWS) assert.ok(!rowChoices(row).some(c => commandDef(c.id).view));
-  assert.equal(normalizeToolbarLayout({ insert: ['zoom-in', 'box'] }).insert.join(' '), 'box');
+  // Every View command is `view`: its key is never read as a letter in the text.
+  for (const x of familyCommands('view')) assert.ok(commandDef(x.id).view, x.id);
+  // What the editor doesn't offer is left out of both (no Tidy view, no comments, one arrangement, one page view).
+  const has = id => !['tidy', 'show-resolved', 'preview-comments', 'arrangement', 'page-layout', 'pages'].includes(id);
+  assert.equal(show(layoutFor('view', 'row', { has })), 'zoom[zoom-in zoom-out zoom-reset] | focus-mode | plain proofread | palette');
+  // Editable like the other rows, and a layout stored before the view row existed shows its defaults.
+  assert.deepEqual(normalizeToolbarLayout({ view: ['palette', '|', 'focus-mode', 'zoom-in', 'toolbar', 'nope'] }).view, ['palette', '|', 'focus-mode']);
+  assert.equal(show(rowLayout('view', { format: ['bold'], insert: ['box'] })), show(layoutFor('view', 'row')));
+  assert.equal(show(rowLayout('view', { view: ['focus-mode', 'zoom'] })), 'focus-mode zoom[zoom-in zoom-out zoom-reset]');
+  // Not in the context menu.
+  assert.equal(contextPlace('focus-mode'), null);
   const reg = createCommandRegistry();
   assert.equal(reg.get('focus-mode').group, 'focus');
   assert.equal(reg.get('zoom-out').group, 'zoom');
+  assert.equal(reg.get('palette').group, 'palette');
+});
+
+// The guard for the view row (Randal, 27 Dec 2026: "And automatically. But allowing the user to edit this."): every
+// View command that can be a button reaches the view row by default and Customize…; the rest are the menu's only, on
+// purpose; and the View menu as editor.js draws it holds every View command, from this one layout.
+test('guard: every View command that can be a button is in the view row and in Customize…', () => {
+  const choices = rowChoices('view'), shown = new Set(layoutFor('view', 'row').flatMap(g => g.items.map(i => i.id)));
+  const menuOnly = new Set(['page-layout', 'zoom-in', 'zoom-out', 'zoom-reset', 'toolbar', 'toolbar-customize', 'grammarly']);
+  for (const x of familyCommands('view')) {
+    if (commandDef(x.id).menuOnly) { assert.ok(menuOnly.has(x.id), `${x.id} is menu-only on purpose`); continue; }
+    assert.ok(shown.has(x.id), `${x.id} in the view row by default`);
+    assert.ok(choices.some(c => c.id === x.id && c.shown), `${x.id} in Customize…`);
+  }
+  // Every View menu command is on the menu, and each button-able one on the row, except Pages (the menu's Layout ▸).
+  const inMenu = new Set(layoutFor('view', 'menu').flatMap(g => g.items.flatMap(i => [i.id, ...(i.submenu || [])])));
+  for (const x of familyCommands('view')) if (x.id !== 'pages') assert.ok(inMenu.has(x.id), `${x.id} in the View menu`);
+  assert.deepEqual(compareSurfaces(layoutFor('view', 'menu'), layoutFor('view', 'row')), [], 'the row in the menu\'s order and groups');
+  // editor.js has no View item of the registry's written by hand (the arrangements and page views are drawn from the host's).
+  const src = fs.readFileSync(new URL('../src/editor/editor.js', import.meta.url), 'utf8');
+  const ids = familyCommands('view').map(x => x.id.replace(/-/g, '\\-')).join('|');
+  assert.doesNotMatch(src, new RegExp(`\\bmi\\('(${ids})'`));
+  // The host can leave the row out; the toolbar is drawn from the rows shown.
+  assert.match(src, /toolbarRows/);
+  assert.match(src, /SHOWN_ROWS\.map\(row => el\('div', \{ class: 'di-row' \}/);
 });

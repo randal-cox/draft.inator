@@ -251,6 +251,8 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // ⌘+, ⌘−, and ⌘0 to the browser.
   status: (q => (q === 'off' ? false : q ? Object.fromEntries(['words', 'citations', 'figures', 'comments', 'problems', 'grammarly', 'kept'].map(k => [k, q.split(',').includes(k)])) : { kept: true }))(new URLSearchParams(location.search).get('status')),
   ...(new URLSearchParams(location.search).get('zoomkeys') === 'off' && { zoomKeys: false }),
+  // ?rows=format,insert: only those rows of buttons, as a host's `toolbarRows` would (here, no view row).
+  ...(new URLSearchParams(location.search).get('rows') && { toolbarRows: Object.fromEntries(['format', 'insert', 'view'].map(r => [r, new URLSearchParams(location.search).get('rows').split(',').includes(r)])) }),
   contextMenu: new URLSearchParams(location.search).get('contextmenu') === 'off' ? false : undefined,   // ?contextmenu=off: the browser's own menu
   // ?layouts=split,write: only those arrangements, as a host's `layouts` would; ?layoutkeys=off: no arrangement keys.
   ...(new URLSearchParams(location.search).get('layouts') && { layouts: new URLSearchParams(location.search).get('layouts').split(',') }),

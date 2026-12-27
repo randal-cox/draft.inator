@@ -1,6 +1,6 @@
-// draft.inator: the editor's commands, defined once, and where each is shown. The Format and Insert menus, the two
-// rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from this file, so their order and their
-// groups can't drift apart (Randal, 26 Dec 2026: "Can we make this happen automatically without you constantly having
+// draft.inator: the editor's commands, defined once, and where each is shown. The View, Format, and Insert menus, the
+// three rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from this file, so their order and
+// their groups can't drift apart (Randal, 26 Dec 2026: "Can we make this happen automatically without you constantly having
 // to repair it?"). Pure (no window, no document), so Node tests it (test/commands.test.js); editor.js draws the
 // buttons and menu items, and binds each command's run, isEnabled, and isChecked.
 //
@@ -15,18 +15,29 @@ export const MENUBAR_ORDER = Object.freeze(['File', 'Edit', 'View', 'Format', 'I
 /** The surfaces a command can be on: a row of buttons, the menubar's menu, the text's context menu. */
 export const SURFACES = Object.freeze(['row', 'menu', 'context']);
 
-/** The two rows of buttons, in order, and the family of commands each holds (the menu of the same name). */
-export const ROWS = Object.freeze(['format', 'insert']);
+/**
+ * The rows of buttons, in order, and the family of commands each holds (the menu of the same name): the format row,
+ * the insert row, and the view row (Randal, 27 Dec 2026: "the View menu gets put into a row of buttons like Format and
+ * Insert. And automatically. But allowing the user to edit this.").
+ */
+export const ROWS = Object.freeze(['format', 'insert', 'view']);
+
+/** The families with a place in the text's context menu (Format ▸, Insert ▸). View has none. */
+export const CONTEXT_FAMILIES = Object.freeze(['format', 'insert']);
+
+/** Each row's name, for Customize… and the row's own label. */
+export const ROW_LABELS = Object.freeze({ format: 'Format row', insert: 'Insert row', view: 'View row' });
 
 /**
- * Every Format and Insert command once. `label`: its name in a menu; `button`: its name on a button, where shorter;
+ * Every View, Format, and Insert command once. `label`: its name in a menu; `button`: its name on a button, where shorter;
  * `glyph`: what a button shows instead of an icon (its name then starts with it: "x², Superscript"); `key`: the
  * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
  * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`), else it's absent everywhere;
  * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places); `view`: a View
  * command, whose key is read by view-modes.js rather than as a letter in the text; `check`: a menu checkbox; `radio`: a
- * choice among its submenu's, drawn checked or not; `menuButton`: a row button that opens its layout entry's submenu (Align).
+ * choice among its submenu's, drawn checked or not; `menuButton`: a row button that opens a menu of choices (Align, Zoom,
+ * Arrangement); `toggle`: a row button that is on or off (aria-pressed), as its menu item is checked or not.
  * Icons are the editor's, by the command's id (ICONS in editor.js).
  */
 export const COMMAND_DEFS = Object.freeze([
@@ -74,12 +85,36 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
   { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
     title: 'Put the cursor in a citation, figure, equation, reference, break, or box' },
-  // View (menu only): Zoom ▸ for the pane with focus or under the pointer, and Focus mode. Their keys are read by
-  // view-modes.js (zoomKey, focusKey), not by the text pane's letter keys.
-  { id: 'zoom-in', label: 'Zoom in', key: '+', view: true },
-  { id: 'zoom-out', label: 'Zoom out', key: '−', view: true },
-  { id: 'zoom-reset', label: 'Actual size', key: '0', view: true },
-  { id: 'focus-mode', label: 'Focus mode', key: 'Shift+F', check: true, view: true }
+  // View: the editor's ways of showing the text, never what it says. Every one is in the View menu; each that makes
+  // sense as a button is in the view row too. Their keys are read where the editor reads them (view-modes.js: zoomKey,
+  // focusKey; the palette's ⌘/; the arrangements' ⌥⌘1…), never as letters in the text (`view`).
+  // Arrangement: in the row a menu button with the host's arrangements and the toggle (⌘\); in the menu, Arrangement ▸.
+  { id: 'arrangement', label: 'Arrangement', menuButton: true, needs: 'arrangement', view: true, title: 'Arrangement: the text and the preview side by side, stacked, or one alone' },
+  // Layout ▸ (Web, Pages) in the menu; in the row, Pages, on or off.
+  { id: 'page-layout', label: 'Layout', menuOnly: true, needs: 'pageViews', view: true },
+  { id: 'pages', label: 'Pages view', toggle: true, needs: 'pageViews', view: true, title: 'Pages: the preview as it prints (off: as a web page)' },
+  // Zoom: one control in the row, a menu button showing the size of the pane it acts on (the one with focus, or the
+  // last one that had it), its menu Zoom in, Zoom out, 80% to 200%, and Actual size. In the menu, Zoom ▸.
+  { id: 'zoom', label: 'Zoom', menuButton: true, view: true, title: 'Zoom the text or the preview (the pane you were last in)' },
+  { id: 'zoom-in', label: 'Zoom in', key: '+', view: true, menuOnly: true },
+  { id: 'zoom-out', label: 'Zoom out', key: '−', view: true, menuOnly: true },
+  { id: 'zoom-reset', label: 'Actual size', key: '0', view: true, menuOnly: true },
+  { id: 'focus-mode', label: 'Focus mode', key: 'Shift+F', check: true, toggle: true, view: true,
+    title: 'Focus mode: the paragraph you are in bright, the rest dimmed' },
+  { id: 'tidy', label: 'Tidy: markers as chips', button: 'Tidy', check: true, toggle: true, needs: 'tidy', view: true,
+    title: 'Tidy: citations, figures, and math shown as chips' },
+  // Toolbar ▸ (Show buttons, Customize…) and Grammarly: the menu's only. A button that hides the buttons would hide
+  // itself, Customize… is reached from the same menu, and Grammarly shows only once its extension is seen.
+  { id: 'toolbar', label: 'Show buttons', check: true, menuOnly: true, view: true },
+  { id: 'toolbar-customize', label: 'Customize…', menuOnly: true, view: true },
+  { id: 'grammarly', label: 'Grammarly', check: true, menuOnly: true, view: true },
+  { id: 'show-resolved', label: 'Show resolved comments', check: true, toggle: true, needs: 'comments', view: true,
+    title: 'Show resolved comments' },
+  { id: 'preview-comments', label: 'Show comments in preview', check: true, toggle: true, needs: 'comments', view: true,
+    title: 'Show comments in the preview (off: the preview reads clean)' },
+  { id: 'plain', label: 'Plain: just the text', view: true, title: 'Plain: just the text (Escape leaves)' },
+  { id: 'proofread', label: 'Proofread: just the prose', view: true, title: 'Proofread: just the prose, for a grammar checker' },
+  { id: 'palette', label: 'Command palette…', key: '/', needs: 'palette', view: true, title: 'Command palette: find any command' }
 ].map(d => Object.freeze(d)));
 
 /**
@@ -147,14 +182,22 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
     Object.freeze({ id: 'edit', items: Object.freeze([at('edit', [R, M])]) })
   ]),
-  // View's own commands (menu only; the rest of View is the editor's settings): Zoom ▸, then Focus mode.
+  // View: the View menu, and the view row (each command here that isn't menu-only), in the menu's order. Arrangement
+  // and Layout are drawn by the editor (the host's arrangements, the page views it offers).
   view: Object.freeze([
-    Object.freeze({ id: 'zoom', items: Object.freeze([at('zoom', [M], { label: 'Zoom', submenu: Object.freeze(['zoom-in', 'zoom-out', 'zoom-reset']) })]) }),
-    Object.freeze({ id: 'focus', items: Object.freeze([at('focus-mode', [M])]) })
+    Object.freeze({ id: 'arrange', items: Object.freeze([at('arrangement', [R, M]), at('page-layout', [M]), at('pages', [R])]) }),
+    Object.freeze({ id: 'zoom', items: Object.freeze([at('zoom', [R, M], { label: 'Zoom', icon: 'zoom', submenu: Object.freeze(['zoom-in', 'zoom-out', 'zoom-reset']) })]) }),
+    Object.freeze({ id: 'focus', items: Object.freeze([at('focus-mode', [R, M])]) }),
+    Object.freeze({ id: 'display', items: Object.freeze([at('tidy', [R, M]),
+      at('toolbar-menu', [M], { label: 'Toolbar', submenu: Object.freeze(['toolbar', 'toolbar-customize']) }), at('grammarly', [M])]) }),
+    Object.freeze({ id: 'comments', items: Object.freeze([at('show-resolved', [R, M]), at('preview-comments', [R, M])]) }),
+    Object.freeze({ id: 'modes', items: Object.freeze([at('plain', [R, M]), at('proofread', [R, M])]) }),
+    Object.freeze({ id: 'host', items: Object.freeze([]) }),
+    Object.freeze({ id: 'palette', items: Object.freeze([at('palette', [R, M])]) })
   ])
 });
 
-/** The families of commands: the two rows' (format, insert), and View's, which is in its menu only. */
+/** The families of commands, one for each row: format, insert, and view. */
 export const FAMILIES = Object.freeze(Object.keys(LAYOUT));
 
 const DEFS = new Map(COMMAND_DEFS.map(d => [d.id, d]));
@@ -233,7 +276,7 @@ export function groupOf(name, id, extra = []) {
  */
 export function contextPlace(contextId) {
   let order = 0;
-  for (const name of ROWS) {
+  for (const name of CONTEXT_FAMILIES) {
     for (const g of family(name)) {
       for (const it of g.items) {
         order++;
@@ -249,7 +292,7 @@ export function contextPlace(contextId) {
 /** The context submenus' sections, in order: { format: [...group ids], insert: [...], break: ['break'] }. */
 export function contextSections() {
   const out = {};
-  for (const name of ROWS) {
+  for (const name of CONTEXT_FAMILIES) {
     out[name] = family(name).map(g => g.id);
     for (const g of family(name)) for (const it of g.items) if (it.submenu) out[it.id] = [it.id];
   }
@@ -314,8 +357,9 @@ export function layoutList(groups) {
 }
 
 /**
- * A stored toolbar layout, checked: `{ format: [ids], insert: [ids] }`, each the commands shown in that row, in order,
- * with TOOLBAR_DIVIDER (`'|'`) where a divider goes. A row left out (or not a list) is the default; unknown ids and
+ * A stored toolbar layout, checked: `{ format: [ids], insert: [ids], view: [ids] }`, each the commands shown in that
+ * row, in order, with TOOLBAR_DIVIDER (`'|'`) where a divider goes. A row left out (or not a list) is the default (so a
+ * layout stored before the view row existed shows the view row's defaults); unknown ids and
  * repeats are dropped, and dividers tidied (tidyDividers). Anything else gives null (the defaults). Never throws: a
  * layout stored by another version reads as well as it can.
  */

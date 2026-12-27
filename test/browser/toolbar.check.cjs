@@ -6,7 +6,10 @@
 //   - the menubar reads File, Edit, View, Format, Insert, Tools;
 //   - the Format and Insert menus, as drawn, have the rows' order and groups for the commands both have (the guard
 //     test, test/commands.test.js, checks the layout; this checks the page);
-//   - at 1280, 900, 600, and 400 px the rows wrap only at their dividers: no group split across lines (unless the group
+//   - the View menu, as drawn, agrees with the view row (each menu button standing for its submenu), every View
+//     command that can be a button is one (a name, a tooltip, an icon; toggles pressed or not), and Customize… edits
+//     the view row (a layout kept before it existed shows its defaults; Restore defaults);
+//   - at 1280, 900, 600, and 400 px the rows (the view row too) wrap only at their dividers: no group split across lines (unless the group
 //     alone is wider than a line), no divider at the start of a line, every button inside the window, and Box in view;
 //   - View → Toolbar → Customize…: the checkbox focus ring only from the keyboard, round the whole line; a row per
 //     disclosure (Format open) with its summary; no Move up / Move down buttons; a button hidden and one added; Box
@@ -93,6 +96,35 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await page.close();
   });
 
+  // The view row is the View menu's commands as buttons (Randal, 27 Dec 2026), so the menu as drawn and the row agree:
+  // a menu button stands for its menu's items (Zoom for Zoom ▸, Arrangement for Arrangement ▸), Pages for Layout ▸.
+  await check('the View menu, as drawn, has the view row\'s order and groups; every button-able View command is a button', async () => {
+    const page = await open(context);
+    await page.evaluate(() => { localStorage.removeItem('draft-inator:toolbar'); });
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready);
+    const rows = await measure(page);
+    assert.equal(rows.length, 3, 'three rows: format, insert, view');
+    const stands = { zoom: ['zoom-in', 'zoom-out', 'zoom-reset'], arrangement: ['layout', 'layout-toggle'], pages: ['view-web', 'view-pages'] };
+    const row = rows[2].map(g => ({ group: g.group, items: g.cmds.flatMap(id => (stands[id] || [id]).map(x => ({ id: x }))) }));
+    const drawn = (await menuGroups(page, 'View')).map(ids => ({ items: [...new Set(ids)].map(id => ({ id })) }));
+    assert.deepEqual(compareSurfaces(drawn, row), [], 'View');
+    const { familyCommands, commandDef } = await import(path.join(__dirname, '../../src/editor/commands.js'));
+    const shown = new Set(rows[2].flatMap(g => g.cmds));
+    const offeredHere = { tidy: true, 'show-resolved': true, 'preview-comments': true, arrangement: true, pages: true };
+    for (const x of familyCommands('view')) if (!commandDef(x.id).menuOnly && (offeredHere[x.id] ?? true)) assert.ok(shown.has(x.id), `${x.id} in the view row`);
+    // Each a real button with a name, a tooltip, and an icon; the toggles with aria-pressed, the menu buttons aria-haspopup.
+    for (const b of await page.locator('.di-row-view button[data-cmd]').all()) {
+      const d = commandDef(await b.getAttribute('data-cmd'));
+      assert.ok(await b.getAttribute('aria-label'), d.id);
+      assert.ok(await b.getAttribute('title'), d.id);
+      assert.equal(await b.locator('svg.di-icon').count(), 1, `${d.id} has an icon`);
+      if (d.toggle) assert.match(await b.getAttribute('aria-pressed'), /^(true|false)$/, d.id);
+      if (d.menuButton) assert.equal(await b.getAttribute('aria-haspopup'), 'menu', d.id);
+    }
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   for (const width of [1280, 900, 600, 400]) {
     await check(`${width} px: the rows wrap at their dividers, never inside a group, and Box stays in view`, async () => {
       const page = await open(context, width);
@@ -110,7 +142,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
       }
       const box = await page.locator('.di-row-insert [data-cmd=box]').boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width, 'Box in view');
-      console.log(`     lines: format ${lines[0]}, insert ${lines[1]}`);
+      console.log(`     lines: format ${lines[0]}, insert ${lines[1]}, view ${lines[2]}`);
       if (SHOTS && width === 600) await page.screenshot({ path: path.join(SHOTS, 'toolbar-wrap-600.png'), clip: { x: 0, y: 0, width: 600, height: 300 } });
       await page.close();
     });
@@ -274,6 +306,37 @@ const menuGroups = (page, name) => page.evaluate(name => {
     assert.ok(cmds.includes('strike') && !cmds.includes('h1') && cmds.indexOf('box') > cmds.indexOf('rule'), 'the defaults again');
     assert.deepEqual(await insertGroups(page), ['equation figure table', 'footnote citation reference comment', 'rule break-page box', 'edit']);
     assert.equal(await page.evaluate(() => localStorage.getItem('draft-inator:toolbar')), null, 'the stored layout forgotten');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  await check('Customize…: the view row, editable like the others; a layout kept before it existed shows its defaults', async () => {
+    const page = await open(context);
+    // A layout stored by an older version: format and insert only.
+    await page.evaluate(() => localStorage.setItem('draft-inator:toolbar', JSON.stringify({ format: ['bold', 'italic'], insert: ['box'] })));
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready); await page.waitForTimeout(100);
+    const viewCmds = () => page.evaluate(() => [...document.querySelectorAll('.di-row-view [data-cmd]')].map(b => b.dataset.cmd));
+    assert.ok((await viewCmds()).includes('focus-mode') && (await viewCmds()).includes('zoom'), 'the view row\'s defaults');
+    const dialog = await openCustomize(page);
+    const view = dialog.locator('details[data-row=view]');
+    assert.equal(await view.locator('summary .di-disclosure-label').innerText(), 'View row');
+    assert.match(await view.locator('.di-disclosure-sum').innerText(), /^\d+ shown/);
+    await view.locator('> summary').click();
+    assert.equal(await view.locator('li[data-cmd="zoom"]').count(), 1, 'Zoom is one line');
+    assert.equal(await view.locator('li[data-cmd^="zoom-"]').count(), 0, 'its steps are not');
+    await dialog.getByRole('checkbox', { name: 'Proofread: just the prose' }).uncheck();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    assert.ok(!(await viewCmds()).includes('proofread'), 'hidden from the row');
+    assert.equal(await page.getByRole('menuitem', { name: 'Proofread: just the prose', includeHidden: true }).count(), 1, 'still in the View menu');
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('draft-inator:toolbar')));
+    assert.ok(Array.isArray(stored.view) && !stored.view.includes('proofread'));
+    // Restore defaults for the view row brings it back.
+    const again = await openCustomize(page);
+    await again.locator('details[data-row=view]').evaluate(d => { d.open = true; });
+    await again.locator('details[data-row=view]').getByRole('button', { name: /Restore/ }).click();
+    await again.getByRole('button', { name: 'Save' }).click();
+    assert.ok((await viewCmds()).includes('proofread'));
+    await page.evaluate(() => localStorage.removeItem('draft-inator:toolbar'));
     assert.deepEqual(page.errors, []);
     await page.close();
   });

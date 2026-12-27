@@ -44,7 +44,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
 | `edit` | `{ undo, redo, cut, copy, paste, selectAll, find, findInVersions }` or `false` | The Edit menu (`resolveEditMenu`): each `true`, `false` (absent), or your function. `find: false` (or `edit: false`) leaves ⌘F, ⌘G, and ⇧⌘G to the browser; Find in versions… needs the editor's own Versions panel. Default: all on |
 | `contextMenu` | `{ items: [{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }] }` or `false` | The text's context menu ([editor.md](editor.md#the-context-menu)): your items after the editor's; `false` leaves the browser's own menu. Alt (Option) with a right-click always gives the browser's |
-| `toolbarStore` | `{ get(), set(layout \| null) }` (either may return a promise) | Where a writer's own toolbar layout is kept (View → Toolbar → Customize…; `layout` is `{ format: [ids], insert: [ids] }`, the buttons each row shows, in order, `'|'` for a divider; `null` is the default, after Restore defaults). Default: this browser's `localStorage`, under `draft-inator:toolbar`, one layout per person across documents ([editor.md](editor.md#commands-and-the-toolbar)) |
+| `toolbarStore` | `{ get(), set(layout \| null) }` (either may return a promise) | Where a writer's own toolbar layout is kept (View → Toolbar → Customize…; `layout` is `{ format: [ids], insert: [ids], view: [ids] }`, the buttons each row shows (a row left out is its default, so a layout kept before the view row existed shows the view row's defaults), in order, `'|'` for a divider; `null` is the default, after Restore defaults). Default: this browser's `localStorage`, under `draft-inator:toolbar`, one layout per person across documents ([editor.md](editor.md#commands-and-the-toolbar)) |
+| `toolbarRows` | `{ format?, insert?, view? }` | `false` leaves that row of buttons out altogether: not drawn, and not in View → Toolbar → Customize…. Its commands stay in their menu (and the palette). Default: all three rows ([editor.md](editor.md#commands-and-the-toolbar)) |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
@@ -687,13 +688,16 @@ to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marke
 
 ### commands.js
 
-The editor's commands, defined once, and the one layout the Format and Insert menus, the two rows of buttons, and the
-context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
-`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, view?, check? }`;
-`view`: a View command whose key view-modes.js reads; `check`: a menu checkbox), `LAYOUT`
+The editor's commands, defined once, and the one layout the View, Format, and Insert menus, the three rows of buttons,
+and the context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
+`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, view?, check?, radio?, menuButton?, toggle? }`;
+`view`: a View command, whose key is never read as a letter in the text; `check`: a menu checkbox; `menuButton`: a row
+button that opens a menu of choices (Align, Zoom, Arrangement); `toggle`: a row button that is on or off,
+`aria-pressed`), `LAYOUT`
 (`{ format, insert, view }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
-`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`format`, `insert`), `FAMILIES` (`format`,
-`insert`, `view`: View's Zoom ▸ and Focus mode, in its menu only), `MENUBAR_ORDER` (File, Edit,
+`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`format`, `insert`, `view`: the rows of buttons,
+each its family's), `ROW_LABELS` (each row's name: "View row"), `CONTEXT_FAMILIES` (`format`, `insert`: the families in
+the context menu), `FAMILIES` (`format`, `insert`, `view`), `MENUBAR_ORDER` (File, Edit,
 View, Format, Insert, Tools), `commandDef(id)`, `glyphName(glyph, label)` ("x², Superscript"),
 `buttonText(def, keyName)` (`{ label, name, tooltip }`), `layoutFor(family, surface, { has, ids, extra })` (a surface's groups: `[{
 group, items }]`, what isn't offered left out), `familyCommands(family, { has, extra })`, `groupOf(family, id, extra)`,

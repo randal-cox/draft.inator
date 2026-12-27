@@ -21,10 +21,28 @@
   browser" (`kept`) is off by default where the host owns saving (`file: { save: false }`, or a versions store of its
   own); the draft is still kept, only not said. The demo keeps it. Under about 500 px wide the line collapses to the
   word count, with the rest on hover or with its … button.
-- **Commands:** View's Zoom ▸ and Focus mode come from the command registry (`commands.js`: a `view` family, menu only,
-  `FAMILIES`), and the guard test checks the View menu draws them from it. New pure module `view-modes.js` (zoom
-  math, the keys, the paragraph at the caret, status resolution), with `test/view-modes.test.js` and
-  `test/browser/view-modes.check.cjs`.
+- **The view row** (Randal, 27 Dec 2026, after trying this: "we definitely need this in the button bar. The focus mode
+  is pretty pleasant, actually!", then "the View menu gets put into a row of buttons like Format and Insert. And
+  automatically. But allowing the user to edit this."). A third row of buttons, under Format and Insert, filled from
+  the View menu: Arrangement (a menu button: the host's arrangements, the current one checked, and Show or hide the
+  preview) and Pages (pressed in Pages layout, where Web and Pages are both offered) | **Zoom** | **Focus mode** |
+  Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette. A button that is on or
+  off is a toggle (`aria-pressed`), kept in step with its menu item and its key. **Zoom** is one menu button, as Align
+  is (#186): its face the percent of the pane it acts on (the one last focused, or the only one shown), its menu Zoom
+  in, Zoom out, 80% to 200%, and Reset to 100%. One control rather than −/+ with the percent between them, because
+  every row item is one control (one tab stop, one line in Customize…), and the menu offers every size as well as a
+  step. The menu's only, on purpose: Show buttons, Customize…, Grammarly, and Zoom's steps. Customize… edits the view
+  row like the others (reorder, hide, dividers, Restore defaults); a layout kept before it existed shows its defaults.
+  It wraps at its dividers like the other rows. A host can leave a row out with the new `toolbarRows` option
+  (`{ view: false }`, or `format`, `insert`); the demo takes `?rows=format,insert`.
+- **Commands:** the View menu is drawn from the command registry like Format and Insert (`commands.js`: the `view`
+  family, now a row: `ROWS` is `format`, `insert`, `view`; `ROW_LABELS`, `CONTEXT_FAMILIES`; `toggle` on a
+  definition), so adding a View command to `LAYOUT.view` reaches the menu, the row, Customize…, and the palette at
+  once. Guard tests: every View command that can be a button is in the view row and Customize…, the View menu and the
+  row agree, and editor.js writes no View item by hand. New pure module `view-modes.js` (zoom math, the keys, the
+  paragraph at the caret, status resolution), with `test/view-modes.test.js` and `test/browser/view-modes.check.cjs`
+  (now with the view row's Zoom, Focus mode, Arrangement, Pages, and `toolbarRows`); the toolbar, toolbar-names, and
+  palette checks cover the view row too.
 
 - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
   `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …

@@ -29,8 +29,8 @@ import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortc
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
-import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS } from './commands.js';
-import { readZoom, zoomStep, zoomScale, zoomLabel, zoomKey, focusKey, paragraphAt, typewriterTop, resolveStatus, hostOwnsSaving, statusCounts, textareaFocusLayer } from './view-modes.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, MENUBAR_ORDER, ROWS, ROW_LABELS } from './commands.js';
+import { ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, clampZoom, readZoom, zoomStep, zoomScale, zoomLabel, zoomKey, focusKey, paragraphAt, typewriterTop, resolveStatus, hostOwnsSaving, statusCounts, textareaFocusLayer } from './view-modes.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
@@ -632,7 +632,20 @@ export function mountEditor(root, options = {}) {
     // Its submenus: Insert ▸ a plus, Format ▸ a letter T.
     insert: 'M12 5v14M5 12h14',
     format: 'M5 7V4h14v3M12 4v16M9 20h6',
-    move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'
+    move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+    // The view row and the View menu: two panes (Arrangement), two sheets (Pages), a lens with a plus (Zoom), a
+    // viewfinder round a line (Focus mode), a chip (Tidy), a bubble with a tick (resolved comments), an eye (comments
+    // in the preview), a page of lines (Plain), lines and a tick (Proofread), and a box with a slash (the palette, ⌘/).
+    arrangement: 'M3 5h18v14H3zM12 5v14',
+    pages: 'M7 3h9l3 3v12H7zM16 3v3h3M4 7v14h11',
+    zoom: 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM10.5 8v5M8 10.5h5',
+    'focus-mode': 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8',
+    tidy: 'M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM8.5 12h5',
+    'show-resolved': 'M4 5h16v11H10l-4 3.5V16H4zM8.5 10.5l2.5 2.5 4.5-4.5',
+    'preview-comments': 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+    plain: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
+    proofread: 'M4 7h9M4 12h6M4 17h5M13 15l3 3 5-6',
+    palette: 'M4 5h16v14H4zM13.5 8.5l-3 7'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -657,10 +670,6 @@ export function mountEditor(root, options = {}) {
   const layoutItems = LAYOUTS.filter(l => OFFERED_LAYOUTS.includes(l.id)).map(l => mi('layout', l.label, { kind: 'menuitemradio', keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES[l.id], extra: { 'data-layout': l.id } }));
   const toggleName = toggleLabel(OFFERED_LAYOUTS);
   const layoutToggleItem = toggleName && mi('layout-toggle', toggleName, { keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES.toggle });
-  const tidyItem = o.tidy?.codemirror && mi('tidy', 'Tidy: markers as chips', { kind: 'menuitemcheckbox' });
-  const toolbarItem = mi('toolbar', 'Show buttons', { kind: 'menuitemcheckbox' });
-  // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
-  const grammarlyItem = mi('grammarly', 'Grammarly', { kind: 'menuitemcheckbox', extra: { hidden: true } });
   // View → Layout: the preview as a web page, or as pages (paginate.js). The app decides which it starts with and which
   // it offers (the `pageView` option); the writer can switch. A view setting: never saved in the page.
   const PAGE_VIEW = (() => {
@@ -671,10 +680,6 @@ export function mountEditor(root, options = {}) {
   })();
   let pageView = 'web';   // set to PAGE_VIEW.start once the pages are built (below)
   const viewItems = PAGE_VIEW.offer.map(v => mi('view-' + v, v === 'web' ? 'Web: flowing, as a site shows it' : 'Pages: as it prints', { kind: 'menuitemradio', extra: { 'data-view': v } }));
-  // Comments in view (Randal, 26 Dec 2026): resolved threads hidden unless asked for, and a way to read the preview
-  // without any highlights. Both remembered for the session.
-  const showResolvedItem = COMMENTS_ON && mi('show-resolved', 'Show resolved comments', { kind: 'menuitemcheckbox' });
-  const previewCommentsItem = COMMENTS_ON && mi('preview-comments', 'Show comments in preview', { kind: 'menuitemcheckbox' });
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
   // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
@@ -687,24 +692,35 @@ export function mountEditor(root, options = {}) {
   const submenu = (label, items, iconName) => { const sub = makeSub(label, items, iconName); subs.push(sub); return sub.wrap; };
   // Arrangement: the ways to lay out the panes, one chosen.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', [...layoutItems, sep(), layoutToggleItem].filter(Boolean));
-  // View → Toolbar ▸: the buttons shown or not, and Customize… (which buttons each row shows, in what order).
-  const toolbarSub = submenu('Toolbar', [toolbarItem, mi('toolbar-customize', 'Customize…')]);
   // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
   // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
   // and groups can't drift apart. What this editor offers: the blocks the page loaded, math, and the host's `insert`.
   const REG = createCommandRegistry({ fallback: id => COMMANDS[id]?.() });
-  const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite, comments: COMMENTS_ON, pages: PAGE_VIEW.offer.includes('pages') };
+  const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite, comments: COMMENTS_ON, pages: PAGE_VIEW.offer.includes('pages'),
+    tidy: !!o.tidy?.codemirror, arrangement: layoutItems.length > 1, pageViews: PAGE_VIEW.offer.length > 1, palette: !COMMENT_ONLY };
   const offers = id => { const d = REG.get(id); return !!d && !INSERT_OFF.has(id) && (!d.needs || NEEDS[d.needs]); };
   const menuItems = {};
-  // A family's menu (Format, Insert): its groups, a separator between them; a submenu where the layout has one
-  // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line).
-  const menuFrom = name => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
-    ...g.items.map(it => (it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label, { key: REG.get(id).key, kind: REG.get(id).radio ? 'menuitemradio' : 'menuitem' }))), it.icon)
-      : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key, kind: REG.get(it.id).check ? 'menuitemcheckbox' : 'menuitem' }))))]).filter(Boolean);
+  // A family's menu (View, Format, Insert): its groups, a separator between them; a submenu where the layout has one
+  // (Insert → Break: page, column, section, and stop-wrapping breaks, each its own line). `drawn`: entries the editor
+  // draws itself, by id (View → Arrangement ▸ and Layout ▸, which list what the host offers).
+  const kindOf = d => (d.radio ? 'menuitemradio' : d.check ? 'menuitemcheckbox' : 'menuitem');
+  const menuFrom = (name, drawn = {}) => layoutFor(name, 'menu', { has: offers, extra: REG.extra() }).flatMap((g, k) => [k && sep(),
+    ...g.items.map(it => (drawn[it.id] ? drawn[it.id]
+      : it.submenu ? submenu(it.label, it.submenu.map(id => (menuItems[id] = mi(id, REG.get(id).label, { key: REG.get(id).key, kind: kindOf(REG.get(id)) }))), it.icon)
+        : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key, kind: kindOf(REG.get(it.id)) }))))]).filter(Boolean);
   const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
-  // View's own commands (commands.js, the view family): Zoom ▸ (in, out, actual size) and Focus mode.
-  const viewMenu = menuFrom('view');
+  // View, from the view family (commands.js) as Format and Insert are, so the View menu and the view row can't drift
+  // apart: Arrangement ▸ and Layout ▸ (drawn here, from what the host offers), Zoom ▸, Focus mode, Tidy, Toolbar ▸
+  // (Show buttons, Customize…), Grammarly, the comments' two settings, Plain, Proofread, and the command palette.
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
+  const viewMenu = menuFrom('view', { arrangement: arrangeSub, 'page-layout': viewSub });
+  const tidyItem = menuItems.tidy || null, toolbarItem = menuItems.toolbar;
+  // Only shown once the Grammarly extension is seen in this browser (it marks the page): no setting for what isn't there.
+  const grammarlyItem = menuItems.grammarly;
+  grammarlyItem.hidden = true;
+  // Comments in view (Randal, 26 Dec 2026): resolved threads hidden unless asked for, and a way to read the preview
+  // without any highlights. Both remembered for the session.
+  const showResolvedItem = menuItems['show-resolved'] || null, previewCommentsItem = menuItems['preview-comments'] || null;
   // Edit the block at the cursor: for the text as written; with Tidy on, a chip is clicked instead, so it hides.
   const editItem = menuItems.edit || null;
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not grayed.
@@ -749,9 +765,7 @@ export function mountEditor(root, options = {}) {
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
       EDIT.find && mi('find', 'Find…', { key: typeof EDIT.find === 'function' ? null : 'F' }), EDIT.findInVersions && mi('find-versions', 'Find in versions…')]],
-    ['View', [arrangeSub, viewSub, sep(), ...viewMenu, sep(), tidyItem, toolbarSub, grammarlyItem, sep(), showResolvedItem, previewCommentsItem, sep(),
-      mi('plain', 'Plain: just the text'), mi('proofread', 'Proofread: just the prose'), sep(),
-      COMMENT_ONLY ? null : mi('palette', 'Command palette…', { keyText: MAC ? '⌘/' : 'Ctrl+/' })]],
+    ['View', viewMenu],
     ['Format', formatMenu],
     ['Insert', insertMenu],
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
@@ -805,20 +819,47 @@ export function mountEditor(root, options = {}) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault(); openAlignMenu({ button: alignButton, last: e.key === 'ArrowUp' });
   });
+  // The view row's two menu buttons (commands.js `menuButton`), drawn once like Align and kept when the rows are
+  // redrawn: Zoom, showing the size of the pane it acts on (openZoomMenu), and Arrangement (openArrangeMenu).
+  const menuButton = (id, faceEls) => {
+    const b = el('button', { type: 'button', class: 'di-menu-tb di-' + id + '-button', 'data-cmd': id, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+      'aria-label': REG.get(id).label, title: REG.get(id).title }, [...faceEls, el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
+    b.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault(); COMMANDS[id]({ last: e.key === 'ArrowUp' });
+    });
+    return b;
+  };
+  const zoomButton = menuButton('zoom', [icon('zoom'), el('span', { class: 'di-tb-label di-zoom-pct', text: '100%' })]);
+  const arrangeButton = menuButton('arrangement', [icon('arrangement')]);
+  // A toggle (commands.js `toggle`: Focus mode, Tidy, Pages, the comments' settings) shows its state as pressed
+  // (aria-pressed), kept here so a redrawn row shows it too; its menu item is checked the same (showPressed).
+  const pressedNow = {};
+  function showPressed(id, on) {
+    pressedNow[id] = !!on;
+    menuItems[id]?.setAttribute('aria-checked', String(!!on));
+    for (const b of toolbar.querySelectorAll(`.di-row [data-cmd="${id}"]`)) b.setAttribute('aria-pressed', String(!!on));
+  }
   const rowButton = id => {
     if (id === 'edit') return editButton;
     if (id === 'align') return alignButton;
+    if (id === 'zoom') return zoomButton;
+    if (id === 'arrangement') return arrangeButton;
     const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
     return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
-      { 'aria-label': t.name, ...(d.className && { class: d.className }) });
+      { 'aria-label': t.name, ...(d.className && { class: d.className }), ...(d.toggle && { 'aria-pressed': String(!!pressedNow[id]) }) });
   };
   const formatRow = el('div', { class: 'di-toolbar di-row-format', role: 'toolbar', 'aria-label': 'Formatting' });
   const insertRow = el('div', { class: 'di-toolbar di-row-insert di-blocks', role: 'toolbar', 'aria-label': 'Insert' });
-  const ROW_ELS = { format: formatRow, insert: insertRow };
+  const viewRow = el('div', { class: 'di-toolbar di-row-view', role: 'toolbar', 'aria-label': 'View' });
+  const ROW_ELS = { format: formatRow, insert: insertRow, view: viewRow };
+  // The host may leave a row out altogether (`toolbarRows: { view: false }`): not drawn, and not in Customize….
+  const ROW_ON = row => !(o.toolbarRows && typeof o.toolbarRows === 'object' && o.toolbarRows[row] === false);
+  const SHOWN_ROWS = ROWS.filter(ROW_ON);
   let userToolbar = null;   // the writer's own layout (normalizeToolbarLayout), or null: the default
   const toolbarStore = createToolbarStore(o.toolbarStore);
   function drawRows() {
-    for (const row of ROWS) {
+    for (const row of SHOWN_ROWS) {
       ROW_ELS[row].replaceChildren(...rowLayout(row, userToolbar, { has: offers, extra: REG.extra() })
         .map(g => el('div', { class: 'di-group', 'data-group': g.group }, g.items.map(it => rowButton(it.id)))));
     }
@@ -826,10 +867,10 @@ export function mountEditor(root, options = {}) {
   drawRows();
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
   // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
-  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, el('div', { class: 'di-row' }, [formatRow]), el('div', { class: 'di-row' }, [insertRow])]);
+  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, ...SHOWN_ROWS.map(row => el('div', { class: 'di-row' }, [ROW_ELS[row]]))]);
   // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
   // pane exists, below); Insert keeps Comment… alone.
-  if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; root.classList.add('di-comment-only'); }
+  if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; viewRow.hidden = true; root.classList.add('di-comment-only'); }
   // The limit meter (limits.js): a thin bar between the menus and the text, shown only when the document has a limit
   // (words, characters, paragraphs, or pages, from any layer of its settings), and not at all with `meter: false`.
   // It shows the limit closest to full, as a bar and a small percent; hovering or focusing it shows every limit, in
@@ -1921,6 +1962,10 @@ export function mountEditor(root, options = {}) {
     'zoom-in': () => zoomBy(1),
     'zoom-out': () => zoomBy(-1),
     'zoom-reset': () => zoomBy(0),
+    // The view row's menu buttons: a click (or Down, Up) opens the choice; a second click closes it.
+    zoom: ({ last = false } = {}) => (rowPop?.button === zoomButton ? closeRowMenu(true) : openZoomMenu(last)),
+    arrangement: ({ last = false } = {}) => (rowPop?.button === arrangeButton ? closeRowMenu(true) : openArrangeMenu(last)),
+    pages: () => setPageView(pageView === 'pages' ? 'web' : 'pages'),
     'focus-mode': () => setFocusMode(!focusMode),
     // Prose only, for Grammarly: markers, math, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
@@ -2074,14 +2119,14 @@ export function mountEditor(root, options = {}) {
   let showResolved = viewKept().resolved === true, previewComments = viewKept().preview !== false;
   function setShowResolved(on, quiet) {
     showResolved = !!on;
-    showResolvedItem?.setAttribute('aria-checked', String(showResolved));
+    showPressed('show-resolved', showResolved);
     keepView();
     if (source.tidy) source.refresh?.();
     if (!quiet) { render(); announce(showResolved ? 'Resolved comments shown.' : 'Resolved comments hidden.'); }
   }
   function setPreviewComments(on, quiet) {
     previewComments = !!on;
-    previewCommentsItem?.setAttribute('aria-checked', String(previewComments));
+    showPressed('preview-comments', previewComments);
     keepView();
     if (!quiet) { render(); announce(previewComments ? 'Comments shown in the preview.' : 'No comments in the preview: the text reads clean.'); }
   }
@@ -2321,6 +2366,8 @@ export function mountEditor(root, options = {}) {
     root.dataset.layout = id;
     if (id === 'split' || id === 'stacked') layoutBack = id;
     for (const item of layoutItems) item.setAttribute('aria-checked', String(item.dataset.layout === id));
+    updateArrangeButton();
+    queueMicrotask(updateZoomButton);   // the pane Zoom acts on may have changed (after the first build: zoom is set up below)
     store.set('layout', id);
     if (!quiet) announce(`${LAYOUTS.find(l => l.id === id).label}.`);
   }
@@ -2340,7 +2387,7 @@ export function mountEditor(root, options = {}) {
     const defaults = defaultToolbarLayout(has);
     const current = Object.fromEntries(ROWS.map(row => [row, layoutList(rowLayout(row, userToolbar, has))]));
     openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current,
-      rows: ROWS.map(row => ({ id: row, label: row === 'format' ? 'Format row' : 'Insert row',
+      rows: SHOWN_ROWS.map(row => ({ id: row, label: ROW_LABELS[row],
         choices: rowChoices(row, has).map(c => ({ id: c.id, label: REG.get(c.id).label.replace(/…$/, ''), face })) })),
       save: layout => setToolbarLayout(layout) });
   }
@@ -2353,7 +2400,7 @@ export function mountEditor(root, options = {}) {
   function setTidy(on, quiet) {
     if (!source.tidy) return;
     source.setTidy(on);
-    tidyItem.setAttribute('aria-checked', String(on));
+    showPressed('tidy', on);
     updateEditButton();
     store.set('tidy', on ? '1' : '0');
     if (!quiet) announce(on ? 'Tidy: citations, figures, and math shown as chips. Click one, or press Enter just before it, to edit.' : 'Markers shown as written.');
@@ -2385,14 +2432,26 @@ export function mountEditor(root, options = {}) {
   const ZOOM_KEPT = 'draft.inator:zoom' + (docName ? ':' + docName : '');
   let zoom = (() => { try { return readZoom(sessionStorage.getItem(ZOOM_KEPT)); } catch { return readZoom(null); } })();
   let pointerPane = null, zoomNoteTimer = null;
+  // The pane last focused, for the view row's Zoom: by the time its button is pressed, focus is on the button.
+  let lastPane = null;
   writePane.addEventListener('pointerenter', () => { pointerPane = 'text'; });
   readPane.addEventListener('pointerenter', () => { pointerPane = 'preview'; });
   for (const p of [writePane, readPane]) p.addEventListener('pointerleave', () => { pointerPane = null; });
+  writePane.addEventListener('focusin', () => { if (lastPane !== 'text') { lastPane = 'text'; updateZoomButton(); } });
+  readPane.addEventListener('focusin', () => { if (lastPane !== 'preview') { lastPane = 'preview'; updateZoomButton(); } });
   function applyZoom() {
     root.style.setProperty('--di-text-zoom', String(zoomScale(zoom.text)));
     root.style.setProperty('--di-preview-zoom', String(zoomScale(zoom.preview)));
     root.dataset.textZoom = String(zoom.text);
     root.dataset.previewZoom = String(zoom.preview);
+    updateZoomButton();
+  }
+  // The Zoom button says the size of the pane it would zoom now ("Zoom: text, 120%"), its face the percent.
+  function updateZoomButton() {
+    const pane = rowZoomPane(), pct = zoom[pane], where = pane === 'preview' ? 'the preview' : 'the text';
+    zoomButton.querySelector('.di-zoom-pct').textContent = pct + '%';
+    zoomButton.setAttribute('aria-label', `Zoom ${where}, ${pct}%`);
+    zoomButton.title = `Zoom ${where} (the pane you were last in), now ${pct}%`;
   }
   applyZoom();
   function zoomPane() {
@@ -2402,10 +2461,18 @@ export function mountEditor(root, options = {}) {
     const a = document.activeElement;
     if (sourceFocused() || writePane.contains(a)) return 'text';
     if (readPane.contains(a)) return 'preview';
-    return pointerPane || 'text';
+    return pointerPane || lastPane || 'text';
   }
-  function zoomBy(dir, pane = zoomPane()) {
-    const was = zoom[pane], now = zoomStep(was, dir);
+  // The view row's Zoom acts on the pane that last had focus (focus is on the button by then), never the one the
+  // pointer passed over on its way to the button or its menu; a layout with one pane, that one.
+  function rowZoomPane() {
+    const layout = root.dataset.layout;
+    return layout === 'write' ? 'text' : layout === 'preview' ? 'preview' : lastPane || 'text';
+  }
+  function zoomBy(dir, pane = zoomPane()) { return zoomTo(zoomStep(zoom[pane], dir), pane, dir); }
+  // `dir`: the step asked for (1, -1, or 0 for Actual size), to say so at either end; null for a size chosen outright.
+  function zoomTo(pct, pane = zoomPane(), dir = null) {
+    const was = zoom[pane], now = clampZoom(pct);
     zoom = { ...zoom, [pane]: now };
     applyZoom();
     try { sessionStorage.setItem(ZOOM_KEPT, JSON.stringify(zoom)); } catch { /* kept for this page only */ }
@@ -2416,6 +2483,84 @@ export function mountEditor(root, options = {}) {
     clearTimeout(zoomNoteTimer); zoomNoteTimer = setTimeout(() => { zoomNote.hidden = true; }, 1600);
     announce(said);
     return now;
+  }
+  // ---------- The view row's menu buttons: Zoom and Arrangement ----------
+  // Each opens a menu below it, as Align's does (the WAI-ARIA menu button pattern): Up, Down, Home, End, and a letter
+  // move; Enter, Space, or a click chooses; Escape goes back to the button; Tab leaves. `entries`: `{ label, run,
+  // checked? }` (checked: a radio, drawn checked or not) or `'separator'`.
+  let rowPop = null;
+  const outsideRowMenu = e => { if (rowPop && !rowPop.menu.contains(e.target) && !rowPop.button.contains(e.target)) closeRowMenu(false); };
+  const dropRowMenu = () => closeRowMenu(false);
+  function closeRowMenu(refocus) {
+    if (!rowPop) return;
+    const { menu, button } = rowPop; rowPop = null;
+    menu.remove();
+    document.removeEventListener('pointerdown', outsideRowMenu, true);
+    window.removeEventListener('resize', dropRowMenu); window.removeEventListener('blur', dropRowMenu);
+    button.setAttribute('aria-expanded', 'false');
+    if (refocus) button.focus();
+  }
+  function openRowMenu(button, label, entries, last) {
+    closeRowMenu(false); closeAlignMenu(false); closeMenu(false); closeContextMenu(false);
+    const runs = [];
+    const menu = el('div', { class: 'di-menu di-context-menu di-row-menu', role: 'menu', tabindex: '-1', 'aria-label': label },
+      entries.map(x => (x === 'separator' ? sep() : el('button', { type: 'button', tabindex: '-1', 'data-i': String(runs.push(x.run) - 1),
+        role: x.checked == null ? 'menuitem' : 'menuitemradio', ...(x.checked != null && { 'aria-checked': String(!!x.checked) }) },
+      [el('span', { text: x.label }), x.key && el('kbd', { class: 'di-key', text: x.key, 'aria-hidden': 'true' })].filter(Boolean)))));
+    root.append(menu);
+    rowPop = { menu, button };
+    button.setAttribute('aria-expanded', 'true');
+    const r = button.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+    const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+    menu.style.left = Math.max(4, Math.min(r.left, W - w - 4)) + 'px';
+    // Below the button; above it where there is room only there; else below, scrolling, never over the button.
+    const below = H - r.bottom - 6, above = r.top - 6;
+    const down = h <= below || (h > above && below >= above), room = down ? below : above;
+    if (h > room) { menu.style.maxHeight = room + 'px'; menu.style.overflowY = 'auto'; }
+    menu.style.top = (down ? r.bottom + 2 : r.top - 2 - Math.min(h, room)) + 'px';
+    const list = () => [...menu.querySelectorAll('[role^=menuitem]')];
+    (last ? list().at(-1) : list().find(x => x.getAttribute('aria-checked') === 'true') || list()[0]).focus();
+    menu.addEventListener('keydown', e => {
+      const l = list(), i = l.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); l[e.key === 'Home' ? 0 : l.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRowMenu(true); }
+      else if (e.key === 'Tab') closeRowMenu(false);
+      else if (e.key.length === 1 && /\S/.test(e.key)) {
+        const k = e.key.toLowerCase(), next = [...l.slice(i + 1), ...l.slice(0, i + 1)].find(b => b.textContent.trim().toLowerCase().startsWith(k));
+        if (next) { e.preventDefault(); next.focus(); }
+      }
+    });
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => {
+      const b = e.target.closest('[data-i]'); if (!b) return;
+      closeRowMenu(true);
+      runs[Number(b.dataset.i)]();
+    });
+    document.addEventListener('pointerdown', outsideRowMenu, true);
+    window.addEventListener('resize', dropRowMenu); window.addEventListener('blur', dropRowMenu);
+  }
+  // Zoom: in and out a step, each size from 80% to 200% (the pane's own checked), and back to 100%. The pane is
+  // chosen when the menu opens (the one with focus before the button, or the last one), and stays that one.
+  function openZoomMenu(last) {
+    const pane = rowZoomPane(), now = zoom[pane];
+    const sizes = [];
+    for (let p = ZOOM_MIN; p <= ZOOM_MAX; p += ZOOM_STEP) sizes.push({ label: p + '%', checked: p === now, run: () => zoomTo(p, pane) });
+    openRowMenu(zoomButton, pane === 'preview' ? 'Zoom the preview' : 'Zoom the text', [
+      { label: 'Zoom in', key: keyName('+'), run: () => zoomBy(1, pane) }, { label: 'Zoom out', key: keyName('−'), run: () => zoomBy(-1, pane) }, 'separator',
+      ...sizes, 'separator', { label: 'Reset to 100%', key: keyName('0'), run: () => zoomBy(0, pane) }], last);
+  }
+  // Arrangement: the host's arrangements (the current one checked), then the toggle (⌘\), as View → Arrangement ▸.
+  function openArrangeMenu(last) {
+    const now = root.dataset.layout;
+    openRowMenu(arrangeButton, 'Arrangement', [
+      ...LAYOUTS.filter(l => OFFERED_LAYOUTS.includes(l.id)).map(l => ({ label: l.label, checked: l.id === now, key: LAYOUT_KEYS ? LAYOUT_KEY_NAMES[l.id] : '', run: () => setLayout(l.id) })),
+      ...(toggleName ? ['separator', { label: toggleName, key: LAYOUT_KEYS ? LAYOUT_KEY_NAMES.toggle : '', run: () => COMMANDS['layout-toggle']() }] : [])], last);
+  }
+  function updateArrangeButton() {
+    const l = LAYOUTS.find(x => x.id === root.dataset.layout);
+    arrangeButton.setAttribute('aria-label', l ? `Arrangement: ${l.label}` : 'Arrangement');
+    arrangeButton.title = `${REG.get('arrangement').title}${l ? ` (now: ${l.label})` : ''}`;
   }
   const modalOpen = () => { try { return !!root.querySelector('dialog:modal'); } catch { return !!root.querySelector('dialog[open]:not(.di-v-dialog)'); } };
   // ⌘+ (or ⌘=), ⌘−, and ⌘0 only while focus is inside the editor: anywhere else on the page they stay the browser's
@@ -2453,7 +2598,7 @@ export function mountEditor(root, options = {}) {
     focusMode = !!on;
     root.classList.toggle('di-focus-mode', focusMode);
     root.classList.remove('di-focus-reveal');
-    menuItems['focus-mode']?.setAttribute('aria-checked', String(focusMode));
+    showPressed('focus-mode', focusMode);
     if (source.tidy) source.setFocus?.(focusMode);
     else if (focusMode) drawFocus(true); else focusLayer.clear();
     if (focusMode) { source.focus(); drawFocusSoon(true); }
@@ -3327,6 +3472,7 @@ export function mountEditor(root, options = {}) {
     pageView = v;
     root.dataset.pageView = v;
     for (const item of viewItems) item.setAttribute('aria-checked', String(item.dataset.view === v));
+    showPressed('pages', v === 'pages');
     const pages = v === 'pages';
     preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
     if (pages) { note.hidden = true; pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }

@@ -6,6 +6,8 @@
 //   - the Superscript and Subscript buttons show "x²" and "x₂", so their names start with that (WCAG 2.5.3, Label in
 //     Name), as the Equation palette's keys do; B, I, S, and H are named Bold, Italic, Strikethrough, and Heading;
 //   - the Page break button is named "Page break", its hint in the tooltip only;
+//   - the view row's buttons are named for their command (Focus mode, Show resolved comments), toggles exposed as
+//     pressed or not, and Zoom's name holds the percent its face shows;
 //   - the Equation dialog's preview ("How it reads") is reached by Tab, scrolls with the arrow keys, and shows a ring
 //     from the keyboard and none after a click.
 const { chromium, webkit } = require('playwright');
@@ -51,6 +53,25 @@ const ring = loc => loc.evaluate(el => { const s = getComputedStyle(el); return 
       assert.equal(names['break-page'][0], 'Page break');
       assert.equal(names['break-page'][2], 'Page break (Insert, then Break, has column and section breaks)');
       await page.getByRole('button', { name: 'x², Superscript' }).waitFor();
+      assert.deepEqual(page.errors, []);
+      await context.close();
+    });
+    await check(`${engine}: the view row's buttons are named for their command; toggles say pressed, menu buttons their state`, async () => {
+      const { page, context } = await open(browser);
+      const b = cmd => page.locator(`.di-row-view [data-cmd="${cmd}"]`);
+      assert.equal(await b('focus-mode').getAttribute('aria-label'), 'Focus mode');
+      const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
+      assert.equal(await b('focus-mode').getAttribute('title'), `Focus mode: the paragraph you are in bright, the rest dimmed (${mac ? '⇧⌘F' : 'Ctrl+Shift+F'})`);
+      assert.equal(await b('show-resolved').getAttribute('aria-label'), 'Show resolved comments');
+      assert.equal(await b('preview-comments').getAttribute('aria-label'), 'Show comments in preview');
+      assert.equal(await b('palette').getAttribute('aria-label'), 'Command palette');
+      assert.equal(await b('plain').getAttribute('aria-label'), 'Plain: just the text');
+      // The zoom button's name carries what its face shows (Label in Name): the percent.
+      const z = b('zoom');
+      assert.ok((await z.getAttribute('aria-label')).includes((await z.innerText()).replace('▾', '').trim()), 'Zoom: its name holds the percent shown');
+      await page.getByRole('button', { name: 'Focus mode', pressed: false }).waitFor();
+      await b('focus-mode').click();
+      await page.getByRole('button', { name: 'Focus mode', pressed: true }).waitFor();
       assert.deepEqual(page.errors, []);
       await context.close();
     });

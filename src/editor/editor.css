@@ -98,6 +98,14 @@
 .di-editor .di-toolbar .di-align-button { gap: .1rem; padding-right: .3rem; }
 .di-tb-caret { font-size: .7em; opacity: .7; line-height: 1; }
 .di-editor .di-toolbar .di-align-button[aria-expanded="true"] { border-color: var(--di-accent); }
+/* The view row's menu buttons (Zoom, showing the percent of the pane it acts on; Arrangement), drawn like Align. */
+.di-editor .di-toolbar .di-menu-tb { gap: .25rem; padding-right: .3rem; }
+.di-editor .di-toolbar .di-menu-tb[aria-expanded="true"] { border-color: var(--di-accent); }
+.di-zoom-pct { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+/* A toggle (Focus mode, Tidy, Pages, the comments' settings): pressed, an accent border and a tinted face, so on and
+   off differ by more than color alone (the border's width and the fill). */
+.di-editor .di-toolbar button[aria-pressed="true"] { border-color: var(--di-accent); box-shadow: inset 0 0 0 1px var(--di-accent);
+  background: color-mix(in srgb, var(--di-accent) 12%, var(--di-surface)); }
 .di-icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .di-glyph { font-weight: 600; line-height: 1; }
 .di-b .di-glyph { font-weight: 800; }

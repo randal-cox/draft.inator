@@ -133,6 +133,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `meter` | `false` hides the limit meter (shown only when the document sets a limit) | On |
 | `status` | `false` hides the status line; `{ words, citations, figures, comments, problems, grammarly, kept }` turns items on or off. `kept` ("Draft kept in this browser") is off by default when you own saving (`file: { save: false }`, or your own versions store), since your Save is what counts there | All on, `kept` as said |
 | `zoomKeys` | `false` leaves ⌘+, ⌘−, and ⌘0 to the browser's page zoom even inside the editor (View → Zoom ▸ still works) | On, inside the editor only |
+| `toolbarRows` | `{ format?, insert?, view? }`: `false` leaves that row of buttons out (not drawn, not in Customize…); its commands stay in their menu and the command palette | All three rows |
 | `changeDelay` | Milliseconds typing pauses before `'change'` reports it; `0` for every keystroke | `300` |
 | `bodyOnly` | The text box holds the whole text; nothing is split off as front matter | On unless `collection` or `fields` |
 | `header` | An element of yours, shown above the toolbar and text | None |
@@ -705,6 +706,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Toolbar ▸ (Show buttons, Customize…) | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
+| The view row (View's commands as buttons: Arrangement, Pages, Zoom, Focus mode, Tidy, the comment settings, Plain, Proofread, Command palette) | On, each button where its command is offered | `toolbarRows: { view: false }` leaves it out; a writer trims it in Customize… |
 | The superscript, subscript, and strikethrough buttons | On | Not configurable yet (Format menu and buttons) |
 
 **Events instead of `.di-source`.** Prefer `editor.on('change', ({ text, source }) => …)`: it reports every change,

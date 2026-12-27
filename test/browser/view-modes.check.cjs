@@ -6,7 +6,9 @@
 // text, or the preview once clicked), each on its own, by the custom properties, with the size shown in the status
 // line, and leave the keys to the browser outside the editor (and everywhere with ?zoomkeys=off); View → Zoom ▸; focus
 // mode in the plain text box and in Tidy view (the paragraph bright, the rest dimmed, the toolbar faded until the
-// pointer moves, Escape leaving, announced); and the `status` option (off, chosen items, "kept", narrow screens).
+// pointer moves, Escape leaving, announced); the view row (Zoom, one menu button for the pane last focused; Focus mode
+// a toggle; Arrangement and Pages; a host leaving the row out); and the `status` option (off, chosen items, "kept",
+// narrow screens).
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -100,6 +102,98 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
     const focusItem = page.locator('.di-menu[aria-label="View"] [data-cmd="focus-mode"]');
     assert.equal(await focusItem.getAttribute('role'), 'menuitemcheckbox');
     assert.equal(await focusItem.getAttribute('aria-checked'), 'false');
+    await context.close();
+  });
+
+  await check('the view row: Zoom, one menu button, zooms the pane last focused, its face the percent', async () => {
+    const { page, context } = await open(browser, '?tidy=off');
+    await page.evaluate(() => sessionStorage.clear());
+    const zb = page.locator('.di-row-view button[data-cmd="zoom"]');
+    assert.equal(await zb.getAttribute('aria-haspopup'), 'menu');
+    // The preview, clicked: the button now speaks of it. Choose 150% from its menu.
+    await page.locator('.di-read').click({ position: { x: 30, y: 30 } });
+    assert.match(await zb.getAttribute('aria-label'), /^Zoom the preview, 100%$/);
+    await zb.click();
+    const m = page.locator('.di-row-menu[aria-label="Zoom the preview"]');
+    await m.waitFor();
+    assert.equal(await zb.getAttribute('aria-expanded'), 'true');
+    const labels = (await m.locator('[role^=menuitem]').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
+    assert.deepEqual(labels.filter(t => /^\d+%$/.test(t)), ['80%', '90%', '100%', '110%', '120%', '130%', '140%', '150%', '160%', '170%', '180%', '190%', '200%']);
+    assert.ok(labels[0].startsWith('Zoom in') && labels.at(-1).startsWith('Reset to 100%'), labels.join(' / '));
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), '100%', 'the current size focused, checked');
+    await m.getByRole('menuitemradio', { name: '150%' }).click();
+    assert.deepEqual(await zoomOf(page), { text: '100', preview: '150' }, 'the preview only');
+    assert.equal(await zb.locator('.di-zoom-pct').innerText(), '150%');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.cmd), 'zoom', 'focus back on the button');
+    // The keyboard: Down opens it; Zoom in (the first) zooms the same pane a step; Escape closes and keeps focus.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Home'); await page.keyboard.press('Enter');
+    assert.equal((await zoomOf(page)).preview, '160');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.di-row-menu').count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.cmd), 'zoom');
+    // Into the text: the button follows it, and Reset sets the text back to 100%.
+    await page.locator('textarea.di-source').click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+=' : 'Control+=');
+    assert.match(await zb.getAttribute('aria-label'), /^Zoom the text, 110%$/);
+    await zb.click();
+    await page.locator('.di-row-menu').getByRole('menuitem', { name: /^Reset to 100%/ }).click();
+    assert.deepEqual(await zoomOf(page), { text: '100', preview: '160' });
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('the view row: Focus mode a toggle (aria-pressed), with the menu and the key; Pages, Arrangement', async () => {
+    const { page, context } = await open(browser, '?tidy=off');
+    const fb = page.locator('.di-row-view button[data-cmd="focus-mode"]');
+    assert.equal(await fb.getAttribute('aria-pressed'), 'false');
+    assert.equal(await fb.getAttribute('aria-label'), 'Focus mode');
+    await fb.click();
+    assert.equal(await fb.getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.evaluate(() => document.querySelector('.di-editor').classList.contains('di-focus-mode')));
+    await menu(page, 'View').click();
+    assert.equal(await page.locator('.di-menu[aria-label="View"] [data-cmd="focus-mode"]').getAttribute('aria-checked'), 'true', 'the menu agrees');
+    await page.keyboard.press('Escape');
+    await page.locator('textarea.di-source').click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+F' : 'Control+Shift+F');
+    assert.equal(await fb.getAttribute('aria-pressed'), 'false', 'the key turns the button off too');
+    // Arrangement: a menu button with the arrangements, the current one checked.
+    const ab = page.locator('.di-row-view button[data-cmd="arrangement"]');
+    if (await ab.count()) {
+      await ab.click();
+      const m = page.locator('.di-row-menu[aria-label="Arrangement"]');
+      await m.waitFor();
+      const radios = m.getByRole('menuitemradio');
+      assert.ok(await radios.count() > 1);
+      await radios.last().click();
+      assert.match(await ab.getAttribute('aria-label'), /^Arrangement: /);
+      await page.locator('.di-row-view button[data-cmd="arrangement"]').click();
+      await page.locator('.di-row-menu').getByRole('menuitemradio').first().click();
+    }
+    // Pages: a toggle where both page views are offered.
+    const pb = page.locator('.di-row-view button[data-cmd="pages"]');
+    if (await pb.count()) {
+      await pb.click();
+      assert.equal(await pb.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.evaluate(() => document.querySelector('.di-editor').dataset.pageView), 'pages');
+      await pb.click();
+      assert.equal(await page.evaluate(() => document.querySelector('.di-editor').dataset.pageView), 'web');
+    }
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('toolbarRows: a host leaves the view row out (?rows=format,insert); its commands stay in View', async () => {
+    const { page, context } = await open(browser, '?rows=format,insert');
+    assert.equal(await page.locator('.di-row-view').count(), 0);
+    assert.equal(await page.locator('.di-row-format').count(), 1);
+    await menu(page, 'View').click();
+    assert.equal(await page.locator('.di-menu[aria-label="View"] [data-cmd="focus-mode"]').count(), 1);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.querySelector('[data-cmd="toolbar-customize"]').click());
+    await page.locator('dialog.di-toolbar-dialog').waitFor();
+    assert.equal(await page.locator('dialog.di-toolbar-dialog details[data-row=view]').count(), 0, 'not in Customize…');
+    assert.deepEqual(page.errors, []);
     await context.close();
   });
 
