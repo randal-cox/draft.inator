@@ -81,12 +81,22 @@ const SECRET = 'This sentence is for the referee';
     await td.getByRole('button', { name: 'Reply' }).click();   // empty: refused with a message, nothing added
     assert.match(await td.locator('.di-error').textContent(), /Write a reply first/);
     assert.equal(await td.locator('.di-comment-message').count(), 2);
+    // Resolving closes the thread (Randal, round 3); opened again, it says who resolved it, and Reopen keeps it open.
     await td.getByRole('button', { name: 'Resolve' }).click();
+    await td.waitFor({ state: 'detached' });
+    await page.evaluate(id => window.draftEditor.openComments() && null, t.id);
+    const lr = page.locator('dialog.di-comment-list');
+    await lr.waitFor();
+    await lr.getByRole('button', { name: 'Show resolved' }).click();
+    await lr.locator(`.di-comment-row[data-id="${t.id}"]`).click();
+    await td.waitFor();
     assert.match(await td.locator('.di-comment-state').textContent(), /Resolved by Ada Quinn/);
     await td.getByRole('button', { name: 'Reopen' }).click();
     assert.match(await td.locator('.di-comment-state').textContent(), /^Open · 2 messages/);
     await td.getByRole('button', { name: 'Resolve' }).click();
-    await td.getByRole('button', { name: 'Close' }).click();
+    await td.waitFor({ state: 'detached' });
+    await lr.getByRole('button', { name: 'Show resolved' }).click();
+    await lr.getByRole('button', { name: 'Close' }).click();
     const th = await page.evaluate(id => window.draftEditor.comments().find(x => x.id === id), t.id);
     assert.equal(th.open, false);
     assert.ok(th.reopened === null || th.resolved, 'resolved last');

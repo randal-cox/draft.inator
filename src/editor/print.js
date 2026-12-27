@@ -17,6 +17,7 @@
 // pages itself, and File → Print prints those when a document needs what CSS can't do.
 
 import { BOX_CSS, checkBoxOption } from './box.js';
+import { figureWidthCSS } from './figure-width.js';
 import { ALIGN_CSS } from './align.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
 
@@ -106,7 +107,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper .fig { margin: 1.1em auto; text-align: center; }
 .di-paper .fig img { display: block; margin: 0 auto; width: auto; max-width: 100%; max-height: 13cm; height: auto; border-radius: 0; }
 .di-paper .fig.width-third { width: 33.333%; } .di-paper .fig.width-half { width: 50%; }
-.di-paper .fig.width-two-thirds { width: 66.666%; } .di-paper .fig:is(.width-full, .align-full, .align-wide) { width: 100%; margin-inline: 0; }
+.di-paper .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; } .di-paper .fig.width-two-thirds { width: 66.666%; } .di-paper .fig:is(.width-full, .align-full, .align-wide) { width: 100%; margin-inline: 0; }
 .di-paper .fig.align-left:not(.wrap) { margin-left: 0; } .di-paper .fig.align-right:not(.wrap) { margin-right: 0; }
 .di-paper .fig.align-left.wrap { float: left; margin: .2em 1.2em .6em 0; }
 .di-paper .fig.align-right.wrap { float: right; margin: .2em 0 .6em 1.2em; }
@@ -238,7 +239,7 @@ export function printCSS(o = {}) {
   const p = pageSetup(o);
   const m = p.margin;
   const face = SERIF.replace(/"/g, "'");
-  const values = boxValueCSS(o.article);
+  const values = [boxValueCSS(o.article), figureWidthCSS(o.article)].filter(Boolean).join('\n');
   const { sections, named } = printSections(o);
   const pages = pageBoxCSS(o.settings, { setup: p, title: runningTitle(o), date: formatDate(o.date, o.locale), author: o.author || '',
     sections, named, pageNumbers: o.pageNumbers !== false, face });
@@ -273,6 +274,8 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
   // A box copied from the preview carries its custom values twice: as data-di-box-* (kept: printCSS turns them into
   // rules) and as the style attribute applyBoxStyles set there, which a strict CSP refuses in the print frame.
   out = out.replace(/<aside class="di-box\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
+  // A figure's percentage width likewise (figure-width.js: data-di-fig-width stays, for figureWidthCSS).
+  out = out.replace(/<figure\b[^>]*\sdata-di-fig-width="[^"]*"[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
   out = out.replace(/\s(?:role="button"|aria-haspopup="[^"]*"|aria-expanded="[^"]*"|tabindex="-?\d+")/g, '');
   // Footnotes (markdown-extras.js): <div class="footnote">\n<hr>\n<ol>…</ol>\n</div>, at the very end.
   const notes = /<div class="footnote">\s*<hr>\s*(<ol>[\s\S]*?<\/ol>)\s*<\/div>/.exec(out);
