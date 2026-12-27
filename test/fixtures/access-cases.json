@@ -1,0 +1,775 @@
+{
+  "about": "Shared cases for {access …} passages (docs/access-cases.md): source, reader context, and host catalog; the expected copy and problems. Synthetic text only.",
+  "version": 1,
+  "hosts": {
+    "paper": {
+      "conditions": [
+        {
+          "id": "audience",
+          "label": "Audience",
+          "default": "public",
+          "values": [
+            {
+              "id": "public",
+              "label": "Public"
+            },
+            {
+              "id": "reviewer",
+              "label": "Reviewer",
+              "conceal": [
+                "authors",
+                "comments",
+                "versions"
+              ]
+            },
+            {
+              "id": "editor",
+              "label": "Editor"
+            }
+          ]
+        },
+        {
+          "id": "medium",
+          "label": "Medium",
+          "values": [
+            {
+              "id": "web",
+              "label": "Web page"
+            },
+            {
+              "id": "print",
+              "label": "Print"
+            }
+          ]
+        }
+      ]
+    },
+    "defaulted": {
+      "defaultCondition": "audience",
+      "conditions": [
+        {
+          "id": "audience",
+          "label": "Audience",
+          "default": "public",
+          "values": [
+            {
+              "id": "public"
+            },
+            {
+              "id": "reviewer",
+              "conceal": [
+                "authors"
+              ]
+            },
+            {
+              "id": "editor"
+            }
+          ]
+        },
+        {
+          "id": "medium",
+          "label": "Medium",
+          "default": "web",
+          "values": [
+            {
+              "id": "web"
+            },
+            {
+              "id": "print"
+            }
+          ]
+        }
+      ]
+    },
+    "groups": {
+      "defaultCondition": "groups",
+      "forms": [
+        "block",
+        "bare"
+      ],
+      "conditions": [
+        {
+          "id": "groups",
+          "label": "Groups",
+          "values": [
+            {
+              "id": "members"
+            },
+            {
+              "id": "studio"
+            },
+            {
+              "id": "staff"
+            }
+          ]
+        }
+      ]
+    },
+    "clash": {
+      "defaultCondition": "groups",
+      "conditions": [
+        {
+          "id": "groups",
+          "label": "Groups",
+          "values": [
+            {
+              "id": "members"
+            },
+            {
+              "id": "print"
+            }
+          ]
+        },
+        {
+          "id": "print",
+          "label": "Print run",
+          "values": [
+            {
+              "id": "first"
+            },
+            {
+              "id": "second"
+            }
+          ]
+        }
+      ]
+    },
+    "concealing": {
+      "conditions": [
+        {
+          "id": "audience",
+          "label": "Audience",
+          "values": [
+            {
+              "id": "public"
+            },
+            {
+              "id": "reviewer",
+              "conceal": [
+                "authors",
+                "comments"
+              ]
+            },
+            {
+              "id": "editor",
+              "conceal": [
+                "versions",
+                "field:affiliation"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "badConceal": {
+      "conditions": [
+        {
+          "id": "audience",
+          "values": [
+            {
+              "id": "reviewer",
+              "conceal": [
+                "authors",
+                "shoe-size"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "plain text with no passages is returned byte for byte",
+      "host": "paper",
+      "source": "Plain text, no passages.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "Plain text, no passages.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "a block: AND across conditions, OR within one (matches)",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer,editor medium:print}\nLine numbers are shown for review.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "editor",
+        "medium": "print"
+      },
+      "text": "A.\n\nLine numbers are shown for review.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "a block: AND across conditions (one condition fails, so otherwise)",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer,editor medium:print}\nLine numbers are shown for review.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "editor",
+        "medium": "web"
+      },
+      "text": "A.\n\nEveryone else.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "a block with no otherwise and no match leaves one blank line",
+      "host": "paper",
+      "source": "A.\n\n{access audience:editor}\nFor editors.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "inline: the first matching wording, else otherwise",
+      "host": "paper",
+      "source": "The study {access audience:reviewer:\"found\" | otherwise:\"we found\"} a small effect.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "The study found a small effect.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "inline: otherwise",
+      "host": "paper",
+      "source": "The study {access audience:reviewer:\"found\" | otherwise:\"we found\"} a small effect.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "The study we found a small effect.\n",
+      "problems": []
+    },
+    {
+      "name": "inline: empty wording takes the space before it",
+      "host": "paper",
+      "source": "Code is available{access audience:reviewer:\"\" | otherwise:\" on the lab site\"}.\nOne {access audience:reviewer:\"\" | otherwise:\"two\"} three.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "Code is available.\nOne three.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "cases: first match wins with a set-valued context (overlapping cases)",
+      "host": "paper",
+      "source": "{access case: audience:editor}\nEditors read this.\n{access case: audience:reviewer}\nReviewers read this.\n{access otherwise}\nEveryone else.\n{access end}\n",
+      "context": {
+        "audience": [
+          "reviewer",
+          "editor"
+        ],
+        "medium": "web"
+      },
+      "text": "Editors read this.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "cases: the order of the context set does not matter, the order of the cases does",
+      "host": "paper",
+      "source": "{access case: audience:editor}\nEditors read this.\n{access case: audience:reviewer}\nReviewers read this.\n{access otherwise}\nEveryone else.\n{access end}\n",
+      "context": {
+        "audience": [
+          "editor",
+          "reviewer"
+        ],
+        "medium": "web"
+      },
+      "text": "Editors read this.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "restrictive conceal: a less restrictive value does not cancel a more restrictive one",
+      "host": "concealing",
+      "source": "Text.\n",
+      "context": {
+        "audience": [
+          "public",
+          "reviewer",
+          "editor"
+        ]
+      },
+      "text": "Text.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "field:affiliation",
+        "versions"
+      ]
+    },
+    {
+      "name": "conceal: one value alone",
+      "host": "concealing",
+      "source": "Text.\n",
+      "context": {
+        "audience": [
+          "editor"
+        ]
+      },
+      "text": "Text.\n",
+      "problems": [],
+      "conceal": [
+        "field:affiliation",
+        "versions"
+      ]
+    },
+    {
+      "name": "the bare form binds only to the explicit default condition",
+      "host": "groups",
+      "source": "{access members, studio}\nFor members and the studio.\n{access end}\n",
+      "context": {
+        "groups": [
+          "studio"
+        ]
+      },
+      "text": "For members and the studio.\n",
+      "problems": []
+    },
+    {
+      "name": "the bare form with no default condition is a problem that asks for the qualified form",
+      "host": "paper",
+      "source": "A.\n\n{access reviewer}\nSecret.\n{access otherwise}\nPublic.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "bare-without-default",
+          "line": 3,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "name": "a bare value that is also a condition id is a clash",
+      "host": "clash",
+      "source": "A.\n\n{access print}\nFor the print run.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": [
+          "members"
+        ],
+        "print": [
+          "first"
+        ]
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "bare-clash",
+          "line": 3,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "name": "a form the host does not accept keeps its bytes and is a located problem",
+      "host": "groups",
+      "source": "A {access members:\"m\" | otherwise:\"o\"} B.\n",
+      "context": {
+        "groups": [
+          "members"
+        ]
+      },
+      "text": "A B.\n",
+      "problems": [
+        {
+          "code": "form",
+          "line": 1,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "name": "an unknown condition with otherwise present: omitted, never otherwise",
+      "host": "paper",
+      "source": "A.\n\n{access region:north}\nNorthern text.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "unknown-condition",
+          "line": 3,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "name": "an unknown value with otherwise present: omitted, never otherwise",
+      "host": "paper",
+      "source": "A {access audience:reviwer:\"r\" | otherwise:\"o\"} B.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A B.\n",
+      "problems": [
+        {
+          "code": "unknown-value",
+          "line": 1,
+          "column": 11
+        }
+      ]
+    },
+    {
+      "name": "a missing context condition with no declared default is an error",
+      "host": "paper",
+      "source": "{access medium:print}\nPrint only.\n{access otherwise}\nWeb.\n{access end}\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "",
+      "problems": [
+        {
+          "code": "missing-context",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "a missing context condition uses its declared default",
+      "host": "defaulted",
+      "source": "{access medium:print}\nPrint only.\n{access otherwise}\nWeb.\n{access end}\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "Web.\n",
+      "problems": []
+    },
+    {
+      "name": "an empty context uses only declared defaults",
+      "host": "defaulted",
+      "source": "X {access reviewer:\"R\" | otherwise:\"P\"} Y.\n",
+      "context": {},
+      "text": "X P Y.\n",
+      "problems": []
+    },
+    {
+      "name": "a context value the host does not declare is an error and every passage is left out",
+      "host": "paper",
+      "source": "X {access audience:reviewer:\"R\" | otherwise:\"P\"} Y.\n",
+      "context": {
+        "audience": "reveiwer",
+        "medium": "web"
+      },
+      "text": "X Y.\n",
+      "problems": [
+        {
+          "code": "context"
+        }
+      ]
+    },
+    {
+      "name": "near misses are problems, never text: a capital, a space, an invisible character",
+      "host": "paper",
+      "source": "A.\n\n{Access audience:reviewer}\nSecret one.\n{access end}\n\n{ access audience:reviewer}\nSecret two.\n{access end}\n\n{acc​ess audience:reviewer}\nSecret three.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 7,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 11,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "an invisible character inside a selector is a problem",
+      "host": "paper",
+      "source": "A.\n\n{access audience:revie​wer}\nSecret.\n{access otherwise}\nPublic.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "syntax",
+          "line": 3,
+          "column": 23
+        }
+      ]
+    },
+    {
+      "name": "a no-break space after the tag word is a problem",
+      "host": "paper",
+      "source": "A {access audience:reviewer:\"r\" | otherwise:\"o\"} B.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A B.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 1,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "name": "code is never read: spans and fences stay as written",
+      "host": "paper",
+      "source": "A `{access audience:reviewer:\"x\" | otherwise:\"y\"}` span.\n\n```\n{access audience:reviewer}\nnot a passage\n{access end}\n```\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "A `{access audience:reviewer:\"x\" | otherwise:\"y\"}` span.\n\n```\n{access audience:reviewer}\nnot a passage\n{access end}\n```\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "a footnote defined outside a passage keeps its note; its marker goes with the passage",
+      "host": "paper",
+      "source": "Text{access audience:reviewer:\"\" | otherwise:\"[^1]\"}.\n\n[^1]: Funded by the Example Trust.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "Text.\n\n[^1]: Funded by the Example Trust.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "a footnote note inside a hidden passage leaves its marker pointing at nothing (the check lists it)",
+      "host": "paper",
+      "source": "Text[^2].\n\n{access audience:public}\n[^2]: Funded by us.\n{access end}\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "Text[^2].\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "a hidden figure: the reference to it points at nothing in this copy",
+      "host": "paper",
+      "source": "Intro.\n\n{access audience:public}\n{figure /uploads/lab.png | alt:\"Our lab\" | caption:\"Our lab\" | label:fig:lab}\n{access end}\n\n{figure /uploads/r.png | alt:\"Results\" | caption:\"Results\" | label:fig:results}\n\nSee {ref fig:results} and {ref fig:lab}.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "Intro.\n\n{figure /uploads/r.png | alt:\"Results\" | caption:\"Results\" | label:fig:results}\n\nSee {ref fig:results} and {ref fig:lab}.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "a hidden table and its title go with the passage",
+      "host": "paper",
+      "source": "{access audience:public}\n{table label:tab:grants | title:\"Grants from the Example Trust\"}\n| Grant | Amount |\n| --- | --- |\n| 0000 | 10 |\n{/table}\n{access end}\n\nDone.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "Done.\n",
+      "problems": [],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "a passage inside alt text or a caption is a problem; the figure keeps the rest",
+      "host": "paper",
+      "source": "{figure /uploads/a.png | alt:\"{access audience:reviewer:\"A mask\" | otherwise:\"Our mask\"}\" | caption:\"A mask\"}\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "{figure /uploads/a.png | alt:\"\" | caption:\"A mask\"}\n",
+      "problems": [
+        {
+          "code": "inside-marker",
+          "line": 1,
+          "column": 31
+        }
+      ],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "an unclosed block leaves out everything after it",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer}\nSecret.\n\nMore secret.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n",
+      "problems": [
+        {
+          "code": "unclosed",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "a nested passage leaves the outer one out whole",
+      "host": "paper",
+      "source": "{access audience:reviewer}\nOuter {access audience:editor:\"inner\" | otherwise:\"x\"} text.\n{access end}\n\nAfter.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "web"
+      },
+      "text": "After.\n",
+      "problems": [
+        {
+          "code": "nested",
+          "line": 2,
+          "column": 7
+        }
+      ],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ]
+    },
+    {
+      "name": "earlier spellings are problems with a rewriting, and what they hold is left out",
+      "host": "paper",
+      "source": "A.\n\n{only members}\nFor members.\n{otherwise}\nFor everyone.\n{end only}\n\n{anonymous public:\"Our study\" | review:\"A study\"} found.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nfound.\n",
+      "problems": [
+        {
+          "code": "earlier-spelling",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "earlier-spelling",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "code": "earlier-spelling",
+          "line": 7,
+          "column": 1
+        },
+        {
+          "code": "earlier-spelling",
+          "line": 9,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "the host catalog: an unknown conceal kind is an error, and every copy is refused",
+      "host": "badConceal",
+      "source": "Text {access audience:reviewer:\"r\" | otherwise:\"o\"}.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "Text.\n",
+      "problems": [
+        {
+          "code": "catalog"
+        }
+      ],
+      "conceal": [
+        "authors"
+      ]
+    },
+    {
+      "name": "save with an access error, then a refused export",
+      "host": "paper",
+      "source": "{access audience:reviewer}\nWithheld.\n{access otherwise}\nWe thank Ada Quinn.\n",
+      "context": {
+        "audience": "reviewer",
+        "medium": "print"
+      },
+      "text": "",
+      "problems": [
+        {
+          "code": "unclosed",
+          "line": 1,
+          "column": 1
+        }
+      ],
+      "conceal": [
+        "authors",
+        "comments",
+        "versions"
+      ],
+      "saved": "{access audience:reviewer}\nWithheld.\n{access otherwise}\nWe thank Ada Quinn.\n",
+      "export": "refused"
+    }
+  ]
+}
