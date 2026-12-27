@@ -3,7 +3,7 @@
 Status: **decided (Randal's answers below); first steps, word count, limits, and placement built.** First steps
 (pull request "Document settings: first steps"): `src/editor/document.js` with `resolveDocument` and the layers
 (built-in, site and collection in `DRAFT_DOCUMENT`, the article's `document:` key or a body-only host's `document`
-option), numbering (equations labelled or all, plain or by section) and words, `numberLabels` taking the settings,
+option), numbering (equations labeled or all, plain or by section) and words, `numberLabels` taking the settings,
 File → Document settings…, and the `'document'` event. Word count (pull request "Tools menu and Word count"): the
 `word_count` group (which parts count, whether citations do, and a limit; headed What counts in the dialog), Tools →
 Count…, and the status line's count by the same rules (`src/editor/wordcount.js`). Limits (pull request "Limit
@@ -34,9 +34,9 @@ numbered is the document's own.
 
 | Thing | Numbered | Placed | Worded |
 |---|---|---|---|
-| Figure (`{figure … \| label:fig:x}`) | Only when labelled, in order, on its own (`numberLabels` in `src/editor/crossref.js`) | Where it is, as its `align`, `width`, and `wrap` say | "Figure 2." before the caption, which is **below** |
-| Table (`{table label:tab:x \| …}` … `{/table}`, PR #73) | Only when labelled, on its own | Where it is | "Table 1." before the caption, which is **above**; notes below |
-| Displayed equation (`$$…$$ {#eq:x}`) | Only when labelled, in order, on its own | Where it is | "(3)" at its side; a reference reads "Eq. 3" |
+| Figure (`{figure … \| label:fig:x}`) | Only when labeled, in order, on its own (`numberLabels` in `src/editor/crossref.js`) | Where it is, as its `align`, `width`, and `wrap` say | "Figure 2." before the caption, which is **below** |
+| Table (`{table label:tab:x \| …}` … `{/table}`, PR #73) | Only when labeled, on its own | Where it is | "Table 1." before the caption, which is **above**; notes below |
+| Displayed equation (`$$…$$ {#eq:x}`) | Only when labeled, in order, on its own | Where it is | "(3)" at its side; a reference reads "Eq. 3" |
 | Footnote (`[^1]`) | In the order the text uses them | All at the very end | A raised number |
 | Works cited (cite.inator) | By the citation style | At `{cite endnote}` if the text has one, else at the end (before footnotes) | The style's own |
 | Break (`{break page}`, `{break column}`, `{break section \| …}`) | | Where it is; print only | |
@@ -47,7 +47,7 @@ the page without touching its text.
 
 ## 1. The settings
 
-Every default is today's behaviour, so a page with no settings looks exactly as it does now. "Where" says whether a
+Every default is today's behavior, so a page with no settings looks exactly as it does now. "Where" says whether a
 setting changes the screen, print, or both; "docs.inator" marks settings only a paper's PDF would use. The editor
 keeps them, and its preview shows what it can, but only a print renderer does them fully.
 
@@ -56,7 +56,7 @@ keeps them, and its preview shows what it can, but only a print renderer does th
 | Setting | Values | Default | Where |
 |---|---|---|---|
 | `numbering.figures_and_tables` | `separate` (Figure 1, Table 1, Figure 2) or `together` (one sequence: Figure 1, Table 2, Figure 3) | `separate` | both |
-| `numbering.equations` | `labelled` (only equations with a label) or `all` (every displayed equation; unlabelled ones get a number nothing can refer to) | `labelled` | both |
+| `numbering.equations` | `labeled` (only equations with a label) or `all` (every displayed equation; unlabeled ones get a number nothing can refer to) | `labeled` | both |
 | `numbering.equation_style` | `plain` (1), (2) or `by_section` (2.1), restarting at each section | `plain` | both |
 
 ### Words
@@ -132,14 +132,14 @@ now a fourth value of `placement.footnotes` (**built**).
 
 One-off breaks stay in the text as `{break page}` (or `{break column}`, or `{break section | …}`); these settings are
 for the breaks a document always needs. Both use the same print rule (`.di-break-page` in the data contract's
-"Breaks"), so a site that already honours `{break page}` honours these.
+"Breaks"), so a site that already honors `{break page}` honors these.
 
 ### Bundles, in place of profiles (built)
 
 Randal (answer 5): separate settings first, then **bundles** matching Chicago and APA, named for what they set, with
 the proposal's caution about claiming compliance. Randal (25 Dec 2026, questions 3 and 4): APA 7 as built (figures and
 tables at the end, no placeholder) is right as a starting point, and the first version's `web`, `manuscript`, and
-`letter` profiles are **dropped** in favour of bundles; site-defined bundles may come later. A bundle is written
+`letter` profiles are **dropped** in favor of bundles; site-defined bundles may come later. A bundle is written
 `document: { bundle: apa-7 }` at any layer:
 
 | Bundle | What it sets |
@@ -238,7 +238,7 @@ anywhere ([data contract, Breaks](data-contract.md#breaks-050)). In the dialog i
 | `word_count.limit` | A whole number; `0` for none | `0` | screen |
 
 The defaults keep what the status line counted before (body text, headings, and quotes; no citations). Front matter,
-code, and displayed maths never count; inline maths is one word (docs/editor.md, "Count", has every rule).
+code, and displayed math never count; inline math is one word (docs/editor.md, "Count", has every rule).
 
 ### Limits
 
@@ -283,7 +283,7 @@ how pages are estimated.
 
 **The limit meter.** A thin bar between the menus and the text, shown only when at least one limit is set, and hidden
 by the host option `meter: false`. It shows the limit closest to full, with a small percent ("81%"); near the limit
-(90% or more) it takes a warning colour, and over it a distinct colour, full, with the percent past 100 ("112%").
+(90% or more) it takes a warning color, and over it a distinct color, full, with the percent past 100 ("112%").
 Hovering or focusing it shows every limit: "3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000
 characters (72%)." Clicking it, or Enter, opens Tools → Count…, which lists each limit with a bar. It is a
 `role="meter"` with `aria-valuenow` (the percent, 100 at most), `aria-valuemax` (100), and `aria-valuetext` (the
@@ -404,7 +404,7 @@ Kept out to keep this small; each can be added later without changing anything a
 
 - Figures and tables numbered by section (Figure 2.1), appendix numbering (Figure A1), and subfigures (1a, 1b).
 - Numbered headings, and lists of figures and tables.
-- Equation numbers on the left, and "Figure" capitalised differently at the start of a sentence.
+- Equation numbers on the left, and "Figure" capitalized differently at the start of a sentence.
 - Line numbers, line spacing, and the font (docs.inator's print profile). Paper size, margins, headers and footers, and
   page numbers: since built ("Page", above). Rulers: later.
 - Section and column breaks: since built, in 0.5.0, as `{break section | …}` and `{break column}` (see "Breaks" in the
@@ -424,7 +424,7 @@ Kept out to keep this small; each can be added later without changing anything a
 
 **Recommendation: A, B, and C together, in layers; not D.** Later layers win, key by key:
 
-1. Built-in defaults (today's behaviour).
+1. Built-in defaults (today's behavior).
 2. The site: `window.DRAFT_DOCUMENT`, or `documentDefaults` passed to `mountEditor` (the option wins over the global).
 3. The collection: `DRAFT_DOCUMENT.collections.<name>`, when the editor knows the collection.
 4. The article: the front matter's `document:` key when the editor holds the whole file; the `document` option when
@@ -508,7 +508,7 @@ resolved settings. Python-Markdown's footnotes extension can place footnotes at 
   fieldset names; no inline handlers.
 - **The preview** shows end placement for real: an end section with the figures and tables, "[Figure 2 about here]"
   or a thumbnail where each was, and, with previews on, the figure on hover or focus. Print-only settings show as the
-  same dashed marker `{break page}` draws, labelled "New page (from the document settings)", so a writer sees them
+  same dashed marker `{break page}` draws, labeled "New page (from the document settings)", so a writer sees them
   without printing.
 - **Cross-references** need nothing new: every `{ref …}` re-reads its number and words each time the page is drawn,
   so switching to `together` turns "Table 1" into "Table 2" everywhere at once, in the preview, in Tidy view's chips,
@@ -527,7 +527,7 @@ New in the contract:
   (`<a class="di-thumb" href="#fig:x"><img …></a>`), and a new page before a section (the `di-break di-break-page`
   marker, the HTML and print rule `{break page}` already uses). Equation numbers by section ("(2.1)") count `##`
   headings unless question 4 decides otherwise.
-- `crossref.js` exports `resolveDocument(layers)` and `numberLabels(labelled, settings)` (the second argument
+- `crossref.js` exports `resolveDocument(layers)` and `numberLabels(labeled, settings)` (the second argument
   optional, so today's callers don't change).
 
 In the editor's API (docs/editor.md, not the data contract): `mountEditor` options `document` and `documentDefaults`,
@@ -535,8 +535,8 @@ and a third host event, `'document'`, with the article's settings when they chan
 
 | Host | Must do |
 |---|---|
-| Sveltia sites | Nothing for today's behaviour. To use settings: write `DRAFT_DOCUMENT` from the site file; check Sveltia keeps `document:` |
-| korazonresearch.org | Run `draft-inator numbers` in the build and use its numbers and words; honour placement, captions, and new pages in templates and print CSS |
+| Sveltia sites | Nothing for today's behavior. To use settings: write `DRAFT_DOCUMENT` from the site file; check Sveltia keeps `document:` |
+| korazonresearch.org | Run `draft-inator numbers` in the build and use its numbers and words; honor placement, captions, and new pages in templates and print CSS |
 | cms.inator | Keep each entry's settings with its page data (front matter on save), pass `document`, listen for `'document'`; site and collection defaults in its site file |
 | docs.inator | The same, plus the print-only settings (`placement.footnotes: page_foot`, `figure_per_page`, `caption_sheet`) in its PDF, and `document.print: true` |
 
@@ -550,7 +550,7 @@ and a third host event, `'document'`, with the article's settings when they chan
 4. **By section:** is a section a `##` heading? Are unnumbered sections (an Introduction with no number) counted? And
    should figures and tables follow equations into section numbering now, or later?
 5. **Profiles:** ship `web`, `manuscript`, and `letter` as starting points, or only the separate settings at first?
-   (Answered below, and since: dropped in favour of bundles.)
+   (Answered below, and since: dropped in favor of bundles.)
 6. **A table's parts** (from #73): title above and caption (now "notes") below? Settle the names before the caption
    settings.
 7. **KR's numbers:** one implementation run in Node (`draft-inator numbers`), as recommended, or a Python port that
@@ -651,8 +651,8 @@ cascade to read well:
 
 ## 6. Rough build order
 
-1. `resolveDocument` and the numbering settings in `crossref.js` (together or separate, labelled or all, plain or by
-   section, words), read from the front matter and `DRAFT_DOCUMENT`; `draft-inator check` honours them. Tests: every
+1. `resolveDocument` and the numbering settings in `crossref.js` (together or separate, labeled or all, plain or by
+   section, words), read from the front matter and `DRAFT_DOCUMENT`; `draft-inator check` honors them. Tests: every
    default matches today; a page round-trips with its `document:` key unchanged; unknown keys kept.
 2. `draft-inator numbers`, and KR's build using it, with a test that the preview and the build agree on a sample page.
 3. File, then Document settings…, with the minimal-edit write, the host options, and the `'document'` event.

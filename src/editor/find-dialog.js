@@ -7,7 +7,7 @@
 //
 // Every match is shown in the text (find-highlight.js: behind the plain text box, CodeMirror marks in Tidy view) and in
 // the preview where the browser can; the current one more strongly, scrolled into view. A match inside a citation or
-// figure marker, maths, a cross-reference, a break, or a wrapped table's marker lines is found (in Tidy view, the chip
+// figure marker, math, a cross-reference, a break, or a wrapped table's marker lines is found (in Tidy view, the chip
 // is marked) but never replaced. In "All versions" the same query and options search every version, and the Versions
 // panel lists what it found. The pure parts are in edit-menu.js. Plain browser JavaScript; no inline handlers.
 import { compileFind, searchText, placeMatches, nextMatch, replaceMatches, replaceSummary, findStatus, matchLines, RANGE_NAMES } from './edit-menu.js';
@@ -23,7 +23,7 @@ const PREFS = 'draft-inator:find-options';
  * @param {Function} p.el  The editor's element maker.
  * @param {object} p.source  The text pane (a <textarea>, or Tidy view's stand-in for one).
  * @param {(start: number, end: number, text: string) => void} p.replace  Puts text in as one Undo step.
- * @param {(text: string) => Array<{ from, to, kind, protect? }>} p.ranges  Markers and maths (`protect`), and other
+ * @param {(text: string) => Array<{ from, to, kind, protect? }>} p.ranges  Markers and math (`protect`), and other
  *   stretches shown as chips in Tidy view (tables), in a text.
  * @param {() => boolean} [p.tidyOn]  Whether Tidy view shows chips now.
  * @param {(msg: string) => void} [p.announce]

@@ -1,9 +1,9 @@
 // Equations, labels, and cross-references in an article's Markdown. Plain JavaScript with no browser or Node APIs, so
 // the editor's preview and a site's build number and check things the same way.
 //
-//   Inline maths:     $p \ge 0.10$                     (Pandoc's rule: a $ opens only before a non-space, closes only
+//   Inline math:      $p \ge 0.10$                     (Pandoc's rule: a $ opens only before a non-space, closes only
 //                                                       after a non-space and not before a digit, so "$5 and $10" is prose)
-//   Displayed maths:  $$ n \ge \frac{a}{b} $$ {#eq:n}   (a label is optional; only labelled equations are numbered)
+//   Displayed math:   $$ n \ge \frac{a}{b} $$ {#eq:n}   (a label is optional; only labeled equations are numbered)
 //   A figure's label: {figure … | label:fig:depth}
 //   A reference:      {ref eq:n}  →  "Eq. 1"            {ref fig:depth}  →  "Figure 2"
 //
@@ -27,9 +27,9 @@ export { resolveDocument } from './document.js';
 const escaped = (text, at) => { let n = 0; while (at - n - 1 >= 0 && text[at - n - 1] === '\\') n++; return n % 2 === 1; };
 
 /**
- * Maths and references in the text, in order, outside code.
+ * Math and references in the text, in order, outside code.
  * @param {string} text
- * @param {(at: number) => boolean} [inCode]  Whether a position is inside code (code is text, not maths).
+ * @param {(at: number) => boolean} [inCode]  Whether a position is inside code (code is text, not math).
  * @returns {Array<{ kind: 'math' | 'ref', start: number, end: number, display?: boolean, tex?: string, label?: string|null }>}
  */
 export function findMath(text, inCode = () => false) {
@@ -52,11 +52,11 @@ export function findMath(text, inCode = () => false) {
 }
 
 /**
- * Numbers for every label, by kind, in the order the labelled things appear, as the document's settings say. Pure, so
+ * Numbers for every label, by kind, in the order the labeled things appear, as the document's settings say. Pure, so
  * a server or a site's build numbers exactly as the preview does.
  *
  * - Each kind has its own counter (Figure 1, Table 1, Eq. 1): figures and tables are never numbered together.
- * - `numbering.equations: 'all'` numbers unlabelled displayed equations too (items with `kind: 'math'` and no label);
+ * - `numbering.equations: 'all'` numbers unlabeled displayed equations too (items with `kind: 'math'` and no label);
  *   nothing can refer to them, so their numbers are in `byStart` only.
  * - `numbering.equation_style: 'by_section'` numbers equations "2.1", "2.2", … restarting at each section, given
  *   `sections` (sectionStarts(text, settings.numbering.section_level)); equations before the first section are in
@@ -64,7 +64,7 @@ export function findMath(text, inCode = () => false) {
  *
  * @param {Array<{ start: number, label?: string|null, kind?: string, display?: boolean }>} items  Displayed equations
  *   (findMath's, `kind: 'math'`), figures, and tables, each with its label if it has one.
- * @param {object} [settings]  resolveDocument()'s result (default: the built-in settings, today's behaviour).
+ * @param {object} [settings]  resolveDocument()'s result (default: the built-in settings, today's behavior).
  * @param {{ sections?: number[] }} [context]  Where each section starts, for numbers by section.
  * @returns {{ numbers: Map<string, number|string>, byStart: Map<number, number|string>, diagnostics: object[] }}
  */
@@ -99,7 +99,7 @@ export function refText(label, numbers, names = REF_NAMES) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /**
- * One piece of maths as HTML: MathML from KaTeX, or the source marked as an error, with the error's message.
+ * One piece of math as HTML: MathML from KaTeX, or the source marked as an error, with the error's message.
  * @param {{ tex: string, display: boolean, label?: string|null }} m
  * @param {object} katex  KaTeX (vendor/katex/katex.mjs), or null to show the source.
  * @param {{ number?: number, macros?: object }} [options]
@@ -121,7 +121,7 @@ export function mathHTML(m, katex, { number, macros } = {}) {
 
 /**
  * Check an article's labels and references without drawing anything: duplicate labels, references to labels that
- * don't exist, and (given KaTeX) maths that doesn't parse. For `draft-inator check` and the editor.
+ * don't exist, and (given KaTeX) math that doesn't parse. For `draft-inator check` and the editor.
  * @param {string} text
  * @param {{ inCode?: Function, figureLabels?: Array<{ label: string, start: number }>, katex?: object }} [options]
  * @returns {object[]} diagnostics: { code, label?, at, message }
@@ -133,7 +133,7 @@ export function checkCrossrefs(text, { inCode, figureLabels = [], katex = null, 
     if (f.kind === 'ref' && !numbers.has(f.label)) diagnostics.push({ code: 'ref-missing', label: f.label, at: f.start, message: `{ref ${f.label}} points to a label that doesn't exist.` });
     if (f.kind === 'math' && katex) {
       const { error } = mathHTML(f, katex, { macros });
-      if (error) diagnostics.push({ code: 'math-error', at: f.start, message: `Maths that doesn't parse: ${error}` });
+      if (error) diagnostics.push({ code: 'math-error', at: f.start, message: `Math that doesn't parse: ${error}` });
     }
   }
   return diagnostics.sort((x, y) => x.at - y.at);

@@ -1,5 +1,5 @@
 // The shared access cases (test/fixtures/access-cases.json, docs/access-cases.md): each source, reader context, and
-// host catalogue gives exactly the expected text and the expected problems (by code, line, and column), the
+// host catalog gives exactly the expected text and the expected problems (by code, line, and column), the
 // concealment, and, where the case says, that saving keeps the exact source while the export is refused. Any host
 // can run the same file against its own reader; this is draft.inator's.
 import { test } from 'node:test';

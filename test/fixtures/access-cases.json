@@ -1,5 +1,5 @@
 {
-  "about": "Shared cases for {access …} passages (docs/access-cases.md): source, reader context, and host catalogue; the expected copy and problems. Synthetic text only.",
+  "about": "Shared cases for {access …} passages (docs/access-cases.md): source, reader context, and host catalog; the expected copy and problems. Synthetic text only.",
   "version": 1,
   "hosts": {
     "paper": {
@@ -731,7 +731,7 @@
       ]
     },
     {
-      "name": "the host catalogue: an unknown conceal kind is an error, and every copy is refused",
+      "name": "the host catalog: an unknown conceal kind is an error, and every copy is refused",
       "host": "badConceal",
       "source": "Text {access audience:reviewer:\"r\" | otherwise:\"o\"}.\n",
       "context": {
@@ -740,7 +740,7 @@
       "text": "Text.\n",
       "problems": [
         {
-          "code": "catalogue"
+          "code": "catalog"
         }
       ],
       "conceal": [

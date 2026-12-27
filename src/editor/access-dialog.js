@@ -5,7 +5,7 @@
 // the app's own findings are bound to the text and the bar's values they were made for, so stale ones are dropped.
 // Built like the editor's other dialogs (a <dialog class="di-dialog"> in the editor, named by its heading), so the
 // movable-dialog hook finds them; plain browser JavaScript, elements made with the editor's el(), no inline handlers.
-import { describePassage, writeInline, writeBlock, needsBlock, accessCatalogue, selectorText, explainMatch } from './access.js';
+import { describePassage, writeInline, writeBlock, needsBlock, accessCatalog, selectorText, explainMatch } from './access.js';
 import { REVEAL_RULES, applyFix } from './reveals.js';
 import { explainAccess } from './explain.js';
 
@@ -20,7 +20,7 @@ let ids = 0;
  */
 export function openAccessDialog(editor, passage, host, view = null) {
   const { el } = editor, n = ++ids, opener = document.activeElement;
-  const cat = accessCatalogue(host);
+  const cat = accessCatalog(host);
   const forms = cat.forms || new Set(['block', 'inline', 'case', 'qualified', 'bare']);
   const conds = [...cat.conditions.values()];
   const text = editor.getText();

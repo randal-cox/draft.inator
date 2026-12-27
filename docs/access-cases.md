@@ -3,7 +3,7 @@
 `test/fixtures/access-cases.json` holds cases for `{access …}` passages (data contract, "Access conditions") that any
 host can run against its own reader, so draft.inator, cms.inator, docs.inator, and contamination can't drift apart.
 cms.inator asked for them, and docs.inator added to the list. Each case gives a source, a reader context, and a host
-catalogue, then the copy that reader gets and the problems found.
+catalog, then the copy that reader gets and the problems found.
 
 ## The file
 
@@ -24,13 +24,13 @@ catalogue, then the copy that reader gets and the problems found.
 }
 ```
 
-- **`hosts`** are catalogues in the shape of mountEditor's `access` option (`conditions`, `defaultCondition`,
+- **`hosts`** are catalogs in the shape of mountEditor's `access` option (`conditions`, `defaultCondition`,
   `forms`). A case names one.
 - **`context`** is the reader: a value or a list of values per condition.
 - **`text`** is the copy, byte for byte. Where a case has problems, it is what is left with every passage that has a
   problem left out (fail closed). A host must not publish it; it is there to show nothing leaked.
 - **`problems`**: each `{ code, line, column }` (line and column from 1, at the start of what is wrong), or
-  `{ code }` for a problem with the catalogue (`catalogue`) or the reader context (`context`). The codes are listed
+  `{ code }` for a problem with the catalog (`catalog`) or the reader context (`context`). The codes are listed
   in the data contract. The wording of the messages is draft's own and isn't part of the cases.
 - **`conceal`** (when present): what the copy must conceal, sorted.
 - **`saved`** and **`export`** (when present): saving keeps the exact source, problems and all, and the export is

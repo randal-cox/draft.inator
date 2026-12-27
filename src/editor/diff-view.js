@@ -1,6 +1,6 @@
 // draft.inator: drawing a comparison of two texts, shared by the Versions panel (versions-panel.js) and Tools →
 // Compare versions… (history-panels.js), so both read the same way: unchanged paragraphs folded, changed ones word by
-// word with <del> and <ins> (screen readers say "deleted" and "inserted", not only colour), paragraphs added, removed,
+// word with <del> and <ins> (screen readers say "deleted" and "inserted", not only color), paragraphs added, removed,
 // and moved flagged in words, and Next change and Previous change between them. Inline (one column) or side by side
 // (the older text on the left, the newer on the right). Plain browser JavaScript; no inline handlers.
 //

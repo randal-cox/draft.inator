@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeInline, writeBlock, writeAlternative, quoteValue,
-  accessZones, accessChips, describePassage, hasAccess, accessCatalogue, accessCopy, accessCopyText, readerContext, concealFor,
+  accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
   explainMatch, parseSelector, selectorText, sourceOffset, selectorWords } from '../src/editor/access.js';
 import { resolveDocument } from '../src/editor/document.js';
 import { checkReveals, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
@@ -50,7 +50,7 @@ Acknowledgements are withheld for review.
 We thank the Example Foundation (grant 0000).
 {access end}
 
-{access case: audience:editor | colour:"green"}
+{access case: audience:editor | color:"green"}
 Editors read this.
 {access case: audience:reviewer medium:print}
 Reviewers on paper read this.
@@ -99,7 +99,7 @@ test('the grammar: inline options, blocks, cases, otherwise, and options kept as
   assert.deepEqual(items[0].options.map(o => [o.key, o.value]), [['audience:reviewer', 'An earlier study'], ['otherwise', 'Our earlier study']]);
   assert.deepEqual(items[1].options[0].bound, [{ condition: 'audience', values: ['reviewer'], bare: true }]);
   assert.equal(items[2].options[1].value, 'as we showed {cite turner-1969-ritual | cue:"Turner 1969"}');
-  assert.deepEqual(items[4].cases.map(c => [c.key, c.options, c.form]), [['audience:editor', ['colour:"green"'], 'case'], ['audience:reviewer medium:print', [], 'case']]);
+  assert.deepEqual(items[4].cases.map(c => [c.key, c.options, c.form]), [['audience:editor', ['color:"green"'], 'case'], ['audience:reviewer medium:print', [], 'case']]);
   // Escapes: \" and \\ are the value's; any other backslash (Markdown's \*, an escaped pipe or brace) is kept.
   const t = String.raw`{access audience:reviewer:"a \"b\" c\\d \| e \{f\} 5 \* 3" | otherwise:"x y"}`;
   assert.equal(findAccess(t, HOST).items[0].options[0].value, String.raw`a "b" c\d \| e \{f\} 5 \* 3`);
@@ -150,9 +150,9 @@ test('fail closed: a passage with a problem is left out for every reader, never 
   }
   // Problems with the host's declaration leave every passage out and refuse every copy.
   const bad = { conditions: [{ id: 'audience', values: [{ id: 'reviewer', conceal: ['authors', 'shoe-size'] }] }] };
-  assert.equal(accessCatalogue(bad).problems.length, 1);
+  assert.equal(accessCatalog(bad).problems.length, 1);
   assert.throws(() => accessText('x {access audience:reviewer:"r" | otherwise:"o"}', { audience: 'reviewer' }, bad), /shoe-size/);
-  for (const h of [{ conditions: [{ id: 'Bad', values: [] }] }, { defaultCondition: 'nope', conditions: [] }, { conditions: [{ id: 'a', default: 'z', values: [{ id: 'y' }] }] }]) assert.ok(accessCatalogue(h).problems.length, JSON.stringify(h));
+  for (const h of [{ conditions: [{ id: 'Bad', values: [] }] }, { defaultCondition: 'nope', conditions: [] }, { conditions: [{ id: 'a', default: 'z', values: [{ id: 'y' }] }] }]) assert.ok(accessCatalog(h).problems.length, JSON.stringify(h));
 });
 
 test('malformed, nested, misplaced, and near-miss passages are problems, located by line and column', () => {
@@ -163,8 +163,8 @@ test('malformed, nested, misplaced, and near-miss passages are problems, located
     ['{access audience:reviewer}\n{access audience:reviewer:"a" | otherwise:"b"}\n{access end}', /can't be nested/],
     ['{access audience:public}\n{access audience:editor}\n{access end}', /can't be nested/],
     ['{figure /a.png | caption:"{access audience:reviewer:"x" | otherwise:"y"}"}', /inside another marker/],
-    ['Maths $x {access audience:reviewer:"b"}$ here', /inside maths/],
-    ['<!-- {access audience:reviewer:"b"} -->', /inside maths or an HTML comment/],
+    ['Maths $x {access audience:reviewer:"b"}$ here', /inside math/],
+    ['<!-- {access audience:reviewer:"b"} -->', /inside math or an HTML comment/],
     ['{access audience:reviewer}\nx', /never closed/],
     ['{access otherwise}', /no \{access …\} line before it/],
     ['{access end}', /no \{access …\} line before it/],
@@ -282,7 +282,7 @@ test('earlier spellings are problems with their {access …} rewriting, and what
   assert.equal(accessText(fixed, { audience: 'reviewer' }, groups), 'A study found.\n\nO\n');
   assert.equal(accessText(fixed, { audience: 'public' }, groups), 'Our "own" study found.\n\nO\n');
   assert.equal(accessText(fixed, { audience: 'members' }, groups), 'Our "own" study found.\n\nM\n');
-  // Without a reviewer value in the catalogue, the rewriting names audience:reviewer, which the writer then fixes.
+  // Without a reviewer value in the catalog, the rewriting names audience:reviewer, which the writer then fixes.
   assert.match(findAccess(t, { conditions: [{ id: 'tier', values: [{ id: 'gold' }] }] }).problems[0].rewrite.replace, /^\{access audience:reviewer:/);
   const hit = checkReveals(t, { context: R, host: HOST }).findings.find(h => h.rule === 'spelling');
   assert.ok(applyFix(t, hit).text.startsWith('{access audience:reviewer:"A study"'));

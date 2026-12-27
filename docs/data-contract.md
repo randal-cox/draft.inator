@@ -108,7 +108,7 @@ which is how an app puts its branding in every page's header or footer:
 ```js
 window.DRAFT_BOXES = {
   presets: {
-    spell: { label: 'Spell', title: 'Spell', border: 'thin', colour: 'lilac', fill: 'lilac', width: '40%', float: 'right' },
+    spell: { label: 'Spell', title: 'Spell', border: 'thin', color: 'lilac', fill: 'lilac', width: '40%', float: 'right' },
     note: { fill: 'mint' }                                 // replaces the built-in note
   }
 };
@@ -118,6 +118,14 @@ Optional. Named bundles of [box](#boxes-060) options, so a page can write `{box 
 options below (and `label`, the name the dialog shows); a value is checked exactly as the option is, and one that
 isn't valid is dropped with a note, so a site's preset can't put other CSS on a page either. A site's preset replaces
 a built-in one of the same name. `mountEditor`'s `boxes` option is merged over it.
+
+**A box style named in the import review** (added 26 Dec 2026, additive; Randal: "yes"): when a person names a style
+for a group of boxes ("A box style named… tip"), it becomes a preset in exactly this shape, `{ label, border?, style?,
+color?, fill? }` (the file's look, the name as typed for its label, every value checked as above). The editor uses it at
+once and hands it to the host through `boxes.save(name, preset)`, for the host to keep in its `window.DRAFT_BOXES` (or
+wherever it builds that from), so the next page opened knows it too. With `save`, the boxes are written with the name
+alone, `{box tip}`, and follow the preset when the site changes it; a host without `save` gets the name and the look
+written out, `{box tip | style:dotted | fill:#efefef}`, which draws the same with or without the preset.
 
 ## What the blocks write
 
@@ -183,23 +191,23 @@ One line of its own (a block, not inline):
 | first part | The image's path, as Sveltia's `public_folder` writes it (`/uploads/…`). Quoted if it has spaces |
 | `alt` | What the image shows, for people who can't see it. The form requires it |
 | `caption` | Shown under the image |
-| `credit`, `licence`, `source` | The image's provenance: who made it, on what terms, and where it came from |
+| `credit`, `licence`, `source` | The image's provenance: who made it, on what terms (the license), and where it came from. `licence` keeps its British spelling for now: a host uses it (below, "Changes to this contract") |
 | `align` | `left`, `right`, `center`, `wide`, or `full`. None: the site's default |
-| `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default |
+| `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default. Unreleased (additive): also a percentage of the text column, `1%` to `100%` (`width:17%`), as an import from Word or Google Docs writes a picture's size in the file. The Figure form doesn't offer it: it keeps it as written, among the other settings |
 | `wrap` | `yes`: text wraps around the image. `no` or none: it doesn't |
 
 - The same notation as citation markers: options separated by `|`, values quoted when they hold `;|"{}\:` or edge
   spaces, `\` escapes.
-- A value may hold whole `{…}` markers (up to two deep) and `$…$` maths (0.5.0). Inside them nothing is an escape,
-  and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold maths:
+- A value may hold whole `{…}` markers (up to two deep) and `$…$` math (0.5.0). Inside them nothing is an escape,
+  and their quotes and pipes don't end the value, so a caption can cite a work, refer to an equation, or hold math:
   `caption:"Size against $\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006"}"`. A host renders a caption's
-  citations, maths, and `{ref …}`s as it does the article's, and counts its citations as cited.
+  citations, math, and `{ref …}`s as it does the article's, and counts its citations as cited.
 - Any other brace in a value is text, and is written escaped, `\{` or `\}` (a lone brace written bare would unbalance
   the tag, and the figure would no longer be found). The block writes a lone brace typed in the form escaped, and
   shows it in the form unescaped. Escaped braces that would pair up if unescaped (`"the set \{a, b\}"`) are text,
   not a marker: the form keeps them as `\{` and `\}`, and they are written back so. A host renders `\{` and `\}`
-  outside markers and maths as `{` and `}`. Inside `$…$` maths, braces are the maths' own, as written; only when the
-  form holds maths with a lone brace that would hide the figure (`$a{b$`), or markers more than two deep, are those
+  outside markers and math as `{` and `}`. Inside `$…$` math, braces are the math's own, as written; only when the
+  form holds math with a lone brace that would hide the figure (`$a{b$`), or markers more than two deep, are those
   braces written escaped.
 - Options the form doesn't show, and values the menus don't offer (`align:middle`), are kept as written, in place.
   Renderers should ignore options they don't know.
@@ -248,21 +256,21 @@ Figure's own:
 The article's own Markdown, not a block, so Sveltia leaves it as text and nothing round-trips through a form:
 
 ```
-Inline $p \ge 0.10$ and displayed maths, with an optional label:
+Inline $p \ge 0.10$ and displayed math, with an optional label:
 
 $$ n \ge \frac{\ln(1-C)}{\ln(1-p)} $$ {#eq:sample-size}
 
 As {ref eq:sample-size} shows … and {ref fig:depth}.
 ```
 
-- Maths is LaTeX between `$…$` (inline) or `$$…$$` (displayed). A `$` opens maths only before a non-space and closes
+- Math is LaTeX between `$…$` (inline) or `$$…$$` (displayed). A `$` opens math only before a non-space and closes
   only after a non-space and not before a digit (Pandoc's rule), so "$5 and $10" stays prose; `\$` is a dollar sign.
-  Code is never maths.
-- A label follows a displayed equation as `{#kind:name}` (Pandoc's form); figures take `label:`. Only labelled
+  Code is never math.
+- A label follows a displayed equation as `{#kind:name}` (Pandoc's form); figures take `label:`. Only labeled
   equations and figures are numbered, by kind, in the order they appear.
 - `{ref kind:name}` reads as the label's number, worded by the site ("Eq. 3", "Figure 2" by default). **Files hold
   labels, never numbers.** A host renders the same way with `src/editor/crossref.js`, and `draft-inator check` fails
-  on maths that doesn't parse, a reference to a missing label, or a label used twice.
+  on math that doesn't parse, a reference to a missing label, or a label used twice.
 
 ### Front matter (0.5)
 
@@ -282,7 +290,7 @@ A page may say how it's numbered and worded in its front matter. Only what diffe
 ```yaml
 document:
   numbering:
-    equations: all              # labelled (default) | all
+    equations: all              # labeled (default) | all
     equation_style: by_section  # plain (default) | by_section
     section_level: 2            # 1–6: which ATX heading starts a section (default 2, ##)
   words:
@@ -350,7 +358,7 @@ first heading at `numbering.section_level`, else its first heading), `{section-p
 token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, and `pageBoxCSS(…)` in
 `src/editor/pages.js` (pure) are one implementation; see "Headers and footers in the text", below, for a section's own.
 
-- **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behaviour), the site
+- **Layers**, later winning key by key (Randal, 24 Dec 2026): built-in (today's behavior), the site
   (`DRAFT_DOCUMENT`), the collection (`DRAFT_DOCUMENT.collections.<name>`), and the article. The article's settings
   are its `document:` key, or, for a host that gives the editor only the body, what the host keeps for it (the
   `document` option); given both, the front matter wins. `resolveDocument({ site, collection, host, article })` in
@@ -370,11 +378,11 @@ token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, a
     least as long, with nothing after it but spaces and tabs; one never closed runs to the end of the text; one in a
     block quote or a list item ends where that does. A code span closes at the next run of exactly as many backticks
     in its paragraph. Indented code (four spaces) is not looked for.
-    Neither does maths inside a figure's or a citation's tag, or on a table's `{table …}` line.
+    Neither does math inside a figure's or a citation's tag, or on a table's `{table …}` line.
   - Figures, tables, and equations each have their own counter, in the order their tags appear. Figures and tables are
     never numbered together.
-  - `equations: labelled` numbers only labelled displayed equations; `all` numbers every displayed equation, and an
-    unlabelled one's number can't be referred to. Inline maths is never numbered.
+  - `equations: labeled` numbers only labeled displayed equations; `all` numbers every displayed equation, and an
+    unlabeled one's number can't be referred to. Inline math is never numbered.
   - `equation_style: by_section` numbers equations "2.1", "2.2", …: the section is the count of ATX headings of exactly
     `section_level` (`##` by default) before the equation, outside code; the number restarts at each. Equations before
     the first such heading are in section 0 ("0.1"). Off by default (Randal: never automatic). Figures and tables stay
@@ -404,9 +412,9 @@ token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, a
   - At the end, figures are drawn without `align`, `width`, or `wrap`, inside `<section class="di-end-figures"
     aria-label="Figures">`; tables inside `<section class="di-end-tables" aria-label="Tables">`; things at a section's
     end inside `<div class="di-section-end">`. Where a moved thing was: `end_placeholder` draws
-    `<p class="di-placeholder"><a href="#fig:x">[Figure 2 about here]</a></p>` (no link for an unlabelled one);
+    `<p class="di-placeholder"><a href="#fig:x">[Figure 2 about here]</a></p>` (no link for an unlabeled one);
     `end_thumbnail` draws `<p class="di-thumb-wrap"><a class="di-thumb" href="#fig:x" aria-label="Figure 2, at the end"><img src="…" alt=""></a></p>`
-    for a labelled figure with an image, else the placeholder. Footnotes at a section's end are
+    for a labeled figure with an image, else the placeholder. Footnotes at a section's end are
     `<div class="footnote di-notes-section"><ol>…`; inline, `<aside class="footnote di-notes-inline" aria-label="Notes"><ol>…`.
     With `page_foot`, `<div class="footnote di-notes-section di-notes-page-foot"><p class="di-notes-said">At the foot
     of each page in a typeset PDF; in a browser, here.</p><ol>…`; the `.di-notes-said` line is for the screen, and print
@@ -424,7 +432,7 @@ token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, a
   taken from the strongest layer that sets it, so a site or collection can set them for every page and an article
   can change one; `0` takes one away. `limits.words` is read as `limit` (in one layer, `limit` wins), never written.
   Pages are an estimate, never a measurement: counted words ÷ `words_per_page`.
-- Every default is today's behaviour, so a page and a site with no settings look exactly as they did.
+- Every default is today's behavior, so a page and a site with no settings look exactly as they did.
 
 ### Breaks (0.5.0)
 
@@ -487,6 +495,11 @@ Part two: {section}
   block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
 - One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
   (pure).
+- **Where they appear** (confirmed, next version): Pages layout, File → Print, and `printHTML` / `printDocument`
+  carry the six slots and the section blocks. File → Export ▸ HTML (`standaloneHTML`) is the Web layout's article and
+  carries no running headers or footers, by design: a web page has no pages to run them on. A host that wants them in
+  a file exports Print's document (`editor.printHTML()`), not Web HTML. `{author}` there reads the front matter, else
+  the host's `context.author` (below, "Byline context").
 
 ## References
 
@@ -523,7 +536,7 @@ One column again, on a new page.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
   end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
-- A host renders each as its own block, between paragraphs, a labelled marker:
+- A host renders each as its own block, between paragraphs, a labeled marker:
   ```html
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
   <div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>
@@ -556,7 +569,7 @@ One column again, on a new page.
   (Not `display: none`: a box that isn't drawn can't break a page.) `right` and `left` are for left-to-right pages;
   Chromium (Chrome, Edge, and Playwright's PDFs) treats them as a plain page break and adds no blank page, so in those
   `odd` and `even` start a new page, not necessarily the right one. On screen, a site may show the markers (the editor
-  draws a labelled rule: dashed for a page, dotted for a column, double for a section) or hide them.
+  draws a labeled rule: dashed for a page, dotted for a column, double for a section) or hide them.
 - **Stopping text wrapping** (0.6.0). Text wraps beside a floated figure (`align:left` or `right` with
   `wrap:yes`) or box (`float:left` or `right`) until one of these:
   - a `{break wrap}` line, anywhere at the top level;
@@ -613,27 +626,27 @@ The bell tolls once, and the water stills.
 
   | Option | Values |
   |---|---|
-  | `title` | Text (may hold citations and maths): a heading on the box's top line, and its accessible name |
+  | `title` | Text (may hold citations and math): a heading on the box's top line, and its accessible name |
   | `label` | `box:name`, so `{ref box:name}` can point at it |
   | `border` | `thin`, `medium`, `thick`, or pixels, `0` to `16` (`2` or `2px`) |
   | `style` | `solid`, `dashed`, `dotted`, `double`, or `none` |
-  | `colour` (`color` is read too, and kept as written) | The border's colour: `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`, or a CSS colour |
-  | `fill` | `none`, `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, or a CSS colour |
+  | `color` | The border's color: `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`, or a CSS color |
+  | `fill` | `none`, `parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, or a CSS color |
   | `radius` | `none`, `small`, `medium`, `large`, or pixels, `0` to `64` |
   | `padding` | `none`, `small`, `medium`, `large`, or a length in `em` or `rem` (to 6) or `px` (to 96) |
   | `width` | `fit` (shrinks to the text), `full` (the column), a percentage (10 to 100), or a length in `em` (5 to 80) or `ch` (10 to 160) |
   | `align` | `left`, `center`, or `right`, for a box that doesn't float |
   | `float` | `none`, `left`, or `right`: text wraps around the box |
 
-- **A CSS colour** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
-  numbers, and CSS's named colours: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
-  that isn't valid (a fill that isn't a colour, `width:300%`) is kept as written, reported, and never reaches the
+- **A CSS color** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
+  numbers, and CSS's named colors: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
+  that isn't valid (a fill that isn't a color, `width:300%`) is kept as written, reported, and never reaches the
   page. Options a box doesn't know, `comment:`, and positional flags are kept as written. If an option is given twice,
   the first is used.
 - **Nothing rewrites a line** except the editor's Box dialog when a writer changes a box. It writes only what changed:
   a changed option keeps its place, its key's spelling (`color`), and the separators around it; a removed one goes; a
-  new one goes at the end. New values are written bare when they are a plain word, number, length, or hex colour,
-  otherwise quoted, with `"` and `\` escaped, whole tags and maths kept as they are, and any other brace escaped.
+  new one goes at the end. New values are written bare when they are a plain word, number, length, or hex color,
+  otherwise quoted, with `"` and `\` escaped, whole tags and math kept as they are, and any other brace escaped.
 - **Not numbered.** `{ref box:name}` reads as the box's title in quotes (“Read aloud”), or "the box" when it has none.
   A label used twice keeps its first box, and the second is reported. Citations, footnotes, equations, figures, and
   tables inside a box are numbered in their places, as if the box weren't there.
@@ -642,17 +655,17 @@ The bell tolls once, and the water stills.
   and column; an unclosed box is shown as written.
 - **A host renders** each box around its Markdown, the opening line as
   ```html
-  <aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-colour-parchment
+  <aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-color-parchment
     di-box-fill-parchment di-box-radius-small di-box-titled" id="box:toll" aria-labelledby="box:toll-title">
   <p class="di-box-title" id="box:toll-title">Read aloud</p>
   ```
   and `{box end}` as `</aside>`. Each word value is a class, `di-box-<option>-<value>` (`di-box-preset-<name>` only
   for a preset it has; `di-box-align-<value>` only when the box doesn't float; `di-box-float-none` never). A custom
   value is the class `di-box-<option>-custom` and an attribute `data-di-box-<option>="2px"` (border and radius in
-  pixels, colours lower-cased), never a `style` attribute, which a strict Content Security Policy refuses; the page
+  pixels, colors lower-cased), never a `style` attribute, which a strict Content Security Policy refuses; the page
   turns the attributes into `--di-box-<option>` properties through the CSSOM (`applyBoxStyles` in `box.js`), after
   checking them again. The `id` is the label; with no label the editor's title id is `di-box-<n>-title`. A box with no
-  title is named by `aria-label`: its preset's name, or "Box". The title's citations and maths are drawn as in a
+  title is named by `aria-label`: its preset's name, or "Box". The title's citations and math are drawn as in a
   caption.
 - **The look** is `BOX_CSS` in `box.js` (the same rules as `editor.css`): the palette as `--di-fill-<name>` and
   `--di-line-<name>` variables with light, dark, and print values (a site may set its own); a custom fill mixed with
@@ -721,7 +734,7 @@ parts, both in the page's own text, so comments travel with the file, its versio
 2026: not stored by the host; not inside the anchor tag):
 
 ```
-The road ends at a flooded nave. {comment id:k3x9}Grey water laps the lowest pews{comment end | id:k3x9}.
+The road ends at a flooded nave. {comment id:k3x9}Gray water laps the lowest pews{comment end | id:k3x9}.
 The villagers leave salt on the bank.{comment point | id:r2d5}
 
 {comment threads}
@@ -738,7 +751,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 {comment end}
 ```
 
-- **Anchors** are inline tags anywhere in the prose (not only on lines of their own), outside code, maths, HTML
+- **Anchors** are inline tags anywhere in the prose (not only on lines of their own), outside code, math, HTML
   comments, and other tags: `{comment id:ID}` opens a stretch, `{comment end | id:ID}` ends it (`{comment end id:ID}`
   is read too), and `{comment point | id:ID}` marks a point. `comment` is a tag with no head (`head: 'none'` in the
   tag language), so `id:` is an option. An id is a letter or digit, then letters, digits, `_`, and `-`, at most 32
@@ -750,6 +763,9 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 - **The store** is one block at the end of the text: `{comment threads}` and `{comment end}`, each a line of its own,
   around a JSON object keyed by id. Each thread holds `messages` (each `{ by, at, text }`, plus `actor: { id, kind? }`
   when the host named the writer), and `resolved: { by, at }` when resolved, or `reopened: { by, at }` when reopened.
+  A thread brought in from a file that says it is done but not who or when (Word's and Google's) is
+  `resolved: { by: "Unknown", at: "", actor: { kind: "system" }, imported: true }` (unreleased, additive): nobody is
+  guessed at, and an empty `at` means the time isn't known.
   `at` is ISO 8601 in UTC; `text` is Markdown and never holds a tag (the editor writes braces as `\u007b` and
   `\u007d`). The editor shows a safe subset of the Markdown: `*emphasis*`, `**strong**`, `` `code` ``,
   `[links](https://…)` (http and https only), line breaks, and paragraphs; everything else, HTML included, shows as
@@ -768,7 +784,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
   default and checks its HTML (`assertNoComments`), throwing `CommentLeakError` if a tag, the store, the editor's
   highlights, or a message's words would reach the page. A build can run the same check on its output. Comments
   aren't an audience: no `{access …}` passage shows them to anyone.
-- **The comment: option** that any tag may carry (`{figure … | comment:"check the licence"}`) is a different thing: a
+- **The comment: option** that any tag may carry (`{figure … | comment:"check the license"}`) is a different thing: a
   writer's private note on that one tag, with no thread, kept as written by that tag's own block. Nothing here reads
   or writes it.
 - **Merging** treats the store as data: replies either side added are all kept, in time order; a thread one side
@@ -784,21 +800,21 @@ the editor, as mountEditor's `people` option or `window.DRAFT_PEOPLE` (the optio
 ```js
 people: {
   'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.png' },   // by actor id …
-  'Jun Park': { initials: 'JP', colour: '#0f766e' },                      // … or by name
+  'Jun Park': { initials: 'JP', color: '#0f766e' },                      // … or by name
   'review-bot': { name: 'Review bot', kind: 'model' }
 }
 // or a function, given { id, name, kind }, returning the same shape (or null):
 people: actor => directory.lookup(actor.id)
 ```
 
-- Each person is `{ name?, avatar?, initials?, colour?, kind? }`, all optional. A message is looked up by its
+- Each person is `{ name?, avatar?, initials?, color?, kind? }`, all optional. A message is looked up by its
   `actor.id`, then by its `by`. The `actor` option (`{ id, name, kind }`) is the writer's own entry and may carry the
-  same `avatar`, `initials`, and `colour`; what `people` says wins.
+  same `avatar`, `initials`, and `color`; what `people` says wins.
 - `avatar` is an image address: `http(s):`, a path on the site, `blob:`, or `data:image/…`. Any other scheme is refused.
   It is shown in an `<img>` with `alt=""` and `referrerpolicy="no-referrer"`, so the host's Content Security Policy
   must allow its origin in `img-src`. A picture that fails to load gives way to the initials.
-- With no picture: `initials` (or the first letters of the first and last words of the name) on `colour` (any CSS
-  colour, set through the CSSOM as `--di-avatar-bg`, never a style attribute), or on one of eight colours worked out
+- With no picture: `initials` (or the first letters of the first and last words of the name) on `color` (any CSS
+  color, set through the CSSOM as `--di-avatar-bg`, never a style attribute), or on one of eight colors worked out
   from the name, the same every time.
 - `kind: 'model'` (on the person, or on a message's `actor`) gives a square-cornered avatar with a small mark, and
   "(model)" for screen readers.
@@ -813,14 +829,23 @@ must also understand, so the preview and the site agree:
 | `[^1]` in the text, and `[^1]: The note.` on a line of its own | a footnote (the label can be any word; notes are numbered in the order the text uses them; a note's later paragraphs are indented four spaces) | a raised number, and the notes listed at the end |
 | `1^st^`, `x^a\ b^` | superscript (no unescaped space inside: `\ ` is a space) | 1<sup>st</sup> |
 | `H~2~O` | subscript (one tilde; two is strikethrough) | H<sub>2</sub>O |
+| `++words++` | underlining (unreleased, additive): not after a letter or digit (`C++`), no space just inside, not `+++`; `\+\+` is two plus signs | <u>words</u> |
 
-These are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-extensions' `caret` and `tilde`
+Underlining is markdown-it's convention (markdown-it-ins, which draws `<ins>`); Python-Markdown has no rule for it, so a
+Python site adds a small inline pattern (or shows the plus signs). `_x_` couldn't be underlining: CommonMark already
+reads it as emphasis. The others are Pandoc's, and the HTML is Python-Markdown's `footnotes` and pymdown-extensions' `caret` and `tilde`
 (`<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>`, `<div class="footnote">…</div>`), so a
 Python site renders them with `markdown.markdown(text, extensions=["tables", "footnotes", "pymdownx.caret",
 "pymdownx.tilde"])`. For a JavaScript site using marked, `src/editor/markdown-extras.js` is the same as an extension:
 `marked.use(markdownExtras(marked))`. Copy `src/editor/markdown-extras.js` and `src/editor/code.js` (which it imports,
-to skip code) into the same folder (the header of `markdown-extras.js` says the same). Maths (`$…$`) and markers are
+to skip code) into the same folder (the header of `markdown-extras.js` says the same). Math (`$…$`) and markers are
 not Markdown: they're held before it is read.
+
+**A bracket left as typed** (unreleased, additive): `\[6]` and `\(May 2025)` are ordinary Markdown escapes, drawn as
+`[6]` and `(May 2025)`; draft writes them when a writer chooses Leave as typed in Import citations, and its citation
+finder skips a bracket or parenthesis escaped that way, so the words aren't offered as a citation again. A host
+renders them as any CommonMark renderer does. (draft's Word import writes a bare `[` and an escaped `]`, `[6\]`, which
+draws the same and is still found.)
 
 A note's id (`fn:…`, `fnref:…`) is its label with everything but letters, digits, `_`, and `-` made `-`. Two labels
 that come out the same (`[^a.b]` and `[^a-b]`; `[^café]` and `[^cafè]`) no longer share one id (0.6.0, approved by
@@ -841,14 +866,14 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
 
 - The `{table …}` and `{/table}` lines each stand alone; the table between them stays readable in any Markdown tool.
 - **Numbering** (changed 24 Dec 2026, additive): a wrapped table with a `title:` or a `label:` is numbered, in
-  document order, Table 1, Table 2, …, on its own (apart from figures and equations), labelled or not. A bare table,
+  document order, Table 1, Table 2, …, on its own (apart from figures and equations), labeled or not. A bare table,
   and one wrapped only for a `caption:` or a `style:`, is not numbered and takes no number. `label:tab:name` is needed
   only to refer to a table: `{ref tab:name}` reads the number that table shows ("Table 2"). If a label is used twice,
-  the first table keeps it. Until this change only labelled tables were numbered; a host that numbered that way shows
+  the first table keeps it. Until this change only labeled tables were numbered; a host that numbered that way shows
   the same numbers whenever every titled table also has a label.
 - `title:` goes above the table after its number, as papers set them ("Table 1. Themes found by sample size");
   `caption:` goes under it, the explanation (what it shows, sources, abbreviations). Both may hold citations and
-  maths, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
+  math, like a figure's caption. (Figures are unchanged: numbered only when they have a label.)
 - `style:` names one of the site's table styles (`compact`, `striped`, `plain`; the site's stylesheet decides what
   each looks like). Options the editor doesn't know are kept as written.
 - A table with none of these stays bare: the editor never wraps a table it was only asked to open, and saving one
@@ -858,6 +883,61 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
   the table has neither number nor title), the table, then `<p class="di-table-caption">Caption</p>` (left out when
   there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
   is the `id`).
+
+## Host images (next version)
+
+Additive (docs.inator's 0014 and 0015; proposed, Randal's to approve). The `images` option of `mountEditor` (and of
+`renderArticle` and `printDocument`) may be an object instead of the list it was:
+
+```js
+images: {
+  items: [{ label, path, url? }],                     // what a figure can choose (the list, as before)
+  import: async file => ({ label, path, url? }),     // the host keeps an upload, and says what to write
+  resolve: src => url | { url } | null               // an image the host retains: asset:abc
+}
+```
+
+- **Import.** With `import`, an upload (the Figure dialog's Upload an image, and a Word file's pictures) is the host's
+  before anything is written: the Figure dialog says "Importing photo.png…" and holds Insert until the host answers,
+  then writes the host's `path` (drawn from its `url`). If `import` rejects, the dialog stays open with the reason and
+  writes nothing; a Word file's picture the host refused stays shown from this browser, marked failed. No `blob:` or
+  browser-only address is ever the written path, and the editor keeps nothing in `localStorage` for an imported image.
+- **A path** (or id) is written bare in the tag's first part and may not hold spaces, quotes, braces, pipes, or
+  backslashes, or start with `js:`; an answer that breaks this is refused as a failed import. The Figure block writes a
+  value holding a colon quoted (`{figure "asset:up-1" | …}`), as it writes an `https:` address; the source read is the
+  same either way.
+- **Retained references.** A figure source with a scheme of its own (`asset:abc`, not `js:`) is the host's when
+  `images` lists it (a temporary id with a `url` bridges without a resolver) or `resolve` answers for it. Draft draws
+  the address the host gives and nothing else: it never recomputes a saved rendition, runs a recipe, or falls back to
+  another image. `resolve` returning `null`, an address that isn't an image, or throwing means **missing**: the
+  preview, Pages, and Print show "asset:abc isn't available from the app." (`renderArticle`'s `missingImages` lists
+  it), and Save refuses. With a resolver, every such scheme other than `js:` is the resolver's to answer. Without
+  `images`, nothing changes: such a source is "not an image file", as before.
+- **Save.** `editor.imageProblems()` lists every figure whose image a Save shouldn't carry: an import still under way
+  (`pending`), one that failed (`failed`), an upload kept only in this browser (`local`), and a reference the host
+  doesn't know (`missing`). With `import` or `resolve`, the editor's own Save refuses while the list isn't empty and
+  says which; a host with its own Save (`file: { save: false }`) calls it after `flush()` and refuses the same way.
+- A host's `window.DraftForms.onUpload(path, file)`, set before mounting, is kept and called first; `mountEditor` no
+  longer replaces it.
+- **Not decided** (for Randal): the spelling of a retained reference. Draft reads any `scheme:id` the host resolves;
+  `asset:<id>@<revision>`, bare or quoted, with `from:` and `fingerprint:` options for a frozen figure's recipe
+  (draft-0007), is the proposal, and the asset picker and resolver of roadmap 0.10 is where it settles.
+
+## Byline context (next version)
+
+Additive (docs.inator's 0015; proposed, Randal's to approve). `mountEditor`'s `context: { author }` (a name, a list,
+or a function returning either; `context` may itself be a function) is what `{author}` in headers and footers reads
+when the front matter names no one (no `author` or `authors`, or an empty one). The front matter always wins, the
+value is read each time (a host's roster may change), and nothing is written into the YAML. It is not `actor` (who is
+editing now, kept on versions and comment messages) and not `people` (avatars for comments). On a server, pass
+`author` to `printDocument` or `printHTML` as before.
+
+## Read-only history (next version)
+
+Additive (docs.inator's 0015; proposed, Randal's to approve): `versions: { store, readOnly: true }`. The Versions
+panel, Compare versions…, and Who wrote what read the host's store; the editor never calls its `add`, so the host's
+revisions stay the one history. Restore calls the store's `restore(id, { text })` when it has one, else replaces the
+text as one Undo step for the host's Save to keep. See [versions and Save](versions-and-save.md#read-only-history-next-version).
 
 ## What the host keeps at save (0.5.0)
 
@@ -975,19 +1055,19 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   so Markdown's own escapes pass through. Whole markers inside a value (`{cite …}`, `{ref …}`) are kept as written; a
   brace that isn't part of one is written `\{` or `\}`. A pipe inside quotes is text. A value is one paragraph.
   Inline wording is always quoted (a qualified selector has colons of its own).
-- **Options** on a block's marker lines after a `|` (`{access case: audience:editor | colour:"green"}`) are kept as
+- **Options** on a block's marker lines after a `|` (`{access case: audience:editor | color:"green"}`) are kept as
   written; none are read yet.
 - **Fails closed.** Each of these is a problem, located by line and column, with a stable `code`; a passage with one
   is **left out for every reader, never replaced by its otherwise part**, and no copy is made while any remains
   (`accessText()` throws `AccessError`): malformed syntax (`syntax`), an unclosed passage (`unclosed`), nesting
-  (`nested`), a case after otherwise (`order`), a passage inside another marker, maths, or an HTML comment
+  (`nested`), a case after otherwise (`order`), a passage inside another marker, math, or an HTML comment
   (`inside-marker`), an orphan `{access otherwise}` or `{access end}` (`orphan`), a reserved word (`reserved`), a
   duplicate selector (`duplicate`), a condition or value the host doesn't declare (`unknown-condition`,
   `unknown-value`), a bare value with no default condition (`bare-without-default`) or one that is a condition's id
   (`bare-clash`), a form the host doesn't accept (`form`), a condition the reader context lacks with no declared
   default (`missing-context`), a near miss such as `{Access …}`, `{ access …}`, or an invisible character in the
   marker (`near-miss`, left out to its `{access end}`), and an earlier spelling (`earlier-spelling`). Problems with
-  the host's declaration (`catalogue`) or the reader context (`context`) leave every passage out. Code (fenced or a
+  the host's declaration (`catalog`) or the reader context (`context`) leave every passage out. Code (fenced or a
   span) is never read. Saving the exact source always works, so a moved page can be repaired.
 - **Layout of what's left.** A block's marker lines go, each with its line ending; a block that shows nothing goes
   with one of the blank lines around it. An inline passage that reads nothing takes the space before it when a space
@@ -1003,7 +1083,7 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   evaluator and the shared cases, `test/fixtures/access-cases.json` ([access-cases.md](access-cases.md)).
 - **Earlier spellings** are problems, each with its `{access …}` rewriting (one click in the editor's check):
   contamination's `{anonymous public:"P" | review:"R"}` becomes `{access audience:reviewer:"R" | otherwise:"P"}`
-  (the catalogue's own reviewer value when it has one); cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines
+  (the catalog's own reviewer value when it has one); cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines
   become `{access X}`, `{access otherwise}`, and `{access end}`. What an `{only …}` passage holds is left out of every
   copy until it is rewritten.
 - **Copy records (a hook, not built).** A host that keeps a record of each copy it makes could be given
@@ -1031,7 +1111,7 @@ problems.
   to `citation`). Also: whitespace-separated options, the `tags` directive, and import placeholders.
 - 0.5.0 (additive): equations (`$…$`, `$$…$$ {#eq:…}`), a figure's `label:`, and `{ref …}`.
 - 0.5.0: replacing a work no longer carries the old work's options silently (above).
-- 0.5.0 (additive): a figure's values may hold whole `{…}` markers and `$…$` maths, kept as written.
+- 0.5.0 (additive): a figure's values may hold whole `{…}` markers and `$…$` math, kept as written.
 - 0.5.0 (additive): the Markdown: tables, footnotes, superscript, and subscript (above).
 - 0.5.0 (additive): tables with titles and captions: `{table …}` … `{/table}`, numbered on their own (above). (Before
   it was released the options were renamed: the line above the table is `title:`, the explanation under it
@@ -1044,7 +1124,7 @@ problems.
   `{break section | start:… | columns:N}`, with the markers' HTML and the columns wrapper (above). (`{pagebreak}`,
   proposed in the same unreleased version, was replaced by `{break page}` before it merged, so no page uses it.)
 - 0.6.0 (additive): document settings: the front matter's `document:` key, `window.DRAFT_DOCUMENT`
-  with per-collection defaults, and the numbering and wording rules above (equations labelled or all, plain or by
+  with per-collection defaults, and the numbering and wording rules above (equations labeled or all, plain or by
   section; the words for figures, tables, and equations). With no settings, everything is as before.
 - 0.6.0 (additive): the `document:` key and `DRAFT_DOCUMENT` take a `word_count` group (which parts
   of the text the editor's word count includes, whether citations count, and a limit). It changes nothing a reader
@@ -1059,7 +1139,7 @@ problems.
   `none`); the placement rules and markers above, and `numberDocument(…).placement` and `.footnotes`. With no
   settings, everything is as before. Then (Randal, 25 Dec 2026): `page_foot`, a fourth value of
   `placement.footnotes`, with `di-notes-page-foot` and `di-notes-said` (above).
-- 0.6.0 (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or maths
+- 0.6.0 (a fix, stated more clearly): in a figure's values, a brace that isn't part of a whole marker or math
   is written escaped, `\{` or `\}`. Before, the block wrote a lone brace typed in the form bare, and the figure was
   then no longer found, and escaped braces that pair up (`\{a, b\}`) were written back bare, as if a marker.
 - 0.6.0 (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
@@ -1088,6 +1168,10 @@ problems.
   `stripComments` before rendering, as `renderArticle` does. A page with no comments is drawn as before. (The tag-language
   proposal, #132, reserved `comment:` as an option and proposed no comment tag; this adds the tag, with id-paired
   anchors, for Randal's decision.)
+- Unreleased (additive, Google Docs import, #162): `++underline++` in the Markdown; a figure's `width:` may be a
+  percentage (`width:17%`); an imported thread's resolver may be unknown (`by: "Unknown"`, `at: ""`, a system
+  `actor`, `imported: true`); an import writes `[text](#slug)` for a link to a heading (the host's renderer gives
+  headings those ids, as Python-Markdown's `toc` and GitHub do). A page without them is drawn as before.
 
 - 0.6.0 (additive): live figures. A figure's first part may be `js:<name>`, a renderer the host
   registered, with its typed settings as options in the same tag; static drawings are stamped SVGs (above). The Figure
@@ -1111,6 +1195,11 @@ problems.
   option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
   it to the option.
 
+- Unreleased (additive, Google Docs import round 3): a box style named in the import review becomes a preset, in
+  `window.DRAFT_BOXES`'s shape, handed to the host by the `boxes` option's new `save(name, preset)`; with it, those
+  boxes are written `{box name}`. `\[` and `\(` (Markdown escapes) mark a bracket a writer left as typed, which the
+  citation finder skips. An import writes the file's headers and footers as header and footer blocks (no new syntax),
+  and offers its paper and margins as `page` settings. Nothing an existing page holds reads differently.
 - Next version (additive, Randal, 26 Dec 2026): aligned text, `{align left|center|right}` … `{align end}` (above,
   "Aligned text"), drawn as `<div class="di-align di-align-<side>">` … `</div>`, with `ALIGN_CSS`. A page without them
   is drawn as before; a host that doesn't know them should take the two lines out.
@@ -1129,5 +1218,35 @@ problems.
   draft doesn't know: a box's `align:centre` is reported and not drawn, a figure keeps it as an option it doesn't
   know, `{align centre}` is a block with a side it doesn't know, and `{header centre}` is reported and kept as text.
   Nothing maps it to `center`. The classes are `di-box-align-center` and `fig align-center`.
+- Next version (Randal, 26 Dec 2026: "All US spellings… we just should be consistent."): US spelling throughout, as
+  with `centre`, and with no compatibility: draft's own docs, demos, and tests were the only users of each old spelling.
+  A page or host that still uses one gets the usual handling of something draft doesn't know (reported or kept as
+  written, never mapped). Removed:
+  - a box's `colour:` option, and `colour` in a box preset (`boxes`, `DRAFT_BOXES`): `color` is the only spelling (it
+    was read before as another name for `colour`). `{box | colour:sky}` keeps `colour:sky` as an option it doesn't
+    know and draws no color; a preset with `colour` is reported ("has colour, which boxes don't read"). Its markup:
+    `di-box-color-<name>`, `di-box-color-custom`, `data-di-box-color`, and `--di-box-color`.
+  - `numbering.equations: labelled` in `document:` settings: the value is `labeled`. `labelled` is a value the setting
+    doesn't take: noted, kept in the front matter as written, and otherwise treated as not set there.
+  - `colour` in `people` and `actor` (above, "People"): `color` is the only spelling (both were read before).
+  - the demo's `js:wave` renderer's `colour:` setting: `color:` (a renderer's settings are its own; this is the demo's).
+  - Host-facing names: `COLOURS` → `COLORS` and `safeColour` → `safeColor` (box.js); `AVATAR_COLOURS` →
+    `AVATAR_COLORS`, `colourIndex` → `colorIndex`, and `personOf`'s `colour` → `color` (people.js); `colourMap` →
+    `colorMap` (history-panels.js); `LICENCES` → `LICENSES` and `licenceChoices` → `licenseChoices`
+    (js-figure-dialog.js), and mountEditor's `figures.licences` → `figures.licenses`; `paginate`'s `cancelled` option
+    → `canceled` and `paginate.CANCELLED` → `paginate.CANCELED`; `numberDocument`'s `unlabelled` → `unlabeled`;
+    `wordCount`'s `maths` → `math`; the classes `di-licence-row`, `di-licence-button`, and `di-licence-menu` →
+    `di-license-…`.
+  - Not changed: a figure's `licence:` option. llm-infiltration reads and writes it (`src/js-figure.mjs`,
+    `editor/app.js`, `editor/figures.mjs`, and its tests), so renaming it is Randal's cross-repository decision; until
+    then the Figure dialog labels the field License and writes `licence:`.
+
+- Next version (additive, proposed in the host seams pull request, Randal's to approve): host images
+  (`images: { items, import, resolve }`, `editor.imageProblems()`, retained references such as `asset:abc` drawn only
+  from the host's address, missing ones failing closed), the byline context (`context: { author }` for `{author}`
+  when the front matter names no one), and read-only history (`versions: { store, readOnly: true }`). Above, "Host
+  images", "Byline context", and "Read-only history". Web HTML export carrying no running headers or footers is
+  stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
+  passes none of them sees no change.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

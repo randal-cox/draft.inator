@@ -1,6 +1,6 @@
 /* draft.inator: the Equation dialog. LaTeX on one side, the typeset result beside it as you type (KaTeX, MathML), a
    palette of common pieces so nobody has to remember \begin{pmatrix}, and a label so the equation is numbered and
-   can be referred to with {ref eq:…}. It writes plain Markdown maths, never anything else:
+   can be referred to with {ref eq:…}. It writes plain Markdown math, never anything else:
      inline     $p \ge 0.10$
      displayed  $$ n \ge \frac{\ln(1-C)}{\ln(1-p)} $$ {#eq:sample-size}
    Loaded only when it's opened. No inline event handlers. */
@@ -14,7 +14,7 @@ export const PALETTE = [
     ['∫', String.raw`\int_{|}^{}`, 'Integral'], ['lim', String.raw`\lim_{| \to }`, 'Limit'], ['(n k)', String.raw`\binom{|}{}`, 'Binomial'],
     ['( )', String.raw`\left( | \right)`, 'Brackets that grow'], ['[ ]', String.raw`\begin{pmatrix} | & \\ & \end{pmatrix}`, 'Matrix'],
     ['{ cases', String.raw`\begin{cases} | & \text{if } \\ & \text{otherwise} \end{cases}`, 'Cases'],
-    ['aligned', String.raw`\begin{aligned} | &= \\ &= \end{aligned}`, 'Lines aligned at ='], ['text', String.raw`\text{|}`, 'Words inside maths']] },
+    ['aligned', String.raw`\begin{aligned} | &= \\ &= \end{aligned}`, 'Lines aligned at ='], ['text', String.raw`\text{|}`, 'Words inside math']] },
   { group: 'Relations and operators', items: [
     ['≤', String.raw`\le `], ['≥', String.raw`\ge `], ['≠', String.raw`\ne `], ['≈', String.raw`\approx `], ['≡', String.raw`\equiv `],
     ['∝', String.raw`\propto `], ['±', String.raw`\pm `], ['×', String.raw`\times `], ['·', String.raw`\cdot `], ['÷', String.raw`\div `],
@@ -57,7 +57,7 @@ export function writeEquation({ tex, display, name }) {
 }
 
 /**
- * Open the dialog: to insert at the caret, or to edit the maths the caret is in.
+ * Open the dialog: to insert at the caret, or to edit the math the caret is in.
  * @param {object} editor  The editor's bridge: { el, root, getText, getSelection, replace, announce, focus }.
  * @param {{ katex: object, macros?: object }} math
  */
@@ -163,7 +163,7 @@ export function openEquation(editor, math) {
       dialog.close(); dialog.remove();
       editor.replace(selStart, selEnd, md, [md.length, md.length]);
     }
-    editor.announce(`Equation ${existing ? 'saved' : 'inserted'}${state.display && state.name ? `, labelled eq:${state.name}` : ''}.`);
+    editor.announce(`Equation ${existing ? 'saved' : 'inserted'}${state.display && state.name ? `, labeled eq:${state.name}` : ''}.`);
   });
 
   const opened = existing ? writeEquation({ tex: existing.tex, display: existing.display, name: existing.display && existing.label ? existing.label.replace(/^eq:/, '') : '' }) : null;

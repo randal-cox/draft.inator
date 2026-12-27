@@ -3,11 +3,11 @@
 // fields. The dialog itself is checked in Chromium: test/browser/js-figures.check.cjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenceChoices, LICENCES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY, rendererChoice, shortLabels } from '../src/editor/js-figure-dialog.js';
+import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenseChoices, LICENSES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY, rendererChoice, shortLabels } from '../src/editor/js-figure-dialog.js';
 
 const wave = { params: {
   amplitude: { type: 'number', default: 0.8 }, frequency: { type: 'number', default: 2 },
-  colour: { type: 'enum', choices: ['blue', 'teal'], default: 'blue' }, smooth: { type: 'boolean', default: true } } };
+  color: { type: 'enum', choices: ['blue', 'teal'], default: 'blue' }, smooth: { type: 'boolean', default: true } } };
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
 
 const closed = { credit: false, layout: false, writes: true };
@@ -46,13 +46,13 @@ test('the credit summary', () => {
   assert.equal(creditSummary({ licence: 'CC0 1.0' }), 'CC0 1.0');
 });
 
-test('the licence menu: the standard licences in order, then the host\'s, each once', () => {
-  assert.deepEqual(LICENCES, ['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC0 1.0', 'Public domain', 'All rights reserved']);
-  assert.deepEqual(licenceChoices().map(c => c.value), LICENCES);
-  const more = licenceChoices(['Used with permission', { value: 'OGL-UK-3.0', label: 'Open Government Licence v3.0' }, 'cc by 4.0', '', null]);
-  assert.deepEqual(more.slice(LICENCES.length), [{ value: 'Used with permission', label: 'Used with permission' }, { value: 'OGL-UK-3.0', label: 'Open Government Licence v3.0' }]);
-  assert.equal(more.length, LICENCES.length + 2, 'a repeat of a standard one, in any case, is left out');
-  assert.deepEqual(licenceChoices('not a list').map(c => c.value), LICENCES);
+test('the license menu: the standard licenses in order, then the host\'s, each once', () => {
+  assert.deepEqual(LICENSES, ['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC0 1.0', 'Public domain', 'All rights reserved']);
+  assert.deepEqual(licenseChoices().map(c => c.value), LICENSES);
+  const more = licenseChoices(['Used with permission', { value: 'OGL-UK-3.0', label: 'Open Government Licence v3.0' }, 'cc by 4.0', '', null]);
+  assert.deepEqual(more.slice(LICENSES.length), [{ value: 'Used with permission', label: 'Used with permission' }, { value: 'OGL-UK-3.0', label: 'Open Government Licence v3.0' }]);
+  assert.equal(more.length, LICENSES.length + 2, 'a repeat of a standard one, in any case, is left out');
+  assert.deepEqual(licenseChoices('not a list').map(c => c.value), LICENSES);
 });
 
 test('disclosures are remembered for the session, settings apart for inserting and editing', () => {
@@ -75,9 +75,9 @@ test('disclosures are remembered for the session, settings apart for inserting a
 });
 
 test('the settings summary: each as written, defaults marked, settings the renderer doesn\'t know kept as written', () => {
-  assert.equal(settingsSummary(wave, 'amplitude:1.5 | frequency:3 | colour:teal | smooth:no'), 'amplitude 1.5, frequency 3, colour teal, smooth no');
-  assert.equal(settingsSummary(wave, 'frequency:.50'), 'amplitude 0.8 (default), frequency .50, colour blue (default), smooth yes (default)');
-  assert.equal(settingsSummary(wave, 'frequency:3 | seed:1992'), 'amplitude 0.8 (default), frequency 3, colour blue (default), smooth yes (default), seed 1992');
+  assert.equal(settingsSummary(wave, 'amplitude:1.5 | frequency:3 | color:teal | smooth:no'), 'amplitude 1.5, frequency 3, color teal, smooth no');
+  assert.equal(settingsSummary(wave, 'frequency:.50'), 'amplitude 0.8 (default), frequency .50, color blue (default), smooth yes (default)');
+  assert.equal(settingsSummary(wave, 'frequency:3 | seed:1992'), 'amplitude 0.8 (default), frequency 3, color blue (default), smooth yes (default), seed 1992');
   assert.equal(settingsSummary(null, 'b0:.60'), 'b0 .60', 'a renderer not on the page: as written');
   assert.equal(settingsSummary({ params: {} }, ''), 'No settings');
 });

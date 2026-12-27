@@ -7,7 +7,7 @@
 // nothing guessed silently). Findings are bound to the text and the reader context they were made for
 // (accessRevision), so a stale one is dropped, never applied somewhere else. Pure: no window, no document.
 
-import { findAccess, resolveAccess, readerContext, concealFor, accessCatalogue, sourceOffset, writeInline, writeBlock, selectorText } from './access.js';
+import { findAccess, resolveAccess, readerContext, concealFor, accessCatalog, sourceOffset, writeInline, writeBlock, selectorText } from './access.js';
 import { codeFinder } from './code.js';
 
 /** The kinds of finding, in the order the check lists them, with their headings. */
@@ -83,7 +83,7 @@ export function accessRevision(text, context) {
  * (`audience:reviewer`). Bare for the default condition when the host accepts only the bare spelling. null if none.
  */
 export function concealingSelector(context, host) {
-  const cat = accessCatalogue(host), ctx = readerContext(context, cat), terms = [];
+  const cat = accessCatalog(host), ctx = readerContext(context, cat), terms = [];
   for (const [cond, vals] of ctx.values) {
     const c = cat.conditions.get(cond);
     const hiding = [...vals].filter(v => c?.values.get(v)?.conceal?.length);
@@ -110,7 +110,7 @@ export function concealingSelector(context, host) {
  */
 export function checkReveals(text, o = {}) {
   text = String(text ?? '');
-  const cat = accessCatalogue(o.host), kw = o.keyword || 'cite';
+  const cat = accessCatalog(o.host), kw = o.keyword || 'cite';
   const revision = accessRevision(text, o.context);
   const conceal = concealFor(o.context, cat);
   const hidesAuthors = conceal.has('authors');

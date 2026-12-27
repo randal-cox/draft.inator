@@ -143,7 +143,7 @@ export function explainComment({ thread = null, point = false, unclosed = false,
 export function explainFootnote({ n = null, label = '', note = '', definition = false, first = true, uses = 1 } = {}) {
   const name = n ? `footnote ${n}` : `the note [^${label}]`;
   if (definition) {
-    if (!first) return `A second note labelled [^${label}]; readers see only the first.`;
+    if (!first) return `A second note labeled [^${label}]; readers see only the first.`;
     if (!uses) return `Holds the text of the note [^${label}], which the text never uses, so readers don’t see it.`;
     return sentence(`Holds the text of ${name}, used ${uses === 1 ? 'once' : uses === 2 ? 'twice' : countWord(uses) + ' times'}`);
   }
@@ -163,11 +163,11 @@ export function explainSlot({ row = 'header', col = 'left', used = true, end = f
 }
 
 /**
- * Maths (crossref.js, findMath): `{ tex, display, label }`, with `number` (its "Eq. 3", where it is numbered).
+ * Math (crossref.js, findMath): `{ tex, display, label }`, with `number` (its "Eq. 3", where it is numbered).
  * "Equation 3 (eq:depth), on a line of its own: E = mc^2."
  */
 export function explainEquation({ tex = '', display = false, label = null, number = '' } = {}) {
-  const head = number ? `${number}${label ? ` (${label})` : ''}` : display ? 'An equation' : 'Maths in the line';
+  const head = number ? `${number}${label ? ` (${label})` : ''}` : display ? 'An equation' : 'Math in the line';
   return sentence(`${head}${display ? ', on a line of its own' : ''}: ${cut(tex, 80)}`);
 }
 
@@ -176,7 +176,7 @@ export function explainEquation({ tex = '', display = false, label = null, numbe
  * "Shows “Eq. 1”, the number of eq:depth, kept up to date."
  */
 export function explainRef({ label = '', words = '' } = {}) {
-  return words ? `Shows ${quoted(words)}, the number of ${label}, kept up to date.` : `Points to ${label}, which nothing in the text is labelled.`;
+  return words ? `Shows ${quoted(words)}, the number of ${label}, kept up to date.` : `Points to ${label}, which nothing in the text is labeled.`;
 }
 
 /**

@@ -41,7 +41,7 @@ the first word; a tag's **head** is what follows the tag word up to the first `|
 3. **One escaping rule.** A backslash before `"`, `\`, `|`, `;`, `{`, or `}` makes that character literal, inside a
    tag and (for `\{`, `\}`, and `\\`) in the text around it. Any other backslash is kept as written, both characters,
    so Markdown's own escapes (`\*`, `\[`) pass through. A whole tag inside a value (`caption:"see {ref fig:a}"`), and
-   `$…$` maths, are opaque: their quotes, pipes, and braces are their own. Any other brace in a value is written
+   `$…$` math, are opaque: their quotes, pipes, and braces are their own. Any other brace in a value is written
    escaped.
 4. **Positional versus named.** The first piece of each item is its head and is always positional, even when it
    holds a colon (`{ref eq:sample}`, `{figure js:wave}`, `{cite doi:10.1371/x}`). Later pieces are options when they
@@ -142,7 +142,7 @@ would write a work whose id is `end` as `local:end`, as it already does for `loc
 
 So whether `{W …}` opens a block is decided by the text itself, not by knowing `W`: `{break section}` on its own
 line is a standalone tag because no `{break end}` follows it, and an unknown host's `{kr:aside}` … `{kr:aside end}`
-is recognised as a block with no registration at all.
+is recognized as a block with no registration at all.
 
 **Branches.** The opener's head is the first branch's condition: `{access members}` reads as "for members". A bare
 opener (`{access}`) has no condition, and only blank lines may come before its first `case:`. A `case:` value may be
@@ -195,7 +195,7 @@ Every tag word has one **owner**, the app that defines its meaning. Others may k
 | Level | What the app does |
 |---|---|
 | **Enforced** | The owner (or a module it publishes) is loaded: the tag is validated and rendered |
-| **Recognised** | The app knows the tag's schema: it shows a chip, a form generated from the schema, and schema problems, and keeps the tag; its meaning comes from elsewhere (a host's server, docs.inator's build) |
+| **Recognized** | The app knows the tag's schema: it shows a chip, a form generated from the schema, and schema problems, and keeps the tag; its meaning comes from elsewhere (a host's server, docs.inator's build) |
 | **Unknown** | Passed through byte for byte, drawn as a plain chip ("not known here"), and noted gently; never an error, unless a check is asked to be strict |
 
 | Tag word | Owner | Kind | draft.inator's level |
@@ -206,9 +206,9 @@ Every tag word has one **owner**, the app that defines its meaning. Others may k
 | `break` | draft.inator | line | Enforced |
 | `table` | draft.inator | block | Enforced |
 | `access` | draft.inator (the grammar and choosing a copy); hosts enforce it for real readers | inline and block | Enforced for draft's own copies (preview, reviewer copy, export); a host such as cms.inator enforces it on its server |
-| `value` | docs.inator | inline | Recognised; values resolved where draft can see them ([section 4](#4-substitution-tags-for-docsinator)) |
+| `value` | docs.inator | inline | Recognized; values resolved where draft can see them ([section 4](#4-substitution-tags-for-docsinator)) |
 | `{#…}` (attribute) | draft.inator | after `$$…$$` | Enforced |
-| `<ns>:<word>` | the host that registered `<ns>` | any | Recognised when the host gives a schema, else unknown |
+| `<ns>:<word>` | the host that registered `<ns>` | any | Recognized when the host gives a schema, else unknown |
 
 **Reserved words**, which a site may not configure as its citation keyword and a host may not register bare: every
 word above, the structural `case`, `otherwise`, and `end`, `label` and `comment`, and the old spellings still read
@@ -220,7 +220,7 @@ site choose `citationKeyword: 'ref'` (its own docs show `{ref endnote}`), which 
 
 Two ways in, matching the data contract's split between data and code:
 
-- **Recognised, from data:** a new optional global, `window.DRAFT_TAGS`, a list of schemas (plain JSON, no code), so a
+- **Recognized, from data:** a new optional global, `window.DRAFT_TAGS`, a list of schemas (plain JSON, no code), so a
   host or docs.inator can tell draft what its tags look like without shipping a renderer.
 - **Enforced, from code:** `DraftTags.register(schema)` (the same pattern as `window.DraftFigures` on
   `feature/js-figures`), where the schema may add functions.
@@ -285,7 +285,7 @@ places: a title in APA form that appears twice, the authors, a date, "fill in my
   collection, the shape of `DRAFT_DOCUMENT`); then the page's own front matter: first a `values:` key for
   page-specific constants, then a front matter key of the same name (`title`, `authors`). A name may be a dotted path
   into front matter (`{value document.words.fig}`).
-- **What draft.inator does** (recognised, not enforced): the chip shows the value draft can see (from the front
+- **What draft.inator does** (recognized, not enforced): the chip shows the value draft can see (from the front
   matter and `DRAFT_VALUES`), marked as substituted, or the hint, or "set by docs.inator" when it has neither. Its
   form edits the name and the options, never the value: the value is edited where it lives (the Details panel for
   front matter). Draft never writes a value into the text. `style:` and other options are kept and passed on; draft
@@ -372,7 +372,7 @@ draft's merge tests and demo (`test/merge.test.js`, `test/merge-view.test.js`, `
 
 ### Proposals for cite.inator (Theandra)
 
-Each would go as an issue labelled `cite.inator`, with an example and acceptance criteria, once Randal decides. None
+Each would go as an issue labeled `cite.inator`, with an example and acceptance criteria, once Randal decides. None
 is urgent; cite.inator is already the closest to the proposal.
 
 1. **Separators.** Keep reading space-separated options, but write pipes (its own writers mostly do) and document

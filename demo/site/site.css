@@ -42,6 +42,6 @@ main.wrap { padding-block: 1.25rem 3rem; min-height: 60vh; }
 .essay .endnotes { border-top: 1px solid var(--rule); }
 .essay .endnotes h2 { font-family: var(--head); font-size: 1rem; text-transform: uppercase; letter-spacing: .06em; color: var(--soft); }
 
-/* The editor, in this site's colours: a clearly marked, rounded box in the page. */
+/* The editor, in this site's colors: a clearly marked, rounded box in the page. */
 #editor-slot.di-editor { --di-accent: var(--moss); --di-accent-ink: var(--moss-ink); --di-bg: var(--paper); --di-surface: var(--card); --di-ink: var(--text);
   --di-muted: var(--soft); --di-line: var(--rule); --di-radius: 14px; height: min(78vh, 52rem); }

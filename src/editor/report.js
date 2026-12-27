@@ -4,7 +4,7 @@
 //
 // A report is plain data: { title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }.
 // reportText() writes it as plain text, columns lined up; reportHTML() as a simple HTML table per section (the second
-// clipboard flavour, for mail programs that paste tables); copyReport() puts both on the clipboard, and where the
+// clipboard flavor, for mail programs that paste tables); copyReport() puts both on the clipboard, and where the
 // browser won't, hands the text to a fallback that shows it selected for ⌘C. Plain browser JavaScript; the first two
 // also run in Node (test/report.test.js).
 

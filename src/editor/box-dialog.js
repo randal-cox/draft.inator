@@ -6,7 +6,7 @@
 //
 // The top of the form is always in view: Preset, Title, and Label. The rest are the editor's shared disclosures
 // (disclosure.js), closed by default, each with a one-line summary: Border & fill (border, border style, border
-// colour, fill: "thin solid sky, fill sky") and Layout (width, float, align, padding: "Floats right, 40% wide, normal
+// color, fill: "thin solid sky, fill sky") and Layout (width, float, align, padding: "Floats right, 40% wide, normal
 // padding"). Labels name their fields and don't narrate: a hint is a hover title or a placeholder, and what a preset
 // gives is the muted "Default: the preset's …" in the field itself.
 //
@@ -15,7 +15,7 @@
 // movable-dialog hook picks it up. Plain browser JavaScript, elements made with the editor's el(), no inline handlers.
 
 import { readBoxLine, resolveBox, writeBoxOpen, boxInsert, containerAround, boxUnwrap, boxClasses, boxStyleVars, checkBoxOption, boxLabel,
-  BORDERS, STYLES, COLOURS, FILLS, BOX_LABEL } from './box.js';
+  BORDERS, STYLES, COLORS, FILLS, BOX_LABEL } from './box.js';
 import { makeDisclosure } from './disclosure.js';
 
 const CUSTOM = '\u0000custom';
@@ -24,7 +24,7 @@ let ids = 0;
 /** The Box dialog's fields always in view at the top of the form, in order. */
 export const BOX_TOP_FIELDS = Object.freeze(['preset', 'title', 'label']);
 /** The fields in each of its disclosures, in order: Border & fill, and Layout. */
-export const BOX_GROUPS = Object.freeze({ border: Object.freeze(['border', 'style', 'colour', 'fill']), layout: Object.freeze(['width', 'float', 'align', 'padding']) });
+export const BOX_GROUPS = Object.freeze({ border: Object.freeze(['border', 'style', 'color', 'fill']), layout: Object.freeze(['width', 'float', 'align', 'padding']) });
 /** The padding sizes the dialog offers, by the words a box's `padding:` takes (box.js), with the names it shows. */
 export const PADDINGS = Object.freeze([
   { id: 'none', label: 'None' }, { id: 'small', label: 'Tight' }, { id: 'medium', label: 'Normal' }, { id: 'large', label: 'Roomy' }
@@ -37,7 +37,7 @@ const said = (box, k) => (box.css?.[k] || box[k] || '');
  * @param {object} box
  */
 export function boxBorderSummary(box) {
-  const line = box.style === 'none' ? 'no border' : [said(box, 'border') || 'thin', box.style || 'solid', said(box, 'colour')].filter(Boolean).join(' ');
+  const line = box.style === 'none' ? 'no border' : [said(box, 'border') || 'thin', box.style || 'solid', said(box, 'color')].filter(Boolean).join(' ');
   return `${line}, ${box.fill && box.fill !== 'none' ? `fill ${said(box, 'fill')}` : 'no fill'}`;
 }
 
@@ -68,7 +68,7 @@ export function openBox(editor, found, { presets }) {
   const was = found ? found.open.line : null;
   // What's written now, option by option ('' when not given): the starting point, and what "changed" is measured from.
   const start = { head: was ? was.head : '' };
-  for (const k of ['title', 'label', 'border', 'style', 'colour', 'fill', 'width', 'align', 'float', 'padding']) {
+  for (const k of ['title', 'label', 'border', 'style', 'color', 'fill', 'width', 'align', 'float', 'padding']) {
     const own = was?.options.find(x => x.known && x.name === k && !x.duplicate);
     start[k] = own ? (own.ok ? own.value : own.value ?? '') : '';
   }
@@ -93,7 +93,7 @@ export function openBox(editor, found, { presets }) {
   const titleIn = el('input', { type: 'text', id: id('title'), autocomplete: 'off', title: 'A heading on the box’s top line; screen readers announce the box by it' });
   const labelIn = el('input', { type: 'text', id: id('label'), autocomplete: 'off', spellcheck: 'false', placeholder: 'box:name',
     title: 'To refer to it as {ref box:name}, which reads as its title' });
-  // A choice of words, with Custom… for anything else (a number of pixels, a CSS colour, a length).
+  // A choice of words, with Custom… for anything else (a number of pixels, a CSS color, a length).
   const withCustom = (key, words, customLabel, placeholder, title) => {
     const s = select(key, [['', 'Default'], ...words, [CUSTOM, customLabel]], title);
     const input = el('input', { type: 'text', id: id(key + '-custom'), class: 'di-boxdlg-custom', autocomplete: 'off', spellcheck: 'false', placeholder, 'aria-label': `${key}, custom value` });
@@ -108,8 +108,8 @@ export function openBox(editor, found, { presets }) {
   const cap = w => w[0].toUpperCase() + w.slice(1);
   const border = withCustom('border', BORDERS.map(b => [b, cap(b)]), 'Pixels…', 'such as 2');
   const style = select('style', [['', 'Default'], ...STYLES.map(s => [s, cap(s)])]);
-  const colour = withCustom('colour', COLOURS.map(c => [c.id, c.label]), 'A CSS colour…', 'such as #7a2e1f');
-  const fill = withCustom('fill', [['none', 'None'], ...FILLS.map(c => [c.id, c.label])], 'A CSS colour…', 'such as #f6edd6');
+  const color = withCustom('color', COLORS.map(c => [c.id, c.label]), 'A CSS color…', 'such as #7a2e1f');
+  const fill = withCustom('fill', [['none', 'None'], ...FILLS.map(c => [c.id, c.label])], 'A CSS color…', 'such as #f6edd6');
   const width = withCustom('width', [['fit', 'Fit the text'], ['full', 'The full column'], ['25%', 'A quarter'], ['33%', 'A third'], ['40%', '40%'], ['50%', 'Half'], ['66%', 'Two thirds']],
     'Other…', 'such as 60% or 30em');
   const padding = withCustom('padding', PADDINGS.map(p => [p.id, p.label]), 'Other…', 'such as 1.5em', 'Space between the border and the text');
@@ -127,8 +127,8 @@ export function openBox(editor, found, { presets }) {
   floatSel.addEventListener('change', () => { state.float = floatSel.value; draw(); });
   alignSel.addEventListener('change', () => { state.align = alignSel.value; draw(); });
   // Each select's "Default" choice, and the title's placeholder, say what the preset gives.
-  const selects = { border: border.s, style, colour: colour.s, fill: fill.s, width: width.s, float: floatSel, align: alignSel, padding: padding.s };
-  const words = { padding: v => PADDINGS.find(p => p.id === v)?.label.toLowerCase(), colour: v => COLOURS.find(c => c.id === v)?.label.toLowerCase(),
+  const selects = { border: border.s, style, color: color.s, fill: fill.s, width: width.s, float: floatSel, align: alignSel, padding: padding.s };
+  const words = { padding: v => PADDINGS.find(p => p.id === v)?.label.toLowerCase(), color: v => COLORS.find(c => c.id === v)?.label.toLowerCase(),
     fill: v => FILLS.find(c => c.id === v)?.label.toLowerCase() };
 
   const top = el('div', { class: 'di-boxdlg-top' }, [field('preset', 'Preset', presetSel), field('title', 'Title', titleIn), field('label', 'Label', labelIn)]);
@@ -136,7 +136,7 @@ export function openBox(editor, found, { presets }) {
   const groups = {
     border: makeDisclosure(el, { key: 'box-dialog:border', label: 'Border & fill', store, kids: [el('div', { class: 'di-boxdlg-pairs' }, [
       field('border', 'Border', border.s, border.input), field('style', 'Border style', style),
-      field('colour', 'Border colour', colour.s, colour.input), field('fill', 'Fill', fill.s, fill.input)])] }),
+      field('color', 'Border color', color.s, color.input), field('fill', 'Fill', fill.s, fill.input)])] }),
     layout: makeDisclosure(el, { key: 'box-dialog:layout', label: 'Layout', store, kids: [el('div', { class: 'di-boxdlg-pairs' }, [
       field('width', 'Width', width.s, width.input), field('float', 'Float', floatSel),
       field('align', 'Align', alignSel), field('padding', 'Padding', padding.s, padding.input)])] })
@@ -178,7 +178,7 @@ export function openBox(editor, found, { presets }) {
 
   // The changes from what's written: only these are rewritten.
   const changes = () => Object.fromEntries(Object.keys(state).filter(k => (state[k] || '') !== (start[k] || '')).map(k => [k, state[k] || null]));
-  const checked = ['border', 'colour', 'fill', 'width', 'padding', 'label'];
+  const checked = ['border', 'color', 'fill', 'width', 'padding', 'label'];
   const errors = () => {
     const bad = {};
     for (const k of checked) {
@@ -188,7 +188,7 @@ export function openBox(editor, found, { presets }) {
     }
     return bad;
   };
-  const inputOf = { border: border.input, colour: colour.input, fill: fill.input, width: width.input, padding: padding.input, label: labelIn };
+  const inputOf = { border: border.input, color: color.input, fill: fill.input, width: width.input, padding: padding.input, label: labelIn };
   function draw() {
     const bad = errors();
     for (const k of checked) {
@@ -209,7 +209,7 @@ export function openBox(editor, found, { presets }) {
     const r = readBoxLine(line) || readBoxLine('{box}');
     const box = resolveBox(r, presets);
     pBox.className = boxClasses(box).join(' ');
-    for (const k of ['border', 'colour', 'fill', 'radius', 'padding', 'width']) pBox.style.removeProperty('--di-box-' + k);
+    for (const k of ['border', 'color', 'fill', 'radius', 'padding', 'width']) pBox.style.removeProperty('--di-box-' + k);
     for (const [k, v] of Object.entries(boxStyleVars(box))) pBox.style.setProperty(k, v);
     pTitle.textContent = box.title; pTitle.hidden = !box.title;
     groups.border.setSummary(boxBorderSummary(box));

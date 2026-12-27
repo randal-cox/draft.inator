@@ -7,14 +7,14 @@ import { fromCompare, partNotes } from '../src/editor/diff-view.js';
 import { compare } from '../src/editor/merge.js';
 import { blame, blameText, runs, describe, compareSummary } from '../src/editor/authorship.js';
 
-const WAVE = '{figure js:wave | label:fig:wave | alt:"A wave | rising" | caption:"Two waves {cite bell-1992 | cue:\\"Bell\\"}" | frequency:2 | colour:blue}';
+const WAVE = '{figure js:wave | label:fig:wave | alt:"A wave | rising" | caption:"Two waves {cite bell-1992 | cue:\\"Bell\\"}" | frequency:2 | color:blue}';
 
 test('parseTagOptions reads the word, the head, and every option, pipes inside quotes and markers kept', () => {
   const p = parseTagOptions(WAVE);
   assert.equal(p.word, 'figure');
   assert.equal(p.items.length, 1);
   assert.equal(p.items[0].head, 'js:wave');
-  assert.deepEqual(p.items[0].options.map(o => o.key), ['label', 'alt', 'caption', 'frequency', 'colour']);
+  assert.deepEqual(p.items[0].options.map(o => o.key), ['label', 'alt', 'caption', 'frequency', 'color']);
   assert.equal(p.items[0].options[1].value, 'A wave | rising');
   const c = parseTagOptions('{cite bell-1992 | cue:"Bell 1992"; guest-2006 | locator:12}');
   assert.deepEqual(c.items.map(i => i.head), ['bell-1992', 'guest-2006']);
@@ -24,13 +24,13 @@ test('parseTagOptions reads the word, the head, and every option, pipes inside q
 });
 
 test('diffTagOptions compares options by key: changed, added, removed; order and spacing alone are no change', () => {
-  const after = WAVE.replace('frequency:2', 'frequency:3').replace(' | colour:blue', ' | style:bars');
+  const after = WAVE.replace('frequency:2', 'frequency:3').replace(' | color:blue', ' | style:bars');
   const d = diffTagOptions(WAVE, after);
   assert.deepEqual(d.changes, [
     { item: null, key: 'frequency', from: '2', to: '3' },
-    { item: null, key: 'colour', from: 'blue', to: null },
+    { item: null, key: 'color', from: 'blue', to: null },
     { item: null, key: 'style', from: null, to: 'bars' }]);
-  assert.deepEqual(diffTagOptions(WAVE, WAVE.replace(' | frequency:2 | colour:blue', ' |  colour:blue | frequency:2')).changes, [], 'moved and respaced: nothing changed');
+  assert.deepEqual(diffTagOptions(WAVE, WAVE.replace(' | frequency:2 | color:blue', ' |  color:blue | frequency:2')).changes, [], 'moved and respaced: nothing changed');
   assert.deepEqual(diffTagOptions('{figure a.png | alt:x}', '{figure a.png | alt:"x"}').changes, [], 'quoted or bare, the same value');
   assert.equal(diffTagOptions('{figure a.png}', '{box note}'), null, 'different tags');
   assert.deepEqual(diffTagOptions('{figure a.png | alt:x}', '{figure b.png | alt:x}').changes, [{ item: null, key: null, from: 'a.png', to: 'b.png' }]);
@@ -40,10 +40,10 @@ test('diffTagOptions compares options by key: changed, added, removed; order and
 });
 
 test('a change in words: "Figure 2 (wave): frequency 2 → 3", boxes and citations too', () => {
-  const d = diffTagOptions(WAVE, WAVE.replace('frequency:2', 'frequency:3').replace('colour:blue', 'colour:teal'));
-  assert.equal(describeTagChange(d, { number: 2 }), 'Figure 2 (wave): frequency 2 → 3; colour blue → teal');
-  assert.equal(describeTagChange(d, { title: false }), 'frequency 2 → 3; colour blue → teal');
-  assert.equal(describeTagChange(d), 'Figure (wave): frequency 2 → 3; colour blue → teal');
+  const d = diffTagOptions(WAVE, WAVE.replace('frequency:2', 'frequency:3').replace('color:blue', 'color:teal'));
+  assert.equal(describeTagChange(d, { number: 2 }), 'Figure 2 (wave): frequency 2 → 3; color blue → teal');
+  assert.equal(describeTagChange(d, { title: false }), 'frequency 2 → 3; color blue → teal');
+  assert.equal(describeTagChange(d), 'Figure (wave): frequency 2 → 3; color blue → teal');
   assert.equal(describeTagChange(diffTagOptions('{figure /a.png | label:fig:a | alt:x}', '{figure /a.png | label:fig:a | alt:y | wrap:yes}'), { number: 3 }), 'Figure 3: alt x → y; wrap yes (added)');
   assert.equal(describeTagChange(diffTagOptions('{figure /a.png | label:fig:a | width:half}', '{figure /a.png | label:fig:a}')), 'Figure (fig:a): width half (removed)');
   assert.equal(describeTagChange(diffTagOptions('{box read-aloud | border:2}', '{box read-aloud | border:3}')), 'Box (read-aloud): border 2 → 3');

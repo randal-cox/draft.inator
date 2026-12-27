@@ -24,7 +24,7 @@ import { LAYERS } from './document.js';
 /** The words a page holds, for the page estimate, when the settings don't say. */
 export const WORDS_PER_PAGE = 500;
 
-/** How near a limit counts as near (the meter's warning colour, and the one announcement): 90%. */
+/** How near a limit counts as near (the meter's warning color, and the one announcement): 90%. */
 export const NEAR = 0.9;
 
 /**

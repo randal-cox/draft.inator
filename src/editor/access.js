@@ -59,7 +59,7 @@ function located(text, start, end, message, extra = {}) {
   const before = text.slice(0, start), line = (before.match(/\n/g) || []).length + 1;
   return { start, end, line, column: start - (before.lastIndexOf('\n') + 1) + 1, message, ...extra };
 }
-/** A problem that isn't in the text (the host's catalogue, or the reader context): { where, message }. */
+/** A problem that isn't in the text (the host's catalog, or the reader context): { where, message }. */
 const unplaced = (where, message) => ({ where, code: where, start: -1, end: -1, line: 0, column: 0, message });
 
 /** The error accessText() and accessCopyText() throw: `problems` lists each, located. */
@@ -89,7 +89,7 @@ function paragraphEnd(s, i) {
   return s.length;
 }
 
-// ---------- The host's catalogue ----------
+// ---------- The host's catalog ----------
 
 const asList = v => (v == null ? [] : Array.isArray(v) ? v : v instanceof Set ? [...v] : [v]).map(String);
 
@@ -100,31 +100,31 @@ const asList = v => (v == null ? [] : Array.isArray(v) ? v : v instanceof Set ? 
  *   `problems`: what the declaration gets wrong (an unknown concealment kind, a default that isn't one of its values,
  *   names that clash). Each makes every copy refuse, as a passage problem does.
  */
-export function accessCatalogue(host) {
-  if (host && host.__catalogue) return host;
+export function accessCatalog(host) {
+  if (host && host.__catalog) return host;
   const a = Array.isArray(host) ? { conditions: host } : host && typeof host === 'object' ? host : {};
   const problems = [], conditions = new Map();
   for (const c of Array.isArray(a.conditions) ? a.conditions : []) {
     const id = String(c?.id ?? '');
-    if (!NAME_ONLY.test(id) || RESERVED.includes(id)) { problems.push(unplaced('catalogue', `“${id}” can’t be a condition’s id: use lowercase letters, digits, _ and -, starting with a letter (not case, otherwise, or end).`)); continue; }
-    if (conditions.has(id)) { problems.push(unplaced('catalogue', `The condition “${id}” is declared twice.`)); continue; }
+    if (!NAME_ONLY.test(id) || RESERVED.includes(id)) { problems.push(unplaced('catalog', `“${id}” can’t be a condition’s id: use lowercase letters, digits, _ and -, starting with a letter (not case, otherwise, or end).`)); continue; }
+    if (conditions.has(id)) { problems.push(unplaced('catalog', `The condition “${id}” is declared twice.`)); continue; }
     const values = new Map();
     for (const v of Array.isArray(c.values) ? c.values : []) {
       const vid = String((v && typeof v === 'object' ? v.id : v) ?? '');
-      if (!NAME_ONLY.test(vid) || RESERVED.includes(vid)) { problems.push(unplaced('catalogue', `“${vid}” can’t be a value of ${id}: use lowercase letters, digits, _ and -, starting with a letter.`)); continue; }
-      if (values.has(vid)) { problems.push(unplaced('catalogue', `${id} declares the value “${vid}” twice.`)); continue; }
+      if (!NAME_ONLY.test(vid) || RESERVED.includes(vid)) { problems.push(unplaced('catalog', `“${vid}” can’t be a value of ${id}: use lowercase letters, digits, _ and -, starting with a letter.`)); continue; }
+      if (values.has(vid)) { problems.push(unplaced('catalog', `${id} declares the value “${vid}” twice.`)); continue; }
       const conceal = asList(v?.conceal);
-      for (const k of conceal) if (!CONCEAL_KINDS.includes(k) && !/^field:[A-Za-z_][\w-]*$/.test(k)) problems.push(unplaced('catalogue', `${id}:${vid} conceals “${k}”, which draft.inator doesn’t know (it knows ${CONCEAL_KINDS.join(', ')}, and field:<name>).`));
+      for (const k of conceal) if (!CONCEAL_KINDS.includes(k) && !/^field:[A-Za-z_][\w-]*$/.test(k)) problems.push(unplaced('catalog', `${id}:${vid} conceals “${k}”, which draft.inator doesn’t know (it knows ${CONCEAL_KINDS.join(', ')}, and field:<name>).`));
       values.set(vid, { id: vid, label: String(v?.label || vid), conceal });
     }
     let def = c.default == null ? null : asList(c.default);
-    if (def) for (const d of def) if (!values.has(d)) { problems.push(unplaced('catalogue', `${id}’s default “${d}” isn’t one of its values.`)); def = null; break; }
+    if (def) for (const d of def) if (!values.has(d)) { problems.push(unplaced('catalog', `${id}’s default “${d}” isn’t one of its values.`)); def = null; break; }
     conditions.set(id, { id, label: String(c.label || id), values, default: def });
   }
   let defaultCondition = a.defaultCondition == null ? null : String(a.defaultCondition);
-  if (defaultCondition && !conditions.has(defaultCondition)) { problems.push(unplaced('catalogue', `defaultCondition “${defaultCondition}” isn’t a declared condition.`)); defaultCondition = null; }
+  if (defaultCondition && !conditions.has(defaultCondition)) { problems.push(unplaced('catalog', `defaultCondition “${defaultCondition}” isn’t a declared condition.`)); defaultCondition = null; }
   const forms = Array.isArray(a.forms) ? new Set(a.forms.map(String).filter(f => ACCESS_FORMS.includes(f))) : null;
-  return { __catalogue: true, conditions, defaultCondition, forms, problems, declared: conditions.size > 0 };
+  return { __catalog: true, conditions, defaultCondition, forms, problems, declared: conditions.size > 0 };
 }
 
 // ---------- Selectors ----------
@@ -260,7 +260,7 @@ function splitOptions(s) {
   return out.filter(Boolean);
 }
 
-// Maths ($…$ by Pandoc's rule, $$…$$) and HTML comments: [start, end) pairs, for "inside maths" problems.
+// Math ($…$ by Pandoc's rule, $$…$$) and HTML comments: [start, end) pairs, for "inside math" problems.
 function mathAndComments(text, inCode) {
   const out = [];
   for (const m of text.matchAll(/<!--[\s\S]*?-->/g)) if (!inCode(m.index)) out.push([m.index, m.index + m[0].length]);
@@ -276,7 +276,7 @@ const LOOKS = new RegExp(`\\{[\\s\\u00a0\\u00ad\\u200b-\\u200f\\u2060\\ufeff]*(?
 /** Does the text have any access passage (or an earlier spelling, or a near miss)? Cheap. */
 export const hasAccess = text => LOOKS.test(String(text ?? ''));
 
-// The value an earlier reviewer spelling becomes: the catalogue's own reviewer value when it has one.
+// The value an earlier reviewer spelling becomes: the catalog's own reviewer value when it has one.
 function reviewerSelector(cat) {
   for (const c of cat?.conditions?.values() || []) for (const v of ['reviewer', 'reviewers']) if (c.values.has(v)) return `${c.id}:${v}`;
   return 'audience:reviewer';
@@ -284,7 +284,7 @@ function reviewerSelector(cat) {
 
 /**
  * An earlier spelling's {access …} rewriting: contamination's `{anonymous public:"P" | review:"R"}` becomes
- * `{access audience:reviewer:"R" | otherwise:"P"}` (the catalogue's own reviewer value, when it has one);
+ * `{access audience:reviewer:"R" | otherwise:"P"}` (the catalog's own reviewer value, when it has one);
  * cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines become `{access X}`, `{access otherwise}`, and
  * `{access end}`. Returns { start, end, replace } or null (can't rewrite).
  */
@@ -383,7 +383,7 @@ export function parseAccess(text, cat = null) {
     }
     if (depth || inShield(i)) {
       const end = markerEnd(i);
-      problems.push(located(text, i, i + 1 + TAG.length, `An access passage can't go inside ${inShield(i) ? 'maths or an HTML comment' : 'another marker'}. Put it around the whole thing instead.`, { code: 'inside-marker', omit: { start: i, end } }));
+      problems.push(located(text, i, i + 1 + TAG.length, `An access passage can't go inside ${inShield(i) ? 'math or an HTML comment' : 'another marker'}. Put it around the whole thing instead.`, { code: 'inside-marker', omit: { start: i, end } }));
       depth++; continue;
     }
     const alone = !fenced[li] && text.slice(lineStart, i).trim() === '';
@@ -449,7 +449,7 @@ export function parseAccess(text, cat = null) {
   return { items, problems: problems.sort((a, b) => a.start - b.start).filter(p => !seenAt.has(p.start) && seenAt.add(p.start)) };
 }
 
-// Bind each selector's terms to the catalogue: bare terms to the default condition; problems for what it lacks.
+// Bind each selector's terms to the catalog: bare terms to the default condition; problems for what it lacks.
 function bindTerms(terms, cat, say) {
   const out = [], seen = new Set();
   for (const t of terms) {
@@ -480,12 +480,12 @@ function bindTerms(terms, cat, say) {
  * gets `bound`: its terms tied to the host's conditions ({ condition, values, bare }), or null when it has a problem.
  * An item with any problem is `bad: true`, and every copy leaves it out whole.
  * @param {string} text
- * @param {object} [host]  The host's declaration (accessCatalogue).
- * @returns {{ items, problems, catalogue }}
+ * @param {object} [host]  The host's declaration (accessCatalog).
+ * @returns {{ items, problems, catalog }}
  */
 export function findAccess(text, host) {
   text = String(text ?? '');
-  const cat = accessCatalogue(host);
+  const cat = accessCatalog(host);
   const { items, problems } = parseAccess(text, cat);
   const forms = cat.forms;
   const add = (it, start, end, message, extra) => { problems.push(located(text, start, end, message, extra)); it.bad = true; };
@@ -510,7 +510,7 @@ export function findAccess(text, host) {
     if (it) it.bad = true;
   }
   const seenAt = new Set();
-  return { items, problems: problems.sort((a, b) => a.start - b.start).filter(p => !seenAt.has(`${p.start}:${p.message}`) && seenAt.add(`${p.start}:${p.message}`)), catalogue: cat };
+  return { items, problems: problems.sort((a, b) => a.start - b.start).filter(p => !seenAt.has(`${p.start}:${p.message}`) && seenAt.add(`${p.start}:${p.message}`)), catalog: cat };
 }
 
 // ---------- The reader ----------
@@ -522,7 +522,7 @@ export function findAccess(text, host) {
  * @returns {{ values: Map<string, Set<string>>, problems: Array, missing: Set<string> }}
  */
 export function readerContext(context, host) {
-  const cat = accessCatalogue(host), values = new Map(), problems = [];
+  const cat = accessCatalog(host), values = new Map(), problems = [];
   const given = context && typeof context === 'object' && !Array.isArray(context) ? context : {};
   for (const [k, v] of Object.entries(given)) {
     const c = cat.conditions.get(k);
@@ -548,7 +548,7 @@ export function selectorMatches(bound, ctx) {
 
 /** What concealment a reader's copy needs: every `conceal` of every value the reader has (restrictive). A Set. */
 export function concealFor(context, host) {
-  const cat = accessCatalogue(host), ctx = context?.values instanceof Map ? context : readerContext(context, cat), out = new Set();
+  const cat = accessCatalog(host), ctx = context?.values instanceof Map ? context : readerContext(context, cat), out = new Set();
   for (const [cond, vals] of ctx.values) for (const v of vals) for (const k of cat.conditions.get(cond)?.values.get(v)?.conceal || []) if (CONCEAL_KINDS.includes(k) || /^field:[A-Za-z_][\w-]*$/.test(k)) out.add(k);
   return out;
 }
@@ -577,7 +577,7 @@ const ordinal = n => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][n]
 
 /** One sentence: which case of a passage a reader gets, and why. */
 export const explainMatch = (item, context, host) => {
-  const cat = accessCatalogue(host);
+  const cat = accessCatalog(host);
   return accessChoice(item, context?.values instanceof Map ? context : readerContext(context, cat), cat).why;
 };
 
@@ -590,13 +590,13 @@ export const explainMatch = (item, context, host) => {
  * with it when a space or punctuation follows. A passage with a problem is left out whole, for every reader.
  * @param {string} text
  * @param {object} context  The reader's values per condition ({ audience: ['reviewer'] }).
- * @param {object} host  The host's declaration (accessCatalogue).
+ * @param {object} host  The host's declaration (accessCatalog).
  * @returns {{ text, problems, matches: Array<{ item, choice }>, segments: Array<{ from, to, at }>, conceal: Set }}
  *   `segments` maps the copy back to the source: copy [from, to) came from source offset `at` (for "Go to it").
  */
 export function resolveAccess(text, context, host) {
   text = String(text ?? '');
-  const cat = accessCatalogue(host);
+  const cat = accessCatalog(host);
   const ctx = readerContext(context, cat);
   const conceal = concealFor(ctx, cat);
   const found = findAccess(text, cat);
@@ -819,7 +819,7 @@ export function describePassage(it, text = '') {
 
 /** Words for a selector, with the host's labels: "audience reviewer or editor · medium print". */
 export function selectorWords(terms, host) {
-  const cat = accessCatalogue(host);
+  const cat = accessCatalog(host);
   return (terms || []).map(t => {
     const cond = t.condition || cat.defaultCondition;
     const c = cond && cat.conditions.get(cond);
@@ -830,7 +830,7 @@ export function selectorWords(terms, host) {
 
 /** Chips for Tidy view: an inline passage as one chip; a block's marker lines one chip each. */
 export function accessChips(text, found = findAccess(text)) {
-  const cat = found.catalogue || accessCatalogue(null);
+  const cat = found.catalog || accessCatalog(null);
   const words = s => { const t = String(s).replace(/\{[^{}]*\}/g, '…').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim(); return t.length > 40 ? t.slice(0, 39).trimEnd() + '…' : t; };
   const termsFor = terms => (terms || []).map(t => ({ condition: t.condition || cat.defaultCondition || null, values: t.values, labels: t.values.map(v => cat.conditions.get(t.condition || cat.defaultCondition)?.values.get(v)?.label || v), conditionLabel: cat.conditions.get(t.condition || cat.defaultCondition)?.label }));
   const out = [];
