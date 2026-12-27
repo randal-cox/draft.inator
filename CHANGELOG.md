@@ -44,6 +44,39 @@
   (now with the view row's Zoom, Focus mode, Arrangement, Pages, and `toolbarRows`); the toolbar, toolbar-names, and
   palette checks cover the view row too.
 
+- **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
+  well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone
+  that also takes an image dragged from the computer, with a drag-over state ("Drop to upload"). A dropped image goes
+  through the same upload as a chosen one, the host's `images.import` and its "Importing…" included (the well is held
+  while it waits). A file that isn't an image is refused with a clear message, whether dropped or chosen; of several
+  files, the first image is used and the writer is told; a file dropped elsewhere in the dialog opens nothing and
+  points to the well. One shared component, `DraftForms.dropWell` (src/editor/forms.js), for any upload in the forms;
+  the Figure dialog's is the only one today (the Box dialog, the Details panel's image fields, and page settings
+  choose images but don't upload them). Changes nothing a block reads or writes. Tests: `test/drop-well.test.js` and
+  `test/browser/drop-well.check.cjs`.
+
+- **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive, Randal's to merge**: "Host
+  images", "Byline context", and "Read-only history (next version)"). New pure `src/editor/images.js`.
+  - **Host images.** `images` may be `{ items, import, resolve }` (the list as before is `items`). With
+    `import(file)` → `{ label, path, url? }`, every upload (the Figure dialog's, a Word file's pictures) is the
+    host's before it is written: the field says "Importing…", Insert waits, and a rejection keeps the dialog open with
+    the reason and writes nothing; no browser-only address is written or kept. `resolve(src)` draws a retained
+    reference (`asset:abc`) from the host's address only (a saved rendition is never recomputed); one it doesn't know
+    fails closed, "not available from the app", listed in `renderArticle`'s `missingImages`. `editor.imageProblems()`
+    lists images a Save shouldn't carry (`pending`, `failed`, `local`, `missing`), and with `import` or `resolve` the
+    editor's own Save refuses while there are any. `renderArticle` and `printDocument` take `images` too.
+    `mountEditor` no longer replaces a host's own `DraftForms.onUpload`: it keeps it and calls it first.
+  - **Byline context.** `context: { author }` is what `{author}` reads in headers and footers (Pages, Print) when the
+    front matter names no one; the front matter always wins, and nothing is written into it. Distinct from `actor`
+    and `people`. `frontMatterValues` takes the fallback as `author`.
+  - **Read-only history.** `versions: { store, readOnly: true }`: Versions…, Compare, and Who wrote what read the
+    host's store; the editor writes no version (no Save a named version…, no Revert, `saveVersion()` throws), the
+    panels offer nothing that writes (`readOnlyStore`), and Restore uses the store's `restore(id, { text })` or else
+    replaces the text as one Undo step. Replaces mounting the internal panels behind `versions: false`.
+  - Web HTML export leaving out running headers and footers is documented as intended (Pages and Print carry them).
+  - The demo's `?host=seams` (and `?sample=history&host=seams`) tries all three. Tests: `test/host-seams.test.js`
+    and `test/browser/host-seams.check.cjs`.
+
 - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
   `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
   `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,

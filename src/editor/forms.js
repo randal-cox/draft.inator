@@ -17,6 +17,92 @@
   }
   var uid = 0;
 
+  // Which of the files dropped or chosen an image upload takes: the first image among them, or, when none is an
+  // image, a reason to show. A file is an image by its type (image/…), or by its name when the browser gave no type.
+  var IMAGE_NAME = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|apng)$/i;
+  function isImageFile(f) { return !!f && (/^image\//i.test(f.type || '') || (!f.type && IMAGE_NAME.test(f.name || ''))); }
+  function chooseImageFile(files) {
+    files = Array.prototype.slice.call(files || []);
+    if (!files.length) return { file: null, message: '' };
+    var images = files.filter(isImageFile);
+    if (!images.length) {
+      return { file: null, message: (files.length === 1 ? files[0].name + ' isn’t an image' : 'None of those ' + files.length + ' files is an image') +
+        '. Drop or choose an image file, such as a PNG, JPEG, GIF, WebP, or SVG.' };
+    }
+    return { file: images[0], message: files.length > 1 ? 'Only ' + images[0].name + ' was used: a figure holds one image.' : '' };
+  }
+  // Whether a drag carries files (not text or a link dragged from the page).
+  function dragHasFiles(e) {
+    var types = e && e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, 'Files') >= 0;
+  }
+
+  // A drop well, for every upload in these forms: a real button that opens the file picker (all a keyboard or a
+  // screen reader needs), in a dashed zone that also takes a dropped file, an enhancement for a mouse. No inline
+  // handlers. o: { label?, hint?, accept?, take(file, note), refuse(message) }; take gets the one image to upload (and
+  // a note when others were left out), refuse why nothing was. Returns { element, disable(on) }.
+  function dropWell(o) {
+    var input = el('input', { type: 'file', accept: o.accept || 'image/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+    var hintId = 'f' + (++uid), hintText = o.hint || 'or drop an image here';
+    var button = el('button', { type: 'button', class: 'quiet di-drop-button', text: o.label || 'Upload an image', 'aria-describedby': hintId });
+    var hint = el('span', { class: 'di-drop-hint', id: hintId, text: hintText });
+    var well = el('div', { class: 'di-drop-well', 'data-di-drop-well': '' }, [input, button, hint]);
+    var off = false;
+    function hand(files) {
+      if (off) return;
+      var c = chooseImageFile(files);
+      if (c.file) o.take(c.file, c.message); else if (c.message) o.refuse(c.message);
+    }
+    function over(on) { well.classList.toggle('di-drag-over', on); hint.textContent = on ? 'Drop to upload' : hintText; }
+    button.addEventListener('click', function () { if (!off) input.click(); });
+    input.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(input.files || []);
+      input.value = '';
+      hand(files);
+    });
+    well.addEventListener('dragenter', function (e) { if (dragHasFiles(e)) { e.preventDefault(); if (!off) over(true); } });
+    well.addEventListener('dragover', function (e) {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = off ? 'none' : 'copy';
+      if (!off) over(true);
+    });
+    well.addEventListener('dragleave', function (e) { if (!well.contains(e.relatedTarget)) over(false); });
+    well.addEventListener('drop', function (e) {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault(); over(false);
+      hand(e.dataTransfer.files);
+    });
+    // A file dropped beside the well, elsewhere in its dialog (see guardDrops), is pointed here.
+    well.addEventListener('di-drop-missed', function () { if (!off) o.refuse('Drop the image on the dashed box, or use ' + button.textContent + '.'); });
+    guardDrops();
+    return {
+      element: well,
+      disable: function (on) {
+        off = !!on; input.disabled = off; over(false);
+        button.setAttribute('aria-disabled', String(off));
+        if (off) well.setAttribute('data-di-off', ''); else well.removeAttribute('data-di-off');
+      }
+    };
+  }
+  // A file dropped anywhere else in a dialog that has a drop well opens nothing: the browser would otherwise leave the
+  // editor to show the file. Installed once, on the document; other drops on the page are left as they were.
+  var guarded = false;
+  function guardDrops() {
+    if (guarded || typeof document === 'undefined') return;
+    guarded = true;
+    ['dragover', 'drop'].forEach(function (type) {
+      document.addEventListener(type, function (e) {
+        if (e.defaultPrevented || !dragHasFiles(e)) return;
+        var box = e.target && e.target.closest ? e.target.closest('dialog') : null;
+        var well = box && box.querySelector('[data-di-drop-well]');
+        if (!well) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'none';
+        if (type === 'drop') well.dispatchEvent(new CustomEvent('di-drop-missed'));
+      });
+    });
+  }
+
   // One field of one list item. Calls change() whenever its value changes.
   // `item` is the list item the field belongs to, for options that depend on it (spec.options as a function).
   function field(spec, value, change, item) {
@@ -48,19 +134,57 @@
         if (loadable) thumb.src = url; else { thumb.removeAttribute('src'); drawn.textContent = v ? 'Not an image file: ' + v : ''; }
       }
       show(value);
-      pick.addEventListener('change', function () { show(pick.value); change(pick.value); });
-      var fid = 'f' + (++uid), file = el('input', { type: 'file', id: fid, accept: 'image/*', class: 'visually-hidden' });
-      file.addEventListener('change', function () {
-        var f = file.files && file.files[0];
-        if (!f) return;
+      // What an upload is doing, said beside it (and to a screen reader): importing, or why it couldn't be.
+      var importNote = el('p', { class: 'hint di-import-note', id: 'f' + (++uid), 'aria-live': 'polite', hidden: true });
+      function importState(state, words) {
+        if (state) wrap.setAttribute('data-di-import', state); else wrap.removeAttribute('data-di-import');
+        importNote.hidden = !words; importNote.textContent = words || '';
+        importNote.className = 'hint di-import-note' + (state === 'failed' ? ' di-error' : '');
+        importNote.setAttribute('role', state === 'failed' ? 'alert' : 'status');
+        if (state === 'pending') wrap.setAttribute('aria-busy', 'true'); else wrap.removeAttribute('aria-busy');
+        pick.disabled = state === 'pending'; well.disable(state === 'pending');
+      }
+      // Something said about an upload that doesn't change the image (a file that isn't one): an error, or a note.
+      function say(words, error) {
+        importState(null, '');
+        importNote.hidden = !words; importNote.textContent = words || '';
+        importNote.className = 'hint di-import-note' + (error ? ' di-error' : '');
+        importNote.setAttribute('role', error ? 'alert' : 'status');
+      }
+      pick.addEventListener('change', function () { importState(null, ''); show(pick.value); change(pick.value); });
+      var importing = 0;
+      // Chosen with the button or dropped on the well: the same upload either way.
+      var well = dropWell({ refuse: function (message) { say(message, true); }, take: function (f, note) { upload(f, note); } });
+      function upload(f, note) {
+        // The host keeps uploads (mountEditor's images.import): nothing is chosen until it answers with the image to
+        // write; while it works the upload says so, and if it fails the field says why and keeps what it had.
+        var hostImport = window.DraftForms.importImage;
+        if (typeof hostImport === 'function') {
+          var mine = ++importing;
+          importState('pending', 'Importing ' + f.name + '…');
+          Promise.resolve().then(function () { return hostImport(f); }).then(function (img) {
+            if (mine !== importing) return;
+            if (img.url) assets[img.path] = img.url;
+            if (!sources.some(function (s) { return s.path === img.path; })) sources.push({ label: img.label, path: img.path });
+            if (!Array.prototype.some.call(pick.options, function (o) { return o.value === img.path; })) pick.appendChild(el('option', { value: img.path, text: img.label }));
+            importState(null, '');
+            importNote.hidden = false; importNote.textContent = f.name + ' imported.' + (note ? ' ' + note : '');
+            pick.value = img.path; show(img.path); change(img.path);
+          }, function (e) {
+            if (mine !== importing) return;
+            importState('failed', f.name + ' couldn’t be imported: ' + String((e && e.message) || e || 'no reason given').replace(/[.!?]$/, '') + '.');
+          });
+          return;
+        }
         var path = (window.DraftForms.publicFolder || '/uploads') + '/' + f.name.replace(/[^\w.-]+/g, '-');
         assets[path] = URL.createObjectURL(f);
         if (!sources.some(function (s) { return s.path === path; })) { sources.push({ label: f.name + ' (uploaded)', path: path }); pick.appendChild(el('option', { value: path, text: f.name + ' (uploaded)' })); }
         if (window.DraftForms.onUpload) window.DraftForms.onUpload(path, f);
+        say(note || '', false);
         pick.value = path; show(path); change(path);
-      });
-      var upload = el('label', { for: fid, class: 'button quiet', text: 'Upload an image' });
-      wrap.appendChild(el('div', { class: 'image-row' }, [thumb, drawn, el('div', {}, [pick, file, upload])]));
+      }
+      wrap.appendChild(el('div', { class: 'image-row' }, [thumb, drawn, el('div', {}, [pick, well.element])]));
+      wrap.appendChild(importNote);
       return wrap;
     }
     if (spec.widget === 'select' && spec.multiple) {
@@ -321,4 +445,7 @@
   window.DraftForms = { components: components, drawForm: drawForm, pendingChecks: pendingChecks, el: el, assets: {}, imageSources: [], publicFolder: '/uploads',
     kept: { has: function (k) { return declined[k] === true; }, add: function (k) { declined[k] = true; } } };
   window.DraftForms.imageLoadable = imageLoadable;
+  window.DraftForms.dropWell = dropWell;
+  window.DraftForms.chooseImageFile = chooseImageFile;
+  window.DraftForms.dragHasFiles = dragHasFiles;
 })();
