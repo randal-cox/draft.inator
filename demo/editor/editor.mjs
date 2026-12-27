@@ -55,7 +55,28 @@ if (historySample && new URLSearchParams(location.search).get('versions') !== 'o
   try { if (!(await historyStore.list({ limit: 1 })).items.length) await seedHistory(historyStore, history); }
   catch (e) { console.warn('draft.inator demo: the history couldn’t be put in this browser’s versions:', e); }
 }
-const load = withDetails ? sampleArticle : historySample ? async () => history.text : fetchSample;
+// ?host=seams: a paper app's host seams (data contract, "Host images", "Byline context", "Read-only history"). The
+// app keeps uploads: images.import answers after a short wait with a retained id (asset:up-1, …), and refuses a file
+// whose name has "fail" in it; images.resolve draws asset:contrast@1 (a retained rendition) and knows nothing of
+// asset:gone, so Save refuses until that figure goes. {author} in the footer comes from the app's context (the essay's
+// text has no front matter). With ?sample=history the Versions panel reads the history without writing to it.
+const hostSeams = new URLSearchParams(location.search).get('host') === 'seams';
+const retained = new Map([['asset:contrast@1', SAMPLE_IMAGES[0].url]]);
+let uploadsKept = 0;
+const seamImages = {
+  items: [...SAMPLE_IMAGES, { label: 'Contrast, retained (asset:contrast@1)', path: 'asset:contrast@1', url: SAMPLE_IMAGES[0].url }],
+  import: async file => {
+    await new Promise(r => setTimeout(r, 900));
+    if (/fail/i.test(file.name)) throw new Error('the demo app refused it (its name has “fail” in it)');
+    const path = 'asset:up-' + (++uploadsKept);
+    retained.set(path, URL.createObjectURL(file));
+    return { label: file.name + ' (kept by the app)', path, url: retained.get(path) };
+  },
+  resolve: src => retained.get(src) || null
+};
+const seamFigures = '\n\n{figure asset:contrast@1 | alt:"A retained rendition" | caption:"Retained by the app (asset:contrast@1)."}\n\n{figure asset:gone | alt:"A missing rendition" | caption:"Not known to the app (asset:gone): Save refuses until it goes."}\n';
+const baseLoad = withDetails ? sampleArticle : historySample ? async () => history.text : fetchSample;
+const load = hostSeams && !historySample ? async () => (await baseLoad()).replace(/\n*$/, '') + seamFigures : baseLoad;
 
 // Save here acts as a host's save would, sending nothing, and makes a saved version in this browser (File → Versions…
 // lists them). With ?save=host it says how much of the file a real save would change, against the sample.
@@ -230,6 +251,11 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
       { label: 'Opening the members’ part to everyone', run: editor => simulate(editor, 'open-part') }
     ] }]
   },
+  // A host's own place to import from (the `import` option): File → Google Docs (sample)… stands in for a host's
+  // Google Picker and Drive export (docs/import-google-docs.md), handing the editor a made-up Google Docs file
+  // (tools/gdocs-fixture.js) as Drive's .docx export would. draft never holds Google credentials.
+  import: { sources: [{ id: 'gdocs-sample', label: 'Google Docs (sample)…',
+    pick: async () => ({ name: 'The Beetle Crossing.docx', docx: await (await fetch(new URL('../../test/fixtures/gdocs-adventure.docx', import.meta.url))).arrayBuffer() }) }] },
   render,
   // ?sample=limit: limits the site sets (as window.DRAFT_DOCUMENT or documentDefaults would), small enough that the
   // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.
@@ -247,14 +273,20 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // ?layouts=split,write: only those arrangements, as a host's `layouts` would; ?layoutkeys=off: no arrangement keys.
   ...(new URLSearchParams(location.search).get('layouts') && { layouts: new URLSearchParams(location.search).get('layouts').split(',') }),
   ...(new URLSearchParams(location.search).get('layoutkeys') === 'off' && { layoutKeys: false }),
-  images: SAMPLE_IMAGES,
+  images: hostSeams ? seamImages : SAMPLE_IMAGES,
+  ...(hostSeams && {
+    context: { author: 'Example Author (from the app)' },
+    pageView: { default: 'pages', offer: ['web', 'pages'] },
+    documentDefaults: { page: { size: 'a5', footer: { left: '{author}', right: 'Page {page} of {pages}' } } },
+    ...(historyStore && { versions: { store: historyStore, readOnly: true } })
+  }),
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
-  // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.
-  figures: { renderers: { wave }, licences: ['Used with permission'] },
+  // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
+  figures: { renderers: { wave }, licenses: ['Used with permission'] },
   storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
-  tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
-  math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes
+  tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)
+  math: { katex },   // LaTeX math as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes
   importer: {
     process: processImportRequest,
     siteCache,   // a reference the site already has is offered as that work, not a new one

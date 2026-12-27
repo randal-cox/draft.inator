@@ -1,5 +1,5 @@
 // draft.inator: the text's context menu (right-click, Shift+F10, or the menu key). Which items it holds, decided by
-// where it was opened: on a selection, on a chip (a citation, maths, a figure, a break, …), or on empty text. Pure
+// where it was opened: on a selection, on a chip (a citation, math, a figure, a break, …), or on empty text. Pure
 // (no window, no document), so Node tests it (test/context-menu.test.js); editor.js draws the menu with the menubar's
 // own menu styles and runs the items.
 //
@@ -74,6 +74,7 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'italic', section: 'format', label: 'Italic', icon: 'italic', key: 'I', when: and(on('selection'), not('code')) },
   { id: 'link', section: 'format', label: 'Link', icon: 'link', key: 'K', when: and(on('selection'), not('code')) },
   // Format ▸: the rest of the formatting on a selection; the line's heading level (checked), Quote, and lists.
+  { id: 'underline', menu: 'format', label: 'Underline', icon: 'underline', key: 'U', when: and(on('selection'), not('code')) },
   { id: 'strike', menu: 'format', label: 'Strikethrough', icon: 'strike', when: and(on('selection'), not('code')) },
   { id: 'sup', menu: 'format', label: 'Superscript', icon: 'sup', when: and(on('selection'), not('code')) },
   { id: 'sub', menu: 'format', label: 'Subscript', icon: 'sub', when: and(on('selection'), not('code')) },
@@ -91,7 +92,7 @@ export const CONTEXT_ITEMS = Object.freeze([
   ...[['align-left', 'Left', 'left'], ['align-center', 'Center', 'center'], ['align-right', 'Right', 'right'], ['align-none', 'No alignment', null]]
     .map(([id, label, side]) => ({ id, menu: 'align', label, icon: id, role: radio, checked: ctx => (line(ctx).align ?? null) === side, when: alignOK })),
   // Insert ▸: what points elsewhere (after a selection, never in place of it), then the numbered things and blocks, each
-  // only where the editor offers it (the insert option, the blocks, maths) and where it fits the line: blocks of lines
+  // only where the editor offers it (the insert option, the blocks, math) and where it fits the line: blocks of lines
   // (a figure, a box, a table, a break) not in a heading, a list, a quote, or a table; no Box inside a box.
   { id: 'citation', menu: 'insert', label: 'Citation…', icon: 'citation', when: and(has('citation', ...TEXT), not('code')) },
   { id: 'reference', menu: 'insert', label: 'Cross-reference…', icon: 'reference', when: and(has('reference', ...TEXT), not('code')) },

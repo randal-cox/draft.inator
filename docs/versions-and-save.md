@@ -34,7 +34,7 @@ cms.inator's PRD, sections 6 and 6a; PR #74's host hooks (`src/editor/host.js` o
 | **Recovery copy** | Only when the host passes `storageKey`. 400 ms after typing stops, the whole text goes to `localStorage` as `{ text, base, at }`, and the status line says "Draft kept in this browser". On opening, the page's own text always loads; a kept copy that differs is offered (Restore them or Discard), with a warning if the page changed since. A successful Save forgets it. Uploads under 1.5 MB are kept beside it |
 | **Versions** | None in the editor. KR has `admin/history.html` (a file's commits on `main`, a comparison of any two, and Restore that opens a pull request) |
 | **Save** | A button, only when the host passes `save(text)`. Refuses when nothing changed or when citations typed by hand wait to be imported. No keyboard shortcut, and not in the File menu |
-| **Sveltia-style saving** | `github.js`: each Save is a commit on `cms/<collection>/<slug>` in one draft pull request labelled `sveltia-cms/draft`; a stale `sha` throws `SaveConflict` and writes nothing |
+| **Sveltia-style saving** | `github.js`: each Save is a commit on `cms/<collection>/<slug>` in one draft pull request labeled `sveltia-cms/draft`; a stale `sha` throws `SaveConflict` and writes nothing |
 | **File menu** (PR #72) | Open a file… (Word, Markdown, or text, replacing the article or put in at the cursor) and Import citations… |
 
 ## 1. The three layers
@@ -130,7 +130,7 @@ such as the endnotes heading, as a Citations group). It is placed here, not desi
 | Document settings… | none | Proposed (#80) | See [document settings](document-settings.md) |
 | — | | | |
 | Export ▸ Markdown (.md) | none | New | The text exactly as saved, front matter included when the editor holds it |
-| Export ▸ HTML (.html) | none | New | The preview as one standalone file, citations and maths drawn, styles inlined |
+| Export ▸ HTML (.html) | none | New | The preview as one standalone file, citations and math drawn, styles inlined |
 | Export ▸ PDF | none | New | Print, with "Save as PDF" chosen by the writer; the print rules breaks already use |
 | Print… | ⌘P | New | The article as the preview draws it, without the editor around it |
 
@@ -308,7 +308,7 @@ Line comparisons fail on long paragraphs: one changed word shows as a whole para
 
 1. **Align paragraphs first** (a paragraph moved whole is shown as moved, not as deleted and inserted), then
 2. **words inside each changed paragraph**, deleted words struck through and inserted ones underlined, with
-   `<del>` and `<ins>` so screen readers say "deleted" and "inserted", not only colour.
+   `<del>` and `<ins>` so screen readers say "deleted" and "inserted", not only color.
 3. **Unchanged paragraphs fold** ("12 unchanged paragraphs"); Next change and Previous change move between changes.
 4. **Markers as markers:** a citation, figure, or break that changed shows as its chip with what changed ("page 94 →
    95"; "width half → full"), with **Show source** for the exact text. Front matter, when the editor holds it, shows
@@ -319,7 +319,7 @@ Line comparisons fail on long paragraphs: one changed word shows as a whole para
    simplified, instead of freezing the page.
 
 **From the desk:** `word-comparison.mjs` supplies the parts worth reusing: its tokenizer (which keeps "12.5" one word,
-so changing it to "13.5" isn't shown as keeping the "5"), NFC normalisation, whole-paragraph moves, and its bounded
+so changing it to "13.5" isn't shown as keeping the "5"), NFC normalization, whole-paragraph moves, and its bounded
 Myers alignment. It answers a different question ("which wording still matches?") and returns only kept ranges in the
 newer text, so it needs extending to return deletions and insertions on both sides. `diff.mjs`'s bounded line
 comparison, with its marked fallback, becomes the exact-source view. `store.mjs` is the reference for the semantics
@@ -355,7 +355,7 @@ differ. Built as recommended, and open to Randal's choice:
   made it, Save a named version… did, or a host's `editor.saveVersion()`. A named save counts. Automatic, restored, and
   set-aside versions never do, so reverting twice goes back to the same save, not to what the first Revert made.
 - **File → Revert to a named version ▸**: the five newest named versions, of any kind (`REVERT_NAMED_LIMIT`), newest
-  first, each with its time; **More…**, when there are more, opens Versions…. Greyed when there are none.
+  first, each with its time; **More…**, when there are more, opens Versions…. Grayed when there are none.
 
 If Randal means named saves only, the change is one line (`revertTargets`: `last` from the named list) and the button
 would follow it.
@@ -396,7 +396,7 @@ out; a function shows File → Revert… and the button, and is called instead. 
 | **KR and other github.js sites** (`/admin/edit.html`) | This browser | A saved version in this browser, **and** a commit to the entry's draft pull request (as today) | This browser's versions, then the commits on the draft branch, then `main`'s commits for the file (as `admin/history.js` reads them) | Browser versions: yes. Commits: no (below) |
 | **Sveltia itself** | None | Sveltia's own | Nothing: the blocks live inside Sveltia's editor, which owns saving | Not draft.inator's |
 | **cms.inator** (corrected by cms.inator, 24 Dec) | This browser for automatic versions, for now. It stores no texts in D1 or R2; server-side automatic versions would be new stored data and an amendment to its PRD, Randal's call | A commit to the entry's draft branch, in one draft pull request, which other editors can see (as KR does) | Its own History page, which compares and restores whole files (front matter and body); `file.versions` opens it | Browser versions: yes. Git: no |
-| **docs.inator** (later) | Its local store, on the desk's `store.mjs` semantics | A saved version | Its store | Yes |
+| **docs.inator** | None: its revisions are the history (`versions: { store, readOnly: true }`, next version) | Its own revision-aware Save (`file: { save: false }`) | Its revisions, through the read-only store | Not through draft |
 
 **Why automatic versions are never commits.** On KR every push to a pull request builds a Cloudflare preview and
 updates the test site. A commit every five minutes would flood the pull request, the builds, and reviewers. So git
@@ -425,6 +425,33 @@ writers do today.
   that's for Randal. Until then, browser-only automatic versions fit it best. Question 3's answer (automatic versions
   visible only to the writer until Save) holds either way.
 
+### Read-only history (next version)
+
+For a host whose own revisions are the history (docs.inator: one revision authority; 0015 asked for it). Before this,
+the safe seam was `versions: false` plus `file.versions`, `tools.compare`, and `tools.authorship` callbacks that mount
+the exported panels (`createVersionsPanel`, `createComparePanel`, `createAuthorshipPanel`). That works, but those are
+internal modules (docs/api.md, "Internal modules"), so it isn't a supported seam. The supported one is a switch:
+
+```js
+mountEditor(el, {
+  file: { save: false },                           // the host's own Save, with its expected-revision check
+  versions: { store: hostHistory, readOnly: true } // list(), read(id), and, optionally, restore(id, { text }), subscribe(fn)
+});
+```
+
+- **Reads only.** File → Versions…, Tools → Compare versions…, and Who wrote what read `list` and `read`. The panels get
+  a read-only view of the store (`readOnlyStore`): no Rename, Delete, Recently deleted, or Import, even if the host's
+  store has those methods.
+- **Writes nothing.** The editor never calls `add`: no automatic versions while typing or on leaving, no saved version
+  on Save, no versions around a merge or a big paste. File → Save a named version… and Revert are absent (a host's
+  own function for either still shows), and `editor.saveVersion()` throws. Kept recovery copies offer Discard, not Set
+  aside. No `'version'` events.
+- **Restore.** With a `restore(id, { text })` on the store, Restore in the panel calls it (the host decides what
+  happens: docs.inator's confirmed Restore through its ordinary revision-aware Save). Without one, the editor replaces
+  the text with that version's as one Undo step and writes nothing; the host's Save keeps it like any other change.
+- **The host's revision id is authoritative** (Randal, 26 Dec 2026, #180): version ids in the store are the host's,
+  opaque to draft, and draft never makes its own.
+
 ## 7. Authorship and provenance
 
 Three questions, three records, kept apart (cms.inator 6a; the desk's section 5):
@@ -439,12 +466,12 @@ Three questions, three records, kept apart (cms.inator 6a; the desk's section 5)
   (`basis: this-browser` at most): a name typed into a browser isn't evidence of who wrote.
 - Restoring, setting aside, and recovering keep the words' lineage; the person who restores is the actor of the
   restore only. Unknown origins stay unknown.
-- Colouring who wrote what: **built as Tools → Who wrote what**, read out of the versions after all (Randal, 24 Dec),
+- Coloring who wrote what: **built as Tools → Who wrote what**, read out of the versions after all (Randal, 24 Dec),
   because they hold what it needs: each version's actor, what it was edited from, and a merge's or a suggestion's
   `sources`. Composed-by (the source's actor) and accepted-by (the version's actor) are kept apart. Words whose
   version names no actor, or that came in by a paste or Import a file, show as unknown. The provenance events stay
   the host's; joining them in (to say where a pasted passage came from) is for later. The decoration hook for
-  colouring the text pane or the formatted preview is still to come: the view draws the source text in the preview's
+  coloring the text pane or the formatted preview is still to come: the view draws the source text in the preview's
   place.
 
 ## 8. Privacy and deletion
@@ -462,7 +489,7 @@ and their risk.
   this browser"). **Built:** select all, then Delete, whose question names the count ("Remove all 40 versions…"),
   with a second question when any is named or saved; Undo in the panel puts them back (Randal, 24 Dec 2026: Remove all
   "can simply become select-all + Delete").
-- **Hosts must honour removal** of anything they mark `removable`: removed from the store, from caches and search
+- **Hosts must honor removal** of anything they mark `removable`: removed from the store, from caches and search
   indexes, and from backups within a period the host states. A host that can't remove something marks it
   `removable: false` with `whyNot`, and the panel says so before the writer relies on it.
 - **Public git can't forget.** A Save committed to a public repository (KR's is public) is public, and can't be
@@ -486,7 +513,7 @@ and their risk.
 
 ## 10. Questions for Randal
 
-1. **Save on git hosts:** keep ⌘S as "a version and a commit to the draft pull request" (today's behaviour, as
+1. **Save on git hosts:** keep ⌘S as "a version and a commit to the draft pull request" (today's behavior, as
    recommended), or make ⌘S a version only and add a separate "Send to the site" for the commit?
 2. **"Open a file…":** it actually imports into the current article. Rename it "Import a file…" and keep Open… for
    opening another document where a host has a list, or leave its name?

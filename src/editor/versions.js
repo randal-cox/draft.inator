@@ -86,9 +86,24 @@ export function resolveVersions(o = {}) {
   if (isVersionStore(v)) return { on: true, store: v, timing: { ...AUTO_TIMING }, outbox: true, key: docKey({}, v) };
   const opts = v && typeof v === 'object' ? v : {};
   const timing = { ...AUTO_TIMING, ...(opts.timing || {}) };
+  // Read only (a host whose history is its own revisions): the panels read the store, and the editor writes nothing to it.
+  if (isVersionStore(opts.store) && opts.readOnly === true) return { on: true, readOnly: true, store: opts.store, timing, outbox: false, key: docKey(opts, opts.store) };
   if (isVersionStore(opts.store)) return { on: true, store: opts.store, timing, outbox: opts.outbox !== false, key: docKey(opts, opts.store) };
   const key = opts.key || o.storageKey || 'draft-inator:' + (globalThis.location?.pathname || 'document');
   return { on: true, browser: { key, limits: opts.limits }, timing };
+}
+
+/**
+ * A store's reading side only, for read-only history: `list`, `read`, and, where the store has them, `subscribe`,
+ * `restore`, and `where`. The panels offer nothing that writes (no Rename, Delete, or Import) on it.
+ * @param {object} store  A version store.
+ */
+export function readOnlyStore(store) {
+  const view = { list: (...a) => store.list(...a), read: (...a) => store.read(...a) };
+  if (typeof store.subscribe === 'function') view.subscribe = (...a) => store.subscribe(...a);
+  if (typeof store.restore === 'function') view.restore = (...a) => store.restore(...a);
+  if (store.where !== undefined) view.where = store.where;
+  return Object.freeze(view);
 }
 
 /** The label the panel shows for a version's kind: a name makes it "named". */

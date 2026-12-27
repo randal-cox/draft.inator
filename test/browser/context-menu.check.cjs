@@ -69,7 +69,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.equal(await lastPrevented(page), true, 'the editor took the right-click');
     assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Format ▸', 'Insert ▸', 'Comment…', 'Find…', 'Count…']);
     // In the Format and Insert menus' order and groups (commands.js, LAYOUT).
-    assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Strikethrough', 'Superscript', 'Subscript', 'Code', 'Bulleted list', 'Numbered list', 'Quote', 'Align ▸']);
+    assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Underline', 'Strikethrough', 'Superscript', 'Subscript', 'Code', 'Bulleted list', 'Numbered list', 'Quote', 'Align ▸']);
     assert.deepEqual(await subLabels(page, 'insert'), ['Equation…', 'Figure…', 'Table', 'Footnote', 'Citation…', 'Cross-reference…', 'Break ▸', 'Space…', 'Line break…', 'Special character ▸', 'Box…']);
     assert.equal(await page.locator('.di-context-menu [data-ctx-sub=format]').getAttribute('aria-haspopup'), 'menu');
     assert.equal(await menu(page).getAttribute('role'), 'menu');
@@ -354,7 +354,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.mouse.click(p.x, p.y, { button: 'right' });
     await menu(page).waitFor({ timeout: 2000 });
     assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Format ▸', 'Insert ▸', 'Comment…', 'Find…', 'Count…']);
-    assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Strikethrough', 'Superscript', 'Subscript', 'Code', 'Quote', 'Align ▸']);
+    assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Underline', 'Strikethrough', 'Superscript', 'Subscript', 'Code', 'Quote', 'Align ▸']);
     assert.equal(await page.locator('.di-context-menu [data-ctx=h2]').getAttribute('aria-checked'), 'true');
     await page.locator('.di-context-menu [data-ctx=italic]').click();
     await page.waitForTimeout(100);

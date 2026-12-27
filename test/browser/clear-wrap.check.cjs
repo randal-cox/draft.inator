@@ -38,7 +38,7 @@ const boxesOf = (page, sels) => page.evaluate(list => Object.fromEntries(list.ma
 (async () => {
   const browser = await chromium.launch();
 
-  await check('the toolbar\'s Box button: labelled, in the insert row, and it wraps the selected lines', async () => {
+  await check('the toolbar\'s Box button: labeled, in the insert row, and it wraps the selected lines', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
     const button = page.locator('.di-row-insert button[data-cmd=box]');
     assert.equal((await button.textContent()).trim(), 'Box');
@@ -140,7 +140,7 @@ const boxesOf = (page, sels) => page.evaluate(list => Object.fromEntries(list.ma
     await page.waitForTimeout(400);
     const chip = page.locator('.di-tidy-host >> .di-tidy-break').first();
     assert.equal(await chip.isVisible(), true, 'a chip in the source');
-    assert.equal(await chip.getAttribute('data-words'), 'Stop wrapping', 'labelled, as the other break chips are');
+    assert.equal(await chip.getAttribute('data-words'), 'Stop wrapping', 'labeled, as the other break chips are');
     assert.equal(await page.locator('.di-article .di-break-wrap').count(), 1);
     assert.equal((await page.locator('.di-article').innerText()).includes('Stop wrapping'), false);
     assert.deepEqual(page.errors, []);

@@ -84,7 +84,7 @@ function shown(v) {
 }
 
 /**
- * One change in words: "frequency 2 → 3", "colour teal (added)", "bars 24 (removed)", "source a.png → js:wave".
+ * One change in words: "frequency 2 → 3", "color teal (added)", "bars 24 (removed)", "source a.png → js:wave".
  * @param {{ item?: string|null, key: string|null, from: string|null, to: string|null }} c
  * @param {string} [word]  The tag's word, to name its head.
  */
@@ -115,7 +115,7 @@ export function tagTitle(parsed, { number = null } = {}) {
 }
 
 /**
- * A whole change in words: "Figure 2 (wave): frequency 2 → 3; colour blue → teal". Empty when nothing changed.
+ * A whole change in words: "Figure 2 (wave): frequency 2 → 3; color blue → teal". Empty when nothing changed.
  * @param {object} diff  diffTagOptions's result.
  * @param {{ number?: number|string|null, title?: boolean }} [o]  `title` false leaves the tag's name off.
  */

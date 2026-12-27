@@ -48,7 +48,7 @@ const measure = page => page.evaluate(() => [...document.querySelectorAll('.di-r
     const before = getComputedStyle(g, '::before');
     const dividerX = gr.left + parseFloat(before.left);
     // Its width on one line, and the room a line of the row has: a group wider than a whole line is the one case
-    // that may wrap inside itself (four labelled buttons at 400 px), rather than be cut off.
+    // that may wrap inside itself (four labeled buttons at 400 px), rather than be cut off.
     const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
     const natural = buttons.reduce((w, b) => w + b.getBoundingClientRect().width, 0) + gap * (buttons.length - 1);
     const room = fr.width - parseFloat(getComputedStyle(frame).paddingRight) - parseFloat(getComputedStyle(g.parentElement).paddingLeft) - 1;
@@ -164,7 +164,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     const dialog = await openCustomize(page);
     assert.equal(await dialog.locator('details[data-row=format]').getAttribute('open'), '', 'Format row open');
     assert.equal(await dialog.locator('details[data-row=insert]').getAttribute('open'), null, 'Insert row closed');
-    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '12 shown, 3 hidden');
+    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '13 shown, 3 hidden');
     // Align is one line (the one menu button), never its four choices.
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd="align"]').count(), 1);
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd^="align-"]').count(), 0);
@@ -190,7 +190,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     // Format: Strikethrough off, Heading 1 on.
     await dialog.getByRole('checkbox', { name: 'Strikethrough' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Heading 1' }).check();
-    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '12 shown, 3 hidden');
+    assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '13 shown, 3 hidden');
     // Insert: open it, drag Box by its grip above Horizontal rule.
     await dialog.locator('details[data-row=insert] > summary').click();
     const insertLine = cmd => dialog.locator(`details[data-row=insert] li[data-cmd="${cmd}"]`);

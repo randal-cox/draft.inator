@@ -36,6 +36,8 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'h3', label: 'Heading 3', glyph: 'H3' },
   { id: 'bold', label: 'Bold', glyph: 'B', key: 'B', className: 'di-b' },
   { id: 'italic', label: 'Italic', glyph: 'I', key: 'I', className: 'di-i' },
+  // Underlining, ++words++: an addition to Markdown (docs/data-contract.md, "The Markdown").
+  { id: 'underline', label: 'Underline', glyph: 'U', key: 'U', className: 'di-u' },
   { id: 'strike', label: 'Strikethrough', glyph: 'S', className: 'di-s' },
   { id: 'sup', label: 'Superscript', glyph: 'x²' },
   { id: 'sub', label: 'Subscript', glyph: 'x₂' },
@@ -133,7 +135,7 @@ const at = (id, on, extra = {}) => Object.freeze({ id, on: Object.freeze(on), ..
 export const LAYOUT = Object.freeze({
   format: Object.freeze([
     Object.freeze({ id: 'headings', items: Object.freeze([at('h1', [M, C]), at('heading', [R, M, C], { context: 'h2' }), at('h3', [M, C]), at('normal', [C])]) }),
-    Object.freeze({ id: 'emphasis', items: Object.freeze([at('bold', [R, M]), at('italic', [R, M]), at('strike', [R, M, C]), at('sup', [R, M, C]), at('sub', [R, M, C])]) }),
+    Object.freeze({ id: 'emphasis', items: Object.freeze([at('bold', [R, M]), at('italic', [R, M]), at('underline', [R, M, C]), at('strike', [R, M, C]), at('sup', [R, M, C]), at('sub', [R, M, C])]) }),
     Object.freeze({ id: 'code', items: Object.freeze([at('link', [R, M]), at('code', [R, M, C]), at('codeblock', [M])]) }),
     Object.freeze({ id: 'blocks', items: Object.freeze([at('ul', [R, M, C]), at('ol', [R, M, C]), at('quote', [R, M, C]),
       at('align', [R, M, C], { label: 'Align', icon: 'align', submenu: Object.freeze(['align-left', 'align-center', 'align-right', 'align-none']) })]) }),

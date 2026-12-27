@@ -2,9 +2,9 @@
 // Node APIs), so the editor's preview, Tidy view's chips, the Cross-reference dialog, cms.inator's server (Node or a
 // Cloudflare Worker), and a site's build all number a text the same way, from the text alone:
 //
-//   numberDocument(body, settings)  →  { numbers, labels, equations, figures, tables, unlabelled, refs, … }
+//   numberDocument(body, settings)  →  { numbers, labels, equations, figures, tables, unlabeled, refs, … }
 //
-// It finds code (which is text: nothing in it counts), displayed equations, labelled figures, wrapped tables, and
+// It finds code (which is text: nothing in it counts), displayed equations, labeled figures, wrapped tables, and
 // section headings itself, by the rules in docs/data-contract.md ("Numbering rules a host must follow"). A server that
 // shows different passages to different readers cuts the text for each group first, then numbers what's left.
 import { findMath, numberLabels, refText } from './crossref.js';
@@ -14,7 +14,7 @@ import { codeFinder } from './code.js';
 import { findBoxes, boxPresets, BOX_LABEL } from './box.js';
 
 /** Code in Markdown, by CommonMark's rules (code.js): fenced blocks (``` and ~~~, of any length, closed or running to
- * the end) and `code spans`. Nothing inside code is a block, maths, or a heading. */
+ * the end) and `code spans`. Nothing inside code is a block, math, or a heading. */
 export { codeRanges, codeFinder } from './code.js';
 
 /** Code in Markdown as one pattern: kept for hosts that imported it, but it knows only ``` fences that close and
@@ -39,7 +39,7 @@ export function citePattern(keyword = 'cite') {
 const LABEL_VALUE = /^[a-z][a-z0-9]*:[a-z0-9][a-z0-9_-]*$/;
 
 // A figure tag's options, read as the Figure block reads them (citation.inator's marker notation): inside balanced
-// {…} and $…$ maths nothing is an escape, and quotes and pipes don't end anything; elsewhere a backslash escapes.
+// {…} and $…$ math nothing is an escape, and quotes and pipes don't end anything; elsewhere a backslash escapes.
 function braceEnd(s, i) {
   for (let j = i, depth = 0; j < s.length; j++) {
     const c = s[j];
@@ -143,7 +143,7 @@ export function findFootnotes(text, inCode = () => false) {
 
 /**
  * A figure's options, from its tag's body, as the Figure block reads them: the first value of each (`caption`, `alt`,
- * `credit`, …), unquoted, with markers and maths inside kept as written. For the word count's captions.
+ * `credit`, …), unquoted, with markers and math inside kept as written. For the word count's captions.
  * @returns {Record<string, string>}
  */
 export function figureOptions(body) {
@@ -160,15 +160,15 @@ export function figureOptions(body) {
  * document's settings (resolveDocument's result, or a partial object, resolved against the defaults).
  *
  * @param {string} body  The article's Markdown, after any passages a reader can't see have been taken out.
- * @param {object} [settings]  The document's settings. Default: the built-in settings (today's behaviour).
+ * @param {object} [settings]  The document's settings. Default: the built-in settings (today's behavior).
  * @param {object} [options]
  * @param {RegExp|null} [options.figure]  The Figure block's tag (default FIGURE_PATTERN; null: figures aren't blocks).
  * @param {RegExp|null} [options.cite]  The Cite block's tag (default citePattern('cite'); null: citations aren't
- *   blocks). Maths inside a figure's or a citation's tag is part of it, not a numbered equation.
+ *   blocks). Math inside a figure's or a citation's tag is part of it, not a numbered equation.
  * @param {object} [options.names]  How references read, by kind ({ eq, fig, tab, box } functions of a number, or for
  *   box, of its title); default the settings' words (documentNames).
  * @param {object} [options.boxes]  The site's box presets (box.js, boxPresets), for the titles of boxes that take
- *   theirs from a preset. Boxes aren't numbered: a labelled box's entry in `numbers` is its title (a string), and
+ *   theirs from a preset. Boxes aren't numbered: a labeled box's entry in `numbers` is its title (a string), and
  *   {ref box:name} reads as that title.
  * @returns {{
  *   numbers: Map<string, number|string>,
@@ -178,14 +178,14 @@ export function figureOptions(body) {
  *   figures: Array<{ start: number, end: number, label: string, number: number|string }>,
  *   tables: Array<{ start: number, end: number, label: string|null, number: number }>,
  *   boxes: Array<{ start: number, end: number, label: string|null, title: string }>,
- *   unlabelled: Array<{ start: number, number: number|string }>,
+ *   unlabeled: Array<{ start: number, number: number|string }>,
  *   refs: Array<{ start: number, end: number, label: string, words: string|null }>,
  *   footnotes: Array<{ label: string, number: number, ref: number, definition: number }>,
  *   placement: object,
  *   diagnostics: object[], settings: object }}
  *   `numbers` (label → number) is what refText takes; `labels` the same as plain data, with how each reads;
  *   `equations`, `figures`, and `tables` each numbered thing in order (an equation numbered only because every
- *   equation is, in `unlabelled` too, by where it starts); `refs` every {ref …} and how it reads (null: no such label);
+ *   equation is, in `unlabeled` too, by where it starts); `refs` every {ref …} and how it reads (null: no such label);
  *   `footnotes` each defined footnote the text refers to, numbered; `placement` where each figure, table, and footnote
  *   is drawn and what collects at the end (placeDocument).
  */
@@ -207,8 +207,8 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
   const inFrame = (a, z) => frames.some(f => a >= f.start && z <= f.end);
   const blocks = [...figs, ...cites.filter(c => !figs.some(f => c.start >= f.start && c.end <= f.end) && !inFrame(c.start, c.end))];
   const inBlock = (a, z) => blocks.some(b => a < b.end && z > b.start);
-  const maths = findMath(text, inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
-  const displayed = maths.filter(m => m.kind === 'math' && m.display);
+  const math = findMath(text, inCode).filter(m => !inBlock(m.start, m.end) && !inFrame(m.start, m.end));
+  const displayed = math.filter(m => m.kind === 'math' && m.display);
   const sections = s.numbering.equation_style === 'by_section' ? sectionStarts(text, s.numbering.section_level, inCode) : [];
   const { numbers, byStart: counted, diagnostics } = numberLabels([
     ...displayed,
@@ -217,7 +217,7 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
   // Tables are numbered on their own: every table with a title or a label (a label only lets {ref tab:…} find it).
   const tableNumbers = numberTables(wrapped);
   for (const [label, n] of tableNumbers.byLabel) numbers.set(label, n);
-  // A labelled box: not numbered; {ref box:name} reads as its title. A label used twice keeps its first box.
+  // A labeled box: not numbered; {ref box:name} reads as its title. A label used twice keeps its first box.
   const boxes = boxed.map(b => ({ start: b.start, end: b.end, label: BOX_LABEL.test(b.box.label || '') ? b.box.label : null, title: b.box.title || '' }));
   for (const b of boxes) {
     if (!b.label) continue;
@@ -240,8 +240,8 @@ export function numberDocument(body, settings = DEFAULTS, { figure = FIGURE_PATT
     tables: wrapped.map(t => ({ start: t.start, end: t.end, label: TABLE_LABEL.test(t.options.label || '') ? t.options.label : null, number: tableNumbers.byStart.get(t.start) ?? null })),
     footnotes });
   return { numbers, labels, byStart, equations, figures, tables, boxes, footnotes, placement,
-    unlabelled: equations.filter(e => !e.label).map(e => ({ start: e.start, number: e.number })),
-    refs: maths.filter(m => m.kind === 'ref').map(m => ({ start: m.start, end: m.end, label: m.label, words: words(m.label) })),
+    unlabeled: equations.filter(e => !e.label).map(e => ({ start: e.start, number: e.number })),
+    refs: math.filter(m => m.kind === 'ref').map(m => ({ start: m.start, end: m.end, label: m.label, words: words(m.label) })),
     diagnostics, settings: s };
 }
 

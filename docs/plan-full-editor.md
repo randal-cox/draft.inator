@@ -56,11 +56,11 @@ Key: ✅ done · 🟡 partly · ⬜ not yet. Priority: **M** must, **S** should,
 | Feature | WordPress | Joomla | Ghost | draft.inator (git) | Pri |
 |---|---|---|---|---|---|
 | States: draft, pending review, published | draft, pending, publish | unpublished, published | draft, published | 🟡 draft PR = draft; label = pending review; merged = published. ⬜ shown in a list | M |
-| Scheduled publishing | future status, calendar | Start Publishing date | Schedule for later | ⬜ `publish_at` honoured by the build, plus a scheduled build | S |
+| Scheduled publishing | future status, calendar | Start Publishing date | Schedule for later | ⬜ `publish_at` honored by the build, plus a scheduled build | S |
 | Unpublish without deleting | Draft again | Unpublished | Unpublish | ⬜ `status: unpublished` in front matter; the build skips it | M |
 | Archive | — | Archived | — | ⬜ `status: archived`: kept, shown in archives only | L |
 | Trash and restore; delete | Trash, 30 days | Trashed, then delete | Delete (permanent) | ⬜ delete = a PR that removes the file; restore from history. A trash list from git | M |
-| Revisions: compare and restore | Revisions screen, colour diff, Restore | Versions | Post history | ⬜ history from git commits, a readable diff, Restore as a new draft | M |
+| Revisions: compare and restore | Revisions screen, color diff, Restore | Versions | Post history | ⬜ history from git commits, a readable diff, Restore as a new draft | M |
 | Locking while someone edits | — (warning) | Check-in, check-out | — | 🟡 the open draft branch is the lock; ⬜ show "Ann is editing" | S |
 | A list of all articles: search, filter, sort | Posts list | Articles list, batch | Posts list | ⬜ the article list (below) | M |
 | Batch actions | Bulk edit, trash | Batch | — | ⬜ later | L |
@@ -77,7 +77,7 @@ Key: ✅ done · 🟡 partly · ⬜ not yet. Priority: **M** must, **S** should,
 | Upload; drag and paste | ✅ | ✅ | ✅ | 🟡 in Sveltia and the editor's Figure form; ⬜ a library screen | M |
 | Browse: grid and list, folders, filter by type and date, search | Grid and list, filters | Folders | — | ⬜ over the media folder | M |
 | Details per item: alt, caption, title, description | ✅ | ✅ | Alt, caption | ⬜ a sidecar record per file (below) | M |
-| Provenance: credit, licence, source | — | — | — | 🟡 in the Figure tag; ⬜ library default per image | M |
+| Provenance: credit, license, source | — | — | — | 🟡 in the Figure tag; ⬜ library default per image | M |
 | Where it's used; find unused | Uploaded to, Attach | — | — | ⬜ from the build's index of tags | S |
 | Edit: crop, rotate, scale, focal point | Edit image | Crop, resize | Built-in image editor | ⬜ crop and rotate in the browser; focal point in the sidecar | S |
 | Sized copies and modern formats | Generated sizes | — | ✅ | ⬜ at build time, in the renderer | S |
@@ -86,7 +86,7 @@ Key: ✅ done · 🟡 partly · ⬜ not yet. Priority: **M** must, **S** should,
 | Stock photo services | Openverse | — | GIF search | Off by default (privacy, provenance) | — |
 
 A **sidecar record** per file, `static/uploads/mask.jpg.yml`, holds what belongs to the image rather than to one use
-of it: alt text (a default, overridable per figure), credit, licence, source, focal point, and who uploaded it and when.
+of it: alt text (a default, overridable per figure), credit, license, source, focal point, and who uploaded it and when.
 It's reviewable in the same PR as the upload. A Figure can then default from it, so provenance is entered once.
 
 ## 4. Metadata
@@ -123,7 +123,7 @@ some form.
 | Presentation | `template`, `layout` | Which page template | WP Template, Ghost Custom template |
 | | `toc` | Show a table of contents | — |
 | Citations | `references` (derived) | Works cited, from citation.inator | — |
-| Provenance | `sources`, `licence` | Licence of the text itself | — |
+| Provenance | `sources`, `license` | License of the text itself | — |
 
 Derived, not stored: word count and reading time, history, the works cited, where each image is used, and the "Edit
 this page" link. The **data contract** gets a section for these fields (additive); `tests/test_cms.py`-style checks
@@ -232,7 +232,7 @@ therefore need the repository itself to be private, as KR's is.
 - **Content safety.** The preview and renderers escape raw HTML (done). A raw-HTML block, if ever added, keeps to an
   allowed list of tags and attributes, as WordPress keeps `unfiltered_html` from untrusted users.
 - **Uploads.**
-  - Allowed types (JPEG, PNG, WebP, AVIF, and sanitised SVG only), a size limit (for example 10 MB per image), and
+  - Allowed types (JPEG, PNG, WebP, AVIF, and sanitized SVG only), a size limit (for example 10 MB per image), and
     a pixel limit, checked in the browser and again in CI.
   - Strip EXIF location data on upload, since phones record where a photo was taken.
   - No executable files, ever (WordPress grants `unfiltered_upload` to no one by default).

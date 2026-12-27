@@ -23,7 +23,7 @@
     var html = document.documentElement;
     html.setAttribute('data-look', look);
     html.setAttribute('data-mode', mode);
-    // The editor's own light/dark switch (docs/api.md): fixes Plain's defaults, and the colours src/ sets itself.
+    // The editor's own light/dark switch (docs/api.md): fixes Plain's defaults, and the colors src/ sets itself.
     var editor = document.getElementById('editor');
     if (editor) { if (mode === 'system') editor.removeAttribute('data-di-theme'); else editor.setAttribute('data-di-theme', mode); }
   }

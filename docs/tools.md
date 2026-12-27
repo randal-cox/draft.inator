@@ -8,7 +8,7 @@ The Cite block runs in the writer's browser. Three jobs need the whole site inst
 | `draft-inator cues` | Checks that every marker's `cue:` is cite.inator's current description of the work, and finds markers still written with the old `note:` (`notes` still works as the command's name) | In every pull request (fails on a stale cue or an old `note:`); `--write` to fix |
 | `draft-inator tags` | Totals the topics writers gave each work while citing it, plus a curator's additions and blocks | When you rebuild the citation records |
 | `draft-inator works` | Writes `works.js`, the list of works the Cite block offers (`docs/data-contract.md`) | Whenever the citation cache changes; `--check` in pull requests |
-| `draft-inator check` | Checks equations and cross-references: maths that parses, `{ref …}` to labels that exist, no label twice | In every pull request |
+| `draft-inator check` | Checks equations and cross-references: math that parses, `{ref …}` to labels that exist, no label twice | In every pull request |
 | `draft-inator comments` | Lists comment threads in the content; fails if anything of a comment is in built HTML | After the site's build, in every pull request |
 
 All three need Node 22 and nothing else: cite.inator's tools are vendored in `vendor/citation-inator/`.
@@ -150,7 +150,7 @@ by itself is printed as `check:` for a person.
 npx draft-inator check --config draft-inator.json
 ```
 
-Fails (exit 1) on maths that doesn't parse, a `{ref …}` to a label that doesn't exist, or a label used twice, naming
+Fails (exit 1) on math that doesn't parse, a `{ref …}` to a label that doesn't exist, or a label used twice, naming
 the file, line, and column of each. Site macros can go in the settings as `mathMacros`.
 
 ## Comments never published: `draft-inator comments`

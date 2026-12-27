@@ -2,7 +2,7 @@
 // editor's dialog, its status line, a host's server, and a site's build count one text the same way, by the rules in
 // the document's settings (document.js, the `word_count` group):
 //
-//   wordCount(body, settings, { selection, references })  →  { words, characters, …, parts, citations, maths, … }
+//   wordCount(body, settings, { selection, references })  →  { words, characters, …, parts, citations, math, … }
 //
 // What a word is: words.js's WORD, the same tokenizer the Versions panel counts with (Unicode letters and numbers,
 // internal apostrophes and hyphens; "12.5" is one word). Nothing is guessed: each line of the text belongs to one part
@@ -13,11 +13,11 @@
 //   definitions), and references (the works cited list, which the caller passes in, and a section headed
 //   References, Bibliography, Works cited, Literature cited, or Reference list).
 //
-//   Never counted: front matter; code (fenced blocks and `code spans`); displayed maths ($$…$$); markers that are a
+//   Never counted: front matter; code (fenced blocks and `code spans`); displayed math ($$…$$); markers that are a
 //   line of their own ({cite endnote}, {break page}, {/table}, a host's {only …}); comments; images; a link's address
 //   (its words count); footnote marks ([^1]); HTML tags.
 //
-//   Counted in place: inline maths ($x$) is one word, wherever it is (it stands in a sentence for a word or a name;
+//   Counted in place: inline math ($x$) is one word, wherever it is (it stands in a sentence for a word or a name;
 //   left out, "where $n$ is the sample size" would read short); a cross-reference counts as it reads ("Figure 2" is
 //   two words); a citation counts as its cue words ("Bell 1992, 94"), with any prefix and page, when the settings say
 //   citations count, in the part it's in; a web address is one word.
@@ -114,7 +114,7 @@ const forCharacters = s => s.replace(/\*+|~~|`+/g, '').replace(/(^|[^\p{L}\p{N}]
 
 // Spans inside one stretch of text that read differently from their source: images and comments (nothing), links (their
 // words), footnote marks (nothing), web addresses (one word), HTML tags (nothing), entities (a gap), citations (cue
-// words), inline maths (one word), displayed maths (nothing, counted apart), and cross-references (as they read).
+// words), inline math (one word), displayed math (nothing, counted apart), and cross-references (as they read).
 function inlineSpans(text, inCode, ctx) {
   const out = [];
   const add = (re, make) => { for (const m of text.matchAll(re)) if (!inCode(m.index)) { const s = make(m); if (s) out.push({ start: m.index, end: m.index + m[0].length, ...s }); } };
@@ -146,7 +146,7 @@ function disjoint(spans) {
   return out;
 }
 
-// A caption (or a table's title) as pieces: its own citations, maths, and references read as they do in the text.
+// A caption (or a table's title) as pieces: its own citations, math, and references read as they do in the text.
 function captionPieces(str, ctx) {
   const spans = disjoint(inlineSpans(str, () => false, ctx));
   const out = [];
@@ -178,7 +178,7 @@ const emptyTally = () => ({ words: 0, characters: 0, charactersNoSpaces: 0, para
  * @param {object} [options.names]  How cross-references read ({ eq, fig, tab }); default the settings' words.
  * @returns {{ words: number, characters: number, charactersNoSpaces: number, paragraphs: number,
  *   parts: Array<{ id: string, label: string, counts: boolean, words: number, characters: number, charactersNoSpaces: number, paragraphs: number }>,
- *   citations: { count: number, words: number, counted: boolean }, maths: { inline: number, displayed: number },
+ *   citations: { count: number, words: number, counted: boolean }, math: { inline: number, displayed: number },
  *   things: { figures, tables, equations: { count, numbered }, citations: { count, works }, footnotes: { count },
  *     crossrefs: { count, missing } },
  *   code: number, limit: number, over: number, selection: object|null }}
@@ -363,12 +363,12 @@ export function wordCount(text, settings, { selection = null, references = [], f
     const parts = PARTS.map(p => ({ id: p.id, label: p.label, counts: !!wc[p.id], ...byPart[p.id] }));
     const total = emptyTally();
     for (const p of parts) if (p.counts) for (const k of Object.keys(total)) total[k] += p[k];
-    return { ...total, parts, citations, maths: { inline, displayed: 0 }, works, refs };
+    return { ...total, parts, citations, math: { inline, displayed: 0 }, works, refs };
   };
 
   const finish = (t, a, z) => { const { works, refs, ...rest } = t; return { ...rest, things: thingsIn(a, z, { count: t.citations.count, works }, refs) }; };
   const all = finish(tally(pieces), 0, body.length + 1);
-  all.maths.displayed = displayed + ctx.displayed;
+  all.math.displayed = displayed + ctx.displayed;
   let sel = null;
   if (selection && Number.isInteger(selection.start) && Number.isInteger(selection.end) && selection.end > selection.start) {
     const a = selection.start - off, z = selection.end - off;
@@ -379,7 +379,7 @@ export function wordCount(text, settings, { selection = null, references = [], f
       else inside.push(pc);
     }
     sel = finish(tally(inside), a, z);
-    sel.maths.displayed = kept.filter(sp => sp.kind === 'display' && sp.start < z && sp.end > a).length;
+    sel.math.displayed = kept.filter(sp => sp.kind === 'display' && sp.start < z && sp.end > a).length;
     sel.code = kept.filter(sp => sp.kind === 'code' && sp.start < z && sp.end > a).length;
   }
   const limit = wc.limit || 0;

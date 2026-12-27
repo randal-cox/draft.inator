@@ -5,7 +5,7 @@
 // away in two disclosures (<details>, which a keyboard and a screen reader open like a button): What counts (words in
 // each part, with a switch for each part and for citations, for this count, and Use for the document or Back to
 // document settings when they differ) and Notes (only those that apply to this text: citations, cross-references,
-// maths, code, figures, front matter). Whether each is open is remembered in this browser. The counting is
+// math, code, figures, front matter). Whether each is open is remembered in this browser. The counting is
 // wordcount.js's, the same the status line uses, so the two agree unless the writer changed what counts for this count
 // (which the dialog says).
 // Copy report puts it on the clipboard (report.js). Real tables with headers, a heading, keyboard order, Escape to
@@ -141,22 +141,22 @@ export function partNotes(result) {
 
 /**
  * Count's Notes: one for each kind of thing this text has that counts in a way worth saying (citations,
- * cross-references, maths, code, figures' alt text, front matter), and nothing for what it hasn't. `topics` names
- * them, for the disclosure's label ("Notes on citations and maths"); both are empty when nothing applies.
+ * cross-references, math, code, figures' alt text, front matter), and nothing for what it hasn't. `topics` names
+ * them, for the disclosure's label ("Notes on citations and math"); both are empty when nothing applies.
  * @param {object} result  wordCount's result.
  * @param {{ frontMatter?: boolean }} [o]  Whether the page has front matter.
  * @returns {{ topics: string[], notes: string[] }}
  */
 export function countNotes(result, { frontMatter = false } = {}) {
-  const r = result || {}, c = r.citations || {}, m = r.maths || {}, t = r.things || {};
+  const r = result || {}, c = r.citations || {}, m = r.math || {}, t = r.things || {};
   const topics = [], notes = [];
   if (c.count) {
     topics.push('citations');
     notes.push(`${plural(c.count, 'citation')} (${plural(c.words, 'cue word')}): ${c.counted ? 'counted, each in its part' : 'not counted'}.`);
   }
   if (t.crossrefs?.count) { topics.push('cross-references'); notes.push('A cross-reference counts as it reads: “Figure 2” is two words.'); }
-  if (m.inline || m.displayed) topics.push('maths');
-  if (m.inline) notes.push(`Maths in a sentence: one word each (${f(m.inline)}).`);
+  if (m.inline || m.displayed) topics.push('math');
+  if (m.inline) notes.push(`Math in a sentence: one word each (${f(m.inline)}).`);
   if (m.displayed) notes.push(`${plural(m.displayed, 'displayed equation')}: not counted.`);
   if (r.code) { topics.push('code'); notes.push(`Code: not counted (${f(r.code)}).`); }
   if (t.figures?.count) { topics.push('figures'); notes.push('Figures’ alt text and credits: not counted.'); }

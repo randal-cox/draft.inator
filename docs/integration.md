@@ -34,7 +34,7 @@ version is in `package.json` and [the changelog](../CHANGELOG.md)) and record th
 | `src/blocks/citation.js` | For citations | The Cite block (a classic script) |
 | `src/blocks/figure.js` | For figures | The Figure block (a classic script) |
 | `vendor/codemirror/` | For Tidy view | Markers shown as chips; without it the text pane is a plain text box |
-| `vendor/katex/` | For maths | LaTeX drawn as MathML; equations, numbering, and cross-references |
+| `vendor/katex/` | For math | LaTeX drawn as MathML; equations, numbering, and cross-references |
 | `vendor/citation-inator/` | For formatted citations, Import citations | cite.inator's compiler, importer, and citation panel |
 | A Markdown renderer | Strongly advised | draft.inator doesn't ship one. The demos use marked (`demo/vendor/marked/`) with `src/editor/markdown-extras.js` |
 
@@ -102,7 +102,7 @@ editor.focus();
 returns the editor object at once; `editor.ready` resolves when the text has loaded. Read the current text with
 `editor.text`; set it (to load another document into the same editor) with `editor.text = '…'`.
 
-**Your renderer must escape.** The preview shows whatever HTML your `render` returns. marked doesn't sanitise: it
+**Your renderer must escape.** The preview shows whatever HTML your `render` returns. marked doesn't sanitize: it
 passes raw HTML and `javascript:` links through and leaves an image's description unescaped. Show raw HTML as text,
 allow only safe link and image addresses, and escape descriptions and titles; `demo/editor/setup.mjs` has a complete
 renderer to copy. Without `render`, the preview shows plain paragraphs.
@@ -144,19 +144,19 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `blocks` | Only these blocks, such as `['citation']` | Every block loaded |
 | `images` | `[{ label, path, url? }]`: images a figure can choose | None |
 | `publicFolder` | Where uploads are written in tags | `'/uploads'` |
-| `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (§8) | No maths |
-| `figures` | `{ renderers, staticSVG?, timeout?, width?, licences? }`: live figures and the licence menu (§8) | Images only |
+| `math` | `{ katex, macros?, refNames? }`: math, numbering, and cross-references (§8) | No math |
+| `figures` | `{ renderers, staticSVG?, timeout?, width?, licenses? }`: live figures and the license menu (§8) | Images only |
 | `boxes` | `{ presets }`: box presets for this editor, over `window.DRAFT_BOXES` | The four built-in presets |
 | `tidy` | `{ codemirror }`: Tidy view, markers as chips (§8) | Plain text box |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }`: formatted citations in the preview (§8) | Each work's note |
 | `cues` | `{ lookup?, cache?, describe?, kept? }`: suggested cues, and DOI lookups when you pass `lookup` | Suggestions from the site's works, no network |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }`: Import citations (§8) | Off |
-| `showImport` | Show Import citations greyed out when there's no importer | `false` |
+| `showImport` | Show Import citations grayed out when there's no importer | `false` |
 | `document` | The article's own document settings, for a body-only host that keeps them | `{}` |
 | `documentDefaults` | Site document settings, over `window.DRAFT_DOCUMENT` | None |
 | `documentDialog` | `{ applyLabel }`: the words on Document settings' button | "Save" with Details, "Apply" body-only |
-| `actor` | `{ id, name, kind? }` (or a function returning it): who is writing, for versions and comments; may carry `avatar`, `initials`, `colour` | Asks for a name when commenting |
-| `people` | `{ [idOrName]: { name?, avatar?, initials?, colour?, kind? } }` or `(actor) => person`: pictures beside comment authors ([below](#comments-and-peoples-pictures)) | Initials on a colour from the name |
+| `actor` | `{ id, name, kind? }` (or a function returning it): who is writing, for versions and comments; may carry `avatar`, `initials`, `color` | Asks for a name when commenting |
+| `people` | `{ [idOrName]: { name?, avatar?, initials?, color?, kind? } }` or `(actor) => person`: pictures beside comment authors ([below](#comments-and-peoples-pictures)) | Initials on a color from the name |
 | `comments`, `mode` | `false` turns comments off; `mode: 'comment'` opens the editor comment-only | Comments on |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
 
@@ -208,7 +208,7 @@ Saving is yours. draft.inator never decides where text goes.
 
 ### The File menu
 
-The `file` option decides what File holds. An item turned off is absent, not greyed. Each key is `true` (the editor's
+The `file` option decides what File holds. An item turned off is absent, not grayed. Each key is `true` (the editor's
 own), `false` (absent), or your function, called with the editor object.
 
 ```js
@@ -227,7 +227,7 @@ mountEditor(el, { text, render, save,
 |---|---|---|
 | `new`, `open` | New, Open… | Absent unless you pass a function |
 | `importFile` | Import a file… (Word `.docx`, Markdown, text) | On |
-| `importCitations` | Import citations… | On with `importer`; greyed with `showImport` |
+| `importCitations` | Import citations… | On with `importer`; grayed with `showImport` |
 | `save` | Save | On with `save` or versions |
 | `saveVersion` | Save a named version… | On with versions |
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
@@ -335,7 +335,7 @@ mountEditor(el, { text, render, save,
   people: {                                                             // keyed by actor id, or by name
     'mara-ellison': { name: 'Mara Ellison', avatar: 'https://cdn.example.org/people/mara.jpg' },
     'jun-park': { name: 'Jun Park', avatar: '/people/jun.png' },
-    'Ada Quinn': { initials: 'AQ', colour: '#7c3aed' },                  // no picture: initials on a colour
+    'Ada Quinn': { initials: 'AQ', color: '#7c3aed' },                  // no picture: initials on a color
     'review-bot': { name: 'Review bot', kind: 'model' }                  // a model: square, with a mark
   }
 });
@@ -349,8 +349,8 @@ mountEditor(el, { text, render, save,
 - **Allow the pictures in your policy:** an avatar is an `<img>` with your address, so add its origin to `img-src`
   (`img-src 'self' blob: data: https://cdn.example.org`). Only `http(s):`, paths, `blob:`, and `data:image/…` load;
   any other scheme is refused. A picture that fails shows the initials.
-- With no picture, the initials (or the ones worked out from the name) sit on `colour` (any CSS colour, set through
-  the CSSOM, so no `'unsafe-inline'`), or on one of eight colours derived from the name.
+- With no picture, the initials (or the ones worked out from the name) sit on `color` (any CSS color, set through
+  the CSSOM, so no `'unsafe-inline'`), or on one of eight colors derived from the name.
 - `kind: 'model'`, on a person or on an actor, marks a model's messages.
 - The demo passes pictures for its three people: `demo/editor/?sample=comments`.
 
@@ -370,9 +370,9 @@ mountEditor(el, { text, render, save,
 });
 ```
 
-- **Maths** (`math`): `$…$` and `$$…$$` drawn as MathML (no fonts or styles needed), `{#eq:name}` labels, `{ref …}`
+- **Math** (`math`): `$…$` and `$$…$$` drawn as MathML (no fonts or styles needed), `{#eq:name}` labels, `{ref …}`
   references, the Equation dialog. `refNames` changes the words ("Eq. 3").
-- **Tidy view** (`tidy`): the text pane becomes CodeMirror in a shadow root, with citations, maths, and references as
+- **Tidy view** (`tidy`): the text pane becomes CodeMirror in a shadow root, with citations, math, and references as
   chips and figures and tables as cards. The text is unchanged.
 - **Formatted citations** (`citations`): the preview compiles citations and endnotes as the published page will. Load
   `vendor/citation-inator/citation-inspector.mjs` and its CSS on the page too and hovering a citation opens cite.inator's
@@ -425,6 +425,38 @@ mountEditor(el, { text, render, save,
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
 
+### A paper app's seams: images, byline, and history (next version)
+
+Proposed, Randal's to approve ([the data contract](data-contract.md#host-images-next-version)). For a host that owns
+its files and revisions, as docs.inator does:
+
+```js
+const editor = mountEditor(el, {
+  file: { save: false },
+  images: {
+    items: retained.map(r => ({ label: r.label, path: r.id, url: r.url })),
+    import: async file => { const r = await store.importImage(file); return { label: r.label, path: r.id, url: r.url }; },
+    resolve: id => store.renditionURL(id)            // asset:abc → its address, or null (missing: fail closed)
+  },
+  context: { author: () => project.byline() },      // {author} only when the front matter names no one
+  versions: { store: history, readOnly: true }      // the panels read your revisions; draft writes none
+});
+
+async function save() {
+  editor.flush();
+  const problems = editor.imageProblems();          // pending, failed, local, or missing images
+  if (problems.length) return refuse(problems.map(p => p.message));
+  await store.save(editor.text, { expectedRevision });
+}
+```
+
+- An upload waits for `import`: the Figure dialog shows it importing, writes the host's path when it answers, and on a
+  rejection stays open with the reason and writes nothing.
+- A figure whose source the host retains (`asset:abc`) is drawn only from `resolve`'s address; a saved rendition is
+  never recomputed. One `resolve` doesn't know shows "not available from the app" and blocks the editor's own Save.
+- File → Export ▸ HTML is the Web article and carries no running headers or footers, by design; Pages and Print carry
+  them. For a file with them, use `editor.printHTML()`.
+
 ## 9. Content Security Policy
 
 draft.inator has no inline scripts, inline styles, inline event handlers, `eval`, or workers, and makes no network
@@ -454,7 +486,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: da
 
 ## 10. Theming
 
-Everything is scoped to `.di-editor` and coloured by custom properties. Set them on the editor's element:
+Everything is scoped to `.di-editor` and colored by custom properties. Set them on the editor's element:
 
 ```css
 #editor.di-editor {
@@ -473,7 +505,7 @@ your `previewClass` styles win over them without `!important`.
 
 **Dark mode.** The editor follows the reader's `prefers-color-scheme`. To follow your app's own theme instead, set
 `data-di-theme="light"` or `"dark"` on the editor's element (and change it when your theme changes). To use your own
-dark colours, set the variables under the same conditions:
+dark colors, set the variables under the same conditions:
 
 ```css
 @media (prefers-color-scheme: dark) { #editor.di-editor:not([data-di-theme="light"]) { --di-accent: #9cb8e6; } }
@@ -512,7 +544,7 @@ editor, except Save, Find, and the arrangement keys, which also work with nothin
 | ⌘\, ⌥⌘1 to ⌥⌘4 | Write only and back; Side by side, Stacked, Write only, Preview only | The document, as ⌘S; AltGr is left alone; only arrangements `layouts` offers | `layoutKeys: false` |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | The text pane | Not configurable |
 | ⌘E | Edit the block at the cursor | The text pane | Not configurable |
-| ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits maths already there) |
+| ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits math already there) |
 | ⌘⌥M | Comment… on the selection | The editor, outside its dialogs; AltGr is left alone | `comments: false` |
 | ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
@@ -654,7 +686,7 @@ know. In order of how likely they are to matter:
 - **For multi-writer hosts:** pass `actor` (who is writing) and `people` (pictures for comment authors), and allow the
   pictures' origin in `img-src` ([Comments and people's pictures](#comments-and-peoples-pictures)).
 
-The data contract's additions since 0.5.0 are labelled in [the data contract](data-contract.md), and every change is
+The data contract's additions since 0.5.0 are labeled in [the data contract](data-contract.md), and every change is
 in [the changelog](../CHANGELOG.md).
 
 ## 16. Upgrading from 0.4.0
@@ -665,17 +697,17 @@ For a host that vendored the 0.4.0 release (commit `63aef93`), mounted it with s
 up that way (two editors, write only, no preview, `img-src 'self' data:`).
 
 **Files.** `editor.js` now imports many more siblings (some only on first use), so copy the whole `src/editor/` folder
-rather than a list of files, and refresh `src/blocks/` and `forms.js` with it. Add `vendor/katex/` for maths. The only
-stylesheet is still `src/editor/editor.css`: the Equation dialog's and maths' styles are in it now, and Tidy view
+rather than a list of files, and refresh `src/blocks/` and `forms.js` with it. Add `vendor/katex/` for math. The only
+stylesheet is still `src/editor/editor.css`: the Equation dialog's and math's styles are in it now, and Tidy view
 loads `tidy.css` itself. Drop a separately derived equation stylesheet and the branch's `equation.js`, `crossref.js`,
 and `math.js`.
 
 **Equations are built in.** Pass `math: { katex }` (the vendored `katex.mjs` default export) and the editor adds
-Insert → Equation… (⌘M), an Equation button, Insert → Cross-reference…, and Edit (⌘E) on maths. It writes the same
+Insert → Equation… (⌘M), an Equation button, Insert → Cross-reference…, and Edit (⌘E) on math. It writes the same
 `$…$`, `$$…$$ {#eq:name}`, and `{ref eq:name}` source as the branch's dialog. Remove your own Equation button and
 its bridge (`openEquation` is now internal, and its bridge changed).
 
-**Mount options.** Your 0.4.0 options still work. What's new by default, and how to keep the 0.4.0 behaviour:
+**Mount options.** Your 0.4.0 options still work. What's new by default, and how to keep the 0.4.0 behavior:
 
 | New since 0.4.0 | Default | For a host with its own storage, preview, and exports |
 |---|---|---|

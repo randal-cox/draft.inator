@@ -1,13 +1,13 @@
 // Boxes ({box …} … {box end}; src/editor/box.js): found only as block lines outside code, kept byte for byte (options
 // this doesn't know too), written back with only what changed, checked so nothing unsafe reaches the page, and drawn
-// as the data contract says, with citations, footnotes, and maths inside numbered in their places.
+// as the data contract says, with citations, footnotes, and math inside numbered in their places.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { Marked } from '../demo/vendor/marked/marked.esm.js';
 import { markdownExtras } from '../src/editor/markdown-extras.js';
-import { findBoxes, readBoxLine, writeBoxOpen, resolveBox, boxPresets, boxOpenHTML, boxClasses, boxStyleVars, safeColour, checkBoxOption,
+import { findBoxes, readBoxLine, writeBoxOpen, resolveBox, boxPresets, boxOpenHTML, boxClasses, boxStyleVars, safeColor, checkBoxOption,
   decodeValue, encodeValue, splitSegments, boxInsert, boxUnwrap, boxChips, boxLabel, boxAt, applyBoxStyles, hasBoxes, BOX_CSS, BOX_END, PRESETS } from '../src/editor/box.js';
 import { numberDocument } from '../src/editor/numbering.js';
 import { standaloneHTML } from '../src/editor/file-menu.js';
@@ -31,7 +31,7 @@ Before the boxes, a citation {cite bell-1992-ritual | cue:"Bell 1992"}.
 The bell tolls *twice* beneath the black water[^1].
 {box end}
 
-  { box read-aloud |label:box:bell|  colour:#7A2E1F | zz:"kept | as written" | flag | comment:"for the GM" }
+  { box read-aloud |label:box:bell|  color:#7A2E1F | zz:"kept | as written" | flag | comment:"for the GM" }
 - One
 - Two, with $x^2$
 {box end}
@@ -58,8 +58,8 @@ test('boxes are found as block lines outside code, and every line is kept byte f
   assert.equal(boxes[1].open.line.head, 'read-aloud');
   assert.equal(boxes[1].box.title, 'Read aloud', 'the preset gives the title');
   assert.equal(boxes[1].box.label, 'box:bell');
-  assert.equal(boxes[2].box.title, 'See {cite bell-1992-ritual | cue:"a|b"} and $a|b$', 'a whole tag and maths are opaque inside a value');
-  assert.equal(boxes[2].box.colour, 'rgb(10 20 30)', 'color is read as colour');
+  assert.equal(boxes[2].box.title, 'See {cite bell-1992-ritual | cue:"a|b"} and $a|b$', 'a whole tag and math are opaque inside a value');
+  assert.equal(boxes[2].box.color, 'rgb(10 20 30)', 'color is read as color');
   for (const b of boxes) assert.equal(PAGE.slice(b.start, b.end), b.raw);
   assert.ok(!boxes.some(b => b.raw.includes('not a box')), 'fenced code is never read');
   assert.equal(hasBoxes('No boxes here.'), false);
@@ -72,21 +72,21 @@ test('round trip: writing every opener back with no changes is byte-identical, a
   assert.equal(twice, once);
   // Changes that are what's written already are no change.
   const line = PAGE.split('\n').find(l => l.includes('read-aloud'));
-  assert.equal(writeBoxOpen(line, { label: 'box:bell', head: 'read-aloud', colour: '#7A2E1F' }), line);
+  assert.equal(writeBoxOpen(line, { label: 'box:bell', head: 'read-aloud', color: '#7A2E1F' }), line);
 });
 
 test('a dialog edit rewrites only the options it changed, in place; unknown options, comment:, and spelling are kept', () => {
-  const line = '  { box read-aloud |label:box:bell|  colour:#7A2E1F | zz:"kept | as written" | flag | comment:"for the GM" }  ';
+  const line = '  { box read-aloud |label:box:bell|  color:#7A2E1F | zz:"kept | as written" | flag | comment:"for the GM" }  ';
   const r = readBoxLine(line);
   assert.deepEqual(r.options.filter(o => !o.known).map(o => o.raw), ['zz:"kept | as written"', 'flag', 'comment:"for the GM"']);
-  const next = writeBoxOpen(r, { colour: 'sky', float: 'left' });
-  assert.equal(next, '  { box read-aloud |label:box:bell|  colour:sky | zz:"kept | as written" | flag | comment:"for the GM" | float:left}  ',
-    'colour changed where it was; float added at the end');
+  const next = writeBoxOpen(r, { color: 'sky', float: 'left' });
+  assert.equal(next, '  { box read-aloud |label:box:bell|  color:sky | zz:"kept | as written" | flag | comment:"for the GM" | float:left}  ',
+    'color changed where it was; float added at the end');
   assert.equal(writeBoxOpen(next, {}), next, 'a second pass changes nothing');
-  assert.equal(writeBoxOpen(next, { colour: 'sky', float: 'left' }), next, 'the same edit again changes nothing');
+  assert.equal(writeBoxOpen(next, { color: 'sky', float: 'left' }), next, 'the same edit again changes nothing');
   const removed = writeBoxOpen(r, { label: null, head: '' });
-  assert.equal(removed, '  { box |  colour:#7A2E1F | zz:"kept | as written" | flag | comment:"for the GM" }  ');
-  assert.equal(writeBoxOpen('{box | color:red}', { colour: 'blue' }), '{box | color:blue}', 'the key keeps its spelling');
+  assert.equal(removed, '  { box |  color:#7A2E1F | zz:"kept | as written" | flag | comment:"for the GM" }  ');
+  assert.equal(writeBoxOpen('{box | color:red}', { color: 'blue' }), '{box | color:blue}', 'the key keeps its spelling');
   assert.equal(writeBoxOpen('{box}', { title: 'A "quoted" {Word} and {ref box:a}', fill: 'mint' }), '{box | title:"A \\"quoted\\" \\{Word\\} and {ref box:a}" | fill:mint}');
   assert.equal(writeBoxOpen('{box title:"x"}', { head: 'note' }), '{box note | title:"x"}', 'a preset goes before options written without one');
   assert.equal(writeBoxOpen(null, { head: 'sidebar', title: 'Spells', width: '30%' }), '{box sidebar | title:Spells | width:30%}');
@@ -105,12 +105,12 @@ test('values: quoting and escaping as the tag language says', () => {
   for (const v of ['A "b" \\ c', 'x | y ; z', 'see {cite a | cue:"b"} and $x|y$', 'a } b {']) assert.equal(decodeValue(encodeValue(v)).value, v.replace(/ +/g, ' '));
 });
 
-test('validation: unsafe fills and colours are refused, kept in the text, reported, and never reach the page', () => {
+test('validation: unsafe fills and colors are refused, kept in the text, reported, and never reach the page', () => {
   for (const ok of ['#fff', '#F6EDD6', '#f6edd680', 'rgb(1, 2, 3)', 'rgba(1,2,3,.5)', 'rgb(1 2 3 / 50%)', 'hsl(30 50% 40%)', 'hsla(30, 50%, 40%, 0.3)', 'rebeccapurple', 'Red'])
-    assert.ok(safeColour(ok), ok);
+    assert.ok(safeColor(ok), ok);
   for (const bad of ['url(x)', 'red;background:url(x)', 'var(--x)', 'expression(alert(1))', '#12345', 'rgb(1,2)', 'red /* */', 'calc(1px)', '"red"', 'inherit', 'currentcolor', 'red}body{display:none'])
-    assert.equal(safeColour(bad), null, bad);
-  const line = '{box | fill:"red;background:url(https://example.org/x)" | colour:var(--evil) | width:300% | border:99 | radius:x | padding:3vh | align:middle | float:up | style:groove | label:spell}';
+    assert.equal(safeColor(bad), null, bad);
+  const line = '{box | fill:"red;background:url(https://example.org/x)" | color:var(--evil) | width:300% | border:99 | radius:x | padding:3vh | align:middle | float:up | style:groove | label:spell}';
   const r = readBoxLine(line);
   assert.equal(r.options.filter(o => !o.ok).length, 10);
   assert.equal(r.problems.length, 10);
@@ -137,8 +137,8 @@ test('drawn HTML: an aside named by its title, classes for words, custom values 
   assert.equal(boxOpenHTML(boxes[0].box, { id: 'di-box-1' }),
     '<aside class="di-box di-box-border-custom di-box-style-solid di-box-fill-parchment di-box-width-fit di-box-float-right di-box-titled" aria-labelledby="di-box-1-title" data-di-box-border="2px"><p class="di-box-title" id="di-box-1-title">Read aloud</p>');
   assert.equal(boxOpenHTML(boxes[1].box),
-    '<aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-colour-custom di-box-fill-parchment di-box-radius-small di-box-titled" id="box:bell" aria-labelledby="box:bell-title" data-di-box-colour="#7a2e1f"><p class="di-box-title" id="box:bell-title">Read aloud</p>');
-  assert.deepEqual(boxStyleVars(boxes[1].box), { '--di-box-colour': '#7a2e1f' });
+    '<aside class="di-box di-box-preset-read-aloud di-box-border-medium di-box-style-double di-box-color-custom di-box-fill-parchment di-box-radius-small di-box-titled" id="box:bell" aria-labelledby="box:bell-title" data-di-box-color="#7a2e1f"><p class="di-box-title" id="box:bell-title">Read aloud</p>');
+  assert.deepEqual(boxStyleVars(boxes[1].box), { '--di-box-color': '#7a2e1f' });
   assert.ok(!/style=/.test(boxOpenHTML(boxes[1].box)), 'never a style attribute (a strict security policy refuses them)');
   const none = resolveBox(readBoxLine('{box | float:left | align:center}'));
   assert.deepEqual(boxClasses(none), ['di-box', 'di-box-float-left'], 'align is for boxes that don\'t float');
@@ -152,7 +152,7 @@ test('drawn HTML: an aside named by its title, classes for words, custom values 
 test('applyBoxStyles sets checked custom properties through the CSSOM, and refuses anything else', () => {
   const set = [];
   const fake = attrs => ({ getAttribute: k => (k in attrs ? attrs[k] : null), style: { setProperty: (k, v) => set.push([k, v]) } });
-  const els = [fake({ 'data-di-box-fill': '#abc', 'data-di-box-width': '40%', 'data-di-box-border': '2px' }), fake({ 'data-di-box-fill': 'url(x)', 'data-di-box-colour': 'red;x:y' })];
+  const els = [fake({ 'data-di-box-fill': '#abc', 'data-di-box-width': '40%', 'data-di-box-border': '2px' }), fake({ 'data-di-box-fill': 'url(x)', 'data-di-box-color': 'red;x:y' })];
   assert.equal(applyBoxStyles({ querySelectorAll: () => els }), 3);
   assert.deepEqual(set, [['--di-box-border', '2px'], ['--di-box-fill', '#abc'], ['--di-box-width', '40%']]);
 });
@@ -238,12 +238,12 @@ test('Tidy view: the opener and the end are chips; labels say what the box does'
 
 test('the presets are bundles of valid options, and a site can add and change them', () => {
   for (const [name, p] of Object.entries(PRESETS)) for (const [k, v] of Object.entries(p)) if (k !== 'label') assert.ok(checkBoxOption(k, v).ok, `${name}.${k}`);
-  const { presets } = boxPresets({ presets: { spell: { label: 'Spell', title: 'Spell', fill: 'lilac', colour: 'lilac' }, note: { fill: 'mint' } } });
+  const { presets } = boxPresets({ presets: { spell: { label: 'Spell', title: 'Spell', fill: 'lilac', color: 'lilac' }, note: { fill: 'mint' } } });
   assert.equal(presets.spell.fill, 'lilac');
   assert.deepEqual(presets.note, { label: 'note', fill: 'mint' }, 'a site\'s preset replaces the built-in one of that name');
   const box = resolveBox(readBoxLine('{box spell | fill:sky}'), presets);
   assert.equal(box.fill, 'sky', 'the box\'s own option wins over its preset');
-  assert.equal(box.colour, 'lilac');
+  assert.equal(box.color, 'lilac');
 });
 
 test('the stylesheet: editor.css carries BOX_CSS as it is; exports carry it, light', () => {
@@ -255,4 +255,16 @@ test('the stylesheet: editor.css carries BOX_CSS as it is; exports carry it, lig
   const html = standaloneHTML({ title: 'x', article: '<aside class="di-box"></aside>' });
   assert.ok(html.includes(BOX_CSS));
   assert.match(html, /<html lang="en" data-di-theme="light">/);
+});
+
+test('US spelling only (Randal, 26 Dec 2026): colour is an option boxes don\'t read, handled like any other, never mapped to color', () => {
+  const old = readBoxLine('{box | colour:sky}'), odd = readBoxLine('{box | zz:sky}');
+  assert.deepEqual(old.options.map(o => [o.key, o.known, o.ok]), [['colour', false, true]]);
+  assert.deepEqual(old.problems, odd.problems, 'the same handling as any unknown option');
+  assert.deepEqual(boxClasses(resolveBox(old)), ['di-box'], 'not drawn as a color');
+  assert.deepEqual(boxClasses(resolveBox(readBoxLine('{box | color:sky}'))), ['di-box', 'di-box-color-sky']);
+  assert.equal(writeBoxOpen(old, { fill: 'mint' }), '{box | colour:sky | fill:mint}', 'kept as written');
+  const { presets, problems } = boxPresets({ presets: { spell: { colour: 'sky', fill: 'mint' } } });
+  assert.deepEqual(presets.spell, { label: 'spell', fill: 'mint' });
+  assert.deepEqual(problems, ['The box preset “spell” has colour, which boxes don\'t read.']);
 });

@@ -12,13 +12,13 @@
 // The head is optional and is a preset's name (sidebar, note, warning, read-aloud, or one the site defines in
 // window.DRAFT_BOXES or the editor's `boxes` option). Options, each optional, override the preset's:
 //
-//   title    a heading on the box's top line (its accessible name); may hold citations and maths
+//   title    a heading on the box's top line (its accessible name); may hold citations and math
 //   label    box:name, so {ref box:name} can point at it (boxes aren't numbered: a reference reads as the title)
 //   border   thin, medium, thick, or a number of pixels (0 to 16)
 //   style    solid, dashed, dotted, double, or none
-//   colour   the border's colour (color is read too): a named colour from the palette, or a CSS colour
+//   color    the border's color: a named color from the palette, or a CSS color
 //   fill     the background: a named fill from the palette (light, dark, and print each have their own), or a CSS
-//            colour; none for no fill
+//            color; none for no fill
 //   radius   none, small, medium, large, or pixels (0 to 64)
 //   padding  none, small, medium, large, or a length in em, rem, or px
 //   width    fit (shrinks to its content), full (the text column), a percentage, or a length in em or ch
@@ -27,7 +27,7 @@
 //
 // Round-trip safety: every line is kept byte for byte; writeBoxOpen() changes only the options a dialog changed, in
 // place, and keeps everything else (options this doesn't know, `comment:`, spelling, quoting, separators) as written.
-// Values that aren't safe (a fill that isn't a colour, a width that isn't a length) are kept in the text, reported as
+// Values that aren't safe (a fill that isn't a color, a width that isn't a length) are kept in the text, reported as
 // problems, and never reach the page: nothing typed in a tag becomes CSS except through the checks here. Pure: no
 // window, no document (applyBoxStyles takes the elements it's given); Node, a Worker, and the browser alike.
 
@@ -38,13 +38,13 @@ export const TAG = 'box';
 export const BOX_LABEL = /^box:[a-z0-9][a-z0-9_-]*$/;
 const PRESET_NAME = /^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/;
 
-/** The palette: fills (and border colours of the same names) that work in light, dark, and print (editor.css). */
+/** The palette: fills (and border colors of the same names) that work in light, dark, and print (editor.css). */
 export const FILLS = Object.freeze([
   { id: 'parchment', label: 'Parchment' }, { id: 'sky', label: 'Sky' }, { id: 'mint', label: 'Mint' },
   { id: 'rose', label: 'Rose' }, { id: 'lilac', label: 'Lilac' }, { id: 'stone', label: 'Stone' }
 ]);
-/** Border colours: the fills' names (a stronger shade of each), and three from the page: ink, muted, and accent. */
-export const COLOURS = Object.freeze([...FILLS, { id: 'ink', label: 'Ink (the text colour)' }, { id: 'muted', label: 'Muted' }, { id: 'accent', label: 'Accent' }]);
+/** Border colors: the fills' names (a stronger shade of each), and three from the page: ink, muted, and accent. */
+export const COLORS = Object.freeze([...FILLS, { id: 'ink', label: 'Ink (the text color)' }, { id: 'muted', label: 'Muted' }, { id: 'accent', label: 'Accent' }]);
 export const BORDERS = Object.freeze(['thin', 'medium', 'thick']);
 export const STYLES = Object.freeze(['solid', 'dashed', 'dotted', 'double', 'none']);
 export const SIZES = Object.freeze(['none', 'small', 'medium', 'large']);
@@ -55,16 +55,15 @@ export const ALIGNS = Object.freeze(['left', 'center', 'right']);
 /** The built-in presets. A site adds its own (or changes these) with window.DRAFT_BOXES = { presets: { … } }. */
 export const PRESETS = Object.freeze({
   sidebar: { label: 'Sidebar', border: 'thin', fill: 'stone', float: 'right', width: '40%' },
-  note: { label: 'Note', title: 'Note', border: 'thin', colour: 'sky', fill: 'sky' },
-  warning: { label: 'Warning', title: 'Warning', border: 'medium', colour: 'rose', fill: 'rose' },
-  'read-aloud': { label: 'Read aloud', title: 'Read aloud', border: 'medium', style: 'double', colour: 'parchment', fill: 'parchment', radius: 'small' }
+  note: { label: 'Note', title: 'Note', border: 'thin', color: 'sky', fill: 'sky' },
+  warning: { label: 'Warning', title: 'Warning', border: 'medium', color: 'rose', fill: 'rose' },
+  'read-aloud': { label: 'Read aloud', title: 'Read aloud', border: 'medium', style: 'double', color: 'parchment', fill: 'parchment', radius: 'small' }
 });
 
 /** The options a box reads, in the order a dialog shows them and new ones are written. */
-export const BOX_OPTIONS = Object.freeze(['title', 'label', 'border', 'style', 'colour', 'fill', 'radius', 'padding', 'width', 'align', 'float']);
-const ALIAS = { color: 'colour' };
+export const BOX_OPTIONS = Object.freeze(['title', 'label', 'border', 'style', 'color', 'fill', 'radius', 'padding', 'width', 'align', 'float']);
 
-// CSS's named colours (CSS Color 4), the only words besides the palette a colour may be.
+// CSS's named colors (CSS Color 4), the only words besides the palette a color may be.
 const NAMED = new Set(('aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood ' +
   'cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey ' +
   'darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey ' +
@@ -85,11 +84,11 @@ const RGB = new RegExp(`^rgba?\\(\\s*(?:(?:${NUM}|${PCT})\\s*,\\s*(?:${NUM}|${PC
 const HSL = new RegExp(`^hsla?\\(\\s*(?:${HUE}\\s*,\\s*${PCT}\\s*,\\s*${PCT}(?:\\s*,\\s*${ALPHA})?|${HUE}\\s+${PCT}\\s+${PCT}(?:\\s*\\/\\s*${ALPHA})?)\\s*\\)$`);
 
 /**
- * A CSS colour this lets through to the page, normalised (lower case), or null: #rgb, #rgba, #rrggbb, #rrggbbaa,
- * rgb()/rgba() and hsl()/hsla() of plain numbers, and CSS's named colours. Nothing else: no var(), url(), or other
+ * A CSS color this lets through to the page, normalized (lower case), or null: #rgb, #rgba, #rrggbb, #rrggbbaa,
+ * rgb()/rgba() and hsl()/hsla() of plain numbers, and CSS's named colors. Nothing else: no var(), url(), or other
  * functions, no `;`, no comments, so a value can never carry other CSS.
  */
-export function safeColour(v) {
+export function safeColor(v) {
   const s = String(v ?? '').trim().toLowerCase();
   if (s.length > 64) return null;
   if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(s)) return s;
@@ -99,7 +98,7 @@ export function safeColour(v) {
 }
 
 const num = (s, re) => { const m = re.exec(s); return m ? +m[1] : null; };
-// Each option's check: { ok, value (normalised), css (a custom value, for the page), message }.
+// Each option's check: { ok, value (normalized), css (a custom value, for the page), message }.
 const CHECKS = {
   title: v => ({ ok: true, value: v }),
   label: v => (BOX_LABEL.test(v) ? { ok: true, value: v } : { ok: false, message: `A box's label is box:name (lowercase letters, digits, - and _), such as box:spell; not ${v || 'empty'}.` }),
@@ -109,15 +108,15 @@ const CHECKS = {
     return n != null && n <= 16 ? { ok: true, value: v, css: `${n}px` } : { ok: false, message: `border: thin, medium, thick, or a number of pixels up to 16; not ${v || 'empty'}.` };
   },
   style: v => (STYLES.includes(v) ? { ok: true, value: v } : { ok: false, message: `style: ${STYLES.join(', ')}; not ${v || 'empty'}.` }),
-  colour: v => {
-    if (COLOURS.some(c => c.id === v)) return { ok: true, value: v };
-    const c = safeColour(v);
-    return c ? { ok: true, value: v, css: c } : { ok: false, message: `colour: a named colour (${COLOURS.map(c => c.id).join(', ')}) or a CSS colour such as #7a2e1f; not ${v || 'empty'}.` };
+  color: v => {
+    if (COLORS.some(c => c.id === v)) return { ok: true, value: v };
+    const c = safeColor(v);
+    return c ? { ok: true, value: v, css: c } : { ok: false, message: `color: a named color (${COLORS.map(c => c.id).join(', ')}) or a CSS color such as #7a2e1f; not ${v || 'empty'}.` };
   },
   fill: v => {
     if (v === 'none' || FILLS.some(c => c.id === v)) return { ok: true, value: v };
-    const c = safeColour(v);
-    return c ? { ok: true, value: v, css: c } : { ok: false, message: `fill: none, a named fill (${FILLS.map(c => c.id).join(', ')}), or a CSS colour such as #f6edd6; not ${v || 'empty'}.` };
+    const c = safeColor(v);
+    return c ? { ok: true, value: v, css: c } : { ok: false, message: `fill: none, a named fill (${FILLS.map(c => c.id).join(', ')}), or a CSS color such as #f6edd6; not ${v || 'empty'}.` };
   },
   radius: v => {
     if (SIZES.includes(v)) return { ok: true, value: v };
@@ -141,9 +140,9 @@ const CHECKS = {
   float: v => (FLOATS.includes(v) ? { ok: true, value: v } : { ok: false, message: `float: none, left, or right; not ${v || 'empty'}.` })
 };
 
-/** Check one option's value: { ok, value, css?, message? }. `key` may be `color`. Unknown keys are always ok (kept). */
+/** Check one option's value: { ok, value, css?, message? }. Unknown keys are always ok (kept). */
 export function checkBoxOption(key, value) {
-  const k = ALIAS[key] || key, check = CHECKS[k];
+  const check = CHECKS[key];
   return check ? check(String(value ?? '').trim()) : { ok: true, value };
 }
 
@@ -160,7 +159,7 @@ function braceEnd(s, i) {
   }
   return -1;
 }
-// $…$ maths by Pandoc's rule: the index after it, or -1.
+// $…$ math by Pandoc's rule: the index after it, or -1.
 function mathEnd(s, i) {
   if (s[i + 1] === '$' || !s[i + 1] || /\s/.test(s[i + 1])) return -1;
   for (let j = i + 1; j < s.length; j++) {
@@ -174,7 +173,7 @@ function mathEnd(s, i) {
 
 /**
  * Split a tag's body (what follows the tag word, up to its closing brace) at each `|` that isn't quoted, escaped, or
- * inside a whole tag or maths. Every segment keeps its white space, so `segments.join('|')` is the body again.
+ * inside a whole tag or math. Every segment keeps its white space, so `segments.join('|')` is the body again.
  */
 export function splitSegments(body) {
   const out = []; let cur = '', q = false;
@@ -193,7 +192,7 @@ export function splitSegments(body) {
 
 /**
  * A value as written → what it means: a quoted value loses its quotes, and `\"`, `\\`, `\|`, `\;`, `\{`, and `\}`
- * become the character; any other backslash is kept, both characters; whole tags and maths are kept as written.
+ * become the character; any other backslash is kept, both characters; whole tags and math are kept as written.
  * Returns { value, quoted, error? } (error: a quote that isn't closed, or something after the closing quote).
  */
 export function decodeValue(raw) {
@@ -222,7 +221,7 @@ export function decodeValue(raw) {
 
 /**
  * A value as the shared tag language writes it: bare when it is a plain word or number, else in double quotes with
- * `"` and `\` escaped. Whole tags ({cite …}) and maths inside it are kept as they are; any other brace is escaped.
+ * `"` and `\` escaped. Whole tags ({cite …}) and math inside it are kept as they are; any other brace is escaped.
  */
 export function encodeValue(v) {
   const s = String(v ?? '');
@@ -247,7 +246,7 @@ const LINE_START = /^( {0,3})\{[ \t]*box(?=[ \t|}])/;
 /**
  * Read one line as a box line, or null when it isn't one. Returns { type: 'open' | 'end' | 'otherwise' | 'case',
  * raw, lead (what comes before "box" inside the braces, kept), segments, head, options, problems }.
- * Each option is { key (as written: color stays color), name (what it means: colour), raw (the segment, trimmed),
+ * Each option is { key (as written), name (what it means: the same as key), raw (the segment, trimmed),
  * index (its segment), value, quoted, known, ok, css?, message? }.
  */
 export function readBoxLine(line) {
@@ -274,7 +273,7 @@ export function readBoxLine(line) {
     if (!t) { if (index > 0) problems.push('An empty option (two | together) is kept as written.'); return; }
     const kv = /^([A-Za-z][A-Za-z0-9_-]*):([\s\S]*)$/.exec(t);
     if (!kv) { options.push({ key: null, name: null, raw: t, index, known: false, ok: true }); return; }
-    const key = kv[1], name = ALIAS[key] || key, d = decodeValue(kv[2]);
+    const key = kv[1], name = key, d = decodeValue(kv[2]);
     const known = BOX_OPTIONS.includes(name);
     const o = { key, name, raw: t, index, value: d.value, quoted: d.quoted, known, ok: true };
     if (d.error) { o.ok = false; o.message = `${key}: ${d.error}`; }
@@ -299,7 +298,7 @@ export function boxPresets(...extras) {
     if (!PRESET_NAME.test(name) || !p || typeof p !== 'object') { problems.push(`The box preset “${name}” isn't usable (name or settings).`); return; }
     const out = { label: typeof p.label === 'string' ? p.label : name };
     for (const k of Object.keys(p)) {
-      const n = ALIAS[k] || k;
+      const n = k;
       if (k === 'label') continue;
       if (!BOX_OPTIONS.includes(n) || n === 'label') { problems.push(`The box preset “${name}” has ${k}, which boxes don't read.`); continue; }
       const c = checkBoxOption(n, p[k]);
@@ -317,8 +316,8 @@ export function boxPresets(...extras) {
 
 /**
  * What a box looks like, all said: its preset's settings, then its own valid options. { preset, presetKnown,
- * title, label, border, style, colour, fill, radius, padding, width, align, float, css: { name: value } }, where css
- * holds the custom values (pixels, lengths, CSS colours) that classes can't say.
+ * title, label, border, style, color, fill, radius, padding, width, align, float, css: { name: value } }, where css
+ * holds the custom values (pixels, lengths, CSS colors) that classes can't say.
  */
 export function resolveBox(opener, presets = boxPresets().presets) {
   const preset = opener.head || '', p = preset ? presets[preset] : null;
@@ -486,8 +485,8 @@ export function writeBoxOpen(was, changes = {}) {
 /** The stylesheet for boxes (the same rules as editor.css, "Boxes"), for a page or an export that doesn't load it. */
 export const BOX_CSS = `
 /* Boxes ({box …} … {box end}; box.js). The same rules are in editor.css and in box.js's BOX_CSS (for exports and
-   paper), and a test keeps them equal. Named fills and border colours are --di-fill-* and --di-line-* variables, with
-   light, dark, and print values; a site may set its own. A custom value (a CSS colour, pixels, a length) arrives as
+   paper), and a test keeps them equal. Named fills and border colors are --di-fill-* and --di-line-* variables, with
+   light, dark, and print values; a site may set its own. A custom value (a CSS color, pixels, a length) arrives as
    a --di-box-* property set through the CSSOM (applyBoxStyles), never as a style attribute. In a dark scheme a custom
    fill is mixed with the page (--di-box-mix), so text stays readable; on paper it is mixed with white. */
 :root, [data-di-theme="light"] {
@@ -514,7 +513,7 @@ export const BOX_CSS = `
 :where(.di-article) .di-box {
   display: flow-root; box-sizing: border-box; max-width: 100%; margin: 1.25rem 0;
   padding: var(--di-box-padding, var(--di-box-p, 1em 1.25em));
-  border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-colour, var(--di-box-line, var(--di-line, #c9c3b8)));
+  border: var(--di-box-border, var(--di-box-bw, 1px)) var(--di-box-style, solid) var(--di-box-color, var(--di-box-line, var(--di-line, #c9c3b8)));
   border-radius: var(--di-box-radius, var(--di-box-r, 6px));
   background: var(--di-box-bg, transparent);
   break-inside: avoid; page-break-inside: avoid;
@@ -528,11 +527,11 @@ export const BOX_CSS = `
 .di-box-style-none { --di-box-style: none; }
 .di-box-radius-none { --di-box-r: 0; } .di-box-radius-small { --di-box-r: 3px; } .di-box-radius-medium { --di-box-r: 6px; } .di-box-radius-large { --di-box-r: 14px; }
 .di-box-padding-none { --di-box-p: 0; } .di-box-padding-small { --di-box-p: .55em .8em; } .di-box-padding-medium { --di-box-p: 1em 1.25em; } .di-box-padding-large { --di-box-p: 1.5em 1.85em; }
-.di-box-colour-parchment { --di-box-line: var(--di-line-parchment); } .di-box-colour-sky { --di-box-line: var(--di-line-sky); }
-.di-box-colour-mint { --di-box-line: var(--di-line-mint); } .di-box-colour-rose { --di-box-line: var(--di-line-rose); }
-.di-box-colour-lilac { --di-box-line: var(--di-line-lilac); } .di-box-colour-stone { --di-box-line: var(--di-line-stone); }
-.di-box-colour-ink { --di-box-line: var(--di-ink, currentColor); } .di-box-colour-muted { --di-box-line: var(--di-muted, #5d5850); }
-.di-box-colour-accent { --di-box-line: var(--di-accent, #7a2e1f); }
+.di-box-color-parchment { --di-box-line: var(--di-line-parchment); } .di-box-color-sky { --di-box-line: var(--di-line-sky); }
+.di-box-color-mint { --di-box-line: var(--di-line-mint); } .di-box-color-rose { --di-box-line: var(--di-line-rose); }
+.di-box-color-lilac { --di-box-line: var(--di-line-lilac); } .di-box-color-stone { --di-box-line: var(--di-line-stone); }
+.di-box-color-ink { --di-box-line: var(--di-ink, currentColor); } .di-box-color-muted { --di-box-line: var(--di-muted, #5d5850); }
+.di-box-color-accent { --di-box-line: var(--di-accent, #7a2e1f); }
 .di-box-fill-none { --di-box-bg: transparent; }
 .di-box-fill-parchment { --di-box-bg: var(--di-fill-parchment); } .di-box-fill-sky { --di-box-bg: var(--di-fill-sky); }
 .di-box-fill-mint { --di-box-bg: var(--di-fill-mint); } .di-box-fill-rose { --di-box-bg: var(--di-fill-rose); }
@@ -639,7 +638,7 @@ export function boxUnwrap(value, b) {
 
 // ---------- Drawing ----------
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const CSS_NAMES = { border: 'border', colour: 'colour', fill: 'fill', radius: 'radius', padding: 'padding', width: 'width' };
+const CSS_NAMES = { border: 'border', color: 'color', fill: 'fill', radius: 'radius', padding: 'padding', width: 'width' };
 
 /** A box's classes: what the stylesheet (editor.css, "Boxes") draws. Only known words become classes. */
 export function boxClasses(box) {
@@ -647,7 +646,7 @@ export function boxClasses(box) {
   if (box.preset && box.presetKnown) c.push('di-box-preset-' + box.preset.replace(/:/g, '-'));
   if (box.border) c.push(box.css.border ? 'di-box-border-custom' : 'di-box-border-' + box.border);
   if (box.style) c.push('di-box-style-' + box.style);
-  if (box.colour) c.push(box.css.colour ? 'di-box-colour-custom' : 'di-box-colour-' + box.colour);
+  if (box.color) c.push(box.css.color ? 'di-box-color-custom' : 'di-box-color-' + box.color);
   if (box.fill) c.push(box.css.fill ? 'di-box-fill-custom' : 'di-box-fill-' + box.fill);
   if (box.radius) c.push(box.css.radius ? 'di-box-radius-custom' : 'di-box-radius-' + box.radius);
   if (box.padding) c.push(box.css.padding ? 'di-box-padding-custom' : 'di-box-padding-' + box.padding);
@@ -660,7 +659,7 @@ export function boxClasses(box) {
 
 /**
  * The custom values as CSS custom properties: { '--di-box-fill': '#f6edd6', '--di-box-width': '40%' }. Every value
- * has passed checkBoxOption, so it is a colour, a number of pixels, or a length, and nothing else.
+ * has passed checkBoxOption, so it is a color, a number of pixels, or a length, and nothing else.
  */
 export function boxStyleVars(box) {
   return Object.fromEntries(Object.entries(box.css || {}).map(([k, v]) => ['--di-box-' + CSS_NAMES[k], v]));
@@ -674,7 +673,7 @@ export function boxStyleVars(box) {
  * refuses those): applyBoxStyles() turns them into custom properties through the CSSOM, which the policy allows.
  * @param {object} box  resolveBox's result.
  * @param {{ id?: string, titleHTML?: string }} [o]  An id for the title (when the box has no label), and the title as
- *   HTML (its citations and maths drawn); default the title, escaped.
+ *   HTML (its citations and math drawn); default the title, escaped.
  */
 export function boxOpenHTML(box, { id = '', titleHTML } = {}) {
   const label = BOX_LABEL.test(box.label || '') ? box.label : '';

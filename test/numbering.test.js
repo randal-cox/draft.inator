@@ -46,7 +46,7 @@ test('an equation inside a code block is not numbered (cms.inator’s second cas
   assert.equal(same(text, DEFAULTS).equations[0], '1');
 });
 
-test('figures, tables, code spans, and maths in tags count as the preview counts them', () => {
+test('figures, tables, code spans, and math in tags count as the preview counts them', () => {
   const text = [
     '## A', '',
     '`$$q$$ {#eq:q}` is code.', '',
@@ -61,7 +61,7 @@ test('figures, tables, code spans, and maths in tags count as the preview counts
   for (const settings of [DEFAULTS, BY_SECTION, resolveDocument({ article: { numbering: { equations: 'all', equation_style: 'by_section', section_level: 2 }, words: { fig: 'Fig.', eq: '' } } })]) same(text, settings);
   const n = numberDocument(text, resolveDocument({ article: { numbering: { equations: 'all', equation_style: 'by_section' } } }));
   assert.deepEqual(n.equations.map(e => [e.label, e.number]), [['eq:x', '1.1'], [null, '2.1'], ['eq:v', '2.2']]);
-  assert.deepEqual(n.unlabelled.map(e => e.number), ['2.1']);
+  assert.deepEqual(n.unlabeled.map(e => e.number), ['2.1']);
   assert.deepEqual(n.figures.map(f => [f.label, f.number]), [['fig:a', 1], ['fig:b', 2]]);
   assert.deepEqual(n.tables.map(t => [t.label, t.number]), [['tab:t', 1]]);
   assert.deepEqual(n.labels['tab:t'], { kind: 'tab', number: 1, words: 'Table 1' });

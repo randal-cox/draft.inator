@@ -76,7 +76,7 @@ test('not in code, and not when only mentioned in a line', () => {
   assert.ok(r.html.includes('Type {break page} on a line of its own.'));
 });
 
-test('each kind\'s HTML: a labelled separator, with a class for its print rule', () => {
+test('each kind\'s HTML: a labeled separator, with a class for its print rule', () => {
   const html = l => breakHTML(findBreaks(l)[0]);
   assert.equal(html('{break page}'), '<div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>');
   assert.equal(html('{break column}'), '<div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>');
