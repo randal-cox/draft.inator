@@ -53,7 +53,7 @@ only is taken; a line changed on both is a conflict. Code is written a statement
 - **Markers are not words.** `{cite smith2020 | page:94}`, `$p \ge 0.10$`, `{ref fig:depth}`, `[^1]`, a figure's line,
   `{break page}`, and `{table …}` … `{/table}` must stay whole. A merge that takes `page:95` from one side and
   `cue:"see"` from the other in the middle of one marker writes a marker nobody wrote; one that cuts `$…$` breaks the
-  page. Displayed maths, a table, fenced code, and front matter may contain blank lines that are not paragraph
+  page. Displayed math, a table, fenced code, and front matter may contain blank lines that are not paragraph
   breaks.
 - **Footnotes** have a label (`[^1]:`) and may run on in indented paragraphs; they must move and merge as one thing.
 
@@ -85,7 +85,7 @@ and `{ref …}`; `findTables` (tables.js) for tables, wrapped or bare; breaks.js
 rules as the editor for figure lines, `{cite …}` and every other `{…}` marker (nested braces allowed), fenced and
 inline code, footnote marks (`[^1]`) and labels (`[^1]:`), links' addresses, HTML tags, and bare URLs. An atom is one
 token: a merge takes it whole from one side or the other, or asks. Blocks on lines of their own (a figure, a table, a
-break, displayed maths, code, front matter) are also sentence boundaries.
+break, displayed math, code, front matter) are also sentence boundaries.
 
 **Sentences** end at `.`, `!`, `?`, or `…` (after any closing quotes or brackets) before a space and a capital, quote,
 or bracket; not after a single letter ("J. Smith", "e.g.") or a common abbreviation ("Fig.", "p.", "et al."). A new
@@ -249,7 +249,7 @@ deleted and inserted, with their source), and stepping through merged changes on
   too, so nothing merged is hidden.
 - **Each conflict** shows three columns, or stacked on a narrow screen: **Yours**, **Theirs**, and **What it was**
   (base), with the words that differ highlighted (`<del>` and `<ins>`, so screen readers say "deleted" and
-  "inserted", not only colour). Markers show as chips with what changed ("page 94 → 95"), with Show source.
+  "inserted", not only color). Markers show as chips with what changed ("page 94 → 95"), with Show source.
 - **Choices:** Keep yours, Take theirs, Keep both (yours then theirs), Keep the original, or Edit (a text box holding
   yours, to write the sentence anew). For a move: Your place or Their place.
 - **Keyboard and screen reader:** each conflict is a region with a heading ("Conflict 1 of 2: both changed the same

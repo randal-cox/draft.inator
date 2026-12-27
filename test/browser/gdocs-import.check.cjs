@@ -79,7 +79,7 @@ const real = errors => errors.filter(e => !/Failed to load resource|ERR_|net::|4
     await review.locator('.di-review-box').first().getByRole('button', { name: 'Make the box' }).click();
     await page.waitForFunction(() => /\{box \| title:"Before you start"/.test(window.draftEditor.text));
     const after = await page.evaluate(() => window.draftEditor.text);
-    assert.match(after, /\{box \| title:"Before you start" \| border:medium \| colour:#783f04 \| fill:#fce5cd\}\nThe bell tolls beneath the black water\. Something answers\.\n\{box end\}/);
+    assert.match(after, /\{box \| title:"Before you start" \| border:medium \| color:#783f04 \| fill:#fce5cd\}\nThe bell tolls beneath the black water\. Something answers\.\n\{box end\}/);
     assert.equal(await review.locator('.di-review-box').count(), 1, 'one box left to confirm');
     await review.getByRole('button', { name: 'Close' }).click();
     // Tidy view (on in the demo; its text is in a shadow root, which Playwright's CSS reaches): the footnote's chip.

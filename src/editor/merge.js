@@ -9,7 +9,7 @@
 //
 // A three-way merge of prose, not of lines: paragraphs are aligned first (so a reflowed or moved paragraph is still
 // the same paragraph), then, inside a paragraph both sides changed, sentences and words. Markers ({cite …},
-// {figure …}, {ref …}, {break …}, {table}…{/table}), maths ($…$, $$…$$), code, footnote marks and labels, links'
+// {figure …}, {ref …}, {break …}, {table}…{/table}), math ($…$, $$…$$), code, footnote marks and labels, links'
 // addresses, and HTML tags are atoms: a merge takes one whole or the other, and never cuts one. Edits in different
 // paragraphs or different sentences, and identical edits, merge on their own; anything else is a conflict a person
 // decides (CLAUDE.md: nothing guessed silently). The merged text holds "mine" (the writer's own) at each conflict
@@ -115,7 +115,7 @@ const TOKEN = new RegExp(WORD.source + '|\\s+|.', 'gsu');
 
 /**
  * A paragraph's tokens: { text, key, at, kind } where kind is 'word', 'space', 'punct', 'atom' (never split), or
- * 'block' (an atom on lines of its own: a figure, a table, a break, displayed maths, fenced code, front matter).
+ * 'block' (an atom on lines of its own: a figure, a table, a break, displayed math, fenced code, front matter).
  * Keys fold spacing, so a reflowed line still matches.
  */
 export function tokenize(content, { whole = false } = {}) {
@@ -128,12 +128,12 @@ export function tokenize(content, { whole = false } = {}) {
   for (const t of findTables(content)) add(t.start, t.end, 'block', true);
   const code = [...content.matchAll(CODE_SPAN)].map(m => [m.index, m.index + m[0].length]);
   const inCode = at => code.some(([x, y]) => at >= x && at < y) || ranges.some(r => at >= r.start && at < r.end);
-  const maths = findMath(content, inCode);
-  for (const m of maths) if (m.display) add(m.start, m.end, 'block', true);
+  const math = findMath(content, inCode);
+  for (const m of math) if (m.display) add(m.start, m.end, 'block', true);
   for (const m of content.matchAll(BLOCK_LINE)) { const t = m[0].replace(/[ \t]+$/, ''); add(m.index, m.index + t.length, 'block', true); }
   for (const m of content.matchAll(NOTE_LABEL)) add(m.index, m.index + m[0].length, 'atom', true);
   for (const [a, b] of code) add(a, b, 'atom', true);
-  for (const m of maths) if (!m.display) add(m.start, m.end, 'atom', false);
+  for (const m of math) if (!m.display) add(m.start, m.end, 'atom', false);
   for (const re of [BRACE, NOTE_REF, LINK_DEST, HTML, URL]) for (const m of content.matchAll(re)) add(m.index, m.index + m[0].length, 'atom', false);
   ranges.sort((x, y) => x.start - y.start);
   const out = [];

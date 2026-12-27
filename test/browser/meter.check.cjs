@@ -5,7 +5,7 @@
 // It needs Playwright (require('playwright')) with its Chromium. On ?sample=limit (limits the site sets: 275 words,
 // 1,500 characters, and 1 page at 300 words a page) it checks that the meter shows with role meter and its aria
 // values; that typing moves it; that crossing 90% and then 100% is said once each, not on every keystroke; the
-// colours by level; the tooltip on hover and on focus, listing every limit, with Escape to hide it; that clicking it
+// colors by level; the tooltip on hover and on focus, listing every limit, with Escape to hide it; that clicking it
 // and Enter open Count, which lists the limits with bars; that the sample essay without limits has no meter; and that
 // ?meter=off hides it.
 const { chromium } = require('playwright');
@@ -76,11 +76,11 @@ const sentence = n => Array.from({ length: n }, (_, i) => 'word' + (i % 7)).join
     await context.close();
   });
 
-  await check('typing moves it; 90% and 100% are each said once; colours by level; the status line keeps “n / 275 words”', async () => {
+  await check('typing moves it; 90% and 100% are each said once; colors by level; the status line keeps “n / 275 words”', async () => {
     const { page, context } = await open(browser, '?sample=limit&tidy=off');
     const start = await page.evaluate(() => window.draftEditor.wordCount().words);
-    const colour = () => page.waitForTimeout(350).then(() => page.evaluate(() => getComputedStyle(document.querySelector('.di-meter-fill')).backgroundColor));
-    const ok = await colour();
+    const color = () => page.waitForTimeout(350).then(() => page.evaluate(() => getComputedStyle(document.querySelector('.di-meter-fill')).backgroundColor));
+    const ok = await color();
     await typeAtEnd(page, 3);
     let s = await state(page);
     const now3 = await page.evaluate(() => window.draftEditor.wordCount().words);
@@ -94,8 +94,8 @@ const sentence = n => Array.from({ length: n }, (_, i) => 'word' + (i % 7)).join
     s = await state(page);
     assert.equal(s.level, 'near');
     assert.match(s.text, /^Near the limit: 25\d of 275 words/);
-    const near = await colour();
-    assert.notEqual(near, ok, 'a warning colour');
+    const near = await color();
+    assert.notEqual(near, ok, 'a warning color');
     let said = await page.evaluate(() => window.__said);
     assert.equal(said.filter(t => /^Near the limit/.test(t)).length, 1, 'said once: ' + JSON.stringify(said));
     if (SHOTS) {
@@ -114,7 +114,7 @@ const sentence = n => Array.from({ length: n }, (_, i) => 'word' + (i % 7)).join
     assert.equal(s.now, 100, 'aria-valuenow stays in range');
     assert.equal(s.label, Math.ceil(words / 275 * 100) + '%', 'the label says how far over');
     assert.match(s.text, /^Over the limit: /);
-    assert.notEqual(await colour(), near, 'a distinct over colour');
+    assert.notEqual(await color(), near, 'a distinct over color');
     said = await page.evaluate(() => window.__said);
     assert.equal(said.filter(t => /^Over the limit/.test(t)).length, 1, 'over said once: ' + JSON.stringify(said));
     assert.equal(said.filter(t => /^Near the limit/.test(t)).length, 1, 'near not said again');
@@ -202,16 +202,16 @@ const sentence = n => Array.from({ length: n }, (_, i) => 'word' + (i % 7)).join
     await context.close();
   });
 
-  await check('looks and dark mode: each level has its own colour in KR, Inator, and Plain, light and dark', async () => {
+  await check('looks and dark mode: each level has its own color in KR, Inator, and Plain, light and dark', async () => {
     for (const look of ['kr', 'inator', 'plain']) for (const mode of ['light', 'dark']) {
       const { page, context } = await open(browser, `?sample=limit&tidy=off&look=${look}&mode=${mode}`, { dark: mode === 'dark' });
-      const colours = {};
+      const colors = {};
       for (const level of ['ok', 'near', 'over']) {
-        colours[level] = await page.evaluate(l => { const m = document.querySelector('.di-meter'); m.dataset.level = l; return new Promise(ok => setTimeout(ok, 350)).then(() => getComputedStyle(m.querySelector('.di-meter-fill')).backgroundColor); }, level);
+        colors[level] = await page.evaluate(l => { const m = document.querySelector('.di-meter'); m.dataset.level = l; return new Promise(ok => setTimeout(ok, 350)).then(() => getComputedStyle(m.querySelector('.di-meter-fill')).backgroundColor); }, level);
       }
       const track = await page.evaluate(() => getComputedStyle(document.querySelector('.di-meter-track')).backgroundColor);
-      assert.equal(new Set(Object.values(colours)).size, 3, `${look} ${mode}: ${JSON.stringify(colours)}`);
-      assert.ok(!Object.values(colours).includes(track), `${look} ${mode}: the fill stands out from the track`);
+      assert.equal(new Set(Object.values(colors)).size, 3, `${look} ${mode}: ${JSON.stringify(colors)}`);
+      assert.ok(!Object.values(colors).includes(track), `${look} ${mode}: the fill stands out from the track`);
       await context.close();
     }
   });

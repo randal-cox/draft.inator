@@ -17,13 +17,13 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Which File items exist, from the editor's options. Each item comes back as `false` (absent), `true` (the editor's
- * own), or the host's function (called when chosen). An item turned off is absent, never greyed.
+ * own), or the host's function (called when chosen). An item turned off is absent, never grayed.
  *
  * - `new`, `open`: only a host function shows them (a host with somewhere to put a new document, or a list of
  *   documents to open). `true` alone shows nothing: the editor has no document list of its own.
  * - `importFile`: on by default (Word, Markdown, or text); `openFiles: false`, the older name, still turns it off.
- * - `importCitations`: on when an importer is given (or `showImport`, greyed until one is); `'disabled'` then means
- *   shown but greyed, as `showImport` always did.
+ * - `importCitations`: on when an importer is given (or `showImport`, grayed until one is); `'disabled'` then means
+ *   shown but grayed, as `showImport` always did.
  * - `save`: on when the host passes `save(text)`, or versions are on (Save then makes a saved version); `false` takes
  *   Save out of the menu and leaves ⌘S to the page.
  * - `saveVersion` (Save a named version…), `versions` (Versions…): on when versions are on (the `versions` option);

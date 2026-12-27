@@ -13,7 +13,7 @@ test('defaults keep what hosts had: Import a file always, Import citations with 
   const r = resolveFileMenu({ save, importer: { process() {} } });
   assert.equal(r.save, true);
   assert.equal(r.importCitations, true);
-  assert.equal(resolveFileMenu({ showImport: true }).importCitations, 'disabled', 'showImport: shown, greyed, as before');
+  assert.equal(resolveFileMenu({ showImport: true }).importCitations, 'disabled', 'showImport: shown, grayed, as before');
 });
 
 test('openFiles: false (the older name) still turns Import a file off; file.importFile wins over it', () => {
@@ -58,7 +58,7 @@ test('Save follows save(): file.save can take it out of the menu, never add it w
   assert.equal(resolveFileMenu({ save, file: {} }).save, true);
 });
 
-test('Import citations: off, greyed without an importer, or the host\'s', () => {
+test('Import citations: off, grayed without an importer, or the host\'s', () => {
   const importer = { process() {} }, fn = () => {};
   assert.equal(resolveFileMenu({ importer, file: { importCitations: false } }).importCitations, false);
   assert.equal(resolveFileMenu({ showImport: true, file: { importCitations: false } }).importCitations, false);

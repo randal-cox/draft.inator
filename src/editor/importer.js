@@ -202,27 +202,27 @@ export function citationContext(text, start, end) {
 /**
  * The one edit that applies an import: the smallest stretch of the original text covering every accepted edit (and,
  * if asked, the reference list, replaced by the endnote directive), and what replaces it. Pure, so it can be tested.
- * @param {string} analysed  The text the import was analysed from.
+ * @param {string} analyzed  The text the import was analyzed from.
  * @param {{ source: string, edits: Array<{start, end}> }} preview  citation.inator's preview result.
  * @param {{ start: number, end: number } | null} [bibliography]  The reference list to replace, if any.
  * @returns {{ start: number, end: number, text: string }}
  */
-export function planReplacement(analysed, preview, bibliography = null, keyword = citationKeyword()) {
+export function planReplacement(analyzed, preview, bibliography = null, keyword = citationKeyword()) {
   const start = Math.min(...preview.edits.map(e => e.start));
   if (bibliography) {
     // The typed list becomes {cite endnote}; the text before it takes the converted citations, and so does any text
     // after it (figure legends, appendices), which is otherwise left exactly where it is. (The stretch replaced used to
     // end at the list while its new text carried everything after the list too, so that came in twice.)
     const applied = (a, b) => preview.edits.filter(e => e.start >= a && e.end <= b).sort((x, y) => y.start - x.start)
-      .reduce((s, e) => s.slice(0, e.start - a) + e.text + s.slice(e.end - a), analysed.slice(a, b));
-    const lead = /^\n*/.exec(analysed.slice(bibliography.end))[0].length;
+      .reduce((s, e) => s.slice(0, e.start - a) + e.text + s.slice(e.end - a), analyzed.slice(a, b));
+    const lead = /^\n*/.exec(analyzed.slice(bibliography.end))[0].length;
     const after = preview.edits.filter(e => e.start >= bibliography.end + lead);
     const end = after.length ? Math.max(...after.map(e => e.end)) : bibliography.end + lead;
     return { start, end,
-      text: applied(start, bibliography.start) + `{${keyword} endnote}\n` + (analysed.length > bibliography.end + lead ? '\n' : '') + applied(bibliography.end + lead, end) };
+      text: applied(start, bibliography.start) + `{${keyword} endnote}\n` + (analyzed.length > bibliography.end + lead ? '\n' : '') + applied(bibliography.end + lead, end) };
   }
   const end = Math.max(...preview.edits.map(e => e.end));
-  return { start, end, text: preview.source.slice(start, preview.source.length - (analysed.length - end)) };
+  return { start, end, text: preview.source.slice(start, preview.source.length - (analyzed.length - end)) };
 }
 
 /**
@@ -244,8 +244,8 @@ export function openImport(editor, options) {
   const { el, root } = editor;
   const opener = document.activeElement;   // focus goes back here, however the dialog closes
   const memory = editor.memory || new Map();
-  const remember = m => `${m.citation.raw}\u0000${citationContext(analysed, m.citation.start, m.citation.end).before.slice(-40)}`;
-  let style = options.style || 'auto', analysed = null, context = null, matches = [], chosen = [], siteChoice = {};
+  const remember = m => `${m.citation.raw}\u0000${citationContext(analyzed, m.citation.start, m.citation.end).before.slice(-40)}`;
+  let style = options.style || 'auto', analyzed = null, context = null, matches = [], chosen = [], siteChoice = {};
 
   const title = el('h2', { text: 'Import citations', tabindex: '-1' });
   const intro = el('p', { class: 'hint', text: 'Finds citations such as (Bell, 1992) and the reference list in this article, and turns the ones you accept into citations of works. Anything you leave stays as written.' });
@@ -281,15 +281,15 @@ export function openImport(editor, options) {
   const close = () => { dialog.close(); dialog.remove(); if (opener?.isConnected) opener.focus(); else editor.focus(); };
   cancel.addEventListener('click', close);
   dialog.addEventListener('close', () => dialog.remove());
-  styleSelect.addEventListener('change', () => { style = styleSelect.value; analyse(); });
-  find.addEventListener('click', analyse);
+  styleSelect.addEventListener('change', () => { style = styleSelect.value; analyze(); });
+  find.addEventListener('click', analyze);
   apply.addEventListener('click', applyChosen);
 
-  function analyse() {
+  function analyze() {
     error.textContent = ''; for (const sec of [secAttention, secSite, secProbable, secRefs]) { sec.body.textContent = ''; sec.box.hidden = true; }
     find.textContent = 'Find again';
-    analysed = editor.getText();
-    context = { mode: 'document', source: maskEscaped(analysed), style, citationKeyword: citationKeyword(), namespace: 'draft-import',
+    analyzed = editor.getText();
+    context = { mode: 'document', source: maskEscaped(analyzed), style, citationKeyword: citationKeyword(), namespace: 'draft-import',
       limits: { references: 300 }, ...(options.siteCache && { siteCache: options.siteCache }) };
     let a;
     try { a = options.process(context); } catch (e) { error.textContent = 'The importer stopped: ' + e.message; return; }
@@ -342,7 +342,7 @@ export function openImport(editor, options) {
     secAttention.box.hidden = !nAttention; secAttention.box.open = true;
     secProbable.box.hidden = nAttention === matches.length; secProbable.box.open = !nAttention;
     matches.forEach((m, i) => {
-      const { before, after } = citationContext(analysed, m.citation.start, m.citation.end);
+      const { before, after } = citationContext(analyzed, m.citation.start, m.citation.end);
       const row = el('li', { class: 'di-import-row' });
       const quote = el('p', { class: 'di-import-context' });
       quote.innerHTML = `${esc(before)}<mark>${esc(unmaskEscaped(m.citation.raw))}</mark>${esc(after)}`;
@@ -458,7 +458,7 @@ export function openImport(editor, options) {
       const edit = edits.find(e => e.citationIndex === i);
       const partial = chosen[i].some(c => typeof c === 'string') && chosen[i].some(c => c === null);
       const said = edit ? null : partial ? 'Stays as written: a citation is converted whole, so leaving one of its works leaves all of them.'
-        : leaving(i) ? (leaveEdit(analysed, m0(i).start, m0(i).end) ? 'Stays as typed, marked so it isn\'t suggested again.' : 'Stays as typed.')
+        : leaving(i) ? (leaveEdit(analyzed, m0(i).start, m0(i).end) ? 'Stays as typed, marked so it isn\'t suggested again.' : 'Stays as typed.')
         : decided(i) ? 'Stays as written.' : 'Choose above.';
       node.replaceChildren(...(edit ? [el('span', { text: 'Becomes a citation of ' + words(chosen[i].map(workName)) + '. ' }),
         el('details', { class: 'di-import-code' }, [el('summary', { text: 'Show code' }), el('code', { text: edit.text })])] : [document.createTextNode(said)]));
@@ -481,7 +481,7 @@ export function openImport(editor, options) {
   // Left as typed: every work of the citation left alone. Applying marks it (leaveEdit), so it isn't found again.
   const m0 = i => matches[i].citation;
   const leaving = i => chosen[i].length > 0 && chosen[i].every(c => c === null);
-  const leaveEdits = () => matches.map((m, i) => (leaving(i) ? leaveEdit(analysed, m.citation.start, m.citation.end) : null)).filter(Boolean);
+  const leaveEdits = () => matches.map((m, i) => (leaving(i) ? leaveEdit(analyzed, m.citation.start, m.citation.end) : null)).filter(Boolean);
   function tally() {
     markUnused(); showWrites();
     const r = ready(), n = r.filter(Boolean).length, refs = context.result.referenceRecords.length;
@@ -516,7 +516,7 @@ export function openImport(editor, options) {
 
   function applyChosen() {
     error.textContent = '';
-    if (editor.getText() !== analysed) { error.textContent = 'The article changed while this was open. Find citations again.'; return; }
+    if (editor.getText() !== analyzed) { error.textContent = 'The article changed while this was open. Find citations again.'; return; }
     const r = ready();
     const decisions = matches.map((m, i) => r[i] && decisionFor(i, chosen[i])).filter(Boolean);
     const leaves = leaveEdits();
@@ -537,7 +537,7 @@ export function openImport(editor, options) {
     close();
     const bib = bibChoice === 'replace' && decisions.length ? context.result.document.bibliography : null;
     const edits = [...(p.edits || []).map(e => ({ ...e, text: unmaskEscaped(e.text) })), ...leaves];
-    const plan = planReplacement(analysed, { ...p, edits, source: applyEdits(analysed, edits) }, bib);
+    const plan = planReplacement(analyzed, { ...p, edits, source: applyEdits(analyzed, edits) }, bib);
     // One undoable step. The caret goes to the start of the change, with nothing selected: a selection would be
     // replaced by the writer's next keystroke.
     editor.replace(plan.start, plan.end, plan.text, [0, 0]);
@@ -563,6 +563,6 @@ export function openImport(editor, options) {
 
   dialog.showModal();
   // The editor already knows there are citations to import: look at once, rather than wait for a click.
-  analyse();
+  analyze();
   title.focus();
 }

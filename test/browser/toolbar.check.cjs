@@ -48,7 +48,7 @@ const measure = page => page.evaluate(() => [...document.querySelectorAll('.di-r
     const before = getComputedStyle(g, '::before');
     const dividerX = gr.left + parseFloat(before.left);
     // Its width on one line, and the room a line of the row has: a group wider than a whole line is the one case
-    // that may wrap inside itself (four labelled buttons at 400 px), rather than be cut off.
+    // that may wrap inside itself (four labeled buttons at 400 px), rather than be cut off.
     const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
     const natural = buttons.reduce((w, b) => w + b.getBoundingClientRect().width, 0) + gap * (buttons.length - 1);
     const room = fr.width - parseFloat(getComputedStyle(frame).paddingRight) - parseFloat(getComputedStyle(g.parentElement).paddingLeft) - 1;

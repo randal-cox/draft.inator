@@ -2,12 +2,12 @@
 // Google Docs file often draws a box as a bordered paragraph or a one-cell table (Randal's event manuscripts do); the
 // import (src/editor/docx.js) brings its text in as ordinary paragraphs and names each such stretch in `boxes`. Here a
 // person confirms each: Make the box wraps the stretch in {box …} … {box end} (src/editor/box.js), with the file's
-// border, colour, and fill, and its bold first line as the title if they want; a one-cell table can go back to being a
+// border, color, and fill, and its bold first line as the title if they want; a one-cell table can go back to being a
 // table; Leave as paragraphs changes nothing. Nothing is boxed without a click.
 //
 // A long document draws the same kind of box many times (Randal, 26 Dec 2026: "It is a little onerous to click Make a
 // box a LOT of times … It would be great to get asked once"), so the review asks once per kind: proposals with the same
-// look (where they came from, and the border's width, style, and colour, and the fill) are one group, shown by its
+// look (where they came from, and the border's width, style, and color, and the fill) are one group, shown by its
 // first example and a count, decided together (Make boxes, Keep tables, or Leave as paragraphs, in the file's look,
 // a preset's, or a box style named for them), with "Choose one by one" for the exceptions.
 //
@@ -59,12 +59,12 @@ export function proposeBoxes(text, { seed = [], left = new Set() } = {}) {
 /** A proposal's look, as a key: two with the same key are decided together. */
 export function boxSignature(item) {
   const o = item.options || {};
-  return [item.from || 'border', o.border || 'thin', o.style || 'solid', o.colour || '', o.fill || ''].join('|');
+  return [item.from || 'border', o.border || 'thin', o.style || 'solid', o.color || '', o.fill || ''].join('|');
 }
 
 /** Its look in words: "thin solid border", "medium dotted border in #783f04, fill #fce5cd". */
 export function describeLook(options = {}) {
-  return `${options.border || 'thin'} ${options.style || 'solid'} border${options.colour ? ` in ${options.colour}` : ''}${options.fill ? `, fill ${options.fill}` : ''}`;
+  return `${options.border || 'thin'} ${options.style || 'solid'} border${options.color ? ` in ${options.color}` : ''}${options.fill ? `, fill ${options.fill}` : ''}`;
 }
 
 /**
@@ -89,13 +89,13 @@ export function presetName(words) {
 
 /**
  * A box style named in the review, as a site preset (window.DRAFT_BOXES's shape, docs/data-contract.md): the file's
- * look (border, style, colour, fill) and the name as typed for its label. { label, border?, style?, colour?, fill? }.
+ * look (border, style, color, fill) and the name as typed for its label. { label, border?, style?, color?, fill? }.
  * @param {object} options  The proposals' look (a group's `options`).
  * @param {string} words  The name as typed ("Side note").
  */
 export function presetFrom(options = {}, words = '') {
   const out = { label: String(words || '').trim() || presetName(words) };
-  for (const k of ['border', 'style', 'colour', 'fill']) if (options[k]) out[k] = String(options[k]);
+  for (const k of ['border', 'style', 'color', 'fill']) if (options[k]) out[k] = String(options[k]);
   return out;
 }
 

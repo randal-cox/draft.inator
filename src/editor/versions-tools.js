@@ -33,7 +33,7 @@ function el(tag, attrs = {}, kids = []) {
 let uid = 0;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-// The bar's icons: simple strokes in the text colour (currentColor), drawn from these paths.
+// The bar's icons: simple strokes in the text color (currentColor), drawn from these paths.
 const ICONS = {
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   redo: 'm15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',

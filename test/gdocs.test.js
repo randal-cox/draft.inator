@@ -178,11 +178,11 @@ test('suggestions: listed, and never applied unasked; reject (the default), acce
   assert.deepEqual(d.suggestions.map(s => s.kind), ['delete']);
 });
 
-test('boxes: a bordered paragraph run and a one-cell table are proposed, with the file\'s border, colour, and fill', async () => {
+test('boxes: a bordered paragraph run and a one-cell table are proposed, with the file\'s border, color, and fill', async () => {
   const r0 = await load(fs.readFileSync(FIXTURE));
   assert.deepEqual(r0.boxes, [
-    { text: '**Before you start**\n\nThe bell tolls beneath the black water. Something answers.', from: 'border', options: { border: 'medium', colour: '#783f04', fill: '#fce5cd' }, title: 'Before you start', titleText: '**Before you start**', width: '100%' },
-    { text: '**Swarm rules**\n\nA swarm moves once per round. Light drives it back one square.', from: 'table', options: { border: 'medium', colour: '#38761d', fill: '#d9ead3' }, title: 'Swarm rules', titleText: '**Swarm rules**', width: '100%' }]);
+    { text: '**Before you start**\n\nThe bell tolls beneath the black water. Something answers.', from: 'border', options: { border: 'medium', color: '#783f04', fill: '#fce5cd' }, title: 'Before you start', titleText: '**Before you start**', width: '100%' },
+    { text: '**Swarm rules**\n\nA swarm moves once per round. Light drives it back one square.', from: 'table', options: { border: 'medium', color: '#38761d', fill: '#d9ead3' }, title: 'Swarm rules', titleText: '**Swarm rules**', width: '100%' }]);
   assert.match(r0.review.join(' | '), /2 bordered paragraphs or one-cell tables may be boxes: confirm each in the review/);
   assert.ok(!findBoxes(r0.markdown).boxes.length, 'nothing is boxed by the import itself');
   // A one-cell table beside a table caption is a table; one with only a picture is a table too.
@@ -201,12 +201,12 @@ test('confirming a box: {box …} round the stretch, its title from the bold lin
   const items = proposeBoxes(text, seed);
   assert.equal(items.length, 2);
   const a = applyBox(text, items[0], { as: 'box' });
-  assert.equal(a.insert, '{box | title:"Before you start" | border:medium | colour:#783f04 | fill:#fce5cd}\nThe bell tolls beneath the black water. Something answers.\n{box end}');
+  assert.equal(a.insert, '{box | title:"Before you start" | border:medium | color:#783f04 | fill:#fce5cd}\nThe bell tolls beneath the black water. Something answers.\n{box end}');
   text = a.text;
   const b = proposeBoxes(text, seed);
   assert.equal(b.length, 1);
   text = applyBox(text, b[0], { title: false }).text;
-  assert.ok(text.includes('{box | border:medium | colour:#38761d | fill:#d9ead3}\n**Swarm rules**\n\nA swarm moves'));
+  assert.ok(text.includes('{box | border:medium | color:#38761d | fill:#d9ead3}\n**Swarm rules**\n\nA swarm moves'));
   assert.deepEqual(proposeBoxes(text, seed), [], 'a second pass changes nothing');
   assert.equal(findBoxes(text).boxes.length, 2);
   for (const bx of findBoxes(text).boxes) { const line = text.slice(bx.open.start, bx.open.end); assert.equal(writeBoxOpen(readBoxLine(line)), line); }
@@ -335,7 +335,7 @@ test('the table of contents is left out (the editor makes its own), with a note;
   assert.match(bare.notes.join(' | '), /3 entries/);
 });
 
-test('links in the document: to a heading, [text](#its-anchor); to a labelled caption, {ref}; to any other bookmark, its text, named', async () => {
+test('links in the document: to a heading, [text](#its-anchor); to a labeled caption, {ref}; to any other bookmark, its text, named', async () => {
   const g = await guide();
   assert.ok(g.markdown.includes('See [Night flyers](#night-flyers) for what to look for, and the sheet diagram.'));
   assert.match(g.notes.join(' | '), /1 link to a place in the same document that isn't a heading/);

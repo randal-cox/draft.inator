@@ -165,12 +165,12 @@ test('brackets: a Word import writes "[6\\]", still found; Leave as typed escape
 });
 
 test('applying an import with citations converted and others left as typed: one edit, positions right', () => {
-  const analysed = 'One (Bell, 1992) and two (Cox, 2001) here.';
+  const analyzed = 'One (Bell, 1992) and two (Cox, 2001) here.';
   const conv = { start: 4, end: 16, text: '{cite bell-1992}' };
-  const leave = leaveEdit(analysed, 25, 36);
+  const leave = leaveEdit(analyzed, 25, 36);
   const edits = [conv, leave];
-  const plan = planReplacement(analysed, { edits, source: applyEdits(analysed, edits) }, null, 'cite');
-  const out = analysed.slice(0, plan.start) + plan.text + analysed.slice(plan.end);
+  const plan = planReplacement(analyzed, { edits, source: applyEdits(analyzed, edits) }, null, 'cite');
+  const out = analyzed.slice(0, plan.start) + plan.text + analyzed.slice(plan.end);
   assert.equal(out, 'One {cite bell-1992} and two \\(Cox, 2001) here.');
 });
 
@@ -209,8 +209,8 @@ test('who an imported comment is from: the host\'s aliases and prefixes, nothing
 });
 
 test('a box style named in the review: a preset in DRAFT_BOXES\'s shape, and boxes written with its name', async () => {
-  const preset = presetFrom({ border: 'medium', style: 'dotted', colour: '#783f04', fill: '#fce5cd' }, 'Side note');
-  assert.deepEqual(preset, { label: 'Side note', border: 'medium', style: 'dotted', colour: '#783f04', fill: '#fce5cd' });
+  const preset = presetFrom({ border: 'medium', style: 'dotted', color: '#783f04', fill: '#fce5cd' }, 'Side note');
+  assert.deepEqual(preset, { label: 'Side note', border: 'medium', style: 'dotted', color: '#783f04', fill: '#fce5cd' });
   const checked = boxPresets({ 'side-note': preset });
   assert.deepEqual(checked.problems, []);
   assert.deepEqual(checked.presets['side-note'], preset);
@@ -218,7 +218,7 @@ test('a box style named in the review: a preset in DRAFT_BOXES\'s shape, and box
   const res = await one(p(r('Mind the reeds.'), { border: { sz: 12, color: '783f04', val: 'dotted' }, shd: 'fce5cd' }));
   const it = proposeBoxes(res.markdown, { seed: res.boxes })[0];
   assert.equal(boxFor(it, { preset: 'side-note', look: 'preset' }).opener, '{box side-note}');
-  assert.equal(boxFor(it, { preset: 'side-note', look: 'file' }).opener, '{box side-note | border:medium | style:dotted | colour:#783f04 | fill:#fce5cd}');
+  assert.equal(boxFor(it, { preset: 'side-note', look: 'file' }).opener, '{box side-note | border:medium | style:dotted | color:#783f04 | fill:#fce5cd}');
   const made = applyBoxes(res.markdown, { seed: res.boxes, left: new Set() }, [it.key], { as: 'box', preset: 'side-note', look: 'preset' });
   assert.equal(made.text, '{box side-note}\nMind the reeds.\n{box end}\n');
   assert.equal(findBoxes(made.text, { presets: checked.presets }).problems.length, 0);

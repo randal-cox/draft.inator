@@ -6,7 +6,7 @@
 //   {break section | start:continuous | columns:2}   a new section on the same page, in two columns
 //   {break wrap}                                  stop wrapping: what follows starts below a floated figure or box
 //
-// On screen each is a labelled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
+// On screen each is a labeled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
 // break is left. Options after a `|`, as in {cite …} and {figure …}; ones this doesn't know, and kinds it doesn't know,
 // are kept as written. Text that only mentions {break page} inside a line, and any in code, stays text.
 // Plain browser JavaScript, no dependencies but code.js (where fenced code is); the dialog builds its elements with the editor's el() (no inline handlers).

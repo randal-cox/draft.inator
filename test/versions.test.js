@@ -470,7 +470,7 @@ test('versionSender: a lost answer is retried with the same key, and the store a
   assert.equal(v.latest.text, 'arrived');
 });
 
-test('the browser store honours `key` and `at`', async () => {
+test('the browser store honors `key` and `at`', async () => {
   const s = store();
   const a = await s.add({ text: 'x', key: 'one' });
   const again = await s.add({ text: 'x', key: 'one' });

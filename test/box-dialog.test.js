@@ -11,7 +11,7 @@ const box = line => resolveBox(readBoxLine(line), presets);
 
 test('the groups: Preset, Title, and Label at the top; Border & fill; Layout with Padding; every option the dialog sets is in one place', () => {
   assert.deepEqual(BOX_TOP_FIELDS, ['preset', 'title', 'label']);
-  assert.deepEqual(BOX_GROUPS.border, ['border', 'style', 'colour', 'fill']);
+  assert.deepEqual(BOX_GROUPS.border, ['border', 'style', 'color', 'fill']);
   assert.deepEqual(BOX_GROUPS.layout, ['width', 'float', 'align', 'padding']);
   const all = [...BOX_TOP_FIELDS, ...Object.values(BOX_GROUPS).flat()];
   assert.equal(new Set(all).size, all.length, 'no field twice');
@@ -46,7 +46,7 @@ test('Border & fill summary: what is drawn, the preset included', () => {
   assert.equal(boxBorderSummary(box('{box note}')), 'thin solid sky, fill sky');
   assert.equal(boxBorderSummary(box('{box read-aloud}')), 'medium double parchment, fill parchment');
   assert.equal(boxBorderSummary(box('{box}')), 'thin solid, no fill');
-  assert.equal(boxBorderSummary(box('{box | border:3 | colour:#7a2e1f | fill:none}')), '3px solid #7a2e1f, no fill');
+  assert.equal(boxBorderSummary(box('{box | border:3 | color:#7a2e1f | fill:none}')), '3px solid #7a2e1f, no fill');
   assert.equal(boxBorderSummary(box('{box | style:none | fill:mint}')), 'no border, fill mint');
   assert.equal(boxBorderSummary(box('{box note | fill:url(x)}')), 'thin solid sky, fill sky', 'an invalid value is left out, as the page does');
 });

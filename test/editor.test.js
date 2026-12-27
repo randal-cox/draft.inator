@@ -153,7 +153,7 @@ test('a figure source that isn\'t an image address (js:…) is never put in an <
   assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
 });
 
-test('a backtick in one table cell and one in another make no code span: the reference and maths between them are drawn', () => {
+test('a backtick in one table cell and one in another make no code span: the reference and math between them are drawn', () => {
   const r = renderArticle('$$x$$ {#eq:one}\n\n| h1 | h2 | h3 |\n|---|---|---|\n| a ` | {ref eq:one} and $y$ | b ` |', { render: s => s });
   assert.match(r.html, /\| a ` \| <a class="di-ref" href="#eq:one">Eq\. 1<\/a> and <span class="di-math">/);
   assert.doesNotMatch(r.html, /\{ref eq:one\}/);

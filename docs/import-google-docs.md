@@ -33,11 +33,11 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 | A link to a heading in the document | `[text](#slug)`: the heading's anchor as hosts make them (its words in lower case, punctuation gone, spaces as hyphens; a repeated heading `-1`, `-2`). To a caption with a label, `{ref fig:N}` when its words are "Figure N", else `[text](#fig:N)`. To any other bookmark: its text, counted and named |
 | Comments, with replies and resolved state | comment threads (#143; see [Comments](#comments)) |
 | Suggestions (suggested edits) | asked about first: Accept all, Reject all, or (with comments) Keep as comments |
-| A bordered paragraph, or a table of one cell | proposed as a `{box …}` in the review, with the file's border, colour, and fill, and its bold first line as the title |
+| A bordered paragraph, or a table of one cell | proposed as a `{box …}` in the review, with the file's border, color, and fill, and its bold first line as the title |
 | Quote styles (Word's Quote, Intense Quote) | `> …` |
 
 **What doesn't convert,** named in the result line or the review: links to a bookmark that isn't a heading or a
-labelled caption (kept as their text), lettered and roman list numbers (written 1, 2, 3), the cropping of a picture
+labeled caption (kept as their text), lettered and roman list numbers (written 1, 2, 3), the cropping of a picture
 (the whole picture comes in; each crop is listed), the frame round a picture, the indent at the start of a paragraph (a
 tab, which Markdown would read as code), pictures inside a line of text or a table, drawings, text boxes, charts, a
 table inside a table (flattened into its cell's text), the alignment of centered and right-aligned list items,
@@ -86,12 +86,12 @@ when captions are all there is):
 - **Captions** a paper set by hand (as before: [editor.md](editor.md#importing-a-word-file)).
 - **Boxes, one decision per look.** Paragraphs with a border round them (consecutive ones with the same border are one
   box, as Google and Word draw them), and tables of one cell (how Randal's event manuscripts draw a box). The text came
-  in as ordinary paragraphs. Each example is drawn as the file drew it (Randal, round 3): its border, colour, and fill,
+  in as ordinary paragraphs. Each example is drawn as the file drew it (Randal, round 3): its border, color, and fill,
   and its width as a share of the column (a table's `w:tblW`; a paragraph's indents), with its first paragraphs inside
   and the look said in words under it, so a person sees what they're replacing. A long document draws the same kind of
   box many times (Randal, 26 Dec 2026: "It is a
   little onerous to click Make a box a LOT of times"), so proposals with the same look (where they came from, the
-  border's width, style, and colour, and the fill) are **one group**: its first example, "12 like this", and one
+  border's width, style, and color, and the fill) are **one group**: its first example, "12 like this", and one
   choice for all of them: **Make boxes**, **Keep tables** (tables of one cell), or **Leave as paragraphs**; a **Box
   style**: as in the file (`{box | border:… | style:… | fill:…}`), a preset (the site's or the built-in ones: only
   its name is written, `{box note}`), or **a box style named…** here (`{box tip | style:dotted | fill:#efefef}`: the

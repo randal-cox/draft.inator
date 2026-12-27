@@ -2,7 +2,7 @@
 // Made-up Google Docs files (File → Download → Microsoft Word) for the tests and for trying Import a file by hand.
 // The XML is written by hand to look like Google's export: its style ids (Title, Subtitle, Heading1…, a lower-case
 // "normal"), w:rsid… attributes of 00000000 and <w:rtl w:val="0"/> on every run, toggles written as w:val="1", links
-// coloured and underlined by hand (no Hyperlink style), a list per w:num with its own w:abstractNum, footnotes with
+// colored and underlined by hand (no Hyperlink style), a list per w:num with its own w:abstractNum, footnotes with
 // separator ids -1 and 0, pictures named image1.png with an always-present (uncropped) a:srcRect, and comments with
 // their replies linked in commentsExtended. Nothing here comes from a real document: the adventure is invented.
 //
@@ -39,7 +39,7 @@ export function zip(files) {
   return new Uint8Array(Buffer.concat([...parts, cd, end]));
 }
 
-// A one-colour PNG, w × h, that browsers draw.
+// A one-color PNG, w × h, that browsers draw.
 const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc = b => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const chunk = (type, data) => { const len = Buffer.alloc(4), tc = Buffer.concat([Buffer.from(type), data]), c = Buffer.alloc(4); len.writeUInt32BE(data.length); c.writeUInt32BE(crc(tc)); return Buffer.concat([len, tc, c]); };
