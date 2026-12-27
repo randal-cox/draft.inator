@@ -277,7 +277,10 @@ The Figure dialog has the form on the left and, on the right, **How it looks** (
 it looks on top, then the form, then What it writes, folded away (open it to check the tag).
 
 1. Put the cursor on an empty line where the image belongs, and choose **Figure**.
-2. At the top, under **Image**, choose one the site already has, or **Upload an image**.
+2. At the top, under **Image**, choose one the site already has, or **Upload an image**. You can also drag an image
+   file from your computer onto the dashed box around the button; it turns blue (in this demo's colors) while you hold
+   it there. A file that isn't an image is refused with a message, and dropping one anywhere else in the dialog does
+   nothing.
 3. Fill in **Alt text**: what the image shows, for someone who can't see it. It's required. Add a **Caption**, and a
    **Label** (`fig:depth`) to number it ("Figure 1") and refer to it with a cross-reference. These are always at the
    top, never folded away.
