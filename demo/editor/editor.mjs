@@ -228,6 +228,11 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
       { label: 'Opening the members’ part to everyone', run: editor => simulate(editor, 'open-part') }
     ] }]
   },
+  // A host's own place to import from (the `import` option): File → Google Docs (sample)… stands in for a host's
+  // Google Picker and Drive export (docs/import-google-docs.md), handing the editor a made-up Google Docs file
+  // (tools/gdocs-fixture.js) as Drive's .docx export would. draft never holds Google credentials.
+  import: { sources: [{ id: 'gdocs-sample', label: 'Google Docs (sample)…',
+    pick: async () => ({ name: 'The Beetle Crossing.docx', docx: await (await fetch(new URL('../../test/fixtures/gdocs-adventure.docx', import.meta.url))).arrayBuffer() }) }] },
   render,
   // ?sample=limit: limits the site sets (as window.DRAFT_DOCUMENT or documentDefaults would), small enough that the
   // essay starts near 80% and a few sentences take it past 90% and then over. The meter is on unless ?meter=off.
@@ -247,12 +252,12 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   ...(new URLSearchParams(location.search).get('layoutkeys') === 'off' && { layoutKeys: false }),
   images: SAMPLE_IMAGES,
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
-  // `licences` adds the site's own wording to the Figure dialog's licence menu, after the standard licences.
-  figures: { renderers: { wave }, licences: ['Used with permission'] },
+  // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
+  figures: { renderers: { wave }, licenses: ['Used with permission'] },
   storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
-  tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and maths as chips (?tidy=off for the plain text box)
-  math: { katex },   // LaTeX maths as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes
+  tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)
+  math: { katex },   // LaTeX math as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes
   importer: {
     process: processImportRequest,
     siteCache,   // a reference the site already has is offered as that work, not a new one

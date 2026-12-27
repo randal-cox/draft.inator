@@ -7,7 +7,7 @@ converting and ask a person only to confirm.
 
 **Short answer: feasible for most of a typical essay, if it comes with its reference list.** Matching "(Cox, 1995)" to
 the right entry in the document's own list is reliable. Finding a DOI for a full reference is good for journal articles
-and weaker for books, chapters, and grey literature. A bare "(Cox, 1995)" with no list is the hard case: the site can
+and weaker for books, chapters, and gray literature. A bare "(Cox, 1995)" with no list is the hard case: the site can
 only suggest candidates for a person to choose from.
 
 ## The principle: algorithms first, AI last, and always a way down

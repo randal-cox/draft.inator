@@ -210,7 +210,7 @@ const RESIZE_HINT = 'Arrow keys resize the dialog; with Shift, further. Enter pu
  * @param {string} o.key  Its place's sessionStorage key.
  * @param {HTMLElement} [o.handle]  Its title bar.
  * @param {(msg: string) => void} [o.announce]  Said after a keyboard resize.
- * @param {() => void} [o.before]  Called as a resize starts (to take it out of the browser's centring).
+ * @param {() => void} [o.before]  Called as a resize starts (to take it out of the browser's centering).
  * @param {(o: { kept: boolean }) => void} [o.after]  Called after its size changes (to keep it inside the window);
  *   `kept` when the writer resized it (so its place is remembered with its size).
  */
@@ -389,7 +389,7 @@ const HINT = 'Arrow keys move the dialog; with Shift, further.';
 /**
  * Make one dialog movable (once): its heading (the element its aria-labelledby names, else its first h2 or h3)
  * becomes the title bar, focusable, with a hint for screen readers; with no heading, a bar is put at its top, named
- * from its aria-label. The first move takes it out of the browser's centring; it keeps that place while open, and
+ * from its aria-label. The first move takes it out of the browser's centering; it keeps that place while open, and
  * opens there next time (for the session).
  * @param {HTMLDialogElement} dialog
  * @param {{ announce?: (msg: string) => void }} [o]
@@ -398,8 +398,8 @@ export function makeDialogMovable(dialog, { announce = () => {} } = {}) {
   if (!dialog || dialog.dataset.diMovable) return null;
   dialog.dataset.diMovable = 'true';
   dialog.dataset.diTransient = 'true';
-  const labelled = (dialog.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)[0];
-  let handle = labelled && dialog.querySelector('#' + CSS.escape(labelled));
+  const labeled = (dialog.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)[0];
+  let handle = labeled && dialog.querySelector('#' + CSS.escape(labeled));
   if (!handle) handle = dialog.querySelector('h2, h3');
   if (!handle) {
     handle = document.createElement('div');
@@ -421,8 +421,8 @@ export function makeDialogMovable(dialog, { announce = () => {} } = {}) {
     initial: () => { const r = dialog.getBoundingClientRect(); return { left: r.left, top: r.top }; },
     announce
   });
-  // Out of the browser's centring the first time it moves or is resized (a drag or a key): the class turns the
-  // centring off.
+  // Out of the browser's centering the first time it moves or is resized (a drag or a key): the class turns the
+  // centering off.
   const takeOver = () => {
     if (dialog.classList.contains('di-moved')) return;
     const r = dialog.getBoundingClientRect();

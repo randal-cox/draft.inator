@@ -79,21 +79,21 @@ test('a label is read, written back as it was, and a bad one is kept as another 
   assert.equal(figure.fromBlock(odd.match(pattern)).label, undefined);
 });
 
-test('a caption may hold citations and maths, kept exactly as written (Randal, 26 Nov 2026)', () => {
+test('a caption may hold citations and math, kept exactly as written (Randal, 26 Nov 2026)', () => {
   const line = '{figure media/image1.png | alt:"A curve" | label:fig:1 | caption:"Sample size against $p \\ge 0.10$ and $\\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006" | locator:3}." | credit:"A \\"quoted\\" credit"}';
   const re = new RegExp(figure.pattern.source, 'm');
   const m = line.match(re);
   assert.ok(m, 'the line is a figure even with braces inside');
   const d = figure.fromBlock(m);
   assert.equal(d.caption, 'Sample size against $p \\ge 0.10$ and $\\frac{a}{b}$ {cite guest-2006 | cue:"Guest et al. 2006" | locator:3}.',
-    'the citation and the maths come through as written: no escapes undone, no pipe split');
-  assert.equal(d.credit, 'A "quoted" credit', 'outside markers and maths, escapes work as before');
+    'the citation and the math come through as written: no escapes undone, no pipe split');
+  assert.equal(d.credit, 'A "quoted" credit', 'outside markers and math, escapes work as before');
   assert.equal(d.label, 'fig:1');
   assert.equal(figure.toBlock(d), line, 'written back byte for byte');
   assert.equal(figure.toBlock(figure.fromBlock(figure.toBlock(d).match(re))), line, 'a second pass changes nothing');
   const fresh = build({ src: 'a.png', alt: 'x', caption: 'Costs $5 and $10, see {cite bell-1992-ritual | cue:"Bell 1992"} and $x^{2}$.' });
   assert.equal(fresh, '{figure a.png | alt:"x" | caption:"Costs $5 and $10, see {cite bell-1992-ritual | cue:"Bell 1992"} and $x^{2}$."}',
-    'from the form: markers and maths go in as they are; "$5 and $10" is money, not maths');
+    'from the form: markers and math go in as they are; "$5 and $10" is money, not math');
   assert.equal(parse(fresh.slice(8, -1)).caption, 'Costs $5 and $10, see {cite bell-1992-ritual | cue:"Bell 1992"} and $x^{2}$.');
   assert.equal(build({ src: 'a.png', alt: 'x', caption: 'a \\ b "c"' }), '{figure a.png | alt:"x" | caption:"a \\\\ b \\"c\\""}', 'plain text is escaped as before');
   assert.ok(!re.test('{figure a.png | caption:"{{{deep}}}"}'), 'braces nest two deep at most; deeper stays text, unchanged');
@@ -147,20 +147,20 @@ test('escaped braces read and write back byte for byte, a literal pair staying l
   assert.equal(build(d), '{figure a.png | alt:"x" | caption:"The set \\{a, b\\} and \\{c more"}', 'and editing keeps it literal');
 });
 
-test('markers and maths in a value stay as written; only what would lose the figure is escaped', () => {
+test('markers and math in a value stay as written; only what would lose the figure is escaped', () => {
   const re = new RegExp(figure.pattern.source, 'm');
   assert.equal(build({ src: 'a.png', alt: 'x', caption: 'See {cite guest-2006 | cue:"Guest"} and $\\frac{a}{b}$, then {' }),
     '{figure a.png | alt:"x" | caption:"See {cite guest-2006 | cue:"Guest"} and $\\frac{a}{b}$, then \\{"}');
-  // Typed in the form: maths with a lone brace, and braces three deep, would hide the figure, so they're escaped.
-  const maths = build({ src: 'a.png', alt: 'x', caption: 'Broken $a{b$ maths' });
-  assert.equal(maths, '{figure a.png | alt:"x" | caption:"Broken $a\\{b$ maths"}');
-  assert.ok(re.test(maths));
+  // Typed in the form: math with a lone brace, and braces three deep, would hide the figure, so they're escaped.
+  const math = build({ src: 'a.png', alt: 'x', caption: 'Broken $a{b$ math' });
+  assert.equal(math, '{figure a.png | alt:"x" | caption:"Broken $a\\{b$ math"}');
+  assert.ok(re.test(math));
   const deep = build({ src: 'a.png', alt: 'x', caption: '{{{deep}}}' });
   assert.ok(re.test(deep), deep);
   const again = t => figure.toBlock(figure.fromBlock(t.match(re)));
-  assert.equal(again(maths), maths, 'and they are stable from then on');
+  assert.equal(again(math), math, 'and they are stable from then on');
   assert.equal(again(deep), deep);
-  // Lone braces in maths and text that the pattern reads as a pair are found already, and left as written.
+  // Lone braces in math and text that the pattern reads as a pair are found already, and left as written.
   for (const t of ['{figure a.png | alt:"x" | caption:"$a{$ and $b}$"}', '{figure a.png | alt:"x" | caption:"$a{$ b} c"}']) {
     assert.equal(again(t), t);
   }

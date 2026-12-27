@@ -19,7 +19,7 @@ through issues is already the expensive part of this project; a fourth should ea
 
 So the proposal is:
 
-1. **Build the pieces as draft.inator features**, each useful on an ordinary site too: labelled figures and
+1. **Build the pieces as draft.inator features**, each useful on an ordinary site too: labeled figures and
    cross-references help any long article, and manuscript checks are the same kind of thing as `draft-inator notes`.
 2. **Assemble them as a scholarly preset**: one configuration (blocks enabled, checks on, a manuscript layout, review
    files) with its own demo. "write.inator" can be the preset's name and demo, with no separate codebase.
@@ -36,7 +36,7 @@ So the proposal is:
 | Markdown editor with live preview, layouts, plain mode | `src/editor/editor.js` | The writing surface, unchanged |
 | Blocks with forms, round-trip safe (`fromBlock` / `toBlock` / `toPreview`) | `src/blocks/*.js`, `src/editor/forms.js` | Equations and cross-references are new blocks of the same shape |
 | One pass over the text that finds every block (`findBlocks`, `renderArticle`) | `src/editor/editor.js` | The place to number figures, equations, and tables, and resolve references |
-| Figures with alt, caption, credit, licence, source | `src/blocks/figure.js` | Needs only a `label:` option to be cross-referenceable |
+| Figures with alt, caption, credit, license, source | `src/blocks/figure.js` | Needs only a `label:` option to be cross-referenceable |
 | Citations, import, site works, compiled preview | `src/blocks/citation.js`, `src/editor/importer.js`, cite.inator | Already the citation half of a manuscript tool |
 | Front matter edited byte for byte, Details panel from collection fields | `src/editor/yaml.js`, `details.js` | Manuscript metadata (authors, affiliations, keywords, review round) with no new code |
 | Saving as a draft pull request | `src/editor/github.js` | Git history is the revision record; a review round can be a pull request |
@@ -47,7 +47,7 @@ So the proposal is:
 | Missing | Size | Notes |
 |---|---|---|
 | Labels and cross-references: `label:` on figures, an equation block, numbered tables, and a reference marker that renders "Figure 2" | Medium | Numbering is one more pass in `renderArticle`; the check is one more tool |
-| Equations with live preview | Medium | Needs a maths renderer (KaTeX, MIT, vendored like `marked`); no build step needed |
+| Equations with live preview | Medium | Needs a math renderer (KaTeX, MIT, vendored like `marked`); no build step needed |
 | Manuscript checks: broken or unused references, uncited figures, undefined abbreviations, open TODOs | Small to medium | `draft-inator check`, reusing the tools' content scanning |
 | Projects with nested asset folders, original and derived images | Large | This is roadmap 0.7, the media library; scholarly writing raises its priority, not its design |
 | Anchored comments, human and optional AI | Large | Needs an anchor that survives edits (below) |
@@ -80,7 +80,7 @@ So the proposal is:
 
 ## The smallest useful experiment
 
-**Labelled figures, cross-references, and a check, in the existing editor demo.** Concretely:
+**Labeled figures, cross-references, and a check, in the existing editor demo.** Concretely:
 
 - a `label:` option on the Figure block (round-trip tested, like every option);
 - a reference marker that the preview renders as "Figure 2", updating when figures move;
@@ -93,9 +93,9 @@ document-wide numbering pass and the anchor convention. If it goes well, the sec
 the list is as distinctive.
 
 **Explicitly excluded from the experiment:** a new repository; equations (they follow once numbering exists); AI
-criticism (optional, behind rules, measured first, per this project's rules); AI-authorship detection (it would need
+criticizm (optional, behind rules, measured first, per this project's rules); AI-authorship detection (it would need
 its own justification, and is not proposed); PDF or Word export; real-time collaboration; LaTeX authoring beyond
-maths.
+math.
 
 ## Decisions this needs
 

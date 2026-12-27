@@ -134,8 +134,8 @@ test('the other block patterns run in linear time on adversarial text', () => {
   quick('figure, nested markers', () => FIGURE_PATTERN.exec('{figure ' + '{a{b}c}'.repeat(K / 7) + 'x'));
   quick('figure, backslashes', () => FIGURE_PATTERN.exec('{figure ' + '\\'.repeat(K)));
   quick('break', () => BREAK.exec('   {break   ' + 'a'.repeat(K) + SPACES + '|' + SPACES + 'x'));
-  quick('maths, unclosed $$', () => findMath('$$a' + '\n$'.repeat(K / 2)));
-  quick('maths, many $', () => findMath(('$a' + ' '.repeat(50)).repeat(K / 52)));
-  quick('maths, backslashes', () => findMath('$' + '\\a'.repeat(K / 2)));
+  quick('math, unclosed $$', () => findMath('$$a' + '\n$'.repeat(K / 2)));
+  quick('math, many $', () => findMath(('$a' + ' '.repeat(50)).repeat(K / 52)));
+  quick('math, backslashes', () => findMath('$' + '\\a'.repeat(K / 2)));
   quick('refs', () => findMath('{ref eq:' + 'a'.repeat(K)));
 });

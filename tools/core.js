@@ -1,5 +1,5 @@
 // The browser-safe heart of the build tools: no file system, only cite.inator's tools. The Node commands
-// (notes.js, tags.js, works.js) and the live demos (demo/) both run this, so the demos show the real behaviour.
+// (notes.js, tags.js, works.js) and the live demos (demo/) both run this, so the demos show the real behavior.
 import { describeCitation, annotateMarkers, collectMarkerTags, markerKind, migrateCitationCues } from '../vendor/citation-inator/citation-tools.mjs';
 export { describeCitation, annotateMarkers, collectMarkerTags, markerKind, migrateCitationCues };
 

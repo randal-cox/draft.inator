@@ -2,7 +2,7 @@
 // (merge.js). Plain JavaScript with no browser or Node APIs.
 //
 // Adapted from the contamination writing desk (docs/handoffs/contamination/word-comparison.mjs on branch
-// handoff/contamination; MIT, Randal Cox): the word tokenizer, NFC keys, and bounded Myers alignment (generalised
+// handoff/contamination; MIT, Randal Cox): the word tokenizer, NFC keys, and bounded Myers alignment (generalized
 // here to any keys, and to return matched index pairs).
 
 // From word-comparison.mjs: Unicode words, internal apostrophes and hyphens, and numbers kept whole (so 12.5 → 13.5
@@ -45,7 +45,7 @@ export function budgetOf(max) {
 }
 
 /**
- * Myers' alignment of two key sequences, bounded; from word-comparison.mjs's align and backtrack (generalised to any
+ * Myers' alignment of two key sequences, bounded; from word-comparison.mjs's align and backtrack (generalized to any
  * keys). Returns matched index pairs [i, j] in order, or null when the budget ran out.
  * @param {Array} a
  * @param {Array} b

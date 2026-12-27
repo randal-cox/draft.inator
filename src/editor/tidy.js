@@ -1,5 +1,5 @@
 // draft.inator: Tidy view. The text pane drawn by CodeMirror 6 (vendor/codemirror), with citations, figures, and
-// maths shown as compact chips: (Bell 1992), "Figure: A red mask", the equation drawn, a footnote's number. The text itself never
+// math shown as compact chips: (Bell 1992), "Figure: A red mask", the equation drawn, a footnote's number. The text itself never
 // changes: a chip is only how a stretch of text is shown, so the round-trip rule is untouched. Clicking a chip (or
 // Enter on it) opens its form; "Show markers" in the View menu shows the text as written.
 //
@@ -63,7 +63,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       } else if (this.c.html) span.innerHTML = this.c.html;
       // A chip's words are drawn by the stylesheet (::after, from data-words), not put in the page as text: writing
       // tools such as Grammarly read and change the page's text, and a chip is a picture of a marker, not prose. Its
-      // spoken name is the aria-label below. Maths stays drawn by KaTeX.
+      // spoken name is the aria-label below. Math stays drawn by KaTeX.
       else { span.dataset.words = this.c.text; span.classList.add('di-tidy-words'); }
       // What it does, in one sentence (explain.js): shown in the chip's tooltip after a short delay, on hover and when
       // the cursor is just before it, and given to screen readers as its description. A chip without one keeps the
@@ -155,7 +155,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   // The pane lives in a shadow root: there CodeMirror adds its styles as a constructed stylesheet, which a strict
   // Content Security Policy allows (on the page itself it would add a <style>, which the policy refuses). Its own
-  // look comes from tidy.css; the page's colours reach it through the --di-* variables, which cross the boundary.
+  // look comes from tidy.css; the page's colors reach it through the --di-* variables, which cross the boundary.
   const host = document.createElement('div');
   host.className = 'di-source di-tidy-host';
   const shadow = host.attachShadow({ mode: 'open' });
@@ -366,7 +366,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     if (e.key !== 'Escape' || !drag?.started) return;
     e.preventDefault(); e.stopPropagation();
     endDrag();
-    announce('Move cancelled.');
+    announce('Move canceled.');
   };
   const start = () => {
     drag.started = true;
