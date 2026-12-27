@@ -1,0 +1,257 @@
+// draft.inator: Tools → Check what this copy reveals. For the copy the Access bar shows (a reader's values per
+// condition), places that may still say what the copy conceals, found by rules (no language model): the writers'
+// names and the app's other identity terms, citations of their own work (flagged, never removed), phrases such as
+// "our previous work", acknowledgement and funding sections, their own sites, front-matter fields the copy conceals,
+// earlier spellings and passages that can't be read, numbering the copy leaves pointing at nothing, and the app's own
+// findings (`findings`). Each is a suggestion a person confirms or dismisses: nothing is changed unasked (CLAUDE.md:
+// nothing guessed silently). Findings are bound to the text and the reader context they were made for
+// (accessRevision), so a stale one is dropped, never applied somewhere else. Pure: no window, no document.
+
+import { findAccess, resolveAccess, readerContext, concealFor, accessCatalogue, sourceOffset, writeInline, writeBlock, selectorText } from './access.js';
+import { codeFinder } from './code.js';
+
+/** The kinds of finding, in the order the check lists them, with their headings. */
+export const REVEAL_RULES = Object.freeze({
+  problem: 'Passages that can’t be read',
+  spelling: 'Earlier spellings',
+  host: 'Found by the app',
+  name: 'Names',
+  'self-citation': 'Citations of the writers’ own work',
+  phrase: 'Phrases that point to the writers',
+  section: 'Acknowledgements, funding, and similar sections',
+  site: 'The writers’ own sites',
+  field: 'Front-matter fields this copy conceals',
+  numbering: 'Numbering in this copy'
+});
+
+// Phrases that say "we wrote this before". Each a whole-phrase rule; case doesn't matter.
+const PHRASES = [
+  /\b(?:our|my)\s+(?:own\s+)?(?:previous|earlier|prior|recent|past|published)\s+(?:work|works|study|studies|paper|papers|article|articles|research|findings|results|analysis|analyses|report|reports|experiments?|survey|book|chapter|thesis)\b/gi,
+  /\b(?:we|I)\s+(?:have\s+)?(?:previously|earlier|recently|already|first)\s+(?:showed|shown|reported|found|described|demonstrated|published|proposed|argued|developed|introduced|presented)\b/gi,
+  /\b(?:we|I)\s+previously\b/gi,
+  /\bas\s+(?:we|I)\s+(?:have\s+)?(?:showed|shown|reported|argued|described|found|noted)\s+(?:in|elsewhere|before|previously)\b/gi,
+  /\b(?:in|see)\s+(?:our|my)\s+(?:previous|earlier|prior|companion|forthcoming)\b/gi,
+  /\b(?:our|my)\s+(?:lab|laboratory|group|research\s+group|team|institute|department|university)\b/gi
+];
+// Section headings that name people or money.
+const SECTION = /^(#{1,6})[ \t]+(?:\d+[.)]?\s+)?(acknowledge?ments?|funding(?:\s+(?:information|sources?|statement))?|financial\s+support|author\s+contributions?|contributions|conflicts?\s+of\s+interests?|competing\s+interests?|declaration\s+of\s+interests?|data\s+(?:and\s+code\s+)?availability|ethics(?:\s+statement)?|about\s+the\s+authors?|correspondence)\b[^\n]*$/gim;
+// Paragraphs that thank or fund, without a heading.
+const THANKS = /^(?:we|I)\s+(?:would\s+like\s+to\s+)?(?:thank|are\s+grateful|gratefully\s+acknowledge|acknowledge)\b[^\n]*|^(?:this\s+(?:work|research|study|project)\s+(?:was|is)\s+(?:supported|funded|made\s+possible)|funded\s+by|supported\s+by)\b[^\n]*/gim;
+
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Names, from front matter values or the app's identity terms: strings ("Ada Lovelace", "Lovelace, Ada") or objects
+ * ({ name } or { given, family }). Returns [{ full, family }] (family: the surname, for citations and cues).
+ */
+export function personNames(list) {
+  const out = [];
+  for (const a of [].concat(list || [])) {
+    let full = '', family = '';
+    if (typeof a === 'string') full = a.trim();
+    else if (a && typeof a === 'object') {
+      full = String(a.name || a.full || [a.given, a.family].filter(Boolean).join(' ') || '').trim();
+      family = String(a.family || '').trim();
+    }
+    if (!full) continue;
+    if (/,/.test(full)) { const [f, g] = full.split(',').map(x => x.trim()); family ||= f; full = g ? `${g} ${f}` : f; }
+    family ||= full.split(/\s+/).pop();
+    if (!out.some(x => x.full === full)) out.push({ full, family });
+  }
+  return out;
+}
+
+/** The writers given in front matter (the parsed object): `author`, `authors`, `byline`. */
+export function namesFromFrontMatter(values) {
+  if (!values || typeof values !== 'object') return [];
+  return personNames([values.author, values.authors, values.byline].flat().filter(Boolean));
+}
+
+const hostOf = u => { try { return new URL(/^[a-z]+:\/\//i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
+
+/** A short, stable fingerprint of a text and a reader context: what a finding was made for (FNV-1a, 32 bits). */
+export function accessRevision(text, context) {
+  const ctx = context && typeof context === 'object' ? Object.keys(context).sort().map(k => `${k}=${[].concat(context[k] instanceof Set ? [...context[k]] : context[k]).map(String).sort().join(',')}`).join(';') : '';
+  const s = `${ctx}\u0000${String(text ?? '')}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `r${h.toString(36)}-${s.length}`;
+}
+
+/**
+ * The selector a one-click fix writes for this copy: each condition whose chosen value conceals something
+ * (`audience:reviewer`). Bare for the default condition when the host accepts only the bare spelling. null if none.
+ */
+export function concealingSelector(context, host) {
+  const cat = accessCatalogue(host), ctx = readerContext(context, cat), terms = [];
+  for (const [cond, vals] of ctx.values) {
+    const c = cat.conditions.get(cond);
+    const hiding = [...vals].filter(v => c?.values.get(v)?.conceal?.length);
+    if (hiding.length) terms.push({ condition: cond, values: hiding, qualified: !(cat.forms && !cat.forms.has('qualified') && cond === cat.defaultCondition) });
+  }
+  return terms.length ? selectorText(terms) : null;
+}
+
+/**
+ * Check a text's copy for one reader: what it may still reveal.
+ * @param {string} text  The article (the editor's body).
+ * @param {object} o
+ * @param {object} o.context  The reader's values per condition (the Access bar's).
+ * @param {object} o.host  The host's declaration (mountEditor's `access`).
+ * @param {{ names?, sites?, terms? }} [o.identity]  The app's identity terms (its `identity()`).
+ * @param {object} [o.frontMatter]  The page's front matter values (names and concealed fields come from it).
+ * @param {Array<{ id, note?, authors? }>} [o.works]  The works list (DRAFT_WORKS): a work whose `authors` (or `note`)
+ *   names a writer makes a citation of it a self-citation.
+ * @param {string} [o.keyword]  The citation keyword (default 'cite').
+ * @param {Array} [o.findings]  The app's own findings for this copy (hostFindings' result).
+ * @returns {{ revision, conceal: string[], findings: Array<{ rule, start, end, text, message, revision,
+ *   fix: null | { kind: 'wrap'|'wrap-block'|'spelling', start, end, replace } }> }}
+ *   In the order of the rules, then of the text. `fix.replace` is what the one-click fix writes over [start, end).
+ */
+export function checkReveals(text, o = {}) {
+  text = String(text ?? '');
+  const cat = accessCatalogue(o.host), kw = o.keyword || 'cite';
+  const revision = accessRevision(text, o.context);
+  const conceal = concealFor(o.context, cat);
+  const hidesAuthors = conceal.has('authors');
+  const ident = o.identity || {};
+  const fm = o.frontMatter && typeof o.frontMatter === 'object' ? o.frontMatter : {};
+  const people = hidesAuthors ? personNames([...namesFromFrontMatter(fm).map(a => a.full), ...[].concat(ident.names || [])]) : [];
+  const works = new Map((o.works || []).map(w => [w.id, w]));
+  const sites = (hidesAuthors ? [].concat(ident.sites || []) : []).map(s => ({ raw: s, host: hostOf(s), path: (String(s).replace(/^[a-z]+:\/\//i, '').split('/').slice(1).join('/') || '').replace(/\/$/, '').toLowerCase() })).filter(s => s.host);
+  const terms = hidesAuthors ? [].concat(ident.terms || []).map(String).filter(t => t.trim().length > 1) : [];
+  const fieldTerms = [...conceal].filter(k => k.startsWith('field:')).flatMap(k => { const v = fm[k.slice(6)]; return [].concat(v ?? []).filter(x => typeof x === 'string' && x.trim().length > 1).map(x => ({ field: k.slice(6), value: x.trim() })); });
+  const found = findAccess(text, cat);
+  const copy = resolveAccess(text, o.context, cat);
+  const inCode = codeFinder(text);
+  const out = [];
+  // Where a stretch is in this copy: in the text outside every passage (a fix can wrap it), in a passage's own
+  // wording for this copy (change it there), or not shown.
+  const shown = copy.segments.map(s => ({ start: s.at, end: s.at + (s.to - s.from), inside: found.items.some(it => s.at >= it.start && s.at < it.end) }));
+  const where = (a, z) => { const r = shown.find(x => a >= x.start && z <= x.end); return r ? (r.inside ? 'passage' : 'text') : null; };
+  const sel = concealingSelector(o.context, cat);
+  const inlineOK = !cat.forms || cat.forms.has('inline'), blockOK = !cat.forms || cat.forms.has('block');
+  const wrapFix = (a, z, put) => (sel && inlineOK ? { kind: 'wrap', start: a, end: z, replace: writeInline({ [sel]: put, otherwise: text.slice(a, z) }) } : null);
+  const blockFix = (a, z) => (sel && blockOK ? { kind: 'wrap-block', start: a, end: z, replace: writeBlock({ cases: [{ selector: sel, text: '' }], otherwise: text.slice(a, z) }) } : null);
+  const add = (rule, a, z, message, put = '[withheld]', fixable = true) => {
+    const w = where(a, z);
+    if (!w || out.some(h => h.rule === rule && a < h.end && z > h.start)) return;
+    out.push({ rule, start: a, end: z, text: text.slice(a, z), message: w === 'passage' ? message + ' It is in this copy’s wording of a passage: change it there.' : message,
+      fix: fixable && w === 'text' && !/\n[ \t]*\n/.test(text.slice(a, z)) ? wrapFix(a, z, put) : null });
+  };
+
+  for (const p of copy.problems) {
+    const r = p.rewrite;
+    out.push({ rule: p.spelling ? 'spelling' : 'problem', start: r ? r.start : p.start, end: r ? r.end : p.end, text: p.line ? text.slice(r ? r.start : p.start, r ? r.end : p.end) : '',
+      message: p.line ? `Line ${p.line}, column ${p.column}: ${p.message}` : p.message, fix: r ? { kind: 'spelling', start: r.start, end: r.end, replace: r.replace } : null });
+  }
+
+  for (const f of o.findings || []) out.push({ rule: 'host', ...f, fix: null });
+
+  // Citations (whole markers): a self-citation when a cited work's authors, its note, or the marker's cue name a
+  // writer. Flagged, never removed: the writer chooses neutral wording or keeps the citation.
+  const cites = [...text.matchAll(new RegExp(`\\{\\s*${escapeRe(kw)}\\s+((?:[^{}\\\\]|\\\\.)*)\\}`, 'g'))].filter(m => !inCode(m.index));
+  const inCite = (a, z) => cites.some(m => a >= m.index && z <= m.index + m[0].length);
+  for (const m of cites) {
+    const body = m[1], ids = body.split(';').map(x => x.trim().split(/[\s|]/)[0].replace(/^local:/, '')).filter(Boolean);
+    const cues = [...body.matchAll(/\b(?:cue|note):"((?:[^"\\]|\\.)*)"/g)].map(c => c[1]);
+    const hit = people.find(a => ids.some(id => { const w = works.get(id); return w && ((w.authors || []).some(n => personNames([n])[0]?.family === a.family) || new RegExp(`\\b${escapeRe(a.family)}\\b`).test(w.note || '')); })
+      || cues.some(c => new RegExp(`\\b${escapeRe(a.family)}\\b`).test(c)));
+    if (hit) add('self-citation', m.index, m.index + m[0].length, `Cites work by ${hit.full}, one of the writers. Flagged, not removed: a reader may take it as a self-citation. Cite it in the third person, or keep it if it belongs.`, '', false);
+  }
+
+  // Names and the app's other terms, outside citations: the full name, then the surname alone.
+  const lookFor = (rule, needle, message, put) => {
+    for (const m of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(needle)}(?![\\p{L}\\p{N}])`, 'gu'))) {
+      const z = m.index + m[0].length;
+      if (inCode(m.index) || inCite(m.index, z) || out.some(h => (h.rule === 'name' || h.rule === 'field') && m.index < h.end && z > h.start)) continue;
+      add(rule, m.index, z, message(m[0]), put);
+    }
+  };
+  for (const a of people) for (const [name, what] of [[a.full, 'the name of a writer'], [a.family, `the surname of ${a.full}, a writer`]]) if (name && name.length > 1) lookFor('name', name, s => `“${s}” is ${what}.`, '[Author]');
+  for (const t of terms) lookFor('name', t, s => `“${s}” is one of the app’s identity terms.`, '[withheld]');
+  for (const f of fieldTerms) lookFor('field', f.value, s => `“${s}” is the page’s ${f.field}, which this copy conceals.`, '[withheld]');
+
+  if (hidesAuthors) {
+    for (const re of PHRASES) for (const m of text.matchAll(re)) if (!inCode(m.index)) add('phrase', m.index, m.index + m[0].length, `“${m[0]}” tells readers the writers wrote earlier work. Consider neutral wording.`);
+    // Sections, heading to the next heading of the same or a higher level: wrapped whole, as a block.
+    for (const m of text.matchAll(SECTION)) {
+      if (inCode(m.index)) continue;
+      const level = m[1].length, rest = text.slice(m.index + m[0].length);
+      const next = new RegExp(`\\n#{1,${level}}[ \\t]`).exec(rest);
+      let z = m.index + m[0].length + (next ? next.index : rest.length);
+      while (z > m.index && /\s/.test(text[z - 1])) z--;
+      const w = where(m.index, m.index + m[0].length);
+      if (!w) continue;
+      out.push({ rule: 'section', start: m.index, end: z, text: text.slice(m.index, z), message: `The “${m[2]}” section usually names people, places, or funders. Leave it out of this copy, or give it neutral wording.`, fix: w === 'text' ? blockFix(m.index, z) : null });
+    }
+    for (const m of text.matchAll(THANKS)) {
+      const z = m.index + m[0].length;
+      if (inCode(m.index) || out.some(h => h.rule === 'section' && m.index >= h.start && m.index < h.end)) continue;
+      const w = where(m.index, z);
+      if (!w) continue;
+      out.push({ rule: 'section', start: m.index, end: z, text: m[0], message: 'Thanks or funding can name the writers’ colleagues, places, and grants.', fix: w === 'text' ? blockFix(m.index, z) : null });
+    }
+    // The writers' own sites: any address (a link or bare) on one of their hosts (and path, when one is given).
+    for (const m of text.matchAll(/\bhttps?:\/\/[^\s)<>\]"]+|\b(?:www\.)[^\s)<>\]"]+/gi)) {
+      if (inCode(m.index)) continue;
+      const h = hostOf(m[0]), path = m[0].replace(/^[a-z]+:\/\//i, '').split('/').slice(1).join('/').toLowerCase();
+      const s = sites.find(x => (h === x.host || h.endsWith('.' + x.host)) && (!x.path || path.startsWith(x.path)));
+      if (!s) continue;
+      let a = m.index, z = a + m[0].length;
+      const link = /\[([^\]\n]*)\]\($/.exec(text.slice(0, a));
+      if (link && text[z] === ')') { a -= link[0].length; z++; }
+      add('site', a, z, `${m[0]} is on ${s.raw}, one of the writers’ own sites.`, '[link withheld]');
+    }
+  }
+
+  // Numbering: what this copy refers to that it no longer has.
+  if (copy.text !== text) {
+    const labelsIn = t => new Set([...t.matchAll(/\blabel:((?:fig|tab):[a-z0-9][a-z0-9_-]*)/g), ...t.matchAll(/\{#(eq:[a-z0-9][a-z0-9_-]*)\}/g)].map(m => m[1]));
+    const have = labelsIn(copy.text), had = labelsIn(text);
+    for (const m of text.matchAll(/\{ref\s+([a-z]+:[a-z0-9][a-z0-9_-]*)\}/g)) {
+      if (!had.has(m[1]) || have.has(m[1]) || !where(m.index, m.index + m[0].length)) continue;
+      out.push({ rule: 'numbering', start: m.index, end: m.index + m[0].length, text: m[0], message: `This copy refers to ${m[1]}, which it leaves out: readers would see a reference to nothing.`, fix: null });
+    }
+    const marks = t => new Set([...t.matchAll(/\[\^([^\]\s]+)\](?!:)/g)].map(m => m[1])), defs = t => new Set([...t.matchAll(/^\[\^([^\]\s]+)\]:/gm)].map(m => m[1]));
+    const rm = marks(copy.text), rd = defs(copy.text);
+    for (const m of text.matchAll(/\[\^([^\]\s]+)\](:)?/g)) {
+      const def = !!m[2], id = m[1];
+      if (!where(m.index, m.index + m[0].length)) continue;
+      if (def ? !rm.has(id) && marks(text).has(id) : !rd.has(id) && defs(text).has(id))
+        out.push({ rule: 'numbering', start: m.index, end: m.index + m[0].length, text: m[0], message: def ? `Footnote ${id}’s note stays in this copy, but the text that refers to it is left out.` : `Footnote ${id} is referred to in this copy, but its note is left out.`, fix: null });
+    }
+  }
+
+  const order = Object.keys(REVEAL_RULES);
+  const findings = out.map(h => ({ ...h, revision })).sort((x, y) => order.indexOf(x.rule) - order.indexOf(y.rule) || x.start - y.start);
+  return { revision, conceal: [...conceal], findings, copy: copy.text };
+}
+
+/**
+ * The app's findings (its `findings(copy)` result), made safe and bound to the copy they were made for: each
+ * { message, start?, end? (offsets in the copy's text), text? } becomes a finding located in the source where it can
+ * be (resolveAccess's `segments`), with `revision`. Anything else is dropped.
+ */
+export function hostFindings(list, copy, revision) {
+  const out = [];
+  for (const f of Array.isArray(list) ? list : []) {
+    if (!f || typeof f.message !== 'string' || !f.message.trim()) continue;
+    const a = Number.isInteger(f.start) ? sourceOffset(copy.segments, f.start) : -1;
+    const z = Number.isInteger(f.end) && a >= 0 ? sourceOffset(copy.segments, f.end, true) : a;
+    out.push({ rule: 'host', start: a, end: Math.max(a, z), text: typeof f.text === 'string' ? f.text : a >= 0 ? copy.source.slice(a, Math.max(a, z)) : '', message: f.message.trim(), revision });
+  }
+  return out;
+}
+
+/** Apply one finding's fix to the text: the new text, and where the change is ({ start, end } in the new text). */
+export function applyFix(text, hit) {
+  const f = hit.fix;
+  if (!f || text.slice(f.start, f.end) !== hit.text) return null;
+  let replace = f.replace;
+  if (f.kind === 'wrap-block') {
+    if (f.start > 0 && text[f.start - 1] !== '\n') replace = '\n' + replace;
+    if (f.end < text.length && text[f.end] !== '\n') replace += '\n';
+  }
+  return { text: text.slice(0, f.start) + replace + text.slice(f.end), start: f.start, end: f.start + replace.length };
+}

@@ -23,7 +23,7 @@ export const ROWS = Object.freeze(['format', 'insert']);
  * `glyph`: what a button shows instead of an icon (its name then starts with it: "x², Superscript"); `key`: the
  * shortcut, a letter with ⌘ or Ctrl (Shift+ or Alt+ for one with ⇧ or ⌥ too); `show`: the button shows its name beside its icon;
  * `hint`: more, in the button's tooltip only; `title`: a tooltip of its own; `className`: the button's look (B bold);
- * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`, `anonymous`), else it's absent everywhere;
+ * `needs`: what must be on for it to be there (`math`, `figure`, `cite`, `comments`, `pages`, `access`), else it's absent everywhere;
  * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places); `radio`: a choice
  * among its submenu's, drawn checked or not; `menuButton`: a row button that opens its layout entry's submenu (Align).
  * Icons are the editor's, by the command's id (ICONS in editor.js).
@@ -68,9 +68,9 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'break-wrap', label: 'Stop wrapping' },
   // Insert → Header or footer ▸ (Pages layout): a block for one of the six places, in the menu only.
   ...SLOTS.map(sl => ({ id: 'slot-' + sl.path.replace('.', '-'), label: sl.label, needs: 'pages', menuOnly: true })),
-  // Insert → Anonymous wording… (#134): two wordings for one passage, the public copy's and the reviewers' (audience.js).
+  // Insert → Access… (#134): wording for some readers only, by the conditions the app declares (access.js).
   // In the menu only, as it was before the registry (and in the palette); never a button.
-  { id: 'anonymous', label: 'Anonymous wording…', needs: 'anonymous', menuOnly: true },
+  { id: 'access', label: 'Access…', needs: 'access', menuOnly: true },
   { id: 'box', label: 'Box…', button: 'Box', show: true, title: 'Box: a border around text (around the selected lines; in a quote or a list, around all of it)' },
   { id: 'edit', label: 'Edit the block at the cursor', button: 'Edit', key: 'E', show: true,
     title: 'Put the cursor in a citation, figure, equation, reference, break, or box' }
@@ -95,9 +95,9 @@ export const SYNONYMS = Object.freeze({
   comment: ['note', 'annotate', 'remark', 'feedback'], rule: ['hr', 'line', 'divider', 'separator'],
   'break-page': ['new page', 'page break'], 'break-column': ['new column'], 'break-section': ['new section', 'columns'],
   'break-wrap': ['clear', 'stop wrap', 'float'], box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
-  edit: ['open', 'change block'], anonymous: ['anonymise', 'anonymize', 'reviewer', 'blind review', 'access', 'audience'],
-  'reviewer-copy': ['anonymous', 'blind review', 'download'], anonymity: ['anonymous', 'blind review', 'self-citation'],
-  'audience-reviewers': ['anonymous', 'blind review', 'reviewer copy', 'audience'], 'audience-public': ['public copy', 'audience'],
+  edit: ['open', 'change block'], access: ['audience', 'reviewer', 'restrict', 'only', 'condition', 'blind review', 'members'],
+  'access-copy': ['download', 'reviewer copy', 'blind review', 'audience'], reveals: ['anonymize', 'blind review', 'self-citation', 'identity', 'reveal'],
+  'access-bar': ['audience', 'preview as', 'condition', 'view as'],
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
   versions: ['history', 'snapshots'], revert: ['undo all', 'go back', 'restore'], settings: ['document settings', 'preferences', 'options'],
@@ -136,8 +136,8 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'numbered', items: Object.freeze([at('equation', [R, M, C]), at('figure', [R, M, C]), at('table', [R, M, C])]) }),
     // Comment… with them (Randal's review of #143); in the context menu it's an added item at the top (comments.js).
     Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
-    // Anonymous wording (#134): a group of its own in the Insert menu, as the passage is for some readers only.
-    Object.freeze({ id: 'audience', items: Object.freeze([at('anonymous', [M])]) }),
+    // Access… (#134): a group of its own in the Insert menu, as the passage is for some readers only.
+    Object.freeze({ id: 'access', items: Object.freeze([at('access', [M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
       at('slot', [M], { label: 'Header or footer', submenu: Object.freeze(SLOTS.map(sl => 'slot-' + sl.path.replace('.', '-'))) }),

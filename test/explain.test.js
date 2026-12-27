@@ -3,7 +3,7 @@
 // keeps the no-narration rule (one sentence, no "Click", no "this chip").
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { audienceChips } from '../src/editor/audience.js';
+import { accessChips, findAccess } from '../src/editor/access.js';
 import { explainCitation, explainBreak, explainBox, explainBoxEnd, explainAccess, explainComment, explainFootnote, explainSlot,
   explainEquation, explainRef, explainTable, explainFigure, listWords, locatorWords, countWord } from '../src/editor/explain.js';
 import { findBreaks, breakChip } from '../src/editor/breaks.js';
@@ -68,25 +68,32 @@ test('a box: its opener and its end', () => {
   check(explainBoxEnd(plain.box), 'Ends the box opened above.');
 });
 
-test('an audience passage', () => {
-  check(explainAccess({ audience: 'reviewer' }), 'Only reviewers see this passage.');
-  check(explainAccess({ audience: ['editors', 'reviewers'] }), 'Only editors and reviewers see this passage.');
-  check(explainAccess({ audience: 'public' }), 'Everyone sees this passage.');
-  check(explainAccess({ otherwise: true }), 'Everyone not named in the cases above sees this passage.');
-  check(explainAccess({ end: true }), 'Ends the passage for some readers only.');
-  check(explainAccess({ options: [{ key: 'reviewers', value: 'An earlier study' }, { key: 'otherwise', value: 'Our earlier study' }] }),
-    'Reviewers read “An earlier study”; everyone else reads “Our earlier study”.');
-  check(explainAccess({ options: [{ key: 'otherwise', value: 'We thank the Example Trust.' }, { key: 'reviewers', value: '' }] }),
-    'Everyone else reads “We thank the Example Trust.”; reviewers read nothing here.');
+test('an access passage', () => {
+  const aud = (values, labels) => ({ condition: 'audience', conditionLabel: 'Audience', values, labels });
+  check(explainAccess({ terms: [aud(['reviewer'], ['Reviewer'])] }), 'Only readers whose audience is Reviewer see this passage.');
+  check(explainAccess({ terms: [aud(['reviewer', 'editor'], ['Reviewer', 'Editor']), { condition: 'medium', conditionLabel: 'Medium', values: ['print'], labels: ['Print'] }] }),
+    'Only readers whose audience is Reviewer or Editor and whose medium is Print see this passage.');
+  check(explainAccess({ terms: [aud(['a', 'b', 'c'])], next: true }), 'Otherwise, readers whose audience is a, b, or c see this passage.');
+  check(explainAccess({ terms: [{ condition: null, values: ['members'] }] }), 'Only readers with members (no condition named) see this passage.');
+  check(explainAccess({ otherwise: true }), 'Readers no case above matches see this passage.');
+  check(explainAccess({ end: true }), 'Ends the access passage.');
+  check(explainAccess({ options: [{ terms: [aud(['reviewer'], ['Reviewer'])], value: 'An earlier study' }, { otherwise: true, value: 'Our earlier study' }] }),
+    'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
+  check(explainAccess({ options: [{ otherwise: true, value: 'We thank the Example Trust.' }, { terms: [aud(['reviewer'])], value: '' }] }),
+    'Everyone else reads “We thank the Example Trust.”; readers whose audience is reviewer read nothing here.');
+  check(explainAccess({}), 'Marks a passage for readers it doesn’t name, kept as written.');
 });
 
-test('an audience passage: the chips Tidy view draws carry the sentence (#134 wired to explainAccess)', () => {
-  const inline = audienceChips('{access reviewers:"An earlier study" | otherwise:"Our earlier study"} found it.\n');
+test('an access passage: the chips Tidy view draws carry the sentence, with the app\'s labels', () => {
+  const host = { defaultCondition: 'groups', conditions: [{ id: 'groups', label: 'Group', values: [{ id: 'members', label: 'Members' }] },
+    { id: 'audience', label: 'Audience', values: [{ id: 'reviewer', label: 'Reviewer' }] }] };
+  const t1 = '{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"} found it.\n';
+  const inline = accessChips(t1, findAccess(t1, host));
   assert.equal(inline.length, 1);
-  assert.equal(inline[0].explain, 'Reviewers read “An earlier study”; everyone else reads “Our earlier study”.');
-  const block = audienceChips('{access case: members}\nMembers read this.\n{access otherwise}\nOthers read this.\n{access end}\n');
-  assert.deepEqual(block.map(c => c.explain), ['Only members see this passage.', 'Everyone not named in the cases above sees this passage.',
-    'Ends the passage for some readers only.']);
+  assert.equal(inline[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
+  const t2 = '{access case: members}\nMembers read this.\n{access otherwise}\nOthers read this.\n{access end}\n';
+  assert.deepEqual(accessChips(t2, findAccess(t2, host)).map(c => c.explain), ['Only readers whose group is Members see this passage.',
+    'Readers no case above matches see this passage.', 'Ends the access passage.']);
 });
 
 test('a comment: who, how many replies, urgent, resolved, and its end', () => {

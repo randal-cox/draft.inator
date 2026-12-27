@@ -10,7 +10,7 @@ is missing from this page (`tools/docs-check.js`).
 - **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
 - **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
-  `words.js`, `tables.js`, `breaks.js`, `print.js`, `audience.js`, `anonymity.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
+  `words.js`, `tables.js`, `breaks.js`, `print.js`, `access.js`, `reveals.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
   but expect it to change; ask for a host API instead (see [AGENTS.md](../AGENTS.md)).
@@ -25,8 +25,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures, audience }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans). `audience` (an audience or audiences: `{access …}` passages are chosen for it first, after comments are taken out; an anonymous copy, one for `reviewers`, leaves the front matter out too; the result's `audience` lists passages that can't be read, also in `crossref`; left out, the text is drawn as written), `access` (the host's grammar, as mountEditor's `access`). The result's `comments` is how many threads the text has |
-| `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). With `audience`, it throws an `AudienceError` when a passage can't be read (no copy is made), and an anonymous copy (`reviewers`) prints no `{author}`. See [Printing and PDF](editor.md#printing-and-pdf) |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures, access, conceal }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans). `access` (the reader: a value or values per condition, `{ audience: ['reviewer'] }`; `{access …}` passages are chosen for it first, after comments, by the one evaluator in [access.js](#accessjs), and its `conceal` applies: front-matter fields out, comments stripped even with `'mark'`; a passage that can't be read is left out and listed in the result's `access`, also in `crossref`; the result's `conceal` is what the copy conceals), `conditions` (the app's conditions: mountEditor's `access` option, or its `conditions` list; a text with passages and no conditions or context gets problems, never the passages as written). The result's `comments` is how many threads the text has |
+| `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). It throws an `AccessError` when an access passage can't be read (no copy is made), and a copy that conceals `authors` or `running` prints no `{author}`. See [Printing and PDF](editor.md#printing-and-pdf) |
+| `concealFrontMatter(text, conceal)` | A page's front matter as a copy that conceals some of it gets it: `front-matter` takes it out; `authors` its `author`, `authors`, and `byline`; `field:<name>` that field. One it can't change key by key goes whole |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
 | `notImageFile(src)` | Whether a figure source has a scheme of its own that isn't an image address (`js:chart`): such a source is never put in an `<img>` (the preview, the Figure form, Tidy view's card, and the caption review show a note instead). Paths and `http(s):`, `data:`, and `blob:` addresses are images |
@@ -59,7 +60,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `storageKey` | `string` | `localStorage` prefix for the recovery copy, uploads, and View choices. Off by default |
 | `versions` | `true \| { key?, limits?, timing? } \| store \| { store, timing? }` | Versions ([store interface](#version-store-interface)). `limits`: `keepAllHours` (24), `keepSittingsDays` (30), `keepWeekly` (true), `perDocumentBytes` (20 MB), `totalBytes` (200 MB), `maxVersions`. `timing`: `pause` (30 000 ms), `minWords` (20), `minWork` (120 000), `every` (300 000), `sittingGap` (1 800 000), `bigPaste` (200 words) |
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
-| `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges |
+| `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges (`accessZones` from access.js is a ready one) |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
 | `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `revert`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`). `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button) is on with versions, a host's store included, and absent without them: see [Revert](versions-and-save.md#revert) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
@@ -85,10 +86,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `fields` | `Array<object>` | Or the collection's fields directly (Sveltia's format) |
 | `entries` | `Record<string, Array<object>>` | Entries by collection, for relation, list, and order fields. Default `window.DRAFT_ENTRIES` |
 | `slug` | `string` | The page's slug (left out of its collection's other entries; names exports) |
-| `audiences` | `false \| Array<{ id, label?, audiences? }>` | View → Audience: the copies the preview can show (`audiences`: the audience names that copy reads as; default `[id]`). Default Public (`public`) and Reviewer copy (`reviewers`); with `reviewers` in the list come View → Audience → Reviewer copy, File → Download reviewer copy, Insert → Anonymous wording…, and Tools → Check anonymity…. Leave `reviewers` out for none of the reviewer items (`audienceOffers`). `false`: none of these, and the preview draws `{access …}` as written. A preview setting, never access control |
-| `insert` | `{ anonymous?: false }`, or `false` | `anonymous: false` (or `insert: false`) leaves out Insert → Anonymous wording… and Tools → Check anonymity… (its fixes write anonymous wording, inline), for a host whose grammar refuses the inline form; the reviewer copy stays while `reviewers` is in `audiences`. A passage already in the text still opens with Edit (⌘E) or its chip, and keeps its form. Default: on. Other keys are other Insert items (PR #135) |
-| `access` | `{ groups?: string[], acceptEarlier?: boolean }` | The host's `{access …}` grammar, used everywhere the editor reads passages (the preview, chips, copies, the check). `groups`: the audiences the site has (`['members', 'reviewers']`); any other name in a passage is a located problem, and no copy is made. `acceptEarlier: true`: cms.inator's earlier block spelling (`{only X}`, `{otherwise}`, `{end only}`, each a line of its own) is read as `{access X}`, `{access otherwise}`, `{access end}`, with a note (`notes`), not a problem; a text that mixes it with `{access …}` gets no leniency (every earlier marker is a problem, fails closed); `{anonymous …}` is never accepted. Default: no `groups` (any name), earlier spellings are problems |
-| `anonymity` | `{ authors?, sites? }` | For Tools → Check anonymity…: the authors (`["Ada Lovelace"]`, `"Lovelace, Ada"`, `{ given, family }`, or a function returning a list; added to the front matter's `author`/`authors`) and their own sites (`["example.org", "github.com/ada"]`, or a function) |
+| `insert` | `{ access?: false }`, or `false` | `access: false` (or `insert: false`) leaves out Insert → Access…. A passage already in the text still opens with Edit (⌘E) or its chip. Default: on, when the app declares access conditions. Other keys are other Insert items |
+| `access` | `{ conditions, defaultCondition?, forms?, identity?, findings? }` | The app's access conditions (data contract, "Access conditions"), read once when the editor opens; documents never declare them. `conditions`: `[{ id, label?, values: [{ id, label?, conceal? }], default? }]`. `defaultCondition`: the condition the bare form (`{access members}`) binds to; without it the bare form is a problem. `forms`: the forms the app accepts (`block`, `inline`, `case`, `qualified`, `bare`; default all): Insert → Access… offers only these, and a passage in another form is a located problem. `identity()`: `{ names, sites, terms }` for Tools → Check what this copy reveals…. `findings(copy)`: the app's own findings for a copy (`copy` is `{ text, context, revision, conceal }`; return `[{ message, start?, end?, text? }]` with offsets in `copy.text`, or a promise of them; findings for an older revision are dropped). With conditions come the Access bar over the preview (one dropdown per condition, never saved, never access control), File → Download this copy (.md), Insert → Access…, and Tools → Check what this copy reveals…. Without them, a passage in the text is a problem and is left out of the preview |
 
 ## The editor object
 
@@ -114,9 +113,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
-| `audienceText(id)` | The body (no front matter) for a copy in the Audience list (`'public'`, `'reviewers'`, …) or any audience name or names. Throws an `AudienceError` (`problems`, each with `line`, `column`, `message`) when a passage can't be read |
-| `audience` | Get or set the copy the preview shows (an Audience list id; `null` without the list). An unknown id throws a `RangeError` |
-| `checkAnonymity()` | Open Tools → Check anonymity… (with a reviewers copy in the list, and `insert.anonymous` not `false`) |
+| `accessText(context)` | The body (no front matter, no comments) as a copy for a reader: `context`, a value or values per condition (default, the Access bar's). Throws an `AccessError` (`problems`, each with `code`, `line`, `column`, `message`) when an access passage can't be read |
+| `access` | Get the Access bar's values (`{ audience: 'reviewer', medium: 'web' }`; `null` without access conditions), or set some or all of them (the preview follows). A condition or value the app doesn't declare throws a `RangeError` |
+| `checkReveals()` | Open Tools → Check what this copy reveals… (with access conditions) |
 | `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
 | `openComments()` | Open the Comments list (Tools → Comments…) |
 | `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
@@ -426,35 +425,45 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
-### audience.js
+### access.js
 
-The `{access …}` grammar (data contract, "Audience passages"), read and written in this one module. Pure.
-
-| Export | |
-|---|---|
-| `TAG`, `RESERVED`, `PUBLIC`, `REVIEWERS` | `'access'`; `case`, `otherwise`, `end`; the editor's two copies |
-| `findAudience(text, access)` | `{ items, problems, notes }`: every inline passage and block outside code, and every problem (located; an earlier spelling carries `rewrite`; an audience not in `access.groups` carries `audience`). `notes`: earlier spellings read under `access.acceptEarlier` |
-| `accessOptions(access)` | The `access` option made safe to read: `{ groups: Set \| null, acceptEarlier }` |
-| `audienceOffers(options)` | What the editor offers, from mountEditor's options: `{ copies, reviewer, anonymous }` (View → Audience's list; the reviewer copy or `null`; whether Anonymous wording… and Check anonymity… are offered) |
-| `resolveAudience(text, audience, access)`, `audienceText(text, audience, access)` | The text for an audience or audiences: `{ text, problems, notes }`, or the text (throws `AudienceError` on any problem) |
-| `audienceCopy(text, audience, access)`, `audienceCopyText(text, audience, access)` | A whole page as a file for an audience: front matter left out (it names the authors), comments taken out, then the passages chosen: `{ text, problems, notes }`, or the text (throws `AudienceError` on any problem). The editor's reviewer copy and `editor.audienceText` use it |
-| `isAnonymous(audience)` | Whether the audiences include `reviewers`: an anonymous copy, which also leaves out the front matter (in `renderArticle`), comment highlights, and `{author}` in headers and footers |
-| `AudienceError` | Its `problems`: `{ start, end, line, column, message }` |
-| `hasAudience(text)` | Cheap test: any passage, or an earlier spelling |
-| `inlineChoice(item, audience)`, `blockChoice(item, audience)`, `visibleRanges(text, audience)` | What a reader reads of a passage, and which stretches of the text they see |
-| `audienceZones(text, access)` | The `zones` option for merges, from this grammar |
-| `readInline(text, at)`, `writeInline(values, was)`, `writeBlock({ cases, otherwise, form })`, `quoteValue(v)` | Read and write passages; unchanged options kept as written |
-| `writeAnonymous(publicText, reviewText)`, `needsBlock(s)`, `describePassage(item, text)` | The Anonymous wording dialog's writing and reading |
-| `audienceChips(text)` | Tidy view's chips |
-
-### anonymity.js
+`{access …}` passages by the app's conditions (data contract, "Access conditions"): the one module that reads,
+writes, and evaluates them, used by `renderArticle`, `printDocument`, the preview, Print, Pages, export, counts, and
+downloads. Pure. The shared cases are in `test/fixtures/access-cases.json` ([access-cases.md](access-cases.md)).
 
 | Export | |
 |---|---|
-| `checkAnonymity(text, { authors, sites, works, keyword, audience, access })` | Places where the reviewer copy may still identify the authors: `[{ rule, start, end, text, message, fix }]`. Rules, no AI |
-| `ANONYMITY_RULES` | The rules and their headings, in order |
+| `TAG`, `RESERVED`, `ACCESS_FORMS`, `CONCEAL_KINDS` | `'access'`; `case`, `otherwise`, `end`; the forms a host can accept; the concealment kinds (and `field:<name>`) |
+| `accessCatalogue(host)` | The app's declaration made safe to read: `{ conditions: Map, defaultCondition, forms: Set \| null, problems, declared }` (`problems`: unknown concealment kinds, bad ids, a default that isn't a value) |
+| `parseSelector(src)`, `selectorText(terms)`, `selectorWords(terms, host)` | A selector (`audience:reviewer,editor medium:print`, or bare `members, studio`) as terms, back as written, and in words with the app's labels |
+| `hasAccess(text)` | Cheap test: any passage, earlier spelling, or near miss |
+| `parseAccess(text)` | Every passage and every problem of syntax alone (no host), as merges' zones use |
+| `findAccess(text, host)` | `{ items, problems, catalogue }`: every passage, its selectors bound to the app's conditions (`bound`), and every problem (located, with a `code`; an earlier spelling carries `rewrite`). An item with a problem is `bad` |
+| `readerContext(context, host)` | A reader's values made safe: `{ values: Map, problems, missing }` (declared defaults fill gaps) |
+| `selectorMatches(bound, ctx)`, `accessChoice(item, ctx, cat)`, `explainMatch(item, context, host)` | The evaluator: AND across conditions, OR within one; which case (first match) or option a reader gets; and why, in one sentence |
+| `concealFor(context, host)` | What a reader's copy conceals: every `conceal` of every value they have (a Set) |
+| `resolveAccess(text, context, host)`, `accessText(text, context, host)` | The copy for a reader: `{ text, problems, matches, segments, conceal }`, or the text (throws `AccessError` on any problem). A passage with a problem is left out for every reader |
+| `sourceOffset(segments, pos, end)` | A position in a copy as a position in the source |
+| `accessCopy(text, context, host)`, `accessCopyText(text, context, host)` | A whole page as a file for a reader: front matter left out, comments taken out, then the passages chosen. The editor's Download this copy and `editor.accessText` use it |
+| `AccessError` | Its `problems`: `{ code, start, end, line, column, message }` (`line` 0 and `where` for the catalogue or the context) |
+| `accessZones(text)` | The `zones` option for merges, from the syntax alone |
+| `readInline(text, at)`, `writeInline(values, was)`, `writeBlock({ cases, otherwise, form })`, `quoteValue(v)`, `needsBlock(s)` | Read and write passages; unchanged options kept as written |
+| `writeAlternative(selector, otherText, selectedText)`, `describePassage(item, text)` | Wording for one selector and everyone else (the check's fixes); a passage as the Access dialog edits it |
+| `accessChips(text, found)` | Tidy view's chips, naming the condition and values, with `explain` sentences |
+
+### reveals.js
+
+Tools → Check what this copy reveals…: rules, no AI.
+
+| Export | |
+|---|---|
+| `checkReveals(text, { context, host, identity, frontMatter, works, keyword, findings })` | What the copy for `context` may still reveal: `{ revision, conceal, findings: [{ rule, start, end, text, message, fix, revision }], copy }`. Names and identity terms, self-citations (flagged, never given a fix), phrases, sections, sites, and front-matter fields run only for a copy that conceals `authors` (or that field) |
+| `hostFindings(list, { segments, source }, revision)` | The app's findings (offsets in the copy) made safe and located in the source, bound to `revision` |
+| `accessRevision(text, context)` | The fingerprint findings are bound to: a stale one is dropped, never applied elsewhere |
+| `concealingSelector(context, host)` | The selector a one-click fix writes (each condition whose chosen value conceals something) |
+| `REVEAL_RULES` | The rules and their headings, in order |
 | `applyFix(text, finding)` | A finding's one-click fix: `{ text, start, end }`, or `null` when the text there changed |
-| `authorNames(list)`, `authorsFromFrontMatter(values)` | Authors as `{ full, family }` |
+| `personNames(list)`, `namesFromFrontMatter(values)` | Names as `{ full, family }` |
 
 ### box.js
 
@@ -713,7 +722,7 @@ ones; with no query, recent first, then menu order), `useRecent(list, id, max)`,
 the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's items; "Cites Bell 1992, page 94, shown as
 “Bell 1992, 94”."), `explainBreak(b)` (findBreaks' break), `explainBox(box)` and `explainBoxEnd(box)`, `explainAlign({ side, head, end })`
 (an align block's lines; "Centers the text down to its end line."),
-`explainAccess({ audience, otherwise, end, options })` (an `{access …}` passage's chips),
+`explainAccess({ terms, next, otherwise, end, options })` (an `{access …}` passage's chips: "Only readers whose audience is Reviewer see this passage."),
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
 `explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
 `explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."), and the
@@ -746,7 +755,7 @@ Exported for tests; open them through the editor, not directly.
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
-| `audience-dialog.js` | `openAnonymous(editor, passage)`, `openAnonymityCheck(editor, check, known)` |
+| `access-dialog.js` | `openAccessDialog(editor, passage, host, view)` (Insert → Access…: cases with the app's values, otherwise, only the app's `forms`), `openRevealCheck(editor, run)` (Tools → Check what this copy reveals…) |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, colour blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENCES` (the licence menu's standard licences), `licenceChoices(extra)` (those, then a host's `figures.licences`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
 | `toolbar-dialog.js` | `openToolbarDialog(editor)` (View → Toolbar → Customize…: `editor` is `{ el, root, rows, current, defaults, save(layout \| null), announce, focus }`; a disclosure per row, lines dragged by their grips, dividers added and removed), `reorderKey(state, key, focus, name)` (the keyboard's sortable list: `state` `{ order, lifted }`; Space or Enter picks up and drops, arrows, Home, and End move, Escape puts back; returns the next state with `handled` and `message`), `moveItem(list, from, to)`, `dropIndex(mids, y)` (where a dragged line lands), `rowSummary(items)` ("11 shown, 3 hidden") |

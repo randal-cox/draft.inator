@@ -19,7 +19,7 @@ test('the menus and rows, drawn from the one layout', () => {
   assert.deepEqual(['align-left', 'align-center', 'align-right', 'align-none'].map(id => commandDef(id).label), ['Left', 'Center', 'Right', 'No alignment']);
   assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page box | edit');
   assert.equal(show(layoutFor('insert', 'menu')),
-    'equation figure table | footnote citation reference comment | anonymous | rule break[break-page break-column break-section break-wrap] '
+    'equation figure table | footnote citation reference comment | access | rule break[break-page break-column break-section break-wrap] '
     + 'slot[slot-header-left slot-header-center slot-header-right slot-footer-left slot-footer-center slot-footer-right] box | edit');
   // Header or footer ▸ is the menu's only (Pages layout): never a button, nor offered in Customize….
   assert.ok(!rowChoices('insert').some(c => c.id.startsWith('slot-')));
@@ -33,9 +33,9 @@ test('the menus and rows, drawn from the one layout', () => {
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
   const off = new Set(['equation', 'figure', 'table', 'break-page', 'break-column', 'break-section', 'break-wrap', 'rule', 'box']);
   const has = id => !off.has(id) && !id.startsWith('slot-');
-  assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment | anonymous | edit');
-  // Anonymous wording… (#134) is the menu's only, there with a reviewer copy (needs: 'anonymous'); its group goes with it.
-  assert.equal(show(layoutFor('insert', 'menu', { has: id => has(id) && id !== 'anonymous' })), 'footnote citation reference comment | edit');
+  assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment | access | edit');
+  // Access… (#134) is the menu's only, there with the app's access conditions (needs: 'access'); its group goes with it.
+  assert.equal(show(layoutFor('insert', 'menu', { has: id => has(id) && id !== 'access' })), 'footnote citation reference comment | edit');
   assert.equal(show(layoutFor('insert', 'row', { has })), 'footnote citation reference comment | edit');
 });
 
