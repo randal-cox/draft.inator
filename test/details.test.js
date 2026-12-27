@@ -29,7 +29,7 @@ test('which fields the panel edits, and what it keeps as is', () => {
   assert.equal(shown.layout.edited, false);
 });
 
-test('relation choices come from the host\'s entries, labelled and sorted', () => {
+test('relation choices come from the host\'s entries, labeled and sorted', () => {
   const entries = { people: [{ slug: 'ben-ito', name: 'Ben Ito' }, { slug: 'ann-cox', name: 'Ann Cox' }, { name: 'No slug' }] };
   assert.deepEqual(relationOptions(fields[4], entries), [{ value: 'ann-cox', label: 'Ann Cox' }, { value: 'ben-ito', label: 'Ben Ito' }]);
   assert.deepEqual(relationOptions({ collection: 'topics', value_field: 'id', display_fields: ['{{fields.label}}', 'id'] }, { topics: [{ id: 't1', label: 'Ritual' }] }),

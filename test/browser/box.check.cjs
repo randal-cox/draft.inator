@@ -74,10 +74,10 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
     assert.equal(await dialog.locator('output').textContent(), '{box read-aloud | float:right}');
     assert.match(await dialog.locator('.di-box-stage .di-box').getAttribute('class'), /di-box-float-right/);
     await dialog.locator('details.di-disclosure', { hasText: 'Border & fill' }).locator('summary').click();
-    await dialog.getByLabel('Fill', { exact: true }).selectOption({ label: 'A CSS colour…' });
+    await dialog.getByLabel('Fill', { exact: true }).selectOption({ label: 'A CSS color…' });
     await page.keyboard.type('url(x)');
     await dialog.getByRole('button', { name: 'Insert' }).click();
-    assert.match(await dialog.locator('.di-boxdlg-problem').textContent(), /fill:/, 'an unsafe colour is refused');
+    assert.match(await dialog.locator('.di-boxdlg-problem').textContent(), /fill:/, 'an unsafe color is refused');
     await dialog.locator('input[aria-label="fill, custom value"]').fill('#e8f0d8');
     await dialog.getByRole('button', { name: 'Insert' }).click();
     await page.waitForTimeout(200);
@@ -122,7 +122,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
       label: d.querySelector('.di-disclosure-label').textContent, open: d.open, sum: d.querySelector('.di-disclosure-sum').textContent,
       fields: [...d.querySelectorAll('.di-boxdlg-field > label')].map(l => l.textContent) })));
     assert.deepEqual(groups, [
-      { label: 'Border & fill', open: false, sum: 'thin solid sky, fill sky', fields: ['Border', 'Border style', 'Border colour', 'Fill'] },
+      { label: 'Border & fill', open: false, sum: 'thin solid sky, fill sky', fields: ['Border', 'Border style', 'Border color', 'Fill'] },
       { label: 'Layout', open: false, sum: 'Full width, normal padding', fields: ['Width', 'Float', 'Align', 'Padding'] }]);
     assert.equal(await dialog.getByLabel('Title', { exact: true }).getAttribute('placeholder'), 'Default: the preset’s “Note”');
     assert.equal(await dialog.locator('.hint').count(), 0, 'no help lines under the fields');

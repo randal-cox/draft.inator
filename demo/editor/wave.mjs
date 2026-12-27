@@ -4,12 +4,12 @@
 // Ink is currentColor, so dark mode and print follow the page; presentation attributes only (no style attributes or
 // <style>), so it draws under a strict Content Security Policy.
 
-const COLOURS = { blue: '#3b7dd8', orange: '#d9822b', green: '#3a9a5b', purple: '#8e5fd0' };
+const COLORS = { blue: '#3b7dd8', orange: '#d9822b', green: '#3a9a5b', purple: '#8e5fd0' };
 const W = 640, H = 280, PAD = 36;
 const round = n => Math.round(n * 100) / 100;
 
-function draw({ amplitude, frequency, colour, style, bars }) {
-  const mid = H / 2, span = (H / 2 - PAD) * amplitude, x0 = PAD, x1 = W - PAD / 2, ink = COLOURS[colour] || COLOURS.blue;
+function draw({ amplitude, frequency, color, style, bars }) {
+  const mid = H / 2, span = (H / 2 - PAD) * amplitude, x0 = PAD, x1 = W - PAD / 2, ink = COLORS[color] || COLORS.blue;
   const y = t => mid - span * Math.sin(2 * Math.PI * frequency * t);
   let marks;
   if (style === 'bars') {
@@ -35,7 +35,7 @@ export const wave = {
   params: {
     amplitude: { type: 'number', min: 0, max: 1, step: 0.05, default: 0.8, label: 'Amplitude', help: 'How high the wave rises, as a share of the chart\'s half height.' },
     frequency: { type: 'number', min: 0.5, max: 8, step: 0.5, default: 2, label: 'Frequency', help: 'How many waves fit across the chart.' },
-    colour: { type: 'enum', choices: [{ value: 'blue', label: 'Blue' }, { value: 'orange', label: 'Orange' }, { value: 'green', label: 'Green' }, { value: 'purple', label: 'Purple' }], default: 'blue', label: 'Colour' },
+    color: { type: 'enum', choices: [{ value: 'blue', label: 'Blue' }, { value: 'orange', label: 'Orange' }, { value: 'green', label: 'Green' }, { value: 'purple', label: 'Purple' }], default: 'blue', label: 'Color' },
     style: { type: 'enum', choices: [{ value: 'line', label: 'A line' }, { value: 'bars', label: 'Bars' }], default: 'line', label: 'Drawn as' },
     bars: { type: 'integer', min: 4, max: 60, default: 24, label: 'Bars', help: 'How many bars, when drawn as bars.' }
   },

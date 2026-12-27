@@ -1,5 +1,5 @@
 // Tools → Word count (src/editor/wordcount.js) and the Tools menu (src/editor/tools-menu.js): the counting rules,
-// part by part; the selection; code, maths, and citations; the limit; the settings' layers; the front matter round trip
+// part by part; the selection; code, math, and citations; the limit; the settings' layers; the front matter round trip
 // of the word_count group; and that it all runs in plain Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,13 +71,13 @@ test('each part of the fixture, counted by its Markdown', () => {
   // Text with and a link and <one web address> (7). Code, footnote marks, and link addresses aren't words.
   assert.equal(words(r, 'body'), 19);
   assert.equal(words(r, 'quotes'), 4, 'a lazy line belongs to its quote');
-  assert.equal(words(r, 'captions'), 6, 'a figure\'s caption (its maths one word) and a table\'s title and caption; never alt or credit');
+  assert.equal(words(r, 'captions'), 6, 'a figure\'s caption (its math one word) and a table\'s title and caption; never alt or credit');
   assert.equal(words(r, 'tables'), 5, 'the cells, not the delimiter row');
   assert.equal(words(r, 'footnotes'), 5, 'a definition and its indented continuation');
   assert.equal(words(r, 'references'), 10, 'the References section (setext heading) and the list passed in');
   assert.equal(r.words, 19 + 4 + 4 + 4 + 6 + 5 + 5 + 10);
   assert.deepEqual(r.citations, { count: 1, words: 3, counted: false });
-  assert.deepEqual(r.maths, { inline: 2, displayed: 1 });
+  assert.deepEqual(r.math, { inline: 2, displayed: 1 });
   assert.equal(r.code, 2, 'a fenced block and a code span, not counted');
   assert.equal(r.limit, 0, 'the front matter is not read for settings here: the caller resolves them');
   assert.equal(r.selection, null);
@@ -115,10 +115,10 @@ test('citations count as their cue words, with prefix and page, in the part they
   assert.equal(wordCount(caption, { word_count: { captions: true } }).words, 1);
 });
 
-test('maths: inline is one word; displayed is not counted; code is never counted', () => {
+test('math: inline is one word; displayed is not counted; code is never counted', () => {
   const r = wordCount('Where $\\frac{a}{b}$ is big and $5 and $10 are prices.\n\n$$\nx + y\n$$\n\n`code here` ok\n\n```js\nlots of code\n```\n\n~~~\nmore\n~~~');
-  assert.equal(r.words, 10 + 1, 'Where <maths> is big and 5 and 10 are prices (10); ok');
-  assert.deepEqual(r.maths, { inline: 1, displayed: 1 });
+  assert.equal(r.words, 10 + 1, 'Where <math> is big and 5 and 10 are prices (10); ok');
+  assert.deepEqual(r.math, { inline: 1, displayed: 1 });
   assert.equal(r.code, 3);
 });
 
@@ -161,7 +161,7 @@ test('the selection: what\'s selected, by the same rules; clipped mid-paragraph;
   const all = wordCount(text, {}, { selection: { start: 0, end: text.length }, references: ['Not in a selection'] });
   assert.equal(all.selection.words, all.words - 0, 'everything selected: the same count (the works cited list is never selected)');
   assert.equal(all.selection.code, 1);
-  assert.equal(all.selection.maths.displayed, 1);
+  assert.equal(all.selection.math.displayed, 1);
   assert.equal(wordCount(text, {}, { selection: { start: 3, end: 3 } }).selection, null, 'an empty selection is none');
   // Positions are in the text as given, front matter and all.
   const fm = '---\na: b\n---\n';
@@ -433,11 +433,11 @@ test('Count\'s notes: only what applies to this text, short', () => {
     '{figure /a.png | caption:"A" | label:fig:a}\n\n$$x = 1$$\n\n`code`\n';
   const r = wordCount(text, {});
   const n = countNotes(r);
-  assert.deepEqual(n.topics, ['citations', 'cross-references', 'maths', 'code', 'figures']);
+  assert.deepEqual(n.topics, ['citations', 'cross-references', 'math', 'code', 'figures']);
   assert.deepEqual(n.notes, [
     '1 citation (2 cue words): not counted.',
     'A cross-reference counts as it reads: “Figure 2” is two words.',
-    'Maths in a sentence: one word each (1).',
+    'Math in a sentence: one word each (1).',
     '1 displayed equation: not counted.',
     'Code: not counted (1).',
     'Figures’ alt text and credits: not counted.'

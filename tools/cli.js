@@ -40,7 +40,7 @@ const USAGE = `Usage: draft-inator <cues|tags|works|migrate|check|comments> [opt
     --to WORD      The site's keyword (default: settings.keyword, else cite)
     --write        Rewrite the files instead (only the keyword and the field's name change)
 
-  check            Equations and cross-references: maths that doesn't parse, {ref …} to a missing label, and labels
+  check            Equations and cross-references: math that doesn't parse, {ref …} to a missing label, and labels
                    used twice (exit 1 if any)
 
   comments         Comments ({comment …}) in Markdown: each file's open and resolved threads, and their problems.

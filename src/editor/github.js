@@ -1,5 +1,5 @@
 /* draft.inator: save to GitHub the way Sveltia CMS's editorial workflow does, so Sveltia sees the drafts as its own.
-   One branch per entry, `cms/<collection>/<slug>`; one draft pull request on it, labelled `<prefix>draft`
+   One branch per entry, `cms/<collection>/<slug>`; one draft pull request on it, labeled `<prefix>draft`
    (`sveltia-cms/draft` by default); later saves add commits to that branch. People review and merge; this never
    merges. Plain browser JavaScript (fetch); the token is the signed-in writer's, given by the site.
 

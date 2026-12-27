@@ -48,6 +48,7 @@ These were proposals; most of what they describe is now built. Where they and th
 
 | Document | Status |
 |---|---|
+| [tag-language.md](tag-language.md) | The shared tag language for cite, draft, cms, docs, and the hosts, with an audit of every tag in use. Decided by Randal, 27 Dec 2026 |
 | [versions-and-save.md](versions-and-save.md) | Proposal, 24 Dec 2026. Built: versions, Save, the Versions list, Recently deleted, Find in versions, and two tabs (0.5 and 0.6) |
 | [merging.md](merging.md) | Proposal, 24 Dec 2026. The merge engine and merge view built (0.6) |
 | [document-settings.md](document-settings.md) | Proposal, 24 Dec 2026. Built in 0.6: numbering, words, placement, citations, bundles, What counts and limits, layout, and page (headers, footers, margins); captions and the other settings it proposes not yet |
@@ -64,4 +65,4 @@ Kept as a record. Don't build from them without checking the roadmap.
 | [cms-inator-prd.md](cms-inator-prd.md) | Another product's requirements (22 Dec 2026): cms.inator, which uses draft.inator |
 | [explore-scholarly-writing.md](explore-scholarly-writing.md) | Exploration only (#35): a scholarly writing environment |
 | [import-sketch.md](import-sketch.md) | Feasibility sketch, 20 Nov 2026: importing typed citations (built since, with cite.inator) |
-| [requests/](requests/) | Requests to cite.inator before 21 Nov 2026; since then they are GitHub issues labelled `cite.inator` |
+| [requests/](requests/) | Requests to cite.inator before 21 Nov 2026; since then they are GitHub issues labeled `cite.inator` |

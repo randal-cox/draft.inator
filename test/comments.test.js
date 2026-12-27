@@ -45,7 +45,7 @@ const STORE = `{comment threads}
 `;
 const PAGE = `# Title
 
-The {comment id:c1 | colour:blue | flag}bell tolls twice{comment end | id:c1} beneath the water.{comment point | id:c2}
+The {comment id:c1 | color:blue | flag}bell tolls twice{comment end | id:c1} beneath the water.{comment point | id:c2}
 
 \`{comment id:zz}\` in code is text, and so is this:
 
@@ -70,8 +70,8 @@ test('the grammar: openers, ends (with | or a space), points, the store, and any
   assert.match(C.readCommentTag('{comment}').problems[0], /needs its id/);
   assert.match(C.readCommentTag('{comment id:"a b"}').problems[0], /isn't a comment id/);
   // Unknown options are read and kept, in order.
-  const t = C.readCommentTag('{comment id:3 | colour:"blue" | flag | comment:"x"}');
-  assert.deepEqual(t.options.map(o => o.raw), ['id:3', 'colour:"blue"', 'flag', 'comment:"x"']);
+  const t = C.readCommentTag('{comment id:3 | color:"blue" | flag | comment:"x"}');
+  assert.deepEqual(t.options.map(o => o.raw), ['id:3', 'color:"blue"', 'flag', 'comment:"x"']);
   assert.equal(C.readCommentTag('{commentary id:3}'), null);
   assert.equal(C.readCommentTag('{comment:x}'), null, 'a namespace, not the comment tag');
 });
@@ -84,7 +84,7 @@ test('finding: anchors and threads; code, HTML comments, and other tags never re
   assert.deepEqual(f.problems, []);
   assert.equal(C.findComments('<!-- {comment id:a} -->').anchors.length, 0);
   assert.equal(C.findComments('{figure x | caption:"see {comment id:a}x"}').anchors.length, 0, 'inside another tag');
-  assert.equal(C.findComments('$\\text{comment id:a}$').anchors.length, 0, 'inside maths');
+  assert.equal(C.findComments('$\\text{comment id:a}$').anchors.length, 0, 'inside math');
 });
 
 test('round trip: reading changes nothing; the store written again is byte for byte; a second pass changes nothing', () => {
@@ -167,7 +167,7 @@ test('a store that is not JSON is reported, kept as written, and never rewritten
 
 test('stripComments: anchors and the store out, everything else byte for byte; an unclosed store fails closed', () => {
   const out = C.stripComments(PAGE);
-  assert.equal(out, PAGE.slice(0, PAGE.indexOf('\n\n{comment threads}')).replace('{comment id:c1 | colour:blue | flag}', '').replace('{comment end | id:c1}', '').replace('{comment point | id:c2}', '') + '\n');
+  assert.equal(out, PAGE.slice(0, PAGE.indexOf('\n\n{comment threads}')).replace('{comment id:c1 | color:blue | flag}', '').replace('{comment end | id:c1}', '').replace('{comment point | id:c2}', '') + '\n');
   assert.ok(out.includes('`{comment id:zz}`') && out.includes('{comment id:yy}'), 'code is never read');
   assert.ok(out.includes('comment:"writer\'s own note on the figure"'), 'the comment: option belongs to its tag');
   assert.equal(C.stripComments('A\n{comment id:a}\nB\n{comment end | id:a}\nC\n'), 'A\nB\nC\n', 'a tag alone on its line goes with the line');
@@ -354,17 +354,19 @@ test('messages: injection attempts stay text; only absolute http(s) links become
 });
 
 // ---------- People (people.js) and avatars ----------
-test('people: looked up by actor id, then name; initials and colour worked out; models marked; unsafe pictures refused', async () => {
+test('people: looked up by actor id, then name; initials and color worked out; models marked; unsafe pictures refused', async () => {
   const P = await import('../src/editor/people.js');
   assert.equal(P.initialsOf('Mara Ellison'), 'ME');
   assert.equal(P.initialsOf('Ada'), 'A');
   assert.equal(P.initialsOf('jun park-lee'), 'JL');
   assert.equal(P.initialsOf('  '), '?');
-  assert.equal(P.colourIndex('Mara Ellison'), P.colourIndex(' mara ellison '));
-  assert.ok(P.colourIndex('Jun Park') >= 0 && P.colourIndex('Jun Park') < P.AVATAR_COLOURS);
-  const people = { 'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.svg' }, 'Jun Park': { initials: 'JP', colour: '#0f766e' }, bot: { kind: 'model' } };
-  assert.deepEqual(P.personOf('Mara E.', people, { id: 'mara-ellison' }), { name: 'Mara Ellison', initials: 'ME', colour: P.colourIndex('Mara Ellison'), avatar: '/people/mara.svg', kind: null, model: false });
-  assert.equal(P.personOf('Jun Park', people).colour, '#0f766e');
+  assert.equal(P.colorIndex('Mara Ellison'), P.colorIndex(' mara ellison '));
+  assert.ok(P.colorIndex('Jun Park') >= 0 && P.colorIndex('Jun Park') < P.AVATAR_COLORS);
+  const people = { 'mara-ellison': { name: 'Mara Ellison', avatar: '/people/mara.svg' }, 'Jun Park': { initials: 'JP', color: '#0f766e' }, bot: { kind: 'model' } };
+  assert.deepEqual(P.personOf('Mara E.', people, { id: 'mara-ellison' }), { name: 'Mara Ellison', initials: 'ME', color: P.colorIndex('Mara Ellison'), avatar: '/people/mara.svg', kind: null, model: false });
+  assert.equal(P.personOf('Jun Park', people).color, '#0f766e');
+  // US spelling only (Randal, 26 Dec 2026): a person's colour isn't read; the color comes from the name, as with none.
+  assert.equal(P.personOf('Jun Park', { 'Jun Park': { colour: '#0f766e' } }).color, P.colorIndex('Jun Park'));
   assert.equal(P.personOf('Jun Park', people).avatar, '');
   assert.equal(P.personOf('Review bot', people, { id: 'bot' }).model, true);
   assert.equal(P.personOf('Someone new', people).initials, 'SN');

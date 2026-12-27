@@ -1,6 +1,6 @@
 /* The demo's look switch (look.js): a reviewing hack, not a feature of the editor. Each look sets only the custom
    properties the editor documents (docs/api.md, "CSS custom properties") on .di-editor; anything in src/ that keeps
-   its own colour whatever the look is a colour that ignores the host. Plain sets none, so the editor shows its own
+   its own color whatever the look is a color that ignores the host. Plain sets none, so the editor shows its own
    defaults, as a host that sets nothing would see it. The selectors start at html, so they win over editor.css's
    .di-editor and .di-editor[data-di-theme] rules. */
 
@@ -63,7 +63,7 @@ html[data-mode="dark"] { color-scheme: dark; }
 html[data-mode="system"] { color-scheme: light dark; }
 html[data-look] body { background: var(--look-page, Canvas); color: CanvasText; }
 
-/* The switch itself: one thin strip above the editor, in neutral system colours so it never takes a look's side. */
+/* The switch itself: one thin strip above the editor, in neutral system colors so it never takes a look's side. */
 html, body { height: 100%; }
 body { display: flex; flex-direction: column; }
 body > #editor.di-editor { flex: 1 1 auto; height: auto; min-height: 0; }

@@ -13,11 +13,11 @@ recognition, the opaque-range input, and the review classifier.
 - **Projection.** Draft turns the .docx into one Markdown string, plus `regions` and a `revision`:
   - `regions: [{ kind, start, end, original? }]`, where `kind` is `math`, `figure`, `caption`, or `code`;
   - offsets are zero-based UTF-16 code units, end-exclusive, over that exact string, never positions in the .docx;
-  - regions may nest (a caption holding maths);
+  - regions may nest (a caption holding math);
   - `revision` is a hash of the exact string, and any change to the string invalidates every result.
-- **Analysers** each get `(text, regions, revision)` and return `{ revision, edits, records, diagnostics }`:
+- **Analyzers** each get `(text, regions, revision)` and return `{ revision, edits, records, diagnostics }`:
   - `edits: [{ start, end, replacement, owner }]`;
-  - an analyser never writes the text.
+  - an analyzer never writes the text.
 - **cite** takes `opaque: [{ start, end }]`, the `math` and `code` regions:
   - it validates them whole: integers within bounds, sorted, non-overlapping; it refuses bad input, never clamping or
     guessing;
@@ -37,15 +37,15 @@ Built in the test from XML strings, the way `test/docx.test.js` already builds o
 1. **Title:** `Saturation in small interview studies`
 2. **Authors:** `A. Rivera`, superscript `1`, `, B. Okafor`, superscript `2` (`w:vertAlign w:val="superscript"`)
 3. **Affiliations:** superscript `1` + ` Example University; `, then superscript `2` + ` Sample Institute`
-4. **Prose with inline maths and citations:** `Earlier work (Bell, 1992) set a rule: stop when ` + maths `n` +
-   ` interviews show nothing new, for ` + maths `p ≥ 0.10` + ` (Turner, 1969, p. 12).`
-5. **A displayed, numbered equation, Google Docs style:** a tab, maths `n ≥ ln(1−C) / ln(1−p)` (a real `m:f`
+4. **Prose with inline math and citations:** `Earlier work (Bell, 1992) set a rule: stop when ` + math `n` +
+   ` interviews show nothing new, for ` + math `p ≥ 0.10` + ` (Turner, 1969, p. 12).`
+5. **A displayed, numbered equation, Google Docs style:** a tab, math `n ≥ ln(1−C) / ln(1−p)` (a real `m:f`
    fraction), a tab, `(Eq 1)`
 6. **A reference to it:** `As Eq. 1 shows, the number grows slowly.`
 7. **A deliberate overlap:** `This is the usual bound (Eq. 1; Bell, 1992).`
-8. **Maths that looks like a citation:** `The pair ` + maths `(Mason, 2010)` + ` is a coordinate, not a source.`
+8. **Math that looks like a citation:** `The pair ` + math `(Mason, 2010)` + ` is a coordinate, not a source.`
 9. **A figure:** an image paragraph (`w:drawing` pointing at `image1.png`, with `wp:docPr descr=""`, so no alt text)
-10. **Its caption** (style `Caption`): `Figure 1. Sample size against ` + maths `p` + ` (Guest et al., 2006).`
+10. **Its caption** (style `Caption`): `Figure 1. Sample size against ` + math `p` + ` (Guest et al., 2006).`
 11. **A reference to the figure:** `Figure 1 shows the curve.`
 12. **Heading** `References`, then four entries:
     - `Bell, C. (1992). Ritual theory, ritual practice. Oxford University Press.`
@@ -53,7 +53,7 @@ Built in the test from XML strings, the way `test/docx.test.js` already builds o
     - `Mason, M. (2010). Sample size and saturation in PhD studies. Forum: Qualitative Social Research, 11(3).`
     - `Turner, V. (1969). The ritual process. Aldine.`
 
-Mason 2010 is listed but cited only inside maths (paragraph 8), so it must end up unused, not cited.
+Mason 2010 is listed but cited only inside math (paragraph 8), so it must end up unused, not cited.
 
 ## The expected projection
 
@@ -87,7 +87,7 @@ Bell, C. (1992). …
 ```
 
 **Regions** (the test computes the offsets; listed here by their text):
-- `math`: each `$…$` and the `$$…$$`, including the one in the figure caption. The caption's maths nests inside the
+- `math`: each `$…$` and the `$$…$$`, including the one in the figure caption. The caption's math nests inside the
   caption region.
 - `figure`: the whole `{figure …}` line.
 - `caption`: the caption's value inside the quotes.
@@ -101,7 +101,7 @@ Bell, C. (1992). …
 
 ## The expected proposals
 
-All three analysers run on the same revision.
+All three analyzers run on the same revision.
 
 **cite** (citation recognition, with the `math` regions opaque):
 - `(Bell, 1992)` in paragraph 4 becomes a citation of Bell 1992.
@@ -171,5 +171,5 @@ as `onRecords` already must since #54.
 Two decisions are for Randal:
 - **Superscript as `<sup>`**, not Pandoc's `^1^`: cite's projection already maps exact attribute-free tags, and every
   Markdown renderer passes them.
-- **How a caption holds a citation or maths with braces:** for example, the Figure block reading a quoted value with
+- **How a caption holds a citation or math with braces:** for example, the Figure block reading a quoted value with
   balanced `{…}` inside. This changes what the block reads.

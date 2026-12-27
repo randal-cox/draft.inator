@@ -153,7 +153,7 @@ test('a figure source that isn\'t an image address (js:…) is never put in an <
   assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
 });
 
-test('a backtick in one table cell and one in another make no code span: the reference and maths between them are drawn', () => {
+test('a backtick in one table cell and one in another make no code span: the reference and math between them are drawn', () => {
   const r = renderArticle('$$x$$ {#eq:one}\n\n| h1 | h2 | h3 |\n|---|---|---|\n| a ` | {ref eq:one} and $y$ | b ` |', { render: s => s });
   assert.match(r.html, /\| a ` \| <a class="di-ref" href="#eq:one">Eq\. 1<\/a> and <span class="di-math">/);
   assert.doesNotMatch(r.html, /\{ref eq:one\}/);
@@ -166,7 +166,7 @@ test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints s
   const { COMMAND_DEFS, layoutFor, buttonText, glyphName } = await import('../src/editor/commands.js');
   const inRow = new Set(['format', 'insert'].flatMap(r => layoutFor(r, 'row').flatMap(g => g.items.map(i => i.id))));
   const glyphs = COMMAND_DEFS.filter(d => d.glyph && inRow.has(d.id)).map(d => [d.id, buttonText(d).name]);
-  assert.deepEqual(glyphs, [['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['strike', 'Strikethrough'],
+  assert.deepEqual(glyphs, [['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['underline', 'Underline'], ['strike', 'Strikethrough'],
     ['sup', 'x², Superscript'], ['sub', 'x₂, Subscript']]);
   for (const d of COMMAND_DEFS.filter(x => x.glyph)) {
     const name = buttonText(d).name;

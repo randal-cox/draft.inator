@@ -4,7 +4,7 @@
 //   node test/browser/drag-chips.check.cjs       (DRAFT_URL=… for another address; SHOT=file.png for a screenshot)
 // It needs Playwright (require('playwright')) with its Chromium. Under the demo's strict Content Security Policy:
 // dragging a citation chip into another sentence (the drop marker shows; the tag's bytes are kept), dragging a
-// {break page} chip to another paragraph gap, one Undo per move, Escape cancelling a drag, a click still opening the
+// {break page} chip to another paragraph gap, one Undo per move, Escape canceling a drag, a click still opening the
 // form, a box's start refused below its end, Alt+Shift+Arrow moving a chip and saying so, and footnotes: a reference
 // shows its number, a click (or Enter) goes to its note, the note's chip goes back, a reference drags, Find marks them,
 // and plain view shows them as written (FNSHOT=file.png for a screenshot of the footnote chips).
@@ -67,7 +67,7 @@ const middle = async loc => { const b = await loc.boundingBox(); return { x: b.x
     await d.waitFor({ timeout: 3000 });
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
-    assert.equal(await text(page), TEXT, 'opening and cancelling changes nothing');
+    assert.equal(await text(page), TEXT, 'opening and canceling changes nothing');
   });
 
   await check('dragging a citation chip into another sentence moves its exact text, with a drop marker', async () => {

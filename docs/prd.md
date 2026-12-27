@@ -62,7 +62,7 @@ A set of **blocks** for Sveltia CMS's text editor, plus the **build-side rendere
 | # | Block | Must | Saves as |
 |---|---|---|---|
 | 1 | **Cite** (done, 0.1) | Search works by author, title, or year; several works per citation; page, prefix, form, topics; the note from citation.inator; existing markers open in the form; round-trip safe | `{cite id \| note:"…" \| …}` |
-| 2 | **Figure** | Upload or choose an image; alt text (required), caption, credit, licence; alignment (left, right, center, wide, full); width (third, half, two thirds, full); wrap or not; writes a provenance record | `{figure …}` |
+| 2 | **Figure** | Upload or choose an image; alt text (required), caption, credit, license; alignment (left, right, center, wide, full); width (third, half, two thirds, full); wrap or not; writes a provenance record | `{figure …}` |
 | 3 | **Table** | Header row, caption; simple tables in the editor, raw HTML as an escape hatch | Markdown table in `{table …}` |
 | 4 | **Embed** | YouTube or Vimeo by address; privacy player (no third-party load until play) | `{video youtube:ID}` |
 | 5 | **Callout and pull quote** | Note, warning, pull quote, in the site's styles | `{callout …}` |
@@ -80,7 +80,7 @@ A set of **blocks** for Sveltia CMS's text editor, plus the **build-side rendere
 - **Works editable in the CMS.** One file per work, so writers can add a work they want to cite, with its topics and
   kind. (korazonresearch.org did this on 21 Nov 2026: `content/references/<id>.yml`.)
 - **Import** (stretch): paste an essay with APA or Chicago citations and a reference list; get markers and new
-  records, after a review table. Feasibility and division of labour with citation.inator: `docs/import-sketch.md`
+  records, after a review table. Feasibility and division of labor with citation.inator: `docs/import-sketch.md`
   (citation.inator F4).
 
 ### Articles, metadata, and access
@@ -117,7 +117,7 @@ checks it, and the host enforces reading (Randal, 21 Nov 2026).
 
 ## Open questions
 
-1. ~~**Licence.**~~ Decided: MIT, as citation.inator, so anyone can take it (Randal, 21 Nov 2026).
+1. ~~**License.**~~ Decided: MIT, as citation.inator, so anyone can take it (Randal, 21 Nov 2026).
 2. **Renderer language.** korazonresearch.org renders in Python; most static-site builders are JavaScript. Ship JS
    renderers and keep the Python ones in the host? Both?
 3. **Packaging.** Vendored tarball (as korazonresearch.org takes citation.inator) or npm? Decided in part (Randal,

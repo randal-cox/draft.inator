@@ -14,7 +14,7 @@
 // the keyboard); a single renderer is named in plain text ("Draws: Wave"), not a select, and a dialog select has one border and a ring only from the keyboard (Randal, Safari, 25 Dec 2026); short labels ("Alt text"), each explanation a placeholder and hover title; alt text, caption, and label always in view
 // (Randal: a disclosure never hides a required field), and Save's complaint beside the buttons; Credit, Layout, and
 // Settings are disclosures with summaries, their state remembered, opened and marked "Needs a fix" for a problem
-// inside; the licence menu fills the field; and the dialog has two panels (the form; How it looks and What it writes, which is the tag exactly), stacked when narrow, for an image and
+// inside; the license menu fills the field; and the dialog has two panels (the form; How it looks and What it writes, which is the tag exactly), stacked when narrow, for an image and
 // for a live figure. SHOT_IMAGE and SHOT_LIVE save the two at 1400×900, scale 2, in the Inator look.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -85,17 +85,17 @@ const footerInView = page => page.evaluate(() => {
     assert.equal(altLabel, 'Alt text (required)');
     assert.match(await dialog.locator('.di-jsfig-describe textarea').first().getAttribute('placeholder'), /what the figure shows/i);
     assert.match(await dialog.locator('.di-jsfig-describe textarea').first().getAttribute('title'), /can't see it/);
-    // A dialog select (the colour setting): drawn like the editor's others (no browser arrow, a firmer edge, a drawn
+    // A dialog select (the color setting): drawn like the editor's others (no browser arrow, a firmer edge, a drawn
     // chevron), with no ring after a click (Safari and Chromium match :focus-visible on one, Randal saw it doubled)
     // and one ring over its border from the keyboard.
-    const look = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById('di-jsfig-p-colour')); return { appearance: cs.appearance, image: cs.backgroundImage }; });
+    const look = await page.evaluate(() => { const cs = getComputedStyle(document.getElementById('di-jsfig-p-color')); return { appearance: cs.appearance, image: cs.backgroundImage }; });
     assert.equal(look.appearance, 'none');
     assert.match(look.image, /linear-gradient/);
     const ring = () => page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return { id: document.activeElement.id, outline: cs.outlineStyle, offset: cs.outlineOffset, border: cs.borderTopWidth }; });
-    await page.locator('#di-jsfig-p-colour').click();
-    assert.deepEqual(await ring(), { id: 'di-jsfig-p-colour', outline: 'none', offset: '2px', border: '1px' }, 'no ring after a click');
+    await page.locator('#di-jsfig-p-color').click();
+    assert.deepEqual(await ring(), { id: 'di-jsfig-p-color', outline: 'none', offset: '2px', border: '1px' }, 'no ring after a click');
     await page.locator('#di-jsfig-p-frequency').focus(); await page.keyboard.press('Tab');
-    assert.deepEqual(await ring(), { id: 'di-jsfig-p-colour', outline: 'solid', offset: '-1px', border: '1px' }, 'one ring, over the border, from the keyboard');
+    assert.deepEqual(await ring(), { id: 'di-jsfig-p-color', outline: 'solid', offset: '-1px', border: '1px' }, 'one ring, over the border, from the keyboard');
     assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), '', 'settings open when inserting');
     assert.equal(await dialog.locator('details.di-jsfig-layout').getAttribute('open'), null, 'layout closed by default');
     await page.waitForSelector('.di-jsfig-shown svg');
@@ -109,11 +109,11 @@ const footerInView = page => page.evaluate(() => {
     assert.equal(await page.locator('#di-jsfig-p-frequency').getAttribute('aria-invalid'), 'true');
     assert.match(await page.locator('#di-jsfig-p-frequency-err').textContent(), /largest it can be is 8/);
     await page.locator('#di-jsfig-p-frequency').fill('3');
-    await page.locator('#di-jsfig-p-colour').selectOption('green');
+    await page.locator('#di-jsfig-p-color').selectOption('green');
     const alt = dialog.locator('.di-jsfig-describe textarea').first();
     await alt.fill('A green wave');
     const out = await dialog.locator('output.di-code').textContent();
-    assert.equal(out, '{figure js:wave | alt:"A green wave" | label:fig:wave | amplitude:.3 | frequency:3 | colour:green | style:line | bars:24}');
+    assert.equal(out, '{figure js:wave | alt:"A green wave" | label:fig:wave | amplitude:.3 | frequency:3 | color:green | style:line | bars:24}');
     await page.waitForTimeout(250);
     if (process.env.SHOT_DIALOG) await page.screenshot({ path: process.env.SHOT_DIALOG });
     await dialog.locator('button[type=submit]').click();
@@ -157,7 +157,7 @@ const footerInView = page => page.evaluate(() => {
     const { text: original, line } = await editFirstWave(page);
     const dialog = page.locator('dialog.di-jsfig-dialog[open]');
     assert.equal(await dialog.locator('details.di-jsfig-settings').getAttribute('open'), null, 'settings closed when editing');
-    assert.equal(await dialog.locator('details.di-jsfig-settings .di-jsfig-sum').textContent(), 'amplitude .60, frequency 2, colour blue, style line, bars 24');
+    assert.equal(await dialog.locator('details.di-jsfig-settings .di-jsfig-sum').textContent(), 'amplitude .60, frequency 2, color blue, style line, bars 24');
     assert.equal(await dialog.locator('details.di-jsfig-layout .di-jsfig-sum').textContent(), 'Center, full width');
     await page.waitForSelector('.di-jsfig-shown svg');
     if (process.env.SHOT_CLOSED) await page.screenshot({ path: process.env.SHOT_CLOSED });
@@ -279,23 +279,23 @@ const footerInView = page => page.evaluate(() => {
     await context.close();
   });
 
-  await check('The licence menu fills the field (the standard licences and the host\'s), free text still works, and What it writes is the tag exactly', async () => {
+  await check('The license menu fills the field (the standard licenses and the host\'s), free text still works, and What it writes is the tag exactly', async () => {
     const { page, context } = await open(browser, '?versions=off&tidy=off');
     await page.evaluate(() => { window.draftEditor.text = '# Live\n\nSome text.\n'; });
     const dialog = await insertFigure(page);
     await dialog.locator('.di-jsfig-image select').selectOption('/uploads/red-mask.png');
     await dialog.locator('.di-jsfig-describe textarea').nth(0).fill('A red mask');
     await dialog.locator('details.di-jsfig-credit > summary').click();
-    const button = dialog.locator('.di-licence-button');
+    const button = dialog.locator('.di-license-button');
     assert.equal(await button.getAttribute('aria-haspopup'), 'menu');
     await button.click();
     assert.equal(await button.getAttribute('aria-expanded'), 'true');
-    const items = await dialog.locator('.di-licence-menu [role=menuitemradio]').allTextContents();
+    const items = await dialog.locator('.di-license-menu [role=menuitemradio]').allTextContents();
     assert.deepEqual(items, ['CC BY 4.0', 'CC BY-SA 4.0', 'CC BY-NC 4.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC0 1.0', 'Public domain', 'All rights reserved', 'Used with permission']);
-    await dialog.locator('.di-licence-menu [role=menuitemradio]', { hasText: 'CC BY-SA 4.0' }).click();
-    const licence = dialog.locator('.di-licence-row input');
-    assert.equal(await licence.inputValue(), 'CC BY-SA 4.0');
-    assert.equal(await dialog.locator('.di-licence-menu').isHidden(), true, 'the menu closes');
+    await dialog.locator('.di-license-menu [role=menuitemradio]', { hasText: 'CC BY-SA 4.0' }).click();
+    const license = dialog.locator('.di-license-row input');
+    assert.equal(await license.inputValue(), 'CC BY-SA 4.0');
+    assert.equal(await dialog.locator('.di-license-menu').isHidden(), true, 'the menu closes');
     let out = await dialog.locator('output.di-jsfig-tag').textContent();
     assert.match(out, /\| licence:"CC BY-SA 4\.0"/, out);
     // From the keyboard: Down opens it on the current one, Down again and Enter picks the next; Escape closes it.
@@ -304,12 +304,12 @@ const footerInView = page => page.evaluate(() => {
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'CC BY-SA 4.0');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    assert.equal(await licence.inputValue(), 'CC BY-NC 4.0');
+    assert.equal(await license.inputValue(), 'CC BY-NC 4.0');
     await button.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
-    assert.equal(await dialog.locator('.di-licence-menu').isHidden(), true);
+    assert.equal(await dialog.locator('.di-license-menu').isHidden(), true);
     assert.ok(await page.locator('dialog.di-jsfig-dialog[open]').count(), 'Escape closed the menu, not the dialog');
     // Free text still works.
-    await licence.fill('Used by kind permission of the Pitt Rivers Museum');
+    await license.fill('Used by kind permission of the Pitt Rivers Museum');
     out = await dialog.locator('output.di-jsfig-tag').textContent();
     assert.match(out, /licence:"Used by kind permission of the Pitt Rivers Museum"/);
     assert.match(await dialog.locator('details.di-jsfig-credit .di-jsfig-sum').textContent(), /Pitt Rivers/);
@@ -407,7 +407,7 @@ const footerInView = page => page.evaluate(() => {
       assert.deepEqual(caps.map(c => c.trim()), ['Figure 1.', 'Figure 2.', 'Figure 3.', 'Figure 4.']);
       assert.equal(await page.locator('article.di-article svg[data-draft-figure]').count(), 2);
       assert.match(await page.locator('article.di-article .di-jsfig-missing').textContent(), /Needs js:contamination/);
-      // Ink is currentColor: the axis labels are the preview's own text colour, in either mode.
+      // Ink is currentColor: the axis labels are the preview's own text color, in either mode.
       const [ink, text] = await page.evaluate(() => [getComputedStyle(document.querySelector('article.di-article svg text')).fill, getComputedStyle(document.querySelector('article.di-article figure.js-figure')).color]);
       assert.equal(ink, text);
       const svg = await page.evaluate(() => window.draftEditor.figureSVG('fig:bars'));
