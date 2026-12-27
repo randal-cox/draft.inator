@@ -51,6 +51,12 @@ test('title and counts', () => {
   assert.equal(r.citations, 1);
 });
 
+test('counts: a citation in a figure\'s caption is counted, as Tools → Word count… counts it', () => {
+  const r = renderArticle('{figure /a.png | alt:"x" | caption:"Masks {cite bell-1992-ritual}"}\n\nText {cite bell-1992-ritual}.', { render: md });
+  assert.equal(r.citations, 2);
+  assert.equal(r.figures, 1);
+});
+
 test('a block that is not enabled is skipped: its tags stay as text', async () => {
   const r = renderArticle('A {cite bell-1992-ritual}.\n\n{figure /a.png | alt:"x"}', { render: md, blocks: ['citation'] });
   assert.equal(r.citations, 1);
@@ -131,4 +137,43 @@ test('a cue written with &quot; in HTML compiles as one written with quotes (#55
   const encoded = compileHTML('<p>A {cite bell-1992-ritual | cue:&quot;Bell 1992&quot; | locator:&quot;p. 12&quot;}.</p>', cache, opts);
   assert.deepEqual(encoded.diagnostics, []);
   assert.equal(strip(encoded.html), strip(plain.html));
+});
+
+test('a figure source that isn\'t an image address (js:…) is never put in an <img>', async () => {
+  const { notImageFile } = await import('../src/editor/editor.js');
+  for (const s of ['js:contamination', 'chart:x', 'javascript:alert(1)']) assert.ok(notImageFile(s), s);
+  for (const s of ['/uploads/a.png', 'a.png', 'https://x.org/a.png', 'http://x/a', 'data:image/png;base64,AA', 'blob:https://x/1', '']) assert.ok(!notImageFile(s), s);
+  const r = renderArticle('{figure js:contamination | alt:"A chart" | caption:"Cap"}', { render: md, imageURL: p => p });
+  assert.doesNotMatch(r.html, /<img/);
+  assert.match(r.html, /Needs js:contamination/);   // a live figure whose renderer isn't on the page
+  const other = renderArticle('{figure chart:x | alt:"A chart"}', { render: md, imageURL: p => p });
+  assert.doesNotMatch(other.html, /<img/);
+  assert.match(other.html, /chart:x isn't an image file/);
+  assert.equal(globalThis.window.DraftForms.imageLoadable('js:contamination'), false);
+  assert.equal(globalThis.window.DraftForms.imageLoadable('/uploads/a.png'), true);
+});
+
+test('a backtick in one table cell and one in another make no code span: the reference and maths between them are drawn', () => {
+  const r = renderArticle('$$x$$ {#eq:one}\n\n| h1 | h2 | h3 |\n|---|---|---|\n| a ` | {ref eq:one} and $y$ | b ` |', { render: s => s });
+  assert.match(r.html, /\| a ` \| <a class="di-ref" href="#eq:one">Eq\. 1<\/a> and <span class="di-math">/);
+  assert.doesNotMatch(r.html, /\{ref eq:one\}/);
+});
+
+// The toolbar's buttons (commands.js, drawn by editor.js): a button that shows a glyph is named starting with it, as
+// the Equation palette's keys are (WCAG 2.5.3, Label in Name), and a hint goes in the tooltip, never in the name. The
+// DOM itself is checked in a browser: test/browser/toolbar-names.check.cjs.
+test('toolbar names: glyph buttons say their glyph ("x², Superscript"); hints stay out of names', async () => {
+  const { COMMAND_DEFS, layoutFor, buttonText, glyphName } = await import('../src/editor/commands.js');
+  const inRow = new Set(['format', 'insert'].flatMap(r => layoutFor(r, 'row').flatMap(g => g.items.map(i => i.id))));
+  const glyphs = COMMAND_DEFS.filter(d => d.glyph && inRow.has(d.id)).map(d => [d.id, buttonText(d).name]);
+  assert.deepEqual(glyphs, [['heading', 'Heading'], ['bold', 'Bold'], ['italic', 'Italic'], ['strike', 'Strikethrough'],
+    ['sup', 'x², Superscript'], ['sub', 'x₂, Subscript']]);
+  for (const d of COMMAND_DEFS.filter(x => x.glyph)) {
+    const name = buttonText(d).name;
+    assert.ok(name.startsWith(d.glyph) || name.includes(d.glyph), `${name} holds what the button shows, ${d.glyph}`);
+  }
+  assert.equal(glyphName('H1', 'Heading 1'), 'H1, Heading 1');
+  for (const d of COMMAND_DEFS) assert.doesNotMatch(buttonText(d).name, /\(/, `${d.id}: a hint belongs in the tooltip, not the name`);
+  const page = buttonText(COMMAND_DEFS.find(d => d.id === 'break-page'));
+  assert.deepEqual([page.name, page.tooltip], ['Page break', 'Page break (Insert, then Break, has column and section breaks)']);
 });

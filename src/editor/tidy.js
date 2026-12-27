@@ -1,32 +1,45 @@
 // draft.inator: Tidy view. The text pane drawn by CodeMirror 6 (vendor/codemirror), with citations, figures, and
-// maths shown as compact chips: (Bell 1992), "Figure: A red mask", the equation drawn. The text itself never
+// maths shown as compact chips: (Bell 1992), "Figure: A red mask", the equation drawn, a footnote's number. The text itself never
 // changes: a chip is only how a stretch of text is shown, so the round-trip rule is untouched. Clicking a chip (or
 // Enter on it) opens its form; "Show markers" in the View menu shows the text as written.
 //
 // tidySource() returns an object that behaves like the <textarea> it replaces (value, selectionStart,
 // setSelectionRange, setRangeText, focus, scrollTop, addEventListener, …), so editor.js uses either the same way.
+//
+// A chip can be dragged (mouse, pen, or a long press on a touch screen) or moved with Alt+Shift+Arrow: its text moves
+// byte for byte (chip-move.js), with a drop marker showing where it will land, as one Undo step.
 // Plain browser JavaScript; CodeMirror is passed in by the host (its module), never imported here.
+
+import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip-move.js';
 
 /**
  * @param {object} cm  The vendored CodeMirror module (vendor/codemirror/codemirror.mjs).
  * @param {object} options
  * @param {string} options.label  The text pane's accessible name.
- * @param {(text: string) => Array<{from: number, to: number, kind: string, text?: string, html?: string, title: string, block?: boolean}>} options.chips
+ * @param {(text: string) => Array<{from: number, to: number, kind: string, text?: string, html?: string, title: string, block?: boolean, fixed?: boolean}>} options.chips
  *   The stretches to show as chips, found in the whole text (non-overlapping, sorted). With `block`, a stretch of whole
  *   lines is shown as a card on lines of its own (a table, a figure) instead of a chip in the line; its `html` is the
- *   card's insides, hidden from screen readers, who hear its `title`.
+ *   card's insides, hidden from screen readers, who hear its `title`. A `fixed` chip opens but can't be moved (a
+ *   footnote's "[^1]:", whose note would be left behind).
  * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
+ * @param {(text: string) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
+ *   Stretches to underline or tint (commented words), shown whether or not chips are; they may overlap, and stay
+ *   editable text.
+ * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  * @param {boolean} [options.spellcheck=true]  Ask the browser to check spelling (and, on phones, to correct and
- *   capitalise); setSpellcheck() changes it later.
+ *   capitalize); setSpellcheck() changes it later.
  */
-export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = true }) {
+/** How long the pointer rests on a chip (or the cursor before it) before its tooltip shows, in milliseconds. */
+export const TIP_DELAY = 450;
+
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
   const fire = (type, e = new Event(type)) => (listeners[type] || []).forEach(fn => fn(e));
   let quiet = false;   // setting .value (loading a file) isn't the writer typing: no 'input'
-  // Spelling, autocorrect, and autocapitalise on the editable part: a compartment, so they change without a new view
+  // Spelling, autocorrect, and autocapitalize on the editable part: a compartment, so they change without a new view
   // (and so they stay as set when Tidy is turned off and on, which only redraws the chips).
   const spelling = new Compartment();
   const spellAttrs = on => EditorView.contentAttributes.of(on ? { spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }
@@ -34,7 +47,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
-    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title; }
+    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain; }
     toDOM() {
       const card = !!this.c.block;
       const span = document.createElement(card ? 'div' : 'span');
@@ -52,7 +65,11 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
       // tools such as Grammarly read and change the page's text, and a chip is a picture of a marker, not prose. Its
       // spoken name is the aria-label below. Maths stays drawn by KaTeX.
       else { span.dataset.words = this.c.text; span.classList.add('di-tidy-words'); }
-      span.title = this.c.title;
+      // What it does, in one sentence (explain.js): shown in the chip's tooltip after a short delay, on hover and when
+      // the cursor is just before it, and given to screen readers as its description. A chip without one keeps the
+      // browser's own tooltip.
+      if (this.c.explain) { span.dataset.explain = this.c.explain; span.setAttribute('aria-description', this.c.explain); }
+      else span.title = this.c.title;
       span.setAttribute('aria-label', this.c.title);
       span.dataset.from = String(this.c.from);
       // Writing tools (Grammarly and the like) leave a chip alone: its words are a picture of a marker, not prose.
@@ -93,6 +110,24 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
     update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? decorate(tr.state) : deco),
     provide: f => [EditorView.decorations.from(f), EditorView.atomicRanges.of(view => view.state.field(f))]
   });
+  // Marks: stretches drawn with a class (commented words), recomputed when the text changes or on refresh().
+  const markDeco = state => {
+    if (typeof marks !== 'function') return Decoration.none;
+    const ranges = [];
+    for (const m of marks(state.doc.toString()) || []) {
+      if (!(m.to > m.from) || m.to > state.doc.length) continue;
+      ranges.push(Decoration.mark({ class: m.class, attributes: m.title ? { title: m.title } : {} }).range(m.from, m.to));
+    }
+    return Decoration.set(ranges, true);
+  };
+  const markField = StateField.define({
+    create: markDeco,
+    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? markDeco(tr.state) : deco),
+    provide: f => EditorView.decorations.from(f)
+  });
+  // Read only (a host's comment-only mode): the writer can select and move about, not type; the editor's own
+  // changes (dispatched) still go through.
+  const readOnly = new Compartment();
   // The chip that starts exactly at the cursor (the cursor is in front of it), for Enter.
   const chipBefore = (state, pos) => {
     let hit = null;
@@ -130,6 +165,46 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
   const sheet = document.createElement('link');
   sheet.rel = 'stylesheet'; sheet.href = new URL('./tidy.css', import.meta.url).href;
   shadow.append(sheet);
+  // What Find found (find-dialog.js): every match marked, the current one more strongly. A match inside a chip marks
+  // the whole chip (CodeMirror draws no marks inside a stretch a widget replaces).
+  const setFind = StateEffect.define();
+  const findField = StateField.define({
+    create: () => Decoration.none,
+    update: (deco, tr) => {
+      for (const e of tr.effects) if (e.is(setFind)) return findDecorations(tr.state, e.value);
+      return tr.docChanged ? deco.map(tr.changes) : deco;
+    },
+    // Lowest precedence, and inclusive at both ends: only then does CodeMirror wrap a chip's widget in the mark (a
+    // mark that ends exactly where a replaced stretch ends is otherwise left off it).
+    provide: f => Prec.lowest(EditorView.decorations.from(f))
+  });
+  function findDecorations(state, { matches = [], current = -1, all = true } = {}) {
+    const n = state.doc.length, ranges = [];
+    const chipsOn = state.field(tidyOn) ? state.field(chipField) : null;
+    matches.forEach((m, i) => {
+      if (!all && i !== current) return;
+      let from = Math.max(0, Math.min(m.start, n)), to = Math.max(0, Math.min(m.end, n));
+      chipsOn?.between(from, to, (a, b, d) => { if (!d.spec.block && a < to && b > from) { from = Math.min(from, a); to = Math.max(to, b); } });
+      if (to > from) ranges.push(Decoration.mark({ class: i === current ? 'di-find-hit di-find-current' : 'di-find-hit', inclusive: true }).range(from, to));
+    });
+    return Decoration.set(ranges, true);
+  }
+  // A card (a table or figure drawn on lines of its own) can't hold a mark: a match inside one marks the card itself.
+  let findState = null;
+  function markCards(v) {
+    const cards = v.contentDOM.querySelectorAll('.di-tidy-card');
+    if (!cards.length) return;
+    const { matches = [], current = -1, all = true } = findState || {};
+    for (const card of cards) {
+      let from = -1, to = -1;
+      try { from = v.posAtDOM(card.parentElement || card); } catch { /* not placed */ }
+      v.state.field(chipField).between(from, from, (a, b, d) => { if (d.spec.block && a === from) to = b; });
+      let hit = false, cur = false;
+      if (to > from) matches.forEach((m, i) => { if ((all || i === current) && m.start < to && m.end > from) { hit = true; if (i === current) cur = true; } });
+      card.classList.toggle('di-find-hit-card', hit);
+      card.classList.toggle('di-find-current-card', cur);
+    }
+  }
   const view = new EditorView({
     parent: shadow,
     state: EditorState.create({
@@ -137,7 +212,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
       extensions: [
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField,
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, readOnly.of([]),
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
         EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
@@ -149,34 +224,290 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
           const c = sel.empty && v.state.field(tidyOn) && chipBefore(v.state, sel.head);
           if (!c) return false;
           open(c.from); return true;
-        } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) }])),
+        } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) },
+        ...['Left', 'Right', 'Up', 'Down'].map(d => ({ key: 'Shift-Alt-Arrow' + d, run: v => keyMove(v, d.toLowerCase()) }))])),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
+          if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
+          if (u.selectionSet || u.docChanged || u.focusChanged) tipFromCursor(u.view);
         }),
         EditorView.domEventHandlers({
-          mousedown: (e, v) => {
-            const chip = e.target.closest && e.target.closest('.di-tidy-chip');
-            if (!chip) return false;
+          // A press on a chip is the start of a click (its form opens on release) or of a drag: never a text selection,
+          // and never the browser's own drag of the chip's picture.
+          mousedown: e => {
+            if (!(e.target.closest && e.target.closest('.di-tidy-chip'))) return false;
             e.preventDefault();
-            // Where the chip is now (a chip's drawing is kept while text before it changes, so its data-from can be old).
-            let from = Number(chip.dataset.from);
-            try { from = v.posAtDOM(chip); } catch { /* keep data-from */ }
-            v.dispatch({ selection: { anchor: from } });
-            open(from);
+            return true;
+          },
+          dragstart: e => {
+            if (!(e.target.closest && e.target.closest('.di-tidy-chip'))) return false;
+            e.preventDefault();
             return true;
           }
         })
       ]
     })
   });
+
+  // ---------- Moving a chip: dragging it, or Alt+Shift+Arrow ----------
+  // Every chip now, from the decorations: { from, to, kind, title }.
+  const allChips = state => {
+    const out = [];
+    state.field(chipField).between(0, state.doc.length, (from, to, d) => { const c = d.spec.widget.c; out.push({ from, to, kind: c.kind, title: c.title, fixed: !!c.fixed }); });
+    return out;
+  };
+  const nameOf = c => String(c.title || c.kind).split(/\. (?:Click|Enter)/)[0].replace(/[.:]\s*$/, '');
+  // Where the chip landed, in words: after which word, or above which paragraph.
+  const whereNow = (text, r) => {
+    if (r.line) {
+      const next = text.slice(r.to).split('\n').map(l => l.trim()).find(Boolean);
+      return next ? `above “${next.split(/\s+/).slice(0, 5).join(' ')}”` : 'at the end';
+    }
+    const before = text.slice(0, r.from).match(/([\p{L}\p{N}'’-]+)[^\p{L}\p{N}]*$/u);
+    return before ? `after “${before[1]}”` : 'at the start';
+  };
+  // A short note beside the text, for a move refused (a screen reader hears it too).
+  const note = document.createElement('div');
+  note.className = 'di-tidy-note';
+  note.setAttribute('aria-hidden', 'true');
+  note.hidden = true;
+  let noteTimer;
+  const tell = (msg, x, y) => {
+    announce(msg);
+    note.textContent = msg; note.hidden = false;
+    const r = view.dom.getBoundingClientRect();
+    note.style.left = Math.max(8, Math.min((x ?? r.left + 40) - r.left, r.width - 320)) + 'px';
+    note.style.top = Math.max(8, (y ?? r.top + 40) - r.top + 18) + 'px';
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 5000);
+  };
+  // Make the move: one transaction (one Undo step), the cursor just before the chip in its new place.
+  const apply = (r, how) => {
+    if (view.state.readOnly) { announce('The text is read only here: only comments can be added.'); return; }
+    view.dispatch({ changes: r.changes, selection: { anchor: r.from }, scrollIntoView: true, userEvent: 'move.' + how });
+  };
+
+  // The keyboard: the chip the cursor is just before (or just after, or that is selected) moves.
+  function keyMove(v, dir) {
+    if (!v.state.field(tidyOn)) return false;
+    const sel = v.state.selection.main, list = allChips(v.state);
+    const c = list.find(x => x.from === sel.from && (sel.empty || x.to === sel.to)) || (sel.empty && list.find(x => x.to === sel.head));
+    if (!c) return false;
+    if (c.fixed) { announce(`${nameOf(c)} stays where it is.`); return true; }
+    const text = v.state.doc.toString(), line = isLineChip(text, c);
+    if (line !== (dir === 'up' || dir === 'down')) {
+      announce(line ? `${nameOf(c)} is on a line of its own: Alt+Shift+Up or Down moves it.` : `${nameOf(c)}: Alt+Shift+Left or Right moves it a word at a time.`);
+      return true;
+    }
+    const r = stepChip(text, c, dir, { chips: list });
+    if (!r) { announce(`${nameOf(c)} can’t move further ${dir}.`); return true; }
+    if (r.refused) { tell(r.refused); return true; }
+    apply(r, 'key');
+    announce(`Moved ${nameOf(c)} ${whereNow(r.text, r)}.`);
+    return true;
+  }
+
+  // The drop marker: a caret between words, or a bar between lines.
+  const marker = document.createElement('div');
+  marker.className = 'di-tidy-drop';
+  marker.setAttribute('aria-hidden', 'true');
+  marker.hidden = true;
+  view.dom.append(marker, note);
+  const THRESHOLD = 5, LONG_PRESS = 350;
+  let drag = null;   // { chip, x0, y0, id, touch, armed, started, el, target, timer }
+  const chipAtEl = el => {
+    let from = Number(el.dataset.from);
+    try { from = view.posAtDOM(el); } catch { /* keep data-from */ }
+    return allChips(view.state).find(c => c.from === from) || null;
+  };
+  const targetFor = (e) => {
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+    if (pos == null) return null;
+    const text = view.state.doc.toString(), list = allChips(view.state), c = drag.chip;
+    const whole = !!(e.altKey && c.kind === 'box');
+    const line = isLineChip(text, c);
+    return { at: line ? lineTarget(text, pos, { chip: c, chips: list, whole }) : inlineTarget(text, pos, { chip: c, chips: list }), line, whole };
+  };
+  const showMarker = t => {
+    if (!t || t.at == null) { marker.hidden = true; return; }
+    const r = view.dom.getBoundingClientRect(), content = view.contentDOM.getBoundingClientRect();
+    marker.classList.toggle('di-tidy-drop-line', t.line);
+    if (t.line) {
+      const n = view.state.doc.length;
+      const top = t.at >= n && n > 0 && view.state.doc.sliceString(n - 1) !== '\n'
+        ? view.lineBlockAt(n).bottom : view.lineBlockAt(Math.min(t.at, n)).top;
+      const pad = parseFloat(getComputedStyle(view.contentDOM).paddingLeft) || 0;
+      marker.style.left = (content.left - r.left + pad) + 'px';
+      marker.style.width = Math.max(40, content.width - 2 * pad) + 'px';
+      marker.style.top = (view.documentTop + top - r.top - 1) + 'px';
+      marker.style.height = '';
+    } else {
+      const c = view.coordsAtPos(t.at, -1) || view.coordsAtPos(t.at, 1);
+      if (!c) { marker.hidden = true; return; }
+      marker.style.left = (c.left - r.left - 1) + 'px';
+      marker.style.top = (c.top - r.top) + 'px';
+      marker.style.height = Math.max(12, c.bottom - c.top) + 'px';
+      marker.style.width = '';
+    }
+    marker.hidden = false;
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    drag.el?.classList.remove('di-tidy-dragging');
+    view.dom.classList.remove('di-tidy-moving');
+    marker.hidden = true;
+    window.removeEventListener('keydown', escape, true);
+    try { view.contentDOM.releasePointerCapture(drag.id); } catch { /* not captured */ }
+    drag = null;
+  };
+  const escape = e => {
+    if (e.key !== 'Escape' || !drag?.started) return;
+    e.preventDefault(); e.stopPropagation();
+    endDrag();
+    announce('Move cancelled.');
+  };
+  const start = () => {
+    drag.started = true;
+    drag.el.classList.add('di-tidy-dragging');
+    view.dom.classList.add('di-tidy-moving');
+    try { view.contentDOM.setPointerCapture(drag.id); } catch { /* fine without */ }
+    window.addEventListener('keydown', escape, true);
+    announce(`Moving ${nameOf(drag.chip)}. Let go where it should go; Escape cancels.`);
+  };
+  view.contentDOM.addEventListener('pointerdown', e => {
+    if (drag || (e.button !== 0 && e.pointerType === 'mouse')) return;
+    const el = e.target.closest && e.target.closest('.di-tidy-chip');
+    if (!el || !view.state.field(tidyOn)) return;
+    const chip = chipAtEl(el);
+    if (!chip) return;
+    drag = { chip, el, x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: e.pointerType === 'touch', started: false, armed: e.pointerType !== 'touch' };
+    // On a touch screen a quick swipe scrolls and a tap opens: a drag starts after a long press.
+    if (drag.touch && !chip.fixed) drag.timer = setTimeout(() => { if (drag && !drag.started) { drag.armed = true; start(); } }, LONG_PRESS);
+  });
+  view.contentDOM.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.started) {
+      const far = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > THRESHOLD;
+      if (!far) return;
+      if (!drag.armed || drag.chip.fixed) { endDrag(); return; }   // a touch that moved before the long press (a scroll), or a chip that stays put
+      start();
+    }
+    e.preventDefault();
+    // Near the top or bottom of the pane, scroll it.
+    const s = view.scrollDOM.getBoundingClientRect();
+    if (e.clientY < s.top + 28) view.scrollDOM.scrollTop -= 14;
+    else if (e.clientY > s.bottom - 28) view.scrollDOM.scrollTop += 14;
+    drag.target = targetFor(e);
+    showMarker(drag.target);
+  });
+  // While a touch drag is on, the page doesn't scroll under the finger.
+  view.contentDOM.addEventListener('touchmove', e => { if (drag?.started) e.preventDefault(); }, { passive: false });
+  view.contentDOM.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    if (!d.started) {
+      endDrag();
+      // A click (or a tap): its form opens, as before.
+      view.dispatch({ selection: { anchor: d.chip.from } });
+      open(d.chip.from);
+      return;
+    }
+    const t = targetFor(e);
+    endDrag();
+    if (!t || t.at == null) { tell(`${nameOf(d.chip)} can’t go there.`, e.clientX, e.clientY); return; }
+    const text = view.state.doc.toString();
+    const r = moveChip(text, d.chip, t.at, { chips: allChips(view.state), whole: t.whole });
+    if (!r) { announce('Left where it was.'); return; }
+    if (r.refused) { tell(r.refused, e.clientX, e.clientY); return; }
+    apply(r, 'drop');
+    view.focus();
+    announce(`Moved ${t.whole ? 'the whole box' : nameOf(d.chip)} ${whereNow(r.text, r)}.`);
+  });
+  view.contentDOM.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(); });
+
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
-  for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend']) view.contentDOM.addEventListener(type, e => fire(type, e));
+  for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend', 'contextmenu']) view.contentDOM.addEventListener(type, e => fire(type, e));
   // Paste and drop reach the editor before CodeMirror puts the words in (capture runs first), as with a <textarea>.
   for (const type of ['paste', 'drop']) view.contentDOM.addEventListener(type, e => fire(type, e), true);
   view.scrollDOM.addEventListener('scroll', e => fire('scroll', e));
+
+  // ---------- Explain this chip: its tooltip ----------
+  // One tooltip for the pane, above the chip (below it where there's no room), after TIP_DELAY: on hover, and from
+  // the keyboard when the cursor is just before a chip (where Enter opens it). While shown, the chip is described by
+  // it (aria-describedby); Escape, typing, a click, or scrolling hides it, and the pointer may move onto it to read it.
+  const tip = document.createElement('div');
+  tip.className = 'di-tidy-tip';
+  tip.id = 'di-tidy-tip-' + Math.random().toString(36).slice(2, 8);
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  shadow.append(tip);
+  let tipTimer = 0, tipChip = null, tipWhy = null, tipPending = null;
+  function placeTip(chip) {
+    const r = chip.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+    const top = r.top - h - 6 >= 8 ? r.top - h - 6 : r.bottom + 6;
+    tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+  }
+  function showTip(chip, why, delay = TIP_DELAY) {
+    if (!chip?.dataset.explain || !chip.isConnected) return;
+    if (tipChip === chip && !tip.hidden) return;
+    clearTimeout(tipTimer);
+    tipPending = why;
+    tipTimer = setTimeout(() => {
+      tipPending = null;
+      if (!chip.isConnected) return;
+      hideTip();
+      tip.textContent = chip.dataset.explain;
+      tip.hidden = false;
+      tipChip = chip; tipWhy = why;
+      chip.setAttribute('aria-describedby', tip.id);
+      placeTip(chip);
+    }, delay);
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    if (tipChip) tipChip.removeAttribute('aria-describedby');
+    tipChip = null; tipWhy = null;
+    tip.hidden = true;
+  }
+  // The chip element for an offset: the one CodeMirror drew for the stretch starting there.
+  const chipElAt = from => {
+    for (const el of view.contentDOM.querySelectorAll('[data-explain]')) {
+      try { if (view.posAtDOM(el.closest('.di-tidy-cardwrap') || el) === from) return el; } catch { /* not placed */ }
+    }
+    return null;
+  };
+  function tipFromCursor(v) {
+    const sel = v.state.selection.main;
+    const c = v.hasFocus && sel.empty && v.state.field(tidyOn) ? chipBefore(v.state, sel.head) : null;
+    if (!c) { if (tipWhy === 'key') hideTip(); else if (tipPending === 'key') clearTimeout(tipTimer); return; }
+    // After the view has drawn this update.
+    requestAnimationFrame(() => { const el = chipElAt(c.from); if (el) showTip(el, 'key'); else if (tipWhy === 'key') hideTip(); });
+  }
+  let tipLeave = 0;
+  view.contentDOM.addEventListener('mouseover', e => {
+    const chip = e.target.closest?.('[data-explain]');
+    if (!chip) return;
+    clearTimeout(tipLeave);
+    showTip(chip, 'hover');
+  });
+  view.contentDOM.addEventListener('mouseout', e => {
+    const chip = e.target.closest?.('[data-explain]');
+    if (!chip || chip.contains(e.relatedTarget)) return;
+    if (tipChip !== chip) { clearTimeout(tipTimer); return; }
+    if (tipWhy === 'hover') tipLeave = setTimeout(hideTip, 200);
+  });
+  tip.addEventListener('mouseenter', () => clearTimeout(tipLeave));
+  tip.addEventListener('mouseleave', () => { if (tipWhy === 'hover') hideTip(); });
+  view.contentDOM.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !tip.hidden) { e.preventDefault(); e.stopPropagation(); hideTip(); }
+  });
+  view.contentDOM.addEventListener('mousedown', hideTip);
+  view.scrollDOM.addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, { passive: true });
+  view.contentDOM.addEventListener('blur', () => { if (tipWhy === 'key') hideTip(); });
 
   const src = {
     tidy: true,
@@ -213,12 +544,52 @@ export function tidySource(cm, { label, chips, open, tidy = true, spellcheck = t
     topOf(at) { return view.lineBlockAt(Math.min(at, view.state.doc.length)).top; },
     get tidyOn() { return view.state.field(tidyOn); },
     setTidy(on) { view.dispatch({ effects: setTidy.of(!!on) }); },
+    // For the context menu (editor.js): the chip an element of the page is part of, the offset at a point on the
+    // screen, the caret's place on the screen, and the hint for moving a chip (the cursor put just before it).
+    chipFor(el) { const c = el?.closest?.('.di-tidy-chip'); return c && view.state.field(tidyOn) ? chipAtEl(c) : null; },
+    posAtPoint(x, y) { return view.posAtCoords({ x, y }, false); },
+    caretRect() { const c = view.coordsAtPos(view.state.selection.main.head); return c && { left: c.left, top: c.top, bottom: c.bottom }; },
+    moveHint(from) {
+      const c = allChips(view.state).find(x => x.from === from);
+      if (!c) return;
+      view.dispatch({ selection: { anchor: c.from }, scrollIntoView: true });
+      view.focus();
+      const at = view.coordsAtPos(c.from);
+      tell(isLineChip(view.state.doc.toString(), c) ? `${nameOf(c)}: Alt+Shift+Up or Down moves it a paragraph at a time, or drag it.`
+        : `${nameOf(c)}: Alt+Shift+Left or Right moves it a word at a time, or drag it.`, at?.left, at?.bottom);
+    },
+    /**
+     * Mark what Find found: `matches` ([{ start, end }]), `current` (its index, or -1), `all` (every match, or only the
+     * current one). With `reveal`, the current match is scrolled to the middle of the pane (the focus stays put).
+     */
+    findMarks({ matches = [], current = -1, all = true, reveal = false } = {}) {
+      const m = matches[current];
+      const effects = [setFind.of({ matches, current, all })];
+      if (reveal && m) effects.push(EditorView.scrollIntoView(Math.min(m.start, view.state.doc.length), { y: 'center' }));
+      findState = matches.length ? { matches, current, all } : null;
+      view.dispatch({ effects });
+      markCards(view);
+      requestAnimationFrame(() => markCards(view));
+    },
+    clearFind() { findState = null; view.dispatch({ effects: setFind.of({ matches: [] }) }); markCards(view); },
+    /** Select a stretch without scrolling (Find scrolls the match to the middle itself). */
+    selectQuietly(a, b = a) {
+      const n = view.state.doc.length;
+      view.dispatch({ selection: { anchor: Math.min(a, n), head: Math.min(b, n) } });
+    },
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
     refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); },
-    /** Spelling (and autocorrect, autocapitalise) on or off. */
+    /** Read only, or not (comment-only mode). */
+    setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); },
+    /** Spelling (and autocorrect, autocapitalize) on or off. */
     setSpellcheck(on) { view.dispatch({ effects: spelling.reconfigure(spellAttrs(!!on)) }); },
     /** Take CodeMirror down: its own listeners on the document and window, and its observers (editor.destroy()). */
-    destroy() { for (const k of Object.keys(listeners)) delete listeners[k]; view.destroy(); }
+    destroy() {
+      if (drag) endDrag();   // its Escape listener is on the window
+      clearTimeout(noteTimer); clearTimeout(tipTimer);
+      for (const k of Object.keys(listeners)) delete listeners[k];
+      view.destroy();
+    }
   };
   return src;
 }

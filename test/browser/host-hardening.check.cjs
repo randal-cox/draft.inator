@@ -9,7 +9,7 @@
 //   - the editor is its own size container: side by side stacks in a 600 px box in a 1600 px window, and stays side by
 //     side in a wide box;
 //   - the spellcheck option and editor.setSpellcheck(), in the text box and in Tidy view, across turning Tidy off and on;
-//   - host toolbar items: drawn like the editor's own, keyboard and tooltip included, greyed by isEnabled, a menu of
+//   - host toolbar items: drawn like the editor's own, keyboard and tooltip included, grayed by isEnabled, a menu of
 //     their own (Tools) that goes with its last item, and a group that hides when everything in it is hidden.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -93,7 +93,7 @@ const mount = (page, { box = '', tidy = false, preset = 'none', n = 0 } = {}) =>
       toolbar: { items: [{ id: 'x', label: 'Mine', icon: 'table', menu: 'Tools', row: 'insert', onClick() {} }] } },
     items: { toolbar: { items: [
       { id: 'count', label: 'Word count', icon: 'table', menu: 'Tools', row: 'insert', group: 'tools', onClick(ed) { window.__clicked = (window.__clicked || 0) + 1; window.__got = typeof ed.insert; } },
-      { id: 'shout', label: 'Shout', glyph: '!', row: 'format', group: 'lists', key: 'Shift+1', isEnabled: ed => ed.text.includes('shout'), onClick() { window.__shout = true; } }
+      { id: 'shout', label: 'Shout', glyph: '!', row: 'format', group: 'blocks', key: 'Shift+1', isEnabled: ed => ed.text.includes('shout'), onClick() { window.__shout = true; } }
     ] } }
   }[preset];
   window.__ed = mountEditor(el, { text: '# Title\n\nSome words, enough to see.\n', render: md => '<p>' + md.replace(/[<&]/g, '') + '</p>', layout: 'split', ...(codemirror && { tidy: { codemirror } }), ...extra });
@@ -151,7 +151,7 @@ const spellAttrs = page => page.evaluate(() => {
       const merged = ed.openMerge({ theirs: ed.text + '\n\nTheirs.' });
       await new Promise(r => setTimeout(r, 50));
       await ed.destroy();
-      return { merged: await merged, kept: !!localStorage.getItem('destroy-keep:draft'), dialogs: document.querySelectorAll('dialog[open]').length };
+      return { merged: await merged, kept: Object.keys(localStorage).some(k => k.startsWith('destroy-keep:draft')), dialogs: document.querySelectorAll('dialog[open]').length };
     });
     assert.equal(r.merged.accepted, false);
     assert.equal(r.kept, true);
@@ -218,25 +218,27 @@ const spellAttrs = page => page.evaluate(() => {
     const { page, context } = await open(browser);
     await mount(page, { preset: 'items' });
     const info = await page.evaluate(() => {
-      const b = document.querySelector('.di-row-insert [data-host=count]'), s = document.querySelector('.di-row-format [data-group=lists] [data-host=shout]');
+      const b = document.querySelector('.di-row-insert [data-host=count]'), s = document.querySelector('.di-row-format [data-group=blocks] [data-host=shout]');
       const names = [...document.querySelectorAll('.di-menubar > .di-view > .di-menu-button')].map(x => x.textContent);
       const tools = [...document.querySelectorAll('.di-menu')].find(m => m.getAttribute('aria-label') === 'Tools');
       const groups = [...document.querySelectorAll('.di-row-insert > .di-group')].map(g => g.dataset.group);
-      return { title: b.title, aria: b.getAttribute('aria-label'), icon: !!b.querySelector('svg.di-icon'), cls: b.type, names, item: tools.querySelector('[role=menuitem]').textContent,
+      return { title: b.title, aria: b.getAttribute('aria-label'), icon: !!b.querySelector('svg.di-icon'), cls: b.type, names, item: tools.querySelector('[role=menuitem][data-host]').textContent, cmd: b.dataset.cmd,
         shoutDisabled: s.disabled, shoutTitle: s.title, groups };
     });
     assert.equal(info.title, 'Word count');
     assert.equal(info.aria, 'Word count');
     assert.equal(info.icon, true);
-    assert.deepEqual(info.names.slice(-2), ['Format', 'Tools'], 'Tools goes after Format');
+    assert.deepEqual(info.names.slice(-2), ['Insert', 'Tools'], 'the menubar in its order');
+    assert.equal(info.cmd, 'host:count', 'a command in the registry');
     assert.equal(info.item, 'Word count');
-    assert.equal(info.shoutDisabled, true, 'isEnabled false: greyed');
+    assert.equal(info.shoutDisabled, true, 'isEnabled false: grayed');
     assert.equal(info.shoutTitle, 'Shout (Shift+1)');
-    assert.deepEqual(info.groups, ['numbered', 'pointers', 'layout', 'tools', 'edit'], 'a host group goes before Edit');
-    // The keyboard: from Format, Right opens Tools; Down to the item; Enter runs it.
-    await page.locator('.di-menu-button', { hasText: 'Format' }).focus();
+    assert.deepEqual(info.groups, ['numbered', 'pointers', 'layout', 'host', 'edit'], 'a group of its own is the host group, before Edit');
+    // The keyboard: from Insert, Right opens Tools; End to the item, last after a line; Enter runs it.
+    await page.locator('.di-menu-button', { hasText: 'Insert' }).focus();
     await page.keyboard.press('Enter');
     await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('End');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Word count');
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => window.__clicked), 1);
@@ -247,30 +249,52 @@ const spellAttrs = page => page.evaluate(() => {
     // isEnabled follows the text; refreshToolbar asks again.
     await page.evaluate(() => { window.__ed.insert('shout ', { at: 0 }); window.__ed.refreshToolbar(); });
     assert.equal(await page.evaluate(() => document.querySelector('[data-host=shout]').disabled), false);
-    // Added later, then removed: the Tools menu goes with its last item; a host group with nothing in it goes.
+    // The command palette lists it and runs it through the registry.
+    await page.keyboard.press('Control+/');
+    await page.locator('dialog.di-palette-dialog').waitFor();
+    await page.keyboard.type('Word count');
+    assert.equal(await page.evaluate(() => document.querySelector('dialog.di-palette-dialog .di-pal-item')?.dataset.cmd), 'host:count');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => window.__clicked), 3, 'run from the palette');
+    // Added later, then removed: the line before the host's items goes with the last; a menu of the host's own goes with
+    // its last item; the host group in the row goes when nothing is in it.
     const r = await page.evaluate(() => {
       const ed = window.__ed;
       const off = ed.addToolbarItem({ id: 'later', label: 'Later', menu: 'tools', onClick() {} });
-      const both = document.querySelectorAll('.di-menu[aria-label=Tools] [role=menuitem]').length;
+      const both = document.querySelectorAll('.di-menu[aria-label=Tools] [data-host]').length;
       off();
       ed.removeToolbarItem('count');
-      return { both, tools: !!document.querySelector('.di-menu[aria-label=Tools]'), group: !!document.querySelector('[data-group=tools]'), again: ed.removeToolbarItem('count'),
+      ed.addToolbarItem({ id: 'mine', label: 'Mine', menu: 'Review', onClick() {} });
+      const review = [...document.querySelectorAll('.di-menu-button')].map(b => b.textContent).slice(-2).join(' ');
+      ed.removeToolbarItem('mine');
+      return { both, sep: document.querySelectorAll('.di-menu[aria-label=Tools] [data-host-sep]').length, review, reviewGone: !document.querySelector('.di-menu[aria-label=Review]'),
+        group: !!document.querySelector('.di-row-insert [data-group=host]'), again: ed.removeToolbarItem('count'),
         tab: [...document.querySelectorAll('.di-menu-button')].filter(b => b.getAttribute('tabindex') === '0').length };
     });
     assert.equal(r.both, 2, "'tools' found the Tools menu");
-    assert.equal(r.tools, false, 'Tools went with its last item');
+    assert.equal(r.sep, 0, 'the line went with the last item');
+    assert.equal(r.review, 'Tools Review', 'a menu of its own goes last');
+    assert.equal(r.reviewGone, true, 'and goes with its last item');
     assert.equal(r.group, false);
     assert.equal(r.again, false);
     assert.equal(r.tab, 1, 'one menu in the tab order');
-    // An item in an editor menu: after a line, at the end; removing it takes the line too.
+    // An item in Insert goes where the host group is (as its button would): before Edit, between lines; removing it
+    // takes its line too. One naming an editor's group joins its end.
     const ins = await page.evaluate(() => {
       window.__ed.addToolbarItem({ id: 'ins', label: 'My block', menu: 'Insert', onClick() {} });
       const menu = document.querySelector('.di-menu[aria-label=Insert]');
-      const last = menu.lastElementChild, sep = last.previousElementSibling.getAttribute('role');
+      const mine = menu.querySelector('[data-host=ins]');
+      const out = { before: mine.previousElementSibling.getAttribute('role'), after: mine.nextElementSibling.getAttribute('role'), then: mine.nextElementSibling.nextElementSibling.dataset.cmd };
       window.__ed.removeToolbarItem('ins');
-      return { last: last.textContent, sep, after: menu.querySelectorAll('[data-host-sep]').length };
+      window.__ed.addToolbarItem({ id: 'num', label: 'Numbered thing', menu: 'Insert', row: 'insert', group: 'numbered', onClick() {} });
+      const num = menu.querySelector('[data-host=num]');
+      out.joins = num.previousElementSibling.dataset.cmd + ' ' + num.nextElementSibling.getAttribute('role');
+      out.rowJoins = document.querySelector('.di-row-insert [data-group=numbered] [data-host=num]') ? 'yes' : 'no';
+      window.__ed.removeToolbarItem('num');
+      out.lines = menu.querySelectorAll('[data-host-sep]').length;
+      return out;
     });
-    assert.deepEqual(ins, { last: 'My block', sep: 'separator', after: 0 });
+    assert.deepEqual(ins, { before: 'separator', after: 'separator', then: 'edit', joins: 'table separator', rowJoins: 'yes', lines: 0 });
     // View → Toolbar buttons hides host buttons with the editor's own.
     await page.evaluate(() => document.querySelector('[data-cmd=toolbar]').click());
     assert.equal(await page.evaluate(() => document.querySelector('[data-host=shout]').getClientRects().length), 0, 'not drawn');

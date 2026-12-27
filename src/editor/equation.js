@@ -77,8 +77,9 @@ export function openEquation(editor, math) {
   const title = el('h2', { text: existing ? 'Edit equation' : 'Insert an equation', tabindex: '-1' });
   const texArea = el('textarea', { class: 'di-eq-tex', rows: '4', spellcheck: 'false', 'aria-label': 'The equation, in LaTeX', placeholder: String.raw`n \ge \frac{\ln(1-C)}{\ln(1-p)}` });
   texArea.value = state.tex;
-  // A group, so it may carry a name (aria-label isn't allowed on a plain div).
-  const shown = el('div', { class: 'di-eq-shown di-article', role: 'group', 'aria-live': 'polite', 'aria-label': 'How it reads' });
+  // A group, so it may carry a name (aria-label isn't allowed on a plain div). In the tab order, so a keyboard can reach
+  // a long equation and scroll it with the arrow keys (WebKit puts a scrolling box in the tab order only with this).
+  const shown = el('div', { class: 'di-eq-shown di-article', role: 'group', tabindex: '0', 'aria-live': 'polite', 'aria-label': 'How it reads' });
   const problem = el('p', { class: 'di-error', role: 'alert' });
 
   const radio = (value, label) => {

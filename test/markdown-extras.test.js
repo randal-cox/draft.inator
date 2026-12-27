@@ -27,6 +27,28 @@ test('footnotes: numbered in order of first use, with back-links, as Python-Mark
   assert.equal((html.match(/href="#fnref2?:b"/g) || []).length, 2, 'one back-link per use');
 });
 
+test('footnote ids never collide: the slug, then -2, -3 in order of first use; references and back-links agree', () => {
+  const html = md()('A[^a.b] B[^a-b] C[^a b] D[^a.b] E[^café] F[^cafè] G[^a-b-2].\n\n[^a.b]: One.\n[^a-b]: Two.\n' +
+    '[^a b]: x\n[^café]: Four.\n[^cafè]: Five.\n[^a-b-2]: Six.\n');
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(ids).size, ids.length, `every id once: ${ids.join(' ')}`);
+  assert.match(html, /A<sup id="fnref:a-b"><a class="footnote-ref" href="#fn:a-b">1<\/a>/, 'the first keeps its readable id');
+  assert.match(html, /B<sup id="fnref:a-b-2"><a class="footnote-ref" href="#fn:a-b-2">2<\/a>/);
+  assert.match(html, /D<sup id="fnref2:a-b"><a class="footnote-ref" href="#fn:a-b">1<\/a>/, 'a second use of the first');
+  assert.match(html, /E<sup id="fnref:caf-"><a class="footnote-ref" href="#fn:caf-">3<\/a>/);
+  assert.match(html, /F<sup id="fnref:caf--2"><a class="footnote-ref" href="#fn:caf--2">4<\/a>/, 'café and cafè');
+  assert.match(html, /G<sup id="fnref:a-b-2-2"><a class="footnote-ref" href="#fn:a-b-2-2">5<\/a>/, 'a label that is itself a suffixed id');
+  // Every link goes to an id on the page; each note's back-links go to its own references.
+  for (const [, to] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(to), `#${to} is on the page`);
+  assert.match(html, /<li id="fn:a-b"><p>One\.&#160;<a class="footnote-backref" href="#fnref:a-b"[^>]*>&#8617;<\/a> <a class="footnote-backref" href="#fnref2:a-b"/);
+  assert.match(html, /<li id="fn:a-b-2"><p>Two\.&#160;<a class="footnote-backref" href="#fnref:a-b-2"/);
+  assert.match(html, /<li id="fn:caf--2"><p>Five\.&#160;<a class="footnote-backref" href="#fnref:caf--2"/);
+  assert.equal(md()('A[^a.b] B[^a-b].\n\n[^a.b]: One.\n[^a-b]: Two.\n'), md()('A[^a.b] B[^a-b].\n\n[^a.b]: One.\n[^a-b]: Two.\n'), 'the same each time');
+  const r = md();
+  r('A[^a.b] B[^a-b].\n\n[^a.b]: One.\n[^a-b]: Two.\n');
+  assert.match(r('C[^a-b].\n\n[^a-b]: Two.\n'), /<sup id="fnref:a-b">/, 'ids start afresh with each article');
+});
+
 test('footnote definitions in code are code, and a parse starts fresh', () => {
   assert.deepEqual([...liftFootnotes('```\n[^a]: x\n```\n[^b]: y').notes.keys()], ['b']);
   const r = md();

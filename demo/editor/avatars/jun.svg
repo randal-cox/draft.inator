@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><!-- A drawn, generic avatar for the demo's Jun Park (not a photo of anyone). -->
+<rect width="64" height="64" fill="#d3eee6"/>
+<path d="M13 64c1-12 8-19 19-19s18 7 19 19z" fill="#0f766e"/>
+<rect x="28" y="38" width="8" height="8" fill="#e2b48e"/>
+<circle cx="32" cy="28" r="11" fill="#e2b48e"/>
+<path d="M20 27c-1-9 5-14 12-14s13 4 12 13c-3-4-8-6-13-6-4 0-8 3-11 7z" fill="#1f1f24"/>
+<path d="M25 30h5M34 30h5" stroke="#1f1f24" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

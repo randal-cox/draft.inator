@@ -3,16 +3,130 @@
 Ordered by what writers at the first host (korazonresearch.org) need next. Each milestone ends with a tagged release
 and the host taking it.
 
+## Milestones
+
+The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a theme, so a release says something.
+Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
+the toolbar (#163) and Revert (#168) merged before 0.6.0 and are in it. The older sections further down hold the detail and history.
+
+### 0.6.1 · "Smoothing"
+
+Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
+
+- [x] Revert to last save and to a named version (#168).
+- [x] Toolbar and menus from one definition, with Customize toolbar (#163).
+- [ ] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
+- [ ] Status line options, with "kept in this browser" off where hosts save.
+- [ ] The logo, `{✒}` (#166).
+- [ ] Zoom and focus mode.
+- [ ] Page orientation per section.
+- [ ] Column gap, divider line, and balancing.
+- [ ] The `{heading}` running-head token.
+- [x] "Explain this chip" on hover.
+- [x] The command palette.
+- [ ] Google Docs import, round two, if it merges soon; it is also the seed of 0.8 (#162, #167).
+
+### 0.7 · "Who sees what"
+
+The audience and grammar decisions that hosts are waiting on.
+
+- [ ] `{access …}` and reviewer copies, plus cms.inator's host options (#134).
+- [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
+- [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
+- [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
+- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
+
+### 0.8 · "In and out"
+
+Import and export.
+
+- [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
+- [ ] DOCX import.
+- [ ] PDF import.
+- [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
+- [ ] Grouped review decisions for imports.
+- [ ] Clean Markdown export, with a list of what's lost.
+- [ ] DOCX export, the round trip with Google and Word, with a list of what's lost.
+- [ ] EPUB export, with a list of what's lost.
+
+### 0.9 · "Seeing the shape"
+
+Making long documents easy to find your way around, and making the source calm.
+
+- [ ] Receding markers, and heading `##` as a badge.
+- [ ] Link URLs as chips.
+- [ ] Typographic chips (Randal, 26 Dec 2026): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
+- [ ] The optional `{list …}` opener for bullet and number styles.
+- [ ] The document map: a slim outline you can drag sections around in.
+- [ ] `{toc}`, with page numbers in Pages view.
+- [ ] Source maps: click the preview and the text is selected (#118).
+- [ ] One Problems list, fed by every tool.
+- [ ] A consistency report (Randal, 26 Dec 2026, from book.inator's advice): competing forms side by side with their counts and passages (Marlow and Marlowe, "N = 142" and "N = 124", three spellings of a product), and the writer decides. Then Book's cheap rules as settings: repeated words (never across a chip), long sentences, and connector density. Plain JavaScript, local, and quiet; it feeds the Problems list. See [prose-tools-from-book.md](prose-tools-from-book.md).
+- [ ] A Styles tab: fonts, sizes, and spacing for body text, H1–H6, captions, and boxes, in layers like other settings: the site or app sets defaults, a document overrides them, and screen and print have separate values (print often differs).
+- [ ] A small-screen deep dive.
+
+### 0.10 · "The app's things"
+
+One resource seam for everything a host owns, and what it unlocks; all before 1.0.
+
+- [ ] One resolver and picker for images, icons, data sets, and snapshots (#151, #152).
+- [ ] Smart chips: `{person …}`, `{date …}`, `{fill …}`, `{choice …}`, and `{snippet …}`.
+- [ ] Lightweight standard charts (bar, column, line, and scatter); Randal wants these before 1.0 (#151).
+- [ ] doc.inator's Copy Frozen (the `asset:` figure form) and `{embed …}` live or pinned.
+- [ ] Image crop, then simple filters (#164).
+- [ ] Host hooks: the command transform, command labels, and "prefer saved SVG" (#153, #155, #154).
+
+### 1.0 · "Ready for anyone"
+
+Stable promises and help, so other apps can rely on draft.
+
+- [ ] A stable data contract and tag spec, with an upgrade policy.
+- [ ] Single-source help: in-UI help, the writers' guide from it, and a tutorial apps can brand.
+- [ ] The compact editor for small text boxes: "draft everywhere" (#165).
+- [ ] The test matrix: Safari, Firefox, a real screen reader, and a 60-page document.
+- [ ] Theming tokens and the shared inator look.
+
+### Next phase (after 1.0)
+
+- [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional. In order: an abbreviation ledger, numbers that agree across abstract, results, tables, and captions, claims that changed strength between versions, impossible statistics, and units; then optional extras (small retext rules, readability, Harper) behind a switch, with draft working the same without them ([prose-tools-from-book.md](prose-tools-from-book.md)).
+- [ ] LLM-assisted checks behind rules, optional, including accountable citation checking (with cite.inator).
+
+### Someday
+
+- Rulers, and dragging margins on the page.
+- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalisation:
+  `{rule left:0.25 left:0.5 decimal:0.75 …}` … `{rule end}`, setting tab stops for the lines inside. The open problem
+  is that Markdown has no tab, so a tab character or a `{tab}` token would be needed, which drifts further from plain
+  Markdown.
+- Real-time co-editing, live and concurrent rather than merge-based.
+- Edit replay (#126).
+- Diagrams as live figures (Mermaid-style), and simple drawing.
+- A desktop draft: local files, and Christopher's launcher app.
+- Table cell merging, and spreadsheet-like table formulas.
+- Full editing on phones.
+- Other languages for the UI (i18n).
+- Templates and building blocks shared across apps (letter, article, event packet).
+- Printer delivery recipes: imposition and duplex, kept with doc.inator.
+
+### Running through all of it
+
+- Every dialog shows what it writes, no narration, dialogs not panels, and nothing guessed silently.
+- Round-trip safety and tests in every pull request; hosts adopt draft's spellings.
+- A release at each theme, with Theandra pinning each one.
+
 ## Now
 
 In this order (Randal, 24 Dec 2026):
 
-1. **Trusted JavaScript figures: host-registered renderers.** `{figure js:<name> | …}`, drawn by a renderer the host
-   registers, with the manuscript keeping only parameters, never code (see "Trusted JavaScript for figures" and
-   "Computed figures as Figures" below). A pull request is coming from branch `feature/js-figures`; contamination
-   needs it.
+1. **Trusted JavaScript figures: host-registered renderers.** Done in 0.6.0 (#130): `{figure js:<name> | …}`, drawn
+   by a renderer the host registers, with the manuscript keeping only parameters, never code
+   ([Live figures](editor.md#live-figures)).
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
+
+Design rule (Randal, 24 Dec 2026): every tool dialog that summarises offers **Copy report** (plain text plus a simple
+table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
+results, and the To check lists are next.
 
 ## 0.1: Cite (released, v0.1.0)
 
@@ -99,9 +213,12 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
-  the rows can be customised); perhaps an Edit menu (Undo, Redo, Cut, Copy, Paste, Find), as most apps have.
-- **Document settings with tabs down the left** (Randal, 24 Dec): as the groups grow (citations, language, headings,
-  page setup, …), the dialog becomes tabbed sections at the left. Fine as one scrolling form for now.
+  the rows can be customised).
+- **Edit** (done, Randal, 24 Dec 2026, PR #106): Undo, Redo, Cut, Copy, Paste (where the browser allows), Select
+  all, Find… (⌘F: find and replace, match case, whole word, regular expressions, in this text or all versions; markers
+  never broken), and Find in versions…, as the host's `edit` option allows.
+- **Document settings with tabs down the left** (Randal, 24 Dec): done in 0.6.0 (#131): seven tabs, from General to
+  Page.
 - **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
   `.docx` first. It would need Google sign-in and the Drive/Docs API (a host's or the writer's own), so it's likely a
   host feature (cms.inator, docs.inator) feeding the same Word import path.
@@ -109,7 +226,18 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
   handed the editor and the resolved document settings.
-- A **Tools** menu again (Randal, 24 Dec): Word count first, and more later; optional AI assistance would live here
+  - [x] **Paper-quality printing and PDF** (the first step, for docs.inator and contamination's writing desk): File →
+        Print… and ⌘P print the document set as a paper from a frame of its own (serif type, `@page` size and margins,
+        page numbers, a running head, figures and tables kept whole with their captions, equation numbers flush right,
+        footnotes as notes, hanging references, breaks honoured, nothing live-only, never dark), and `printDocument`
+        makes the same document without the editor, for a PDF from headless Chrome (`src/editor/print.js`;
+        [Printing and PDF](editor.md#printing-and-pdf)). Next: page setup in the document settings, end figures, and
+        `export: { pdf: fn }` for docs.inator's own typesetter.
+  - [x] **Print: page settings as document settings, with app-specific branding in headers and footers** (0.6.0,
+        #149: the Page tab, six header and footer slots, and mastheads with a logo in section blocks) (Randal, 25 Dec: page size, margins, and page numbers become document settings, "and with
+        some app-specific branding (headers and footers)").
+- A **Tools** menu again (Randal, 24 Dec): Word count first (built: Tools → Count…, with its rules in document
+  settings), and more later; optional AI assistance would live here
   too, one day, behind CLAUDE.md's rules. On narrow screens, Undo and Redo buttons (Android has no shake to undo).
 - Row 1 (format) and row 2 (insert, with Edit) as icons with labels where needed; a real keyboard menu bar with
   shortcuts shown; buttons scroll sideways on a phone; hiding the toolbar keeps the menus.
@@ -128,8 +256,27 @@ Figure 2; Table 1, Table 2).
 - [ ] Later: merged cells (Markdown can't express them; a decision of its own), and computed tables from data,
       sharing the computed figures' renderer machinery but with a table's own semantics.
 
-**Document settings** (Randal, 24 Dec 2026; proposed, not decided): where figures, tables, and notes go, and how
-figures, tables, and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
+**Document settings** (Randal, 24 Dec 2026; decided): where figures, tables, and notes go, and how figures, tables,
+and equations are numbered and worded, per site and per article. See [document settings](document-settings.md).
+
+- [x] Numbering and words, the layers, File → Document settings…, and the `'document'` event.
+- [x] Placement of figures, tables, and footnotes (inline, end of section, end), the end order with appendices, and new
+      pages before each part; the plan in `numberDocument(…).placement` for servers.
+- [x] The Citations group (style and the list's heading, through citation.inator) and bundles: APA 7 and Chicago
+      (author–date), each a starting point; the dialog as tabs down the left.
+- [ ] Waiting on citation.inator: note-style citations (for "Chicago (notes)") and a sort order separate from the style.
+- [x] Footnotes at the foot of each page (`placement.footnotes: page_foot`), for a typesetter; browsers draw and print
+      them at the end of their section.
+- [ ] Previews on hover, caption positions, `page_foot` in docs.inator's PDF, `figure_per_page`, `caption_sheet`,
+      `draft-inator numbers` and KR's build, locking, and site-defined bundles.
+
+## Pages and headers and footers (Randal, 25 Dec 2026; released in 0.6.0, #149)
+
+View → Layout → Pages, the `page` settings (paper, margins, six header and footer slots, numbering), and section
+headers and footers as blocks in the text. Next, in this order when asked: **rulers** (Randal: "Rulers can come later"),
+then a page limit measured from the laid-out pages instead of estimated, a section
+that changes paper or margins, notes at the foot of their page, and line numbers. See [document settings,
+"Page"](document-settings.md#page).
 
 ## On the list (Randal, 24 Dec 2026; not started)
 
@@ -151,17 +298,27 @@ figures, tables, and equations are numbered and worded, per site and per article
   has towards it: the provenance events (#74), versions (#87), and the merge core's `sources` (#90), which record
   who wrote what. Hosts (docs.inator, cms.inator) store the materials and records. Its owner decisions (section 14)
   come first.
-- **Trusted JavaScript for figures.** Computed figures (BEST and the contamination desk are good examples): a figure
+- **Trusted JavaScript for figures** (registered renderers done in 0.6.0; authors' own code not started; see "From
+  the contamination writing desk" below). Computed figures (BEST and the contamination desk are good examples): a figure
   whose picture is drawn by registered code from parameters kept in the figure's tag, with its rendered result kept
   per version so an old version still shows the picture it had. Starts from the desk's `js-figure.mjs` and its
   "one `{figure …}` grammar" proposal (branch `handoff/contamination`). Running authors' own code needs its own
   design: a sandbox (an isolated frame under the strict security policy), what it may load, and how results are
   exported.
+- **Figures synced with another docs.inator tab** (Randal, 24 Dec 2026; future, not started): a live figure fed by
+  something in another tab of the same docs.inator document, such as a data tab, so the figure follows the data
+  when it changes. Needs a host contract for naming and reading another tab's content, and a rule for what a version
+  keeps (the data as it was, or a reference to it).
+- **Settings changes said in words, everywhere** (follow-up to the live-figure review): Compare and Who wrote what say
+  a changed `{figure …}`, `{box …}`, or `{cite …}` option in words (`tag-options.js`). Next: the Versions panel's own
+  diff (versions.js, compareVersions), merge conflicts inside a tag, a site's own citation keyword, and other tags
+  (`{table …}`, `{break …}`).
 - **Checking that citations support their claims** (from the shared PRD and Theandra's use cases): a model (Claude,
   through Codex or an API) reads a paragraph with its citations and the cached sources (PDFs included) and says
   whether each source supports the claim, marked as the model's; a person repairs the failures; and a final human
   pass confirms every citation. Algorithms first and AI last still hold: optional, behind rules, and the editor
   works the same without it.
+- **Who wrote what: pick several writers to show at once** (e.g. only Randal, Brad, and Theandra).
 
 ## The split: cms.inator (Randal, 22 Dec 2026)
 
@@ -181,29 +338,37 @@ rich-text field. See [cms.inator's PRD](cms-inator-prd.md).
 A local writing desk built on draft.inator 0.4.0 for a scientific letter showed what the editor should offer hosts.
 draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.md#lessons-from-the-contamination-writing-desk)):
 
-- [ ] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
+- [x] **Computed figures as Figures:** a renderer registry (`{figure js:name | …}`, the site registers renderers;
       the manuscript stores parameters, never code), and the Figure grammar published as pure parse and serialize
       helpers so hosts don't re-implement it. Prove it with a second small renderer.
+      **Done in 0.6.0 ("live figures", #130):** the registry, the pure module (`src/editor/js-figures.js`), one Figure
+      dialog for images and live figures, static stamped SVGs, settings changes said in words in Compare and Who wrote
+      what, and the demo's `js:wave`. Contamination's own renderer moving onto it is next.
 - [x] **A versions panel behind a host adapter:** Save, Versions, Compare (paragraphs, then words; fields as fields;
       exact source kept), and Restore (appends). The host supplies the history (Git for cms.inator, a local store for
       docs.inator).
       Proposal (24 Dec): [versions, Undo, Save, and the File menu](versions-and-save.md).
 - [x] **Merging, prose-aware** (Randal, 24 Dec): three-way merge by paragraph, then sentence and word, markers whole;
       conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
-      Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md). The merge view next.
+      Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md); the merge view
+      shipped in 0.6.0 (#107).
 - [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+      **Who wrote what started** (24 Dec): Tools → Who wrote what (a blame over the versions, with actors and a
+      merge's or suggestion's `sources`; unknown stays unknown) and Tools → Compare versions…, drawn in the preview's
+      place from the source text. Still to do: the hook itself, to mark the text pane or the formatted preview.
 - [ ] **Source maps and stable block identities** from the renderer, so preview alignment and anchors don't have to be
       rediscovered from HTML.
 - [x] **Breaks** (`{break page}`, `{break column}`, `{break section | start:… | columns:N}`): a marker in the preview,
       a real break in print, a chip and a dialog to change one.
-      Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Later: running headers and
-      footers, probably set by (or attached to) a section break.
+      Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Headers and footers per
+      section, and `first_page:`, came in 0.6.0 (#149).
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
       Randal's call.
 - [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
       switch in #66 is the first step).
-- [ ] **Readable cues from DOIs** typed by hand (with cite.inator).
+- [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
+      (#122, #133; released in 0.6.0).
 - [x] Superscript, subscript, and strikethrough in prose (#68).
 
 ## 0.5: Metadata, entities, and the permission structure (moving to cms.inator)

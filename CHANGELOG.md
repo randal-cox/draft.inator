@@ -10,21 +10,872 @@
     merge view close (`openMerge()` resolves `{ accepted: false }`), and the host element is emptied and loses the
     editor's classes. It keeps the text as leaving the page does, and resolves once versions still being sent are kept.
   - The editor is its own size container (`container: di-editor / inline-size`), so the `@container (max-width: 700px)`
-    rule, which never applied, now stacks side by side in a narrow box on a wide window; the button rows scroll
-    sideways under 40rem of the editor's width too. Its width must come from its parent, not its content
-    (integration guide, §11).
+    rule, which never applied, now stacks side by side in a narrow box on a wide window. Its width must come from its
+    parent, not its content (integration guide, §11).
   - A `spellcheck` option (default `true`) and `editor.setSpellcheck(on)` / `editor.spellcheck`: spelling marks,
-    autocorrect, and autocapitalise together, in the text box and in Tidy view (a CodeMirror compartment, so it stays
+    autocorrect, and autocapitalize together, in the text box and in Tidy view (a CodeMirror compartment, so it stays
     as set when Tidy is turned off and on).
   - Toolbar items for hosts: a `toolbar: { items }` option and `editor.addToolbarItem(item)` (returns a remover),
     `removeToolbarItem(id)`, and `refreshToolbar()`. Each item (`id`, `label`, `onClick(editor)`, and optionally
     `icon`, `glyph`, `title`, `key`, `row`, `group`, `menu`, `isEnabled(editor)`) becomes a button in the format or
-    insert row and/or an item in a menu, drawn and keyed like the editor's own; a menu the editor lacks (Tools) is made
-    in File, Edit, View, Insert, Format, Tools order and goes with its last item. The pure part is
-    `src/editor/toolbar.js`. A toolbar group with nothing shown in it now takes no room (Edit, while Tidy is on).
+    insert row and/or an item in a menu. Each is a command in the command registry (`commands.js`, `host:<id>`), as
+    the editor's own Format and Insert commands are: its button is drawn from the one layout (in the group it names,
+    else the `host` group: last in the format row, before Edit in the insert row), so Customize… and the command
+    palette offer it, and clicks, menu items, and the palette run it through the registry, which asks `isEnabled`
+    first. In Format or Insert its menu item sits where its group is; in another menu, at the end after a line; a menu
+    the editor lacks is made in the menubar's order and goes with its last item. The registry gains `remove(id)` and
+    `define(def, { family: null })` (a command in no row or Format and Insert menu). The pure part is
+    `src/editor/toolbar.js` (`normalizeToolbarItem`, `placeItem`).
   Tests: `test/toolbar.test.js`, `test/destroy.test.js`, and a browser check, `test/browser/host-hardening.check.cjs`
   (20 mounts and destroys return listeners, observers, timers, and channels to the baseline; a 600 px box in a 1600 px
-  window stacks; spelling; toolbar items by keyboard). Nothing a block reads or writes changes.
+  window stacks; spelling; toolbar items by keyboard). Listeners held while a menu is open (Align, the context menu)
+  are taken away too. Nothing a block reads or writes changes.
+- **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
+  `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
+  `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,
+  and HTML export draw it as `<div class="di-align di-align-center">` with the rules in `ALIGN_CSS` (also in
+  editor.css; classes only, no style attribute); on paper an aligned paragraph drops its indent and justification,
+  and one split between pages keeps its side. Options it doesn't know are kept; a side it doesn't know is kept,
+  reported, and drawn as usual; blocks don't nest and never cross a box's edge (a box may hold one, or sit in one).
+  **One Align control** (Randal's try: "align is ONLY center … you are making them totally separate entities"): an
+  Align menu button in the format row, its icon the side of the paragraph at the cursor, with Left, Center, Right, and
+  No alignment (the current one checked; Customize… offers it as one button); the same choice in Format → Align ▸, the
+  context menu's Format ▸ Align ▸, and the palette (`align`, `align-left`, `align-center`, `align-right`, `align-none`
+  in the command registry). A side wraps the selected paragraphs (or the cursor's; a whole quote or list), or changes
+  only the head word of the block the cursor is in; No alignment takes the block's two lines away, keeping its text
+  (`alignRemove`); Undo puts either back in one step. A host whose renderer doesn't draw blocks turns them off with
+  `insert: { align: false }`. Tidy view shows the two lines as chips ("Align: center", "End of align") with an explain
+  sentence (`explainAlign`); clicking one, or Enter just before it, opens the same choice, with Select the text inside.
+- **US spelling, and `center` the only one** (Randal, 26 Dec 2026: "use the US spellings not the British", then "No
+  one except us is using centre. … Kill it."): labels, chips, sentences, docs, and demos say Center and centered. The
+  align tag, a box's and a figure's `align:`, and header and footer blocks read and write `center` only; `centre` is
+  now a value draft doesn't know (reported, or kept as an unknown option, never mapped). Classes:
+  `di-box-align-center`, `fig align-center` (data contract, "Changes to this contract").
+  `boxInsert` takes a `close` option (the end line), which align.js uses. The demo has `?sample=align`. Split out of
+  #162 so it can land first; the Word and Google Docs import writing align blocks stays on #162. Tests:
+  `test/align.test.js` (round trip through the Cite and Figure blocks, a second pass unchanged, unknown options kept)
+  and `test/browser/align.check.cjs`. Roadmap, Someday: rulers and tab stops, `{rule …}`.
+- **The command palette** (View → Command palette…, ⌘/ or Ctrl+/; roadmap 0.6.1). A small movable dialog near the top:
+  a search field and every command the menus hold, menu-only ones and Tools items included, each with its icon, name,
+  menu path ("Insert ▸ Break ▸ Page break"), and key. Matching is fuzzy and plain (new pure `src/editor/palette.js`:
+  whole name, start, word start, inside a word, initials, letters in order, each with its score), with other words
+  from `SYNONYMS` in commands.js ("hr" or "line" finds Horizontal rule, "word" finds Count…). The last eight commands
+  used come first (kept in this browser). Up and Down move, Enter runs, Escape closes; a command that can't run now is
+  dimmed with the reason. It lists the menus as drawn, so whatever a host turned off (`insert`, `layouts`, `file`,
+  `edit`, `tools`) never appears. ⌘/ rather than ⇧⌘P, which Firefox and Edge keep for a private window.
+  `test/palette.test.js`, and `test/browser/palette.check.cjs` (open, type, run, recent order).
+- **Explain this chip** (roadmap 0.6.1). Resting the pointer on a chip in Tidy view, or the cursor just before it,
+  shows one plain sentence above it after a short delay: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”,
+  “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” Built from
+  the parsed tag by pure functions, one per kind (new `src/editor/explain.js`: citation, figure, cross-reference, box,
+  break, comment, footnote, header and footer, equation, table, and `{access …}` ready for #134), with no narration (no
+  "Click to…"). Screen readers get the same sentence as the chip's description (`aria-description`, and
+  `aria-describedby` the tooltip while it shows); Escape hides it. A chip with a sentence drops its browser `title`
+  tooltip, so there are never two. Nothing a block reads or writes changes. `test/explain.test.js`, one test per kind.
+- **Pages layout: a box in columns goes on in the next column** (Randal, 26 Dec 2026: in a two-column section, a
+  `{box …}` that didn't fit went on to the next page, leaving the next column empty). A box that doesn't fit in a
+  section with columns is now split there (`overflowPlan`), and may break between columns (`di-flow`, which only the
+  drawn pages add), so it goes on in the next column and only from the last column on to the next page; elsewhere a
+  box still moves whole to the next page when it fits there, and on paper printed the CSS way boxes still don't split.
+  A box's title left alone at the foot goes on with the rest. **Following the cursor in Pages**: the preview follows
+  the cursor to the line holding it, so the right column, and the right part of a paragraph split between columns or
+  pages (`partAt`); the mark is brief and one at a time (before, Pages' outline stayed on every paragraph followed),
+  and is shown even when the line is already in view, as a whole page often is. Scrolling the pages to a paragraph's
+  part on a later page brings its start to the top of the text. Demo: `demo/editor/?sample=columns`. Tests:
+  `test/pages.test.js`, and `test/browser/pages.check.cjs` (Playwright). Nothing a block reads or writes in a page
+  changes.
+
+## 0.6.0 · 2026-12-26 · Writing Together
+
+**Upgrading:** everything is additive, but a few pages can look different. A heading `#` or `##` after a floated
+figure or box now starts below it (the new document setting `layout.clear_at`, default 2; set 0 for never, or 3 for
+what boxes did before); add `.di-break-wrap, .di-clear { clear: both; }` to the site's CSS. Footnotes whose labels
+made the same id (`[^a.b]` and `[^a-b]`) now get `-2`, `-3`, … ids; others keep theirs. The Cite block replaces a
+stray second `cue:` instead of writing two. **Comments** are never published: a page may now carry `{comment …}` tags
+and a `{comment threads}` … `{comment end}` block at its end, so a host that renders pages without `renderArticle`
+(which strips them by default) must run `stripComments` first, and may check its output with `assertNoComments`. The
+editor now takes ⌘\ and ⌥⌘1 to ⌥⌘4 (Ctrl+\, Ctrl+Alt+1 to 4) for the arrangement; a host that uses those keys can pass
+`layoutKeys: false`. Boxes are spaced a little more roomily (padding `1em 1.25em`, was `.85rem 1.1rem`, and floated
+boxes keep 1.25rem from the text): a site that copied `BOX_CSS` or styles `.di-box` itself may want to update. **Pages
+layout** is offered by default (View → Layout: Web or Pages); the new `pageView` option ({ default, offer }) chooses
+which the editor starts with and offers. Documents may now carry a `page` group of settings (paper size, margins, six
+header and footer slots, first pages, and numbering) and `{header …}` … `{header end}` and `{footer …}` … `{footer
+end}` blocks in the text, which `renderArticle` turns into `<template class="di-slot">` elements; a host with its own
+renderer should know them before writers use them, or their lines show as text. One change of precedence for print: a
+document's own `page.size` and margins now beat the host's `page` print option (`auto` and empty margins still leave
+it to the option). The menubar now reads File, Edit, View, Format, Insert, Tools (Format before Insert), and a
+person's toolbar layout is kept in `localStorage` (`draft-inator:toolbar`) unless the host passes the new
+`toolbarStore` option. With versions on, File gains Revert and a Revert button sits beside Save (the new `file.revert`
+option, `false` to take it out). See docs/data-contract.md, whose additions since 0.5.0 are labelled 0.6.0.
+
+Writing with others, and for a page: **comments** on a stretch of text, with replies, resolving, avatars, and urgent
+flags, never published; **Tools → Count**, word and other limits, and a **live limit meter**; an **Edit menu**, a
+movable **Find window**, an inator-style **Versions list** with **Recently deleted**, and **Revert** to the last save
+or a named version; **Compare versions** and **Who wrote what**; the **merge view** when two saves meet; **`{box}`**
+borders and **`{break wrap}`** to stop wrapping; **live JavaScript figures** (`js:<name>`) and **one Figure dialog**
+for images and live figures, with a licence menu; **printing and PDF as a paper**; a **Pages layout** with headers and
+footers, page numbers, and a Page tab in Document settings; **movable and resizable dialogs**; **the toolbar and menus
+from one command registry**, Format before Insert, rows that wrap on small screens, and **Customize toolbar**; **keys
+for the arrangement** (⌘\ for Write only and back, ⌥⌘1–4); a **reworked Box dialog** with a Padding field; **drag
+chips**, **footnote chips**, and a **right-click menu** in the text (with Stop wrapping here after a floated figure or
+box); **cue suggestions**, which keep a writer's own cue, with a Cue field; **host options and events** for embedding
+(`insert`, `layouts`, and the `input` and `selection` events); **document settings** (placement of figures, tables,
+and footnotes, citation styles, and bundles, in a tabbed dialog), Word import with figure captions, the demo's **look
+switch**, and **bin/serve** by pull request number.
+
+- **The text pane's focus ring stays keyboard-only** (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue border round
+  the whole text pane). Once the keyboard had put the ring on the text, a click in the text left it on (focus was
+  already there, so nothing took it off); and a key used to leave the window (⌘Tab, ⌘⇧4 for a screenshot) counted
+  when the browser gave focus back to the text on return. A pointer pressed in the text now takes the ring off, and
+  leaving the window forgets the keys. None of the mouse's other ways back to the text brought it (dialogs closed,
+  moved, or resized; the context menu; Find; chips dragged or clicked; comment threads; Arrangement; Pages):
+  `test/browser/focus-ring.check.cjs` now covers each, in Chromium and WebKit, and File → Open…'s Bring in dialog.
+- **Stop wrapping in the context menu.** Insert ▸ Break ▸ has it beside Page, Column, and Section (#163), and with the
+  caret just after a floated figure or box (only there) the menu offers **Stop wrapping here** at the top, beside
+  Insert ▸. New `afterFloat(text, at, floatEnds)` in `breaks.js`. Nothing a block reads or writes in a page changes.
+- **Revert** (Randal, 26 Dec 2026: "We have a big Save. There should be Revert, as a button and in the File menu").
+  **File → Revert to last save**, and a quiet **Revert** button beside Save, go back to the newest *saved* version (a
+  plain Save or a named one); **File → Revert to a named version ▸** lists the five newest named versions, then
+  More… (Versions…). Each asks first ("Revert to the version saved at 2:32 PM? Your changes since then are kept as a
+  version you can go back to."; another day, "saved on Dec 24, 6:46 PM", as the Versions list writes dates),
+  keeps the current text as a version (reason `before-revert`, never pruned), then restores the target as Restore
+  does: one Undo step, and a `restored` version (reason `revert`). Dimmed when there is nothing
+  to go back to or the text already matches it. On whenever versions are on (a host's store too, with
+  `file.save: false`); absent without them; the new `file.revert` option (`false` takes it out; a function replaces
+  it). The design choice ("last save" versus Randal's "last named save") is in `docs/versions-and-save.md`, "Revert".
+  New module `revert.js` (pure); `VERSION_REASONS` gains `before-revert` and `revert`; `prunable` keeps what a Revert
+  kept. Tests: `test/revert.test.js`, and `test/browser/revert.check.cjs` (Playwright). Nothing a block reads or
+  writes in a page changes.
+  - **A dialog's buttons: no focus ring after the mouse, and one ring over the border from the keyboard** (Randal,
+    26 Dec 2026, Safari: Revert's confirm, opened with the mouse, showed a thick ring a gap outside Cancel's border,
+    doubled). Every dialog's buttons shared it; they now get the selects' keyboard-only ring (`di-ring`, #150).
+    Times have no padded hour ("6:46 PM", not "06:46 PM"): `whenLabel` and the Versions list share a new `timeLabel`.
+    Checked in `test/browser/focus-ring.check.cjs` (Chromium and WebKit).
+
+- **The toolbar and menus come from one definition** (Randal, 26 Dec 2026: the Insert menu didn't match the insert
+  row's order and separators, nor the Format menu the format buttons; "Can we make this happen automatically without
+  you constantly having to repair it?"). New pure `src/editor/commands.js`: each Format and Insert command defined
+  once (`COMMAND_DEFS`: label, button name, icon or glyph, key), and one `LAYOUT` of groups per family, each command
+  marked with the surfaces it's on (row, menu, context). The Format and Insert menus, both rows of buttons, the
+  shortcut keys, and the context menu's Format ▸ and Insert ▸ (#145) are all drawn from it, so where a command is on
+  two of them its order and group are the same. Host commands plug into a `host` group (`createCommandRegistry`'s
+  `define`; #129's toolbar items, not yet merged, can use it). The `data-cmd` names are unchanged.
+  - **The menubar reads File, Edit, View, Format, Insert, Tools**: Format before Insert, as its row comes first.
+  - **Menus now match the rows**: Format is Heading 1–3 | Bold … Subscript | Link, Code, Code block | Bulleted list,
+    Numbered list, Quote (the format row gains the same dividers, Heading in a group of its own). Insert keeps
+    Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break ▸, Header or footer ▸
+    (Pages layout, #149, now in the registry as a menu-only submenu), Box | Edit
+    (Comment… joins its button's group, as #143 put the button). The context
+    menu's submenus follow the same order (they were Citation-first and Strikethrough-first), and its Break ▸ gains
+    Stop wrapping, as the menubar's has.
+  - **A guard test** (`test/commands.test.js`) fails if the Format or Insert menu disagrees with the rows in order or
+    groups for commands on both (`compareSurfaces`), for every combination of the `insert` option, or if editor.js
+    writes a Format or Insert item or button by hand; `test/browser/toolbar.check.cjs` compares the menus and rows as
+    drawn. docs/editor.md, "Commands and the toolbar", says how to add a command once.
+- **The toolbar wraps on small screens** instead of scrolling sideways. Under 40rem each row used to scroll, which hid
+  Box (#146's labelled button) off the right edge; it was there all along at wider widths. Now a row wraps at its
+  group dividers, never inside a group, and a divider is never drawn at the start of a line (the row's frame clips
+  it). A group wider than a whole line (Footnote, Citation, Cross-ref, Comment at 400 px) wraps inside itself rather
+  than being cut off. Checked at 1280, 900, 600, and 400 px: every button in view; at 400 px the rows take two and four
+  lines, so no overflow "…" menu is needed.
+- **Customize the toolbar** (View → Toolbar ▸ → Customize…; "Toolbar buttons" is now Toolbar ▸ → Show buttons). Each
+  row is a disclosure (Format open, the others closed) whose summary says "11 shown, 3 hidden". Inside, a line per
+  command the row can hold (menu-only ones too, such as Heading 1 or Code block), each with a grip and a checkbox, and
+  a "──── divider" line for each divider. Then Add divider and Restore defaults (per row), Cancel, and Save. After
+  Randal's review ("The arrow keys in my experience are SO annoying. We should be able to drag them around"):
+  - **Drag first.** Drag a line by its grip (⠿), with a drop line where it will land; pointer events, so a finger
+    works too, and the list scrolls near its edges. The Move up and Move down buttons are gone. From the keyboard, the
+    usual sortable-list pattern: on a grip, Space picks the line up, the arrow keys (Home, End) move it, Space drops
+    it, Escape puts it back, each step announced.
+  - **Dividers are yours.** By default they sit between the layout's groups; add one with Add divider, move it like
+    any line, and remove it with its × (shown on hover or focus) or by dragging it out of the list. A row wraps at its
+    dividers when narrow. The stored layout keeps them as `'|'`: `{ format: ['heading', '|', 'bold', …], insert: […] }`
+    (`TOOLBAR_DIVIDER`, `tidyDividers`, `layoutList` in `commands.js`).
+  - **The checkboxes** are the editor's own (accent colour, 1rem), and their focus ring goes round the whole line,
+    only from the keyboard, as the radios' does (before, a square ring sat offset from the rounded box and was clipped).
+  - Kept per person across documents in `localStorage` (`draft-inator:toolbar`), or by the host through the new
+    `toolbarStore` option (`{ get(), set(layout | null) }`); saving the defaults stores nothing. The menus never
+    change. New `src/editor/toolbar-dialog.js`, its list logic Node-tested (`test/toolbar-dialog.test.js`).
+
+- **Pages layout, with headers and footers** (Randal: "the right-hand side could already display something like a PDF
+  preview … We need some UI around headers and footers: page numbers, page counts (considering sections) … six
+  segments"). View → Layout → **Pages** shows the preview as pages of the paper's size, as they print, laid out in the
+  browser by `src/editor/paginate.js` (lines split, never inside a word; lists, quotes, boxes, notes, and tables split
+  between parts, table headers repeated; headings kept with what follows; page and section breaks, continuous sections,
+  odd and even starts with a blank page between, and columns balanced across a page break), on idle after typing, in
+  steps that give way to typing; **Web** is the preview as before. The app chooses which it starts with and offers
+  (`pageView: { default, offer }`; `editor.pageView`); never saved in the page. New document settings, the `page`
+  group: paper size, margins, six header and footer slots (upper and lower; left, center, and right), each a template
+  with `{page}`, `{pages}`, `{section}`, `{section-page}`, `{section-pages}`, `{title}`, `{date}`, and `{author}`; the
+  first page (same, no header, or blank); and numbering (first number, from which section, restart at each section).
+  The defaults are how printing was. A section sets its own slots with blocks in the text, `{header right}` … `{header
+  end}` and `{footer …}` … `{footer end}`, its words ordinary prose (Grammarly sees them), never drawn in the text,
+  inherited by the sections after it until one sets its own; a continuous section's take over from its next page
+  (Word's rule). Document settings' Page tab (#131's tabbed dialog; `page-settings.js`): paper; a small page, to
+  scale, with six buttons where the headers and footers print and its margins drawn as dashed lines; the chosen
+  place's editor beside it; first pages; Page numbers in a disclosure. Clicking a header or footer in Pages opens it.
+  File → Print… prints the drawn pages in Pages layout, and whenever headers, footers, or numbering are the document's
+  own (so Firefox and Safari print them too, and restarts work); otherwise as before, with the six slots as `@page`
+  margin boxes (`printCSS`, `printHTML`, `pageBoxCSS`; a section's title and blocks by named pages). New modules:
+  `pages.js` (pure), `paginate.js`, `page-settings.js`; new exports `paperClass` and `runningTitle` (print.js) and
+  `LENGTH` (document.js). Paged.js was tried first and set aside: it injects `<style>` elements, which the editor's
+  strict CSP refuses (it fails to start), and is about 1 MB with its polyfills. Tests: `test/pages.test.js`, and
+  `test/browser/pages.check.cjs` (Playwright). Changes what the editor reads in a page (the `page` settings, the
+  header and footer blocks), recorded in the data contract.
+  - **After Randal's review** (25 and 26 Dec 2026):
+    - **Headers, footers, and margins on a small page.** The Page tab's small page has six buttons where the headers
+      and footers print (each a hint of what it says, the chosen one highlighted). Choosing one reveals its editor
+      beside the page, with room to work: its text, the tokens (a click keeps the cursor in the text), how it reads on
+      page 2, a note when the section being written in has a block of its own, and **Edit for this section in the
+      text**, which goes to that block (its text selected) or writes one at the section's start from the setting's
+      text, keeping what was changed in the dialog. Simple text and tokens stay settings; richer content is written
+      in the text, with the full editor and Grammarly. Clicking a header or footer in Pages opens the tab at that slot,
+      for that page's section. The margins are drawn to scale as dashed lines on the small page; a margin clicked (the
+      side strips, or the marks on the top and bottom lines) reveals them in the same place: four sides with units,
+      the paper's own as placeholders, and **Same on all sides**; the small page follows as they're typed. No margins
+      disclosure (Randal: "real estate is expensive").
+    - **Cosmetic fixes** (Randal, 26 Dec 2026). Each margin control shows an arrow for the direction it sets, visible at
+      rest and stronger on hover and focus: ↔ in the side strips (which had been invisible), ↕ on the top and bottom
+      dashed lines (the small empty squares at the left beside the header and footer rows). The long help text
+      beside the small page is now "Choose a place on the page." The caption under the small page stays on one line,
+      cut short with an ellipsis, the whole of it on hover.
+    - **Section first pages.** `{break section | first_page:same|no_header|blank}`, a short option on the break (the
+      Break dialog has it too), and the document setting `page.section_first_page` ("Section first pages": same or no
+      header). Later sections keep a break's rule, as they keep slots, until another sets one. A document that uses
+      either prints the drawn pages. The marker carries `data-di-first-page` (data contract). Break option names may
+      now hold an underscore.
+    - **Mastheads, images, and formatting in header and footer blocks** (Randal's test: an icon, then the title in big
+      type, then a small subtitle). A block's text draws `**strong**` and `*emphasis*`; a block whose first line starts
+      with an image (`![Example Press](mark.svg)`, then `**Example Press**`, then a line) lays out as a masthead: the
+      image on the left, vertically centered, as tall as the title and lines beside it, the title large and the rest
+      small (`slotMarkup`). An ordinary `<img>`, under the page's `img-src` policy, so an SVG prints as vector; by the
+      host's `imageURL`, else site paths and http(s) only. Plain blocks are drawn exactly as before. The demo's
+      `?sample=pages` has one, with a synthetic drawn mark (`demo/editor/example-press-mark.svg`), and its second
+      section leaves the header off its first page.
+    - **Insert → Header or footer** (where Pages layout is offered) writes a block at the cursor.
+    - New exports: `slotMarkup`, `slotsOff`, and `FIRST_PAGES` (pages.js), `FIRST_PAGE_CHOICES` (breaks.js), and
+      `lengthMM` (page-settings.js). Tests: section first pages, mastheads, and the `first_page:` round trip (a second
+      pass changes nothing); the browser check adds the masthead's layout (icon height ≈ text block height), the small
+      page and its revealed editor, margins, Edit for this section in the text, and Insert → Header or footer.
+- **Comments** (Randal, 24–25 Dec 2026: "we are clearly missing a comment tag … leave a note for the next person …
+  this user and subsequent users could go back and forth"). Notes on a stretch of text, with replies, resolved and
+  reopened, never published. In the text: `{comment id:k3x9}` … `{comment end | id:k3x9}` around the words, or
+  `{comment point | id:…}`, paired by id so comments may cross, cover the same words, and run across paragraphs and
+  boxes; the threads as JSON (messages with author, time, and Markdown text; who resolved and when) in one
+  `{comment threads}` … `{comment end}` block at the end. The editor keeps that block out of the text box and Tidy
+  view (only the comment dialogs change it) and puts it back byte for byte. **Insert → Comment…** (⌘⌥M, Ctrl+Alt+M),
+  a thread dialog (Reply, Resolve or Reopen, Delete thread), and **Tools → Comments…** (also the status line's
+  "3 comments": filter, Show resolved, Copy report); dialogs move by their headings. Highlighted in the preview and in
+  Tidy view, in the editor only. `renderArticle` strips comments by default and throws `CommentLeakError` if anything
+  would leak; an HTML export is checked the same way. `merge3` merges the threads as data: concurrent replies are
+  both kept, in time order. `mode: 'comment'` opens the editor comment-only; `comments: false` turns comments off.
+  `editor.comments()`, `editor.openComments()`. New modules `src/editor/comments.js` (pure: `findComments`,
+  `stripComments`, `assertNoComments`, `addComment`, `replyTo`, `setResolved`, `deleteThread`, `mergeStores`, …) and
+  `src/editor/comments-dialog.js`; `tidySource` gains `marks` and `setReadOnly`. The demo's **`?sample=comments`**.
+  Additive to the data contract ("Comments"); it adds a tag to the tag-language proposal (#132), for Randal's
+  decision. Tests in `test/comments.test.js` and `test/browser/comments.check.cjs`.
+  - **From Randal's review (25 Dec 2026):**
+    - **People's pictures.** A small round avatar beside each author's name, in a thread and in the Comments list. Hosts
+      pass people through a new `people` option (`{ [idOrName]: { name, avatar, initials, colour, kind } }`, or a
+      function given `{ id, name, kind }`) or `window.DRAFT_PEOPLE`; the `actor` option may carry the same fields.
+      Pictures are `<img>`s with the host's address (allow it in `img-src`); without one, initials on a colour worked
+      out from the name; a model (`kind: 'model'`) is square-cornered with a mark. New module `src/editor/people.js`.
+      Nothing about people is written into the page. The demo's `?sample=comments` passes drawn, generic avatars for
+      Mara Ellison, Jun Park, and Ada Quinn (`demo/editor/avatars/`), and a review bot's message shows a model's.
+    - **Messages show a little Markdown:** emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`),
+      line breaks, and paragraphs, read by `parseMessage` and built as DOM nodes (`messageNodes`), never `innerHTML`.
+      Everything else, HTML and `javascript:` links included, shows as text.
+    - **Urgent:** a quiet flag toggle, Mark urgent, in the new-comment and thread dialogs, stored as
+      `tags: ["urgent"]` in the thread's JSON (other tags kept as written; tags merge as a set). Urgent threads are
+      flagged in the list, on their highlight, and on their Tidy chip; the list has Urgent only. `setTag`, `URGENT`.
+      String lists in the threads are written `["a", "b"]`.
+    - A **Comment** button in the insert row (with Footnote, Citation, and Cross-ref), and icons for Insert →
+      Comment… and Tools → Comments….
+    - **Show resolved** is a toggle button (`aria-pressed`), like Copy report. The yellow bar beside it was the
+      Show resolved label borrowing `di-check`, the class forms.js uses for a "check before saving" field; gone.
+    - The help text under "Your comment", and similar lines in the other comment dialogs, are cut.
+    - Comment boxes follow View → Grammarly, as the text does (`data-gramm` and the like set to `false` unless it's on).
+    - The comment dialogs are made movable by `watchDialogs` (#106), like every other dialog, so they remember their
+      place for the session; the stopgap `movableDialog` is gone.
+  - **Randal's review (26 Dec 2026).**
+    - **View → Show resolved comments**, off by default and kept for the session: resolved threads aren't highlighted
+      in the preview or Tidy view, and their Tidy chips are very muted. The Comments list's Show resolved follows it.
+    - **View → Show comments in preview**, on by default and kept for the session: off, the preview shows no comment
+      highlights at all. It is the preview's only: in Tidy view the chips show where comments' tags are.
+    - **Compare versions, Who wrote what, and the Versions panel** no longer show the `{comment threads}` JSON: they
+      compare the text without it and list what happened to the threads in words ("Comment k3x9: Jun Park replied",
+      "Comment r2d5 resolved by Ada Quinn", "New comment by Mara Ellison on “masks were carved”"), diffed by thread
+      and message. Anchors show as small chips. New in comments.js: `storeless`, `threadChanges`,
+      `threadChangesText`, `anchorChip`; in diff-view.js: `commentChipNodes`, `renderThreadChanges`;
+      `compareSummary` takes `comments`.
+    - **Context menu:** Comment… on a selection, and Open comment thread inside a highlighted stretch, added through
+      `contextItems`.
+
+- **The Box dialog, reworked like the Figure dialog** (Randal's review, 26 Dec 2026). Changes the dialog and how a box
+  is spaced; nothing a block reads or writes (`padding:` and its words were already in the grammar).
+  - Preset, Title, and Label at the top, always in view (Label was at the bottom).
+  - **Border & fill** (border, border style, border colour, fill) and **Layout** (width, float, align, and a new
+    **Padding** field) are the shared disclosures, closed by default, with one-line summaries ("thin solid sky, fill
+    sky"; "Floats right, 40% wide, normal padding").
+  - **Padding**: None, Tight, Normal, Roomy (`padding:none`, `small`, `medium`, `large`), or a custom length.
+  - The narrating help lines are gone: hints are hover titles and placeholders, and what a preset gives is a muted
+    "Default: the preset's …" in the field.
+  - Two panels when wide (form left; Preview and What it writes right), stacked when narrow; the buttons stay in view.
+  - **Spacing**: padding in `em`, a little roomier by default (`1em 1.25em`, was `.85rem 1.1rem`; `small` and `large`
+    likewise); a floated box keeps 1.25rem from the text beside and below it, like a box that doesn't float; titles a
+    touch further from the text. The dialog's preview now uses the page's margins and draws the title in capitals.
+  - Fixes: a custom value's input showed even when its select wasn't on Other… (a dialog rule's `display: block` beat
+    `hidden`); the dialog's field ids (`di-box-1-title`) could collide with a box's own title id in the preview, so a
+    label could point at the wrong element. New exports: `BOX_TOP_FIELDS`, `BOX_GROUPS`, `PADDINGS`,
+    `boxBorderSummary`, `boxLayoutSummary` (`box-dialog.js`). Tests: `test/box-dialog.test.js`; the browser check
+    `test/browser/box.check.cjs` covers the layout, Padding, and the stacked dialog.
+
+- **Keys for View → Arrangement** (Randal, 25 Dec 2026: "I want some keystroke shortcuts to switch between
+  side-by-side and edit-only… mostly in Tidy view with the preview at the side"). ⌘\ (Ctrl+\) goes to Write only
+  and back to the last two-pane arrangement (from Stacked, back to Stacked; from Preview only, to Write only, then the
+  two panes used before), also in View → Arrangement as **Show or hide the preview**; ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4)
+  choose Side by side, Stacked, Write only, or Preview only. The menu shows each key. They keep to `layouts`, leave
+  AltGr alone, announce the change ("Write only."), and are remembered as before; the new `layoutKeys: false` turns
+  them off. Pure parts in `src/editor/offered.js` (`layoutShortcut`, `toggleLayout`, `toggleLabel`,
+  `layoutKeyNames`); `test/browser/arrangement-keys.check.cjs`; the demo takes `?layouts=` and `?layoutkeys=off`.
+  The layout announcement no longer starts with "Layout:".
+- **Every dialog can be resized** (Randal, 25 Dec 2026: "all dialogs should be resizable so users can get a little
+  more space on a large screen"). The movable-dialogs hook (`watchDialogs`, floating.js) now also gives every dialog,
+  and the Find window, a grip in its bottom-right corner and resizable right and bottom edges, with pointer events;
+  from the keyboard, the grip's arrow keys resize it (Shift for 50 pixels) and the new size is said. It stays between
+  280 by 160 pixels and the window; its size is remembered for the session beside its place; a double-click on the
+  grip, or Enter on it, puts back its usual size. Its heading and buttons stay in view while the middle scrolls, at
+  any size (in dialogs that scrolled as a whole, such as Citation and Box, they used to scroll away). Columns follow
+  the dialog's width: the Figure dialog's two panels and Document settings' example as before, and the Equation and
+  Table dialogs' pairs stacked when narrow. Pure tests for clamping, keys,
+  edges, and the remembered size (test/dialogs.test.js); a browser check (test/browser/resize.check.cjs), passing in
+  Chromium and WebKit. Nothing a block reads or writes changes.
+- **Document settings: placement, citations, and bundles** (Randal, 24 Dec 2026; for scientific papers in
+  docs.inator; the plan is `docs/document-settings.md`). Additive to the `document:` key and `DRAFT_DOCUMENT` (data
+  contract); with no settings every page looks exactly as before.
+  - **Placement**: figures and tables inline, at the end of their section, or at the end (with "[Figure 2 about here]"
+    or a thumbnail where each was); footnotes at the end, at the end of the section that first refers to each, or
+    inline after the paragraph that does, keeping one numbering, or **at the foot of each page** (`page_foot`, Randal's
+    answer: one footnote setting), which a typesetter can do from `numberDocument(…).placement`; browsers can't (no
+    `float: footnote`), so the preview and print draw them at the end of their section, with a screen-only line saying
+    so (`di-notes-page-foot`, `.di-notes-said`, `PAGE_FOOT_WORDS`). **The order at the end** (references, notes, tables,
+    figures, and appendices: the text from its first "Appendix" heading) and **a new page before** any of them, shown
+    in the preview as the dashed marker `{break page}` draws. Numbers never change with placement.
+  - **For servers**: `numberDocument(body, settings)` now also returns `footnotes` and `placement` (sections,
+    appendices, each figure, table, and footnote's place, and the end in order); `placeFootnotesHTML` (new pure
+    `src/editor/placement.js`) moves a renderer's footnote list (Python-Markdown's, marked's, or markdown-it's).
+  - **Citations**: the style (any citation.inator 0.6.2 formats: APA, Chicago author–date, Harvard, MLA, Vancouver,
+    its default, or the site's) and what the list is called, passed to its compiler (`citationOptions`). Note-style
+    citations and a sort order of one's own wait on citation.inator.
+  - **Bundles**: "APA 7" and "Chicago (author–date)" (`bundle: apa-7`) set a group of settings at once, as a starting
+    point, never a claim of compliance. Anything written beside a bundle wins; a bundle at a stronger layer, or `none`,
+    replaces a weaker one. The first version's `web`, `manuscript`, and `letter` profiles are dropped in favour of
+    bundles (Randal).
+  - **The dialog: tabs on the left, settings on the right** (Randal, 25 Dec 2026: "The document settings are now
+    getting complicated and need disclosures. And possibly more breathing room. Perhaps a set of tabs on the left and
+    the settings on the right."). Wider (`min(56rem, 100vw − 32px)`), with seven tabs: General, Numbering,
+    Placement, Citations, What counts (the word count and limits from main), Layout (#146's `layout.clear_at`), and
+    Page. Page says "Nothing to set here yet": a setting with `group: 'page'` (the paged preview) fills it with no
+    change to the dialog (`DOCUMENT_TABS`). A tab list with the arrow keys, Home, and End; the last
+    tab remembered for the session; across the top in a window under 40rem. Common settings first, rare ones in a
+    disclosure, closed by default, with a one-line summary ("More numbering options", "More placement options", "More
+    citation options", "Other limits"), its state remembered for the session: a new shared helper,
+    `src/editor/disclosure.js` (`makeDisclosure`), styled like #130's Figure dialog disclosures. No more "From:
+    built-in" under every setting: a quiet badge only when a value isn't built in ("Set by the site", "Set in this
+    document", "From APA 7"; `sourceBadge`), with **Reset**, whose name and hover say what it goes back to. Help is
+    shorter, and long help is on hover (still read as the control's description). Cancel and Save stay at the foot;
+    only the settings scroll. The end
+    order has Move up and Move down buttons, and new pages are checkboxes. Still a plain `<dialog>` with an
+    `aria-labelledby` heading, so `watchDialogs` makes it movable. Fixed on the way: the bundle's line and the bundle
+    select shared an id, which left the select without a name. A browser check,
+    `test/browser/doc-settings.check.cjs` (tabs, keys, disclosure state, badges, the footer in view at 900×640, and
+    the narrow layout; and now no narration, the examples, the customized bundle and its restore and save, and the
+    filled tab).
+  - **After Randal's review of the dialog** ("you talking out loud"): no line under the title without a bundle; with
+    one, a compact "APA 7" or "APA 7 (customized) · figures inline" (`bundleLineText`), kept because Start from is
+    only on General. No footer saying where Save keeps the settings (only a body-only host's "Kept when the page is
+    saved.", or that a site doesn't keep them), and the other sentences that narrated the dialog are gone. The "Reads
+    as" box at the foot is replaced by **a live example beside the settings** on Numbering ("see Eq. 1", "(1)",
+    "Figure 1."), Placement (what each section holds and what collects at the end; `tabExample`), Citations (one
+    citation and its entry as citation.inator formats them in the chosen style; `bridge.citeSample`), and What counts
+    (the count). **A changed bundle reads "APA 7 (customized)"** in Start from (`bundleChoiceLabel`), never None; the
+    front matter keeps `bundle: apa-7` with the changes. Choosing "APA 7" again puts its values back after a confirm
+    that names how many changes it undoes, replacing "Use the bundle's values again". **The selected tab** is filled
+    across its row with a tint of the look's accent, with no stripe or box; the focus ring shows only for keyboard
+    focus, inside the fill.
+  - Tests: `test/placement.test.js` (resolving with bundles and overrides, the summary, placement in numbering and in
+    the preview's HTML, byte-identical HTML with the defaults, round trips with unknown keys kept).
+- **Footnote ids no longer collide** (a fix that changes the output HTML, approved by Randal, 25 Dec 2026; reported by
+  contamination). A note's id was its label with every other character made `-`, so `[^a.b]` and `[^a-b]`, or
+  `[^café]` and `[^cafè]`, both became `fn:a-b` (or `fn:caf-`), and the second note's references and back-links went
+  to the first. The note used first keeps the readable id; the next ones add `-2`, `-3`, … in order of first use, and
+  every reference (`fnref:…`) and back-link uses the note's own id (markdown-extras.js). Labels that don't collide keep
+  the ids they had. Recorded in docs/data-contract.md, "The Markdown".
+- **Five small fixes reported by contamination** (25 Dec 2026; none changes what a block reads or writes).
+  - **Backticks in different table cells no longer make a code span.** In ``| a ` | {ref eq:one} and $y$ | b ` |``,
+    `codeRanges` (code.js) took the middle cell for code, so `numberDocument` missed the reference and `renderArticle`
+    left `{ref eq:one}` and `$y$` as typed. In a pipe table (the rows findTables reads as one), each row is now split
+    into cells at every unescaped `|`, as GFM does before it reads a cell, and code spans are found in each cell
+    alone; still linear time (#100, #103). Code spans over line breaks outside tables are found as before.
+  - **The Superscript and Subscript buttons are named for what they show**, "x², Superscript" and "x₂, Subscript"
+    (WCAG 2.5.3, Label in Name), as the Equation palette's keys are (`keyName`). B, I, S, and H were already named
+    Bold, Italic, Strikethrough, and Heading, which start with their letter.
+  - **The Page break button is named "Page break"**; its hint (Insert, then Break, has column and section breaks) is
+    in its tooltip only.
+  - **The Equation dialog's preview ("How it reads") is reached by Tab** in WebKit too (`tabindex="0"`,
+    `role="group"`): the arrow keys scroll a long equation, with a focus ring from the keyboard only. Checked in WebKit
+    and Chromium (`test/browser/toolbar-names.check.cjs`).
+  - **docs/editor.md, Printing and PDF:** Firefox ignores `{break column}` (it doesn't support CSS
+    `break-before: column`); column breaks work in Chromium and Safari, and will in the drawn pages once #149 lands.
+
+- **The Figure dialog's selects look clean in Safari** (a fix; Randal, 25 Dec 2026, from a screenshot of "What it
+  draws" in Safari, its menu open over a select that looked doubled). Safari and Chromium both match `:focus-visible`
+  when a select is clicked, so every dialog select drew a thick focus ring a pixel outside its border as the browser's
+  own menu opened over it. A dialog select now has one border, no ring after a click, and from the keyboard one ring
+  laid over its border (editor.js marks a select focused from the keyboard, as it does the text pane). With only one
+  renderer on the page, a live figure names it in plain text, "Draws: Wave", its `js:` name small and muted beside it,
+  in place of a select with one choice; two or more are still a select (`rendererChoice`). The Figure dialog's labels
+  are short ("Alt text", "Credit", "Licence", "Source", "Label"), each explanation now the field's placeholder and
+  hover title (`shortLabels`); the Figure block's own labels in Sveltia are unchanged. Checked in WebKit and Chromium.
+- **Live figures ("trusted JS figures")**, Randal's top priority, for contamination and then docs.inator. A figure's
+  source may be `js:<name>`, a renderer the host registered, with its typed settings as ordinary options in the same
+  tag: `{figure js:wave | label:fig:wave | alt:"…" | caption:"…" | amplitude:.60 | frequency:2 | colour:blue}`.
+  Alt text, caption, credit, licence, source, alignment, width, wrap, and `fig:` labels mean what they mean for an
+  image, and images and live figures share one numbering and `{ref fig:…}`. Only registered code runs; the text never
+  carries code (docs/editor.md, "Live figures", says where the boundary is).
+  - Hosts register renderers with mountEditor's `figures: { renderers }` or `window.DraftFigures.register(name, r)`
+    (forms.js). A renderer has a `label`, a typed `params` schema (number, integer, string, enum, boolean, with min,
+    max, step, choices, default, required, label, and help), `render(params, { el, theme, signal, width })`, and
+    optionally `toSVG`, `fingerprint`, and `validate`.
+  - Round trips: every option is kept in order with its exact text; numbers keep their spelling (`.60`, `1e-3`, `-0`);
+    editing one setting changes only that option, spacing included. Contamination's figure line round-trips byte for
+    byte. Unknown settings are reported as errors and never dropped. The Figure block now writes a `js:` source bare.
+  - The preview draws live figures asynchronously, keeps drawings by their settings, cancels drawings no longer
+    needed, and shows an accessible error for a renderer that fails or takes too long (`figures.timeout`, 10 seconds),
+    or for settings with problems (counted in the status line's "to fix"). Without the renderer: the host's saved SVG
+    (`figures.staticSVG`), else the alt text, caption, and "Needs js:name".
+  - **One Figure dialog for images and live figures** (Randal's review): once a renderer is registered, Insert →
+    Figure… and Edit open it with **Image** or **Live figure** at the top, a segmented control; switching keeps alt
+    text, caption, credit, licence, source, label, and layout, and switching back brings back the other kind's path or
+    settings. A live figure has a renderer picker, a form drawn from the schema (typed inputs with ranges and help,
+    selects for choices), and the figure drawn as settings change. There is no separate Insert → Live figure… (the
+    `live-figure` command stays, for a host's button). Built like the other dialogs, so the movable-dialogs hook (#106)
+    picks it up.
+  - **A dialog layout that holds up**: the drawing on top, or beside the form only when there is room (a container
+    query); the form in one column that scrolls; the buttons always in view (checked at 900 pixels tall). **Settings**
+    and **Layout** (align, width, wrap) are disclosures with a one-line summary when closed ("amplitude .60,
+    frequency 2, colour blue"): Layout closed by default, Settings open when inserting and closed when editing, their
+    state remembered for the session.
+  - **Every select in a dialog is drawn alike**: the edge and the drawn chevron of Compare's selects (#111), in one
+    rule in editor.css. The "What it draws" help line is gone.
+  - **Randal's third review of the dialog** ("looking a lot better"): **two panels**, for an image and a live figure
+    alike: the form on the left; How it looks (the drawing, or the image) above **What it writes** (the exact tag,
+    read-only, monospace, wrapping, updated as fields change) on the right; stacked when narrow (the look, the form,
+    then What it writes, folded), the buttons always in view (checked at 1400×900, 900×900, and 900×640).
+    **Disclosures for everything**: the image chooser (or the renderer) and the label stay at the top; **Description**
+    (alt text, caption) open, **Credit** (credit, licence, source) and **Layout** closed, and **Settings** for a live
+    figure, each with a one-line summary when closed and its state remembered for the session. A **licence quick
+    menu** beside the Licence field (CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0,
+    Public domain, All rights reserved) fills the field, and free text still works; hosts add their own with
+    `figures: { licences: [...] }`. The **segmented control** is now one style in editor.css, shared with Compare's
+    Inline or Side by side: one border, the chosen segment filled with corners that meet the border, no underline,
+    and a focus ring on the focused segment alone, only from the keyboard (the dialog now opens on the first field,
+    not the choice). The renderer select sits with the image chooser and is drawn as every dialog select (a browser
+    check compares them). Every figure now opens this dialog, with or without a renderer (without one, Image alone).
+    New in `js-figure-dialog.js`: `GROUPS`, `LICENCES`, `licenceChoices`, and `creditSummary`;
+    `disclosureStates` covers every group. Nothing a block reads or writes changes.
+  - **Required fields always in view** (Randal, 25 Dec 2026: the disclosures could hide required fields): the top of
+    the form holds, in order, the image chooser (or the renderer), alt text, caption, and label (`TOP_FIELDS`);
+    Description is no longer a disclosure, leaving Settings, Credit (closed), and Layout (closed). Save's complaint
+    (such as missing alt text) is said beside the buttons, always in view, with the field marked; a disclosure with a
+    problem inside opens and its summary says "Needs a fix". `descriptionSummary` is gone. A new design rule in
+    docs/editor.md: a disclosure never hides a required field. Nothing a block reads or writes changes.
+  - **Settings changes said in words in the history**: Compare versions puts "Figure 2 (wave): frequency 2 → 3" above
+    a changed tag (inline and side by side), and its summary says "settings changed in 1 tag", not "only spacing
+    differs"; Who wrote what says "Brad Lee changed frequency 2 → 3 on 24 Dec" for the changed value, the rest of the
+    tag keeping its writer. For `{figure …}`, `{box …}`, and `{cite …}` options, from a new pure module,
+    `src/editor/tag-options.js` (`diffTagOptions`, `describeTagChange`, `tagChanges`). Nothing a block reads or
+    writes changes.
+  - Static output for print, PDF, export, and servers: drawings print as vector SVG with their numbers and captions,
+    and Print and Export wait for figures being drawn. Each drawing is stamped with its renderer, label, fingerprint,
+    and the whole tag (`<metadata>` and data attributes), so the SVG alone says how to make it again.
+    `editor.figureSVG(label)`, `editor.figureSVGs()`, and, with no editor, `renderStatic(text, renderers)`.
+  - One pure module for hosts: `src/editor/js-figures.js` (parse, serialize, set one option, read typed settings,
+    render, renderStatic, stamp). The data contract gains the `js:` source (additive).
+  - The demo: a synthetic `js:wave` renderer (`demo/editor/wave.mjs`) and `?sample=figures`. Tests:
+    `test/js-figures.test.js`, `test/tag-options.test.js`, `test/figure-dialog.test.js`, and a browser check,
+    `test/browser/js-figures.check.cjs` (Playwright; not part of `npm test`), which also checks the dialog in short
+    windows and Compare's wording.
+- **Stop wrapping, a Box button, and boxes kept out of quotes and lists** (Randal, 25 Dec 2026, from a screenshot in
+  which a heading and a block quote wrapped beside a floated figure, and a box split a quote's sentence). **This adds
+  syntax and changes what the preview draws**, so it is Randal's to merge.
+  - **`{break wrap}`** ("a curly plugin that says stop wrapping"): a new kind in the break family, on a line of its
+    own; what follows starts below any floated figure or box (`clear: both`), on screen and in print. In the preview and
+    on paper it is invisible, an empty `<div class="di-break-wrap" aria-hidden="true">` with no words, no
+    marker, and nothing for a screen reader (Randal: "that should be invisible"); the writer sees it as a chip in Tidy
+    view. Insert → Break →
+    Stop wrapping, the Break dialog, and a chip in Tidy view. Named `wrap` (not `float` or `clear`) because the break
+    names what breaks, "wrap" is already the writer's word (`wrap:yes`), and Word calls it a "text wrapping break".
+  - **Headings stop wrapping** ("stopping by header value"): a new document setting, `layout.clear_at` (File →
+    Document settings… → Layout), default 2: a `#` or `##` heading after a floated figure or box starts below it, with
+    an empty `<div class="di-clear" aria-hidden="true">` put before it (only when a float came before it); 0 for
+    never. Floated figures had no stop at all before; floated boxes stopped at `h1` to `h3` by a CSS sibling rule,
+    which is gone (`clear_at: 3` brings `###` back). New: `headingClears`, `CLEAR_HTML`, `WRAP_HTML` (`breaks.js`).
+  - **The Box button** in the insert row is now labelled "Box", like Equation and Figure (it was an unlabelled icon),
+    and a host can turn it and Insert → Box… off with `insert: { box: false }` (#135's option; `INSERT_ITEMS` gains
+    `box`, and Break's commands gain `break-wrap`).
+  - **Boxes only at the top level, as Markdown reads it** (a fix): a `{box …}` line indented under a list item, or
+    straight after a quote's or an item's text with no blank line between (a lazy continuation line), was drawn as a
+    box, splitting the quote or list and its sentence around it. It now stays text, with a note. **Insert → Box with
+    the cursor or a selection in a quote or a list goes around the whole quote or list**, and the dialog says so
+    (before, it split the line at the cursor). New: `containerMarks` (`code.js`), `containerAround` (`box.js`).
+  - Docs: writers.md ("Stopping the wrap"), editor.md ("Stopping text wrapping"), the data contract (Breaks, Boxes,
+    and the `document:` key), document-settings.md, integration.md, and api.md. The `?sample=boxes` demo shows both
+    stops. Tests: `test/clear-wrap.test.js`, and a browser check, `test/browser/clear-wrap.check.cjs`.
+- **"Open in another tab" goes when the other tab closes** (a fix; Randal: "The message does not go away when I close
+  the other tabs"). The bar was shown the first time another tab was heard and never updated: a tab's bye was noted
+  but nothing hid the bar, and a tab that died without a bye was kept as open for good (which also kept its recovery
+  copy from being offered). Now each tab says it's still here every 2 seconds, a tab not heard from for 6 seconds
+  (2½ minutes if hidden, as browsers slow background timers) is taken as closed, and the bar comes and goes with the
+  other tabs: it goes, with a word to screen readers, when the last one closes, and comes back when another opens.
+  New: `presenceBook` and `PRESENCE_TIMES`, and `tabPresence`'s `onChange`, `times`, `hidden`, and `beat()`
+  (`versions-extras.js`). Nothing a block reads or writes changes. Tests: `test/versions-extras.test.js`, and a
+  browser check, `test/browser/other-tab.check.cjs`.
+
+- **A context menu in the text** (Randal, 25 Dec 2026: "I realize I am hungering for a contextual menu for these sorts
+  of things"). Right-click, Shift+F10, or the menu key opens a small menu at the pointer or caret, drawn like the
+  menubar's, with icons, holding only what fits. The few things used most are at the top and the rest in Format ▸
+  and Insert ▸, the menubar's own submenus (Randal's review: "Perhaps we have some frequently used things in the base
+  of the menu and some submenus"): on a selection, Cut, Copy, Paste, Bold, Italic, Link, then Format ▸
+  (Strikethrough, Superscript, Subscript, Code, Heading 1–3, Normal text, Quote, lists) and Insert ▸ (Citation…,
+  Cross-reference…, Footnote, Equation…, Figure…, Box…, Table, Break ▸); on empty text, Paste, Insert ▸, and Format ▸;
+  on a chip, Edit…, Remove, Copy tag, and Move (Tidy view: the Alt+Shift+Arrow hint; on a footnote's chips Edit… is Go to note, or Go to where it’s used, and a note's fixed `[^1]:` has no Remove or Move); then Find… and Count…. It knows
+  the line: on a `##` heading, Format ▸ shows Heading 2 checked and changes the level by its `#` marks alone
+  (`lineFormat`); a list or a quote is checked likewise; what doesn't fit is left out (no Table in a table, no Box in a
+  box, no headings in a list, nothing in code). Submenus open with Right and close with Left, with `aria-haspopup`
+  and `aria-expanded`. Cut, Copy, Paste, and Find… are the Edit menu's; Paste only where the browser allows it. Alt (Option) with a right-click gives the browser's own menu, with its spelling suggestions. New option
+  `contextMenu` (`false` to turn it off; `{ items }` for a host's own), and an internal registry
+  (`createContextItems`) for other features, such as comments (`src/editor/context-menu.js`). Remove takes only the
+  chip and a space or blank line beside it, as one Undo step. Tests: `test/context-menu.test.js`, and a browser check,
+  `test/browser/context-menu.check.cjs`.
+- **Printing and PDF, as a paper** (for docs.inator; contamination's writing desk first): File → Print… and ⌘P inside
+  the editor now print the formatted document itself from a hidden frame of its own, with a print stylesheet adopted
+  there (so a strict CSP is fine, and neither the editor's chrome, the host's page, nor dark mode reaches the paper):
+  a serif face from the system, `@page` size and margins (from `file: { print: { page } }`, else Letter or A4 by
+  locale), page numbers and a running head in `@page` margin boxes, justified and hyphenated text with widows and
+  orphans kept, headings kept with what follows, figures and tables never split and their captions with them, tables
+  set with rules as papers set them, equation numbers flush right, cross-references and links as plain text (web
+  addresses optional), footnotes as notes before the references, references with hanging indents (numbered for a
+  numeric style), page and column breaks enforced and their markers gone, and nothing live-only (buttons, chips,
+  citation panels, back-links; `[data-print-live]` hidden and `[data-print-static]` shown, the hook for JS figures).
+  New: `src/editor/print.js` (`printHTML`, `printCSS`, `PRINT_CSS`, `paperArticle`, `pageSetup`, `PAPER`, `SERIF`),
+  `printDocument(text, settings, options)` in `editor.js` (pure: Node, a Worker, or headless Chrome make the same
+  document with no editor), `editor.print()` and `editor.printHTML()`, `file: { print: { render, page, urls, justify,
+  runningHead, pageNumbers, notesHeading, referencesNumbered } }` (a host whose preview `render` draws nothing passes
+  one for print), and `renderArticle`'s `components` and `works` (no window needed). The browser's own Print still
+  prints the preview alone, as before. What CSS can't do (notes at the page foot, odd and even page starts, running
+  heads by section, page numbers in Firefox and Safari) is listed in `docs/editor.md`, "Printing and PDF", with a
+  headless-Chrome recipe. Tests: `test/print.test.js`, and `test/browser/print.check.cjs` (Playwright; not part of
+  `npm test`), which makes the demo's sample article into a PDF and checks its pages, captions, and equation numbers.
+  Boxes (`{box}`) print with their borders and light fills (box.js's print palette) and floats still float: the
+  paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and each box's custom values as checked rules keyed on
+  its `data-di-box-*` attributes (`boxValueCSS`), with no style attribute or script; a test keeps a filled and a
+  floated box intact in the print HTML. Nothing a block reads or writes changes, and no document setting is added.
+- **Footnotes are chips in Tidy view** (Randal: "Shouldn't these show up as chips?"). A reference `[^1]` shows as the
+  number the reader will see, raised, with the note's first words on hover; clicking it, or Enter just before it,
+  goes to the note: the cursor lands just after the note's marker, ready to change its text in place. A definition's
+  `[^1]:` shows as "Note 1" (or "not used", or "repeat" for a second note with the same label), and clicking it goes
+  back to where the note is first used. Numbers are the preview's (order of first use, notes that refer to notes
+  included). Code, escapes (`\[^1]`), link addresses, autolinks, and labels with no note stay as written. A reference
+  drags (or moves with Alt+Shift+Arrow) like a citation, hugging the word before it with no space; a definition's
+  marker is fixed to its note (tidy.js chips take `fixed`). Find's marks now show on every chip a match is in
+  (CodeMirror had been leaving them off chips: the mark is now lowest-precedence and inclusive); plain view is unchanged;
+  the text never changes. New: `findFootnotes` and `footnoteChips` in `markdown-extras.js`. Tests:
+  `test/footnote-chips.test.js`, and a footnote check in `test/browser/drag-chips.check.cjs`.
+
+- **A writer's own cue is kept, and a better one is suggested** (#122, `host:contamination`; Randal, 24 Dec 2026:
+  "The user needs to be alerted if draft/cite thinks it has a better cue … The user could say keep their existing one
+  or accept the new one"). **This changes what the Cite block writes:** a cue a marker already has is no longer
+  refreshed from `DRAFT_WORKS[].note` on save. A cue equal to the note is the generated one; one that differs is the
+  writer's own and is kept. No option is added to the marker: the comparison tells them apart. The form shows
+  "Suggested cue: …" with **Use suggestion** and **Keep mine**; **Tools → Check cues…** reviews the whole article (Use
+  and Keep mine per citation, Use all and Keep all), built like the captions' To check dialog. Keep
+  mine is remembered in this browser (`localStorage`, `draft-inator:cues-kept`), never in the page.
+  `editor.updateWorks(works)` refreshes generated cues when the site's descriptions change while the page is open, as
+  one undo step. DOIs typed by hand (`{cite doi:10.5555/12345678}`) resolve to a readable cue from the site's citation
+  cache, or, when the host passes `cues.lookup` (`lookupWith(createBrowserEnrichment())`, cite.inator 0.6.2's Crossref
+  lookup), from the network, always as a suggestion. New: `src/editor/cues.js`, the `cues` option,
+  `DRAFT_CITATION.updateWorks`, `.suggestion`, `.note`, and the block's `suggest` offer in `forms.js`. Tests:
+  `test/cues.test.js`, and a browser check, `test/browser/cue-suggestion.check.cjs`; the citation and tools tests
+  now expect a differing cue to be kept. In Sveltia the block keeps
+  cues and asks nothing. `draft-inator cues --write` still replaces every differing cue, as a maintainer's choice.
+
+  Updated after Randal's look (25 Dec 2026). **A Cue field** ("I don't know how I COULD add my own cue! That seems an
+  omission!"): the citation form has **Cue (how this citation reads in the text file)** under the work, with help
+  text (readers see the formatted citation; the cue is for people reading the file). It shows the cue the marker will
+  have, with a quiet "generated" note, or "your own" and **Use generated**. Typing makes it the writer's own, saved
+  exactly as typed (quoted and escaped as before), also for a newly added or changed work; **Use suggestion** fills
+  it, **Keep mine** leaves it. **An empty field writes the generated cue** (the block owns `cue:`, so a citation always
+  has exactly one; a work the site doesn't describe gets its id). The block's fields gain `cueText` (shown) and
+  `cueShown` (hidden: what it first showed, so Sveltia, which shows the field and its hint, is understood too), and
+  `DRAFT_CITATION` gains `cue(item)` and `generated(item)`; `forms.js` string fields take `hint`, `value(item)`,
+  `generated(item)`, and `touched`. An untouched field changes nothing. **The bar is for news** ("when does that
+  happen? just because I inserted a citation?"): it no longer shows just because a cue differs from its work's
+  description, only when something this session gave a better cue (`updateWorks` changed or first described a work,
+  or a DOI was resolved; `newsworthy` in cues.js), and × puts it aside. The whole-article review moved to **Tools →
+  Check cues…** ("Check cues… (2)" with suggestions; `tools.cues`, reserved id `check-cues`), which opens even with
+  nothing to check; the dialog is "Check cues". Setting `editor.text` now updates the count. The demo's sample cues
+  match their works, so a fresh demo shows nothing to review. Tests in `test/cues.test.js` and
+  `test/wordcount.test.js`; the browser check types a cue, saves, reopens, and uses Use generated.
+
+- **Fixes from a host trial** (contamination's writing desk, 24 Dec 2026, with synthetic text):
+  - **The Cite block never writes a second `cue:`.** A `cue:` among an item's other options (a 0.4.0-era host wrapper
+    added its own) is replaced by the block's, in its place; for a work the site doesn't describe, its words become
+    the cue. A marker read with two `cue:` (malformed in cite.inator) keeps the first; its form says so, and Save is
+    available at once so the repair can be saved (the component's `repairs(data)`). **This changes what the Cite
+    block writes.** Tests read and write both cases, and a second pass changes nothing.
+  - **Cross-reference lists figures with the Figure block off**: they come from `numberDocument`'s own figure
+    pattern, numbered as a host's build numbers them; the tags stay text.
+  - **A `js:` figure source is never loaded as an image** (`notImageFile`, `DraftForms.imageLoadable`): the Figure
+    form shows a placeholder, and the preview, Tidy view's card, and the caption review a note, so a strict
+    `img-src` reports nothing.
+  - **The Equation dialog fits a 900 px window**: its body scrolls and Cancel and Save stay in view; the live preview
+    uses `justify-content: safe center`, so a long equation starts at its left edge instead of being cut off; "LaTeX"
+    and "How it reads" line up.
+  - **Draft's dialogs resist host CSS**: their text fields, selects, labels, and headings set font, size, line height,
+    margin, padding, border, width, and height themselves, with selectors that outrank a host's class-plus-element
+    rules (`.writing-panel textarea`, `h2`).
+  - **New host options**: `insert` (`{ table: false, footnote: false, rule: false, break: false, … }`) takes Insert
+    items out of the menu, the insert row, and the keys (`src/editor/offered.js`); `layouts` (`['write']`) limits
+    View → Arrangement; `changeDelay` sets the `'change'` pause (default 300 ms). **New events**: `'input'` at every
+    keystroke, and `'selection'` (`{ start, end, line }`) when the caret moves (`selectionInfo`).
+  - `docs/integration.md` "Upgrading from 0.4.0" now covers the Cite block writing `cue:`, `rows` fields drawn as
+    textareas, the insert items and layouts and how to turn them off, the new events, `js:` figure sources under
+    the security policy, toolbar items (#129), and #106's Find window and movable dialogs. A browser check,
+    `test/browser/host-trial.check.cjs` (Playwright; not part of `npm test`), runs each fix on a host-like page.
+
+- **Who wrote what, and Compare versions** (Randal, 24 Dec: "highlighting who wrote what … either mark by person or
+  compare two versions … All of this feels like Tools"). Versions can say who made them: a new `actor` option
+  (`{ id, name, kind: 'human' | 'model' | 'system', basis }`, or a function), kept on every version this window makes,
+  and per version through `editor.saveVersion({ actor, sources, reason })`; VersionInfo gains `sources` (where
+  stretches came from: a merge's other side, or a composer such as a model whose suggestion the version's actor
+  accepted) and the reasons `merge` and `suggestion`. Additive to the storage interface; the browser store keeps both
+  and still never claims who wrote (`actor: null` unless told). Its words added and removed are now counted against
+  the version a text was edited from, when it has it. **Tools → Compare versions…**: any two versions, or one and the
+  current text, by the merge engine's `compare` (paragraphs, then words; moves; markers whole), inline or side by side,
+  with Previous and Next change and a summary ("+120 words, −45, 3 paragraphs moved"). The Versions panel and Compare
+  share one drawing (`src/editor/diff-view.js`). **Tools → Who wrote what**: each stretch of the text underlined by its
+  composer (colour and line style, models hatched; a colour-blind-safe set, lighter in dark mode), a legend of people,
+  words, and shares, filters (one person, people, models), and on hover or arrow keys what's known ("Ada Quinn, 20 Dec,
+  replaced Jun Park’s wording"; "Review bot (model), 23 Dec, suggested; accepted by Mara Ellison"). It is a blame over
+  the versions (`src/editor/authorship.js`: `blame`, `blameText`, `legend`, `describe`, `compareSummary`,
+  `readHistory`): moved and joined paragraphs keep their authors, a merge's `sources` keep each side's words theirs,
+  and words show as unknown, never guessed, when no actor was recorded, their base is missing, or they came in by a
+  paste or an import. Panels in `src/editor/history-panels.js`; `tools: { compare, authorship }` to turn them off or
+  replace them; `editor.openCompare()` and `editor.openWhoWroteWhat()`. The demo's **`?sample=history`** opens the
+  masks essay with a made-up history by fictional people (Mara Ellison, Jun Park, Ada Quinn, and Review bot, a model):
+  14 versions over six days, two concurrent edits settled by merges, a passage deleted and rewritten, an accepted
+  suggestion, a moved paragraph, and a version nobody is named on. It is built by scripted edits
+  (`demo/editor/history.js`), put in this browser's versions under its own key only when there are none, and put back
+  by File → Start again. No language model anywhere. Tests in `test/authorship.test.js`.
+
+- **Drag chips to move them** (Randal, 24 Dec 2026: "dragging chips in the editor. Right now I have to select and cut
+  and paste. That feels slightly unnatural."). In Tidy view a chip or card can be dragged: with the mouse or a pen
+  after a 5-pixel move (a click still opens its form), or after a press and hold on a touch screen. A marker shows
+  where it will land; Escape cancels. The tag's text moves byte for byte, options and all, as one Undo step, with a
+  single space added or taken away so it doesn't glue to a word; it never lands inside a word, another chip, a block's
+  line, or code. Breaks, figures, and tables move as whole lines between paragraphs; a box's start or end moves between
+  lines, but a start can't go below its end (refused, with a short note), and Alt while dropping a box's start moves
+  the whole box. **Alt+Shift+Arrow** does the same from the keyboard (Left and Right a word at a time, Up and Down for
+  blocks), and a screen reader hears where it went. Nothing a block reads or writes changes. The moving is pure,
+  `src/editor/chip-move.js` (`moveChip`, `inlineTarget`, `lineTarget`, `stepChip`, `isLineChip`, `LINE_KINDS`),
+  tested in `test/chip-move.test.js`; `tidySource` takes `announce`; a browser check,
+  `test/browser/drag-chips.check.cjs`.
+
+- **A live limit meter** (Randal, 24 Dec: "a LIVE display of word counts and the optional word limit … something like
+  a progress bar … the percent shown up top as you write, with a hover telling you what this is"). Limits now come in
+  five units: `word_count.limit` (words, as before; `word_count.limits.words` is another way to write it) and, new,
+  `word_count.limits.characters`, `characters_no_spaces`, `paragraphs`, and `pages`, with `word_count.words_per_page`
+  (500) for the page estimate (additive, recorded in the data contract). Each comes from the strongest layer that sets
+  it (built-in, site, collection, host, or article), so a CMS can set them app-wide, and counts by the What counts
+  rules. Pages are an estimate (counted words ÷ words a page), said so everywhere ("about 6.5 of 10 pages"). A thin
+  bar between the menus and the text, shown only when a limit is set, fills toward the limit closest to full, with a
+  small percent; a warning colour from 90%, and a distinct colour over the limit, full, "112%" (`--di-meter`,
+  `--di-meter-near`, `--di-meter-over`, `--di-meter-track`, from the host's own colours). Hover or focus shows every
+  limit ("3,240 of 4,000 words (81%), set by the site; and 18,200 of 25,000 characters (72%)."); click or Enter opens
+  Count, which lists each limit with a bar. `role="meter"` with `aria-valuenow`, `aria-valuemax`, and
+  `aria-valuetext`; crossing 90% and 100% is said once each. Drawn with the status line's count, which keeps "4,212 /
+  4,000 words". `meter: false` hides it. The maths is pure (`src/editor/limits.js`: `limitStatus`, `meterText`, …).
+  The Document settings dialog shows the new limits, and a number setting can have a minimum. Demo:
+  `?sample=limit`. Tests in `test/limits.test.js`; a browser check in `test/browser/meter.check.cjs`.
+
+- **A Tools menu, with Word count** (Randal, 24 Dec: "Word count first, and likely more"). Tools comes after Format,
+  configured like File by a new `tools` option: `{ wordCount, items: [{ id, label, run }] }`, an item turned off
+  absent, `tools: false` for no menu, and a host's own tools after the editor's. **Tools → Word count…** shows words,
+  characters with and without spaces, and paragraphs, for the whole text and the selection, and the words in each part
+  (body text, headings, the abstract, block quotes, captions, table cells, footnotes, and references), with citations,
+  maths, and code accounted for, and the limit. What counts is a new **Word count** group in File → Document settings…
+  (the `document:` key's `word_count`, additive, recorded in the data contract): which parts count (by default body
+  text, headings, the abstract, and quotes), whether citations count as their cue words (off), and a limit (none).
+  The status line counts by the same rules, so it matches the dialog, and over a limit reads "4,212 / 4,000 words",
+  marked, and said once to a screen reader. Inline maths is one word; displayed maths and code don't count; a section
+  is the Abstract or the References only when its heading says so. The counting is
+  pure (`src/editor/wordcount.js`, `wordCount` and `wordCountLine`), for servers and builds; the menu's configuration
+  is `src/editor/tools-menu.js`; the dialog `src/editor/wordcount-dialog.js`. `editor.wordCount()` and
+  `editor.openWordCount()` for hosts; `renderArticle`'s `words` uses the same rules. The document settings dialog takes
+  checkboxes and a number now. Tests in `test/wordcount.test.js`.
+
+  Updated after Randal's look: the dialog **counts things too**, for the text and the selection: figures, tables, and
+  displayed equations (each with how many are numbered, by `numberDocument`, as the preview numbers them), citations
+  (and the distinct works cited), footnotes, and cross-references (and how many point to a missing label), in
+  `wordCount`'s new `things` (and `THINGS`, `citationWorks`). A citation in a figure's caption or a table's title or
+  caption now counts in the status line too, as it did in the dialog (and in `renderArticle`'s `citations`). The
+  headline numbers stay in view; **What counts** and **Notes** are disclosures (`<details>`), whose open or closed
+  state this browser remembers.
+
+  Updated after Randal's second look: **Word count… is Count…** (it counts more than words): the menu item, with a
+  tally icon drawn like the other menu icons; the dialog's title; the option `tools.count` (`tools.wordCount`, its first
+  name, still read); and `editor.openCount()` (`openWordCount()` kept). Each row of the dialog has the editor's icon
+  for it (new ones for words, characters, and paragraphs; the Insert menu's for figures, tables, equations, citations,
+  footnotes, and cross-references), aria-hidden, the row named by its text. The stray "Document" header row is gone:
+  with no selection the tables are just names and numbers; with one, two columns headed **Whole text** and
+  **Selection**, in small capitals over a firmer rule. The Document settings group is **What counts**, as in the
+  dialog. The flash he saw is fixed here and in #109 (below). A browser check, `test/browser/count.check.cjs`.
+
+  Updated after Randal's third look: **the empty half-dialog is fixed.** With a selection the dialog gains column
+  headers, which made it taller than a laptop's window; focusing Close then scrolled the whole dialog to its foot as
+  it opened, heading out of sight, and Safari left it unpainted. Now the heading and the buttons always stay in view,
+  only the middle scrolls, and Close is focused without scrolling; the browser check opens Count with a selection in
+  the plain text box and in Tidy view, in a short window, and checks it opens at its top with every row and both
+  columns. Numbered things read **"3 (2 numbered)"**, and just "2" when all or none are numbered ("7 (6 works)" is
+  unchanged). **What counts, for this count:** inside the What counts disclosure, a switch for each part and for
+  citations changes the numbers shown now, never the page: it says "Matches the document's settings" or "Changed
+  for this count", with **Save to document** and **Restore** (greyed out when nothing differs; they replace the
+  footer's Change what counts…). The switches start from the document's settings and are kept in memory
+  for the session (until the page is closed or reloaded), never saved; the status line keeps counting by the
+  document's settings. **Copy report** puts a plain-text report on the clipboard (and a simple HTML table as a second
+  flavour), with the title, the date, both columns, and what counted, says "Copied" to a screen reader, and where the
+  browser won't copy for the page shows the report selected for ⌘C. The copying is a new module for every tool
+  dialog that sums something up, `src/editor/report.js` (`reportText`, `reportHTML`, `reportDate`, `copyReport`);
+  the dialog adds `countChoices`, `sameChoices`, `forThisCount`, `countedLine`, and `countReport`. Tests in
+  `test/report.test.js` and `test/wordcount.test.js`. The plan for settings cascades (app, site, collection,
+  document, viewing) is in `docs/document-settings.md`.
+
+  Updated after Randal's fourth look: **choices to the document, and back.** While Count's switches differ from the
+  document's settings, **Save to document** writes them into the document's settings (the `document:` key's
+  `word_count`, through Document settings' own write, so only the keys that differ are written), as one change; the
+  status line follows, "Saved to the document's settings" is said, and **Undo** puts the page back byte for byte.
+  **Restore** (it was Reset) sets the switches back. **Notes only where they apply:** a note on
+  citations, cross-references, maths, code, figures' alt text, or front matter shows only when the text has one, and
+  Notes is named for what it covers ("Notes on citations and maths"); the rest is cut, along with the What counts
+  hint. What counts shows the word limit quietly ("No word limit.", or "Word limit: 4,000 words, set by the site.").
+  The dialog adds `choicesForDocument`, `partNotes`, `countNotes`, and `limitNote`; tests in `test/wordcount.test.js`
+  and the browser check.
+
+- **Boxes** (new syntax, for Randal): `{box …}` … `{box end}` puts a border around Markdown, as a highlight
+  (sidebars, callouts, notes, warnings, and read-aloud boxes). Options: `title`, `label` (`box:name`, for
+  `{ref box:name}`, which reads as the title; boxes aren't numbered), `border`, `style`, `colour` (`color` read too),
+  `fill` (a palette that works in light, dark, and print, or a checked CSS colour), `radius`, `padding`, `width`
+  (fit, full, a percentage, em, or ch), `align`, and `float` (text wraps around the box; full width when narrow); a
+  head names a preset (`sidebar`, `note`, `warning`, `read-aloud`, or a site's own in the new optional
+  `window.DRAFT_BOXES` or the `boxes` option). Follows the tag-language proposal (#132): unknown options kept byte for
+  byte, code never read, unclosed, nested, and malformed boxes reported by line and column. Drawn as `<aside>` named
+  by its title; custom values travel as `data-di-box-*` attributes set as properties through the CSSOM, never as a
+  `style` attribute. Insert → Box… (and a button) opens a dialog with a live preview that wraps the selected lines,
+  and edits only what changed; in Tidy view the two lines are chips. `src/editor/box.js`, `src/editor/box-dialog.js`,
+  `BOX_CSS` in exports, `demo/editor/?sample=boxes`, `test/box.test.js`, and `test/browser/box.check.cjs`. Additive
+  to the data contract ("Boxes", `DRAFT_BOXES`); `numberDocument` returns `boxes`, and `documentNames` and
+  `REF_NAMES` gain `box`.
+
+- **More for versions** (`docs/versions-and-save.md`; the rest of what PR #87 left). In the Versions panel: **Find in
+  versions** finds every version holding a word or phrase (case-insensitive, read a page at a time, so large stores
+  don't freeze the page), marks the words in the chosen version's view, and can select the versions found for removal;
+  **Download all versions** writes one JSON file named after the document, and **Load versions…** merges one back,
+  asking first, skipping versions already here (by id or idempotency key), and never replacing one; **Remove all
+  versions…** (under More) asks twice. **Two tabs** of one document say so once (over
+  `BroadcastChannel`), and each tab keeps its own recovery copy (`<storageKey>:draft:<tab>`), so they no longer
+  overwrite each other's; on reopening, each kept copy is offered in turn, never one an open tab is keeping. The
+  **offline outbox** for a host's store is kept in IndexedDB (`draft-inator-outbox`), so versions waiting when a tab
+  closes are sent on the next load with their original `at`, `base`, and `key` (`versions: { store, outbox: false }`
+  keeps it in memory). **Exports name their version** (or "unsaved changes"): the HTML in a `<meta>` and its last line,
+  the Markdown in a closing HTML comment. The browser store gains `export()` and `import(records)`; the sender
+  `resync()` after a removal. The **demo** says once, on GitHub Pages, that versions there are shared with the
+  account's other Pages projects. (Find, Select, Download, Load, and Remove all were reworked after review: see the
+  Find window and the Versions list below.) `src/editor/versions-extras.js` (pure, tested in Node) and
+  `src/editor/versions-tools.js` (the panel's part); tests in `test/versions-extras.test.js`.
+- **The Edit menu** (Randal, 24 Dec 2026; after his look at PR #106), between File and View, configured like File
+  (the `edit` option; an item turned off is absent): Undo (⌘Z), Redo (⇧⌘Z), Cut, Copy, Paste (where the browser lets
+  a menu read the clipboard; ⌘V always works), Select all, **Find…** (⌘F), and **Find in versions…**.
+  `edit: { find: false }` (or `edit: false`) leaves ⌘F to the browser. `src/editor/edit-menu.js` (pure, tested in
+  Node: `test/edit-menu.test.js`).
+- **The Find window** (after Randal's second look at PR #106: "Find must be a dialog you can move around"; laid out
+  after BBEdit's Find window, in the editor's own look). A small window over the editor that stays open while you
+  write: dragged by its title bar, or moved with the arrow keys on it (Shift for bigger steps); always kept inside the
+  browser window; where you left it (and its options) remembered for the session; Escape closes it and puts the cursor
+  back in the text. ⌘F opens it with the selection as the search; ⌘G and ⇧⌘G go to the next and previous match from
+  anywhere in the editor. **Find:** and **Replace:** (monospace, several lines; Option+Enter for a new line) on the
+  left; **Next** (the default), **Previous**, **Find all** (every match listed by line), **Replace**, **Replace all**
+  (one Undo step), and **Replace & find** on the right; **Matching:** Case sensitive, Entire word, Grep (regex), Show
+  matches; **Search in:** This text or All versions, and Wrap around; a status line ("8 matches found.", "Match 3 of
+  8.", "No matches.", or a pattern's error). Grep patterns are checked (a repeat inside a repeat is refused), matched a
+  line at a time, and stopped after 200 ms. A match inside a citation or figure marker, maths, a cross-reference, a
+  break, or a wrapped table's marker lines is found but never replaced, and a replacement that would change a marker
+  beside it is refused. `src/editor/find-dialog.js`, with `src/editor/floating.js` (its place: `clampPosition` and
+  `nudgePosition`, tested in Node). It replaces the Find bar (`find-bar.js`, removed).
+- **Every match can be seen** (Randal: he searched with grep, "it said it found hits, and I couldn't tell what was
+  highlighted"). With Show matches, every match has a strong yellow background and outline, and the current one a
+  stronger orange one with a thick outline, scrolled to the middle of the pane: behind the plain text box (a layer the
+  same size, font, and wrapping, with the box see-through), as CodeMirror marks in Tidy view (a match in a chip marks
+  the chip; one in a table or figure card outlines the card), and in the preview through the CSS Custom Highlight API
+  where the browser has it. New colour variables `--di-hit-*`, light and dark, each at least 4.5:1 with its text.
+  `src/editor/find-highlight.js`; `tidy.js` gains `findMarks()`.
+- **The Versions list, in the inator style** (after Randal's second look): always choosable, with no Select mode. A
+  **button bar** (icon over label): Undo and Redo (deletes, renames, and imports), Delete
+  (red; the selection), Export (the selection, or all), Import (a JSON file, chosen or dropped on the button), Compare
+  (one with the current text, or two with each other), and Restore; a button that needs a selection says so and is
+  greyed. A **filter** by name or text, and "Automatic, older than…". A checkbox on every row and a **header checkbox**
+  that cycles all, none, and back to the selection you had (indeterminate when some are selected); Space, Shift-click,
+  Shift+arrows, and ⌘A in the list; a footer "1–N of M · K selected". **Delete** (with a store that has no Recently
+  deleted, below) says what goes (counts by kind, named ones by name; "Remove all 40 versions…" when all are selected)
+  and asks again only when named or saved versions are among them. **Import** skips what is already here (by id, idempotency key, or
+  the same time and text), keeps fields it doesn't know (the browser store now keeps them, and exports them again),
+  and uses the store's `add` where it has no `import`. Find in versions' "Select the N versions found" adds them to
+  the selection. `src/editor/versions-tools.js`, `src/editor/list-select.js` (pure: `cycleSelectAll`, `rangeSelect`,
+  `headerState`, `listFooter`), and `exportChoice` and `importInto` in `versions-extras.js`; tests in
+  `test/versions-extras.test.js`; a browser check, `test/browser/find-and-versions.check.cjs` (Playwright; not part of
+  `npm test`).
+- **Dialogs, not panels; every dialog movable; the Versions panel shows less** (Randal, 24 Dec 2026, after trying
+  PR #106 in Safari; the rules are now in `docs/editor.md`, "Design rules"). **Every dialog the editor opens can be
+  moved** (Document settings, the table editor, the block dialog for citations and figures, Equation, Cross-ref,
+  Break, the name dialog, Import citations' review, To check, the editor's questions, and the Versions dialogs):
+  dragged by its title bar, or arrowed from the keyboard on the focused title bar (Shift for bigger steps), kept inside
+  the browser window, and opened where its kind was left for the session. It is one hook, `watchDialogs` in
+  `floating.js`, on the editor's root: a new dialog (Tools → Count…, PR #105, included) needs nothing of its own;
+  `test/dialogs.test.js` checks every dialog in `src/` opens where the hook sees it. **⌘F, ⌘G, and ⇧⌘G** are heard on
+  the window in the capture phase (Safari opened its own find on ⌘F): from anywhere in the editor, or with nothing
+  focused when it is the page's only editor; a field outside the editor, or an open modal dialog, keeps them
+  (`findShortcut` in `edit-menu.js`). **Choosing a version** opens it in a dialog over the list, instead of a section
+  below the list that scrolled the page; the list never moves. Compare two, Find in versions' results, and the panel's
+  questions are dialogs too. The panel shows only the button bar, the filter, and the list; where versions are kept,
+  the current word count, and "Compare two…" moved into the dialogs (Compare two is the bar's Compare with two
+  selected). **Pages**, as in wav.inator: 25 rows to start (10, 25, 50, or 100, kept for the session), the footer
+  "1–25 of M · K selected" with Rows and ‹ page / pages ›; the header checkbox acts on the page shown, and the selection
+  is kept across pages (`pageOf` and `pageWith` in `list-select.js`). Find still opens at the top right.
+- **Recently deleted** (Randal's decision, 24 Dec 2026). Delete in the Versions panel (the bar, or a version's dialog)
+  moves versions to Recently deleted, kept 30 days and then purged, without asking; a notice "Deleted 1 version. Undo"
+  stays until it is dismissed or something else is done, even after the panel closes, and Undo in the bar works as
+  long as the page is open. **Recently deleted** in the bar lists them, with **Put back** and **Delete permanently**
+  (only there, asked first, naming the count). The store interface gains optional `trash(id)`, `untrash(id)`, and
+  `deleted()`, with `deletedAt` (additive: `docs/versions-and-save.md`, section 4, and `docs/data-contract.md`); the
+  browser store has them (`limits.keepDeletedDays`, 30), and a store without them removes at once, asked first, as
+  before, with the notice. Why: Randal deleted a version after Find in versions and couldn't get it back. The delete
+  was undoable, but the panel cleared its Undo history whenever it closed, and Escape with the focus in the panel (as
+  it is after a delete) closes it. The history now outlives the panel. Import keeps original ids, dates, and unknown
+  fields (confirmed by Randal).
+- **No false "A newer version was saved elsewhere".** Two automatic versions made in the same millisecond (just before
+  and after an import or a replaced text) made the browser store's own notice of the first look like another tab's.
+  The editor now ignores the store's notices of its own adds (`local`, with the add's idempotency `key`, which its
+  sender knows); a host's own add through `editor.versions` is still heard.
 - **Equation dialog accessibility** (found by the contamination writing desk's axe review, which patched its vendored
   copy): the "How it reads" preview is a `role="group"`, since `aria-label` isn't allowed on a plain `div`; and each
   palette key's accessible name now holds its visible face ("a/b, Fraction", "≤, \le"), so speech input and screen
@@ -210,6 +1061,18 @@
   any answer); `checkAudience` checks every copy of words that stand in the text more than once; and, by Randal's
   answer to question 4, both sides re-breaking a paragraph's lines differently keeps the writer's breaks, without
   asking. An answer to an `audience` conflict confirms a change only if the view showed each choice's audience first.
+- **Documentation brought up to date for 0.6** (Randal asked for it before the release). `docs/writers.md` opens with
+  "What's new in 0.6", gains a Tools section, Insert → Header or footer, the Page tab, mastheads, section first pages,
+  and the Find window's and chips' keys, and drops stale lines (an empty Page tab, Description as a disclosure).
+  `docs/integration.md` gains "Upgrading from 0.5" (matching the release's upgrade note), the options, editor members,
+  and keys that landed (`pageView`, `edit`, `tools`, `contextMenu`, `meter`, `figures`, `boxes`, `cues`; ⌘F, ⌘\,
+  ⌥⌘1–4, ⌘⌥M, Shift+F10), short examples for Pages and printing, Tools, the context menu, and boxes, and what the editor
+  keeps in `sessionStorage`; the stale "no ⌘F yet", "coming in #106", and Coming list are gone. `docs/api.md` gains
+  the `edit` and `actor` options, `wordCount()`, `openCount()`, `openCompare()`, and `openWhoWroteWhat()`, and the Find,
+  comment, and Who wrote what colour properties. `docs/editor.md` states two more design rules (every dialog shows
+  what it writes; no narration). The README, `docs/README.md`, AGENTS.md, and the roadmap are current, with open pull
+  requests marked as coming. Screenshots retaken (`docs/images/`: the editor, the Cite block demo, and the cues check).
+  Nothing a block reads or writes changes.
 
 ## 0.5.0 · 2026-12-24 · Getting Professional
 
@@ -228,8 +1091,8 @@ API for hosts such as cms.inator; and cite.inator 0.6.1.
 - **The demo is the text alone** (Randal, 24 Dec 2026), as a CMS mounts it; page details are the CMS's job. The
   essay with its front matter and Details panel (as KR's edit page has) is `?sample=details`, also in File → Open….
 - **Fix: the text fills its pane** (Randal, 24 Dec 2026). Write only and preview only capped the text at a narrow,
-  centred column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
-  text, for focus) keeps its centred column.
+  centered column, and Tidy view's cards and the Proofread view had caps too; they now fill the pane. Plain (just the
+  text, for focus) keeps its centered column.
 - **Versions** (Randal, 24 Dec 2026: "moving towards a no-save model if we can roll back fluidly"; the design is
   `docs/versions-and-save.md`). A new `versions` option, off unless given (`storageKey` alone makes no IndexedDB copy):
   `true` or `{ key, limits, timing }` keeps versions in this browser (`createBrowserVersions`, IndexedDB, compressed;

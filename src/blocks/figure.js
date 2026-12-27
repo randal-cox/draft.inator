@@ -7,12 +7,15 @@
    kept as it was, where it was. The grammar is citation.inator's marker notation, as in the Cite block. */
 (function () {
   if (!window.CMS) return;
-  var ALIGN = ['left', 'right', 'centre', 'wide', 'full'];
+  var ALIGN = ['left', 'right', 'center', 'wide', 'full'];
   var WIDTH = ['third', 'half', 'two-thirds', 'full'];
   var TEXT = ['alt', 'caption', 'credit', 'licence', 'source'];
   var SHOWN = TEXT.concat(['align', 'width', 'wrap', 'label']);
   // A label names the figure for cross-references ({ref fig:depth} reads "Figure 2"); numbers are never written.
   var LABEL = /^[a-z][a-z0-9]*:[a-z0-9][a-z0-9_-]*$/;
+  // A live figure: the source names a renderer the host registered (src/editor/js-figures.js, docs/editor.md, "Live
+  // figures"); its settings are options like any other this form doesn't show, kept as written, where they were.
+  var JS_SOURCE = /^js:([a-z][a-z0-9_-]*)$/;
   // A figure is a block: a line of its own (the m flag tells Sveltia so). Braces may nest two deep inside it: a
   // citation, or maths such as \frac{a}{b}, in a caption. Any other brace is escaped.
   var PATTERN = /^\{figure ((?:[^{}\\\n]|\\.|\{(?:[^{}\\\n]|\\.|\{(?:[^{}\\\n]|\\.)*\})*\})*)\}$/m;
@@ -202,7 +205,8 @@
     SHOWN.forEach(function (k) { if (k in parts && !seen[k]) out.push(parts[k]); });
     if (!slots && extras.length) out.push(extras.join(' | '));
     var src = d.src || '';
-    src = d.srcQuoted || needsQuotes(src) || /\s/.test(src) ? quoteAlways(src, how) : src;
+    // A live figure's source (js:wave, a renderer the host registered) is a name, written bare like a label.
+    src = d.srcQuoted || (!JS_SOURCE.test(src) && (needsQuotes(src) || /\s/.test(src))) ? quoteAlways(src, how) : src;
     return '{figure ' + [src].concat(out).join(' | ') + '}';
   }
 
@@ -230,7 +234,7 @@
       { name: 'licence', label: 'Licence (such as "CC BY 4.0", or "Used with permission")', widget: 'string', required: false },
       { name: 'source', label: 'Source (where it came from: a web address or a collection)', widget: 'string', required: false },
       { name: 'align', label: 'Alignment', widget: 'select', required: false,
-        options: [{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }, { label: 'Centre', value: 'centre' },
+        options: [{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }, { label: 'Center', value: 'center' },
                   { label: 'Wide (wider than the text)', value: 'wide' }, { label: 'Full width of the page', value: 'full' }] },
       { name: 'width', label: 'Width', widget: 'select', required: false,
         options: [{ label: 'A third', value: 'third' }, { label: 'Half', value: 'half' },
@@ -247,6 +251,12 @@
     toBlock: function (data) { return build(data); },
     toPreview: function (data, getAsset) {
       if (!data || !data.src) return '';
+      var js = JS_SOURCE.exec(data.src);
+      if (js) {   // drawn by the site's renderer where it has one; here, what it shows and what it needs
+        var t = function (v) { return escapeHTML(String(v || '').replace(/\\([{}])/g, '$1')); };
+        return '<figure><div role="img" aria-label="' + t(data.alt) + '"><p>' + t(data.alt) + '</p><p><small>A live figure: needs js:' +
+          escapeHTML(js[1]) + ', drawn by the site.</small></p></div>' + (data.caption ? '<figcaption>' + t(data.caption) + '</figcaption>' : '') + '</figure>';
+      }
       var asset = typeof getAsset === 'function' ? getAsset(data.src) : null;
       var url = (asset && asset.url) || data.src;
       var credit = [data.credit, data.licence].filter(Boolean).join(', ');
