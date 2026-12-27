@@ -1,8 +1,9 @@
-# One tag language for the inator apps (proposal)
+# One tag language for the inator apps
 
-**Status: a proposal for Randal's decisions, 24 Dec 2026. Nothing here is built, and nothing here changes the
-[data contract](data-contract.md) until Randal decides.** Questions are collected at the end, each with a
-recommendation.
+**Status: decided by Randal, 27 Dec 2026** (proposed 24 Dec 2026). The decisions are recorded in
+[section 7](#7-decisions). Where a section below still says "proposal" or "recommend", section 7 is what holds. Some
+parts are built (comments, access passages in progress); others are a plan, and each becomes a
+[data contract](data-contract.md) entry, added as it is built.
 
 A curly-brace tag language shared by cite.inator, draft.inator, cms.inator, docs.inator, the contamination writing
 desk, and the apps to come. It starts from Randal's direction (24 Dec 2026):
@@ -20,7 +21,7 @@ It ends with an audit of every tag in use today ([the table](#5-every-tag-in-use
 
 Contents: [principles](#1-principles) · [grammar](#2-the-formal-grammar) · [registry](#3-the-tag-registry) ·
 [values](#4-substitution-tags-for-docsinator) · [every tag in use today](#5-every-tag-in-use-today) ·
-[migration](#6-migration) · [questions for Randal](#7-open-questions-for-randal).
+[migration](#6-migration) · [decisions](#7-decisions).
 
 Words used here: a **tag** is one `{…}` (what the other documents call a marker or a directive); its **tag word** is
 the first word; a tag's **head** is what follows the tag word up to the first `|`; its **options** are the
@@ -113,7 +114,7 @@ Notes:
 
 A block is made of **block lines**: a tag alone on its line (up to three spaces before it, spaces or tabs after),
 outside code, at the top level of the document (not inside a list item, block quote, or table cell; see
-[question 7](#7-open-questions-for-randal)).
+[decision 7](#7-decisions)).
 
 ```ebnf
 block          = opener-line , body , { case-line , body } , [ otherwise-line , body ] , end-line ;
@@ -170,18 +171,22 @@ label     = word , ":" , lower-or-digit , { lower | digit | "-" | "_" } ;
 
 This is the one form that doesn't start with a tag word, and it is still unambiguous: `#` can never begin a tag
 word. Keeping it keeps Pandoc's reading of the same text (which draft's Word export and any Pandoc user rely on).
-The alternative, `{label eq:sample-size}`, is [question 2](#7-open-questions-for-randal).
+The alternative, `{label eq:sample-size}`, is [decision 2](#7-decisions).
 
 ### Comments
 
-No new comment syntax. Two kinds of comment already exist and stay:
+Three kinds of comment (the third added in 0.6.0, #143, which superseded "no new comment syntax"):
+
+- **Comment threads, `{comment id:x}` … `{comment end id:x}`:** id-paired around the text discussed, with the threads
+  kept in a hidden JSON block at the end of the page. Hosts strip them (`stripComments`) before publishing.
 
 - **`comment:` on any tag** (cite.inator 0.6 has it on citations): the writer's note in the source, never rendered,
   kept as written. The proposal reserves `comment:` on **every** tag, so no tag may give it another meaning.
 - **HTML comments** in the Markdown (`<!-- … -->`), which renderers already drop. Tags inside one are not read.
 
-Passages for curators or editors only are not comments: they are `{access curators}` … `{access end}` blocks, which
-a host enforces.
+Passages for curators or editors only are not comments: they are `{access …}` blocks, which a host enforces. Their
+conditions and values are declared by the host (see the access conditions section of the data contract), not by
+this spec.
 
 ## 3. The tag registry
 
@@ -287,7 +292,7 @@ places: a title in APA form that appears twice, the authors, a date, "fill in my
   doesn't format (its preview may show the raw value with a note that the site formats it).
 - **What docs.inator does** (enforced): resolves, formats, and fails on a `required:yes` value that is missing.
 - Why `value` and not `var`: writers aren't programmers, `var` is jargon (and a JavaScript keyword, which makes
-  searching the code noisy), and "value" says what appears in the page. See [question 9](#7-open-questions-for-randal).
+  searching the code noisy), and "value" says what appears in the page. See [decision 9](#7-decisions).
 
 ## 5. Every tag in use today
 
@@ -309,7 +314,7 @@ proposal would narrow.
 | `{ref eq:sample-size}` | Yes | Unchanged | None |
 | `{break page}`, `{break column}`, `{break section \| start:odd \| columns:2}` | Yes (one line) | Unchanged | None |
 | `{table label:tab:a \| title:"…"}` … `{/table}` | Opener yes (registered `head: 'none'`); **closer no**: `/table` isn't a tag word | `{table …}` … `{table end}` | Read both; write `{table end}` once hosts read it; `draft-inator migrate --tags` |
-| `$$ … $$ {#eq:sample-size}` | An exception (attribute, not a tag word) | Unchanged ([question 2](#7-open-questions-for-randal)) | None, or `{label eq:…}` if Randal prefers |
+| `$$ … $$ {#eq:sample-size}` | An exception (attribute, not a tag word) | Unchanged ([decision 2](#7-decisions)) | None, or `{label eq:…}` if Randal prefers |
 | `{only public:"…" \| review:"…"}`, inline (`feature/anonymous`) | Yes in form; wrong word | `{access public:"…" \| reviewers:"…"}` (and `otherwise:"…"`) | The branch is in progress: rename before it merges, so no page uses `only` |
 | `{only members, editors}` … `{otherwise}` … `{/only}` (`feature/anonymous`) | Opener yes in form; **`{otherwise}` and `{/only}` no** | `{access members, editors}` … `{access otherwise}` … `{access end}` | As above; the branch already reads `{anonymous …}` as an old spelling and should read these too |
 | The Cite block's `{cite …}` | See cite.inator | | |
@@ -409,47 +414,45 @@ happen as a side effect of opening or saving a page. A migration is a separate a
 4. Only then does draft **write** new spellings (a breaking change for a host that skipped step 3, listed in the
    data contract and the roadmap).
 5. Hosts run `migrate --tags` on their content, each as its own reviewed pull request.
-6. Old spellings stay readable through 0.x, always with the note; removal is decided at 1.0 ([question
-   11](#7-open-questions-for-randal)).
+6. Old spellings stay readable through 0.x, always with the note; removal is decided at 1.0 ([decision
+   11](#7-decisions)).
 
 `feature/anonymous` hasn't merged, so `{only …}` and `{/only}` can be renamed to `{access …}` before any page uses
 them; only cms.inator's and contamination's existing text needs migrating.
 
-## 7. Open questions for Randal
+## 7. Decisions
 
-1. **Namespaces for host tags: `{kr:readings}` or `{x-kr-readings}`?** Recommend `{kr:readings}`: the prefix
-   convention the language already uses (`js:`, `doi:`, `local:`), it names the owner, and it can't be confused with
-   an option.
-2. **Labels: keep `{#eq:name}`, or make it a tag, `{label eq:name}`?** Recommend keeping `{#eq:name}` as the one
-   attribute form: it is Pandoc's, so exports and Pandoc users read it, and `#` can never start a tag word.
-3. **Space-separated options (cite.inator 0.5.1): bless them, or only tolerate them in cite?** Recommend: canonical
-   is `|` everywhere; cite's space-separated form is read as cite's legacy and never written by draft. Blessing it
-   for every tag makes bare values with spaces ambiguous (`caption:see p:12`).
-4. **Audience names: `reviewers` or `review`?** The desk and `feature/anonymous` use `review`; your list says
-   `reviewers`. Recommend `reviewers` (plural, like `members`), with `review` read as an old spelling. And what does
-   `final` mean: the version of record, shown once a paper is accepted? Recommend defining it so in the registry.
-5. **The inline form of `access`:** `{access public:"…" | reviewers:"…" | otherwise:"…"}`, the first audience the
-   reader is in winning? Recommend yes, as `feature/anonymous` reads `{only …}` today.
-6. **Same-tag nesting:** forbidden for `access`, allowed per tag by registration? Recommend yes; a nested audience
-   is clearer written as `case:` branches.
-7. **Block lines only at the top level** (not in a list item, block quote, or table cell) for now? Recommend yes;
-   lifting it later is additive.
-8. **Multi-line tags everywhere** (cite and the desk allow them; draft's figure, break, ref, and table lines don't)?
-   Recommend the grammar allows them for every tag, a blank line always ends a tag, and a registration may require one
-   line (Figure, for Sveltia).
-9. **`{value …}` or `{var …}`, and its sources** (docs.inator's computed values, then `DRAFT_VALUES`, then the
-   front matter's `values:`, then a front matter key)? Recommend `{value …}` in that order; draft shows values it can
-   see, marked, and never writes them into the text.
-10. **Comments:** reserve `comment:` on every tag, and add no comment tag? Recommend yes; curator-only passages are
-    `{access curators}` blocks.
-11. **How long are old spellings read?** Recommend through 0.x with a note every time; decide removal at 1.0.
-12. **Dialogs and old spellings:** a dialog edit writes the new spelling (and says so), while plain saves never
-    rewrite? Recommend yes (the same as the Cite block moving `note:` to `cue:`, but only when the writer edits that
-    tag).
-13. **KR's bare host tags** (`{readings}`, `{note}`, `{consent-table}`): migrate to `kr:` or grandfather them?
-    Recommend migrating when KR's topic pages move to draft's editor; until then draft passes them through, which
-    works today.
-14. **Unknown tags:** how loud? Recommend a neutral chip and a note in Tidy view, never a warning; `draft-inator
-    check --strict` may fail on them.
-15. **Where the spec lives:** in this repository (draft owns the shared tags and the reader module), with cite.inator
-    linking to it? Recommend yes; a change to it is a data-contract change, so it is yours to merge.
+Randal accepted the recommendations on 27 Dec 2026 ("The proposal for tags is good… update 132 and just merge it"),
+except where later decisions had already overtaken a question (marked).
+
+1. **Host tags are namespaced with a prefix:** `{kr:readings}`.
+2. **Labels stay `{#eq:name}`**, the one attribute form (Pandoc's).
+3. **`|` is the canonical option separator everywhere.** cite.inator's space-separated form is read as cite's legacy
+   and never written by draft.
+4. **Audience names: overtaken.** Audiences are no longer built in. Under access conditions (draft #134, rewritten
+   after docs.inator and cms.inator answered), the host declares its conditions and their values; a document only
+   names them. There's no built-in `reviewers`, `review`, or `final`.
+5. **The inline form of `access`: overtaken, in the same way.** The inline, block, and `case:` forms stay, written with
+   the host's condition and value names (`{access audience:reviewer "…" | otherwise:"…"}`). The bare form binds only
+   to the host's declared default condition.
+6. **Same-tag nesting is forbidden for `access`** and allowed per tag by registration.
+7. **Block lines only at the top level** for now (not in a list item, block quote, or table cell). Lifting it later
+   is additive.
+8. **Multi-line tags are allowed by the grammar for every tag.** A blank line always ends a tag, and a registration
+   may require one line (Figure, for Sveltia).
+9. **`{value …}`**, with sources in this order: docs.inator's computed values, then `DRAFT_VALUES`, then the front
+   matter's `values:`, then a front matter key. Draft shows values it can see, marked, and never writes them into the
+   text.
+10. **Comments: overtaken in part.** `comment:` is reserved on every tag, as recommended, but there is now a comment
+    tag: the id-paired `{comment id:x}` … `{comment end id:x}` threads built in 0.6.0 (#143), registered here.
+    Curator-only passages are `{access …}` blocks.
+11. **Old spellings: narrowed.** A spelling a host actually used stays readable through 0.x, with a note every time,
+    and removal is decided at 1.0. A spelling only draft's own docs, demos, and tests used is removed outright, with
+    no compatibility (Randal, 26 Dec 2026: `centre`, then all British spellings, for consistency).
+12. **A dialog edit writes the new spelling (and says so); plain saves never rewrite.**
+13. **KR's bare host tags** (`{readings}`, `{note}`, `{consent-table}`) move to `kr:` when KR's topic pages move to
+    draft's editor. Until then draft passes them through.
+14. **Unknown tags get a neutral chip and a note in Tidy view, never a warning.** `draft-inator check --strict` may
+    fail on them.
+15. **The spec lives in this repository,** and cite.inator links to it. A change to it is a data contract change, so
+    it is Randal's to merge.

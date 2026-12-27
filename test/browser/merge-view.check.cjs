@@ -107,7 +107,7 @@ const live = page => merge(page).locator('[role=status]').first();
   });
 
   await check('a newer version offered while writing; a clean merge is one click, and the next Save goes through', async () => {
-    const { page, context } = await open(browser, '?tidy=off', { dark: true });   // the plain text box, and dark
+    const { page, context } = await open(browser, '?tidy=off&look=plain', { dark: true });   // the plain text box, dark, and the editor's own colours (look.js)
     await writeAfter(page, 'A mask changes who ', 'truly ');
     await simulate(page, 'In another paragraph (merges on its own)');
     const bar = page.locator('.di-offer');
@@ -159,12 +159,15 @@ const live = page => merge(page).locator('[role=status]').first();
     await page.getByRole('menuitem', { name: 'Versions…' }).click();
     const panel = page.locator('section.di-versions');
     await panel.waitFor({ state: 'visible' });
-    await panel.getByRole('button', { name: 'Compare two…' }).click();
-    const two = panel.locator('.di-v-two');
+    // Two selected, then the bar's Compare: a dialog over the list.
+    await panel.locator('.di-v-row .di-v-check').nth(0).click();
+    await panel.locator('.di-v-row .di-v-check').nth(1).click();
+    await panel.locator('[data-tool=compare]').click();
+    const two = panel.locator('.di-v-two[open]');
     const n = await two.locator('select').first().locator('option').count();
     assert.ok(n >= 2, 'at least two versions to compare');
     await two.locator('select').first().selectOption({ index: n - 1 });   // the oldest
-    await two.getByRole('button', { name: 'Compare' }).click();
+    await two.getByRole('button', { name: 'Compare', exact: true }).click();
     await page.waitForFunction(() => /From the first to the second/.test(document.querySelector('.di-v-two .di-v-summary').textContent));
     assert.ok(await two.locator('.di-v-diff ins, .di-v-diff del').count() > 0, 'the words that differ are marked');
     assert.deepEqual(page.errors, []);

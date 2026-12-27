@@ -4,13 +4,15 @@
 //   {break column}                                the next column starts here (inside columns)
 //   {break section}                               a new section, on a new page
 //   {break section | start:continuous | columns:2}   a new section on the same page, in two columns
+//   {break wrap}                                  stop wrapping: what follows starts below a floated figure or box
 //
 // On screen each is a labelled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
 // break is left. Options after a `|`, as in {cite …} and {figure …}; ones this doesn't know, and kinds it doesn't know,
 // are kept as written. Text that only mentions {break page} inside a line, and any in code, stays text.
 // Plain browser JavaScript, no dependencies but code.js (where fenced code is); the dialog builds its elements with the editor's el() (no inline handlers).
 
-import { fenceMarks } from './code.js';
+import { fenceMarks, containerMarks } from './code.js';
+import { explainBreak } from './explain.js';
 
 /** The line: up to three spaces, `{break kind}` or `{break kind | options}`, then only spaces. */
 export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}[ \t]*$/;
@@ -19,7 +21,10 @@ export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}
 export const KINDS = [
   { id: 'page', label: 'Page break', hint: 'A new page starts here.' },
   { id: 'column', label: 'Column break', hint: 'The next column starts here. Only does something inside a section with columns.' },
-  { id: 'section', label: 'Section break', hint: 'A new section starts here: on a new page or not, with its own number of columns.' }
+  { id: 'section', label: 'Section break', hint: 'A new section starts here: on a new page or not, with its own number of columns.' },
+  // Word's "text wrapping break": on screen and on paper alike, what follows starts below any floated figure or box
+  // instead of beside it (clear: both). Headings of level 2 and above do it by themselves (layout.clear_at).
+  { id: 'wrap', label: 'Stop wrapping', hint: 'What follows starts below a floated figure or box, not beside it.' }
 ];
 
 /** Where a section starts (`start:`), the first being the default. Word's and LibreOffice's four section starts. */
@@ -30,14 +35,26 @@ export const STARTS = [
   { id: 'even', words: 'even page', label: 'On the next even (left-hand) page' }
 ];
 
+/**
+ * What the section's first page carries (`first_page:`): its headers and footers as every page (`same`), no header
+ * (`no_header`, the footer stays), or nothing (`blank`). Not given: the section before's, back to the document's
+ * page.section_first_page (pages.js, slotsOff).
+ */
+export const FIRST_PAGE_CHOICES = [
+  { id: 'same', words: 'first page as the rest', label: 'The same headers and footers' },
+  { id: 'no_header', words: 'no header on its first page', label: 'No header (the footer stays)' },
+  { id: 'blank', words: 'nothing on its first page', label: 'No header or footer' }
+];
+
 /** How many columns a section can have (`columns:`). One is the default: the columns of the section before end. */
 export const MAX_COLUMNS = 6;
 
-const OPTION = /^([a-z][a-z0-9-]*)[ \t]*:[ \t]*(.*)$/i;
+const OPTION = /^([a-z][a-z0-9_-]*)[ \t]*:[ \t]*(.*)$/i;
 const unquote = v => (/^"(.*)"$/.test(v) ? v.slice(1, -1) : v);
 const valid = {
   start: v => STARTS.some(s => s.id === v),
-  columns: v => /^[1-9]\d*$/.test(v) && +v <= MAX_COLUMNS
+  columns: v => /^[1-9]\d*$/.test(v) && +v <= MAX_COLUMNS,
+  first_page: v => FIRST_PAGE_CHOICES.some(f => f.id === v)
 };
 
 /**
@@ -53,7 +70,7 @@ export function parseBreak(kind, text = '') {
     return { raw, key, value, known: kind === 'section' && !!key && !!valid[key] && valid[key](value) };
   }).filter(o => o.raw);
   const get = k => options.find(o => o.known && o.key === k)?.value;
-  return { kind, options, start: get('start') || 'new-page', columns: get('columns') ? +get('columns') : null };
+  return { kind, options, start: get('start') || 'new-page', columns: get('columns') ? +get('columns') : null, firstPage: get('first_page') || null };
 }
 
 /**
@@ -61,8 +78,9 @@ export function parseBreak(kind, text = '') {
  * @param {string} text
  * @param {(at: number) => boolean} [inCode]  Another test for code (the editor's), checked as well.
  * @returns {Array<{ kind: 'break', type: string, start: number, end: number, raw: string, options: Array,
- *   begins: string, columns: number|null }>}  `type` is the break's kind (page, column, section, or one not known);
- *   `begins` and `columns` are a section's start: and columns: (new-page and null when not given).
+ *   begins: string, columns: number|null, firstPage: string|null }>}  `type` is the break's kind (page, column,
+ *   section, or one not known); `begins`, `columns`, and `firstPage` are a section's start:, columns:, and first_page:
+ *   (new-page, null, and null when not given).
  */
 export function findBreaks(text, inCode = () => false) {
   const found = [];
@@ -73,7 +91,7 @@ export function findBreaks(text, inCode = () => false) {
       const m = BREAK.exec(line);
       if (m && !inCode(at)) {
         const b = parseBreak(m[1], m[2] || '');
-        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns });
+        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage });
       }
     }
     at += line.length + 1;
@@ -95,7 +113,7 @@ export function breakLabel(b, joiner = ' · ') {
   if (!kind) return `Break: ${b.type}`;
   if (b.type !== 'section') return kind.label;
   const start = STARTS.find(s => s.id === (b.begins || 'new-page'));
-  return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`].filter(Boolean).join(joiner);
+  return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`, FIRST_PAGE_CHOICES.find(f => f.id === b.firstPage)?.words].filter(Boolean).join(joiner);
 }
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,36 +122,69 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
  * The HTML a host renders for a break's marker (the classes' print rules do the breaking):
  *   <div class="di-break di-break-section di-break-start-odd" role="separator"
  *     aria-label="Section break, odd page, 2 columns"><span>Section break · odd page · 2 columns</span></div>
+ * except {break wrap}, which only stops the wrap: an empty block, with no words, no marker, and nothing for a screen
+ * reader (Randal: "that should be invisible"). The writer sees it as a chip in Tidy view's source.
+ *   <div class="di-break-wrap" aria-hidden="true"></div>
  */
 export function breakHTML(b) {
+  if (b.type === 'wrap') return WRAP_HTML;
   const cls = ['di-break', 'di-break-' + b.type, b.type === 'section' && 'di-break-start-' + (b.begins || 'new-page')].filter(Boolean).join(' ');
-  return `<div class="${esc(cls)}" role="separator" aria-label="${esc(breakLabel(b, ', '))}"><span>${esc(breakLabel(b))}</span></div>`;
+  const first = b.type === 'section' && FIRST_PAGE_CHOICES.some(f => f.id === b.firstPage) ? ` data-di-first-page="${b.firstPage}"` : '';
+  return `<div class="${esc(cls)}" role="separator" aria-label="${esc(breakLabel(b, ', '))}"${first}><span>${esc(breakLabel(b))}</span></div>`;
 }
 
 /** The wrapper a section with columns puts around what follows it, up to the next section break or the end. */
 export const columnsOpen = n => `<div class="di-columns di-columns-${n}">`;
 export const COLUMNS_CLOSE = '</div>';
 
+/**
+ * Where floats stop by themselves: the start of each heading of level `level` or above (`#` … `#`×level), written
+ * with #s (ATX), at the top level (not in a quote or a list), outside code. `level` is the document's
+ * layout.clear_at: 2 by default, 0 for never. Setext headings (a line underlined with === or ---) aren't counted.
+ * @param {string} text
+ * @param {number} [level]
+ * @param {(at: number) => boolean} [inCode]
+ * @returns {number[]}
+ */
+export function headingClears(text, level = 2, inCode = () => false) {
+  const out = [];
+  if (!(level >= 1)) return out;
+  const lines = String(text).split('\n'), fenced = fenceMarks(lines), inside = containerMarks(lines, fenced);
+  let at = 0;
+  for (const [i, line] of lines.entries()) {
+    const m = !fenced[i] && !inside[i] && /^ {0,3}(#{1,6})(?=[ \t]|$)/.exec(line);
+    if (m && m[1].length <= level && !inCode(at)) out.push(at);
+    at += line.length + 1;
+  }
+  return out;
+}
+
+/** What goes before such a heading when a float comes before it (and nothing has stopped it since): clear: both. */
+export const CLEAR_HTML = '<div class="di-clear" aria-hidden="true"></div>';
+/** What {break wrap} renders: the same empty block, marked as the writer's own stop. */
+export const WRAP_HTML = '<div class="di-break-wrap" aria-hidden="true"></div>';
+
 /** What a chip in Tidy view shows for a break. */
 export function breakChip(b) {
   const label = breakLabel(b);
   const does = { page: 'a new page starts here in print and PDF', column: 'the next column starts here, inside columns',
-    section: 'a new section starts here' }[b.type] || 'kept as written; this editor doesn\'t know this kind';
-  return { from: b.start, to: b.end, kind: 'break', text: label, title: `${label}: ${does}. Click, or press Enter just before it, to change it.` };
+    section: 'a new section starts here', wrap: 'what follows starts below any floated figure or box' }[b.type] || 'kept as written; this editor doesn\'t know this kind';
+  return { from: b.start, to: b.end, kind: 'break', text: label, explain: explainBreak(b), title: `${label}: ${does}. Click, or press Enter just before it, to change it.` };
 }
 
 /**
  * The line a break is written as. With `was` (the break as it was found), its options stay where they were and as
- * they were written: ones this doesn't know always, `start:` and `columns:` while their values don't change. A value
- * changed to the default (start:new-page, columns:1) is taken out; a new one goes at the end. Section options go when
- * the kind is no longer a section.
- * @param {{ type: string, begins?: string, columns?: number|null }} b
+ * they were written: ones this doesn't know always, `start:`, `columns:`, and `first_page:` while their values don't
+ * change. A value changed to the default (start:new-page, columns:1, first_page: none, the section before's) is taken
+ * out; a new one goes at the end. Section options go when the kind is no longer a section.
+ * @param {{ type: string, begins?: string, columns?: number|null, firstPage?: string|null }} b
  * @param {{ options: Array }} [was]
  */
 export function writeBreak(b, was = null) {
   const section = b.type === 'section';
-  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1) };
-  const want = { start: section && now.start !== 'new-page' ? now.start : null, columns: section && b.columns > 1 ? String(b.columns) : null };
+  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null };
+  const want = { start: section && now.start !== 'new-page' ? now.start : null, columns: section && b.columns > 1 ? String(b.columns) : null,
+    first_page: section && valid.first_page(b.firstPage) ? b.firstPage : null };
   const out = [], done = {};
   for (const o of was?.options || []) {
     if (o.known) {
@@ -144,7 +195,7 @@ export function writeBreak(b, was = null) {
     } else if (section && o.key in want && want[o.key] && !done[o.key]) { done[o.key] = true; out.push(`${o.key}:${want[o.key]}`); }
     else out.push(o.raw);
   }
-  for (const k of ['start', 'columns']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
+  for (const k of ['start', 'columns', 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
   return `{break ${b.type}${out.length ? ' | ' + out.join(' | ') : ''}}`;
 }
 
@@ -159,6 +210,23 @@ export function breakInsert(value, start, end = start, line = '{break page}') {
   const post = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
   const text = pre + line + post;
   return { text, caret: text.length };
+}
+
+/**
+ * Whether an offset is just after a floated figure or box, where the context menu offers "Stop wrapping here": only
+ * spaces and line endings between the end of a float (`floatEnds`: where each floated figure's line, or a floated box's
+ * {box end} line, ends) and `at`, and the next line with anything on it isn't already a {break wrap}.
+ * @param {string} text
+ * @param {number} at
+ * @param {number[]} floatEnds
+ * @returns {boolean}
+ */
+export function afterFloat(text, at, floatEnds = []) {
+  const t = String(text);
+  if (!floatEnds.some(e => e <= at && /^[ \t\n]*$/.test(t.slice(e, at)))) return false;
+  const next = t.slice(at).split('\n').find(l => l.trim()) || '';
+  const m = BREAK.exec(next);
+  return !(m && m[1] === 'wrap');
 }
 
 /**
@@ -181,7 +249,7 @@ let ids = 0;
  */
 export function openBreak(editor, found) {
   const { el } = editor, n = ++ids;
-  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns };
+  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null };
   const opened = writeBreak(found, found);
   const opener = document.activeElement;
   const radios = (name, legend, list, value, change) => el('fieldset', { class: 'di-import-item' }, [el('legend', { text: legend }),
@@ -201,9 +269,16 @@ export function openBreak(editor, found) {
     Array.from({ length: MAX_COLUMNS }, (_, i) => el('option', { value: String(i + 1), text: i ? `${i + 1} columns` : '1 column' })));
   colSelect.value = String(state.columns || 1);
   colSelect.addEventListener('change', () => { state.columns = +colSelect.value; draw(); });
+  const firstId = `di-break-${n}-first`;
+  const firstSelect = el('select', { id: firstId, 'aria-describedby': firstId + '-hint' },
+    [el('option', { value: '', text: 'As the section before' }), ...FIRST_PAGE_CHOICES.map(f => el('option', { value: f.id, text: f.label }))]);
+  firstSelect.value = state.firstPage || '';
+  firstSelect.addEventListener('change', () => { state.firstPage = firstSelect.value || null; draw(); });
   const sectionBox = el('div', { class: 'di-break-section-options' }, [startSet,
     el('div', { class: 'di-break-columns' }, [el('label', { for: colId, text: 'Columns in this section' }), colSelect,
-      el('p', { class: 'hint', id: colId + '-hint', text: 'Until the next section break. In print and in the preview.' })])]);
+      el('p', { class: 'hint', id: colId + '-hint', text: 'Until the next section break. In print and in the preview.' })]),
+    el('div', { class: 'di-break-columns' }, [el('label', { for: firstId, text: 'The section’s first page' }), firstSelect,
+      el('p', { class: 'hint', id: firstId + '-hint', text: 'Its headers and footers in Pages layout and print. “As the section before” goes back to Document settings, Page.' })])]);
   const extras = found.options.filter(o => !o.known);
   const kept = extras.length ? el('p', { class: 'hint', text: `Also kept as written: ${extras.map(o => o.raw).join(' | ')}` }) : null;
   const out = el('output', { class: 'di-code' });

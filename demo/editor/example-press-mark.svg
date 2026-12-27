@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Example Press mark">
+  <!-- A synthetic, generic mark for the Pages demo: three arches over water in a rounded square. Not any real organisation's logo. -->
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#1f4e5f"/>
+  <path d="M10 38 V30 a7 7 0 0 1 14 0 V38 M25 38 V30 a7 7 0 0 1 14 0 V38 M40 38 V30 a7 7 0 0 1 14 0 V38" fill="none" stroke="#f4e9d8" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M8 38 H56" stroke="#f4e9d8" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M12 47 q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#9cc9d6" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M16 54 q4 -3 8 0 t8 0 t8 0 t8 0" fill="none" stroke="#9cc9d6" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+</svg>
