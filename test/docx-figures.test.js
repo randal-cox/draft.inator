@@ -137,7 +137,7 @@ test('a plain bold "Figure 1" line, a title, the picture, and a legend: nothing 
   const fig = (n, rid) => p(run(`Figure ${n}`, '<w:b/>')) + p(run(`Snorkel plot ${n}`, '<w:i/>')) + p(drawing(rid)) + p(run(`Legend for plot ${n}, with wibbles.`, '<w:i/>'));
   const r = await load(p(run('Figure 1 shows the plan.')) + p('<w:r><w:br w:type="page"/></w:r>') + fig(1, 'rId1') + fig(2, 'rId2'));
   assert.deepEqual(r.markdown.trim().split('\n\n'), [
-    'Figure 1 shows the plan.',
+    'Figure 1 shows the plan.', '{break page}',
     '**Figure 1**', '*Snorkel plot 1*', '{figure /uploads/paper-image1.png}', '*Legend for plot 1, with wibbles.*',
     '**Figure 2**', '*Snorkel plot 2*', '{figure /uploads/paper-image2.png}', '*Legend for plot 2, with wibbles.*']);
   assert.deepEqual(r.probable.map(x => [x.number, x.why]), [[1, 'it is plain text, not a Word caption'], [2, 'it is plain text, not a Word caption']]);
@@ -181,9 +181,11 @@ test('pictures it can\'t make figures of are named, never dropped: in a line of 
     `<w:tbl><w:tr><w:tc><w:p>${drawing('rId2')}</w:p></w:tc></w:tr></w:tbl>` +
     p(textBox) +
     p(drawing('rId3')), { images: ['image1.png', 'image2.png', 'image3.emf'] });
-  assert.equal(r.markdown, 'Words  around a picture.\n\n|   |\n| --- |\n');
+  // A table of one cell round a picture alone is a frame: the picture comes in, the frame is named.
+  assert.equal(r.markdown, 'Words  around a picture.\n\n{figure /uploads/paper-image2.png}\n');
   assert.deepEqual(r.notes, [
-    "3 images set inside text or a table or in a format browsers can't show (EMF) (add them with Figure)",
-    '1 text box, chart, or grouped drawing']);
-  assert.deepEqual(r.media, []);
+    "2 images set inside text or a table or in a format browsers can't show (EMF) (add them with Figure)",
+    '1 text box, chart, or grouped drawing',
+    'the frame round 1 picture (a table of one cell): the picture is a figure, without it']);
+  assert.deepEqual(r.media.map(m => m.name), ['image2.png']);
 });

@@ -72,6 +72,7 @@ export const CONTEXT_ITEMS = Object.freeze([
   { id: 'italic', section: 'format', label: 'Italic', icon: 'italic', key: 'I', when: and(on('selection'), not('code')) },
   { id: 'link', section: 'format', label: 'Link', icon: 'link', key: 'K', when: and(on('selection'), not('code')) },
   // Format ▸: the rest of the formatting on a selection; the line's heading level (checked), Quote, and lists.
+  { id: 'underline', menu: 'format', label: 'Underline', icon: 'underline', key: 'U', when: and(on('selection'), not('code')) },
   { id: 'strike', menu: 'format', label: 'Strikethrough', icon: 'strike', when: and(on('selection'), not('code')) },
   { id: 'sup', menu: 'format', label: 'Superscript', icon: 'sup', when: and(on('selection'), not('code')) },
   { id: 'sub', menu: 'format', label: 'Subscript', icon: 'sub', when: and(on('selection'), not('code')) },

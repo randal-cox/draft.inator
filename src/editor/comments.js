@@ -934,7 +934,7 @@ export function commentsReport(text, { title = 'Comments', date = '', resolved =
   return {
     title, date,
     sections: shown.map(t => ({
-      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by}, ${whenText(t.resolved.at)}`}${t.urgent ? ', urgent' : ''})`,
+      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ''}`}${t.urgent ? ', urgent' : ''})`,
       rows: t.messages.map(m => [`${m.by}, ${whenText(m.at)}`, m.text.replace(/\s+/g, ' ')])
     })),
     notes: [shown.length ? countText(shown) + '.' : 'No comments.']

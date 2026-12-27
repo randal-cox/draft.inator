@@ -63,6 +63,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
 | `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `revert`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`). `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button) is on with versions, a host's store included, and absent without them: see [Revert](versions-and-save.md#revert) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
+| `import` | `{ sources: Array<{ id?, label, pick(editor) }>, commenters? }` | The host's own places to import from, each a File item after Import a file… (its `label`, such as `'Google Docs…'`). `pick(editor)` → a Promise of `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or `null` (nothing chosen); the result goes through the same import as a file (suggestions asked about, Replace or Insert, the import review). draft never holds the credentials: see [Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source). `commenters: { aliases?: { [name]: personId }, prefixes?: { [prefix]: personId } }`: who an imported comment is from in the app's people (`attributeComment`, people.js): a name as Word or Google writes it, or a comment starting with a prefix such as `'XY:'` (the prefix leaves the words); the message keeps `actor: { id, kind: 'human' }`, and its name comes from `people` ([Comments](import-google-docs.md#comments)) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
 | `images` | `Array<{ label, path, url? }>` | Images a figure can choose |
 | `figures` | `{ renderers?, staticSVG?, timeout?, width?, licenses? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licenses`: more choices for the Figure dialog's license menu (strings, or `{ value, label }`), listed after the standard ones (`LICENSES`); a choice only fills the field, which still takes any text |
@@ -72,7 +73,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `actor` | `{ id, name, kind?: 'human' \| 'model' \| 'system', basis?, avatar?, initials?, color? }` or `() => actor` | Who is writing: kept on every version this window makes (Who wrote what reads it) and on new comment messages. Without it, versions record no one (`actor: null`) and the comment dialog asks for a name once |
 | `people` | `{ [idOrName]: { name?, avatar?, initials?, color?, kind? } }` or `(actor) => person \| null` | Who wrote each comment, for the avatars beside their names: looked up by a message's `actor.id`, then its `by`; over `window.DRAFT_PEOPLE`. `avatar` is an image address (`http(s):`, a path, `blob:`, `data:image/…`), which your `img-src` must allow; with none, initials on a color worked out from the name. `kind: 'model'` marks a model. The `actor` option may carry the same fields for the writer ([the data contract](data-contract.md#people-added-25-dec-2026)) |
 | `mode` | `'comment'` | Comment-only: the text is read only; Insert holds Comment… alone; comments can be added, answered, resolved, and deleted (for a reviewer's pass). The host's own changes (`text`, `insert()`, merges) still go through |
-| `boxes` | `{ presets: { name: { label?, title?, border?, style?, color?, fill?, radius?, padding?, width?, align?, float? } } }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option |
+| `boxes` | `{ presets: { name: { label?, title?, border?, style?, color?, fill?, radius?, padding?, width?, align?, float? } }, save?(name, preset) }` | Box presets for this editor, over `window.DRAFT_BOXES` and the built-in ones; each value is checked like the option. `save(name, preset)`: a box style named in the import review becomes a preset (checked, as `window.DRAFT_BOXES` takes it: `{ label, border?, style?, color?, fill? }`); the editor knows it at once, and hands it to `save` for the host to keep in its `DRAFT_BOXES`. With `save`, those boxes are written with the preset's name alone (`{box tip}`); without it, with the name and the file's look ([data contract](data-contract.md#windowdraft_boxes-the-sites-box-presets-060)) |
 | `tidy` | `{ codemirror }` | Tidy view (the vendored CodeMirror module namespace) |
 | `citations` | `{ compileHTML, cache, citationStyle?, inspectorAttributes? }` | Formatted citations; style default `'chicago-author-date'` |
 | `importer` | `{ process, describe?, siteCache?, onRecords?, recordId?, handTyped?, siteWorks? }` | Import citations. `process` is cite.inator's `processImportRequest`; `handTyped`: `'require'`, `'block'` (default), `'warn'`, `'off'`; `siteWorks`: `'offer'` (default), `'prefer'`, `'require'` |
@@ -493,6 +494,7 @@ Who wrote a comment, for its avatar. Pure.
 | `personOf(who, people, actor)` | `{ name, initials, color, avatar, kind, model }` for a name or an actor, looked up in `people` (an object keyed by id or name, or a function given `{ id, name, kind }`); `color` is an index unless the host gave a CSS color |
 | `initialsOf(name)`, `colorIndex(name)`, `AVATAR_COLORS` | "Mara Ellison" → "ME"; the name's color, 0–7, the same every time; how many there are (`di-avatar-c0` … `c7`) |
 | `avatarURL(url)` | The address if it may go in an `<img>` (`http(s):`, a path, `blob:`, `data:image/…`), else `''` |
+| `attributeComment({ by, text }, rules, people)` | Who an imported comment is from, by the host's rules (the `import` option's `commenters`): `{ by, text, actor? }`. `rules.aliases` maps a name as the file writes it (case aside) to a person id; `rules.prefixes` maps the start of the words (`'XY:'`) to a person id, and the prefix leaves the words (a prefix wins over an alias; the longest prefix first). The name is the person's in `people`, else the id; `actor` is `{ id, kind: 'human' }`. No rule matched: the message as it was |
 
 ### frontmatter.js and yaml.js
 
@@ -502,15 +504,58 @@ Who wrote a comment, for its avatar. Pure.
 
 ### markdown-extras.js
 
-`markdownExtras(marked)`: a marked extension for footnotes, `^superscript^`, and `~subscript~`. `liftFootnotes(markdown)`
+`markdownExtras(marked)`: a marked extension for footnotes, `^superscript^`, `~subscript~`, and `++underline++` (drawn as
+`<u>`; `UNDERLINE` is its pattern: not after a letter or digit, no space just inside). `liftFootnotes(markdown)`
 takes footnote definitions out of the text (used by it). `findFootnotes(markdown)` → `{ refs, defs }`: every footnote
 reference and definition marker, numbered as the preview numbers them (code, escapes, and link addresses left alone);
 `footnoteChips(markdown)`: Tidy view's chips for them. Imports `code.js`: copy both.
 
 ### docx.js and omml.js
 
-`docxToMarkdown(bytes, { parseXML, mediaPath })` → `{ markdown, review, probable, media, … }` from a `.docx`;
-`unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
+`docxToMarkdown(bytes, { parseXML, mediaPath, comments, suggestions })` → `{ markdown, review, probable, media, notes,
+carried, equations, boxes, comments, suggestions, styles, title, subtitle, titleBlock }` from a `.docx` (Word's, Google
+Docs', LibreOffice's). `comments`: `'notes'` (default; the file's comments listed in `comments`, nothing in the text) or
+`'threads'` (comment anchors and `{comment threads}`, as #143's `comments.js` writes them). `suggestions` (tracked
+changes): `'reject'` (default), `'accept'`, or `'comments'` (with `comments: 'threads'`); every one is listed in
+`suggestions` either way (`{ kind: 'insert'|'delete'|'replace', by, at, text, was, context }`). `boxes`: bordered
+paragraphs and one-cell tables, proposed (`{ text, from: 'border'|'table', options, title, titleText }`), never made.
+`styles`: paragraph styles it doesn't know (`{ name, count, example }`). `titleBlock`: the Title (and Subtitle) lines at
+the top of `markdown`, for a host to move to its title field. `formatThreads(data)`: the threads' JSON as `comments.js`
+writes it. `UNKNOWN_RESOLVER`: who resolved an imported thread (`{ by: 'Unknown', at: '', actor: { kind: 'system' },
+imported: true }`; a file says a thread is done, not who closed it or when). Underlining comes in as `++…++`, a table
+of contents is left out, a link to a heading becomes `[text](#slug)`, and a picture gets `width:NN%` (its size in the
+file, a share of its column) and, floating with text wrapped, `align:` and `wrap:yes`. `unzip(bytes)`; `quoteValue(v)`. `ommlToLatex(node, unknown)` (Word equations), `tidyLatex(s)`, and `text(s)`.
+
+### gdocs-html.js
+
+Google Docs' HTML (the clipboard's, with `docs-internal-guid-`, or Drive's `text/html` export) to Markdown, with its
+own small HTML reader (no DOM, nothing run). `isGoogleDocsHTML(html)`: whether to convert (not Sheets, not other pages).
+`googleDocsToMarkdown(html)` → `{ markdown, images: [{ src, alt }], comments: string[], notes, review }`.
+`readHTML(html)` → a small tree (`{ tag, attrs, children }`, `{ text }`).
+
+### import-review.js
+
+What the import review proposes besides captions. `proposeBoxes(text, { seed, left })` → the proposed boxes still in
+the text, outside any box (`{ key, start, end, text, options, title, titleText, from }`); `boxFor(item, { as, title })`
+→ `{ insert, opener }`; `applyBox(text, item, choice)` → `{ text, start, end, insert }` (`as: 'box'` or `'table'`).
+`importNotes(result, { commentsInText })` → `{ comments, styles, lost, empty }`: what the review lists (the editor
+adds `title`, an offer of the file's Title when the page's was already filled). Groups, so a look is decided once:
+`boxSignature(item)` (where it came from, border width, style, and color, and fill, as a key), `describeLook(options)`
+("thin dotted border, fill #efefef"), `groupBoxes(items)` → `[{ key, signature, from, options, items, titled }]`,
+`applyBoxes(text, boxes, keys, choice)` → `{ text, done }` (one choice for many, in turn), and `presetName(words)` (a box
+style's name as a preset name). `boxFor`'s choice also takes `preset` (a preset's name, or a new style's) and `look`
+(`'file'`: the file's border and fill written out; `'preset'`: only the preset's name). `presetFrom(options, words)` →
+`{ label, border?, style?, color?, fill? }`: a box style named in the review as a site preset (handed to the `boxes`
+option's `save`). A proposal's `width` is how wide the file drew it (`'60%'` of its column), for the review's picture
+of it. `importNotes`' result also has `page` (the file's page setup, or `null`), and `describePage(page)` says it in
+words ("Letter paper; margins 1in all round; …") for the review's offer.
+
+### figure-width.js
+
+A figure's `width:NN%` (an import writes the picture's size so). `FIG_WIDTH` (1% to 100%), `figureWidth(data)` (from the
+Figure block's parse: its width, or a `width:` among the options it keeps as written), `applyFigureWidths(root)` (the
+preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a style attribute), `figureWidthCSS(html)`
+(the same as print rules).
 
 ## Host helpers
 
@@ -710,11 +755,11 @@ Exported for tests; open them through the editor, not directly.
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, color blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENSES` (the license menu's standard licenses), `licenseChoices(extra)` (those, then a host's `figures.licenses`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
+| `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
 | `toolbar-dialog.js` | `openToolbarDialog(editor)` (View → Toolbar → Customize…: `editor` is `{ el, root, rows, current, defaults, save(layout \| null), announce, focus }`; a disclosure per row, lines dragged by their grips, dividers added and removed), `reorderKey(state, key, focus, name)` (the keyboard's sortable list: `state` `{ order, lifted }`; Space or Enter picks up and drops, arrows, Home, and End move, Escape puts back; returns the next state with `handled` and `message`), `moveItem(list, from, to)`, `dropIndex(mids, y)` (where a dragged line lands), `rowSummary(items)` ("11 shown, 3 hidden") |
-| `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
-| `caption-review.js` | `openCaptionReview(editor)`, `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
-| `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
+| `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `openCommentWalk(bridge, id, { only })` (the comments bar above the text: one open comment at a time, its words selected, Reply…, Resolve and on to the next, Previous, Next, and how many are left; `{ element, show(id), refresh(), close(), focusFirst() }`), `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
+| `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `maskEscaped(text)` and `unmaskEscaped(text)` (a `\[` or `\(` hidden from cite.inator's importer, same length, and back: a bracket left as typed), `leaveEdit(text, start, end)` (the edit that leaves a citation as typed for good: a backslash before its first bracket or parenthesis, or `null`), `applyEdits(text, edits)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
 | `palette-dialog.js` | `openPalette(editor)` (the command palette: `editor` is `{ el, root, entries(), face(entry), run(id), recent, keyName(entry), announce, focus }`; a combobox and listbox, made movable by `watchDialogs`) |
 | `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |

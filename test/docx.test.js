@@ -45,9 +45,10 @@ test('a Word file becomes Markdown, with its equations as LaTeX that KaTeX draws
     'The chance of *not* meeting it after $n$ samples costs \\$5 (Bell, 1992).[^1]', '',
     '$$ n \\ge \\frac{\\log(1-C)}{\\log(1-p)} $$', '',
     '- first', '- **second**', '',
-    '| cell |', '| --- |', '',
+    'cell', '',
     "[^1]: (This note's text wasn't in the file.)", ''].join('\n'));
   assert.equal(r.equations, 2);
+  assert.deepEqual(r.boxes.map(b => [b.from, b.text]), [['table', 'cell']], 'a one-cell table with words is proposed as a box, never made one');
   assert.deepEqual(r.notes, ["1 note's text (not in the file)"], 'a note the file lacks is said, never dropped');
   for (const m of findMath(r.markdown).filter(x => x.kind === 'math')) katex.renderToString(m.tex, { output: 'mathml', throwOnError: true });
 });

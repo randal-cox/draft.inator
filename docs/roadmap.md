@@ -31,7 +31,7 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 The audience and grammar decisions that hosts are waiting on.
 
 - [ ] `{access …}` and reviewer copies, plus cms.inator's host options (#134).
-- [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
+- [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
@@ -103,6 +103,8 @@ Stable promises and help, so other apps can rely on draft.
 - Diagrams as live figures (Mermaid-style), and simple drawing.
 - A desktop draft: local files, and Christopher's launcher app.
 - Table cell merging, and spreadsheet-like table formulas.
+- Nested tables (a table inside a table's cell); for now an import keeps the outer table and flattens the inner one.
+- Interactive widgets for structured content (for example, character sheets) as plug-ins.
 - Full editing on phones.
 - Other languages for the UI (i18n).
 - Templates and building blocks shared across apps (letter, article, event packet).
@@ -219,9 +221,14 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   never broken), and Find in versions…, as the host's `edit` option allows.
 - **Document settings with tabs down the left** (Randal, 24 Dec): done in 0.6.0 (#131): seven tabs, from General to
   Page.
-- **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
-  `.docx` first. It would need Google sign-in and the Drive/Docs API (a host's or the writer's own), so it's likely a
-  host feature (cms.inator, docs.inator) feeding the same Word import path.
+- **Google Docs import** (Randal, 24 Dec; in progress since 26 Dec 2026, for his "Bug Wars" writing): Google's Word
+  export read with its quirks (title and subtitle, Google's lists, footnotes, merged cells, images' alt text, page and
+  section breaks, horizontal lines, comments, suggestions, bordered paragraphs and one-cell tables as box proposals),
+  paste from Google Docs as Markdown, and a host seam (`import.sources`) for opening a Doc straight from Drive with the
+  host's own sign-in ([Importing from Google Docs](import-google-docs.md)); comments as real threads, box proposals
+  asked once per look, `++underline++`, the table of contents left out, links to headings, and pictures at their size
+  in the file (from Randal's try with a real export). Still to come: cropping pictures (crops are listed for now),
+  and a host (cms.inator, docs.inator) building the Picker source.
 - **Better PDF and print, from docs.inator** (Randal, 24 Dec): Export ▸ PDF prints today, and that and Export ▸ HTML
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
@@ -280,6 +287,9 @@ that changes paper or margins, notes at the foot of their page, and line numbers
 
 ## On the list (Randal, 24 Dec 2026; not started)
 
+- **One tag language** for cite, draft, cms, docs, and the hosts: tag word first, `{tag …}` … `{tag otherwise}` …
+  `{tag end}` blocks with `case:`, `{access …}` for audiences, and tags draft recognizes but others enforce. The
+  spec, with an audit of every tag in use and Randal's decisions (27 Dec 2026), is [tag-language.md](tag-language.md).
 - **A launcher for people who'd rather not use the command line.** Christopher needs the local setup (`bin/serve`
   and its relatives, for KR web above all) but isn't at home in Terminal; Randal would use it too ("Set up #93").
   The idea: a very small Mac app (a menu-bar item) that Claude can drive by sending it a request, such as "serve
