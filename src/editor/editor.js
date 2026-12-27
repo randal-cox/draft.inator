@@ -2879,10 +2879,12 @@ export function mountEditor(root, options = {}) {
       let hit = null;
       if (source.tidy) {
         hit = source.chipFor(e.target);
-        // A right-click outside the selection puts the caret there first (CodeMirror leaves it where it was).
+        // A right-click outside the selection puts the caret there first (CodeMirror leaves it where it was). Without
+        // scrolling: it's where the pointer is, and a scroll closes the menu (dropContext), so a right-click near the
+        // pane's bottom edge (the anonymous sample's passage chips) opened the menu and closed it again at once.
         const pos = !hit && source.posAtPoint(e.clientX, e.clientY);
-        if (pos != null && (pos < source.selectionStart || pos > source.selectionEnd)) source.setSelectionRange(pos, pos);
-        if (hit) source.setSelectionRange(hit.from, hit.from);
+        if (pos != null && (pos < source.selectionStart || pos > source.selectionEnd)) source.selectQuietly(pos, pos);
+        if (hit) source.selectQuietly(hit.from, hit.from);
       }
       const fromKeys = !e.clientX && !e.clientY;
       if (openContextMenu(fromKeys ? caretPoint() : { x: e.clientX, y: e.clientY }, hit, fromKeys)) e.preventDefault();
