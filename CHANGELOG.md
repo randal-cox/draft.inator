@@ -35,6 +35,35 @@
   - The demo's `?host=seams` (and `?sample=history&host=seams`) tries all three. Tests: `test/host-seams.test.js`
     and `test/browser/host-seams.check.cjs`.
 
+- **Easier to embed** (four problems the documentation refresh found; Randal's rule: where draft's standard hurts host
+  apps in general, draft fixes itself). Host API, added only:
+  - `editor.destroy()`: every listener `mountEditor` adds on `document` and `window` now goes through one place and
+    is removed, with the Grammarly observer, the editor's timers, CodeMirror (`tidySource(…).destroy()`), the version
+    store's subscription and, for this browser's store, its `BroadcastChannel`; open menus, dialogs, panels, and the
+    merge view close (`openMerge()` resolves `{ accepted: false }`), and the host element is emptied and loses the
+    editor's classes. It keeps the text as leaving the page does, and resolves once versions still being sent are kept.
+  - The editor is its own size container (`container: di-editor / inline-size`), so the `@container (max-width: 700px)`
+    rule, which never applied, now stacks side by side in a narrow box on a wide window. Its width must come from its
+    parent, not its content (integration guide, §11).
+  - A `spellcheck` option (default `true`) and `editor.setSpellcheck(on)` / `editor.spellcheck`: spelling marks,
+    autocorrect, and autocapitalize together, in the text box and in Tidy view (a CodeMirror compartment, so it stays
+    as set when Tidy is turned off and on).
+  - Toolbar items for hosts: a `toolbar: { items }` option and `editor.addToolbarItem(item)` (returns a remover),
+    `removeToolbarItem(id)`, and `refreshToolbar()`. Each item (`id`, `label`, `onClick(editor)`, and optionally
+    `icon`, `glyph`, `title`, `key`, `row`, `group`, `menu`, `isEnabled(editor)`) becomes a button in the format or
+    insert row and/or an item in a menu. Each is a command in the command registry (`commands.js`, `host:<id>`), as
+    the editor's own Format and Insert commands are: its button is drawn from the one layout (in the group it names,
+    else the `host` group: last in the format row, before Edit in the insert row), so Customize… and the command
+    palette offer it, and clicks, menu items, and the palette run it through the registry, which asks `isEnabled`
+    first. In Format or Insert its menu item sits where its group is; in another menu, at the end after a line; a menu
+    the editor lacks is made in the menubar's order and goes with its last item. The registry gains `remove(id)` and
+    `define(def, { family: null })` (a command in no row or Format and Insert menu). The pure part is
+    `src/editor/toolbar.js` (`normalizeToolbarItem`, `placeItem`).
+  Tests: `test/toolbar.test.js`, `test/destroy.test.js`, and a browser check, `test/browser/host-hardening.check.cjs`
+  (20 mounts and destroys return listeners, observers, timers, and channels to the baseline; a 600 px box in a 1600 px
+  window stacks; spelling; toolbar items by keyboard). Listeners held while a menu is open (Align, the context menu)
+  are taken away too. Nothing a block reads or writes changes.
+
 - **The Cite block reads quoted values as citation.inator does** (cite.inator's shared compatibility fixtures,
   5ca53a5). `{cite work cue:"unfinished}`, a quote left open, is malformed in citation.inator; the block opened it and
   saving wrote `cue:"\"unfinished"`, rewriting it silently. It is now left as text. `{cite work | prefix:"see

@@ -7,7 +7,7 @@ is missing from this page (`tools/docs-check.js`).
 
 **Stability.** Three tiers:
 
-- **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
+- **Host API**: `mountEditor`, its options (including toolbar items), the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
 - **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
   `words.js`, `tables.js`, `breaks.js`, `print.js`, `access.js`, `reveals.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
@@ -88,6 +88,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `fields` | `Array<object>` | Or the collection's fields directly (Sveltia's format) |
 | `entries` | `Record<string, Array<object>>` | Entries by collection, for relation, list, and order fields. Default `window.DRAFT_ENTRIES` |
 | `slug` | `string` | The page's slug (left out of its collection's other entries; names exports) |
+| `spellcheck` | `boolean` | The browser's spelling marks, and on phones autocorrect and autocapitalise, in the text box and Tidy view. Default `true`; `editor.setSpellcheck()` changes it later |
+| `toolbar` | `{ items: ToolbarItem[] }` | Buttons and menu items of the host's own, drawn like the editor's ([toolbar items](#toolbar-items)) |
 | `insert` | `{ access?: false }`, or `false` | `access: false` (or `insert: false`) leaves out Insert → Access…. A passage already in the text still opens with Edit (⌘E) or its chip. Default: on, when the app declares access conditions. Other keys are other Insert items |
 | `access` | `{ conditions, defaultCondition?, forms?, identity?, findings? }` | The app's access conditions (data contract, "Access conditions"), read once when the editor opens; documents never declare them. `conditions`: `[{ id, label?, values: [{ id, label?, conceal? }], default? }]`. `defaultCondition`: the condition the bare form (`{access members}`) binds to; without it the bare form is a problem. `forms`: the forms the app accepts (`block`, `inline`, `case`, `qualified`, `bare`; default all): Insert → Access… offers only these, and a passage in another form is a located problem. `identity()`: `{ names, sites, terms }` for Tools → Check what this copy reveals…. `findings(copy)`: the app's own findings for a copy (`copy` is `{ text, context, revision, conceal }`; return `[{ message, start?, end?, text? }]` with offsets in `copy.text`, or a promise of them; findings for an older revision are dropped). With conditions come the Access bar over the preview (one dropdown per condition, never saved, never access control), File → Download this copy (.md), Insert → Access…, and Tools → Check what this copy reveals…. Without them, a passage in the text is a problem and is left out of the preview |
 
@@ -129,6 +131,36 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `openCount()`, `openWordCount()` | Open Tools → Count… (`openWordCount` is its first name) |
 | `openCompare({ older?, newer? })`, `openWhoWroteWhat()` | Open Tools → Compare versions… (with two versions chosen, by id) or Who wrote what (or your `tools.compare` or `tools.authorship` function) |
 | `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
+| `spellcheck`, `setSpellcheck(on)` | Whether spelling is on; turn it on or off (text box and Tidy view alike; kept when Tidy is turned off and on) |
+| `addToolbarItem(item)` | Add a [toolbar item](#toolbar-items) (one with the same `id` is replaced); returns a function that removes it. A bad item throws a `TypeError` |
+| `removeToolbarItem(id)` | Remove one; `false` if there was none |
+| `refreshToolbar()` | Ask each item's `isEnabled` again (your own state changed) |
+| `destroy()` | Take the editor down: typing still waiting is reported, the recovery copy written, and a last automatic version asked for, as when the page is left; then every listener it added on `document` and `window`, its observer, timers, CodeMirror, the store subscription, and open menus, dialogs, panels, and merge view (`openMerge()` resolves `{ accepted: false }`) go, and `root` is emptied and loses the editor's classes. Returns a promise that resolves once versions still being sent are kept (then this browser's store and its `BroadcastChannel` are closed). Calling it again returns the same promise; don't use the editor after it |
+
+### Toolbar items
+
+The `toolbar.items` option and `addToolbarItem` take the same objects (`toolbar.js`, `normalizeToolbarItem`):
+
+| Field | |
+|---|---|
+| `id` | Required. Letters, digits, `-`, `_`; unique among your items |
+| `label` | Required. The menu item's words, the button's spoken name and tooltip |
+| `onClick(editor)` | Required. Called with the editor object, typing still waiting reported first |
+| `isEnabled(editor)` | Optional. `false` grays the button and menu item (skipped by the menu's arrow keys). Asked when the cursor or text moves, a menu opens, and on `refreshToolbar()` |
+| `icon` | One of the editor's icon names (`'table'`, `'link'`, `'citation'`, `'figure'`, `'equation'`, `'footnote'`, `'import'`, `'export'`, …) or SVG path data for a 24 × 24 box, stroked in `currentColor` |
+| `glyph` | Or one to three characters as the icon (`'¶'`) |
+| `showLabel` | The label beside the icon on the button (as Equation and Table do). Default: only without an icon or glyph |
+| `title` | A longer tooltip. Default: the label, and `key` in brackets |
+| `key` | A key to show beside the item (`'Shift+L'`). Shown only: bind it yourself |
+| `row` | `'format'` or `'insert'`: the row for its button; `false` for none. Default `'insert'`, or none when `menu` is given |
+| `group` | The group in that row: one of the editor's (`TOOLBAR_GROUPS`, the command layout's: `headings`, `emphasis`, `code`, `blocks`; `numbered`, `pointers`, `layout`, `edit`) to join its end; any other name, or none, is the `host` group (last in the format row; before Edit in the insert row). Default `'host'` |
+| `menu` | The menu for its item, matched without regard to case: `'File'`, `'Edit'`, `'View'`, `'Format'`, `'Insert'`, `'Tools'`, or a name of your own. In Format or Insert (which must be its row's menu, when it has a row), the item goes where its group is, as the editor's own Format and Insert items do; in another menu, at the end, after a line. A menu the editor doesn't have is made (in `MENU_ORDER`, the menubar's: File, Edit, View, Format, Insert, Tools, then others) and goes with its last item |
+
+Each item is a command in the editor's command registry (`commands.js`), `host:<id>`, defined once: its button is
+drawn from the same layout as the editor's own (so View → Toolbar → Customize… and the command palette list it), and a
+click, its menu item, and the palette run it through the registry, which asks `isEnabled` first. Buttons and items are
+the editor's own markup (`button[data-cmd="host:<id>"]`, with `data-host="<id>"`). A writer who has customized a row
+keeps their layout: a button added later shows there once they turn it on in Customize….
 
 ## Events
 
@@ -650,6 +682,13 @@ Saving where Sveltia's editorial workflow would:
 `createWorkflowSaver({ token, owner, repo, base, labelPrefix, api, fetch })` → `{ load(entry), save({ …entry, text, sha, message }) }`; `SaveConflict` (an `Error` with
 `code: 'conflict'`); `workflowBranch(collection, slug)`. See [the editor in depth](editor.md#saving-as-a-pull-request-the-way-sveltia-does).
 
+### toolbar.js
+
+The toolbar hook's pure part (no DOM): `normalizeToolbarItem(item)` (checks an item and fills its defaults; throws a
+`TypeError`), `placeItem(item)` (where it goes in the command registry: `{ family, group, on }`), `TOOLBAR_ROWS`,
+`TOOLBAR_GROUPS`, and `MENU_ORDER` (the command registry's `ROWS`, layout groups, and `MENUBAR_ORDER`),
+`menuIndex(names, name)` (where a new menu goes), `findMenu(names, name)` (case-blind), and `isPathData(s)`.
+
 ### revert.js
 
 Revert, pure ([Revert](versions-and-save.md#revert)): `revertTargets(infos, { limit })` → `{ last, named, more }` (the
@@ -765,8 +804,9 @@ in a stored row), `tidyDividers(list)` (none at either end, never two together),
 as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `rowLayout(row, user, { has, extra })`
 (a row as shown: the default, or the writer's list split at its dividers), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
-})`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
-`isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
+})`, `define(def, { family, group, on })` for a host's command in a group of the layout (`family: null`: in no row or
+Format and Insert menu; a host's toolbar items are `host:<id>`), `remove(id)` (an added command only), `extra()`,
+`run`, `isEnabled`, `isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
 "divider"; `count` is also "word", "words"; the menubar's own commands too).
 
 ### palette.js
@@ -828,14 +868,14 @@ Exported for tests; open them through the editor, not directly.
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `maskEscaped(text)` and `unmaskEscaped(text)` (a `\[` or `\(` hidden from cite.inator's importer, same length, and back: a bracket left as typed), `leaveEdit(text, start, end)` (the edit that leaves a citation as typed for good: a backslash before its first bracket or parenthesis, or `null`), `applyEdits(text, edits)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
 | `palette-dialog.js` | `openPalette(editor)` (the command palette: `editor` is `{ el, root, entries(), face(entry), run(id), recent, keyName(entry), announce, focus }`; a combobox and listbox, made movable by `watchDialogs`) |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, spellcheck, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`, `setSpellcheck(on)`, and `destroy()`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
 | `edit-menu.js` | `EDIT_ITEMS`, `resolveEditMenu`, `riskyPattern`, `compileFind`, `findRegExp`, `searchText`, `findAll`, `expandReplacement`, `RANGE_NAMES`, `placeMatches`, `nextMatch`, `findStatus`, `matchLines`, `replaceMatches`, `replaceSummary`, `findShortcut` |
 | `find-dialog.js` | `createFindDialog` |
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
-| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
+| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` (returns a function that stops watching), `releaseFloating(root)` (takes away the window resize listeners `movable` and `resizable` left for panels inside `root`, for `editor.destroy()`) |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
 | `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |

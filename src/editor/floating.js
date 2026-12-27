@@ -103,6 +103,7 @@ export function movable(panel, handle, { key, initial, announce = () => {} }) {
     if (!panel.hidden && panel.open !== false && pos) set(pos, { save: false });
   };
   addEventListener('resize', onResize);
+  onRelease(panel, () => removeEventListener('resize', onResize));
   return {
     /** Put it at its remembered place (or its first), inside the window. Call once it is shown (it needs its size). */
     place() { return set(remembered() || initial(), { save: false }); },
@@ -356,6 +357,7 @@ export function resizable(panel, { key, handle = null, announce = () => {}, befo
     if (size && !panel.hidden && panel.open !== false) fit();
   };
   addEventListener('resize', onResize);
+  onRelease(panel, () => removeEventListener('resize', onResize));
   panel.append(foot);
   mark();
   const kept = readSize(storage, key);
@@ -452,6 +454,22 @@ const made = new WeakMap();
  * @param {HTMLElement} root  The editor.
  * @param {{ announce?: (msg: string) => void }} [o]
  */
+// What movable and resizable left on the window for a panel (a resize listener each), so a host taking the editor
+// down (editor.destroy()) can take it away: releaseFloating(root) for every panel inside root, root included.
+const releasers = new WeakMap();
+function onRelease(panel, fn) {
+  if (!releasers.has(panel)) releasers.set(panel, []);
+  releasers.get(panel).push(fn);
+}
+export function releaseFloating(root) {
+  for (const n of [root, ...root.querySelectorAll('*')]) {
+    const fns = releasers.get(n);
+    if (!fns) continue;
+    releasers.delete(n);
+    for (const fn of fns) fn();
+  }
+}
+
 export function watchDialogs(root, { announce = () => {} } = {}) {
   const seen = d => {
     if (!(d instanceof HTMLElement) || d.localName !== 'dialog' || !d.open) return;

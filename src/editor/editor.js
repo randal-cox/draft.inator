@@ -39,7 +39,7 @@ import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
 import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
-import { watchDialogs } from './floating.js';
+import { watchDialogs, releaseFloating } from './floating.js';
 import { resolveVersions, readOnlyStore, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
@@ -66,6 +66,7 @@ import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup
 import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
 import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
+import { normalizeToolbarItem, findMenu, menuIndex, placeItem, isPathData } from './toolbar.js';
 
 const LAYOUTS = [
   { id: 'split', label: 'Side by side' },
@@ -579,7 +580,7 @@ export function mountEditor(root, options = {}) {
   const { cite, figure } = enabledBlocks(o.blocks);
   F.publicFolder = o.publicFolder;
   // How a citation reads, in cite.inator's own words, for the Cite block's examples ("Bell (1992)").
-  F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
+  const citeExample = F.citeExample = o.citations?.compileHTML && o.citations.cache ? marker => {
     try {
       const r = o.citations.compileHTML(`<p>${marker}</p>`, o.citations.cache, { citationStyle: citationOptions(docSettings(), o.citations).citationStyle,
         citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite', namespace: 'di-example' });
@@ -624,6 +625,17 @@ export function mountEditor(root, options = {}) {
     remove(k) { if (!o.storageKey) return; try { localStorage.removeItem(o.storageKey + ':' + k); } catch { /* storage is off */ } },
     keys() { try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)); } catch { return []; } }
   };
+  // Everything the editor adds outside its own element (listeners on the document and window, observers, the
+  // versions channel) is added through `listen` or noted in `cleanups`, so destroy() can take it all away again.
+  let destroyed = false;
+  const cleanups = [];
+  const listen = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); cleanups.push(() => target.removeEventListener(type, fn, opts)); };
+  // A listener for a while (an open Align or context menu, a held key): `hold` adds it and `release` takes it away; any
+  // still held when the editor is destroyed go then.
+  const held = new Set();
+  const hold = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); held.add([target, type, fn, opts]); };
+  const release = (target, type, fn, opts) => { target.removeEventListener(type, fn, opts); for (const x of held) if (x[0] === target && x[1] === type && x[2] === fn) held.delete(x); };
+  cleanups.push(() => { for (const [t, type, fn, opts] of held) t.removeEventListener(type, fn, opts); held.clear(); });
 
   // ---------- Build the editor ----------
   root.classList.add('di-editor');
@@ -846,12 +858,13 @@ export function mountEditor(root, options = {}) {
     .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd)))]).filter(([, list]) => list.length)
     .sort(([a], [b]) => MENUBAR_ORDER.indexOf(a) - MENUBAR_ORDER.indexOf(b));
   const menubar = el('div', { class: 'di-menubar', role: 'menubar', 'aria-label': 'Editor' });
-  const menus = MENUS.map(([name, list], k) => {
-    const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: k ? '-1' : '0', text: name });
+  const makeMenu = (name, list, first) => {
+    const button = el('button', { type: 'button', class: 'di-menu-button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', tabindex: first ? '0' : '-1', text: name });
     const panel = el('div', { class: 'di-menu', role: 'menu', 'aria-label': name, hidden: true }, list);
-    menubar.append(el('div', { class: 'di-view' }, [button, panel]));
-    return { name, button, panel };
-  });
+    return { name, button, panel, wrap: el('div', { class: 'di-view' }, [button, panel]) };
+  };
+  const menus = MENUS.map(([name, list], k) => makeMenu(name, list, !k));
+  menubar.append(...menus.map(m => m.wrap));
   const head = el('div', { class: 'di-head' }, [
     el('span', { class: 'di-label', text: o.label }), title, el('span', { class: 'di-spacer' })
   ]);
@@ -877,7 +890,7 @@ export function mountEditor(root, options = {}) {
   // Customize…), kept per person (createToolbarStore: the host's `toolbarStore`, or this browser's storage).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
   // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
-  const face = id => { const d = REG.get(id); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
+  const face = id => { const d = REG.get(id); if (d.host) return hostIcon(d.host, false); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
   const editButton = tb('edit', [icon('edit'), el('span', { class: 'di-tb-label', text: 'Edit' })], buttonText(REG.get('edit'), keyName).tooltip, { disabled: true });
   // Align: one menu button (commands.js `menuButton`), showing the side of the paragraph at the cursor; it opens the
   // choice of Left, Center, Right, and No alignment (openAlignMenu). Drawn once, and kept when the rows are redrawn.
@@ -890,7 +903,11 @@ export function mountEditor(root, options = {}) {
   const rowButton = id => {
     if (id === 'edit') return editButton;
     if (id === 'align') return alignButton;
-    const d = REG.get(id), t = buttonText(d, keyName), f = face(id);
+    const d = REG.get(id), f = face(id);
+    // A host's button (toolbar.js): its own tooltip, and its key shown only (the host binds it).
+    if (d.host) return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: d.label })].filter(Boolean),
+      d.host.title || d.label + (d.hostKey ? ` (${d.hostKey})` : ''), { 'aria-label': d.label, 'data-host': d.host.id, disabled: !REG.isEnabled(id) });
+    const t = buttonText(d, keyName);
     return tb(id, [f, (d.show || !f) && el('span', { class: 'di-tb-label', text: t.label })].filter(Boolean), t.tooltip,
       { 'aria-label': t.name, ...(d.className && { class: d.className }) });
   };
@@ -929,8 +946,18 @@ export function mountEditor(root, options = {}) {
   const tidyChips = text => (COMMENT_ONLY ? [] : chipsIn(text)).concat(commentChips(text)).sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: text => commentMarksIn(text) })
-    : el('textarea', { class: 'di-source', spellcheck: 'true', 'aria-label': 'The article, in Markdown' });
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: text => commentMarksIn(text), spellcheck: o.spellcheck !== false })
+    : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': 'The article, in Markdown' });
+  // Spelling (the spellcheck option, editor.setSpellcheck): the browser's spelling marks, and on phones autocorrect and
+  // autocapitalize, on or off together, in the text box and in Tidy view alike.
+  let spelling = o.spellcheck !== false;
+  function setSpellcheck(on) {
+    spelling = !!on;
+    if (source.tidy) { source.setSpellcheck(spelling); return; }
+    source.setAttribute('spellcheck', String(spelling));
+    for (const a of ['autocorrect', 'autocapitalize']) { if (spelling) source.removeAttribute(a); else source.setAttribute(a, 'off'); }
+  }
+  if (!spelling) setSpellcheck(false);
   const sourceBox = source.element || source;
   if (COMMENT_ONLY) { if (source.tidy) source.setReadOnly?.(true); else source.readOnly = true; sourceBox.setAttribute('aria-description', 'Read only: select words, then Insert → Comment… (' + (MAC ? '⌘⌥M' : 'Ctrl+Alt+M') + ').'); }
   const sourceFocused = () => (source.tidy ? source.focused : document.activeElement === source);
@@ -939,14 +966,14 @@ export function mountEditor(root, options = {}) {
   // to the text, but without the ring: a text box matches :focus-visible on every focus, so it flashed on and then off
   // again when the next menu took focus (Randal, 24 Dec 2026: "briefly highlights the editor window").
   let keyed = false;
-  document.addEventListener('keydown', () => { keyed = true; }, true);
-  document.addEventListener('pointerdown', () => { keyed = false; }, true);
-  document.addEventListener('mousedown', () => { keyed = false; }, true);
+  listen(document, 'keydown', () => { keyed = true; }, true);
+  listen(document, 'pointerdown', () => { keyed = false; }, true);
+  listen(document, 'mousedown', () => { keyed = false; }, true);
   // Two ways it stayed on, or came back, without the keyboard (Randal, 26 Dec 2026, Safari, Tidy view: a thick blue
   // border round the whole pane). A click in the text while the ring was on left it on, since focus was already there
   // and no focusin came: a pointer pressed in the text now takes it off. And a key pressed to leave the window (⌘Tab,
   // ⌘⇧4 for a screenshot) counted when the browser gave focus back to the text on return: leaving the window forgets it.
-  window.addEventListener('blur', () => { keyed = false; });
+  listen(window, 'blur', () => { keyed = false; });
   sourceBox.addEventListener('pointerdown', () => sourceBox.classList.remove('di-ring'));
   sourceBox.addEventListener('focusin', () => sourceBox.classList.toggle('di-ring', keyed));
   sourceBox.addEventListener('focusout', e => { if (!e.relatedTarget || !sourceBox.contains(e.relatedTarget)) sourceBox.classList.remove('di-ring'); });
@@ -960,9 +987,9 @@ export function mountEditor(root, options = {}) {
   // And a dialog's radios and checkboxes (Randal, 26 Dec 2026: a square ring round a round radio after a click): the
   // ring, round for a radio, only from the keyboard (editor.css).
   const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button, input[type=radio], input[type=checkbox])');
-  document.addEventListener('focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
-  document.addEventListener('pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
-  document.addEventListener('keydown', e => {
+  listen(document, 'focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
+  listen(document, 'pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
+  listen(document, 'keydown', e => {
     if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
@@ -1106,7 +1133,7 @@ export function mountEditor(root, options = {}) {
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
   root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
-  watchDialogs(root, { announce: msg => announce(msg) });
+  cleanups.push(watchDialogs(root, { announce: msg => announce(msg) }));
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 
@@ -2215,8 +2242,8 @@ export function mountEditor(root, options = {}) {
     if (!alignPop) return;
     const { menu, button } = alignPop; alignPop = null;
     menu.remove();
-    document.removeEventListener('pointerdown', outsideAlign, true);
-    window.removeEventListener('resize', dropAlign); window.removeEventListener('blur', dropAlign);
+    release(document, 'pointerdown', outsideAlign, true);
+    release(window, 'resize', dropAlign); release(window, 'blur', dropAlign);
     alignButton.setAttribute('aria-expanded', 'false');
     if (refocus) (button || source).focus();
   }
@@ -2268,8 +2295,8 @@ export function mountEditor(root, options = {}) {
       updateAlign();
       (button || source).focus();
     });
-    document.addEventListener('pointerdown', outsideAlign, true);
-    window.addEventListener('resize', dropAlign); window.addEventListener('blur', dropAlign);
+    hold(document, 'pointerdown', outsideAlign, true);
+    hold(window, 'resize', dropAlign); hold(window, 'blur', dropAlign);
   }
   const editBreak = brk => openBreak({ el, root, getText: () => source.value, replace: (a, b, t, s) => replaceAs('block', a, b, t, s, { block: 'break' }), announce, focus: () => source.focus() }, brk);
   // ---------- Comments (comments.js, comments-dialog.js) ----------
@@ -2452,6 +2479,7 @@ export function mountEditor(root, options = {}) {
     const hide = !!source.tidyOn;
     editButton.hidden = hide;
     if (editItem) { editItem.hidden = hide; if (editItem.previousElementSibling) editItem.previousElementSibling.hidden = hide; }
+    refreshHostItems();
   }
 
   // ---------- The block dialog ----------
@@ -2595,6 +2623,7 @@ export function mountEditor(root, options = {}) {
   const itemsOf = m => [...m.panel.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
   function openMenu(k, focusLast) {
     closeMenu(false);
+    refreshHostItems();
     const m = menus[k]; openIndex = k;
     if (revertItem && m.panel.contains(revertItem)) { updateRevert(); refreshRevert(); }
     if (menuItems['align-left'] && m.panel.contains(menuItems['align-left'])) updateAlign();
@@ -2612,13 +2641,15 @@ export function mountEditor(root, options = {}) {
   const moveTo = (k, open) => { const n = menus.length, t = (k + n) % n;
     menus.forEach((m, x) => m.button.setAttribute('tabindex', x === t ? '0' : '-1'));
     if (open) openMenu(t); else { closeMenu(false); menus[t].button.focus(); } };
-  menus.forEach((m, k) => {
-    m.button.addEventListener('click', () => (openIndex === k ? closeMenu(false) : openMenu(k)));
-    m.button.addEventListener('mouseenter', () => { if (openIndex >= 0 && openIndex !== k) openMenu(k); });
+  // A host's menu (toolbar.js) can arrive later, so a menu's place is looked up when a key is pressed.
+  function wireMenu(m) {
+    const k = () => menus.indexOf(m);
+    m.button.addEventListener('click', () => (openIndex === k() ? closeMenu(false) : openMenu(k())));
+    m.button.addEventListener('mouseenter', () => { if (openIndex >= 0 && openIndex !== k()) openMenu(k()); });
     m.button.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(k); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); openMenu(k, true); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k + (e.key === 'ArrowRight' ? 1 : -1), false); }
+      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(k()); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); openMenu(k(), true); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k() + (e.key === 'ArrowRight' ? 1 : -1), false); }
     });
     m.panel.addEventListener('keydown', e => {
       const sub = subs.find(x => x.item === e.target);
@@ -2626,7 +2657,7 @@ export function mountEditor(root, options = {}) {
       const list = itemsOf(m), i = list.indexOf(document.activeElement);
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length].focus(); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k + (e.key === 'ArrowRight' ? 1 : -1), true); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); moveTo(k() + (e.key === 'ArrowRight' ? 1 : -1), true); }
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); list[e.key === 'Home' ? 0 : list.length - 1].focus(); }
       else if (e.key === 'Tab') closeMenu(false);
     });
@@ -2639,7 +2670,8 @@ export function mountEditor(root, options = {}) {
       if (item.dataset.layout) setLayout(item.dataset.layout);
       else if (COMMANDS[item.dataset.cmd]) COMMANDS[item.dataset.cmd]();
     });
-  });
+  }
+  menus.forEach(wireMenu);
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
   // `group`: the submenus it's among (the menubar's, or a context menu's), so opening one closes the others, but not
   // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
@@ -2678,10 +2710,120 @@ export function mountEditor(root, options = {}) {
     const watch = new MutationObserver(() => { if (grammarlyHere()) { showGrammarly(); watch.disconnect(); } });
     watch.observe(document.body, { attributes: true, childList: true });
     watch.observe(document.documentElement, { childList: true });
+    cleanups.push(() => watch.disconnect());
   }
-  document.addEventListener('click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
+  listen(document, 'click', e => { if (openIndex >= 0 && !e.target.closest('.di-menubar')) closeMenu(false); });
   exitPlain.addEventListener('click', () => setPlain(false));
 
+  // ---------- A host's own buttons and menu items (the toolbar option, addToolbarItem; toolbar.js) ----------
+  // Each is a command in the registry (commands.js), `host:<id>`, as the editor's own Format and Insert commands are:
+  // its button is drawn by drawRows from the layout (in the group it names, or the `host` group), so Customize… and
+  // the palette list it too, and a click, a menu item, and the palette all run it through REG.run, which asks its
+  // isEnabled first. A menu item in Format or Insert goes where its group is in that menu (the `host` group: last in
+  // Format, before Edit in Insert); in another menu, at its end, after a line. A menu the editor doesn't have (one of
+  // the host's own) is made for it, in MENU_ORDER, and goes with its last item.
+  const hostItems = new Map();   // id → { item, cmd, place, menuItem, menu }
+  let hostReady = false;         // isEnabled is asked once the editor object exists
+  function hostIcon(item, inMenu) {
+    if (item.glyph) return el('span', { class: 'di-glyph' + (inMenu ? ' di-mi-icon' : ''), text: item.glyph, 'aria-hidden': 'true' });
+    const d = item.icon && (ICONS[item.icon] || (isPathData(item.icon) ? item.icon : null));
+    if (!d) return null;
+    const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'di-icon' + (inMenu ? ' di-mi-icon' : ''));
+    const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', d); svg.append(path);
+    return svg;
+  }
+  const hostEnabled = item => {
+    if (!item.isEnabled || !hostReady) return true;
+    try { return item.isEnabled(api) !== false; } catch (e) { console.error(`draft.inator: toolbar item '${item.id}': isEnabled failed`, e); return false; }
+  };
+  function refreshHostItems() {
+    for (const { cmd } of hostItems.values()) {
+      const on = REG.isEnabled(cmd);
+      for (const b of root.querySelectorAll(`[data-cmd="${cmd}"]`)) b.disabled = !on;
+    }
+  }
+  function hostMenu(name) {
+    const have = findMenu(menus.map(m => m.name), name);
+    if (have) return menus.find(m => m.name === have);
+    closeMenu(false);   // menus are about to move along
+    const at = menuIndex(menus.map(m => m.name), name), m = makeMenu(name, [], !menus.length);
+    m.host = true;
+    menubar.insertBefore(m.wrap, menus[at]?.wrap || null);
+    menus.splice(at, 0, m);
+    wireMenu(m);
+    return m;
+  }
+  // Where a menu item of a Format or Insert command goes: before the first item drawn of a group after its own in the
+  // layout (Insert's Edit), else at the end; a line between it and the group before, as the menu has between groups.
+  function placeInFamilyMenu(m, family, group, node) {
+    const mine = [...m.panel.querySelectorAll(`:scope > [data-host][data-host-group="${group}"]`)];
+    if (mine.length) { mine[mine.length - 1].after(node); return; }
+    const groups = layoutFor(family, 'menu', { has: offers, extra: REG.extra() });
+    const later = groups.slice(groups.findIndex(g => g.group === group) + 1).flatMap(g => g.items.flatMap(i => [i.id, ...(i.submenu || [])]));
+    const top = n => { while (n && n.parentElement !== m.panel) n = n.parentElement; return n; };
+    const next = later.map(id => top(menuItems[id])).find(Boolean);
+    // One of the editor's groups: at its end, before the line that ends it.
+    if (group !== 'host') { const end = next?.previousElementSibling?.getAttribute('role') === 'separator' ? next.previousElementSibling : next; if (end) end.before(node); else m.panel.append(node); return; }
+    const line = el('div', { role: 'separator', 'data-host-sep': '', 'data-host-group': group });
+    if (next) next.before(node, line);
+    else m.panel.append(line, node);
+  }
+  function addHostItem(given) {
+    const item = normalizeToolbarItem(given);
+    if (hostItems.has(item.id)) removeHostItem(item.id);
+    const cmd = 'host:' + item.id, place = placeItem(item);
+    // `hostKey`, not `key`: the registry's keys are the editor's own shortcuts (⌘ and a letter); a host binds its own.
+    REG.define({ id: cmd, label: item.label, host: item, glyph: item.glyph || undefined, show: item.showLabel, hostKey: item.key,
+      run: () => { feed.flush(); try { item.onClick(api); } catch (e) { console.error(`draft.inator: toolbar item '${item.id}' failed`, e); } },
+      isEnabled: () => hostEnabled(item) }, place.family ? { family: place.family, group: place.group, on: place.on } : { family: null });
+    COMMANDS[cmd] = () => REG.run(cmd);
+    if (item.icon && !hostIcon(item, false)) console.warn(`draft.inator: toolbar item '${item.id}': no icon called '${item.icon}'; its label is shown instead.`);
+    const entry = { item, cmd, place };
+    if (item.row) { drawRows(); updateEditButton(); }
+    if (item.menu) {
+      const m = hostMenu(item.menu);
+      entry.menu = m;
+      entry.menuItem = el('button', { type: 'button', role: 'menuitem', 'data-cmd': cmd, 'data-host': item.id, ...(item.title && { title: item.title }) },
+        [hostIcon(item, true), el('span', { text: item.label }), item.key && el('kbd', { class: 'di-key', text: item.key, 'aria-hidden': 'true' })].filter(Boolean));
+      if (place.on.includes('menu')) {
+        entry.menuItem.dataset.hostGroup = place.group;
+        placeInFamilyMenu(m, place.family, place.group, entry.menuItem);
+      } else {
+        if (!m.host && !m.panel.querySelector(':scope > [data-host-sep]:not([data-host-group])')) m.panel.append(el('div', { role: 'separator', 'data-host-sep': '' }));
+        m.panel.append(entry.menuItem);
+      }
+    }
+    hostItems.set(item.id, entry);
+    refreshHostItems();
+    return item.id;
+  }
+  function removeHostItem(id) {
+    const entry = hostItems.get(id);
+    if (!entry) return false;
+    hostItems.delete(id);
+    REG.remove(entry.cmd);
+    delete COMMANDS[entry.cmd];
+    if (entry.item.row) { drawRows(); updateEditButton(); }
+    if (entry.menuItem) {
+      const m = entry.menu, open = openIndex >= 0 && menus[openIndex] === m;
+      if (open && entry.menuItem.contains(document.activeElement)) closeMenu(true);
+      entry.menuItem.remove();
+      const group = entry.menuItem.dataset.hostGroup;
+      if (group && !m.panel.querySelector(`:scope > [data-host][data-host-group="${group}"]`)) m.panel.querySelector(`:scope > [data-host-sep][data-host-group="${group}"]`)?.remove();
+      if (!m.panel.querySelector(':scope > [data-host]')) {
+        m.panel.querySelector(':scope > [data-host-sep]')?.remove();
+        if (m.host) {
+          closeMenu(false);
+          const first = m.button.getAttribute('tabindex') === '0';
+          m.wrap.remove(); menus.splice(menus.indexOf(m), 1);
+          if (first && menus[0]) menus[0].button.setAttribute('tabindex', '0');
+        }
+      }
+    }
+    return true;
+  }
+  for (const item of o.toolbar?.items || []) addHostItem(item);
   // ---------- The command palette (View → Command palette…, ⌘/ or Ctrl+/; palette.js, palette-dialog.js) ----------
   // Every command the menus hold now, read from the menus as drawn: what a host turned off was never drawn, so it is
   // never listed. Format and Insert come from the registry (commands.js) and run through it; the rest run as their
@@ -2735,7 +2877,7 @@ export function mountEditor(root, options = {}) {
   COMMANDS.palette = openCommandPalette;
   // ⌘/ (Ctrl+/) from anywhere in the editor, heard before the text pane (CodeMirror's own ⌘/ comments a line out,
   // which Markdown has no use for); left alone while one of the editor's modal dialogs is open, or in another field.
-  if (!COMMENT_ONLY) addEventListener('keydown', e => {
+  if (!COMMENT_ONLY) listen(window, 'keydown', e => {
     if (e.defaultPrevented || !root.isConnected || !paletteShortcut(e, MAC)) return;
     const path = e.composedPath ? e.composedPath() : [];
     if (!path.includes(root)) return;
@@ -2747,7 +2889,7 @@ export function mountEditor(root, options = {}) {
   }, true);
 
   // ---------- Keys ----------
-  document.addEventListener('keydown', e => {
+  listen(document, 'keydown', e => {
     if (e.key === 'Escape' && root.classList.contains('di-plain') && !dialog.open) { e.preventDefault(); setPlain(false); }
   });
   // ⌘F opens Find, and ⌘G and ⇧⌘G go to the next and previous match, from anywhere in the editor, or with nothing
@@ -2755,7 +2897,7 @@ export function mountEditor(root, options = {}) {
   // phase, before the page and the browser: Safari otherwise opens its own find (Randal, 24 Dec 2026). A press in
   // another field on the page, or while one of the editor's modal dialogs is open, is left alone; the Find window and
   // the Versions panel answer these keys themselves. Unless the host turned Find off: then they stay the browser's.
-  if (findBar || typeof EDIT.find === 'function') addEventListener('keydown', e => {
+  if (findBar || typeof EDIT.find === 'function') listen(window, 'keydown', e => {
     if (e.defaultPrevented || !root.isConnected) return;
     const path = e.composedPath ? e.composedPath() : [];
     const own = (findBar && path.includes(findBar.element)) || (versionsPanel && path.includes(versionsPanel.element));
@@ -3133,8 +3275,8 @@ export function mountEditor(root, options = {}) {
   function closeContextMenu(refocus) {
     if (!ctxMenu) return;
     ctxMenu.remove(); ctxMenu = null;
-    document.removeEventListener('pointerdown', outsideContext, true);
-    window.removeEventListener('resize', dropContext); window.removeEventListener('blur', dropContext);
+    release(document, 'pointerdown', outsideContext, true);
+    release(window, 'resize', dropContext); release(window, 'blur', dropContext);
     if (refocus) source.focus();
   }
   const dropContext = () => closeContextMenu(false);
@@ -3273,8 +3415,8 @@ export function mountEditor(root, options = {}) {
       try { const r = runContext(it, ctx); if (r && r.catch) r.catch(err => console.error(err)); } catch (err) { console.error(err); }
     });
     // The right-click's own pointerdown has been and gone: the next one outside closes it.
-    document.addEventListener('pointerdown', outsideContext, true);
-    window.addEventListener('resize', dropContext); window.addEventListener('blur', dropContext);
+    hold(document, 'pointerdown', outsideContext, true);
+    hold(window, 'resize', dropContext); hold(window, 'blur', dropContext);
     return true;
   }
   if (CTX.on) {
@@ -3299,9 +3441,9 @@ export function mountEditor(root, options = {}) {
       e.preventDefault();
       ctxKeyHeld = true;
       // Until the key is let go, or the pointer is pressed (a right-click is the pointer's), or a second has passed.
-      const done = () => { ctxKeyHeld = false; document.removeEventListener('keyup', up, true); document.removeEventListener('pointerdown', done, true); };
+      const done = () => { ctxKeyHeld = false; release(document, 'keyup', up, true); release(document, 'pointerdown', done, true); };
       const up = () => setTimeout(done, 50);
-      document.addEventListener('keyup', up, true); document.addEventListener('pointerdown', done, true);
+      hold(document, 'keyup', up, true); hold(document, 'pointerdown', done, true);
       setTimeout(done, 1000);
       ctxKeyAt = Date.now();
       openContextMenu(caretPoint(), null, true);
@@ -3325,10 +3467,10 @@ export function mountEditor(root, options = {}) {
     preview.classList.add('di-print-target');
   }
   markPrintPath();
-  if (FILE.print === true) window.addEventListener('beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
+  if (FILE.print === true) listen(window, 'beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
   // ⌘P (Ctrl+P) in the editor, or in one of its dialogs: the editor's Print (the article on paper). Elsewhere on the
   // page the key stays the browser's, whose print the stylesheet above limits to the preview.
-  if (FILE.print) document.addEventListener('keydown', e => {
+  if (FILE.print) listen(document, 'keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
     const path = e.composedPath ? e.composedPath() : [];
     if (!path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
@@ -3339,7 +3481,7 @@ export function mountEditor(root, options = {}) {
   // (offered.js, layoutShortcut). Heard as ⌘S is: anywhere in the editor, or with nothing focused when it is the page's
   // only editor; not while one of its modal dialogs is open. A key for an arrangement the host doesn't offer (`layouts`)
   // is left to the page and browser, and `layoutKeys: false` leaves them all. AltGr is left alone.
-  if (LAYOUT_KEYS && OFFERED_LAYOUTS.length > 1) document.addEventListener('keydown', e => {
+  if (LAYOUT_KEYS && OFFERED_LAYOUTS.length > 1) listen(document, 'keydown', e => {
     if (e.defaultPrevented || !root.isConnected) return;
     const act = layoutShortcut({ key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey,
       altGraph: !!e.getModifierState?.('AltGraph') }, MAC);
@@ -3359,7 +3501,7 @@ export function mountEditor(root, options = {}) {
   // ⌘S (Ctrl+S) anywhere in the editor: Save, when File has Save; otherwise the key is left to the page and browser.
   // Heard on the document, so it also works from the editor's dialogs and panels, and with nothing focused (after a
   // click on blank space); a press in another editor or field on the page is left to it.
-  if (FILE.save) document.addEventListener('keydown', e => {
+  if (FILE.save) listen(document, 'keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 's') return;
     const path = e.composedPath ? e.composedPath() : [];
     const ours = path.includes(root) || path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'));
@@ -3444,7 +3586,7 @@ export function mountEditor(root, options = {}) {
     sheetsEl.style.transform = z < 1 ? `scale(${z})` : '';
     pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';
   }
-  if (window.ResizeObserver) new ResizeObserver(() => { if (pageView === 'pages') fitPages(); }).observe(readPane);
+  if (window.ResizeObserver) { const fit = new ResizeObserver(() => { if (pageView === 'pages') fitPages(); }); fit.observe(readPane); cleanups.push(() => fit.disconnect()); }
   function setPageView(v, quiet) {
     v = PAGE_VIEW.offer.includes(v) ? v : PAGE_VIEW.offer[0];
     const was = pageView;
@@ -3644,7 +3786,7 @@ export function mountEditor(root, options = {}) {
   // ---------- Uploads kept in this browser ----------
   // A host's own DraftForms.onUpload, set before the editor mounted, is kept and called first (never replaced).
   const hostOnUpload = typeof F.onUpload === 'function' && !F.onUpload.draftOwn ? F.onUpload : null;
-  F.onUpload = (path, file) => {
+  const onUpload = F.onUpload = (path, file) => {
     try { hostOnUpload?.(path, file); } catch (e) { console.warn('draft.inator: the host’s onUpload failed:', e); }
     if (!o.storageKey) return;
     if (file.size > 1_500_000) { announce('Uploaded. This image is too big to keep after you reload.'); return; }
@@ -3759,9 +3901,10 @@ export function mountEditor(root, options = {}) {
     }
   }) : null;
   if (presence) {
-    window.addEventListener('pagehide', () => presence.bye());
-    window.addEventListener('pageshow', e => { if (e.persisted) presence.hello(); });
-    document.addEventListener('visibilitychange', () => presence.beat());
+    listen(window, 'pagehide', () => presence.bye());
+    listen(window, 'pageshow', e => { if (e.persisted) presence.hello(); });
+    listen(document, 'visibilitychange', () => presence.beat());
+    cleanups.push(() => { presence.bye(); presence.close(); });
   }
 
   // ---------- Citations typed by hand ----------
@@ -3849,7 +3992,7 @@ export function mountEditor(root, options = {}) {
   }
 
   async function checkTyped() {
-    if (typedPolicy === 'off') return;
+    if (typedPolicy === 'off' || destroyed) return;
     const { findHandTyped } = await import('./importer.js');
     const found = findHandTyped(source.value, o.importer.process);
     if (found.count > typed.count && found.count > typed.acceptedLeft) typed.override = false;   // new ones aren't covered
@@ -4047,7 +4190,7 @@ export function mountEditor(root, options = {}) {
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
     else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === pasteTable ? pasteText : pasteTable).focus(); }
   });
-  document.addEventListener('mousedown', e => { if (!pasteAsk.hidden && !pasteAsk.contains(e.target)) closePaste(false); });
+  listen(document, 'mousedown', e => { if (!pasteAsk.hidden && !pasteAsk.contains(e.target)) closePaste(false); });
   // Text: the table just pasted becomes what was copied, as one step (Undo brings the table back). Only while
   // the table is as it was pasted; once it has been changed, the bar says so.
   function keepAsText() {
@@ -4131,7 +4274,7 @@ export function mountEditor(root, options = {}) {
       return null;
     });
   }
-  if (VERS.on) globalThis.addEventListener?.('online', () => { sender.retry(); });
+  if (VERS.on && typeof globalThis.addEventListener === 'function') listen(globalThis, 'online', () => { sender.retry(); });
   /** Versions just before (the text given) and just after a big change. */
   function aroundBig(reason, before) {
     if (!VERS.on) return;
@@ -4156,8 +4299,8 @@ export function mountEditor(root, options = {}) {
     auto?.leave();
   }
   if (VERS.on) {
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
-    window.addEventListener('pagehide', leaving);
+    listen(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
+    listen(window, 'pagehide', leaving);
   }
   // Restore: keep the current text as a version first, replace the text as one Undo step, then a restored version.
   // A host's own restore(id) (cms.inator: whole files) replaces all of that.
@@ -4401,7 +4544,8 @@ export function mountEditor(root, options = {}) {
     // moves to it when it holds this window's text, and the panel shows it.
     // (The browser store also tells of this window's own adds, marked `local` with their key: the editor's own, sent by
     // its sender, aren't from elsewhere; a host's add through editor.versions is.)
-    vstore.subscribe?.((info, meta) => { if (!(meta?.local && sender.own(meta.key))) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); refreshRevert(); });
+    const unsubscribe = vstore.subscribe?.((info, meta) => { if (!(meta?.local && sender.own(meta.key))) sender.heard(info); if (versionsPanel?.isOpen) versionsPanel.refresh(); refreshRevert(); });
+    if (typeof unsubscribe === 'function') cleanups.push(unsubscribe);
     if (kept && kept.text !== given) autoVersion('recovered', kept.text);
   }
 
@@ -4612,6 +4756,7 @@ export function mountEditor(root, options = {}) {
 
   const ready = (async () => {
     const given = typeof o.text === 'function' ? await o.text() : o.text || '';
+    if (destroyed) return;   // taken down while its text was loading
     base = given;
     source.value = load(given);
     feed.baseline(whole());   // loading isn't a change
@@ -4637,6 +4782,39 @@ export function mountEditor(root, options = {}) {
     }
     await checkTyped();
   })();
+
+  // ---------- Taking the editor down ----------
+  // As if the page were left (typing still waiting is reported, the recovery copy written, a last automatic version
+  // asked for), then everything mountEditor added is taken away: its listeners on the document and window, the Grammarly
+  // observer, its timers, CodeMirror, the store's subscription; open menus, dialogs, panels, and the merge view (a
+  // host's openMerge() resolves { accepted: false }); and the host element is emptied and given back its classes. The
+  // promise resolves once versions still being sent are in the store (then this browser's store is closed).
+  function destroy() {
+    if (destroyed) return destroying;
+    try { leaving(); } catch (e) { console.error('draft.inator: keeping the text on destroy failed', e); }
+    destroyed = true;
+    closeMenu(false); closePaste(false); closeAlignMenu(false); closeContextMenu(false);
+    for (const d of root.querySelectorAll('dialog')) if (d.open) d.close();
+    if (mergeView?.isOpen) { const ctx = mergeCtx; mergeCtx = null; closeMergeView(); ctx?.done?.({ accepted: false, text: whole() }); }
+    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer]) clearTimeout(t);
+    for (const done of rendered.splice(0)) done();
+    auto?.stop(); sender?.stop();
+    for (const undo of cleanups.splice(0)) { try { undo(); } catch { /* already gone */ } }
+    if (source.tidy) source.destroy();
+    if (F.onUpload === onUpload) F.onUpload = hostOnUpload;   // the host's own, if it had one, is put back
+    if (F.citeExample === citeExample) F.citeExample = null;
+    // The print path (the ancestors marked for printing the preview), unless another editor's preview is on it too.
+    for (let n = preview.parentElement; n; n = n.parentElement) if (![...n.querySelectorAll('.di-print-target')].some(t => t !== preview)) n.classList.remove('di-print-path');
+    hostItems.clear();
+    findBar?.destroy();
+    releaseFloating(root);   // the movable, resizable dialogs' and Find window's resize listeners
+    root.textContent = '';
+    root.classList.remove('di-editor', 'di-full', 'di-plain', 'di-no-toolbar', 'di-versions-open', 'di-merge-open', 'di-print-path');
+    delete root.dataset.layout;
+    destroying = (sender ? sender.settled() : Promise.resolve()).then(() => { if (vstore && !VERS.store) vstore.close?.(); }, () => {});
+    return destroying;
+  }
+  let destroying = null;
 
   const api = {
     ready,
@@ -4801,7 +4979,21 @@ export function mountEditor(root, options = {}) {
     /** Open Tools → Who wrote what, when versions are on. */
     openWhoWroteWhat() { return COMMANDS['who-wrote-what']?.(); },
     /** Open the Versions panel (when versions are on and the host hasn't its own Versions page). */
-    openVersions() { if (FILE.versions === true) return openVersions(); if (typeof FILE.versions === 'function') return hostItem(FILE.versions)(); }
+    openVersions() { if (FILE.versions === true) return openVersions(); if (typeof FILE.versions === 'function') return hostItem(FILE.versions)(); },
+    /** Spelling on or off in the text box and Tidy view alike (the spellcheck option, later). */
+    setSpellcheck(on) { setSpellcheck(on); },
+    /** Whether spelling is on. */
+    get spellcheck() { return spelling; },
+    /** Add a button and/or menu item of the host's own (toolbar.js); one with the same id is replaced. Returns a function that removes it. */
+    addToolbarItem(item) { const id = addHostItem(item); return () => removeHostItem(id); },
+    /** Remove a host item by its id; false if there was none. */
+    removeToolbarItem(id) { return removeHostItem(id); },
+    /** Ask each host item's isEnabled again (the host's own state changed). */
+    refreshToolbar() { refreshHostItems(); },
+    /** Take the editor down (see destroy above). Resolves when versions still being sent are kept. */
+    destroy
   };
+  hostReady = true;
+  refreshHostItems();
   return api;
 }

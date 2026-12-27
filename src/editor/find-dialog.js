@@ -289,13 +289,15 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     }, 150);
   });
   // The preview is drawn again after a pause: mark it again.
+  let previewWatch = null;
   if (preview && typeof MutationObserver === 'function') {
     let pending = false;
-    new MutationObserver(() => {
+    previewWatch = new MutationObserver(() => {
       if (pending || element.hidden || !showAll.input.checked || !compiled?.re || inVersions()) return;
       pending = true;
       requestAnimationFrame(() => { pending = false; if (!element.hidden && compiled?.re) inPreview?.set(compiled.re); });
-    }).observe(preview, { childList: true, subtree: true, characterData: true });
+    });
+    previewWatch.observe(preview, { childList: true, subtree: true, characterData: true });
   }
 
   function hide() {
@@ -325,6 +327,8 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
 
   return {
     element,
+    /** Take it down (editor.destroy()): its marks, and its watch on the preview. */
+    destroy() { layer?.clear(); inPreview?.clear(); previewWatch?.disconnect(); previewWatch = null; },
     get open() { return !element.hidden; },
     get scope() { return inVersions() ? 'versions' : inCopy() ? 'copy' : 'text'; },
     /** The window's place (for tests and the console). */

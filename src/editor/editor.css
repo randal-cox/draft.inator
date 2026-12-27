@@ -12,6 +12,10 @@
   background: var(--di-bg); color: var(--di-ink); font: 15px/1.5 var(--di-sans);
   border: 2px solid var(--di-accent); border-radius: var(--di-radius); overflow: hidden;
   box-shadow: 0 6px 24px rgb(0 0 0 / .12); text-align: left;
+  /* The editor is its own size container, so its layout follows the box it's given, not the window: side by side
+     stacks when the editor is narrow, wherever it sits. Its width comes from its parent (a block, a flex: 1 item, or a
+     grid cell), never from its content. */
+  container: di-editor / inline-size;
 }
 @media (prefers-color-scheme: dark) {
   .di-editor:not([data-di-theme="light"]) {
@@ -137,7 +141,10 @@
 .di-editor[data-layout="write"] .di-read, .di-editor[data-layout="preview"] .di-write { display: none; }
 .di-editor[data-layout="write"] .di-write { border-right: 0; }
 .di-editor[data-layout="preview"] .di-article { margin-inline: auto; }
-@container (max-width: 700px) { .di-editor[data-layout="split"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+@container di-editor (max-width: 700px) {
+  .di-editor[data-layout="split"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .di-editor[data-layout="split"] .di-write { border-right: 0; border-bottom: 1px solid var(--di-line); }
+}
 @media (max-width: 760px) {
   .di-editor[data-layout="split"] .di-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .di-editor[data-layout="split"] .di-write { border-right: 0; border-bottom: 1px solid var(--di-line); }

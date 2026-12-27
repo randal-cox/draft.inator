@@ -381,7 +381,10 @@ export function createToolbarStore(host, { storage = globalThis.localStorage, ke
  * The commands themselves, for one editor: each definition with `run`, `isEnabled`, and `isChecked` bound by the
  * editor (`bind(id, { run, isEnabled, isChecked })`; by default `run` calls `fallback(id)`, and a command is enabled
  * and unchecked). `define(def, { family, group, on })` adds a host's command to a group of the layout (the `host`
- * groups), on the surfaces given (default row and menu); its id must be new.
+ * groups), on the surfaces given (default row and menu); its id must be new. `family: null` adds a command that is in
+ * neither row nor the Format and Insert menus (a host's item in File, Edit, View, Tools, or a menu of its own), so it
+ * still runs, and is enabled, through the registry. A host's toolbar items (toolbar.js) are `host:<id>`.
+ * `remove(id)` takes an added command away again (never one of the editor's own).
  */
 export function createCommandRegistry({ fallback = () => {} } = {}) {
   const cmds = new Map(COMMAND_DEFS.map(d => [d.id, { ...d, group: null }]));
@@ -393,13 +396,21 @@ export function createCommandRegistry({ fallback = () => {} } = {}) {
     extra: () => extra.slice(),
     bind(id, fns = {}) { const c = cmds.get(id); if (!c) throw new TypeError(`No command "${id}".`); Object.assign(c, fns); return c; },
     define(def, { family: fam = 'insert', group = 'host', on = [R, M] } = {}) {
-      if (!def || typeof def.id !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(def.id)) throw new TypeError('A command needs an id of lowercase letters, numbers, and hyphens.');
+      if (!def || typeof def.id !== 'string' || !/^(?:[a-z][a-z0-9-]{0,39}|host:[A-Za-z0-9][\w-]{0,39})$/.test(def.id)) throw new TypeError('A command needs an id of lowercase letters, numbers, and hyphens.');
       if (cmds.has(def.id)) throw new TypeError(`The command "${def.id}" is already defined.`);
       if (typeof def.label !== 'string' || !def.label.trim()) throw new TypeError(`The command "${def.id}" needs a label.`);
+      if (fam === null) { cmds.set(def.id, { ...def, group: null, added: true }); return cmds.get(def.id); }
       if (!family(fam).some(g => g.id === group)) throw new TypeError(`No group "${group}" in ${fam}.`);
-      cmds.set(def.id, { ...def, group });
+      cmds.set(def.id, { ...def, group, added: true });
       extra.push(Object.freeze({ id: def.id, family: fam, group, on: Object.freeze(on.filter(s => s !== C)) }));
       return cmds.get(def.id);
+    },
+    remove(id) {
+      if (!cmds.get(id)?.added) return false;
+      cmds.delete(id);
+      const at = extra.findIndex(x => x.id === id);
+      if (at >= 0) extra.splice(at, 1);
+      return true;
     },
     run(id) { const c = cmds.get(id); if (!c || !api.isEnabled(id)) return undefined; return c.run ? c.run() : fallback(id); },
     isEnabled(id) { const c = cmds.get(id); return !!c && (typeof c.isEnabled === 'function' ? !!c.isEnabled() : true); },

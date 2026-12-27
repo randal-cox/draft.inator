@@ -27,16 +27,23 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  *   Stretches to underline or tint (commented words), shown whether or not chips are; they may overlap, and stay
  *   editable text.
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
+ * @param {boolean} [options.spellcheck=true]  Ask the browser to check spelling (and, on phones, to correct and
+ *   capitalize); setSpellcheck() changes it later.
  */
 /** How long the pointer rests on a chip (or the cursor before it) before its tooltip shows, in milliseconds. */
 export const TIP_DELAY = 450;
 
-export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null }) {
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
   const fire = (type, e = new Event(type)) => (listeners[type] || []).forEach(fn => fn(e));
   let quiet = false;   // setting .value (loading a file) isn't the writer typing: no 'input'
+  // Spelling, autocorrect, and autocapitalize on the editable part: a compartment, so they change without a new view
+  // (and so they stay as set when Tidy is turned off and on, which only redraws the chips).
+  const spelling = new Compartment();
+  const spellAttrs = on => EditorView.contentAttributes.of(on ? { spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }
+    : { spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' });
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
@@ -208,7 +215,8 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
         history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, readOnly.of([]),
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
-        EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
+        EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
+        spelling.of(spellAttrs(spellcheck)),
         // Enter opens a chip only when the cursor is right in front of it. After a chip (or after "(Cox 1995)." at the
         // end of a paragraph) Enter is a new line, as anywhere else.
         Prec.high(keymap.of([{ key: 'Enter', run: v => {
@@ -572,7 +580,16 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
     refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); },
     /** Read only, or not (comment-only mode). */
-    setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); }
+    setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); },
+    /** Spelling (and autocorrect, autocapitalize) on or off. */
+    setSpellcheck(on) { view.dispatch({ effects: spelling.reconfigure(spellAttrs(!!on)) }); },
+    /** Take CodeMirror down: its own listeners on the document and window, and its observers (editor.destroy()). */
+    destroy() {
+      if (drag) endDrag();   // its Escape listener is on the window
+      clearTimeout(noteTimer); clearTimeout(tipTimer);
+      for (const k of Object.keys(listeners)) delete listeners[k];
+      view.destroy();
+    }
   };
   return src;
 }
