@@ -35,6 +35,13 @@
   - The demo's `?host=seams` (and `?sample=history&host=seams`) tries all three. Tests: `test/host-seams.test.js`
     and `test/browser/host-seams.check.cjs`.
 
+- **The Cite block reads quoted values as citation.inator does** (cite.inator's shared compatibility fixtures,
+  5ca53a5). `{cite work cue:"unfinished}`, a quote left open, is malformed in citation.inator; the block opened it and
+  saving wrote `cue:"\"unfinished"`, rewriting it silently. It is now left as text. `{cite work | prefix:"see
+  {ref eq:a}"}`, braces inside a quoted value, is a citation; the block now opens it and writes it back unchanged
+  but for its cue. The pattern stays linear (`citePattern` in numbering.js is the same); `test/conformance.test.js`
+  holds both, and `test/patterns.test.js` checks the pattern against a reference with quoted values.
+
 - **Aligned text** (Randal, 26 Dec 2026: add it; **this adds syntax**, data contract, "Aligned text (next version)"):
   `{align center}` … `{align end}`, and `left` and `right` (no `justify`), a block in the shape of `{box …}` …
   `{box end}` and `{header right}` … `{header end}` (new `src/editor/align.js`). The preview, print, Pages layout,

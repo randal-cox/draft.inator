@@ -318,3 +318,34 @@ test('a marker read with two cue: keeps the first, says so, and saving repairs i
   assert.match(cite.repairs(d3)[0], /2 extra cues/);
   assert.equal(cite.repairs(cite.fromBlock('{cite bell-1992-ritual | cue:"Bell 1992" | note:"x"}'.match(pattern))).length, 0, 'an old note: beside a cue: is not a second cue');
 });
+
+// cite.inator's shared compatibility fixtures (commit 5ca53a5, fixtures/shared-citation-compatibility.json).
+test('a marker with a quote left open is not opened, so it stays exactly as written', () => {
+  const raw = '{cite bell-1992-ritual cue:"unfinished}';
+  assert.equal(markerKind(raw), 'malformed');
+  for (const page of [raw, 'Before ' + raw + ' after.', 'A ' + raw + ' and {cite bell-1992-ritual} b.', raw + '\n\nLater "quoted" words.'])
+    assert.equal(withoutCues(roundtrip(cite, page)), withoutCues(page), JSON.stringify(page));
+  assert.equal(roundtrip(cite, 'A ' + raw + ' and {cite bell-1992-ritual} b.'),
+    'A ' + raw + ' and {cite bell-1992-ritual | cue:"Bell 1992"} b.', 'the next marker still opens');
+});
+
+test('braces inside a quoted value: the marker opens, and goes back unchanged but for its cue', () => {
+  const raw = '{cite bell-1992-ritual | prefix:"see {ref eq:a}"}';
+  assert.equal(markerKind(raw), 'citation');
+  const pattern = new RegExp(cite.pattern.source);
+  const data = cite.fromBlock(raw.match(pattern));
+  assert.equal(data.items[0].prefix, 'see {ref eq:a}');
+  const out = cite.toBlock(data);
+  assert.equal(out, '{cite bell-1992-ritual | cue:"Bell 1992" | prefix:"see {ref eq:a}"}');
+  assert.equal(markerKind(out), 'citation');
+  assert.equal(cite.toBlock(cite.fromBlock(out.match(pattern))), out, 'a second pass changes nothing');
+  const page = 'See ' + raw + ' and {cite a | label:"x}y" | locator:"{3}"} too.';
+  const once = roundtrip(cite, page);
+  assert.equal(withoutCues(once), withoutCues(page));
+  assert.equal(roundtrip(cite, once), once, 'a second pass over the page changes nothing');
+  // A brace typed into the form is written quoted, and read back the same.
+  const typed = cite.toBlock({ items: [{ work: 'bell-1992-ritual', prefix: 'see {x}' }] });
+  assert.equal(typed, '{cite bell-1992-ritual | cue:"Bell 1992" | prefix:"see {x}"}');
+  assert.equal(markerKind(typed), 'citation');
+  assert.equal(cite.fromBlock(typed.match(pattern)).items[0].prefix, 'see {x}');
+});
