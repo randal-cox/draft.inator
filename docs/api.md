@@ -748,10 +748,11 @@ group, items }]`, what isn't offered left out), `familyCommands(family, { has, e
 (the guard: the problems, in words, where two surfaces' order or groups disagree over the commands both have),
 `rowChoices(row, { has, extra })` (what a row may show, `{ id, group, shown }`), `TOOLBAR_DIVIDER` (`'|'`, a divider
 in a stored row), `tidyDividers(list)` (none at either end, never two together), `layoutList(groups)` (a row's groups
-as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a kept layout checked, with `known`: the buttons offered when it was saved),
+as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a kept layout checked, with `defaults`: the default rows' buttons when it was saved),
 `rowLayout(row, user, { has, extra })` (a row as shown: the default, or the writer's list split at its dividers, with
-default buttons added since it was saved: `withNewDefaults(row, list, known, { has, extra })`, `toolbarKnown({ extra })`,
-and `ROW_ADDITIONS`, the buttons a layout from before `known` gets), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
+default buttons added since it was saved: `withNewDefaults(row, list, defaults, { has, extra })`, `toolbarDefaults({ extra })` (the default rows' buttons now),
+`toolbarKnown({ extra })` (every button Customize toolbar can offer), and `ROW_ADDITIONS`, the buttons a layout from
+before `defaults` gets), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
 })`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
 `isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",

@@ -30,7 +30,7 @@ import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortc
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
-import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, toolbarKnown, MENUBAR_ORDER, ROWS } from './commands.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, toolbarDefaults, MENUBAR_ORDER, ROWS } from './commands.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
@@ -2445,8 +2445,8 @@ export function mountEditor(root, options = {}) {
   }
   // The writer's toolbar layout: drawn at once, and kept (null: the default, and the stored one forgotten).
   function setToolbarLayout(layout) {
-    // Kept with the buttons offered now, so a button added to a default row later still reaches this writer.
-    userToolbar = layout ? { ...layout, known: toolbarKnown({ extra: REG.extra() }) } : null;
+    // Kept with what the default rows hold now, so a button added to a default row later still reaches this writer.
+    userToolbar = layout ? { ...layout, defaults: toolbarDefaults({ extra: REG.extra() }) } : null;
     drawRows(); updateEditButton();
     toolbarStore.set(userToolbar);
   }

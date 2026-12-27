@@ -44,7 +44,7 @@
   and the invisible two trailing spaces, shown; or `{break line}`), `{break line 1.5}`, `{break line 2}` (double), or a
   custom amount in lines, points (`{break line 12pt}`), or em. Insert ▸ Space… and Insert ▸ Line break… open small
   dialogs, the usual choice ready (Enter puts it in); clicking a chip (or Enter before it) opens the same dialog to
-  change or delete it. Space is on the insert row; Line break can be added under Customize toolbar. **Soft and
+  change or delete it. Space and Line break are both on the insert row. **Soft and
   non-breaking hyphens** (U+00AD, U+2011) are chips too, with their own small dialog, inserted from Insert ▸ Special
   character ▸. A host turns these off with `insert: { space: false }`, `{ lineBreak: false }`, and
   `{ special: false }`. Drawn without `style` attributes (characters for `{space}`, a `<br>` and a gap class for space
@@ -57,8 +57,9 @@
   after it.
 - **A saved toolbar gets new default buttons.** A writer's own toolbar (View → Toolbar → Customize…) listed only the
   buttons there when it was saved, so a button added to a default row later, the editor's or a host's, never reached
-  anyone who had customized. It now keeps the buttons it knew (`known`), and a default button it didn't know joins it
-  beside its neighbors; one the writer took out stays out. A guard test fails if a command that can be a button never
+  anyone who had customized. It now keeps what the default rows held when it was saved (`defaults`), and a button that has
+  joined a default row since joins it beside its neighbors, even one that was already in Customize toolbar's list; one
+  the writer took out stays out. A layout without `defaults` (main's) gets Space and Line break. A guard test fails if a command that can be a button never
   reaches a row or Customize toolbar.
 - **Radios and checkboxes in every dialog** show the focus ring only from the keyboard, shaped to the control (round for
   a radio), never the browser's square box after a click (Randal, 26 Dec 2026, the Break dialog).

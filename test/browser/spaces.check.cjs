@@ -13,7 +13,8 @@
 //     Undo puts it back; Delete takes one out;
 //   - Insert ▸ Space… and Insert ▸ Line break… open their dialogs, the default ready (Enter inserts); Line break's
 //     Double is one click, and Custom takes points; Insert ▸ Special character ▸ puts in a soft hyphen;
-//   - the Space button is on the insert row and opens the Space dialog; Line break is in Customize toolbar's list;
+//   - the Space and Line break buttons are side by side on the insert row and open their dialogs; both are in
+//     Customize toolbar's list;
 //   - the context menu and the command palette offer them;
 //   - a radio clicked with the mouse shows no focus ring (no square box); from the keyboard a round one, in the Line
 //     break dialog and the Break dialog alike;
@@ -204,16 +205,22 @@ async function check(name, fn) {
     assert.equal(await text(), 'Extra\u00adordinary.');
   });
 
-  await check('the Space button is on the insert row; Line break is in Customize toolbar\'s list', async () => {
-    const btn = page.locator('.di-row-insert button[data-cmd=space]');
+  await check('the Space and Line break buttons are side by side on the insert row, and in Customize toolbar\'s list', async () => {
+    const btn = page.locator('.di-row-insert button[data-cmd=space]'), lb = page.locator('.di-row-insert button[data-cmd=line-break]');
     assert.equal(await btn.count(), 1);
-    assert.equal(await page.locator('.di-row-insert button[data-cmd=line-break]').count(), 0);
+    assert.equal(await lb.count(), 1);
+    assert.equal(await lb.isVisible(), true);
+    assert.equal(await page.evaluate(() => document.querySelector('.di-row-insert button[data-cmd=space]').nextElementSibling?.dataset.cmd), 'line-break', 'next to Space');
     await setText('A B');
     await select(1);
     await btn.click();
     await spaceDlg.waitFor();
     await page.keyboard.press('Escape');
     await spaceDlg.waitFor({ state: 'detached' });
+    await lb.click();
+    await lineDlg.waitFor();
+    await page.keyboard.press('Escape');
+    await lineDlg.waitFor({ state: 'detached' });
     await menuItem('View', 'Toolbar', 'toolbar-customize');
     const tb = page.locator('dialog.di-toolbar-dialog');
     await tb.waitFor();

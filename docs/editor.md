@@ -699,10 +699,12 @@ and Save.
   it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
   out of the list.
 - *Restore defaults* is per row: with more rows to come (see below), restoring one shouldn't undo the others.
-- *New buttons reach a saved toolbar.* A kept layout also holds `known`, the buttons offered when it was saved
-  (`toolbarKnown`). When the editor or a host later adds a button to a default row, `rowLayout` puts it into the
-  writer's row too (`withNewDefaults`: beside a neighbor from its own group, or in a group of its own), while a button
-  the writer took out stays out. A layout kept before `known` existed gets `ROW_ADDITIONS` (Space). The guard test
+- *New buttons reach a saved toolbar.* A kept layout also holds `defaults`, the buttons on the default rows when it
+  was saved (`toolbarDefaults`). When the editor or a host later adds a button to a default row, even one that was
+  already in Customize toolbar's list, `rowLayout` puts it into the writer's row too (`withNewDefaults`: beside a
+  neighbor from its own group, or in a group of its own), while a button the writer took out of a default row stays
+  out. A layout kept without `defaults` (main's, and this change's first, unreleased form, which kept `known`) gets
+  `ROW_ADDITIONS` (Space and Line break). The guard test
   (`test/commands.test.js`) fails if a command that can be a button (no `menuOnly`) never reaches a row or Customize
   toolbar, for every combination of what a host turns off.
 
@@ -1834,8 +1836,8 @@ an ordinary one.
 - **Insert ▸ Space…** and **Insert ▸ Line break…** (commands `space` and `line-break`, in the Insert menu, the
   context menu's Insert ▸, and the palette) open the same dialogs for a new one, the usual choice ready, so Enter puts
   it in: `{space}`, or Markdown's backslash and a new line. Opening the dialog, rather than putting in the default at
-  once, costs one Enter and makes the other choices (double, keep together) one click away. Space is a button on the
-  insert row by default; Line break is offered under Customize toolbar. **Insert ▸ Special character ▸** holds the
+  once, costs one Enter and makes the other choices (double, keep together) one click away. Space and Line break are
+  buttons on the insert row by default, side by side (Randal, 27 Dec 2026: he looked for Line break there too). **Insert ▸ Special character ▸** holds the
   hyphens (menus, context menu, and palette only). A host turns them off with `insert: { space: false }`,
   `{ lineBreak: false }`, and `{ special: false }`; chips already in the text still show and open.
 - **The plain text, as written** (Tidy off): the same stretches are marks (`typographicMarks`, class
@@ -2107,7 +2109,7 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
   - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
 - **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
-  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Box),
+  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Line break, Box),
   with Edit when Tidy is off. Both are drawn from the menus' own layout, so they keep the menus' order and groups, and
   the menu items show the same icons (see Commands and the toolbar). On a narrow screen a row wraps at its dividers.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a

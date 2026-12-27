@@ -71,8 +71,8 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'break-wrap', label: 'Stop wrapping' },
   // Spaces and line breaks (spaces.js), two things (Randal, 26 Dec 2026): Space… (a space Markdown keeps, as wide as
   // chosen, and whether the words either side stay together) and Line break… (single, 1.5, double, or a custom amount
-  // of space after it). Each opens its dialog, the usual choice ready, so Enter puts it in. Space is on the insert row by
-  // default (Randal looked for it there); Line break can be added under Customize toolbar.
+  // of space after it). Each opens its dialog, the usual choice ready, so Enter puts it in. Both are on the insert row by
+  // default, side by side (Randal looked for each there).
   { id: 'space', label: 'Space…', button: 'Space', title: 'Space: one Markdown won’t collapse, as wide as you choose, or keeping the words either side together' },
   { id: 'line-break', label: 'Line break…', button: 'Line break', title: 'Line break: a new line in the same paragraph, single, 1.5, double, or with space you choose after it' },
   // Insert → Special character ▸: the hyphens, which are neither spaces nor line breaks.
@@ -148,7 +148,7 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'pointers', items: Object.freeze([at('footnote', [R, M, C]), at('citation', [R, M, C]), at('reference', [R, M, C]), at('comment', [R, M])]) }),
     Object.freeze({ id: 'layout', items: Object.freeze([at('rule', [R, M]), at('break-page', [R]),
       at('break', [M, C], { label: 'Break', icon: 'break', submenu: Object.freeze(['break-page', 'break-column', 'break-section', 'break-wrap']) }),
-      at('space', [R, M, C]), at('line-break', [M, C]),
+      at('space', [R, M, C]), at('line-break', [R, M, C]),
       at('special', [M, C], { label: 'Special character', icon: 'special', submenu: Object.freeze(SPECIAL_INSERTS.map(sp => sp.id)) }),
       at('slot', [M], { label: 'Header or footer', submenu: Object.freeze(SLOTS.map(sl => 'slot-' + sl.path.replace('.', '-'))) }),
       at('box', [R, M, C])]) }),
@@ -329,37 +329,48 @@ export function normalizeToolbarLayout(value) {
       || typeof id === 'string' && known.has(id) && !seen.has(id) && seen.add(id)));
   }
   if (!Object.keys(out).length) return null;
-  // The buttons the editor offered when it was saved (toolbarKnown), so buttons added since can join it (rowLayout).
-  if (Array.isArray(value.known)) out.known = [...new Set(value.known.filter(id => typeof id === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(id)))];
+  // The buttons the default rows held when it was saved (toolbarDefaults), so buttons that joined a default row since
+  // can join it too (rowLayout). An unreleased form of this branch kept `known` (every button a writer could choose);
+  // it isn't read: a button that was only in Customize toolbar's list then and is on a default row now never reached
+  // such a layout. Without `defaults`, ROW_ADDITIONS decide.
+  if (Array.isArray(value.defaults)) out.defaults = [...new Set(value.defaults.filter(id => typeof id === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(id)))];
   return out;
 }
 
 /**
- * Buttons added to a default row after toolbar layouts were first kept (0.6.0). A kept layout that doesn't say which
- * buttons it knew (no `known`, from before 0.6.1) gets these as new; one that does gets every default button it didn't
- * know (withNewDefaults).
+ * Buttons added to a default row after toolbar layouts were first kept (0.6.0). A kept layout that doesn't say what
+ * the default rows held (no `defaults`, from before 0.6.1) gets these as new; one that does gets every default button
+ * that wasn't on a default row when it was saved (withNewDefaults).
  */
-export const ROW_ADDITIONS = Object.freeze(['space']);
+export const ROW_ADDITIONS = Object.freeze(['space', 'line-break']);
 
-/** Every button a writer could choose now, in both rows (hosts' too): kept with a layout as its `known`. */
+/** Every button a writer could choose now, in both rows (hosts' too): what Customize toolbar can offer. */
 export function toolbarKnown({ extra = [] } = {}) {
   return ROWS.flatMap(row => familyCommands(row, { extra }).filter(x => !DEFS.get(x.id)?.menuOnly).map(x => x.id));
 }
 
 /**
+ * The buttons on the default rows now, in both rows (hosts' too, whatever a host turns off): kept with a writer's
+ * layout as its `defaults`, so a button that joins a default row later, even one that was in Customize toolbar's list
+ * already, still reaches them, and one they took out of a default row stays out.
+ */
+export function toolbarDefaults({ extra = [] } = {}) {
+  return ROWS.flatMap(row => layoutList(layoutFor(row, R, { extra })).filter(id => id !== TOOLBAR_DIVIDER));
+}
+
+/**
  * A writer's row with the default buttons added since they saved it (Randal, 26 Dec 2026: Space "does not seem to show
  * up in the insert bar"): a kept layout listed only what was there when it was saved, so a button that joined the
- * default row later, the editor's or a host's, never reached anyone who had customized. Each default button the layout
- * didn't know (`known`; without it, ROW_ADDITIONS) goes in beside a neighbor from its own default group that the
+ * default row later, the editor's or a host's, never reached anyone who had customized. Each default button that wasn't
+ * on a default row when the layout was saved (`defaults`; without it, ROW_ADDITIONS) goes in beside a neighbor from its own default group that the
  * writer's row has (after the one before it, or before the one after it), or else in a group of its own where the
- * default row has it. One the writer took out stays out: it
- * was known.
+ * default row has it. One the writer took out of a default row stays out: it was among the defaults then.
  * @param {string} row
  * @param {string[]} mine  The writer's row, with dividers.
- * @param {string[]|undefined} known
+ * @param {string[]|undefined} defaults  The default rows' buttons when it was saved (toolbarDefaults).
  */
-export function withNewDefaults(row, mine, known, { has = () => true, extra = [] } = {}) {
-  const def = layoutList(layoutFor(row, R, { has, extra })), knew = Array.isArray(known) ? new Set(known) : null;
+export function withNewDefaults(row, mine, defaults, { has = () => true, extra = [] } = {}) {
+  const def = layoutList(layoutFor(row, R, { has, extra })), knew = Array.isArray(defaults) ? new Set(defaults) : null;
   const out = mine.slice();
   def.forEach((id, i) => {
     if (id === TOOLBAR_DIVIDER || out.includes(id) || (knew ? knew.has(id) : !ROW_ADDITIONS.includes(id))) return;
@@ -388,7 +399,7 @@ export function withNewDefaults(row, mine, known, { has = () => true, extra = []
  * @returns {Array<{ group: string, items: Array<{ id }> }>}
  */
 export function rowLayout(row, user, { has = () => true, extra = [] } = {}) {
-  const mine = user && Array.isArray(user[row]) ? withNewDefaults(row, user[row], user.known, { has, extra }) : null;
+  const mine = user && Array.isArray(user[row]) ? withNewDefaults(row, user[row], user.defaults, { has, extra }) : null;
   if (!mine) return layoutFor(row, R, { has, extra });
   const out = [];
   let open = false;
