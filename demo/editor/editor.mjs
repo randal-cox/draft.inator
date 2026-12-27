@@ -16,6 +16,7 @@ import * as codemirror from '../../vendor/codemirror/codemirror.mjs';
 import { wave } from './wave.mjs';
 import { createBrowserVersions } from '../../src/editor/versions.js';
 import { buildHistory, seedHistory, PEOPLE } from './history.js';
+import { hostItemsOn, spellcheckAtStart, hostToolbarItems, hostHeader } from './host-items.mjs';
 
 // The sample site's own citation records: for the formatted preview, and so the importer can offer works it has.
 const siteCache = await (await fetch(new URL('../../examples/sample-site/citations.json', import.meta.url))).json();
@@ -145,7 +146,8 @@ const SAMPLES = [
   { href: '?sample=comments', label: 'The same room with comments from Mara, Jun, and Ada (Tools → Comments…; ?mode=comment for comment-only)' },
   { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' },
   { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' },
-  { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' }
+  { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' },
+  { href: '?host=items', label: 'The sample essay in a host that adds its own toolbar items (Word of the day, and one in Tools) and a Browser spellcheck switch' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -196,13 +198,21 @@ function pagesNote() {
   return box;
 }
 const note = pagesNote();
+// ?host=items: the page acts as a host with toolbar items of its own and a Browser spellcheck switch (host-items.mjs).
+const hostItems = hostItemsOn(), spellOn = spellcheckAtStart();
+const hostBox = hostItems ? hostHeader(() => window.draftEditor, spellOn) : null;
+const headerBox = note && hostBox ? Object.assign(document.createElement('div'), { className: 'demo-headers' }) : null;
+headerBox?.append(hostBox, note);
+const header = headerBox || hostBox || note;
 
 // window.draftEditor: the editor's API for hosts, to try in the console, for example
 //   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
 window.draftEditor = mountEditor(document.getElementById('editor'), {
   fullWindow: true,
   label: 'draft.inator',
-  ...(note && { header: note }),   // the GitHub Pages note, above the text
+  ...(header && { header }),   // the GitHub Pages note, and with ?host=items the host's own controls, above the text
+  ...(hostItems && { toolbar: { items: hostToolbarItems(notice) } }),   // ?host=items: the host's own buttons and menu items
+  spellcheck: spellOn,   // ?spellcheck=off: the browser's own spellcheck off at the start
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)
   text: load,
   reset: historySample ? () => { try { sessionStorage.setItem(HISTORY_RESET, '1'); } catch { /* reloads all the same */ } location.reload(); return new Promise(() => {}); } : load,

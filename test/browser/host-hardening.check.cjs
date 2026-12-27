@@ -10,7 +10,9 @@
 //     side in a wide box;
 //   - the spellcheck option and editor.setSpellcheck(), in the text box and in Tidy view, across turning Tidy off and on;
 //   - host toolbar items: drawn like the editor's own, keyboard and tooltip included, grayed by isEnabled, a menu of
-//     their own (Tools) that goes with its last item, and a group that hides when everything in it is hidden.
+//     their own (Tools) that goes with its last item, and a group that hides when everything in it is hidden;
+//   - the demo page as a host (/demo/editor/?host=items): its Word of the day button and Tools item, and its Browser
+//     spellcheck switch.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -312,6 +314,52 @@ const spellAttrs = page => page.evaluate(() => {
     await page.evaluate(() => document.querySelector('[data-cmd=tidy]').click());
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-group=edit]')).display), 'flex');
     assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  // The demo page as a host (/demo/editor/?host=items, the pull request's Try page): its own button and menu items are
+  // there to see without the console, and its Browser spellcheck switch turns the browser's spellcheck off and on.
+  await check('the demo with ?host=items: Word of the day in the insert row and Insert, an item in Tools, and a spellcheck switch', async () => {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(BASE + 'demo/editor/?host=items&versions=off', { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.draftEditor.ready);
+    const word = await page.evaluate(() => import('/demo/editor/host-items.mjs').then(m => m.wordOfTheDay()));
+    const button = page.locator('.di-row-insert [data-group=host] [data-host=word-of-the-day]');
+    assert.equal(await button.isVisible(), true, 'the host button is drawn in the insert row, in a fresh profile');
+    assert.match(await button.textContent(), /Word of the day/, 'with its label');
+    // Click it: today's word goes in at the cursor.
+    await page.evaluate(() => window.draftEditor.insert('', { at: 0 }));
+    await button.click();
+    assert.ok(await page.evaluate(w => window.draftEditor.text.includes(w), word), 'the button inserts the word of the day');
+    // Insert has it too; Tools has the host's own item, which opens the demo's message.
+    await page.locator('.di-menu-button', { hasText: 'Insert' }).click();
+    assert.equal(await page.locator('.di-menu[aria-label=Insert] [data-host=word-of-the-day]').isVisible(), true);
+    await page.keyboard.press('Escape');
+    await page.locator('.di-menu-button', { hasText: 'Tools' }).click();
+    const about = page.locator('.di-menu[aria-label=Tools] [data-host=about-host-items]');
+    assert.equal(await about.isVisible(), true, 'Tools lists the host item');
+    await about.click();
+    await page.locator('dialog.demo-notice').waitFor();
+    await page.locator('dialog.demo-notice button.di-primary').click();
+    // The Browser spellcheck switch, shown above the toolbar, drives setSpellcheck.
+    const spell = page.locator('.di-host-header .demo-spellcheck');
+    assert.equal(await spell.isVisible(), true);
+    assert.equal(await spell.isChecked(), true, 'on at the start');
+    assert.match(await spellAttrs(page), /^true/);
+    await page.getByLabel('Browser spellcheck').uncheck();
+    assert.equal(await page.evaluate(() => window.draftEditor.spellcheck), false);
+    assert.equal(await spellAttrs(page), 'false off off', 'unchecked: the browser spellcheck is off');
+    await page.getByLabel('Browser spellcheck').check();
+    assert.match(await spellAttrs(page), /^true/, 'checked again: on');
+    // ?spellcheck=off starts it off.
+    await page.goto(BASE + 'demo/editor/?host=items&spellcheck=off&versions=off', { waitUntil: 'networkidle' });
+    await page.evaluate(() => window.draftEditor.ready);
+    assert.equal(await page.locator('.demo-spellcheck').isChecked(), false);
+    assert.equal(await spellAttrs(page), 'false off off');
+    assert.deepEqual(errors, []);
     await context.close();
   });
 
