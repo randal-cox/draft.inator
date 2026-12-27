@@ -6,7 +6,7 @@
 
 /** The Insert items a host can turn off, in menu order. Equation and Cross-reference also need `math`; Figure and
  * Citation need their block (`blocks`). */
-export const INSERT_ITEMS = Object.freeze(['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'rule', 'break', 'box', 'align']);
+export const INSERT_ITEMS = Object.freeze(['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'rule', 'break', 'box', 'align', 'access']);
 
 /** The arrangements, in View → Arrangement's order. */
 export const LAYOUT_IDS = Object.freeze(['split', 'stacked', 'write', 'preview']);
@@ -15,7 +15,9 @@ export const LAYOUT_IDS = Object.freeze(['split', 'stacked', 'write', 'preview']
 const COMMANDS = { equation: ['equation'], figure: ['figure'], table: ['table'], footnote: ['footnote'], citation: ['citation'],
   reference: ['reference'], rule: ['rule'], break: ['break-page', 'break-column', 'break-section', 'break-wrap'], box: ['box'],
   // Format → Align ▸ ({align …} … {align end}): a Format command, turned off here too, since a host's renderer may not draw it.
-  align: ['align', 'align-left', 'align-center', 'align-right', 'align-none'] };
+  align: ['align', 'align-left', 'align-center', 'align-right', 'align-none'],
+  // Insert → Access… ({access …} passages, access.js): a host whose renderer doesn't read them turns it off.
+  access: ['access'] };
 
 /**
  * Which Insert items are on. `insert` is `{ table: false, footnote: false, … }` (an item left out stays on), or `false`

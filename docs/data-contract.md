@@ -957,6 +957,148 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
 Guarantee (to be tested with the combined import fixture, `docs/import-fixture.md`): Cancel and a stale Apply stage
 nothing; Undo after Apply, then Save, saves none of the import's staged items; Redo, then Save, saves them.
 
+## Access conditions (next version)
+
+Text for some readers only, in the article's own Markdown, chosen **before** rendering so words a reader shouldn't
+see never reach the renderer. **The app declares the conditions and their values; draft responds** (Randal, 26 Dec
+2026). Nothing is built in: "public", "reviewer", and "members" are a host's values, not draft's. A document only
+names values. It never declares a condition, a group, or a permission. (This replaces the unreleased "Audience
+passages" text of #134; no released page used it.)
+
+### What the host declares
+
+mountEditor's `access` option (and `renderArticle`'s `conditions`), read when the editor opens:
+
+```js
+access: {
+  conditions: [
+    { id: 'audience', label: 'Audience', default: 'public',
+      values: [{ id: 'public', label: 'Public' },
+               { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] },
+               { id: 'editor', label: 'Editor' }] },
+    { id: 'medium', label: 'Medium',
+      values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }
+  ],
+  defaultCondition: 'audience',                      // optional: what the bare form {access members} means
+  forms: ['block', 'inline', 'case', 'qualified', 'bare'],   // optional: the forms the app accepts (default: all)
+  identity: () => ({ names: [...], sites: [...], terms: [...] }),   // optional: for "Check what this copy reveals"
+  findings: copy => [...]                            // optional: the app's own findings for a copy
+}
+```
+
+- **Ids** (conditions and values) are lowercase letters, digits, `_`, and `-`, starting with a letter. `case`,
+  `otherwise`, and `end` are the grammar's own. Values come from the app at open time, so an app whose groups change
+  while it runs passes the current ones.
+- **`default`** (a value or a list) is what a reader context that leaves the condition out gets. Declare it only
+  where it is safe, the least-privileged value. A condition with no `default` must be in every reader context that
+  a passage naming it is evaluated for, or that passage is an error.
+- **`defaultCondition`** binds the bare form to one condition. Without it the bare form is a problem that asks for
+  the qualified form. Draft never searches the conditions for a unique match, so adding a condition can't change
+  what old source means.
+- **`forms`**: `block`, `inline`, `case` (more than one case, or `{access case: …}`), `qualified`
+  (`audience:reviewer`), and `bare` (`reviewer`). Insert → Access… offers only these. A passage in any other form
+  keeps its bytes and is a located problem.
+- **`conceal`** on a value lists what a copy for that value must not show: `authors` (the front matter's author
+  fields, `{author}` in running headers and footers, and version notes in an export), `comments` (comments, their
+  authors, and their highlights), `versions` (version names and notes in an export), `running` (`{author}` in running
+  headers and footers alone), `front-matter` (the whole front matter), and `field:<name>` (one front-matter field the
+  app names). A reader with several values conceals everything any of them asks for: a less restrictive value never
+  cancels a more restrictive one. An unknown kind is an error: every copy is refused until it is fixed.
+- **Concealing is the host's job where the copy is made.** Draft hides only what it holds: the passages, the front
+  matter, comments, `{author}`, and version notes. Names typed in the body, file names, PDF metadata, image metadata,
+  and anything the host adds are outside it. `identity` and `findings` let "Check what this copy reveals" look for
+  more, but removing a name is not proof that a copy is anonymous.
+
+### What the page says
+
+**A block**, each marker a line of its own (up to three spaces before it), `{access otherwise}` optional:
+
+```
+{access audience:reviewer,editor medium:print}
+Line numbers are shown for review.
+{access otherwise}
+Everyone else reads this.
+{access end}
+```
+
+**Cases**, the first that matches wins. `{access case: …}` opens a block, or, inside an open one, starts its next
+case:
+
+```
+{access case: audience:editor}
+Editors read this.
+{access case: audience:reviewer}
+Reviewers read this.
+{access otherwise}
+Everyone else reads this.
+{access end}
+```
+
+**Inline**, for a word or a phrase. Each option is a selector, `:`, and quoted wording; `otherwise:` is for everyone
+else; an empty string leaves the words out:
+
+```
+The study {access audience:reviewer:"found" | otherwise:"we found"} a small effect.
+Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://example.org/)"}.
+```
+
+**Bare**, for the host's `defaultCondition` only: `{access members}`, `{access members, studio}` (OR), and inline
+`{access members:"…" | otherwise:"…"}`.
+
+- **Selectors.** `condition:value,value` terms, separated by spaces. **OR within a condition, AND across
+  conditions.** A bare list (`members, studio`) is a term for the default condition. A condition named twice in one
+  selector is a problem.
+- **Who reads what.** A reader is a set of values per condition. A block shows its **first** case whose selector
+  matches, else its otherwise part, else nothing; an inline passage reads its first matching option, else
+  `otherwise:`, else nothing. `explainMatch()` says in one sentence which case matched and why.
+- **Values** are quoted as in `{figure …}`: inside `"…"` a backslash escapes `"` and `\`; any other backslash is kept,
+  so Markdown's own escapes pass through. Whole markers inside a value (`{cite …}`, `{ref …}`) are kept as written; a
+  brace that isn't part of one is written `\{` or `\}`. A pipe inside quotes is text. A value is one paragraph.
+  Inline wording is always quoted (a qualified selector has colons of its own).
+- **Options** on a block's marker lines after a `|` (`{access case: audience:editor | color:"green"}`) are kept as
+  written; none are read yet.
+- **Fails closed.** Each of these is a problem, located by line and column, with a stable `code`; a passage with one
+  is **left out for every reader, never replaced by its otherwise part**, and no copy is made while any remains
+  (`accessText()` throws `AccessError`): malformed syntax (`syntax`), an unclosed passage (`unclosed`), nesting
+  (`nested`), a case after otherwise (`order`), a passage inside another marker, math, or an HTML comment
+  (`inside-marker`), an orphan `{access otherwise}` or `{access end}` (`orphan`), a reserved word (`reserved`), a
+  duplicate selector (`duplicate`), a condition or value the host doesn't declare (`unknown-condition`,
+  `unknown-value`), a bare value with no default condition (`bare-without-default`) or one that is a condition's id
+  (`bare-clash`), a form the host doesn't accept (`form`), a condition the reader context lacks with no declared
+  default (`missing-context`), a near miss such as `{Access …}`, `{ access …}`, or an invisible character in the
+  marker (`near-miss`, left out to its `{access end}`), and an earlier spelling (`earlier-spelling`). Problems with
+  the host's declaration (`catalog`) or the reader context (`context`) leave every passage out. Code (fenced or a
+  span) is never read. Saving the exact source always works, so a moved page can be repaired.
+- **Layout of what's left.** A block's marker lines go, each with its line ending; a block that shows nothing goes
+  with one of the blank lines around it. An inline passage that reads nothing takes the space before it when a space
+  or punctuation follows. Text with no passages is returned byte for byte, and a resolved copy has no passages left,
+  so a second pass changes nothing.
+- **Numbering per copy.** Figures, tables, equations, and footnotes are numbered in each copy as if the other
+  passages weren't there. A `{ref …}` to a label the copy leaves out points at nothing; "Check what this copy
+  reveals" lists it, and a footnote whose marker and note are split across a passage boundary.
+- **A copy as a file** (`accessCopy`, the editor's File → Download this copy) is the body only: the front matter left
+  out and every comment taken out, for every reader.
+- **Not access control.** Choosing a copy in an editor hides nothing from anyone with the source. A host that keeps
+  words from readers selects them on its server (or in its static build) before they leave it, with this same
+  evaluator and the shared cases, `test/fixtures/access-cases.json` ([access-cases.md](access-cases.md)).
+- **Earlier spellings** are problems, each with its `{access …}` rewriting (one click in the editor's check):
+  contamination's `{anonymous public:"P" | review:"R"}` becomes `{access audience:reviewer:"R" | otherwise:"P"}`
+  (the catalog's own reviewer value when it has one); cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines
+  become `{access X}`, `{access otherwise}`, and `{access end}`. What an `{only …}` passage holds is left out of every
+  copy until it is rewritten.
+- **Copy records (a hook, not built).** A host that keeps a record of each copy it makes could be given
+  `onCopy(manifest)`, with the selected values, the renderer version, and a hash of the selected output (never of
+  the full source). It isn't built; Randal decides first.
+- `src/editor/access.js` is the one module that reads and writes the grammar and evaluates it (`findAccess`,
+  `resolveAccess`, `accessText`, `accessCopy`, `readerContext`, `concealFor`, `explainMatch`, `writeInline`,
+  `writeBlock`, and `accessZones`, a ready `zones` option for merges), pure, for Node, a Worker, or the browser.
+  renderArticle, printDocument, the editor's preview, Print, Pages, export, counts, and downloads all use it.
+
+Guarantee (tested, `test/access.test.js` and `test/access-cases.test.js`): a page with inline passages, blocks,
+cases, options the editor doesn't know, and passages in code comes back byte for byte through the Cite and Figure
+blocks, and a second pass changes nothing; each case in `test/fixtures/access-cases.json` gives its expected text and
+problems.
+
 ## Changes to this contract
 
 - 0.2 (additive): `draft-inator works` produces `works.js`; the skipped directives now match citation.inator exactly.
@@ -1003,6 +1145,17 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.6.0 (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
   `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
   host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
+- Next version (additive; Randal, 26 Dec 2026, replacing the unreleased #134 text, which no released page used):
+  access conditions. The app declares named conditions and their values (mountEditor's `access`, renderArticle's
+  `conditions`); a page names values with `{access condition:value,… …}` (block, inline, and `case:`), AND across
+  conditions and OR within one, first match wins; the bare form binds only to an explicit `defaultCondition`. A reader
+  context is a set of values per condition; a missing condition uses only a declared default. A passage with any
+  problem is left out for every reader (never its otherwise part), problems carry stable codes, and no copy is made
+  while one remains; saving the exact source always works. `conceal` on a value replaces the built-in reviewer copy.
+  Nothing is built in: `public` and `reviewers` are no longer draft's names. Earlier spellings stay problems with a
+  rewriting. #134's unreleased `access.groups`, `access.acceptEarlier`, `audiences`, `anonymity`, and
+  `insert.anonymous` are gone (now `access.conditions`, the Access bar, `access.identity`, and `insert.access`). The
+  shared cases are `test/fixtures/access-cases.json`.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
