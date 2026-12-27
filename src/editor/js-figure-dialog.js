@@ -492,6 +492,10 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   kindLive.addEventListener('change', () => { if (kindLive.checked) setKind('live'); });
 
   function check() {
+    // An upload the host is still importing, or one it couldn't: nothing is written until the image is the app's.
+    const importing = kind === 'image' ? imageBox.querySelector('[data-di-import]') : null;
+    if (importing?.getAttribute('data-di-import') === 'pending') return 'Wait: the image is still being imported.';
+    if (importing?.getAttribute('data-di-import') === 'failed') return (importing.querySelector('.di-import-note')?.textContent || 'The image couldn’t be imported.') + ' Choose an image, or upload it again.';
     if (kind === 'image' && !data.src) return 'Choose or upload an image.';
     if (kind === 'live' && Object.keys(fieldErrors).length) return 'Fix the settings marked: ' + Object.values(fieldErrors).join('; ') + '.';
     if (!String(data.alt || '').trim()) return `Add alt text: what the ${kind === 'image' ? 'image' : 'figure'} shows, for people who can't see it.`;

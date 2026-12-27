@@ -240,14 +240,17 @@ export function joinNames(list) {
 
 /**
  * {title}, {date}, and {author} from a page's front matter values (yaml.js's readFrontMatter `values`): `title`;
- * `date`; `author`, else `authors` (a name or a list). The title falls back to the one given (the first heading).
+ * `date`; `author`, else `authors` (a name or a list). The title falls back to the one given (the first heading);
+ * the author to `author` given (a name or a list: the host's context, mountEditor's `context.author`), only when the
+ * front matter names no one. Nothing is written back.
  * @param {object} [values]
- * @param {{ title?: string, locale?: string, today?: Date }} [o]
+ * @param {{ title?: string, locale?: string, today?: Date, author?: string | string[] }} [o]
  */
-export function frontMatterValues(values = {}, { title = '', locale, today } = {}) {
+export function frontMatterValues(values = {}, { title = '', locale, today, author = null } = {}) {
   const v = isMap(values) ? values : {};
   const t = typeof v.title === 'string' && v.title.trim() ? v.title.trim() : String(title || '').trim();
-  return { title: t, date: formatDate(v.date, locale, today), author: joinNames(v.author ?? v.authors ?? []) };
+  const own = joinNames(v.author ?? v.authors ?? []);
+  return { title: t, date: formatDate(v.date, locale, today), author: own || joinNames(author ?? []) };
 }
 
 const decode = s => s.replace(/&(amp|lt|gt|quot|#39|#34|nbsp);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#34': '"', nbsp: ' ' }[e]));

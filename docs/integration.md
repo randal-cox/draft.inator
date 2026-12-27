@@ -425,6 +425,38 @@ mountEditor(el, { text, render, save,
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
 
+### A paper app's seams: images, byline, and history (next version)
+
+Proposed, Randal's to approve ([the data contract](data-contract.md#host-images-next-version)). For a host that owns
+its files and revisions, as docs.inator does:
+
+```js
+const editor = mountEditor(el, {
+  file: { save: false },
+  images: {
+    items: retained.map(r => ({ label: r.label, path: r.id, url: r.url })),
+    import: async file => { const r = await store.importImage(file); return { label: r.label, path: r.id, url: r.url }; },
+    resolve: id => store.renditionURL(id)            // asset:abc → its address, or null (missing: fail closed)
+  },
+  context: { author: () => project.byline() },      // {author} only when the front matter names no one
+  versions: { store: history, readOnly: true }      // the panels read your revisions; draft writes none
+});
+
+async function save() {
+  editor.flush();
+  const problems = editor.imageProblems();          // pending, failed, local, or missing images
+  if (problems.length) return refuse(problems.map(p => p.message));
+  await store.save(editor.text, { expectedRevision });
+}
+```
+
+- An upload waits for `import`: the Figure dialog shows it importing, writes the host's path when it answers, and on a
+  rejection stays open with the reason and writes nothing.
+- A figure whose source the host retains (`asset:abc`) is drawn only from `resolve`'s address; a saved rendition is
+  never recomputed. One `resolve` doesn't know shows "not available from the app" and blocks the editor's own Save.
+- File → Export ▸ HTML is the Web article and carries no running headers or footers, by design; Pages and Print carry
+  them. For a file with them, use `editor.printHTML()`.
+
 ## 9. Content Security Policy
 
 draft.inator has no inline scripts, inline styles, inline event handlers, `eval`, or workers, and makes no network
