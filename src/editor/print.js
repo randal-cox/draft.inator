@@ -17,6 +17,7 @@
 // pages itself, and File → Print prints those when a document needs what CSS can't do.
 
 import { BOX_CSS, checkBoxOption } from './box.js';
+import { ALIGN_CSS } from './align.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,7 +131,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper :is(th, td)[align="right"] { text-align: right; } .di-paper :is(th, td)[align="center"] { text-align: center; }
 .di-paper caption { caption-side: top; font-size: 9pt; text-align: left; padding-bottom: .4em; }
 
-/* Displayed equations: centred, with the number flush right. */
+/* Displayed equations: centered, with the number flush right. */
 .di-paper .di-equation { display: grid; grid-template-columns: 3em minmax(0, 1fr) 3em; align-items: center; break-inside: avoid; padding: 0; margin: .8em 0; }
 .di-paper .di-equation > :first-child { grid-column: 2; text-align: center; display: block; overflow: visible; }
 .di-paper .di-equation math { display: inline-block; font-size: 1.05em; }
@@ -244,7 +245,8 @@ export function printCSS(o = {}) {
   const sectionRules = named ? '\n' + sections.slice(1).map((x, i) => `.di-paper .di-section-${i + 1} { page: di-section-${i + 1}; }`).join('\n') : '';
   return `${PRINT_CSS}
 ${BOX_CSS.trim()}
-${PRINT_BOX_CSS}${values ? '\n' + values : ''}${sectionRules}
+${PRINT_BOX_CSS}
+${ALIGN_CSS.trim()}${values ? '\n' + values : ''}${sectionRules}
 ${pages}
 @media screen {
   html { background: #e9e7e3; }

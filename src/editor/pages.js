@@ -2,9 +2,9 @@
 // no browser or Node APIs), so the editor's Pages layout (paginate.js), File → Print, and a server's printHTML all fill
 // the same six slots the same way:
 //
-//   upper left    upper centre    upper right        page.header.left    page.header.center    page.header.right
+//   upper left    upper center    upper right        page.header.left    page.header.center    page.header.right
 //   ...                                              ...
-//   lower left    lower centre    lower right        page.footer.left    page.footer.center    page.footer.right
+//   lower left    lower center    lower right        page.footer.left    page.footer.center    page.footer.right
 //
 // Each slot is a short template: text with tokens ({page}, {pages}, {section}, {section-page}, {section-pages},
 // {title}, {date}, {author}). A token this doesn't know stays as written. Sections are the parts of the text between
@@ -41,10 +41,10 @@ const cssString = v => '"' + String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '
 /** The six slots, in reading order: where each lives in the settings, its name, and its CSS @page margin box. */
 export const SLOTS = Object.freeze([
   { path: 'header.left', row: 'header', col: 'left', label: 'Upper left', box: 'top-left' },
-  { path: 'header.center', row: 'header', col: 'center', label: 'Upper centre', box: 'top-center' },
+  { path: 'header.center', row: 'header', col: 'center', label: 'Upper center', box: 'top-center' },
   { path: 'header.right', row: 'header', col: 'right', label: 'Upper right', box: 'top-right' },
   { path: 'footer.left', row: 'footer', col: 'left', label: 'Lower left', box: 'bottom-left' },
-  { path: 'footer.center', row: 'footer', col: 'center', label: 'Lower centre', box: 'bottom-center' },
+  { path: 'footer.center', row: 'footer', col: 'center', label: 'Lower center', box: 'bottom-center' },
   { path: 'footer.right', row: 'footer', col: 'right', label: 'Lower right', box: 'bottom-right' }
 ].map(Object.freeze));
 
@@ -253,8 +253,10 @@ export function frontMatterValues(values = {}, { title = '', locale, today } = {
 const decode = s => s.replace(/&(amp|lt|gt|quot|#39|#34|nbsp);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#34': '"', nbsp: ' ' }[e]));
 const plain = html => decode(String(html).replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
 
-/** A header or footer block's lines: `{header right}` (left, center or centre, right) and `{header end}`. */
-export const SLOT_OPEN = /^ {0,3}\{(header|footer)[ \t]+(left|center|centre|right)[ \t]*\}[ \t]*$/;
+/** A header or footer block's lines: `{header right}` (left, center, or right) and `{header end}`. */
+export const SLOT_OPEN = /^ {0,3}\{(header|footer)[ \t]+(left|center|right)[ \t]*\}[ \t]*$/;
+// A line shaped like one, with a place that isn't one (`{header middle}`): reported, never guessed.
+const SLOT_ODD = /^ {0,3}\{(header|footer)[ \t]+([^\s{}|]+)[ \t]*\}[ \t]*$/;
 export const SLOT_CLOSE = /^ {0,3}\{(header|footer)[ \t]+end[ \t]*\}[ \t]*$/;
 const SECTION_BREAK = /^ {0,3}\{break[ \t]+section\b[^\n]*\}[ \t]*$/;
 
@@ -272,23 +274,25 @@ const SECTION_BREAK = /^ {0,3}\{break[ \t]+section\b[^\n]*\}[ \t]*$/;
 export function findSlotBlocks(text) {
   const lines = String(text ?? '').split('\n'), blocks = [], problems = [], sections = [{}];
   const fenced = fenceMarks(lines);
-  let at = 0, section = 0, open = null;
+  let at = 0, section = 0, open = null, odd = null;
   for (const [i, line] of lines.entries()) {
     const start = at, end = at + line.length;
     at = end + 1;
     if (fenced[i] || !line.includes('{')) continue;
     if (!open && SECTION_BREAK.test(line)) { section++; sections[section] = {}; continue; }
-    const o = SLOT_OPEN.exec(line), c = SLOT_CLOSE.exec(line);
+    const o = SLOT_OPEN.exec(line), c = SLOT_CLOSE.exec(line), x = !o && !c && !open && SLOT_ODD.exec(line);
+    if (x) { problems.push({ start, end, message: `“${x[2]}” isn't a place for a ${x[1]} (left, center, or right). Kept as text.` }); odd = x[1]; continue; }
+    if (c && !open && odd === c[1]) { odd = null; continue; }
     if (o) {
       if (open) { problems.push({ start, end, message: `A ${o[1]} block can't go inside another: close the first ({${open.row} end}) before this one. Kept as text.` }); continue; }
-      open = { row: o[1], col: o[2] === 'centre' ? 'center' : o[2], start, end };
+      open = { row: o[1], col: o[2], start, end };
     } else if (c) {
       if (!open || open.row !== c[1]) { problems.push({ start, end, message: `{${c[1]} end} with no {${c[1]} …} line before it. Kept as text.` }); continue; }
       const path = `${open.row}.${open.col}`;
       const body = String(text).slice(Math.min(open.end + 1, start), start).split('\n').map(l => l.trim()).filter(Boolean).join(' ');
       const used = !(path in sections[section]);
       if (used) sections[section][path] = body;
-      else problems.push({ start: open.start, end, message: `This section already has a ${open.row} block for the ${open.col === 'center' ? 'centre' : open.col}: the first one is used, and this one is ignored.` });
+      else problems.push({ start: open.start, end, message: `This section already has a ${open.row} block for the ${open.col}: the first one is used, and this one is ignored.` });
       const lines = String(text).slice(Math.min(open.end + 1, start), start).split('\n').map(l => l.trim()).filter(Boolean);
       blocks.push({ row: open.row, col: open.col, path, start: open.start, end, open: { start: open.start, end: open.end }, close: { start, end },
         inner: { start: Math.min(open.end + 1, start), end: start }, text: body, lines, section, used });
@@ -321,7 +325,7 @@ function inlineMarkup(line, imageURL) {
 /**
  * A header or footer block's lines laid out: plain text as it was (the lines joined by spaces), with **strong** and
  * *emphasis* drawn; and a block whose first line starts with an image (`![Example Press](mark.svg)`) as a brand: the
- * image on the left, vertically centred, as tall as the text beside it, and the other lines stacked beside it, the
+ * image on the left, vertically centered, as tall as the text beside it, and the other lines stacked beside it, the
  * first as a title in large type and the rest as small lines under it (the icon, title, and subtitle of a masthead).
  *
  *   {header left}

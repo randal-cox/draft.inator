@@ -16,7 +16,7 @@ import { numberDocument } from '../src/editor/numbering.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const fixture = fs.readFileSync(root + 'test/fixtures/js-figures.md', 'utf8');
-const CONTAMINATION = '{figure js:contamination | label:fig:contrast | alt:"Group difference across infiltration levels." | caption:"With and without screening." | align:centre | width:full | wrap:no | chart:difference | b0:.60 | b1:.17 | e0:.50 | e1:.50 | de:.80 | db:.95 | N:202 | share:.50 | f:.50 | alpha:.05 | reps:500 | seed:1992}';
+const CONTAMINATION = '{figure js:contamination | label:fig:contrast | alt:"Group difference across infiltration levels." | caption:"With and without screening." | align:center | width:full | wrap:no | chart:difference | b0:.60 | b1:.17 | e0:.50 | e1:.50 | de:.80 | db:.95 | N:202 | share:.50 | f:.50 | alpha:.05 | reps:500 | seed:1992}';
 const { wave } = await import('../demo/editor/wave.mjs');
 
 // A renderer shaped like contamination's: its settings typed, every one required (an existing recipe never changes

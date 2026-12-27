@@ -114,7 +114,7 @@ test('a footnote: its reference and its note', () => {
 test('a header or footer block', () => {
   const [b] = findSlotBlocks('## One\n\n{header left}\nDraft\n{header end}\n').blocks;
   check(explainSlot({ row: b.row, col: b.col, used: b.used }), 'Sets this section’s header, on the left, on every page.');
-  check(explainSlot({ row: 'footer', col: 'center', end: true }), 'Ends the text of this section’s footer, in the centre.');
+  check(explainSlot({ row: 'footer', col: 'center', end: true }), 'Ends the text of this section’s footer, in the center.');
 });
 
 test('an equation, inline and displayed and numbered', () => {
