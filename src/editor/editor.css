@@ -1022,7 +1022,7 @@
 /* The radio itself stays plain; the whole row shows focus, so there's no square ring around a round button. */
 .di-editor .di-ref-option input[type=radio] { width: 1rem; height: 1rem; margin: 0; accent-color: var(--di-accent); }
 .di-editor .di-ref-option input[type=radio]:focus-visible { outline: none; box-shadow: none; }
-.di-editor .di-ref-option:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+.di-editor .di-ref-option:has(input.di-ring:focus) { outline: 3px solid var(--di-focus); outline-offset: 2px; }
 .di-ref-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .di-ref-option code { color: var(--di-muted); font-size: .8em; }
 /* The host's own fields (the header option), above the Details panel and the text. */
@@ -1416,7 +1416,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* Document settings: a radio's focus ring goes round its whole choice (the browser's square box around a round
    button looked broken). */
 .di-editor .di-doc-radio input[type=radio]:focus-visible { outline: none; box-shadow: none; }
-.di-editor .di-doc-radio:has(input:focus-visible) { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 6px; }
+.di-editor .di-doc-radio:has(input.di-ring:focus) { outline: 2px solid var(--di-focus); outline-offset: 2px; border-radius: 6px; }
 .di-doc-radio { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .3rem; }
 
 /* Tools → Compare versions… and Who wrote what (history-panels.js): in the preview's place, like the Versions panel. */
@@ -1547,7 +1547,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* View → Toolbar → Customize… (toolbar-dialog.js): a disclosure per row; in each, a list of lines, each a grip and a
    checkbox, or a divider. Dragged by the grip (pointer events: touch-action none, so a finger drags rather than
    scrolls), with a drop line where it will land. The checkbox is the editor's own (accent color, 1rem); its focus ring
-   goes round the whole line, only from the keyboard (:focus-visible), as the radios' does. */
+   goes round the whole line, only from the keyboard (di-ring, from editor.js), as the radios' does. */
 .di-editor .di-toolbar-dialog { width: min(34rem, calc(100vw - 32px)); }
 .di-toolbar-dialog .di-tbc-rows { display: grid; gap: .6rem; max-height: min(60vh, 34rem); overflow-y: auto; padding: 4px; margin: 0 -4px; }
 .di-toolbar-dialog .di-tbc-row .di-disclosure-label { font-weight: 600; }
@@ -1558,7 +1558,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
   border-radius: 6px; background: var(--di-surface, var(--di-bg)); border: 1px solid transparent; }
 .di-toolbar-dialog .di-tbc-item:hover { border-color: var(--di-line); }
 .di-editor dialog.di-dialog .di-tbc-item input[type=checkbox]:focus-visible { outline: none; }
-.di-toolbar-dialog .di-tbc-item:has(input:focus-visible) { outline: 3px solid var(--di-focus); outline-offset: 1px; }
+.di-toolbar-dialog .di-tbc-item:has(input.di-ring:focus) { outline: 3px solid var(--di-focus); outline-offset: 1px; }
 .di-editor dialog.di-dialog .di-tbc-name { flex: 1; display: flex; align-items: center; gap: .5rem; margin: 0; padding: .2rem 0; font-weight: normal; cursor: pointer; min-width: 0; }
 .di-toolbar-dialog .di-tbc-face { display: inline-flex; justify-content: center; min-width: 1.6rem; color: var(--di-muted); }
 .di-toolbar-dialog .di-tbc-off .di-tbc-name { color: var(--di-muted); }
@@ -1735,6 +1735,14 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
    its own (the resize grip, Document settings' tabs, the license menu) keeps it. */
 .di-editor dialog.di-dialog button:focus-visible { outline: none; }
 .di-editor dialog.di-dialog button:where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: -1px; }
+/* A dialog's radios and checkboxes the same way, in every dialog (editor.js gives them di-ring from the keyboard): a
+   click on a radio drew the browser's square ring round the round button (Randal, 26 Dec 2026, the Break dialog).
+   From the keyboard the ring follows the control's shape: round for a radio, the box's corners for a checkbox. One
+   whose whole line shows the ring instead (references, Document settings, Customize toolbar) keeps that. */
+.di-editor dialog.di-dialog input:is([type=radio], [type=checkbox]):focus,
+.di-editor dialog.di-dialog input:is([type=radio], [type=checkbox]):focus-visible { outline: none; box-shadow: none; }
+.di-editor dialog.di-dialog input[type=radio]:not(:is(.di-ref-option, .di-doc-radio, .di-tbc-item, .di-seg) *):where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: 2px; border-radius: 50%; }
+.di-editor dialog.di-dialog input[type=checkbox]:not(:is(.di-ref-option, .di-doc-radio, .di-tbc-item, .di-seg) *):where(.di-ring):focus { outline: 3px solid var(--di-focus); outline-offset: 2px; border-radius: 3px; }
 .di-editor dialog.di-dialog select option { color: var(--di-ink); background: var(--di-bg); }
 .di-editor dialog.di-dialog h2, .di-editor dialog.di-dialog h3, .di-editor dialog.di-dialog h4 {
   padding: 0; border: 0; background: none; color: var(--di-ink); letter-spacing: normal; text-transform: none; text-align: left;

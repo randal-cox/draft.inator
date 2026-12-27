@@ -957,7 +957,9 @@ export function mountEditor(root, options = {}) {
   // A dialog's buttons too: a dialog opened with the mouse puts focus on one by script (Revert's Cancel), and Safari
   // matches :focus-visible on any focus by script when nothing had focus (it never focuses a clicked button), so a thick
   // ring stood a gap outside the button's border, doubled, where no ring should be (Randal, 26 Dec 2026).
-  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button)');
+  // And a dialog's radios and checkboxes (Randal, 26 Dec 2026: a square ring round a round radio after a click): the
+  // ring, round for a radio, only from the keyboard (editor.css).
+  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button, input[type=radio], input[type=checkbox])');
   document.addEventListener('focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
   document.addEventListener('pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
   document.addEventListener('keydown', e => {
