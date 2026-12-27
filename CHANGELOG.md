@@ -56,40 +56,34 @@
   part on a later page brings its start to the top of the text. Demo: `demo/editor/?sample=columns`. Tests:
   `test/pages.test.js`, and `test/browser/pages.check.cjs` (Playwright). Nothing a block reads or writes in a page
   changes.
-- **Audience passages and anonymous reviewer copies** (#119; contamination asked, for docs.inator): `{access …}`,
-  one family for text for some readers only (Randal, 24 Dec 2026: tag word first). Inline,
-  `{access reviewers:"An earlier study" | otherwise:"Our earlier study"}` (an empty string leaves it out); a block,
-  `{access reviewers}` … `{access otherwise}` … `{access end}`; and cases, `{access case: members}` …
-  `{access case: reviewers}` … `{access end}`. Chosen before rendering; malformed, nested, and misplaced passages are
-  located problems and no copy is made (fails closed); code is never read. `src/editor/audience.js` reads and writes
-  it (`audienceText`, `resolveAudience`, `audienceZones` for merges); `renderArticle(text, { audience })`. In the
-  editor: View → Audience (Public, Reviewer copy; the `audiences` option), with a banner; Tidy chips; Insert →
-  Anonymous wording…; Tools → Check anonymity… (`src/editor/anonymity.js`: names, self-citations, "our previous
-  work", acknowledgement and funding sections, the authors' sites, dangling references and footnotes, and earlier
-  spellings, each a suggestion with a one-click fix; the `anonymity` option); File → Download reviewer copy (.md);
-  `editor.audienceText(id)` and `editor.audience`. Contamination's `{anonymous public:"…" | review:"…"}` and
-  cms.inator's `{only …}` … `{otherwise}` … `{end only}` map onto it, and are reported with their rewriting. The
-  demo's members sample uses `{access members}`. Data contract: additive ("Audience passages").
-  For hosts with a restricted grammar (cms.inator asked): `insert: { anonymous: false }` leaves out Insert →
-  Anonymous wording… and Tools → Check anonymity… (leave `reviewers` out of `audiences` for no reviewer copy items);
-  `access: { groups: [...] }` declares the site's audiences, and any other name is a located problem; and
-  `access: { acceptEarlier: true }` reads cms.inator's `{only …}` … `{otherwise}` … `{end only}` as `{access …}`, with
-  a note rather than a problem, while a text that mixes the two spellings still fails closed. Default unchanged.
-  `audienceOffers` and `accessOptions` in `audience.js`; `findAudience`, `resolveAudience`, `audienceText`,
-  `audienceZones`, `checkAnonymity`, and `renderArticle` take the same `access`.
-  **Merged with 0.6.0 and after (26 Dec 2026):** Insert → Anonymous wording… is a command in the registry
-  (`commands.js`, `needs: 'anonymous'`, a menu-only group of its own), so the guard test covers it; View → Audience
-  sits beside View → Layout; the command palette lists each copy (`audience-public`, `audience-reviewers`) and the
-  three new items; the passages' Tidy chips explain themselves (`explainAccess`, now also for an `otherwise` line, an
-  end line, and an inline passage's options). **The anonymous part, checked and tightened:** an anonymous copy (its
-  audiences include `reviewers`) leaves out the front matter (`renderArticle`), comments and their authors (the
-  reviewer preview has no comment highlights), `{author}` in headers and footers (print, Pages, `printDocument`), and
-  an HTML export's version note; the downloaded reviewer copy and `editor.audienceText` are the body only with
-  comments taken out (new `audienceCopy`, `audienceCopyText`, and `isAnonymous` in `audience.js`), which before
-  carried the comment threads' authors (and the front matter, without the Details panel); Print, Pages printing, and
-  Export → HTML refuse while a passage can't be read, as the download does (they would have shown it as written);
-  `printDocument` with `audience` throws an `AudienceError` then; Pages never reprints a copy laid out for another
-  audience; and the status line, Count…, and the meter count the preview's copy. The demo's `?sample=anonymous`.
+- **Access conditions: passages for app-defined audiences, with an Access preview bar** (#134, #119; Randal,
+  26 Dec 2026, shaped with cms.inator and docs.inator). `{access …}` passages name values of conditions **the app
+  declares** (mountEditor's `access: { conditions, defaultCondition, forms, identity, findings }`); nothing is built
+  in, and documents never declare conditions. A block, `{access audience:reviewer,editor medium:print}` …
+  `{access otherwise}` … `{access end}` (AND across conditions, OR within one); cases, `{access case: …}`, first match
+  wins, with `explainMatch` saying which and why; inline, `{access audience:reviewer:"…" | otherwise:"…"}`; and the bare
+  form, `{access members}`, only for an explicit `defaultCondition` (a clash with a condition id is reported). One pure
+  evaluator (`src/editor/access.js`) for the preview, Print, Pages, export, counts, downloads, `renderArticle(text,
+  { access, conditions })`, and `printDocument`. **Fails closed:** a passage with any problem (syntax, an unknown
+  condition or value, a form the app doesn't accept, a missing context condition with no declared default, a near
+  miss such as `{Access …}` or an invisible character) is left out for every reader, never replaced by its otherwise
+  part, and reported with a location and a stable `code`; Print, Export → HTML, and Download this copy refuse while
+  one remains, and saving the exact source still works. A reader context is a set of values per condition. **`conceal`**
+  on a value (`authors`, `comments`, `versions`, `running`, `front-matter`, `field:<name>`), combined restrictively,
+  replaces the built-in reviewer copy; an unknown kind is an error. In the editor: **the Access bar** over the preview
+  (one dropdown per condition, not saved, with a note that a view isn't access control); chips that name the condition
+  and values, with `explainAccess` sentences, opened in place; **Insert → Access…** (only the app's `forms`, through
+  `commands.js`; `insert: { access: false }`); **Tools → Check what this copy reveals…** (`src/editor/reveals.js`:
+  the bar's copy, the app's `identity` terms and `findings`, self-citations flagged and never removed, findings bound
+  to the text revision so stale ones are dropped); **File → Download this copy (.md)**; Find's **This copy**; Export →
+  **Markdown, the exact source**; `editor.access`, `editor.accessText(context)`, and `editor.checkReveals()`.
+  Earlier spellings (`{anonymous …}`, `{only …}`) stay problems with a one-click rewrite. **Shared cases:**
+  `test/fixtures/access-cases.json` with `docs/access-cases.md`, runnable by any host. The demo's `?sample=access`
+  (audience and medium at once) replaces `?sample=anonymous`. #134's unreleased `audiences`, `anonymity`,
+  `access.groups`, `access.acceptEarlier`, `insert.anonymous`, View → Audience, and the `audience.js` and
+  `anonymity.js` exports are gone, with no compatibility. Kept from #134: the parser, its fail-closed checks, and all
+  nine leak fixes, with their tests. Data contract: "Access conditions (next version)", additive. **Also:** a context
+  menu opened with Shift+F10 is no longer closed by the text box's own scroll to the caret a moment later.
 
 ## 0.6.0 · 2026-12-26 · Writing Together
 

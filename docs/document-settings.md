@@ -194,7 +194,7 @@ would mostly set these.
 | **Footnotes** | Numbering (1, i, \*); restart each section | Both |
 | **Lists** | A list of figures; a list of tables | Both |
 | **Page setup** | Paper size (Letter, A4); margins; line spacing (double for manuscripts); font and size; line numbers; page numbers; running head; headers and footers (tied to section breaks) | Print |
-| **Audience** | Public copy, or an anonymous reviewer copy (built, as View → Audience and `{access …}` passages: data contract, "Audience passages") | Both |
+| **Audience** | Which copy: built instead as the Access bar, by the app's own conditions (`{access …}` passages: data contract, "Access conditions") | Both |
 | **Word count** (built) | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
 
 **cms.inator's notes (24 Dec), to build in:**
@@ -612,7 +612,7 @@ ended up with, for one dialog (`forThisCount(settings, choices)` in `wordcount-d
 event, or the status line; it lasts while the page is open (kept in memory, per editor), and the dialog says when it
 differs: "Matches the document's settings" or "Changed for this count", with **Save to document** (writes the
 differing keys into the article layer, with Undo) and **Restore**. A later tool that wants its own
-viewing choices (Proofread's rules, Check anonymity's strictness) uses the same pattern: start from the resolved
+viewing choices (Proofread's rules, the reveal check's strictness) uses the same pattern: start from the resolved
 settings, keep the difference in memory, show the state, and offer both buttons and a link to Document settings.
 
 **Showing where each value comes from.** `describeDocument` already returns `from[path]`, the layer that set each

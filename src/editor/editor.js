@@ -975,6 +975,8 @@ export function mountEditor(root, options = {}) {
   const writePane = el('div', { class: 'di-pane di-write' }, [sourceBox]);
   const findBar = EDIT.find === true ? createFindDialog({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg),
     preview, anchor: () => writePane.getBoundingClientRect(),
+    // Search in: This copy, the Access bar's (access.js), found in the text where it holds the same words.
+    copy: ACCESS_ON ? () => resolveAccess(source.value, viewContext(), ACCESS) : null,
     versions: EDIT.findInVersions === true ? async (query, compiled) => { await openVersions({ focus: false }); versionsPanel?.findIn(query, compiled); } : null }) : null;
   const panes = el('div', { class: 'di-panes' }, [writePane, readPane]);
   // Save a named version…, and Rename in the Versions panel: a small dialog for a name.
@@ -2920,6 +2922,7 @@ export function mountEditor(root, options = {}) {
     if (refocus) source.focus();
   }
   const dropContext = () => closeContextMenu(false);
+  let ctxKeyAt = 0;   // when Shift+F10 or the menu key last opened the context menu
   const outsideContext = e => { if (ctxMenu && !ctxMenu.contains(e.target)) closeContextMenu(false); };
   // What the menu is opened on, and what it can offer there.
   function contextNow(hit) {
@@ -3084,9 +3087,15 @@ export function mountEditor(root, options = {}) {
       const up = () => setTimeout(done, 50);
       document.addEventListener('keyup', up, true); document.addEventListener('pointerdown', done, true);
       setTimeout(done, 1000);
+      ctxKeyAt = Date.now();
       openContextMenu(caretPoint(), null, true);
     });
-    source.addEventListener('scroll', dropContext);
+    // A scroll closes the menu, except the text box's own scroll to the caret just after the key opened it (it can
+    // land a frame or two later, more so while the preview is busy): then the menu moves to the caret instead.
+    source.addEventListener('scroll', () => {
+      if (ctxMenu && Date.now() - ctxKeyAt < 400) { closeContextMenu(false); openContextMenu(caretPoint(), null, true); return; }
+      dropContext();
+    });
   }
   // Printing the page prints the article alone, as the preview draws it (even in Write only), with breaks honoured:
   // everything on the way from <html> to the preview is marked, and in print everything beside that path is hidden

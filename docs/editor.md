@@ -935,55 +935,81 @@ keyword isn't `cite` passes `{ cite: citePattern('ref-cite') }`; `codeFinder(tex
 `editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
 event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
 `renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is built
-as View → Audience (below), a preview setting, never access control, and a host can leave it out.
+as the Access bar (below), a preview setting, never access control, and only with the app's access conditions.
 
-## Audience passages and the reviewer copy
+## Access conditions and the Access bar
 
-Text for some readers only is written `{access …}` (the data contract, "Audience passages", has the grammar; Randal,
-24 Dec 2026: one family for every host, tag word first). The editor's reviewer copy reads as the audience
-`reviewers`, its public copy as `public`; a host's own audiences (cms.inator's `members`) use the same passages.
-Passages are chosen before the Markdown is rendered, by `audience.js`, the one module that reads and writes the
-grammar, so a preview, an export, or a server's build never carries words for other readers into the HTML.
+Text for some readers only is written `{access …}` (the data contract, "Access conditions", has the grammar). **The
+app declares the conditions; draft responds** (Randal, 26 Dec 2026): mountEditor's `access` option lists each
+condition and its values, and nothing is built in. One page may use several conditions at once (the demo has
+audience and medium). Passages are chosen before the Markdown is rendered, by `access.js`, the one module that reads,
+writes, and evaluates the grammar, so a preview, an export, or a server's build never carries words for other readers
+into the HTML.
 
-- **View → Audience** (`audiences` option): Public or Reviewer copy by default; a host can give its own list
-  (`[{ id: 'members', label: 'Members' }]`, with `audiences` when a copy reads as several), or `false` to leave the
-  menu, Insert → Anonymous wording…, the check, and the reviewer download out (the preview then draws `{access …}`
-  as written, as before). Any copy but the first shows a banner over the preview (never printed). Print and Export →
-  HTML print or save what the preview shows, so with Reviewer copy chosen they give the reviewer copy: that is how
-  the reviewer copy connects to Print. While a passage can't be read they refuse (it would show as written), as the
-  download does. Export → Markdown is the source, both wordings. The status line, Tools → Count…, and the meter count
-  the copy the preview shows.
-- **The anonymous copy** (a copy whose audiences include `reviewers`): no comment highlights in the preview, no
-  `{author}` in headers and footers (print and Pages), no version note in an HTML export, and, in `renderArticle`,
-  no front matter (without the Details panel the text box holds it). Who wrote what, Compare versions, the Versions
-  list, comments' threads, and the Details panel are the writer's tools and still name people: none of them goes into
-  a copy.
-- **Tidy view:** an inline passage is one chip (“Our earlier study ⇄ An earlier study”, its spoken name saying both);
-  a block's marker lines are chips, and its text stays text with its own chips. Click (or Enter, or ⌘E) opens the
-  Anonymous wording dialog on a reviewers/otherwise passage; other passages are changed as text.
-- **Insert → Anonymous wording…**: Public and Reviewer fields and **Omit for reviewers**; the selection fills in
-  Public. A phrase is written inline, more than a phrase (paragraphs, a heading, a list) as a block. Changing a
-  passage keeps the bytes of everything it didn't change; **Keep the public wording only** unwraps it. The dialog is
-  a `<dialog class="di-dialog">` named by its heading, so the movable-dialog hook picks it up.
-- **Tools → Check anonymity…** (`anonymity.js`): rules, no language model. It reads only what the reviewer copy shows
-  and lists: the authors' names (the front matter's `author`/`authors`, and the `anonymity.authors` option), in full
-  and by surname; citations of their own work (a cited work whose `authors` or `note` in `DRAFT_WORKS`, or the
-  marker's cue, names an author); phrases such as “our previous work”, “we previously showed”, “our lab”;
-  acknowledgement, funding, author-contribution, competing-interest, and data-availability sections, and paragraphs
-  that thank or name funders; addresses on the authors' own sites (`anonymity.sites`); `{ref …}`s and footnotes the
-  reviewer copy would leave pointing at nothing; passages that can't be read; and earlier spellings
-  (`{anonymous …}`, `{only …}`), each with its rewriting. Each is a suggestion: Go to it, a one-click fix (wrap the
-  words as `{access reviewers:"[Author]" | otherwise:"…"}`, a section as a block reviewers don't read, or rewrite
-  the spelling), or Dismiss. Opening it switches the preview to the reviewer copy. A name inside a passage's own
-  reviewer wording is listed without a wrap: change it there.
-- **File → Download reviewer copy (.md)** and `editor.audienceText('reviewers')` give the body (front matter left
-  out: it usually names the authors; comments taken out: they name theirs) for that audience (`audienceCopy`), and refuse with every problem located (an `AudienceError`)
-  while a passage can't be read. `renderArticle(text, { audience })` draws a copy without an editor.
+```js
+mountEditor(root, {
+  access: {
+    conditions: [
+      { id: 'audience', label: 'Audience', default: 'public', values: [{ id: 'public', label: 'Public' },
+        { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] }, { id: 'editor', label: 'Editor' }] },
+      { id: 'medium', label: 'Medium', default: 'web', values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }
+    ],
+    defaultCondition: 'audience',                      // the bare form {access reviewer}
+    forms: ['block', 'inline', 'case', 'qualified', 'bare'],
+    identity: () => ({ names: ['Ada Lovelace'], sites: ['example.org/lovelace-lab'] }),
+    findings: async copy => []                         // the app's own: [{ message, start, end }] in copy.text
+  }
+});
+```
+
+- **The Access bar** above the preview: one dropdown per condition, starting at each condition's default (or its
+  first value). It is a view, never saved with the page, and its note says so: anyone with the source can read every
+  passage. Print, Pages, File → Export → HTML, File → Download this copy (.md), the status line, Tools → Count…, the
+  limit meter, and Find's **This copy** follow it. While a passage can't be read, the bar turns to a warning saying
+  where, the passage is left out of the preview, and Print, Export → HTML, and the download refuse. Saving keeps the
+  exact source. `editor.access` reads or sets the bar's values.
+- **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
+  **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
+  comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
+  submits, or unlocks anything.
+- **`conceal`**, on a value, says what a copy for it leaves out besides passages: `authors` (the front matter's author
+  fields in `renderArticle`, `{author}` in headers and footers, the version note in an HTML export), `comments`
+  (comments, their authors, and their highlights in the preview), `versions` (the version note), `running`
+  (`{author}` in headers and footers), `front-matter`, and `field:<name>`. A reader with several values gets every
+  concealment any of them asks for. Draft hides only what it holds; real concealment is the host's job where the copy
+  is made (its server or its build).
+- **Tidy view:** an inline passage is one chip naming who reads what (“Access: Audience Reviewer “An earlier study” ·
+  otherwise “Our earlier study””); a block's marker lines are chips (“Access: Audience Reviewer or Editor · Medium
+  Print”, “Or …”, “Otherwise”, “End of access passage”), and its text stays text with its own chips. Each chip's
+  description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens the Access dialog.
+- **Insert → Access…** (a command in `commands.js`, `needs: 'access'`, menu only; `insert: { access: false }` leaves it
+  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**; what everyone else
+  reads (otherwise); what it writes; a sentence per case; and which case the bar's copy gets (`explainMatch`). It
+  offers only the app's `forms` (inline or block; several cases; the bare spelling for the default condition).
+  Changing a passage keeps the bytes of everything it didn't change, and keeps terms the app doesn't declare as
+  written. **Take the passage out** leaves the otherwise wording as ordinary text.
+- **Tools → Check what this copy reveals…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
+  lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
+  `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by
+  surname, and the app's other identity terms; citations of their own work (flagged, with no one-click fix: the writer
+  chooses neutral wording or keeps the citation); phrases such as “our previous work”; acknowledgement, funding, and
+  similar sections; addresses on their own sites (`identity().sites`); values of front-matter fields the copy conceals
+  (`field:<name>`); and `{ref …}`s and footnotes the copy would leave pointing at nothing. The app's `findings(copy)`
+  are asked for the same copy and listed under “Found by the app”. Every finding is bound to the text and the bar's
+  values it was made for (`accessRevision`): one made for an older revision is dropped, and a fix on a changed text is
+  refused. Each is a suggestion: Go to it, a one-click fix (`{access audience:reviewer:"[Author]" | otherwise:"…"}`, a
+  section as a block that copy leaves out, or a rewritten spelling), or Dismiss.
+- **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
+  out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
+  `AccessError`). `renderArticle(text, { access, conditions })` and `printDocument` draw a copy without an editor.
 - **Numbering** is per copy: a figure or footnote inside a passage a copy leaves out is not in that copy, so the
-  figures after it are numbered without a gap (Figure 2 in the public copy can be Figure 1 for reviewers). A
-  reference to it from text that stays points at nothing, which the check lists.
-- **Merges:** `audienceZones` (audience.js) is a ready `zones` option, so a merge never moves words between
-  audiences without asking.
+  figures after it are numbered without a gap. A reference to it from text that stays points at nothing, which the
+  check lists.
+- **Merges:** `accessZones` (access.js) is a ready `zones` option, from the syntax alone, so moving a page between
+  apps never changes how it merges.
+- **Copy records (not built):** a host that keeps a record of each copy it makes could be given an
+  `onCopy(manifest)` callback with the selected values, the renderer version, and a hash of the selected output. It
+  is documented in the data contract as a hook only, for Randal to decide.
 
 ## Versions
 
@@ -1820,7 +1846,7 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
 one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and end), footnote (reference and
-note), header and footer lines, equation, table card, and audience passage (an `{access …}` inline passage, and a
+note), header and footer lines, equation, table card, and access passage (an `{access …}` inline passage, and a
 block's case, `otherwise`, and end lines). Examples:
 
 - “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
@@ -2084,8 +2110,8 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
   - **Format:** headings 1 to 3 | bold, italic, strikethrough, superscript, subscript | link, code, and code block |
     bulleted list, numbered list, and quote.
-  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Anonymous wording… (with a
-    reviewer copy; menu only) | Horizontal rule, Break (a submenu:
+  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Access… (with the app's
+    access conditions; menu only) | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
 - **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
   quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box),

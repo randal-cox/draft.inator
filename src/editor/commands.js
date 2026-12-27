@@ -96,7 +96,7 @@ export const SYNONYMS = Object.freeze({
   'break-page': ['new page', 'page break'], 'break-column': ['new column'], 'break-section': ['new section', 'columns'],
   'break-wrap': ['clear', 'stop wrap', 'float'], box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
   edit: ['open', 'change block'], access: ['audience', 'reviewer', 'restrict', 'only', 'condition', 'blind review', 'members'],
-  'access-copy': ['download', 'reviewer copy', 'blind review', 'audience'], reveals: ['anonymize', 'blind review', 'self-citation', 'identity', 'reveal'],
+  'access-copy': ['download', 'reviewer copy', 'copy for', 'audience'], reveals: ['anonymize', 'blind review', 'self-citation', 'identity', 'reveal'],
   'access-bar': ['audience', 'preview as', 'condition', 'view as'],
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],

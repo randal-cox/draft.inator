@@ -11,7 +11,7 @@
 // note and back, Copy tag, Move, and Remove for a reference; no Remove or Move for a note's fixed marker.
 // Stop wrapping in Insert ▸ Break ▸, and Stop wrapping here at the top just after a floated figure (and only there).
 // SHOT2=file.png saves the menu on a heading with Format ▸ open.
-// The demo's ?sample=anonymous as it comes, in the Public and the Reviewer copy: every chip ({access …} passages'
+// The demo's ?sample=access as it comes, in the Public and the Reviewer copy (the Access bar): every chip ({access …} passages'
 // included) and text inside a passage right-clicked at the pane's bottom edge keeps its menu open; the plain text box too.
 const playwright = require('playwright');
 const assert = require('node:assert/strict');
@@ -449,8 +449,8 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await w.context.close();
   }
 
-  // The demo's ?sample=anonymous as it comes ({access …} passages, a comment), in the Public and the Reviewer copy
-  // (View → Audience): every chip right-clicked in the middle of the pane and at its bottom edge, where the caret put
+  // The demo's ?sample=access as it comes ({access …} passages, a comment), in the Public and the Reviewer copy
+  // (the Access bar): every chip right-clicked in the middle of the pane and at its bottom edge, where the caret put
   // on the chip used to scroll the text and so close the menu at once (#134: Randal's "the context menu is not
   // working"); text near the bottom edge too; and the plain text box inside a passage.
   const anon = await (async () => {
@@ -463,7 +463,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     return { page, context };
   })();
   const sampleAt = async (page, query) => {
-    await page.goto(BASE + '?versions=off&sample=anonymous' + query, { waitUntil: 'networkidle' });
+    await page.goto(BASE + '?versions=off&sample=access' + query, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.draftEditor);
     await page.evaluate(() => window.draftEditor.ready);
     await page.waitForTimeout(200);
@@ -477,14 +477,12 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     return { x: n.left + Math.min(10, n.width / 2), y: n.top + n.height / 2, bottom: n.bottom, paneBottom: s.bottom };
   }, [sel, i, where]);
   for (const copy of ['public', 'reviewers']) {
-    await check(`?sample=anonymous, ${copy === 'public' ? 'Public' : 'Reviewer'} copy (Tidy): each chip, an {access …} passage's included, has its menu, in the middle and at the bottom edge`, async () => {
+    await check(`?sample=access, ${copy === 'public' ? 'Public' : 'Reviewer'} copy (Tidy): each chip, an {access …} passage's included, has its menu, in the middle and at the bottom edge`, async () => {
       const { page } = anon;
       await sampleAt(page, '');
       if (copy === 'reviewers') {
-        await page.locator('.di-menubar > .di-view > .di-menu-button', { hasText: 'View' }).click();
-        await page.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Audience' }).first().hover();
-        await page.locator('.di-menu:not([hidden]) [role^=menuitemradio]', { hasText: 'Reviewer copy' }).click();
-        assert.equal(await page.evaluate(() => window.draftEditor.audience), 'reviewers');
+        await page.locator('.di-access-bar select[data-condition="audience"]').selectOption('reviewer');
+        assert.deepEqual(await page.evaluate(() => window.draftEditor.access), { audience: 'reviewer', medium: 'web' });
       }
       const n = await page.locator('.di-tidy-host .di-tidy-chip').count();
       assert.ok(await page.locator('.di-tidy-host .di-tidy-access').count() >= 3, 'the sample\'s passages are chips');
@@ -504,7 +502,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
           assert.equal(await menu(page).count(), 0);
         }
       }
-      // Edit… on the passage's first chip opens Anonymous wording.
+      // Edit… on the passage's first chip opens the Access dialog.
       const p = await placeIn(page, '.di-tidy-access', 0, 'bottom');
       await page.waitForTimeout(150);   // the pane's own scroll event, before the right-click
       await page.mouse.click(p.x, p.y, { button: 'right' });
@@ -513,7 +511,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
       assert.equal(await active(page), 'chip-edit');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(300);
-      assert.equal(await page.evaluate(() => document.querySelector('dialog[open] h2')?.textContent), 'Anonymous wording');
+      assert.equal(await page.evaluate(() => document.querySelector('dialog[open] h2')?.textContent), 'Access passage');
       await page.keyboard.press('Escape');
       // Text inside the block passage, at the bottom edge: the caret goes there, and the menu stays.
       const line = await page.evaluate(() => [...document.querySelector('.di-tidy-host').shadowRoot.querySelectorAll('.cm-line')].findIndex(l => l.textContent.startsWith('We thank')));
@@ -526,10 +524,10 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
       await page.keyboard.press('Escape');
     });
   }
-  await check('?sample=anonymous, plain text box, Reviewer copy: right-click inside a passage', async () => {
+  await check('?sample=access, plain text box, Reviewer copy: right-click inside a passage', async () => {
     const { page } = anon;
     await sampleAt(page, '&tidy=off');
-    await page.evaluate(() => { window.draftEditor.audience = 'reviewers'; });
+    await page.evaluate(() => { window.draftEditor.access = { audience: 'reviewer' }; });
     await page.waitForTimeout(150);
     const ta = page.locator('textarea.di-source');
     const v = await ta.inputValue(), at = v.indexOf('An earlier study');
@@ -546,7 +544,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.equal(await menu(page).count(), 1);
     await page.keyboard.press('Escape');
   });
-  await check('?sample=anonymous: no errors, and nothing refused by the Content Security Policy', async () => { assert.deepEqual(anon.page.errors, []); });
+  await check('?sample=access: no errors, and nothing refused by the Content Security Policy', async () => { assert.deepEqual(anon.page.errors, []); });
   await anon.context.close();
 
   const off = await open(browser, '&contextmenu=off');

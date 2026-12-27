@@ -159,9 +159,8 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `people` | `{ [idOrName]: { name?, avatar?, initials?, colour?, kind? } }` or `(actor) => person`: pictures beside comment authors ([below](#comments-and-peoples-pictures)) | Initials on a colour from the name |
 | `comments`, `mode` | `false` turns comments off; `mode: 'comment'` opens the editor comment-only | Comments on |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
-| `audiences` | View → Audience: the copies the preview shows; with `reviewers` in the list come the reviewer copy, Anonymous wording…, and Check anonymity… | Public and Reviewer copy |
-| `insert` | `{ anonymous: false }`: no Insert → Anonymous wording… or Tools → Check anonymity… | On |
-| `access` | `{ groups, acceptEarlier }`: your `{access …}` grammar (below) | Any audience; earlier spellings are problems |
+| `access` | `{ conditions, defaultCondition?, forms?, identity?, findings? }`: your app's access conditions, and with them the Access bar, Insert → Access…, Download this copy, and Check what this copy reveals ([below](#access-conditions)) | None: a passage is a problem |
+| `insert` | `{ access: false }`: no Insert → Access… | On |
 
 ### What `mountEditor` returns
 
@@ -428,31 +427,40 @@ mountEditor(el, { text, render, save,
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
 
-### Hosts with a restricted `{access …}` grammar
+### Access conditions
 
-draft.inator reads the whole grammar (inline passages, blocks, cases, options after `|`). If your app reads less, say
-so, so the editor never makes text you can't save. cms.inator, for example, reads only the plain block form
-(`{access a, b}`, `{access otherwise}`, `{access end}`, each on its own line), with the site's own groups, and its own
-button still writes the earlier `{only …}` … `{otherwise}` … `{end only}`:
+Your app declares the conditions a page's `{access …}` passages may name, and their values, when it opens the editor;
+documents never declare them (data contract, "Access conditions"). Pass the values you have now: groups that change
+while your site runs are read at open time.
 
 ```js
 mountEditor(el, { text, render, save,
-  audiences: [{ id: 'public', label: 'Public' }, { id: 'members', label: 'Members' }],  // no reviewer copy items
-  insert: { anonymous: false },                       // no Anonymous wording… or Check anonymity… (they write inline)
-  access: { groups: ['members'], acceptEarlier: true } // unknown audiences are problems; {only …} reads as {access …}
+  access: {
+    conditions: [{ id: 'groups', label: 'Group', default: 'everyone',
+      values: [{ id: 'everyone', label: 'Everyone' }, { id: 'members', label: 'Members' }, { id: 'studio', label: 'Studio' }] }],
+    defaultCondition: 'groups',        // {access members} and {access members, studio} mean groups:…
+    forms: ['block', 'bare'],          // what your reader accepts: Insert → Access… offers only these
+    identity: () => ({ names: [], sites: [] }),
+    findings: async copy => []         // your own checks of a copy: [{ message, start?, end? }], offsets in copy.text
+  }
 });
 ```
 
-- `audiences` without `reviewers` leaves out View → Audience → Reviewer copy, File → Download reviewer copy, and the
-  two items below. `insert: { anonymous: false }` leaves out Insert → Anonymous wording… and Tools → Check anonymity…
-  even with a reviewer copy.
-- `access.groups` lists the audiences your site has; a passage naming any other is a located problem, and no copy is
-  made. Include `reviewers` if you keep the reviewer copy.
-- `access.acceptEarlier` reads the earlier block spelling as `{access …}`, with only a note. Mixing the two spellings
-  in one text still fails closed. It's for the time being: once your app writes `{access …}`, turn it off.
-- draft.inator still reads (and never removes) what your app refuses, such as `{access case: …}`, the inline form,
-  options after `|`, and names with `_`: those are your app's checks to make on save. The same `access` option goes to
-  `renderArticle`, `audienceText`, `findAudience`, and `checkAnonymity` when you call them yourself.
+- **`forms`** says what your own reader accepts (`block`, `inline`, `case`, `qualified`, `bare`). The editor writes
+  only those, and a passage in any other form (an imported page, say) keeps its bytes and is a located problem.
+- **`defaultCondition`** is the only thing the bare form binds to. Without it, `{access members}` is a problem that
+  asks for `{access groups:members}`. A bare value that is also a condition's id is reported, never guessed.
+- **Enforcement is yours.** The Access bar is a view for the writer. To keep words from readers, select them on your
+  server or in your build, before they leave it: `renderArticle(text, { access: readerValues, conditions })`, or
+  `resolveAccess` / `accessText` from `access.js` before your own Markdown renderer, with the reader's values already
+  expanded (a set per condition). A passage with a problem is left out and listed; refuse to publish while any
+  remains. `conceal` on a value tells draft what to leave out of what it holds (front-matter fields, comments,
+  `{author}`, version notes); file names, PDF metadata, and anything your app adds are yours to conceal.
+- **Shared cases:** run `test/fixtures/access-cases.json` against your reader ([access-cases.md](access-cases.md)), so
+  your reader and draft's never drift.
+- **Copy records** (a hook, not built): an `onCopy(manifest)` callback with the selected values, the renderer version,
+  and a hash of the selected output is proposed in the data contract. Ask before relying on it.
+- #134's unreleased `audiences`, `anonymity`, `access.groups`, `access.acceptEarlier`, and `insert.anonymous` are gone.
 
 ## 9. Content Security Policy
 
@@ -794,7 +802,7 @@ your own outside it.
 
 - #129: `destroy()`, the editor as its own size container, a `spellcheck` option, and `toolbar.items` for a host's
   own buttons and menu items.
-- #134: audience passages (`{access …}`) and anonymous reviewer copies.
+- #134: access conditions: `{access …}` passages for app-defined conditions, with an Access preview bar.
 - #162: Google Docs import (Google's `.docx`, paste, host sources, and the import review).
 - #132: a proposal, one tag language for the inator apps (for Randal's decisions).
 

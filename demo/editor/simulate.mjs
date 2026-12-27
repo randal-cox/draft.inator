@@ -77,7 +77,7 @@ export function someoneElse(from, current, mode) {
 /**
  * The host's audience zones for the demo's member-only parts, in draft.inator's {access …} grammar (cms.inator is
  * moving to it from {only …}): {access members} opens a part for that group, {access otherwise} turns it to everyone
- * else, {access end} closes it. (audience.js's audienceZones() gives zones for the whole grammar; the demo keeps its
+ * else, {access end} closes it. (access.js's accessZones() gives zones for the whole grammar; the demo keeps its
  * own, simpler, to show a host's.) Marker lines are structure; broken
  * structure is reported as a `problem`, never guessed at (docs/merging.md, section 3a).
  */

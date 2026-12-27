@@ -1,4 +1,4 @@
-// draft.inator: Copy report, for any tool dialog that sums something up (Tools → Count… first; later Check anonymity,
+// draft.inator: Copy report, for any tool dialog that sums something up (Tools → Count… first; later Check what this copy reveals,
 // Compare versions, Who wrote what, Proofread's results, and To check lists). Randal (24 Dec 2026): "copy of tool
 // summaries should be a general goal", so a writer can paste one into an email.
 //

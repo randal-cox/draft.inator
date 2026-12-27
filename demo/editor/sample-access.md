@@ -1,6 +1,6 @@
 # Masks and the speaking voice: a small study
 
-{access reviewers:"An earlier study [anonymised citation]" | otherwise:"Our earlier study (Lovelace and Hopper 2024)"} found that a mask changes how a line is said. This paper asks {comment id:a1b2}whether the change lasts{comment end | id:a1b2} once the mask comes off.
+{access audience:reviewer:"An earlier study [withheld]" | otherwise:"Our earlier study (Lovelace and Hopper 2024)"} found that a mask changes how a line is said. This paper asks {comment id:a1b2}whether the change lasts{comment end | id:a1b2} once the mask comes off.
 
 Ada Lovelace ran the sessions with twelve volunteers. In our previous work we counted the lines; here we time them.
 
@@ -11,11 +11,23 @@ The recordings and the timing sheet are on [the lab site](https://example.org/lo
 Each volunteer read the same six lines three times: before the mask, wearing it, and after taking it off. A second
 listener, who did not know which reading was which, timed each line.
 
+{access audience:reviewer,editor medium:print}
+Line numbers are printed in the margin of this copy, for comments on paper.
+{access end}
+
 ## Results
 
 Most lines were slower with the mask on, and stayed a little slower afterwards.
 
-{access reviewers}
+{access case: audience:editor}
+Note for the editor: the timing sheet has two readings marked as doubtful; both are kept in the analysis.
+{access case: medium:web}
+The timing sheet can be downloaded from the [results page](https://example.org/lovelace-lab/masks/results).
+{access otherwise}
+The timing sheet is available on request.
+{access end}
+
+{access audience:reviewer}
 {access otherwise}
 ## Acknowledgements
 

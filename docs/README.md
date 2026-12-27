@@ -38,7 +38,7 @@ Their docs arrive with them; until they merge, nothing here describes them as bu
 |---|---|
 | #129 | Easier embedding: `destroy()`, the editor as its own size container, a `spellcheck` option, and toolbar items for hosts |
 | #132 | Proposal: one tag language for the inator apps (for Randal's decisions) |
-| #134 | Audience passages (`{access …}`) and anonymous reviewer copies |
+| #134 | Access conditions: `{access …}` passages for app-defined conditions, with an Access preview bar |
 | #162 | Google Docs import: Google's `.docx`, paste, host sources, and the import review |
 
 ## Designs (built, kept for their reasoning)

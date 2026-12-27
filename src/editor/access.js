@@ -839,18 +839,18 @@ export function accessChips(text, found = findAccess(text)) {
     if (it.kind === 'inline') {
       const label = 'Access: ' + it.options.map(o => `${o.otherwise ? 'otherwise' : selectorWords(o.terms, cat)} “${words(o.value) || '(nothing)'}”`).join(' · ');
       const explain = explainAccess({ options: it.options.map(o => ({ otherwise: o.otherwise, terms: termsFor(o.terms), value: words(o.value) })) });
-      out.push({ from: it.start, to: it.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${explain}${trouble(it)} Click, or press Enter just before it, to change it.` });
+      out.push({ from: it.start, to: it.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${label}.${trouble(it)} Click, or press Enter just before it, to change it.` });
       continue;
     }
     it.cases.forEach((c, i) => {
       const said = c.terms ? selectorWords(c.terms, cat) : c.key;
       const label = `${i ? 'Or ' : 'Access: '}${said}${c.part && c.part.end > c.part.start ? '' : ' (nothing)'}`;
       const explain = explainAccess({ terms: termsFor(c.terms), next: i > 0 });
-      out.push({ from: c.line.start, to: c.line.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${explain}${trouble(it)} Click, or press Enter just before it, to change it.` });
+      out.push({ from: c.line.start, to: c.line.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${label}.${trouble(it)} Click, or press Enter just before it, to change it.` });
     });
     if (it.otherwise) out.push({ from: it.otherwise.line.start, to: it.otherwise.line.end, kind: 'access', text: 'Otherwise', bad: !!it.bad, explain: explainAccess({ otherwise: true }),
-      title: `${explainAccess({ otherwise: true })} Click to change the passage.` });
-    if (it.close) out.push({ from: it.close.start, to: it.close.end, kind: 'access', text: 'End of access passage', bad: !!it.bad, explain: explainAccess({ end: true }), title: `${explainAccess({ end: true })} Click to change it.` });
+      title: `Otherwise: what readers no case matches read follows.${trouble(it)} Click to change the passage.` });
+    if (it.close) out.push({ from: it.close.start, to: it.close.end, kind: 'access', text: 'End of access passage', bad: !!it.bad, explain: explainAccess({ end: true }), title: `End of access passage.${trouble(it)} Click to change it.` });
   }
   return out;
 }

@@ -131,7 +131,6 @@ form). **All versions** searches every version kept instead of your text. Escape
 |---|---|
 | **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
 | **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
-| **Audience ▸** | **Public** or **Reviewer copy**: which copy the preview shows. In the reviewer copy, wording for the public copy is left out and a banner says so; Print and Export → HTML follow what the preview shows. It hides nothing from anyone: it's a way to see a copy, not to protect one. See [Anonymous reviewer copies](#anonymous-reviewer-copies) |
 | **Tidy: markers as chips** | Shows each citation, piece of maths, reference, and footnote as a small chip (a footnote as the raised number the reader will see; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Rest the pointer on a chip, or put the cursor just before it, and a moment later a short sentence above it says what it does: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”, “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” A screen reader hears the same sentence as the chip's description. Escape hides it. Turn Tidy off to see the markers as written |
 | **Toolbar ▸** | **Show buttons** hides or shows the two rows of buttons (the menus stay); **Customize…** chooses which buttons each row shows, and their order. See [Customize the toolbar](#customize-the-toolbar) |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and maths as mistakes; turn it on to let it check the text |
@@ -197,8 +196,8 @@ block to show the side; otherwise the words read as usual. Try it: `demo/editor/
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
 | **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
-| **Anonymous wording…** | Two wordings for one passage: what the public copy says, and what reviewers read instead (or nothing). Select words first and they fill in the public wording. See [Anonymous reviewer copies](#anonymous-reviewer-copies) |
-| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, box, or anonymous wording the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+| **Access…** | Wording for some readers only, by the conditions your site declares (who reads it, and on what). Select words first and they fill in the first case. Only where the site uses access conditions. See [Passages for some readers](#passages-for-some-readers) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, box, or access passage the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Customize the toolbar
 
@@ -542,38 +541,44 @@ Working papers
 {header end}
 ```
 
-## Anonymous reviewer copies
+## Passages for some readers
 
-For a paper sent out for anonymous review, write the parts that would say who you are twice: once for the public
-copy, once for reviewers.
+Some sites let a page say different things to different readers: a reviewer and the public, members and everyone
+else, the printed copy and the web page. **The site decides what the choices are** (its *conditions*, such as
+Audience or Medium, and their values); the editor shows you those and nothing else. Where a site has none, none of
+this appears.
 
-- **A word or a phrase:** select it and choose Insert → Anonymous wording…. Type what reviewers read in its place
-  (“An earlier study” for “Our earlier study”), or tick **Omit for reviewers**. It is written
-  `{access reviewers:"An earlier study" | otherwise:"Our earlier study"}`; in Tidy view it's one chip,
-  “Our earlier study ⇄ An earlier study”, which you click to change.
-- **A longer passage** (acknowledgements, funding): put `{access reviewers}` and `{access otherwise}` on lines of
-  their own before it, and `{access end}` after it. What goes between the first two lines is what reviewers read
-  (nothing, here); what follows `{access otherwise}` is the public copy's. The dialog writes this form for you when a
-  wording has more than one paragraph.
-- **See the reviewer copy:** View → Audience → Reviewer copy. **Check it:** Tools → Check anonymity… lists places
-  where the reviewer copy may still say who you are: your names (from the page's authors, or as the site knows
-  them), citations of your own work, phrases like “our previous work” or “we previously showed”, acknowledgement and
-  funding sections, links to your own sites, and references or footnotes the reviewer copy would leave pointing at
-  nothing. Each is only a suggestion: **Go to it**, **Wrap in anonymous wording** (one click; reviewers then read
-  “[anonymised]” or similar, which you can change by clicking its chip), or **Dismiss**. Rules can't see everything:
-  read the reviewer copy yourself too.
-- **Send it:** File → Download reviewer copy (.md) gives the reviewer copy's text, or print the preview (or File →
-  Export → HTML) while it shows the reviewer copy. If a passage is written wrongly (a missing quote or `}`), the editor
-  says where and makes no reviewer copy, prints nothing, and exports nothing until it's fixed, rather than risk sending
-  the wrong words.
-- **What the reviewer copy leaves out besides your wording:** the page's details (its front matter, which names the
-  authors), every comment and who wrote it (the preview shows no comment highlights while it shows the reviewer copy),
-  `{author}` in headers and footers, and the version an HTML export came from. Your words in the text are yours to
-  check: Tools → Check anonymity… helps.
-- **Counts follow the copy:** the status line, Tools → Count…, and the limit meter count the words of the copy the
-  preview shows, so a reviewer copy's word limit is checked on the reviewer copy.
-- Numbers follow the copy: a figure or footnote left out of the reviewer copy leaves no gap, and the ones after it are
-  numbered again for reviewers.
+- **See a copy:** the **Access** bar above the preview has one menu per condition (Audience: Public ▾, Medium: Web
+  page ▾). Choose values and the preview shows that copy. Print, Pages, File → Export → HTML, File → Download this copy,
+  word counts and the limit meter, and Find's **This copy** all follow it. It isn't saved with the page, and it hides
+  nothing from anyone: it's a way to see a copy, not to protect one. Your own tools (the text, Versions, Who wrote
+  what, comments, Export → Markdown, and Find's **This text**) keep showing everything.
+- **Write a passage:** select the words and choose Insert → Access…. Tick who reads them (any of the values you tick
+  for one condition, and all the conditions you tick: Reviewer or Editor, *and* Print), and, if you like, what
+  everyone else reads instead. **Add a case** gives a second group different wording; the first case that matches a
+  reader wins. The dialog shows what it will write, and a sentence for each case. In Tidy view the passage is a chip
+  that names who reads it (“Access: Audience Reviewer · Medium Print”); click it to change it.
+- **As written:** a phrase is `{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}`. A longer
+  passage puts `{access audience:reviewer,editor medium:print}` on a line of its own before it and `{access end}` after
+  it, with `{access otherwise}` between the two wordings if everyone else reads something. If your site has a main
+  condition, you can name its values alone: `{access members}`.
+- **If a passage is written wrongly** (a missing quote, a value your site doesn't have, a near miss such as
+  `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
+  and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
+  still works, so you can fix it later.
+- **Check a copy:** Tools → Check what this copy reveals… looks at the copy the bar shows. Where that copy conceals
+  who wrote it (a reviewer copy, say), it lists your names (from the page's authors, or as the site knows them),
+  citations of your own work (flagged, never removed: cite it in the third person, or keep it), phrases like “our
+  previous work”, acknowledgement and funding sections, links to your own sites, and references or footnotes the copy
+  would leave pointing at nothing; your site can add findings of its own. Each is only a suggestion: **Go to it**,
+  **Withhold in this copy** (one click; that copy then reads “[Author]” or similar, which you change by clicking its
+  chip), or **Dismiss**. Rules can't see everything: read the copy yourself too.
+- **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
+  page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in
+  headers and footers, and the version an HTML export came from. The editor can only leave out what it holds: the
+  copy is only as private as the place that makes it keeps it.
+- Numbers follow the copy: a figure or footnote left out of a copy leaves no gap, and the ones after it are numbered
+  again for that copy.
 
 ## Saving and versions
 
