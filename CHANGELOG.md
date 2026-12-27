@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
+  well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone
+  that also takes an image dragged from the computer, with a drag-over state ("Drop to upload"). A dropped image goes
+  through the same upload as a chosen one, the host's `images.import` and its "Importing…" included (the well is held
+  while it waits). A file that isn't an image is refused with a clear message, whether dropped or chosen; of several
+  files, the first image is used and the writer is told; a file dropped elsewhere in the dialog opens nothing and
+  points to the well. One shared component, `DraftForms.dropWell` (src/editor/forms.js), for any upload in the forms;
+  the Figure dialog's is the only one today (the Box dialog, the Details panel's image fields, and page settings
+  choose images but don't upload them). Changes nothing a block reads or writes. Tests: `test/drop-well.test.js` and
+  `test/browser/drop-well.check.cjs`.
+
 - **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive, Randal's to merge**: "Host
   images", "Byline context", and "Read-only history (next version)"). New pure `src/editor/images.js`.
   - **Host images.** `images` may be `{ items, import, resolve }` (the list as before is `items`). With
