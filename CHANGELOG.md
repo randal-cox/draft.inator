@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A host can name the editable text** (#202, from test.inator; a new option, for Randal to approve). mountEditor's
+  `textLabel` (such as `'Notes'`) is the accessible name of the control a writer types in, in the plain text box and
+  in Tidy view alike, and kept when Tidy is turned off and on. It is apart from the badge (`label`) and the preview's
+  name; without it the name is "The article, in Markdown", as before. Recorded, additively, in
+  [data-contract.md](docs/data-contract.md#the-text-panes-name-next-version) and [api.md](docs/api.md). Changes nothing
+  a block reads or writes. The notes demo (`demo/notes/`) uses it, with `?tidy=on` for Tidy view. Tests:
+  `test/text-label.test.js` and `test/browser/notes.check.cjs`.
+
 - **The preview and status line follow the blocks a host turns off** (#201, from test.inator). An editor with the
   citation block off (`blocks` leaves it out), or with Insert → Citation off and no citations in the text, no longer
   shows the preview's citation setup note or "0 citations" in the status line; the same for figures. The word count

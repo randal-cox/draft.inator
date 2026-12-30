@@ -1004,6 +1004,14 @@ value is read each time (a host's roster may change), and nothing is written int
 editing now, kept on versions and comment messages) and not `people` (avatars for comments). On a server, pass
 `author` to `printDocument` or `printHTML` as before.
 
+## The text pane's name (next version)
+
+Additive (test.inator's #202; proposed, Randal's to approve). `mountEditor`'s `textLabel` (a string) is the accessible
+name of the control a writer types in: the plain text box, or Tidy view's editing area, which keeps it when Tidy is
+turned off and on. A host that embeds the editor for something other than an article names it for its context
+("Notes"). It is apart from `label` (the badge) and from the preview's name ("Preview"), and nothing is written into
+the page. Without it, or with a string of only spaces, the name is "The article, in Markdown", as before.
+
 ## Read-only history (next version)
 
 Additive (docs.inator's 0015; proposed, Randal's to approve): `versions: { store, readOnly: true }`. The Versions
@@ -1324,6 +1332,8 @@ problems.
   stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
   passes none of them sees no change.
 
+- Next version (additive, test.inator's #202, Randal's to approve): `mountEditor`'s `textLabel`, the editable text's
+  accessible name (above, "The text pane's name"). Without it, the name is as before.
 - 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
   U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
   `nobreak`; and `{break line}`, `{break line N}`, `{break line Npt}`, and `{break line Nem}`, with `spacesToText`,

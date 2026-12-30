@@ -120,6 +120,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `done(text)` | Adds a Done button, to leave the editor | None |
 | `reset()` | Adds File → Start again from the sample; loads the text it returns | None |
 | `label` | The badge at the top left | `'Editing'` |
+| `textLabel` | The editable text's accessible name, in the text box and Tidy view ("Notes") | `'The article, in Markdown'` |
 | `previewClass` | Your article class on the preview, so it looks like your pages; your styles win | None |
 | `fullWindow` | Fill the window (or the element's box) with no frame, instead of a framed box | `false` |
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
