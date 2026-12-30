@@ -725,7 +725,7 @@ left alone.
 **Your own buttons.** Don't append into `.di-toolbar` or the menus: the markup changes between releases, and your
 buttons wouldn't follow the menu bar's keys or View → Toolbar buttons. Pass them as toolbar items instead: each is a
 command in the editor's command registry, so it is drawn like the editor's own (icon, tooltip, spoken name, arrow keys
-in menus, grayed by `isEnabled`), offered in View → Toolbar → Customize… and the command palette, and run the same way:
+in menus, grayed by `isEnabled`), offered in View → Customize toolbar… and the command palette, and run the same way:
 
 ```js
 const editor = mountEditor(el, { text, render,
@@ -853,8 +853,8 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Align (the format row's Align button, Format → Align ▸, and the context menu's: Left, Center, Right, No alignment) | On | `insert: { align: false }` if your renderer doesn't draw `{align center}` … `{align end}` ([the data contract](data-contract.md#aligned-text-next-version)) |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
-| View → Proofread, Plain, Toolbar ▸ (Show buttons, Customize…) | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
-| The view row (View's commands as buttons: Arrangement, Pages, Zoom, Focus mode, Tidy, the comment settings, Plain, Proofread, Command palette) | On, each button where its command is offered | `toolbarRows: { view: false }` leaves it out; a writer trims it in Customize… |
+| View → Proofread, Plain, Show toolbar, Customize toolbar… | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
+| The view row (View's commands as buttons: Arrangement, Pages, Zoom, Focus mode, Tidy, the comment settings, Plain, Proofread, Command palette, Customize toolbar), the first row, as View is the first of these menus | On, each button where its command is offered | `toolbarRows: { view: false }` leaves it out; a writer trims it, or moves it, in Customize toolbar |
 | The superscript, subscript, and strikethrough buttons | On | Not configurable yet (Format menu and buttons) |
 
 **Events instead of `.di-source`.** Prefer `editor.on('change', ({ text, source }) => …)`: it reports every change,

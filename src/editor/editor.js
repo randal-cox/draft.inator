@@ -31,7 +31,7 @@ import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortc
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
-import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, toolbarDefaults, MENUBAR_ORDER, ROWS, ROW_LABELS } from './commands.js';
+import { createCommandRegistry, layoutFor, rowLayout, rowChoices, buttonText, defaultToolbarLayout, createToolbarStore, layoutList, toolbarDefaults, rowOrder, MENUBAR_ORDER, ROWS, ROW_LABELS } from './commands.js';
 import { ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, clampZoom, readZoom, zoomStep, zoomScale, zoomLabel, zoomKey, focusKey, paragraphAt, typewriterTop, resolveStatus, hostOwnsSaving, statusCounts, textareaFocusLayer } from './view-modes.js';
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
@@ -743,7 +743,8 @@ export function mountEditor(root, options = {}) {
     move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
     // The view row and the View menu: two panes (Arrangement), two sheets (Pages), a lens with a plus (Zoom), a
     // viewfinder round a line (Focus mode), a chip (Tidy), a bubble with a tick (resolved comments), an eye (comments
-    // in the preview), a page of lines (Plain), lines and a tick (Proofread), and a box with a slash (the palette, ⌘/).
+    // in the preview), a page of lines (Plain), lines and a tick (Proofread), a box with a slash (the palette, ⌘/), and
+    // three sliders (Customize toolbar…).
     arrangement: 'M3 5h18v14H3zM12 5v14',
     pages: 'M7 3h9l3 3v12H7zM16 3v3h3M4 7v14h11',
     zoom: 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM10.5 8v5M8 10.5h5',
@@ -753,7 +754,9 @@ export function mountEditor(root, options = {}) {
     'preview-comments': 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
     plain: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
     proofread: 'M4 7h9M4 12h6M4 17h5M13 15l3 3 5-6',
-    palette: 'M4 5h16v14H4zM13.5 8.5l-3 7'
+    palette: 'M4 5h16v14H4zM13.5 8.5l-3 7',
+    // Customize toolbar…: three sliders.
+    'toolbar-customize': 'M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M7 16v4'
   };
   const icon = name => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'di-icon');
     const path = document.createElementNS(SVG, 'path'); path.setAttribute('d', ICONS[name]); svg.append(path); return svg; };
@@ -834,8 +837,8 @@ export function mountEditor(root, options = {}) {
         : (menuItems[it.id] = mi(it.id, REG.get(it.id).label, { key: REG.get(it.id).key, kind: kindOf(REG.get(it.id)) }))))]).filter(Boolean);
   const formatMenu = menuFrom('format'), insertMenu = menuFrom('insert');
   // View, from the view family (commands.js) as Format and Insert are, so the View menu and the view row can't drift
-  // apart: Arrangement ▸ and Layout ▸ (drawn here, from what the host offers), Zoom ▸, Focus mode, Tidy, Toolbar ▸
-  // (Show buttons, Customize…), Grammarly, the comments' two settings, Plain, Proofread, and the command palette.
+  // apart: Arrangement ▸ and Layout ▸ (drawn here, from what the host offers), Zoom ▸, Focus mode, Tidy, Grammarly,
+  // the comments' two settings, Plain, Proofread, the command palette, Show toolbar, and Customize toolbar….
   const viewSub = viewItems.length > 1 && submenu('Layout', viewItems);
   const viewMenu = menuFrom('view', { arrangement: arrangeSub, 'page-layout': viewSub });
   const tidyItem = menuItems.tidy || null, toolbarItem = menuItems.toolbar;
@@ -949,11 +952,11 @@ export function mountEditor(root, options = {}) {
   const revertCache = { targets: { last: null, named: [], more: false }, texts: new Map() };
   let revertSeq = 0, revertTimer = null, reverting = false;
 
-  // The rows of buttons, drawn from the same layout as the menus (commands.js): the format row, then the insert row,
-  // each in groups with a divider between them. The tooltip (title) may say more; the spoken name is the visible text,
+  // The rows of buttons, drawn from the same layout as the menus (commands.js): the view, format, and insert rows, in
+  // the menubar's order, each in groups with a divider between them. The tooltip (title) may say more; the spoken name is the visible text,
   // starting with what a glyph button shows (WCAG 2.5.3, Label in Name: "x², Superscript"; glyphName). A hint goes in
-  // the tooltip only, never in the name. A writer may choose which buttons each row shows (View → Toolbar →
-  // Customize…), kept per person (createToolbarStore: the host's `toolbarStore`, or this browser's storage).
+  // the tooltip only, never in the name. A writer may choose which buttons each row shows, and the rows' order (View →
+  // Customize toolbar…), kept per person (createToolbarStore: the host's `toolbarStore`, or this browser's storage).
   const tb = (cmd, text, label, extra = {}) => el('button', { type: 'button', 'data-cmd': cmd, title: label, ...extra }, typeof text === 'string' ? [document.createTextNode(text)] : text);
   // A button's face: its letters (B, x²) or its icon; a host's command with neither shows its name.
   const face = id => { const d = REG.get(id); if (d.host) return hostIcon(d.host, false); return d.glyph ? el('span', { class: 'di-glyph', text: d.glyph }) : ICONS[id] ? icon(id) : null; };
@@ -1009,16 +1012,20 @@ export function mountEditor(root, options = {}) {
   const SHOWN_ROWS = ROWS.filter(ROW_ON);
   let userToolbar = null;   // the writer's own layout (normalizeToolbarLayout), or null: the default
   const toolbarStore = createToolbarStore(o.toolbarStore);
+  // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
+  // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
+  const ROW_FRAMES = Object.fromEntries(SHOWN_ROWS.map(row => [row, el('div', { class: 'di-row', 'data-row': row }, [ROW_ELS[row]])]));
+  const toolbar = el('div', { class: 'di-toolbars' }, [menubar]);
+  // The rows in the menubar's order (view, format, insert: commands.js ROWS), or the writer's own (rowOrder).
   function drawRows() {
     for (const row of SHOWN_ROWS) {
       ROW_ELS[row].replaceChildren(...rowLayout(row, userToolbar, { has: offers, extra: REG.extra() })
         .map(g => el('div', { class: 'di-group', 'data-group': g.group }, g.items.map(it => rowButton(it.id)))));
     }
+    const order = rowOrder(userToolbar).filter(row => ROW_FRAMES[row]);
+    if (order.some((row, i) => toolbar.children[i + 1] !== ROW_FRAMES[row])) toolbar.append(...order.map(row => ROW_FRAMES[row]));
   }
   drawRows();
-  // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
-  // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
-  const toolbar = el('div', { class: 'di-toolbars' }, [menubar, ...SHOWN_ROWS.map(row => el('div', { class: 'di-row' }, [ROW_ELS[row]]))]);
   // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
   // pane exists, below); Insert keeps Comment… alone.
   if (COMMENT_ONLY) { formatRow.hidden = true; insertRow.hidden = true; viewRow.hidden = true; root.classList.add('di-comment-only'); }
@@ -2749,21 +2756,23 @@ export function mountEditor(root, options = {}) {
     store.set('toolbar', on ? '1' : '0');
     if (!quiet) announce(on ? 'Toolbar buttons shown.' : 'Toolbar buttons hidden; the menus stay.');
   }
-  // View → Toolbar → Customize…: which buttons each row shows, in what order, and its dividers (toolbar-dialog.js). Saved per person
+  // View → Customize toolbar…: the rows' order, which buttons each shows, in what order, and its dividers (toolbar-dialog.js). Saved per person
   // (toolbarStore); a layout the same as the default is forgotten, so later changes to the defaults reach the writer.
   async function openCustomize() {
     const { openToolbarDialog } = await import('./toolbar-dialog.js');
     const has = { has: offers, extra: REG.extra() };
     const defaults = defaultToolbarLayout(has);
     const current = Object.fromEntries(ROWS.map(row => [row, layoutList(rowLayout(row, userToolbar, has))]));
-    openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current,
-      rows: SHOWN_ROWS.map(row => ({ id: row, label: ROW_LABELS[row],
+    // The rows in the order drawn now; the writer can reorder them (by a row's grip, or its Move up and Move down).
+    openToolbarDialog({ el, root, announce, focus: () => source.focus(), defaults, current, defaultOrder: SHOWN_ROWS,
+      rows: rowOrder(userToolbar).filter(row => SHOWN_ROWS.includes(row)).map(row => ({ id: row, label: ROW_LABELS[row],
         choices: rowChoices(row, has).map(c => ({ id: c.id, label: REG.get(c.id).label.replace(/…$/, ''), face })) })),
       save: layout => setToolbarLayout(layout) });
   }
   // The writer's toolbar layout: drawn at once, and kept (null: the default, and the stored one forgotten).
   function setToolbarLayout(layout) {
     // Kept with what the default rows hold now, so a button added to a default row later still reaches this writer.
+    // A row the host left out (toolbarRows) keeps its default place in the order (rowOrder).
     userToolbar = layout ? { ...layout, defaults: toolbarDefaults({ extra: REG.extra() }) } : null;
     drawRows(); updateEditButton();
     toolbarStore.set(userToolbar);

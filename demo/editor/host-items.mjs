@@ -44,7 +44,7 @@ export function hostHeader(editor, on) {
   box.setAttribute('role', 'region');
   box.setAttribute('aria-label', 'This host’s own controls');
   const text = document.createElement('p');
-  text.textContent = 'Host toolbar items: this page adds “Word of the day” (insert row and Insert) and an item in Tools. If you customized the insert row, turn the button on in View → Toolbar → Customize… (the Insert menu always has it).';
+  text.textContent = 'Host toolbar items: this page adds “Word of the day” (insert row and Insert) and an item in Tools. If you customized the insert row, turn the button on in View → Customize toolbar… (the Insert menu always has it).';
   const label = document.createElement('label');
   const spell = document.createElement('input');
   spell.type = 'checkbox'; spell.checked = on; spell.className = 'demo-spellcheck';

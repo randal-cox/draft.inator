@@ -113,7 +113,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `slug` | The page's slug, so it isn't counted among its collection's other entries |
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
-| `toolbarStore` | Where a writer's own toolbar layout (View → Toolbar → Customize…) is kept: `{ get(), set(layout \| null) }`. Default: this browser's `localStorage`, one layout per person (see Commands and the toolbar) |
+| `toolbarStore` | Where a writer's own toolbar layout (View → Customize toolbar…) is kept: `{ get(), set(layout \| null) }`. Default: this browser's `localStorage`, one layout per person (see Commands and the toolbar) |
 | `toolbarRows` | `{ format?, insert?, view? }`: `false` leaves that row of buttons out (not drawn, not in Customize…; its commands stay in their menu). Default: all three (see Commands and the toolbar) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
 | `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
@@ -659,17 +659,22 @@ command (its key is read where the editor reads it, never as a letter in the tex
   same choices (Left, Center, Right, No alignment, each `radio`, the current one checked); Customize… offers it as one
   button, never its choices. editor.js draws it (`alignButton`, `openAlignMenu`), and an align block's chip opens the
   same menu.
-- **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools. Format comes before Insert, as its row does.
-- **`ROWS`**: `format`, `insert`, `view`, each row its family's commands; `ROW_LABELS` names them in Customize….
+- **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools: the one definition of the order, for the menus and the
+  rows.
+- **`ROWS`**: `view`, `format`, `insert`, each row its family's commands, read from `MENUBAR_ORDER` (Randal, 30 Dec
+  2026: rows follow the menus), so the rows' default order can't drift from the menus'; a guard test checks it.
+  `ROW_LABELS` names them in Customize toolbar. `rowOrder(layout)` is the order drawn: the writer's, else `ROWS`.
 
 **The view row** (Randal, 27 Dec 2026: "the View menu gets put into a row of buttons like Format and Insert. And
 automatically. But allowing the user to edit this."). The View menu is drawn from the `view` family like Format and
 Insert (`menuFrom('view', …)`), so every View command is in `LAYOUT.view`, and each that makes sense as a button is
 `on` the row by default: Arrangement (a menu button: the host's arrangements, the current one checked, and the toggle)
 and Pages (a toggle, where Web and Pages are both offered; the menu's Layout ▸ holds Web and Pages) | Zoom | Focus mode |
-Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette. The menu's only, on
-purpose: Show buttons (a button hiding the buttons would hide itself), Customize… (in the same menu), Grammarly (shown
-only once its extension is seen), and Zoom's own steps. Arrangement ▸ and Layout ▸ in the menu are drawn by editor.js
+Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize toolbar. The
+menu's only, on purpose: Show toolbar (a button hiding the buttons would hide itself), Grammarly (shown only once its
+extension is seen), and Zoom's own steps. Customize toolbar… is at the View menu's top level, not in a submenu (Randal
+looked for it in View and didn't see it under Toolbar ▸), so the palette finds it as "View › Customize toolbar…", and
+it is the view row's last button (on by default; a writer can hide it, and the menu still has it). Arrangement ▸ and Layout ▸ in the menu are drawn by editor.js
 from what the host offers (`drawn` in `menuFrom`); a View command added to `LAYOUT.view` reaches the menu, the row,
 Customize…, and the palette at once.
 
@@ -709,10 +714,10 @@ scrolled, which hid Box off the right edge). A group wider than a whole line (Fo
 Comment at 400 px) wraps inside itself rather than being cut off; that is the only time a group breaks. At 400 px
 the format row takes two lines and the insert row four; every button stays in view, so an overflow "…" menu isn't
 needed. If a narrower host wants fewer lines, showing the insert row's buttons as icons alone under about 30rem would
-save two lines without hiding anything; View → Toolbar → Show buttons and Customize… already let a writer trim.
+save two lines without hiding anything; View → Show toolbar and Customize toolbar… already let a writer trim.
 
-**Customizing.** View → Toolbar → **Customize…** (`toolbar-dialog.js`) shows each row as a disclosure (the first
-open, the rest closed; their states remembered for the session like the editor's other disclosures), its summary
+**Customizing.** View → **Customize toolbar…** (`toolbar-dialog.js`) shows each row as a disclosure, in the order
+drawn (the first open, the rest closed; their states remembered for the session like the editor's other disclosures), its summary
 "11 shown, 3 hidden". Inside, a line for every command the row can hold, menu-only ones included (a grip and a
 checkbox), and a "──── divider" line for each divider, then **Add divider** and **Restore defaults** (per row), Cancel,
 and Save.
@@ -723,6 +728,11 @@ and Save.
   ArrowDown, Home, and End move it, Space drops it, and Escape puts it back (stopped there, so it doesn't close the
   dialog); each step is announced, and the focused line is never taken out of the page, so focus stays on its grip.
   The logic is pure (`reorderKey`, `moveItem`, `dropIndex`) and Node-tested.
+- *Whole rows* move too: each row has a grip left of its heading (drag it, or Space and the arrow keys, the same
+  `reorderKey`), its heading can be dragged (a press that doesn't move still opens or closes it), and ↑ and ↓ buttons
+  (disabled at the ends; the pressed one keeps focus, or its partner when the row reaches an end). Each move is
+  announced ("Insert row moved to 1 of 3."). The order is saved as the layout's `order` only where it differs from
+  the default (`orderToKeep`), so a later change to the default order reaches a writer who never reordered.
 - *Dividers*: by default one between each of the layout's groups. A writer adds one (after the shown buttons), moves
   it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
   out of the list.
@@ -736,8 +746,10 @@ and Save.
   (`test/commands.test.js`) fails if a command that can be a button (no `menuOnly`) never reaches a row or Customize
   toolbar, for every combination of what a host turns off.
 
-A writer's layout is `{ format: [ids], insert: [ids], view: [ids] }`, the buttons each row shows in order, with `'|'`
-(`TOOLBAR_DIVIDER`) where a divider goes (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
+A writer's layout is `{ view: [ids], format: [ids], insert: [ids], order?: [rows] }`, the buttons each row shows in
+order, with `'|'` (`TOOLBAR_DIVIDER`) where a divider goes, and the rows' order where the writer changed it. `rowOrder`
+draws the rows in that order; a row it doesn't name (one added since) goes in where the default has it, after the
+nearest row before it in `ROWS` (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
 saved by another version still reads), drawn by `rowLayout`, a group between each pair of dividers. A row wraps only
 at its dividers. It is kept per person, across documents: in
 `localStorage` under `draft-inator:toolbar`, or by the host through the `toolbarStore` option (`{ get(), set(layout |
@@ -2204,12 +2216,12 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
 
 ## Using it
 
-- **The menu bar** (just above the buttons) holds everything; the two rows of buttons under it are shortcuts. It's a real
+- **The menu bar** (just above the buttons) holds everything; the rows of buttons under it are shortcuts. It's a real
   menu bar: Left and Right move between menus, Down opens one, Escape closes it, and each item shows its shortcut.
   - **File:** New and Open… (where the host has them), Import a file, Import citations, Save (⌘S), Export (Markdown,
     HTML, PDF by Print), and Print, as the host allows (see The File menu).
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
-    Toolbar ▸ (the buttons on or off, the menus staying; Customize… for which buttons each row shows); Grammarly, when its extension is installed (the page shows it);
+    Show toolbar (the buttons on or off, the menus staying); Customize toolbar… (which buttons each row shows, and the rows' order); Grammarly, when its extension is installed (the page shows it);
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
   - **Format:** headings 1 to 3 | bold, italic, strikethrough, superscript, subscript | link, code, and code block |
     bulleted list, numbered list, and quote.

@@ -1689,12 +1689,21 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-v-two select { width: auto; max-width: 100%; }
 .di-v-two .di-v-actions label { margin: 0; font-size: .85rem; }
 
-/* View → Toolbar → Customize… (toolbar-dialog.js): a disclosure per row; in each, a list of lines, each a grip and a
+/* View → Customize toolbar… (toolbar-dialog.js): a disclosure per row; in each, a list of lines, each a grip and a
    checkbox, or a divider. Dragged by the grip (pointer events: touch-action none, so a finger drags rather than
    scrolls), with a drop line where it will land. The checkbox is the editor's own (accent color, 1rem); its focus ring
    goes round the whole line, only from the keyboard (di-ring, from editor.js), as the radios' does. */
 .di-editor .di-toolbar-dialog { width: min(34rem, calc(100vw - 32px)); }
-.di-toolbar-dialog .di-tbc-rows { display: grid; gap: .6rem; max-height: min(60vh, 34rem); overflow-y: auto; padding: 4px; margin: 0 -4px; }
+.di-toolbar-dialog .di-tbc-rows { position: relative; display: grid; gap: .6rem; max-height: min(60vh, 34rem); overflow-y: auto; padding: 4px; margin: 0 -4px; }
+/* A whole row: its grip, the row's disclosure, and Move up and Move down, on the header's line. */
+.di-toolbar-dialog .di-tbc-rowwrap { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .3rem; border-radius: 6px; }
+.di-toolbar-dialog .di-tbc-rowwrap > .di-tbc-rowgrip { margin-top: .3rem; }
+.di-toolbar-dialog .di-tbc-rowwrap.di-tbc-lifted { outline: 2px solid var(--di-accent); outline-offset: 2px; box-shadow: 0 2px 8px rgb(0 0 0 / .18); }
+.di-toolbar-dialog .di-tbc-rowmoves { display: flex; gap: 2px; margin-top: .3rem; }
+.di-editor .di-toolbar-dialog .di-tbc-rowmove { width: 1.75rem; height: 1.75rem; min-width: 0; padding: 0; border-radius: 4px; }
+.di-editor .di-toolbar-dialog .di-tbc-rowmove:disabled { opacity: .35; }
+.di-editor .di-toolbar-dialog .di-tbc-rowmove:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 0; }
+.di-toolbar-dialog .di-tbc-row > summary { touch-action: none; }
 .di-toolbar-dialog .di-tbc-row .di-disclosure-label { font-weight: 600; }
 .di-toolbar-dialog .di-tbc-row[open] .di-disclosure-sum { display: inline; }
 .di-toolbar-dialog .di-tbc-row .di-disclosure-body { display: block; padding: 0 .6rem .6rem; }

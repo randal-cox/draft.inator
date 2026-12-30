@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { COMMAND_DEFS, LAYOUT, MENUBAR_ORDER, ROWS, layoutFor, compareSurfaces, rowChoices, rowLayout, normalizeToolbarLayout,
-  defaultToolbarLayout, toolbarKnown, toolbarDefaults, withNewDefaults, ROW_ADDITIONS, createToolbarStore, createCommandRegistry, FAMILIES, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
+  defaultToolbarLayout, toolbarKnown, toolbarDefaults, withNewDefaults, rowOrder, ROW_ADDITIONS, createToolbarStore, createCommandRegistry, FAMILIES, tidyDividers, layoutList, TOOLBAR_DIVIDER, contextPlace, familyCommands, buttonText, commandDef } from '../src/editor/commands.js';
 import { contextMenuItems } from '../src/editor/context-menu.js';
 
 const show = groups => groups.map(g => g.items.map(i => (i.submenu ? `${i.id}[${i.submenu.join(' ')}]` : i.id)).join(' ')).join(' | ');
@@ -29,7 +29,7 @@ test('the menus and rows, drawn from the one layout', () => {
   assert.equal(show(layoutFor('insert', 'context')), 'equation figure table | footnote citation reference | break[break-page break-column break-section break-wrap] '
     + 'space line-break special[soft-hyphen nb-hyphen] box');
   assert.deepEqual(MENUBAR_ORDER, ['File', 'Edit', 'View', 'Format', 'Insert', 'Tools']);
-  assert.deepEqual(ROWS, ['format', 'insert', 'view'], 'Format first, as its row comes first; then Insert; then View');
+  assert.deepEqual(ROWS, ['view', 'format', 'insert'], 'the rows in the menubar\'s order: View, then Format, then Insert');
 });
 
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
@@ -224,11 +224,14 @@ test('the toolbar store: this browser\'s storage, or the host\'s; Restore defaul
 });
 
 test('the view row: the View menu\'s commands, each that can be a button, in the menu\'s order', () => {
-  assert.deepEqual(FAMILIES, ['format', 'insert', 'view']);
+  assert.deepEqual(FAMILIES, ['view', 'format', 'insert']);
+  // Customize toolbar… at the View menu's top level (not in a submenu), and a button at the view row's end.
   assert.equal(show(layoutFor('view', 'menu')),
-    'arrangement page-layout | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy toolbar-menu[toolbar toolbar-customize] grammarly | show-resolved preview-comments | plain proofread | palette');
-  assert.equal(show(layoutFor('view', 'row')), 'arrangement pages | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy | show-resolved preview-comments | plain proofread | palette');
-  assert.deepEqual(defaultToolbarLayout().view, ['arrangement', 'pages', '|', 'zoom', '|', 'focus-mode', '|', 'tidy', '|', 'show-resolved', 'preview-comments', '|', 'plain', 'proofread', '|', 'palette']);
+    'arrangement page-layout | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy grammarly | show-resolved preview-comments | plain proofread | palette | toolbar toolbar-customize');
+  assert.equal(show(layoutFor('view', 'row')), 'arrangement pages | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy | show-resolved preview-comments | plain proofread | palette | toolbar-customize');
+  assert.deepEqual(defaultToolbarLayout().view, ['arrangement', 'pages', '|', 'zoom', '|', 'focus-mode', '|', 'tidy', '|', 'show-resolved', 'preview-comments', '|', 'plain', 'proofread', '|', 'palette', '|', 'toolbar-customize']);
+  assert.equal(commandDef('toolbar-customize').label, 'Customize toolbar…');
+  assert.ok(!commandDef('toolbar-customize').menuOnly, 'Customize toolbar… can be a button (default on), and hidden in Customize toolbar');
   // Zoom is one control (a menu button), its steps never buttons of their own; Focus mode a toggle with its key.
   assert.ok(commandDef('zoom').menuButton && commandDef('arrangement').menuButton);
   for (const id of ['zoom-in', 'zoom-out', 'zoom-reset']) assert.ok(commandDef(id).menuOnly, id);
@@ -238,7 +241,7 @@ test('the view row: the View menu\'s commands, each that can be a button, in the
   for (const x of familyCommands('view')) assert.ok(commandDef(x.id).view, x.id);
   // What the editor doesn't offer is left out of both (no Tidy view, no comments, one arrangement, one page view).
   const has = id => !['tidy', 'show-resolved', 'preview-comments', 'arrangement', 'page-layout', 'pages'].includes(id);
-  assert.equal(show(layoutFor('view', 'row', { has })), 'zoom[zoom-in zoom-out zoom-reset] | focus-mode | plain proofread | palette');
+  assert.equal(show(layoutFor('view', 'row', { has })), 'zoom[zoom-in zoom-out zoom-reset] | focus-mode | plain proofread | palette | toolbar-customize');
   // Editable like the other rows, and a layout stored before the view row existed shows its defaults.
   assert.deepEqual(normalizeToolbarLayout({ view: ['palette', '|', 'focus-mode', 'zoom-in', 'toolbar', 'nope'] }).view, ['palette', '|', 'focus-mode']);
   assert.equal(show(rowLayout('view', { format: ['bold'], insert: ['box'] })), show(layoutFor('view', 'row')));
@@ -256,7 +259,7 @@ test('the view row: the View menu\'s commands, each that can be a button, in the
 // purpose; and the View menu as editor.js draws it holds every View command, from this one layout.
 test('guard: every View command that can be a button is in the view row and in Customize…', () => {
   const choices = rowChoices('view'), shown = new Set(layoutFor('view', 'row').flatMap(g => g.items.map(i => i.id)));
-  const menuOnly = new Set(['page-layout', 'zoom-in', 'zoom-out', 'zoom-reset', 'toolbar', 'toolbar-customize', 'grammarly']);
+  const menuOnly = new Set(['page-layout', 'zoom-in', 'zoom-out', 'zoom-reset', 'toolbar', 'grammarly']);
   for (const x of familyCommands('view')) {
     if (commandDef(x.id).menuOnly) { assert.ok(menuOnly.has(x.id), `${x.id} is menu-only on purpose`); continue; }
     assert.ok(shown.has(x.id), `${x.id} in the view row by default`);
@@ -272,7 +275,8 @@ test('guard: every View command that can be a button is in the view row and in C
   assert.doesNotMatch(src, new RegExp(`\\bmi\\('(${ids})'`));
   // The host can leave the row out; the toolbar is drawn from the rows shown.
   assert.match(src, /toolbarRows/);
-  assert.match(src, /SHOWN_ROWS\.map\(row => el\('div', \{ class: 'di-row' \}/);
+  assert.match(src, /SHOWN_ROWS\.map\(row => \[row, el\('div', \{ class: 'di-row'/);
+  assert.match(src, /rowOrder\(userToolbar\)/, 'the rows drawn in the writer\'s order, else the menubar\'s');
 });
 
 test('the view row and saved layouts: one from before the row shows its defaults; a button new to the row reaches a saved one', () => {
@@ -288,4 +292,42 @@ test('the view row and saved layouts: one from before the row shows its defaults
   assert.ok(def.every(id => id === 'proofread' || got.includes(id)));
   // Saved now: every view default is known, so nothing is added back.
   assert.ok(toolbarDefaults().includes('focus-mode') && toolbarDefaults().includes('zoom'));
+});
+
+// Rows follow the menus (Randal, 30 Dec 2026: the View row sat below Format and Insert, while View comes first in the
+// menubar). The rows' default order is read from MENUBAR_ORDER, the one definition, so they can't drift apart.
+test('guard: the rows\' default order is the menubar\'s order', () => {
+  const menus = MENUBAR_ORDER.map(m => m.toLowerCase());
+  assert.deepEqual(ROWS, menus.filter(m => ROWS.includes(m)), 'each row where its menu is in the menubar');
+  assert.deepEqual([...ROWS].sort(), Object.keys(LAYOUT).sort(), 'every family has a row, and a menu');
+  for (const r of ROWS) assert.ok(MENUBAR_ORDER.includes(r[0].toUpperCase() + r.slice(1)), `${r} has a menu`);
+  assert.equal(FAMILIES, ROWS);
+  assert.deepEqual(Object.keys(defaultToolbarLayout()), ROWS);
+  assert.deepEqual(rowOrder(null), ROWS);
+  // editor.js draws the rows in rowOrder's order, never a list of its own.
+  const src = fs.readFileSync(new URL('../src/editor/editor.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\[\s*'(format|insert|view)'\s*,\s*'(format|insert|view)'/, 'no row order written by hand');
+});
+
+test('the rows\' order: a writer\'s is kept, and a row new since they saved it goes in where the default has it', () => {
+  assert.deepEqual(rowOrder({ format: ['bold'] }), ['view', 'format', 'insert'], 'no order saved: the menubar\'s');
+  assert.deepEqual(rowOrder({ order: ['insert', 'format', 'view'] }), ['insert', 'format', 'view']);
+  // Saved before the view row existed (format then insert): the view row arrives first, where the default has it.
+  assert.deepEqual(rowOrder({ order: ['insert', 'format'] }), ['view', 'insert', 'format']);
+  assert.deepEqual(rowOrder({ order: ['format'] }), ['view', 'format', 'insert']);
+  assert.deepEqual(rowOrder({ order: ['insert', 'view'] }), ['insert', 'view', 'format']);
+  assert.deepEqual(rowOrder({ order: ['nope', 'insert', 'insert'] }), ['view', 'format', 'insert']);
+  // Kept by normalizeToolbarLayout (unknown rows and repeats dropped), alone or with rows' buttons.
+  assert.deepEqual(normalizeToolbarLayout({ order: ['insert', 'nope', 'view', 'insert'] }), { order: ['insert', 'view'] });
+  assert.deepEqual(rowOrder(normalizeToolbarLayout({ order: ['insert', 'view', 'format'], view: ['palette'] })), ['insert', 'view', 'format']);
+  assert.equal(normalizeToolbarLayout({ order: 'insert' }), null);
+});
+
+test('Customize toolbar… reaches a layout saved before it was a button, and stays out where the writer took it out', () => {
+  // Saved with the view row before Customize toolbar… joined it: the button arrives at the row's end.
+  const before = normalizeToolbarLayout({ view: ['focus-mode', '|', 'palette'], defaults: toolbarDefaults().filter(id => id !== 'toolbar-customize') });
+  assert.deepEqual(layoutList(rowLayout('view', before)), ['focus-mode', '|', 'palette', '|', 'toolbar-customize']);
+  // Taken out since: it stays out.
+  const out = normalizeToolbarLayout({ view: ['focus-mode', '|', 'palette'], defaults: toolbarDefaults() });
+  assert.deepEqual(layoutList(rowLayout('view', out)), ['focus-mode', '|', 'palette']);
 });

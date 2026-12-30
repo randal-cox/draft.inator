@@ -74,20 +74,31 @@
   word count, with the rest on hover or with its … button.
 - **The view row** (Randal, 27 Dec 2026, after trying this: "we definitely need this in the button bar. The focus mode
   is pretty pleasant, actually!", then "the View menu gets put into a row of buttons like Format and Insert. And
-  automatically. But allowing the user to edit this."). A third row of buttons, under Format and Insert, filled from
-  the View menu: Arrangement (a menu button: the host's arrangements, the current one checked, and Show or hide the
+  automatically. But allowing the user to edit this."). A row of buttons filled from the View menu, first of the rows,
+  as View comes first of these menus (Randal, 30 Dec 2026: rows follow the menus): Arrangement (a menu button: the host's arrangements, the current one checked, and Show or hide the
   preview) and Pages (pressed in Pages layout, where Web and Pages are both offered) | **Zoom** | **Focus mode** |
-  Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette. A button that is on or
+  Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize toolbar. A
+  button that is on or
   off is a toggle (`aria-pressed`), kept in step with its menu item and its key. **Zoom** is one menu button, as Align
   is (#186): its face the percent of the pane it acts on (the one last focused, or the only one shown), its menu Zoom
   in, Zoom out, 80% to 200%, and Reset to 100%. One control rather than −/+ with the percent between them, because
   every row item is one control (one tab stop, one line in Customize…), and the menu offers every size as well as a
-  step. The menu's only, on purpose: Show buttons, Customize…, Grammarly, and Zoom's steps. Customize… edits the view
-  row like the others (reorder, hide, dividers, Restore defaults); a layout kept before it existed shows its defaults.
+  step. The menu's only, on purpose: Show toolbar, Grammarly, and Zoom's steps. Customize toolbar edits the view row
+  like the others (reorder, hide, dividers, Restore defaults); a layout kept before it existed shows its defaults.
   It wraps at its dividers like the other rows. A host can leave a row out with the new `toolbarRows` option
   (`{ view: false }`, or `format`, `insert`); the demo takes `?rows=format,insert`.
+- **Rows follow the menus** (Randal, 30 Dec 2026). The rows' default order is the menubar's, View, Format, Insert,
+  read from the one definition (`MENUBAR_ORDER` in `commands.js`; `ROWS` is derived from it), with a guard test that
+  they match. In Customize toolbar a writer can reorder whole rows: drag a row's grip or its header, use its ↑ and ↓
+  (Move up, Move down), or, on its grip, Space and the arrow keys; each move is announced. The order is kept with the
+  layout (`order`, only where it isn't the default), and a row added later goes in where the default has it
+  (`rowOrder`), so new default rows still reach saved layouts.
+- **Customize toolbar… is easy to find** (Randal looked for it in View and didn't see it): it's at the View menu's top
+  level (no longer in Toolbar ▸), in the command palette, and the view row's last button (on by default; hide it in
+  Customize toolbar, and the menu still has it). A saved layout gets the new button too. Toolbar ▸'s other item is
+  now View → Show toolbar.
 - **Commands:** the View menu is drawn from the command registry like Format and Insert (`commands.js`: the `view`
-  family, now a row: `ROWS` is `format`, `insert`, `view`; `ROW_LABELS`, `CONTEXT_FAMILIES`; `toggle` on a
+  family, now a row: `ROWS` is `view`, `format`, `insert`; `ROW_LABELS`, `CONTEXT_FAMILIES`; `toggle` on a
   definition), so adding a View command to `LAYOUT.view` reaches the menu, the row, Customize…, and the palette at
   once. Guard tests: every View command that can be a button is in the view row and Customize…, the View menu and the
   row agree, and editor.js writes no View item by hand. New pure module `view-modes.js` (zoom math, the keys, the
