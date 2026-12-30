@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeInline, writeNatural, naturalValue, writeBlock, writeAlternative, quoteValue,
   accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
-  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords, accessChoice, accessMarkHTML, ACCESS_MARK_TOKEN } from '../src/editor/access.js';
+  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords, accessChoice } from '../src/editor/access.js';
 import { resolveDocument } from '../src/editor/document.js';
 import { checkReveals, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
 import { merge3 } from '../src/editor/merge.js';
@@ -393,25 +393,16 @@ test('an inline passage\'s wordings are text between its syntax chips: escapes a
   assert.equal(one.length, 1); assert.ok(one[0].bad);
 });
 
-test('marks for the editor\'s preview: the chosen wording between tokens, made marker spans; never without asking', () => {
+test('the preview is exactly the copy: no marks, whatever the options (Randal, 30 Dec 2026)', () => {
   const ctx = { audience: ['reviewer'] };
   const plain = resolveAccess(PAGE, ctx, HOST);
   assert.equal(plain.shown, undefined);
-  assert.doesNotMatch(plain.text, ACCESS_MARK_TOKEN);
-  const marked = resolveAccess(PAGE, ctx, HOST, { marks: true });
-  assert.equal(marked.text.replace(ACCESS_MARK_TOKEN, '').replace(/\n{3,}/g, '\n\n'), plain.text.replace(/\n{3,}/g, '\n\n'));
-  assert.ok(marked.shown.length >= 1);
-  assert.equal(marked.shown[0].because, 'audience is Reviewer');
-  const html = accessMarkHTML('<p>The \u2045DIAS0\u2046An earlier study\u2045DIAE0\u2046 found.</p><p>\u2045DIAS1\u2046</p><h2>H</h2><p>\u2045DIAE1\u2046</p>', [{ because: 'audience is Reviewer' }, { because: 'no case matched (otherwise)' }]);
-  assert.equal(html, '<p>The <span class="di-access-anchor" data-di-access="0" data-di-edge="start" data-di-why="audience is Reviewer"></span>An earlier study<span class="di-access-anchor" data-di-access="0" data-di-edge="end" data-di-why="audience is Reviewer"></span> found.</p>'
-    + '<span class="di-access-anchor" data-di-access="1" data-di-edge="start" data-di-why="no case matched (otherwise)"></span><h2>H</h2><span class="di-access-anchor" data-di-access="1" data-di-edge="end" data-di-why="no case matched (otherwise)"></span>');
-  // renderArticle marks only when the editor's preview asks (accessMarks); a host's page, a copy, and print never.
+  // An old caller's `marks` option is ignored: the same copy.
+  assert.deepEqual(resolveAccess(PAGE, ctx, HOST, { marks: true }).text, plain.text);
   const opts = { access: ctx, conditions: HOST };
-  assert.doesNotMatch(renderArticle(PAGE, opts).html, /di-access-anchor|\u2045/);
-  const r = renderArticle(PAGE, { ...opts, accessMarks: true });
-  assert.match(r.html, /data-di-edge="start" data-di-why="audience is Reviewer"/);
-  assert.doesNotMatch(r.html, /\u2045/);
-  assert.equal(r.words, renderArticle(PAGE, opts).words);
+  const html = renderArticle(PAGE, opts).html;
+  assert.doesNotMatch(html, /di-access-anchor|di-access-shown|\u2045/);
+  assert.equal(renderArticle(PAGE, { ...opts, accessMarks: true }).html, html);
   // A case nobody matches, and the reason in a few words.
   const none = findAccess('{access audience:editor:"E"} x.\n', HOST).items[0];
   assert.equal(accessChoice(none, readerContext(ctx, accessCatalog(HOST)), accessCatalog(HOST)).because, 'no wording matched and there is no otherwise');

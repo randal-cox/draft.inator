@@ -148,6 +148,15 @@
   one (22% accent on the page's background, a thin edge, a 2px dotted underline; text at least 4.5:1 in light and
   dark), still never in export, print, or a host's `renderArticle`. "Wording in this copy" reads as a reader would (a
   citation as its chip's words, no Markdown). Shared cases: host `people` and thirteen new cases.
+  Then Randal's second review (30 Dec 2026). **The color goes in the disclosure, not the document:** the preview and
+  Pages are exactly the copy again (no tint, underline, or tooltip); `renderArticle`'s `accessMarks`, `resolveAccess`'s
+  `marks`, `ACCESS_MARK_TOKEN`, and `accessMarkHTML` are gone. In **Wording in this copy**, each line's quoted wording
+  is in a highlight of the look's accent, readable in light and dark. **The Access dialog says why it can't save:**
+  beside Save, naming the case ("Case 2 needs at least one value ticked"), as a link to the case's own focusable
+  message; the case is marked (an error edge, its controls `aria-invalid`). It checks a case with no value, a case
+  for the same readers as an earlier one or only readers it already takes, no wording, inline wording that is more
+  than a phrase, several cases where the app accepts none, and that what it writes reads back. **What it writes** no
+  longer shows a broken `{access }`: the last form that could be written, or nothing, with the reason.
 
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
   well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone

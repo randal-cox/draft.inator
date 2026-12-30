@@ -635,7 +635,8 @@ this appears.
 - **Write a passage:** select the words and choose Insert → Access…. Tick who reads them (any of the values you tick
   for one condition, and all the conditions you tick: Reviewer or Editor, *and* Print), and, if you like, what
   everyone else reads instead. **Add a case** gives a second group different wording; the first case that matches a
-  reader wins. The dialog shows what it will write, and a sentence for each case. In Tidy view the passage is a chip
+  reader wins. The dialog shows what it will write, and a sentence for each case. If it can't save yet, it says why
+  next to Save (“Case 2 needs at least one value ticked”) and marks that case; click the reason to go there. In Tidy view the passage is a chip
   that names who reads it (“Access: Audience Reviewer · Medium Print”); click it to change it.
 - **As written:** a phrase is `{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}`. A longer
   passage puts `{access audience:reviewer,editor medium:print}` on a line of its own before it and `{access end}` after

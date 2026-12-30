@@ -884,7 +884,7 @@ export function accessChoice(item, ctx, cat) {
       : { kind: 'case', index: n, part: u.part, because: reasons(u.bound).join(' and '), why: `${units.length > 1 ? (n ? `Case ${n + 1} matched, the first that does` : 'Case 1 matched') : 'Shown'}: ${reasons(u.bound).join(' and ')}.` };
   }
   const other = item.kind === 'inline' ? item.options.find(o => o.otherwise) : item.otherwise;
-  // `because`: the reason in a few words, for the preview control's list and the preview's tint ("audience is Reviewer").
+  // `because`: the reason in a few words, for the preview control's list ("audience is Reviewer").
   if (other) return item.kind === 'inline' ? { kind: 'otherwise', option: other, because: 'no wording matched (otherwise)', why: 'No wording matched, so the otherwise wording is read.' } : { kind: 'otherwise', part: other.part, because: 'no case matched (otherwise)', why: `No case matched, so the otherwise part is shown.` };
   return { kind: 'none', because: `no ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise`, why: `No ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise part, so nothing is shown.` };
 }
@@ -908,10 +908,8 @@ export const explainMatch = (item, context, host) => {
  * @param {object} host  The host's declaration (accessCatalog).
  * @returns {{ text, problems, matches: Array<{ item, choice }>, segments: Array<{ from, to, at }>, conceal: Set }}
  *   `segments` maps the copy back to the source: copy [from, to) came from source offset `at` (for "Go to it").
- *   With `options.marks` (the editor's preview only, never a copy for a reader): each chosen wording sits between two
- *   tokens (ACCESS_MARK_TOKEN), `shown` lists each one's `because`, and `segments` doesn't cover the tokens.
  */
-function resolveAccessLF(text, context, host, { marks = false } = {}) {
+function resolveAccessLF(text, context, host) {
   const cat = accessCatalog(host);
   const ctx = readerContext(context, cat);
   const conceal = concealFor(ctx, cat);
@@ -920,7 +918,7 @@ function resolveAccessLF(text, context, host, { marks = false } = {}) {
   if (!found.items.length && !found.problems.some(p => p.omit)) return { text, problems: found.items.length || found.problems.length ? problems : [...cat.problems, ...(hasAccess(text) ? ctx.problems : [])], matches: [], segments: [{ from: 0, to: text.length, at: 0 }], conceal };
   // A reader context that can't be read leaves every passage out.
   const blind = ctx.problems.length > 0 || cat.problems.length > 0;
-  const ranges = [], matches = [], shown = [];
+  const ranges = [], matches = [];
   for (const it of found.items) {
     let choice;
     if (blind) choice = { kind: 'omitted', because: 'the reader context or the app’s conditions have a problem', why: 'Left out: the reader context or the app’s conditions have a problem.' };
@@ -966,49 +964,22 @@ function resolveAccessLF(text, context, host, { marks = false } = {}) {
       }
     }
     put(before, at);
-    if (marks && piece && r.item && r.choice.because) {
-      // The editor's preview only (accessMarkTokens): the chosen wording between two tokens, which renderArticle
-      // makes empty marker spans. A block's tokens sit on lines of their own after a blank line (so the part's first
-      // line keeps its meaning: a heading, a list), else at the end of the line before.
-      const n = shown.push({ because: r.choice.because, line: lineOf(text, r.item.start) }) - 1;
-      const S = `\u2045DIAS${n}\u2046`, E = `\u2045DIAE${n}\u2046`;
-      if (!r.block) out += S + piece + E;
-      else {
-        const prev = out;
-        out += (prev === '' || /\n[ \t]*\n$/.test(prev) ? `${S}\n\n` : /\n$/.test(prev) ? `${S}\n` : `\n${S}\n`) + piece + (/\n$/.test(piece) ? '' : '\n');
-        const tail = text.slice(next);
-        out += tail === '' || /^[ \t]*\n/.test(tail) ? `\n${E}\n` : `${E}\n`;
-      }
-    } else put(piece, pieceAt);
+    put(piece, pieceAt);
     at = next;
   }
   put(text.slice(at), at);
   const seen = new Set();
-  return { text: out, problems: problems.filter(p => { const k = `${p.where || ''}${p.start}:${p.message}`; return !seen.has(k) && seen.add(k); }), matches, segments, conceal, ...(marks ? { shown } : {}) };
+  return { text: out, problems: problems.filter(p => { const k = `${p.where || ''}${p.start}:${p.message}`; return !seen.has(k) && seen.add(k); }), matches, segments, conceal };
 }
-const lineOf = (text, at) => text.slice(0, Math.max(0, at)).split('\n').length;
-
-/** The tokens resolveAccess({ marks: true }) puts round each chosen wording (the editor's preview only). */
-export const ACCESS_MARK_TOKEN = /\u2045DIA([SE])(\d+)\u2046/g;
-/** HTML with those tokens made empty marker spans (a paragraph holding only one, just the span); `shown` from the same
- * call names each one's reason. drawAccessMarks (editor.js) then tints the text between them. */
-export function accessMarkHTML(html, shown) {
-  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const span = (k, n) => { const m = shown[n]; return m ? `<span class="di-access-anchor" data-di-access="${n}" data-di-edge="${k === 'S' ? 'start' : 'end'}" data-di-why="${esc(m.because)}"></span>` : ''; };
-  return String(html).replace(/<p>\s*\u2045DIA([SE])(\d+)\u2046\s*<\/p>/g, (x, k, n) => span(k, +n)).replace(ACCESS_MARK_TOKEN, (x, k, n) => span(k, +n));
-}
-
 /**
  * The text for a reader, and the problems found (resolveAccessLF). CR and CRLF line endings are read as LF; the copy
  * keeps the text's own line endings, and every offset is in the text as written.
  * @returns {{ text, problems, matches, segments, conceal }}
  */
-export function resolveAccess(text, context, host, options) {
+export function resolveAccess(text, context, host) {
   text = String(text ?? '');
   const L = lineEnds(text);
-  if (!L) return resolveAccessLF(text, context, host, options);
-  // Marked for the editor's preview: the copy with LF line endings (it is only drawn, never kept).
-  if (options?.marks) return resolveAccessLF(L.norm, context, host, options);
+  if (!L) return resolveAccessLF(text, context, host);
   const r = resolveAccessLF(L.norm, context, host);
   let out = '';
   const segments = [];

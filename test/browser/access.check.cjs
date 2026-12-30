@@ -16,7 +16,9 @@
 // press on the opener was let go elsewhere (#196); and the bar shows only with passages, with this copy's wording
 // and its problems in disclosures (#197). Randal's one-line natural passage (30 Dec 2026) works inline with a chip per
 // marker, a typo is a problem chip with its fix, and an unknown value offers "Add bob as an audience in this document",
-// which writes the front matter. Synthetic text only.
+// which writes the front matter. The preview is exactly the copy (no tint); "Wording in this copy" highlights each
+// copy's wording instead. The Access dialog says why it can't save, beside Save, naming and marking the case, and
+// never shows broken output (Randal, 30 Dec 2026). Synthetic text only.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -291,6 +293,95 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     await p.close();
   });
 
+  await check('#203: the Access dialog says why it can\'t save, beside Save, naming the case; marks the case; and never shows broken output', async () => {
+    const p = await fresh('Most lines were louder.\n');
+    await p.evaluate(() => { const v = document.querySelector('.di-tidy-host').tidyView; v.dispatch({ selection: { anchor: 0, head: 'Most lines'.length } }); });
+    await choose(p, 'Insert', 'Access…');
+    const dialog = p.locator('dialog.di-access-dialog');
+    await dialog.waitFor();
+    const out = dialog.locator('output'), note = dialog.locator('.di-access-out-note'), why = dialog.locator('.di-access-why');
+    const save = dialog.locator('button[type=submit]');
+    const cases = dialog.locator('fieldset.di-access-case');
+    const state = async () => ({ out: await out.isVisible() ? await out.innerText() : null, why: await why.innerText(), saveOff: await save.getAttribute('aria-disabled') === 'true' });
+    // Fresh: nothing ticked. Said beside Save; the case isn't marked wrong before anything is done.
+    let s = await state();
+    assert.deepEqual(s, { out: null, why: 'The passage needs at least one value ticked.', saveOff: true });
+    assert.equal(await save.getAttribute('aria-describedby'), await why.getAttribute('id'));
+    assert.equal(await dialog.locator('[aria-invalid=true]').count(), 0);
+    await cases.nth(0).getByLabel('Reviewer', { exact: true }).check();
+    s = await state();
+    assert.deepEqual(s, { out: '{access audience:reviewer}Most lines{access end}', why: '', saveOff: false });
+    // Randal's case: two cases, case 2 with no value ticked. Never `{access }`: the last valid form, and why.
+    await dialog.getByRole('button', { name: 'Add a case' }).click();
+    s = await state();
+    assert.equal(s.out, '{access audience:reviewer}Most lines{access end}');
+    assert.doesNotMatch(s.out, /\{access \}/);
+    assert.equal(s.why, 'Case 2 needs at least one value ticked.');
+    assert.equal(s.saveOff, true);
+    assert.match(await note.innerText(), /^The last form that could be written\. Not yet: Case 2 needs at least one value ticked\.$/);
+    // Case 2 is marked: its message in it, its values aria-invalid and described by the message; case 1 isn't.
+    const err = cases.nth(1).locator('.di-access-case-error');
+    assert.equal(await err.innerText(), 'Case 2 needs at least one value ticked.');
+    assert.equal(await cases.nth(1).evaluate(f => f.classList.contains('di-access-invalid')), true);
+    const boxes = cases.nth(1).locator('input[type=checkbox]');
+    assert.ok(await boxes.count() >= 3);
+    assert.deepEqual([...new Set(await boxes.evaluateAll(bs => bs.map(b => `${b.getAttribute('aria-invalid')} ${b.getAttribute('aria-describedby')}`)))], [`true ${await err.getAttribute('id')}`]);
+    assert.equal(await cases.nth(0).locator('[aria-invalid=true]').count(), 0);
+    // Save (still pressable) takes focus to the case's message; so does the reason beside Save, from the keyboard.
+    await save.click({ force: true });
+    assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-access-case-error') && document.activeElement.textContent), 'Case 2 needs at least one value ticked.');
+    assert.equal(await dialog.isVisible(), true, 'nothing written, the dialog stays');
+    await why.locator('button').focus();
+    await p.keyboard.press('Enter');
+    assert.equal(await p.evaluate(() => document.activeElement.id), await err.getAttribute('id'));
+    // The same readers as case 1: never shown.
+    await cases.nth(1).getByLabel('Reviewer', { exact: true }).check();
+    assert.equal(await why.innerText(), 'Case 2 is for the same readers as case 1, so it would never be shown: tick other values, or remove it.');
+    // Fewer readers than case 1 takes (case 1: Reviewer or Editor; case 2: Reviewer): never shown either.
+    await cases.nth(0).getByLabel('Editor', { exact: true }).check();
+    assert.equal(await why.innerText(), 'Case 2 would never be shown: every reader it is for already reads case 1. Tick other values, or remove it.');
+    await cases.nth(0).getByLabel('Editor', { exact: true }).uncheck();
+    await cases.nth(1).getByLabel('Reviewer', { exact: true }).uncheck();
+    await cases.nth(1).getByLabel('Editor', { exact: true }).check();
+    s = await state();
+    assert.deepEqual(s, { out: '{access audience:reviewer}Most lines{access audience:editor}{access end}', why: '', saveOff: false });
+    assert.equal(await dialog.locator('[aria-invalid=true]').count(), 0, 'nothing marked once it can save');
+    // Inline wording that is more than a phrase.
+    await cases.nth(1).locator('textarea').fill('One.\n\nTwo.');
+    assert.equal(await why.innerText(), 'Case 2’s wording is more than a phrase (paragraphs, a heading, or a list): choose Block.');
+    assert.equal(await cases.nth(1).locator('textarea').getAttribute('aria-invalid'), 'true');
+    assert.equal(await out.innerText(), '{access audience:reviewer}Most lines{access audience:editor}{access end}');
+    await cases.nth(1).locator('textarea').fill('');
+    // No wording anywhere.
+    await cases.nth(0).locator('textarea').fill('');
+    assert.equal(await why.innerText(), 'The passage has no wording: type what case 1’s readers read.');
+    await cases.nth(0).locator('textarea').fill('Most lines');
+    // An otherwise wording that is more than a phrase: the otherwise box is marked, the reason goes to it.
+    await dialog.getByLabel('Something for everyone else (otherwise)').check();
+    await dialog.getByLabel('Everyone else reads').fill('A.\n\nB.');
+    assert.equal(await why.innerText(), 'The otherwise wording is more than a phrase (paragraphs, a heading, or a list): choose Block.');
+    assert.equal(await dialog.getByLabel('Everyone else reads').getAttribute('aria-invalid'), 'true');
+    await why.locator('button').click();
+    assert.equal(await p.evaluate(() => document.activeElement.tagName), 'TEXTAREA');
+    // Block takes it; and a typed marker in a wording is escaped, so what it writes reads back as one passage.
+    await dialog.getByLabel('Block: lines of their own').check();
+    assert.equal(await why.innerText(), '');
+    await cases.nth(1).locator('textarea').fill('{access end}');
+    s = await state();
+    assert.doesNotMatch(s.out, /\{access \}/);
+    if (s.why) assert.match(s.why, /can’t be read back|doesn’t read back/);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-dialog.png') });
+    // Removing case 2 leaves one valid case; Insert writes it.
+    await dialog.getByRole('button', { name: 'Remove case 2' }).click();
+    await dialog.getByLabel('Something for everyone else (otherwise)').uncheck();
+    await dialog.getByLabel('Inline: a phrase inside a paragraph').check();
+    s = await state();
+    assert.deepEqual(s, { out: '{access audience:reviewer}Most lines{access end}', why: '', saveOff: false });
+    await save.click();
+    assert.equal(await p.evaluate(() => window.draftEditor.text), '{access audience:reviewer}Most lines{access end} were louder.\n');
+    await p.close();
+  });
+
   for (const gap of ['', '\n']) {
     await check(`#196: a click on the sentence just before an Access block edits the sentence${gap ? ' (a blank line between)' : ''}, even after a press on the opener let go elsewhere; the opener still opens`, async () => {
       const text = `This is an ordinary sentence.\n${gap}{access audience:reviewer}\nReviewer text.\n{access end}\n`;
@@ -423,52 +514,46 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     await p.close();
   });
 
-  await check('#203: the preview tints the chosen wording, titled with the case; Pages too; never Export → HTML or a host\'s renderArticle', async () => {
+  await check('#203: the color goes in "Wording in this copy", never the preview or Pages, which are exactly the copy', async () => {
     const t = 'The {access audience:reviewer:"recent study" | otherwise:"our recent study"} found it.\n\n{access audience:reviewer}\n## Reviewers\n\nReviewers read this block.\n{access end}\n\nThe end.\n';
     const p = await fresh(t);
     await pick(p, 'audience', 'reviewer');
-    const marks = p.locator('.di-article .di-access-shown');
-    assert.deepEqual(await marks.allInnerTexts(), ['recent study', 'Reviewers', 'Reviewers read this block.']);
-    assert.equal(await marks.first().getAttribute('title'), 'Shown because audience is Reviewer');
-    assert.equal(await p.locator('.di-article .di-access-anchor').count(), 0);
+    // The preview: no tint, no marker, no title; the same HTML as a host's renderArticle for this copy.
+    assert.equal(await p.locator('.di-article .di-access-shown, .di-article .di-access-anchor, .di-article [title^="Shown because"]').count(), 0);
+    assert.match(await p.locator('.di-article').innerText(), /The recent study found it\./);
     assert.equal(await p.locator('.di-article h2', { hasText: 'Reviewers' }).count(), 1, 'the block keeps its heading');
-    const style = await marks.first().evaluate(m => { const c = getComputedStyle(m); return [c.textDecorationStyle, c.backgroundColor]; });
-    assert.equal(style[0], 'dotted');
-    assert.notEqual(style[1], 'rgba(0, 0, 0, 0)');
-    // A real tint: clearly apart from the page, with the text still well readable on it, in light and dark.
-    const contrast = () => marks.first().evaluate(m => {
+    // The disclosure: each line's quoted wording in a highlight.
+    const wording = p.locator('.di-access-bar details.di-access-wording');
+    await wording.locator('summary').click();
+    const words = wording.locator('li .di-access-words');
+    assert.deepEqual(await words.allInnerTexts(), ['recent study', 'Reviewers Reviewers read this block.']);
+    assert.deepEqual(await wording.locator('li').allInnerTexts(), ['Line 1: “recent study” because audience is Reviewer', 'Line 3: “Reviewers Reviewers read this block.” because audience is Reviewer']);
+    // A real highlight: clearly apart from the panel, with the text well readable on it, in light and dark.
+    const contrast = () => words.first().evaluate(m => {
       const rgb = s => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = s; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
       const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
       const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
       let bgEl = m.parentElement; while (bgEl && getComputedStyle(bgEl).backgroundColor === 'rgba(0, 0, 0, 0)') bgEl = bgEl.parentElement;
-      const page = rgb(getComputedStyle(bgEl).backgroundColor), tint = rgb(getComputedStyle(m).backgroundColor), ink = rgb(getComputedStyle(m).color);
-      const diff = Math.max(...page.map((v, i) => Math.abs(v - tint[i])));
-      return { text: ratio(ink, tint), diff };
+      const panel = rgb(getComputedStyle(bgEl).backgroundColor), tint = rgb(getComputedStyle(m).backgroundColor), ink = rgb(getComputedStyle(m).color);
+      return { text: ratio(ink, tint), diff: Math.max(...panel.map((v, i) => Math.abs(v - tint[i]))) };
     });
     let c = await contrast();
     assert.ok(c.text >= 4.5 && c.diff >= 25, 'light: ' + JSON.stringify(c));
-    await pick(p, 'audience', 'public');
-    assert.deepEqual(await marks.allInnerTexts(), ['our recent study']);
-    assert.equal(await marks.first().getAttribute('title'), 'Shown because no wording matched (otherwise)');
-    // Dark mode keeps the tint (from the look's accent) and the text's own color.
     await p.emulateMedia({ colorScheme: 'dark' });
-    assert.notEqual(await marks.first().evaluate(m => getComputedStyle(m).backgroundColor), 'rgba(0, 0, 0, 0)');
     c = await contrast();
     assert.ok(c.text >= 4.5 && c.diff >= 25, 'dark: ' + JSON.stringify(c));
     await p.emulateMedia({ colorScheme: 'light' });
-    // Export → HTML: no tint, no marker spans.
-    const [dl] = await Promise.all([p.waitForEvent('download'), choose(p, 'File', 'Export', 'HTML (.html)')]);
-    const html = require('node:fs').readFileSync(await dl.path(), 'utf8');
-    assert.match(html, /our recent study/);
-    assert.doesNotMatch(html, /di-access-shown|di-access-anchor|\u2045/);
-    // A host's renderArticle: none.
-    const host = await p.evaluate(async t => { const m = await import('/src/editor/editor.js'); return m.renderArticle(t, { access: { audience: ['reviewer'] }, conditions: window.draftEditor.options?.access || { conditions: [{ id: 'audience', values: [{ id: 'public' }, { id: 'reviewer' }] }] } }).html; }, t);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-wording.png') });
+    // Another copy fills in other wording, and the list says so.
+    await pick(p, 'audience', 'public');
+    assert.deepEqual(await words.allInnerTexts(), ['our recent study']);
+    // The preview's HTML is a host's renderArticle's for the same copy.
+    const host = await p.evaluate(async t => { const m = await import('/src/editor/editor.js'); return m.renderArticle(t, { access: { audience: ['public'] }, conditions: window.draftEditor.options?.access || { conditions: [{ id: 'audience', values: [{ id: 'public' }, { id: 'reviewer' }] }] } }).html; }, t);
     assert.doesNotMatch(host, /di-access|\u2045/);
-    // Pages view: tinted too.
+    // Pages: no tint either.
     await p.evaluate(() => { window.draftEditor.pageView = 'pages'; });
     await p.waitForFunction(() => document.querySelector('.di-pages')?.shadowRoot?.querySelector('.di-sheets .di-sheet'), null, { timeout: 8000 });
-    const inPages = await p.evaluate(() => document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-access-shown').length);
-    assert.ok(inPages >= 1, 'Pages shows the tint: ' + inPages);
+    assert.equal(await p.evaluate(() => document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-access-shown, .di-access-anchor').length), 0);
     await p.close();
   });
 

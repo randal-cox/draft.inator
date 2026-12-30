@@ -5,7 +5,7 @@
 // the app's own findings are bound to the text and the preview control.s values they were made for, so stale ones are dropped.
 // Built like the editor's other dialogs (a <dialog class="di-dialog"> in the editor, named by its heading), so the
 // movable-dialog hook finds them; plain browser JavaScript, elements made with the editor's el(), no inline handlers.
-import { describePassage, writeInline, writeNatural, writeBlock, needsBlock, accessCatalog, selectorText, explainMatch } from './access.js';
+import { describePassage, writeInline, writeNatural, writeBlock, needsBlock, accessCatalog, selectorText, explainMatch, findAccess } from './access.js';
 import { REVEAL_RULES, applyFix } from './reveals.js';
 import { explainAccess } from './explain.js';
 
@@ -48,12 +48,17 @@ export function openAccessDialog(editor, passage, host, view = null) {
   const otherBox = el('textarea', { id: otherId, rows: '3', spellcheck: 'true', 'aria-describedby': otherId + '-hint' });
   otherBox.value = d.otherwise ?? '';
   const out = el('output', { class: 'di-code' });
+  // When what it would write can't be saved: the last form that could be, or nothing, and why (never broken output).
+  const outNote = el('p', { class: 'hint di-access-out-note', hidden: true });
+  // Why Save can't save, next to it, in plain words naming the case; a link to that case where there is one.
+  const whyId = `di-access-${n}-why`;
+  const whyEl = el('p', { class: 'di-access-why', id: whyId, role: 'status' });
   const explainOut = el('ul', { class: 'di-access-explain' });
   const problem = el('p', { class: 'di-error', role: 'alert' });
   const addCase = el('button', { type: 'button', class: 'di-quiet', text: 'Add a case' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const unwrap = passage && el('button', { type: 'button', class: 'di-quiet', text: 'Take the passage out', title: 'Take the passage out, leaving the otherwise wording (or nothing) as ordinary text' });
-  const save = el('button', { type: 'submit', class: 'di-primary', text: passage ? 'Save' : 'Insert' });
+  const save = el('button', { type: 'submit', class: 'di-primary', text: passage ? 'Save' : 'Insert', 'aria-describedby': whyId });
   const kindRow = el('div', { class: 'di-access-row', role: 'radiogroup', 'aria-label': 'Form' });
   for (const [k, label] of [['inline', 'Inline: a phrase inside a paragraph'], ['block', 'Block: lines of their own']]) {
     if (!forms.has(k) && kind !== k) continue;
@@ -77,8 +82,8 @@ export function openAccessDialog(editor, passage, host, view = null) {
     casesBox, addCase,
     el('div', { class: 'di-access-choice' }, [otherOn, el('label', { for: otherOnId, text: 'Something for everyone else (otherwise)' })]),
     el('div', { class: 'di-access-field' }, [el('label', { for: otherId, text: 'Everyone else reads' }), otherBox, el('p', { class: 'hint', id: otherId + '-hint', text: 'Leave the box unticked for nothing at all.' })]),
-    el('h3', { text: 'What it writes' }), out, explainOut, problem,
-    el('div', { class: 'di-actions' }, [unwrap, el('span', { class: 'di-spacer' }), cancel, save].filter(Boolean))]);
+    el('h3', { text: 'What it writes' }), out, outNote, explainOut, problem,
+    el('div', { class: 'di-actions' }, [unwrap, whyEl, cancel, save].filter(Boolean))]);
   const dialog = el('dialog', { class: 'di-dialog di-ask di-access-dialog', 'aria-labelledby': titleId }, [form]);
   editor.root.append(dialog);
 
@@ -90,7 +95,10 @@ export function openAccessDialog(editor, passage, host, view = null) {
   };
   // Redrawing the cases replaces their controls: the one that had focus (a value just ticked from the keyboard) gets it
   // back, by its id, with its text selection, so focus never drops to the page.
+  // Each case's controls, for marking the one a problem is in (markCases).
+  let caseEls = [];
   function drawCases() {
+    caseEls = [];
     const had = casesBox.contains(document.activeElement) ? document.activeElement : null;
     const keep = had && { id: had.id, sel: 'selectionStart' in had && had.type !== 'checkbox' ? [had.selectionStart, had.selectionEnd] : null, ring: had.classList.contains('di-ring') };
     casesBox.replaceChildren();
@@ -116,13 +124,17 @@ export function openAccessDialog(editor, passage, host, view = null) {
       area.addEventListener('input', () => { s.text = area.value; draw(false); });
       const remove = state.length > 1 && el('button', { type: 'button', class: 'di-quiet', text: `Remove case ${i + 1}` });
       if (remove) remove.addEventListener('click', () => { state.splice(i, 1); draw(); casesBox.querySelector('textarea')?.focus(); });
-      casesBox.append(el('fieldset', { class: 'di-access-case', 'aria-labelledby': legendId }, [
+      // The case's problem (markCases): focusable, so Save and the reason beside it can take focus to it.
+      const err = el('p', { class: 'di-error di-access-case-error', id: `${legendId}-error`, tabindex: '-1', hidden: true });
+      const fs = el('fieldset', { class: 'di-access-case', 'aria-labelledby': legendId }, [
         el('legend', { id: legendId, text: state.length > 1 ? `Case ${i + 1}${i ? ' (if the cases above don’t match)' : ''}` : 'Who reads it' }),
-        s.broken ? el('p', { class: 'di-error', text: `As written, “${s.selector}” can’t be read: tick the values it is for, or change it as text.` }) : null,
+        err,
         s.kept.length ? el('p', { class: 'hint', text: `Also requires ${selectorText(s.kept)}, which this app doesn’t declare (kept as written).` }) : null,
         ...groups,
         el('div', { class: 'di-access-field' }, [el('label', { for: tid, text: 'They read' }), area]),
-        remove]));
+        remove]);
+      casesBox.append(fs);
+      caseEls.push({ fs, err, boxes: [...fs.querySelectorAll('input[type=checkbox]')], area });
     });
     if (keep?.id) {
       const back = [...casesBox.querySelectorAll('[id]')].find(x => x.id === keep.id);
@@ -146,21 +158,89 @@ export function openAccessDialog(editor, passage, host, view = null) {
     return writeBlock({ cases, otherwise: other, form: cases.length > 1 ? 'case' : passage?.kind === 'block' ? d.form : 'plain' });
   };
   const opened = passage ? passage.raw : null;
-  const why = () => {
-    if (!conds.length) return 'This app declares no access conditions.';
-    if (state.some(s => !selectorOf(s))) return 'Tick at least one value for each case.';
+  // Everything that stops a save, in plain words, each naming its case (`at`: the case's index) and the control it is
+  // about (`on`: 'values', 'text', or 'other'). The first is said beside Save.
+  const caseName = i => state.length > 1 ? `Case ${i + 1}` : 'The passage';
+  const termsOf = s => new Map(conds.filter(c => s.picked.get(c.id)?.size).map(c => [c.id, s.picked.get(c.id)]));
+  function issues() {
+    if (!conds.length) return [{ msg: 'This app declares no access conditions.' }];
+    const found = [];
+    state.forEach((s, i) => {
+      if (s.broken && !s.touched) found.push({ at: i, on: 'values', msg: `${caseName(i)}: as written, “${s.selector}” can’t be read. Tick the values it is for, or change it as text.` });
+      else if (!selectorOf(s)) found.push({ at: i, on: 'values', msg: `${caseName(i)} needs at least one value ticked.` });
+    });
+    // A case for readers an earlier case already takes is never shown: the same values, or fewer of them.
     const keys = state.map(selectorOf);
-    if (new Set(keys).size !== keys.length) return 'Two cases are for the same readers: the second would never be shown.';
-    if (kind === 'inline' && [...state.map(s => s.text), otherOn.checked ? otherBox.value : ''].some(needsBlock)) return 'That wording is more than a phrase: choose Block.';
-    if (state.length > 1 && kind === 'block' && !forms.has('case')) return 'This app doesn’t accept several cases in a block.';
-    return '';
+    state.forEach((s, j) => {
+      if (!keys[j] || found.some(f => f.at === j)) return;
+      for (let i = 0; i < j; i++) {
+        if (!keys[i]) continue;
+        if (keys[i] === keys[j]) { found.push({ at: j, on: 'values', msg: `Case ${j + 1} is for the same readers as case ${i + 1}, so it would never be shown: tick other values, or remove it.` }); return; }
+        const a = state[i], ti = termsOf(a), tj = termsOf(s);
+        if (a.kept.length || s.kept.length || a.broken || s.broken || !ti.size) continue;
+        if ([...ti].every(([c, vs]) => tj.has(c) && [...tj.get(c)].every(v => vs.has(v)))) {
+          found.push({ at: j, on: 'values', msg: `Case ${j + 1} would never be shown: every reader it is for already reads case ${i + 1}. Tick other values, or remove it.` });
+          return;
+        }
+      }
+    });
+    if (state.length > 1 && kind === 'block' && !forms.has('case')) found.push({ msg: 'This app doesn’t accept several cases in a block: remove all but one.' });
+    const other = otherOn.checked ? otherBox.value : '';
+    if (!state.some(s => s.text.trim()) && !other.trim()) found.push({ at: 0, on: 'text', msg: `The passage has no wording: type what ${state.length > 1 ? 'case 1’s readers' : 'they'} read${otherOn.checked ? ', or what everyone else reads' : ''}.` });
+    if (kind === 'inline') {
+      const fix = forms.has('block') && !(passage && passage.kind === 'inline') ? 'choose Block' : 'keep it to a phrase, or change it as text';
+      state.forEach((s, i) => { if (needsBlock(s.text)) found.push({ at: i, on: 'text', msg: `${caseName(i)}’s wording is more than a phrase (paragraphs, a heading, or a list): ${fix}.` }); });
+      if (needsBlock(other)) found.push({ on: 'other', msg: `The otherwise wording is more than a phrase (paragraphs, a heading, or a list): ${fix}.` });
+    }
+    // Last, what it would write must read back as one passage without a problem of its grammar (a wording that holds a
+    // marker of its own, say). Values the app doesn't declare were already there, kept as written: not this dialog's.
+    if (!found.length) {
+      const GRAMMAR = new Set(['syntax', 'reserved', 'order', 'orphan', 'unclosed', 'nested', 'near-miss', 'earlier-spelling', 'inside-marker', 'duplicate']);
+      let back = null;
+      try { back = findAccess(written(), host); } catch (e) { found.push({ msg: `What it would write can’t be read: ${e.message}` }); }
+      const bad = back && back.problems.find(p => GRAMMAR.has(p.code));
+      if (bad) found.push({ msg: `What it would write can’t be read back: ${String(bad.message).replace(/\s*Rewrite it as [\s\S]*$/, '')} Check the wording for braces or {access …} markers.` });
+      else if (back && back.items.length !== 1) found.push({ msg: 'What it would write doesn’t read back as one passage. Check the wording for {access …} markers.' });
+    }
+    return found;
+  }
+  // Each case's own problems shown in it, its controls marked (aria-invalid) and described by the message.
+  function markCases(found) {
+    caseEls.forEach((c, i) => {
+      const mine = found.filter(f => f.at === i);
+      c.err.textContent = mine.map(f => f.msg).join(' ');
+      c.err.hidden = !mine.length;
+      c.fs.classList.toggle('di-access-invalid', mine.length > 0);
+      const mark = (nodes, on) => nodes.forEach(x => {
+        if (on) { x.setAttribute('aria-invalid', 'true'); x.setAttribute('aria-describedby', c.err.id); }
+        else { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); }
+      });
+      mark(c.boxes, mine.some(f => f.on === 'values'));
+      mark([c.area], mine.some(f => f.on === 'text'));
+    });
+    const other = found.find(f => f.on === 'other');
+    if (other) otherBox.setAttribute('aria-invalid', 'true'); else otherBox.removeAttribute('aria-invalid');
+    otherBox.setAttribute('aria-describedby', otherId + '-hint' + (other ? ' ' + whyId : ''));
+  }
+  // Focus where a problem is: its case's message (focusable), or the otherwise box.
+  const goTo = f => {
+    if (f && Number.isInteger(f.at) && caseEls[f.at]) { const m = caseEls[f.at].err; m.focus(); m.scrollIntoView?.({ block: 'nearest' }); }
+    else if (f?.on === 'other') otherBox.focus();
   };
+  let lastGood = passage ? passage.raw : null, draws = 0;
   function draw(redrawCases = true) {
     if (redrawCases) drawCases();
     addCase.hidden = !conds.length || (kind === 'block' && !forms.has('case'));
     otherBox.disabled = !otherOn.checked;
-    const w = written();
-    out.textContent = w;
+    const found = issues(), w = found.length ? null : written();
+    if (w != null) lastGood = w;
+    // Never broken output: the last form that could be written, or nothing, and why.
+    out.textContent = w ?? lastGood ?? '';
+    out.hidden = w == null && lastGood == null;
+    outNote.hidden = !found.length;
+    outNote.textContent = !found.length ? '' : lastGood != null ? `The last form that could be written. Not yet: ${found[0].msg}` : `Nothing to write yet: ${found[0].msg}`;
+    // A fresh Insert dialog isn't marked wrong before anything is done in it (the reason beside Save says it).
+    markCases(draws++ || passage ? found : found.filter(f => !Number.isInteger(f.at)));
     explainOut.replaceChildren(...state.map((s, i) => {
       const terms = conds.filter(c => s.picked.get(c.id)?.size).map(c => ({ condition: c.id, conditionLabel: c.label, values: [...s.picked.get(c.id)], labels: [...s.picked.get(c.id)].map(v => c.values.get(v).label) }));
       return el('li', { text: explainAccess({ terms, next: i > 0 }) });
@@ -174,9 +254,16 @@ export function openAccessDialog(editor, passage, host, view = null) {
       } catch { /* a view this dialog can't say: nothing */ }
     }
     problem.textContent = '';
-    const same = opened != null && w === opened, blocked = why();
-    if (same || blocked) { save.setAttribute('aria-disabled', 'true'); save.title = same ? 'Nothing changed yet' : blocked; }
-    else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
+    const same = opened != null && w === opened, first = found[0];
+    if (same || first) save.setAttribute('aria-disabled', 'true'); else save.removeAttribute('aria-disabled');
+    save.removeAttribute('title');
+    // The reason beside Save: a link to the case it names (or the otherwise box), else plain words.
+    whyEl.classList.toggle('di-access-why-quiet', !first);
+    if (first && (Number.isInteger(first.at) || first.on === 'other')) {
+      const go = el('button', { type: 'button', class: 'di-link-button', text: first.msg, title: Number.isInteger(first.at) && state.length > 1 ? `Go to case ${first.at + 1}` : 'Go to it' });
+      go.addEventListener('click', () => goTo(first));
+      whyEl.replaceChildren(go);
+    } else whyEl.textContent = first ? first.msg : same ? 'Nothing changed yet.' : '';
   }
   const boundOf = s => conds.filter(c => s.picked.get(c.id)?.size).map(c => ({ condition: c.id, values: [...s.picked.get(c.id)] }));
   otherOn.addEventListener('change', () => draw(false));
@@ -195,7 +282,14 @@ export function openAccessDialog(editor, passage, host, view = null) {
   });
   form.addEventListener('submit', e => {
     e.preventDefault();
-    if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = why() || 'Nothing changed yet.'; return; }
+    if (save.getAttribute('aria-disabled') === 'true') {
+      const first = issues()[0];
+      // Focus goes to the problem (its case's message); one with no place is said beside Save already.
+      if (first && (Number.isInteger(first.at) || first.on === 'other')) goTo(first);
+      else whyEl.querySelector('button')?.focus();
+      editor.announce?.(first ? first.msg : 'Nothing changed yet.');
+      return;
+    }
     if (!still()) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
     let line = written();
     dialog.close(); dialog.remove();

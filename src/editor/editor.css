@@ -2132,17 +2132,15 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor .di-access-panel .di-access-go:hover { text-decoration: underline; }
 .di-editor .di-access-panel .di-access-go:focus { outline: none; }
 .di-editor .di-access-panel .di-access-go:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 1px; }
+/* The wording each copy fills in, in a highlight of the look's accent (light and dark keep the ink's contrast): the
+   preview itself stays exactly the reader's copy. */
+.di-editor .di-access-panel .di-access-words { background: color-mix(in srgb, var(--di-accent) 22%, var(--di-bg)); color: var(--di-ink);
+  border-radius: 3px; padding: 0 .2em; box-shadow: 0 0 0 1px color-mix(in srgb, var(--di-accent) 40%, transparent);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+@media (forced-colors: active) { .di-editor .di-access-panel .di-access-words { background: Mark; color: MarkText; } }
 @media (max-width: 40rem) { .di-access-panel { max-width: 100%; } .di-access-picks { grid-template-columns: 1fr; gap: .2rem; } .di-access-panel .di-access-list { max-height: 6rem; } }
 @media print { .di-access-bar { display: none !important; } }
 .di-access-fix .di-access-fix-message { margin: .4rem 0 .6rem; }
-/* Words an access passage chose for this copy, in the preview and Pages (editor.js, drawAccessMarks): a clear tint of
-   the look's accent (so light, dark, and every look keep the text's own contrast) and a dotted underline, so it isn't
-   told by color alone; its title names the case. Never printed or exported (unmarkAccess). */
-.di-editor .di-access-shown { background: color-mix(in srgb, var(--di-accent) 22%, var(--di-bg)); color: inherit;
-  text-decoration: underline dotted color-mix(in srgb, var(--di-accent) 80%, currentColor); text-decoration-thickness: 2px;
-  text-underline-offset: .22em; border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--di-accent) 35%, transparent);
-  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-@media print { .di-editor .di-access-shown { background: none; text-decoration: none; box-shadow: none; } }
 .di-access-dialog .di-access-field { display: grid; gap: .25rem; margin: .6rem 0; }
 .di-access-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem .5rem; border: 1px solid var(--di-line); border-radius: 6px; background: var(--di-bg); color: var(--di-ink); resize: vertical; }
 .di-access-dialog textarea:disabled { opacity: .55; }
@@ -2154,6 +2152,18 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-access-dialog .di-access-row { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .4rem 0; }
 .di-access-dialog .di-access-explain { margin: .4rem 0; padding-left: 1.1rem; font-size: .86rem; }
 .di-access-dialog .di-access-now { font-weight: 600; }
+/* Why Save can't save, beside it (access-dialog.js); the case it names marked with the error color's edge. */
+.di-access-dialog .di-actions { align-items: center; }
+.di-access-dialog .di-access-why { flex: 1 1 14rem; margin: 0; font-weight: 600; color: var(--di-error); font-size: .88rem; }
+.di-access-dialog .di-access-why.di-access-why-quiet { font-weight: 400; color: var(--di-muted); }
+.di-editor .di-access-dialog .di-access-why .di-link-button { padding: 0; color: var(--di-error); font-weight: 600; text-align: left; }
+.di-access-dialog .di-access-case.di-access-invalid { border-color: var(--di-error); border-left-width: 3px; }
+.di-access-dialog .di-access-case-error { margin: .2rem 0 .3rem; font-size: .86rem; }
+.di-access-dialog .di-access-case-error:focus { outline: none; }
+.di-access-dialog .di-access-case-error:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; border-radius: 2px; }
+.di-access-dialog textarea[aria-invalid="true"] { border-color: var(--di-error); }
+.di-access-dialog .di-access-out-note { margin: .3rem 0 0; }
+.di-access-dialog output[hidden] { display: none; }
 .di-reveal-check { width: min(46rem, calc(100vw - 32px)); }
 .di-reveal-check h3 { margin: 1rem 0 .4rem; font-size: .95rem; }
 .di-reveal-summary { font-weight: 600; }

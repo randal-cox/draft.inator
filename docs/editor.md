@@ -1050,11 +1050,12 @@ mountEditor(root, {
   hasn't added yet (`{access audience:bob}`) is a problem chip whose fix, **Add bob as an audience in this document**,
   writes the front matter (nothing is added silently). Without the option, such a value stays a problem and no fix
   is offered. Document values only make copies; they never grant access on a host's server.
-- **The chosen wording in the preview** (#203): text that came from an access passage has a clear tint of the look's
-  accent (mixed into the page's own background, so the text keeps at least 4.5:1 in light and dark), a thin edge, and a
-  dotted underline (never color alone), titled with the case ("Shown because audience is Reviewer"), in the preview
-  and Pages only. `renderArticle`'s `accessMarks` option, which only the editor passes, leaves marker spans the editor
-  turns into the tint; export, print, Download this copy, and a host's `renderArticle` never have it.
+- **The preview is exactly the copy** (Randal, 30 Dec 2026): no tint, underline, or tooltip marks the wording a
+  passage chose, in the preview or in Pages. The color is in the panel instead: in **Wording in this copy**, each
+  line's quoted wording is in a highlight (`di-access-words`, the look's accent mixed into the panel's background, so
+  the ink keeps at least 4.5:1 in light and dark; `Mark` in forced colors), so the list shows what each copy fills in.
+  (An earlier draft of #203 had `renderArticle` take an editor-only `accessMarks` option; it is gone, and
+  `resolveAccess` takes no options.)
 - **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
   **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
   comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
@@ -1085,7 +1086,16 @@ mountEditor(root, {
   reads (otherwise); what it writes; a sentence per case; and which case the bar's copy gets (`explainMatch`). It
   offers only the app's `forms` (inline or block; several cases; the bare spelling for the default condition).
   Changing a passage keeps the bytes of everything it didn't change, and keeps terms the app doesn't declare as
-  written. **Take the passage out** leaves the otherwise wording as ordinary text.
+  written. **Take the passage out** leaves the otherwise wording as ordinary text. When it can't save, it says why
+  beside Save, in plain words naming the case (“Case 2 needs at least one value ticked”), as a link that takes focus
+  to that case's own message; the case has an error edge, and its checkboxes or wording box are `aria-invalid` and
+  described by the message. Save stays pressable (`aria-disabled`) and takes focus there too. What it checks: a case
+  with no value ticked (or a selector as written that can't be read); a case for the same readers as an earlier one,
+  or only readers an earlier one already takes (never shown); no wording anywhere; inline wording (a case's or the
+  otherwise's) that is more than a phrase; several cases where the app accepts none; and, last, that what it would
+  write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
+  that could be written, marked as such with the reason, or nothing and the reason. A fresh Insert dialog states the
+  reason but marks no case until something is done in it.
 - **Tools → Check what this copy reveals…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
   lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
   `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by
