@@ -2,6 +2,7 @@
 // Serve this repository on your own computer, so the demos run exactly as they will on GitHub Pages:
 //   npm run demo            → http://localhost:4321/demo/  (and opens it in your browser)
 //   npm run demo -- 8080    → on another port
+//   npm run demo -- -v      → also says which folder it serves (DRAFT_VERBOSE=1 does the same)
 // Plain Node, no dependencies. Only your computer can reach it (it listens on 127.0.0.1).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -11,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 // DRAFT_ROOT: bin/serve runs a copy of this from outside the repository, on whichever branch is checked out.
 const root = path.resolve(process.env.DRAFT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
-const port = Number(process.argv[2]) || 4321;
+const args = process.argv.slice(2);
+const verbose = Boolean(process.env.DRAFT_VERBOSE) || args.some(a => a === '-v' || a === '--verbose');
+const port = Number(args.find(a => /^\d+$/.test(a))) || 4321;
 const page = (process.env.DRAFT_PAGE || '/demo/').replace(/^(?!\/)/, '/');   // the page to open first
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -43,7 +46,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, '127.0.0.1', () => {
   const url = `http://localhost:${port}${page}`;
-  console.log(`draft.inator demos: ${url}\nServing ${root}. Press Ctrl+C to stop.`);
+  console.log(verbose ? `draft.inator demos: ${url}\nServing ${root}. Press Ctrl+C to stop.` : `${url}   (Ctrl+C to stop)`);
   if (!process.env.NO_OPEN) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
     execFile(opener, [url], () => {});   // if there's no browser to open, the address above is enough

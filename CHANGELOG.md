@@ -18,6 +18,12 @@
   `src/editor/close.js`; demo `?host=close` (`&context=page`, `&context=inline`); tests: `test/close.test.js` and
   `test/browser/close.check.cjs`.
 
+- **`./bin/serve` says less.** A run prints only "#N title (commit)", what to look for, and the address with "(Ctrl+C
+  to stop)"; a clean Ctrl+C prints nothing. The step lines ("Opening the page…", "Fetching…", "Ready.", "Serving
+  <folder>", "Back on main.") come back with `-v` or `--verbose`. Problems and warnings print as before, and GitHub out
+  of reach now says so. `bin/setup` is silent from `bin/serve` when nothing is missing (it still asks before
+  installing); `scripts/serve.js` prints just the address (`-v` or `DRAFT_VERBOSE=1` for the old lines). Tooling only.
+
 - **A host can name the editable text** (#202, from test.inator; a new option, for Randal to approve). mountEditor's
   `textLabel` (such as `'Notes'`) is the accessible name of the control a writer types in, in the plain text box and
   in Tidy view alike, and kept when Tidy is turned off and on. It is apart from the badge (`label`) and the preview's
