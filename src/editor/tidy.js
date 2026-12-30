@@ -253,6 +253,15 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
           open(c.from); return true;
         } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) },
         ...['Left', 'Right', 'Up', 'Down'].map(d => ({ key: 'Shift-Alt-Arrow' + d, run: v => keyMove(v, d.toLowerCase()) }))])),
+        // Redo is ⌘⇧Z (Ctrl+Shift+Z) whatever case the key reports. With Caps Lock on (or a key sent as "z" with
+        // Shift held), CodeMirror's keymap reads Shift+z as plain "z" and runs Undo: Redo after Undoing a Revert then
+        // undid the typing before it as well.
+        Prec.highest(EditorView.domEventHandlers({ keydown: (e, v) => {
+          if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return false;
+          e.preventDefault();
+          cm.redo(v);
+          return true;
+        } })),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
