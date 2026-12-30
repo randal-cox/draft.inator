@@ -770,6 +770,394 @@
       ],
       "saved": "{access audience:reviewer}\nWithheld.\n{access otherwise}\nWe thank Ada Quinn.\n",
       "export": "refused"
+    },
+    {
+      "name": "full-width braces fold to a marker: a near miss, left out to its end, never text",
+      "host": "paper",
+      "source": "A.\n\n｛access audience:reviewer｝\nSecret.\n\nMore secret.\n｛access end｝\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "a marker line with a full-width closing brace is a near miss, left out to its end",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer｝\nSecret.\n\nMore secret.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "stray closers {end access}, {/access}, and {/access studio} are problems, never text",
+      "host": "paper",
+      "source": "A.\n\n{end access}\n\nB.\n\n{/access}\n\nC.\n\n{/access studio}\n\nD.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n\nC.\n\nD.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 7,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 11,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "a block closed with {/access} is unclosed: everything after it is left out",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer}\nSecret.\n{/access}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n",
+      "problems": [
+        {
+          "code": "unclosed",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 5,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "an unknown option on a block opener is a problem: the passage is left out, never its otherwise part",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer | x:1}\nSecret.\n{access otherwise}\nOther.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "unknown-option",
+          "line": 3,
+          "column": 29
+        }
+      ]
+    },
+    {
+      "name": "CRLF line endings are read as LF, and the copy keeps them",
+      "host": "paper",
+      "source": "A.\r\n\r\n{access audience:reviewer}\r\nSecret.\r\n{access otherwise}\r\nOther.\r\n{access end}\r\n\r\nB.\r\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\r\n\r\nOther.\r\n\r\nB.\r\n",
+      "problems": []
+    },
+    {
+      "name": "CR line endings are read as LF, and the copy keeps them",
+      "host": "paper",
+      "source": "A.\r\r{access audience:reviewer}\rSecret.\r{access otherwise}\rOther.\r{access end}\r\rB.\r",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\r\rOther.\r\rB.\r",
+      "problems": []
+    },
+    {
+      "name": "a problem in a CRLF text is located by its lines",
+      "host": "paper",
+      "source": "A.\r\n\r\n{Access audience:reviewer}\r\nSecret.\r\n{access end}\r\n\r\nB.\r\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\r\n\r\nB.\r\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "earlier spellings in another case are problems, and what they hold is left out",
+      "host": "paper",
+      "source": "A.\n\n{Only members}\nFor members.\n{OTHERWISE}\nFor everyone.\n{End only}\n\nB.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "earlier-spelling",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "earlier-spelling",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "code": "earlier-spelling",
+          "line": 7,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "an escaped brace is literal text: \\{access …} is not a passage (Markdown shows it)",
+      "host": "paper",
+      "source": "Write \\{access audience:reviewer} on a line of its own to start a passage.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "Write \\{access audience:reviewer} on a line of its own to start a passage.\n",
+      "problems": []
+    },
+    {
+      "name": "a footnote used inside a restricted part but defined outside it: kept in the copy, and the check lists it",
+      "host": "paper",
+      "source": "A.\n\n{access audience:reviewer}\nReviewers read a remark.[^r]\n{access end}\n\n[^r]: A remark for reviewers only.\n",
+      "context": {
+        "audience": "public",
+        "medium": "web"
+      },
+      "text": "A.\n\n[^r]: A remark for reviewers only.\n",
+      "problems": [],
+      "reveals": [
+        "footnote"
+      ]
+    },
+    {
+      "name": "bare twin: a block matches (OR within the default condition)",
+      "host": "groups",
+      "source": "A.\n\n{access members, studio}\nFor members and the studio.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "studio"
+      },
+      "text": "A.\n\nFor members and the studio.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "bare twin: no value matches, so otherwise",
+      "host": "groups",
+      "source": "A.\n\n{access members, studio}\nFor members and the studio.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n\nEveryone else.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "bare twin: a block with no otherwise and no match leaves one blank line",
+      "host": "groups",
+      "source": "A.\n\n{access members}\nFor members.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "bare twin: an unknown value with otherwise present: omitted, never otherwise",
+      "host": "groups",
+      "source": "A.\n\n{access donors}\nFor donors.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "unknown-value",
+          "line": 3,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "name": "bare twin: a missing context condition with no declared default is an error",
+      "host": "groups",
+      "source": "A.\n\n{access members}\nFor members.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {},
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "missing-context",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "bare twin: near misses are problems, never text",
+      "host": "groups",
+      "source": "A.\n\n{Access members}\nSecret one.\n{access end}\n\n{ access members}\nSecret two.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 7,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "bare twin: full-width braces are a near miss",
+      "host": "groups",
+      "source": "A.\n\n｛access studio｝\nSecret.\n｛access end｝\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "bare twin: an unknown option on a block opener",
+      "host": "groups",
+      "source": "A.\n\n{access members | x:1}\nSecret.\n{access otherwise}\nOther.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "unknown-option",
+          "line": 3,
+          "column": 19
+        }
+      ]
+    },
+    {
+      "name": "bare twin: a stray closer leaves the block unclosed",
+      "host": "groups",
+      "source": "A.\n\n{access studio}\nSecret.\n{/access studio}\n\nB.\n",
+      "context": {
+        "groups": "staff"
+      },
+      "text": "A.\n",
+      "problems": [
+        {
+          "code": "unclosed",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "near-miss",
+          "line": 5,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "bare twin: CRLF line endings",
+      "host": "groups",
+      "source": "A.\r\n\r\n{access members}\r\nFor members.\r\n{access end}\r\n\r\nB.\r\n",
+      "context": {
+        "groups": "members"
+      },
+      "text": "A.\r\n\r\nFor members.\r\n\r\nB.\r\n",
+      "problems": []
+    },
+    {
+      "name": "bare twin: an unclosed block leaves out everything after it",
+      "host": "groups",
+      "source": "A.\n\n{access members}\nFor members.\n\nB.\n",
+      "context": {
+        "groups": "members"
+      },
+      "text": "A.\n",
+      "problems": [
+        {
+          "code": "unclosed",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "bare twin: a nested passage leaves the outer one out whole",
+      "host": "groups",
+      "source": "A.\n\n{access members}\nOuter.\n{access studio}\nInner.\n{access end}\nAfter.\n{access end}\n\nB.\n",
+      "context": {
+        "groups": "members"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "nested",
+          "line": 5,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "bare twin: earlier spellings in another case",
+      "host": "groups",
+      "source": "A.\n\n{Only members}\nFor members.\n{End Only}\n\nB.\n",
+      "context": {
+        "groups": "members"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "earlier-spelling",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "earlier-spelling",
+          "line": 5,
+          "column": 1
+        }
+      ]
     }
   ]
 }

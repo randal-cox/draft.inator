@@ -272,9 +272,21 @@ function mathAndComments(text, inCode) {
   return out;
 }
 
-const LOOKS = new RegExp(`\\{[\\s\\u00a0\\u00ad\\u200b-\\u200f\\u2060\\ufeff]*(?:${TAG}|anonymous|only)|\\{(?:otherwise|end only)\\}`, 'i');
-/** Does the text have any access passage (or an earlier spelling, or a near miss)? Cheap. */
-export const hasAccess = text => LOOKS.test(String(text ?? ''));
+const LOOKS = new RegExp(`\\{[\\s\\u00a0\\u00ad\\u200b-\\u200f\\u2060\\ufeff]*(?:${TAG}|anonymous|only|\\/[\\s\\u00a0\\u00ad\\u200b-\\u200f\\u2060\\ufeff]*${TAG}|end[\\s\\u00a0\\u00ad\\u200b-\\u200f\\u2060\\ufeff]+${TAG})|\\{[ \\t]*(?:otherwise|end[ \\t]+only)[ \\t]*\\}`, 'i');
+/** Does the text have any access passage (or an earlier spelling, or a near miss, full-width braces included)? Cheap. */
+export const hasAccess = text => { const t = String(text ?? ''); return LOOKS.test(t) || (/[^\x00-\x7f]/.test(t) && LOOKS.test(t.normalize('NFKC'))); };
+// A stretch as compatibility folding (NFKC) reads it, with the invisible characters left out and in lowercase:
+// full-width ｛access｝ reads as {access}, a no-break space as a space. For finding near misses only; never for reading.
+const folded = s => s.normalize('NFKC').replace(INVISIBLES_ONLY, '').toLowerCase();
+const INVISIBLES_ONLY = /[\u00ad\u200b-\u200f\u2028\u2029\u2060\ufeff]/g;
+// The marker a folded stretch starts with, when it is one draft.inator must not read past: an access marker not
+// written exactly, a stray closer, or an earlier spelling in any case.
+function foldedMarker(f) {
+  if (/^\{\s*access(?=[\s|}]|$)/.test(f)) return 'access';
+  if (/^\{\s*(?:\/\s*access|end\s+access)(?=[\s|}]|$)/.test(f)) return 'closer';
+  const e = /^\{\s*(only|anonymous)(?=[\s|}]|$)|^\{\s*(otherwise|end\s+only)\s*\}/.exec(f);
+  return e ? (e[1] || e[2].replace(/\s+/, ' ')) : null;
+}
 
 // The value an earlier reviewer spelling becomes: the catalog's own reviewer value when it has one.
 function reviewerSelector(cat) {
@@ -320,7 +332,7 @@ function earlierSpelling(text, at, word, line, lineStart, cat) {
  *   two markers, with the last one's line ending. A problem for an earlier spelling carries `rewrite`
  *   ({ start, end, replace }). `omit` ({ start, end }) is what a copy leaves out because of a problem outside any item.
  */
-export function parseAccess(text, cat = null) {
+function parseAccessLF(text, cat = null) {
   text = String(text ?? '');
   const items = [], problems = [];
   if (!hasAccess(text)) return { items, problems };
@@ -330,12 +342,22 @@ export function parseAccess(text, cat = null) {
   const lineOf = pos => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; } return lo; };
   const shielded = mathAndComments(text, inCode);
   const inShield = pos => shielded.some(([a, z]) => pos > a && pos < z);
-  const markerEnd = i => { const e = braceEnd(text, i); return e > 0 ? e : paragraphEnd(text, i); };
-  // A line that reads as `{access end}` once its invisible characters and case are set aside: where a near miss stops.
+  // Where a marker ends: its balanced closing brace; for one opened by a full-width brace, the first character that
+  // folds to "}" in its paragraph; else the end of its paragraph.
+  const markerEnd = i => {
+    if (text[i] !== '{') {
+      const z = paragraphEnd(text, i);
+      for (let j = i + 1; j < z; j++) if (text[j].normalize('NFKC') === '}') return j + 1;
+      return z;
+    }
+    const e = braceEnd(text, i); return e > 0 ? e : paragraphEnd(text, i);
+  };
+  // A line that reads as `{access end}` (or a closer written another way) once folded, its invisible characters and
+  // case set aside: where a near miss stops.
   const endLike = from => {
     for (let li = lineOf(from) + 1; li < lines.length; li++) {
-      const t = lines[li].replace(INVISIBLES, '').toLowerCase();
-      if (t === '{accessend}' || t === '{endonly}') return starts[li] + lines[li].length;
+      const t = lines[li].normalize('NFKC').replace(INVISIBLES, '').toLowerCase();
+      if (t === '{accessend}' || t === '{endonly}' || t === '{endaccess}' || /^\{\/access[^{}]*\}$/.test(t)) return starts[li] + lines[li].length;
     }
     return text.length;
   };
@@ -350,35 +372,41 @@ export function parseAccess(text, cat = null) {
     const c = text[i];
     if (c === '\n') { if (blankAt(text, i)) depth = 0; continue; }
     if (c === '\\') { i++; continue; }
-    if (c !== '{' && c !== '}') continue;
+    // A brace written another way (full-width ｛, small ﹛) is never a marker, but one that folds to a marker is a
+    // near miss, never text (it would show the words to every reader).
+    const wide = c > '\x7f' && c.normalize('NFKC') === '{';
+    if (c !== '{' && c !== '}' && !wide) continue;
     if (inCode(i)) continue;
     if (c === '}') { if (depth) depth--; continue; }
-    const head = headRe.exec(text.slice(i, i + 16));
+    const head = wide ? null : headRe.exec(text.slice(i, i + 16));
     const li = lineOf(i), line = lines[li], lineStart = starts[li], lineEnd = lineStart + line.length;
-    if (!head) {
-      // A near miss: `{ access …}`, `{Access …}`, or an invisible character in the word. Never read as text.
-      const squeezed = text.slice(i + 1, i + 40).replace(INVISIBLES, '').toLowerCase();
-      if (/^access/.test(squeezed) && !text.startsWith('{access', i) || text.startsWith('{access', i) && INVISIBLE.test(text[i + 7] || '')) {
-        const alone = !fenced[li] && text.slice(lineStart, i).trim() === '' && /\}[ \t]*$/.test(line);
-        const word = squeezed.replace(/^access/, '').replace(/[|}][\s\S]*$/, '');
-        const opener = alone && word !== 'otherwise' && word !== 'end';
-        const end = markerEnd(i);
-        problems.push(located(text, i, end, `This looks like {access …} but isn’t written exactly so (a space, a capital, or an invisible character in “{access”). Retype it as {access …}.`,
-          { code: 'near-miss', omit: { start: opener ? lineStart : i, end: opener ? endLike(i) : end, block: opener } }));
-        i = (opener ? endLike(i) : end) - 1; continue;
-      }
-      depth++; continue;
+    const fold = head ? null : folded(text.slice(i, i + 48));
+    const foldWord = fold && foldedMarker(fold);
+    if (!head && (foldWord === TAG || foldWord === 'closer')) {
+      // A near miss: `{ access …}`, `{Access …}`, `｛access …｝`, an invisible character in the word, or a closer
+      // written as `{/access}` or `{end access}`. Never read as text.
+      const alone = !fenced[li] && text.slice(lineStart, i).trim() === '' && /\}[ \t]*$/.test(line.normalize('NFKC'));
+      const word = fold.replace(INVISIBLES, '').replace(/^\{access/, '').replace(/[|}][\s\S]*$/, '');
+      const opener = alone && foldWord === TAG && word !== 'otherwise' && word !== 'end';
+      const end = alone ? lineEnd : markerEnd(i);
+      problems.push(located(text, i, end, foldWord === 'closer'
+        ? 'This looks like the end of an access passage, but draft.inator closes one with {access end} on a line of its own. Retype it as {access end}.'
+        : `This looks like {access …} but isn’t written exactly so (a space, a capital, a full-width brace, or an invisible character in “{access”). Retype it as {access …}.`,
+      { code: 'near-miss', omit: { start: alone ? lineStart : i, end: opener ? endLike(i) : end, block: alone } }));
+      i = (opener ? endLike(i) : end) - 1; continue;
     }
-    const word = head[1].replace(/\}$/, '');
+    if (!head && !foldWord) { if (!wide) depth++; continue; }
+    // An earlier spelling written in another case ({Only …}, {End only}) or with a full-width brace: read as one.
+    const word = head ? head[1].replace(/\}$/, '') : foldWord;
     if (word !== TAG) {
-      const rewrite = earlierSpelling(text, i, word, line, lineStart, cat);
+      const rewrite = head ? earlierSpelling(text, i, word, line, lineStart, cat) : null;
       const said = { anonymous: '{anonymous public:"…" | review:"…"}', only: '{only …}', otherwise: '{otherwise}', 'end only': '{end only}' }[word];
       const now = word === 'anonymous' ? `{access ${reviewerSelector(cat)}:"…" | otherwise:"…"}` : word === 'only' ? '{access …}' : word === 'otherwise' ? '{access otherwise}' : '{access end}';
       // What a copy leaves out: the whole marker; for {only …}, everything to its {end only} (it may be restricted).
       const omit = word === 'only' ? { start: lineStart, end: endLike(i), block: true } : word === 'anonymous' ? { start: i, end: rewrite ? rewrite.end : markerEnd(i) } : { start: lineStart, end: lineEnd, block: true };
-      problems.push(located(text, i, rewrite ? rewrite.end : i + word.length + 1,
-        `${said} is an earlier spelling: draft.inator reads ${now}.${rewrite ? ` Rewrite it as ${rewrite.replace}.` : ''}`, { code: 'earlier-spelling', spelling: true, rewrite, omit }));
-      if (rewrite && rewrite.end > i + 1) i = rewrite.end - 1; else depth++;
+      problems.push(located(text, i, rewrite ? rewrite.end : head ? i + word.length + 1 : Math.min(markerEnd(i), lineEnd),
+        `${said} is an earlier spelling${head ? '' : ' (written in another case, or with a brace written another way)'}: draft.inator reads ${now}.${rewrite ? ` Rewrite it as ${rewrite.replace}.` : ''}`, { code: 'earlier-spelling', spelling: true, rewrite, omit }));
+      if (rewrite && rewrite.end > i + 1) i = rewrite.end - 1; else if (head) depth++; else i = Math.max(i, (word === 'anonymous' ? omit.end : Math.min(markerEnd(i), lineEnd)) - 1);
       continue;
     }
     if (depth || inShield(i)) {
@@ -388,31 +416,50 @@ export function parseAccess(text, cat = null) {
     }
     const alone = !fenced[li] && text.slice(lineStart, i).trim() === '';
     const m = alone ? BLOCK_LINE.exec(line) : null;
+    // A line that is a block marker only once folded (`{access members｝`, a no-break space before `}`): a near miss
+    // that, as an opener, is left out to its end, as `｛access …｝` is.
+    const nearLine = alone && !m && BLOCK_LINE.exec(line.normalize('NFKC').replace(INVISIBLES_ONLY, ''));
+    if (nearLine) {
+      const w = nearLine[1].trim(), opener = w !== 'otherwise' && w !== 'end';
+      problems.push(located(text, i, lineEnd, 'This looks like an {access …} line but isn’t written exactly so (a full-width brace, or an invisible character). Retype it as {access …}.',
+        { code: 'near-miss', omit: { start: lineStart, end: opener ? endLike(i) : lineEnd, block: true } }));
+      i = (opener ? endLike(i) : lineEnd) - 1; continue;
+    }
     if (m) {
       const inner = m[1], options = splitOptions((m[2] || '').slice(1));
+      const optionsAt = m[2] ? lineStart + line.lastIndexOf(m[2]) : -1;
       const lineR = { start: lineStart, end: lineEnd };
       const innerAt = lineStart + line.indexOf(inner, line.indexOf('{' + TAG) + TAG.length + 1);
       const caseM = /^case[ \t]*:[ \t]*/.exec(inner);
+      // Inside a block nested in an open one (already a problem): its own case, otherwise, and end lines belong to it,
+      // so the outer block runs on to its own end and everything in it is left out together.
+      if (block?.nest) {
+        if (!caseM && inner === 'end') block.nest--;
+        i = lineEnd - 1; continue;
+      }
       if (!caseM && inner === 'otherwise') {
         if (!block) problems.push(located(text, i, lineEnd, '{access otherwise} with no {access …} line before it.', { code: 'orphan', omit: { start: lineStart, end: lineEnd, block: true } }));
         else if (block.otherwise) problems.push(located(text, i, lineEnd, 'A second {access otherwise} in one passage.', { code: 'order' }));
-        else { endPart(lineStart); block.otherwise = { line: lineR, options }; }
+        else { endPart(lineStart); block.otherwise = { line: lineR, options, optionsAt }; }
       } else if (!caseM && inner === 'end') {
         if (!block) problems.push(located(text, i, lineEnd, '{access end} with no {access …} line before it.', { code: 'orphan', omit: { start: lineStart, end: lineEnd, block: true } }));
         else {
           endPart(lineStart);
-          block.close = lineR; block.end = lineEnd; block.raw = text.slice(block.start, block.end);
+          block.close = lineR; block.closeOptions = options; block.closeOptionsAt = optionsAt; block.end = lineEnd; block.raw = text.slice(block.start, block.end);
           items.push(block); block = null;
         }
       } else {
         const selSrc = caseM ? inner.slice(caseM[0].length) : inner, selAt = innerAt + (caseM ? caseM[0].length : 0);
         const p = parseSelector(selSrc);
         const reserved = !p.error && p.terms.flatMap(t => [t.condition, ...t.values]).find(x => RESERVED.includes(x));
-        const kase = { terms: p.error ? null : p.terms, key: selSrc, keyAt: selAt, options, line: lineR, form: caseM ? 'case' : 'plain', broken: !!p.error };
+        const kase = { terms: p.error ? null : p.terms, key: selSrc, keyAt: selAt, options, optionsAt, line: lineR, form: caseM ? 'case' : 'plain', broken: !!p.error };
         if (p.error) problems.push(located(text, selAt + p.at, lineEnd, p.error, { code: 'syntax' }));
         else if (reserved) problems.push(located(text, i, lineEnd, `“${reserved}” is part of the grammar, not a condition or a value: write {access case: …}, {access otherwise}, or {access end}.`, { code: 'reserved' }));
         if (block && caseM && !block.otherwise) { endPart(lineStart); block.cases.push(kase); }
-        else if (block) problems.push(located(text, i, lineEnd, caseM ? '{access case: …} after {access otherwise}: the otherwise part comes last.' : 'Access passages can\'t be nested: close the one above with {access end} first (or start its next case with {access case: …}).', { code: caseM ? 'order' : 'nested' }));
+        else if (block) {
+          problems.push(located(text, i, lineEnd, caseM ? '{access case: …} after {access otherwise}: the otherwise part comes last.' : 'Access passages can\'t be nested: close the one above with {access end} first (or start its next case with {access case: …}).', { code: caseM ? 'order' : 'nested' }));
+          if (!caseM) block.nest = 1;
+        }
         else block = { kind: 'block', start: lineStart, cases: [kase], otherwise: null, close: null };
       }
       i = lineEnd - 1; continue;
@@ -449,6 +496,83 @@ export function parseAccess(text, cat = null) {
   return { items, problems: problems.sort((a, b) => a.start - b.start).filter(p => !seenAt.has(p.start) && seenAt.add(p.start)) };
 }
 
+// ---------- Line endings ----------
+// CR and CRLF line endings are read as LF (so `{access end}\r\n` closes a passage, and a lone CR can't hide a marker
+// line inside another), and every offset, `raw`, and value given back is in the text as written: its own bytes.
+
+// The text with LF line endings, and the way back: toOrig(p) maps an offset in it to one in the text as written, and
+// restore(s, at) puts back the endings of the line breaks that follow `at` into a string read from there.
+function lineEnds(text) {
+  if (!text.includes('\r')) return null;
+  let norm = '';
+  const drops = [], ends = new Map();
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c !== '\r') { norm += c; continue; }
+    if (text[i + 1] === '\n') { drops.push(norm.length); ends.set(norm.length, '\r\n'); i++; } else ends.set(norm.length, '\r');
+    norm += '\n';
+  }
+  const toOrig = p => {
+    if (!(p >= 0)) return p;
+    let lo = 0, hi = drops.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (drops[mid] < p) lo = mid + 1; else hi = mid; }
+    return p + lo;
+  };
+  const restore = (str, at) => {
+    if (!str.includes('\n')) return str;
+    let k = at;
+    return str.replace(/\n/g, () => { k = norm.indexOf('\n', k); if (k < 0) return '\n'; const e = ends.get(k) || '\n'; k++; return e; });
+  };
+  return { norm, toOrig, restore, slice: (a, b) => text.slice(toOrig(a), toOrig(b)) };
+}
+const OFFSET_KEYS = new Set(['start', 'end', 'keyAt', 'keyStart', 'valueStart', 'valueEnd', 'optionsAt', 'closeOptionsAt']);
+// Every offset in a result read from the LF text, mapped back to the text as written (in place, each object once).
+function toWritten(x, L, text, seen = new Set()) {
+  if (!x || typeof x !== 'object' || seen.has(x)) return;
+  seen.add(x);
+  if (Array.isArray(x)) { for (const y of x) toWritten(y, L, text, seen); return; }
+  if (typeof x.value === 'string' && Number.isInteger(x.valueStart)) x.value = L.restore(x.value, x.valueStart);
+  for (const [k, v] of Object.entries(x)) {
+    if (k === 'terms' || k === 'bound' || k === 'catalog') continue;   // a selector's own offsets, and the host's
+    if (OFFSET_KEYS.has(k) && typeof v === 'number') x[k] = L.toOrig(v);
+    else if (v && typeof v === 'object') toWritten(v, L, text, seen);
+  }
+  if (typeof x.raw === 'string') {
+    if (x.kind && Number.isInteger(x.start)) x.raw = text.slice(x.start, x.end);
+    else if (Number.isInteger(x.keyStart)) x.raw = text.slice(x.keyStart, x.valueEnd + 1);
+  }
+}
+
+/**
+ * Every access passage in a text, outside code, and every problem of syntax: nothing about the host's conditions
+ * (findAccess adds those). Merges' zones use this, so moving a page between apps never changes how it merges.
+ * CR and CRLF line endings are read as LF; offsets are in the text as written. See parseAccessLF for the shapes.
+ */
+export function parseAccess(text, cat = null) {
+  text = String(text ?? '');
+  const L = lineEnds(text);
+  if (!L) return parseAccessLF(text, cat);
+  const r = parseAccessLF(L.norm, cat);
+  toWritten(r, L, text);
+  return r;
+}
+
+/**
+ * Every access passage in a text and every problem, syntax and the host's conditions both (findAccessLF). CR and
+ * CRLF line endings are read as LF; offsets are in the text as written.
+ * @param {string} text
+ * @param {object} [host]  The host's declaration (accessCatalog).
+ * @returns {{ items, problems, catalog }}
+ */
+export function findAccess(text, host) {
+  text = String(text ?? '');
+  const L = lineEnds(text);
+  if (!L) return findAccessLF(text, host);
+  const r = findAccessLF(L.norm, host);
+  toWritten({ items: r.items, problems: r.problems }, L, text);
+  return r;
+}
+
 // Bind each selector's terms to the catalog: bare terms to the default condition; problems for what it lacks.
 function bindTerms(terms, cat, say) {
   const out = [], seen = new Set();
@@ -483,10 +607,9 @@ function bindTerms(terms, cat, say) {
  * @param {object} [host]  The host's declaration (accessCatalog).
  * @returns {{ items, problems, catalog }}
  */
-export function findAccess(text, host) {
-  text = String(text ?? '');
+function findAccessLF(text, host) {
   const cat = accessCatalog(host);
-  const { items, problems } = parseAccess(text, cat);
+  const { items, problems } = parseAccessLF(text, cat);
   const forms = cat.forms;
   const add = (it, start, end, message, extra) => { problems.push(located(text, start, end, message, extra)); it.bad = true; };
   for (const it of items) {
@@ -495,6 +618,14 @@ export function findAccess(text, host) {
     for (const u of units) {
       if (!u.terms) { u.holder.bound = null; continue; }
       u.holder.bound = bindTerms(u.terms, cat, (msg, t, code) => add(it, u.at + t.start, u.at + t.end, msg, { code, condition: t.condition, values: t.values }));
+    }
+    // Options after `|` on a block's lines: none are read yet, so each is unknown. Kept as written, and reported: a
+    // host that reads one (a later version) might show the passage differently, so it is left out until then.
+    if (it.kind === 'block') {
+      for (const o of [...it.cases, it.otherwise, it.close && { options: it.closeOptions, optionsAt: it.closeOptionsAt, line: it.close }].filter(Boolean)) {
+        if (!o.options?.length) continue;
+        add(it, o.optionsAt + 1 + /^[ \t]*/.exec(text.slice(o.optionsAt + 1))[0].length, o.line.end, `${o.options.map(x => `“${x}”`).join(', ')} ${o.options.length === 1 ? 'is an option' : 'are options'} draft.inator doesn’t read on an access line (it reads none yet), so the passage is left out of every copy. Take ${o.options.length === 1 ? 'it' : 'them'} off, or wait for a version that reads ${o.options.length === 1 ? 'it' : 'them'}; ${o.options.length === 1 ? 'it is' : 'they are'} kept as written.`, { code: 'unknown-option', options: o.options });
+      }
     }
     if (forms) {
       const used = new Set([it.kind === 'inline' ? 'inline' : it.cases.some(c => c.form === 'case') ? 'case' : 'block']);
@@ -594,12 +725,11 @@ export const explainMatch = (item, context, host) => {
  * @returns {{ text, problems, matches: Array<{ item, choice }>, segments: Array<{ from, to, at }>, conceal: Set }}
  *   `segments` maps the copy back to the source: copy [from, to) came from source offset `at` (for "Go to it").
  */
-export function resolveAccess(text, context, host) {
-  text = String(text ?? '');
+function resolveAccessLF(text, context, host) {
   const cat = accessCatalog(host);
   const ctx = readerContext(context, cat);
   const conceal = concealFor(ctx, cat);
-  const found = findAccess(text, cat);
+  const found = findAccessLF(text, cat);
   const problems = [...cat.problems, ...ctx.problems, ...found.problems];
   if (!found.items.length && !found.problems.some(p => p.omit)) return { text, problems: found.items.length || found.problems.length ? problems : [...cat.problems, ...(hasAccess(text) ? ctx.problems : [])], matches: [], segments: [{ from: 0, to: text.length, at: 0 }], conceal };
   // A reader context that can't be read leaves every passage out.
@@ -655,6 +785,28 @@ export function resolveAccess(text, context, host) {
   put(text.slice(at), at);
   const seen = new Set();
   return { text: out, problems: problems.filter(p => { const k = `${p.where || ''}${p.start}:${p.message}`; return !seen.has(k) && seen.add(k); }), matches, segments, conceal };
+}
+
+/**
+ * The text for a reader, and the problems found (resolveAccessLF). CR and CRLF line endings are read as LF; the copy
+ * keeps the text's own line endings, and every offset is in the text as written.
+ * @returns {{ text, problems, matches, segments, conceal }}
+ */
+export function resolveAccess(text, context, host) {
+  text = String(text ?? '');
+  const L = lineEnds(text);
+  if (!L) return resolveAccessLF(text, context, host);
+  const r = resolveAccessLF(L.norm, context, host);
+  let out = '';
+  const segments = [];
+  for (const g of r.segments) {
+    const piece = r.text.slice(g.from, g.to), n = g.to - g.from;
+    const back = L.norm.slice(g.at, g.at + n) === piece ? L.slice(g.at, g.at + n) : L.restore(piece, g.at);
+    segments.push({ from: out.length, to: out.length + back.length, at: L.toOrig(g.at) });
+    out += back;
+  }
+  toWritten({ problems: r.problems, matches: r.matches }, L, text);
+  return { ...r, text: out, segments };
 }
 
 /** A position in a copy, as a position in the source (resolveAccess's `segments`), or -1. With `end`, a position

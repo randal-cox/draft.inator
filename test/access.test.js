@@ -68,6 +68,8 @@ not a passage
 
 {figure /uploads/a.png | alt:"A mask" | caption:"A mask {cite bell-1992-ritual | cue:"Bell 1992"}"}
 `;
+// The same page with no option on a block line, so every copy can be made.
+const READABLE = PAGE.replace(' | color:"green"', '');
 
 test('a page with passages comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing', () => {
   for (const id of ['citation', 'figure']) {
@@ -76,8 +78,10 @@ test('a page with passages comes back byte for byte through the Cite and Figure 
     assert.equal(once, PAGE, `${id}: unchanged`);
     assert.equal(roundtripMarkdown(block, once), once, `${id}: a second pass changes nothing`);
   }
+  // The one option on a block line (color:"green") is kept as written, and reported: draft reads none yet.
   const found = findAccess(PAGE, HOST);
-  assert.deepEqual(found.problems, []);
+  assert.deepEqual(found.problems.map(p => [p.code, p.line, p.column]), [['unknown-option', 16, 33]]);
+  assert.deepEqual(findAccess(READABLE, HOST).problems, []);
   // The editor's own writer, given what it read and nothing changed, writes each inline passage as it was.
   for (const it of found.items.filter(x => x.kind === 'inline')) assert.equal(writeInline(Object.fromEntries(it.options.map(o => [o.key, o.value])), it), it.raw);
 });
@@ -161,7 +165,8 @@ test('malformed, nested, misplaced, and near-miss passages are problems, located
     ['{access audience:reviewer:"a}', /closing brace .* no opening one/],
     ['x {access audience:reviewer:"a {access audience:editor:"q"}" | otherwise:"b"} y', /can't be nested/],
     ['{access audience:reviewer}\n{access audience:reviewer:"a" | otherwise:"b"}\n{access end}', /can't be nested/],
-    ['{access audience:public}\n{access audience:editor}\n{access end}', /can't be nested/],
+    // The one {access end} closes the inner block, so the outer one runs on, unclosed (both are reported).
+    ['{access audience:public}\n{access audience:editor}\n{access end}', /never closed/],
     ['{figure /a.png | caption:"{access audience:reviewer:"x" | otherwise:"y"}"}', /inside another marker/],
     ['Maths $x {access audience:reviewer:"b"}$ here', /inside math/],
     ['<!-- {access audience:reviewer:"b"} -->', /inside math or an HTML comment/],
@@ -205,14 +210,14 @@ test('code is never read: spans and fences stay as written, for every reader', (
 });
 
 test('accessText: each reader gets their own wording; omitted text takes its space; blocks keep one blank line', () => {
-  const pub = accessText(PAGE, P, HOST), rev = accessText(PAGE, R, HOST), ed = accessText(PAGE, { audience: 'editor' }, HOST);
+  const pub = accessText(READABLE, P, HOST), rev = accessText(READABLE, R, HOST), ed = accessText(READABLE, { audience: 'editor' }, HOST);
   assert.match(pub, /^Our earlier study found a small effect/m);
   assert.match(pub, /Code is available on \[GitHub\]\(https:\/\/example\.org\/tool\)\./);
   assert.match(pub, /## Acknowledgements\n\nWe thank the Example Foundation \(grant 0000\)\.\n\nEveryone else reads this\./);
   assert.match(rev, /^An earlier study found a small effect/m);
   assert.match(rev, /Code is available\.\n/);
   assert.match(rev, /as reported, the effect holds\.\n\nAcknowledgements are withheld for review\.\n\nEveryone else reads this\.\n/);
-  assert.match(accessText(PAGE, { audience: 'reviewer', medium: 'print' }, HOST), /Reviewers on paper read this\./);
+  assert.match(accessText(READABLE, { audience: 'reviewer', medium: 'print' }, HOST), /Reviewers on paper read this\./);
   assert.ok(!/Acknowledgements\n|Example Foundation|GitHub|Our earlier/.test(rev));
   assert.match(ed, /Editors read this\./);
   for (const t of [pub, rev, ed]) assert.equal(accessText(t, R, HOST), t, 'a resolved copy has no passages left');
@@ -440,4 +445,67 @@ test('renderArticle and printDocument: a copy that conceals authors names nobody
   assert.doesNotMatch(printDocument(NAMED, settings, { render: md, author: 'Ada Quinn', access: R, conditions: HOST }), NAMES);
   assert.throws(() => printDocument('{access audience:reviewer}\nWithheld.\n', settings, { render: md, access: R, conditions: HOST }), AccessError);
   assert.doesNotThrow(() => printDocument('Plain.\n', settings, { render: md }));
+});
+
+test('leaks cms.inator found (shared cases too): folded braces, stray closers, unknown options, CR endings, earlier spellings in any case', () => {
+  const codes = (t, ctx = P) => resolveAccess(t, ctx, HOST).problems.map(p => p.code);
+  const leaks = (t, secret, ctx = P) => assert.ok(!resolveAccess(t, ctx, HOST).text.includes(secret), `${JSON.stringify(t)} shows ${secret}`);
+  // Braces written another way: full-width and small forms fold (NFKC) to a marker; the source keeps its bytes.
+  for (const [open, close] of [['\uff5b', '\uff5d'], ['\ufe5b', '\ufe5c'], ['{', '\uff5d'], ['\uff5b', '}']]) {
+    const t = `A.\n\n${open}access audience:reviewer${close}\nSecret.\n\nMore secret.\n${open}access end${close}\n\nB.\n`;
+    assert.deepEqual(codes(t), ['near-miss'], JSON.stringify(t));
+    leaks(t, 'Secret'); leaks(t, 'More secret');
+    assert.equal(resolveAccess(t, P, HOST).text, 'A.\n\nB.\n');
+  }
+  assert.deepEqual(codes('Say \uff5baccess audience:reviewer:"x"\uff5d here.'), ['near-miss']);
+  assert.equal(resolveAccess('Braces \uff5bwritten\uff5d wide are text.', P, HOST).text, 'Braces \uff5bwritten\uff5d wide are text.');
+  assert.ok(hasAccess('\uff5baccess end\uff5d') && hasAccess('{/access}') && hasAccess('{End only}'));
+  // Stray closers: problems wherever they are; one after an opener leaves the block unclosed.
+  for (const closer of ['{end access}', '{/access}', '{/access studio}', '{ /access }', '{End Access}']) {
+    assert.deepEqual(codes(`A.\n\n${closer}\n\nB.\n`), ['near-miss'], closer);
+    assert.deepEqual(codes(`A.\n\n{access audience:reviewer}\nSecret.\n${closer}\n\nTail.\n`), ['unclosed', 'near-miss'], closer);
+    leaks(`A.\n\n{access audience:reviewer}\nSecret.\n${closer}\n\nTail.\n`, 'Tail');
+  }
+  // Options after | on any block line: none are read, so each is reported; the bytes stay.
+  for (const t of ['{access audience:reviewer | x:1}\nS\n{access end}\n', '{access audience:reviewer}\nS\n{access otherwise | x:1}\nO\n{access end}\n',
+    '{access audience:reviewer}\nS\n{access end | x:1}\n', '{access case: audience:editor}\nE\n{access case: audience:reviewer | tone:"dry"}\nS\n{access end}\n']) {
+    assert.deepEqual(codes(t), ['unknown-option'], t);
+    leaks(t, 'O'); leaks(t, 'S', R);
+  }
+  // CR and CRLF: read as LF; offsets, raw, and values in the text as written; the copy keeps its endings.
+  const crlf = 'A.\r\n\r\n{access audience:reviewer:"one\r\ntwo" | otherwise:"three\r\nfour"} five.\r\n\r\n{access audience:reviewer}\r\nS\r\n{access end}\r\n';
+  const found = findAccess(crlf, HOST);
+  assert.deepEqual(found.problems, []);
+  for (const it of found.items) assert.equal(crlf.slice(it.start, it.end), it.raw);
+  assert.equal(found.items[0].options[1].value, 'three\r\nfour');
+  assert.equal(found.items[0].options[1].raw, 'otherwise:"three\r\nfour"');
+  assert.equal(accessText(crlf, P, HOST), 'A.\r\n\r\nthree\r\nfour five.\r\n');
+  assert.equal(accessText(crlf, R, HOST), 'A.\r\n\r\none\r\ntwo five.\r\n\r\nS\r\n');
+  assert.equal(accessText('Plain\r\ntext\r', P, HOST), 'Plain\r\ntext\r', 'text with no passages is byte for byte');
+  const lone = 'A.\r{access audience:reviewer}\rSecret.\r{access end}\r\rB.\r';
+  assert.equal(accessText(lone, P, HOST), 'A.\r\rB.\r', 'a lone CR ends a line, so the marker line is one');
+  const p = resolveAccess('A.\r\n\r\n{Access audience:reviewer}\r\nS\r\n{access end}\r\n', P, HOST).problems[0];
+  assert.deepEqual([p.code, p.line, p.column, p.start], ['near-miss', 3, 1, 6]);
+  assert.equal(accessZones(crlf).find(z => z.zone === 'access:audience:reviewer').start, crlf.indexOf('one'));
+  // Earlier spellings in any case: problems, and what they hold is left out.
+  for (const t of ['{Only members}\nM\n{End only}\n', '{ONLY members}\nM\n{end Only}\n', '{only members}\nM\n{Otherwise}\nO\n{END ONLY}\n']) {
+    assert.ok(codes(t).length && codes(t).every(c => c === 'earlier-spelling'), t);
+    leaks(t, 'M'); leaks(t, 'O');
+  }
+  // An escaped brace is literal text, never a passage (Markdown shows "{access …}" to readers).
+  assert.equal(accessText('Type \\{access audience:reviewer} to start.', P, HOST), 'Type \\{access audience:reviewer} to start.');
+});
+
+test('the check lists a footnote used inside a passage whose note is defined outside it', () => {
+  const t = 'A.\n\n{access audience:reviewer}\nReviewers read a remark.[^r]\n{access end}\n\n[^r]: A remark for reviewers only.\n';
+  for (const context of [P, R]) {
+    const f = checkReveals(t, { context, host: HOST }).findings.filter(h => h.rule === 'footnote' || h.rule === 'numbering');
+    assert.deepEqual(f.map(h => [h.rule, h.text]), [['footnote', '[^r]']], JSON.stringify(context));
+    assert.match(f[0].message, /line 3/);
+  }
+  const inline = 'Text{access audience:reviewer:"" | otherwise:"[^1]"}.\n\n[^1]: Funded by the Example Trust.\n';
+  assert.match(checkReveals(inline, { context: R, host: HOST }).findings.find(h => h.rule === 'footnote').message, /as a block/);
+  // A note inside the passage, or one also used outside it, is not listed.
+  assert.ok(!checkReveals('{access audience:reviewer}\nR.[^r]\n\n[^r]: In.\n{access end}\n', { context: R, host: HOST }).findings.some(h => h.rule === 'footnote'));
+  assert.ok(!checkReveals('Out.[^r]\n\n{access audience:reviewer}\nR.[^r]\n{access end}\n\n[^r]: Shared.\n', { context: R, host: HOST }).findings.some(h => h.rule === 'footnote'));
 });

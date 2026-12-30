@@ -376,7 +376,13 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     window.addEventListener('keydown', escape, true);
     announce(`Moving ${nameOf(drag.chip)}. Let go where it should go; Escape cancels.`);
   };
+  // A press on a chip that was let go somewhere else (over the toolbar, outside the window), or lost to a scroll or a
+  // switch of window, must not linger: the next ordinary click would be taken as its release and open the chip's form
+  // (#196, an Access opener under the line above it). A fresh press, a release outside the text, a canceled pointer,
+  // and the window losing focus each end a press that hasn't become a drag.
+  const stale = () => { if (drag && !drag.started) endDrag(); };
   view.contentDOM.addEventListener('pointerdown', e => {
+    if (drag && !drag.started) endDrag();
     if (drag || (e.button !== 0 && e.pointerType === 'mouse')) return;
     const el = e.target.closest && e.target.closest('.di-tidy-chip');
     if (!el || !view.state.field(tidyOn)) return;
@@ -409,6 +415,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     const d = drag;
     if (!d.started) {
       endDrag();
+      // A click is a press and a release on the same chip: let go anywhere else, it is the text's, not the chip's.
+      const on = e.target.closest && e.target.closest('.di-tidy-chip');
+      if (on !== d.el && !(on && d.el && !d.el.isConnected && Number(on.dataset.from) === d.chip.from)) return;
       // A click (or a tap): its form opens, as before.
       view.dispatch({ selection: { anchor: d.chip.from } });
       open(d.chip.from);
@@ -426,6 +435,12 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     announce(`Moved ${t.whole ? 'the whole box' : nameOf(d.chip)} ${whereNow(r.text, r)}.`);
   });
   view.contentDOM.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(); });
+  // The text is in a shadow root: a window listener sees its host as the target, so ask the event's path.
+  const outside = e => { if (drag && e.pointerId === drag.id && !(e.composedPath?.() || [e.target]).includes(view.contentDOM)) stale(); };
+  window.addEventListener('pointerup', outside, true);
+  window.addEventListener('pointercancel', outside, true);
+  window.addEventListener('blur', stale);
+  view.contentDOM.addEventListener('blur', stale);
 
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
@@ -586,6 +601,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     /** Take CodeMirror down: its own listeners on the document and window, and its observers (editor.destroy()). */
     destroy() {
       if (drag) endDrag();   // its Escape listener is on the window
+      window.removeEventListener('pointerup', outside, true);
+      window.removeEventListener('pointercancel', outside, true);
+      window.removeEventListener('blur', stale);
       clearTimeout(noteTimer); clearTimeout(tipTimer);
       for (const k of Object.keys(listeners)) delete listeners[k];
       view.destroy();

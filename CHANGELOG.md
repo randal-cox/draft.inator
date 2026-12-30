@@ -8,6 +8,22 @@
   keeps them and puts the placeholder after; one Undo step as before. Code spans are unchanged. Changes nothing a
   block reads or writes. New pure `src/editor/inline-wrap.js`; tests: `test/inline-wrap.test.js`.
 
+- **Access conditions: follow-ups** (**changes what a block reads; data contract, additive; Randal's to merge**).
+  Leaks cms.inator found running the shared cases, each now a located problem that fails closed: markers that read as
+  `{access …}` only after NFKC folding (full-width `｛access …｝`, a full-width closing brace) and stray closers
+  (`{end access}`, `{/access}`, `{/access studio}`) are `near-miss`; an option after `|` on a block line is
+  `unknown-option` (it was kept and ignored); earlier spellings are found in any case (`{Only …}`, `{End only}`); a
+  block nested in an open one keeps its own lines, so the outer one is left out to its own end. CR and CRLF line
+  endings are read as LF, with offsets, values, and the copy in the text's own bytes. The data contract says
+  `\{access …}` is literal text. Check what this copy reveals lists a footnote used only inside a passage whose note
+  is defined outside it (rule `footnote`). New shared cases, with bare-form twins of the block cases and a note that
+  hosts may differ in blank lines. The Access dialog keeps focus on a value ticked from the keyboard. Tidy view: a
+  press on a chip let go elsewhere no longer turns the next click on the line before it into opening its dialog
+  (#196). The Access bar shows only with passages or problems, with **Wording in this copy** and **Passages that
+  can't be read** disclosures (#197). Proofread shows the Access bar's copy: its inline wording is prose in its
+  sentence, other copies' parts are kept or absent (#195). Tests: `test/access.test.js`, `test/access-cases.test.js`,
+  `test/proofread.test.js`, `test/browser/access.check.cjs`, and the new `test/browser/proofread.check.cjs`.
+
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
   well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone
   that also takes an image dragged from the computer, with a drag-over state ("Drop to upload"). A dropped image goes

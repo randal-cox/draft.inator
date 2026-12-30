@@ -977,7 +977,11 @@ mountEditor(root, {
   passage. Print, Pages, File → Export → HTML, File → Download this copy (.md), the status line, Tools → Count…, the
   limit meter, and Find's **This copy** follow it. While a passage can't be read, the bar turns to a warning saying
   where, the passage is left out of the preview, and Print, Export → HTML, and the download refuse. Saving keeps the
-  exact source. `editor.access` reads or sets the bar's values.
+  exact source. `editor.access` reads or sets the bar's values. The bar shows only for a page with passages or
+  problems (#197). Under its note, two disclosures: **Wording in this copy**, each passage by line with the wording
+  this copy reads, why, and who reads the other wording (named, not shown), and **Passages that can't be read**,
+  each located, without the rewritings (which could quote the other wording). Each list scrolls on its own and from
+  the keyboard; at narrow widths the bar wraps.
 - **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
   **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
   comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
@@ -2003,9 +2007,14 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
 - **Nothing guessed.** If a kept piece is deleted, copied, moved, or changed, that box is marked at once and is not
   written back; **Restore this paragraph** puts it back as it was. Done asks once more before leaving with marked
   boxes, then writes the rest. **Discard changes** leaves without writing.
+- **Access passages** (#195): with the app's access conditions, Proofread shows the copy the Access bar shows. An
+  inline passage's wording for that copy is prose in its sentence, its markers and other wordings non-editable
+  marks kept exactly; what is typed there is written quoted (`"`, `\`, and braces escaped). A block's parts that
+  copy doesn't read aren't shown, so a reviewer copy has no author branch. Choose another copy in the bar to proofread
+  its wording. Without access conditions, a passage is one kept piece, as before.
 - Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
   into a page (no data-contract change).
-- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`).
 
 ## Importing a Word file
 

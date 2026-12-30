@@ -21,7 +21,8 @@ export const REVEAL_RULES = Object.freeze({
   section: 'Acknowledgements, funding, and similar sections',
   site: 'The writers’ own sites',
   field: 'Front-matter fields this copy conceals',
-  numbering: 'Numbering in this copy'
+  numbering: 'Numbering in this copy',
+  footnote: 'Footnotes whose note is outside their passage'
 });
 
 // Phrases that say "we wrote this before". Each a whole-phrase rule; case doesn't matter.
@@ -221,6 +222,23 @@ export function checkReveals(text, o = {}) {
       if (def ? !rm.has(id) && marks(text).has(id) : !rd.has(id) && defs(text).has(id))
         out.push({ rule: 'numbering', start: m.index, end: m.index + m[0].length, text: m[0], message: def ? `Footnote ${id}’s note stays in this copy, but the text that refers to it is left out.` : `Footnote ${id} is referred to in this copy, but its note is left out.`, fix: null });
     }
+  }
+
+  // Footnotes used only inside an access passage whose note is defined outside it: every copy that leaves the passage
+  // out still carries the note, which can say what the passage withholds. Found for every copy, not only this one.
+  const isDef = (t, i) => /^\[\^[^\]\s]+\]:/.test(t.slice(i)) && (i === 0 || t[i - 1] === '\n');
+  const footRefs = [...text.matchAll(/\[\^([^\]\s]+)\]/g)].filter(m => !inCode(m.index)).map(m => ({ id: m[1], at: m.index, end: m.index + m[0].length, def: isDef(text, m.index) }));
+  const partsOf = it => (it.kind === 'inline' ? it.options.map(o => [o.valueStart, o.valueEnd])
+    : [...it.cases.map(c => c.part), it.otherwise?.part].filter(Boolean).map(p => [p.start, p.end]));
+  for (const def of footRefs.filter(r => r.def)) {
+    const uses = footRefs.filter(r => !r.def && r.id === def.id);
+    if (!uses.length) continue;
+    const it = found.items.find(x => uses.every(u => u.at >= x.start && u.end <= x.end) && partsOf(x).some(([a, z]) => uses.some(u => u.at >= a && u.end <= z)));
+    if (!it || (def.at >= it.start && def.at < it.end)) continue;
+    // Said once: this replaces the numbering finding for the same note.
+    for (let k = out.length - 1; k >= 0; k--) if (out[k].rule === 'numbering' && out[k].start === def.at) out.splice(k, 1);
+    const line = text.slice(0, it.start).split('\n').length;
+    out.push({ rule: 'footnote', start: def.at, end: def.end, text: text.slice(def.at, def.end), message: `Footnote ${def.id} is used only inside the access passage at line ${line}, but its note is defined outside it, so copies that leave that wording out still carry the note. ${it.kind === 'inline' ? 'Write the passage as a block, with the note inside the part that uses it.' : 'Move the note inside the passage, into the part that uses it.'}`, fix: null });
   }
 
   const order = Object.keys(REVEAL_RULES);

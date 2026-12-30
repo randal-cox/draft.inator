@@ -1128,7 +1128,8 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   brace that isn't part of one is written `\{` or `\}`. A pipe inside quotes is text. A value is one paragraph.
   Inline wording is always quoted (a qualified selector has colons of its own).
 - **Options** on a block's marker lines after a `|` (`{access case: audience:editor | color:"green"}`) are kept as
-  written; none are read yet.
+  written, but none are read yet, so each is a problem (`unknown-option`) and the passage is left out of every copy:
+  a later version that reads one could show the passage differently, so no copy guesses.
 - **Fails closed.** Each of these is a problem, located by line and column, with a stable `code`; a passage with one
   is **left out for every reader, never replaced by its otherwise part**, and no copy is made while any remains
   (`accessText()` throws `AccessError`): malformed syntax (`syntax`), an unclosed passage (`unclosed`), nesting
@@ -1137,17 +1138,30 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   duplicate selector (`duplicate`), a condition or value the host doesn't declare (`unknown-condition`,
   `unknown-value`), a bare value with no default condition (`bare-without-default`) or one that is a condition's id
   (`bare-clash`), a form the host doesn't accept (`form`), a condition the reader context lacks with no declared
-  default (`missing-context`), a near miss such as `{Access …}`, `{ access …}`, or an invisible character in the
-  marker (`near-miss`, left out to its `{access end}`), and an earlier spelling (`earlier-spelling`). Problems with
+  default (`missing-context`), a near miss such as `{Access …}`, `{ access …}`, an invisible character in the
+  marker, or a marker that reads as one only after compatibility folding (NFKC: full-width `｛access …｝`, a small
+  `﹛`, a no-break space), each left out to its `{access end}` (`near-miss`), a stray closer such as `{end access}`,
+  `{/access}`, or `{/access studio}` (`near-miss`; after an opener, that block is also `unclosed`), an option after
+  `|` on a block's line (`unknown-option`), and an earlier spelling in any case, `{Only …}` or `{End only}` included
+  (`earlier-spelling`). Folding is used only to find these: what is read is the text as written. Problems with
   the host's declaration (`catalog`) or the reader context (`context`) leave every passage out. Code (fenced or a
-  span) is never read. Saving the exact source always works, so a moved page can be repaired.
+  span) is never read. Saving the exact source always works, so a moved page can be repaired. A block opened inside
+  an open one (`nested`) keeps its own lines, so the outer block runs on to its own `{access end}` and is left out
+  whole.
+- **Line endings.** CR and CRLF line endings are read as LF, so `{access end}\r\n` closes a passage and a lone CR
+  ends a line. Offsets, `raw`, values, and problems' lines and columns are in the text as written, and a copy keeps
+  the text's own line endings, byte for byte.
+- **`\{access …}` is literal text.** A backslash before the brace makes it text, never a passage, so a page can show
+  the syntax. Markdown then shows `{access …}` to every reader: it is not a way to hide words.
 - **Layout of what's left.** A block's marker lines go, each with its line ending; a block that shows nothing goes
   with one of the blank lines around it. An inline passage that reads nothing takes the space before it when a space
   or punctuation follows. Text with no passages is returned byte for byte, and a resolved copy has no passages left,
   so a second pass changes nothing.
 - **Numbering per copy.** Figures, tables, equations, and footnotes are numbered in each copy as if the other
   passages weren't there. A `{ref …}` to a label the copy leaves out points at nothing; "Check what this copy
-  reveals" lists it, and a footnote whose marker and note are split across a passage boundary.
+  reveals" lists it, and a footnote whose marker and note are split across a passage boundary. It also lists, for
+  every copy, a footnote used only inside a passage whose note is defined outside it: copies that leave the passage
+  out still carry the note (rule `footnote`).
 - **A copy as a file** (`accessCopy`, the editor's File → Download this copy) is the body only: the front matter left
   out and every comment taken out, for every reader.
 - **Not access control.** Choosing a copy in an editor hides nothing from anyone with the source. A host that keeps
@@ -1228,6 +1242,13 @@ problems.
   rewriting. #134's unreleased `access.groups`, `access.acceptEarlier`, `audiences`, `anonymity`, and
   `insert.anonymous` are gone (now `access.conditions`, the Access bar, `access.identity`, and `insert.access`). The
   shared cases are `test/fixtures/access-cases.json`.
+- Next version (follow-ups to the above, from cms.inator running the shared cases; each fails closed): markers that
+  read as `{access …}` only after NFKC folding (full-width braces) and stray closers (`{end access}`, `{/access}`,
+  `{/access studio}`) are `near-miss`; an option on a block line is `unknown-option` (before, kept and ignored); CR
+  and CRLF endings are read as LF with the text's own bytes kept; earlier spellings are found in any case; a nested
+  block's own lines stay with it, so the outer block is left out to its own end; `\{access …}` is documented as
+  literal text; and the reveals check's `footnote` rule. New shared cases, including bare-form twins of the block
+  cases.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store

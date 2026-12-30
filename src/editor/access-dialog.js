@@ -88,7 +88,11 @@ export function openAccessDialog(editor, passage, host, view = null) {
     for (const c of conds) { const v = s.picked.get(c.id); if (v?.size) terms.push({ condition: c.id, values: [...c.values.keys()].filter(x => v.has(x)), qualified: !(bare && c.id === cat.defaultCondition) }); }
     return [selectorText(terms), selectorText(s.kept)].filter(Boolean).join(' ');
   };
+  // Redrawing the cases replaces their controls: the one that had focus (a value just ticked from the keyboard) gets it
+  // back, by its id, with its text selection, so focus never drops to the page.
   function drawCases() {
+    const had = casesBox.contains(document.activeElement) ? document.activeElement : null;
+    const keep = had && { id: had.id, sel: 'selectionStart' in had && had.type !== 'checkbox' ? [had.selectionStart, had.selectionEnd] : null, ring: had.classList.contains('di-ring') };
     casesBox.replaceChildren();
     state.forEach((s, i) => {
       const legendId = `di-access-${n}-case-${i}`;
@@ -120,6 +124,14 @@ export function openAccessDialog(editor, passage, host, view = null) {
         el('div', { class: 'di-access-field' }, [el('label', { for: tid, text: 'They read' }), area]),
         remove]));
     });
+    if (keep?.id) {
+      const back = [...casesBox.querySelectorAll('[id]')].find(x => x.id === keep.id);
+      if (back) {
+        back.focus({ preventScroll: true });
+        if (keep.ring) back.classList.add('di-ring');
+        if (keep.sel) try { back.setSelectionRange(...keep.sel); } catch { /* not a text box */ }
+      }
+    }
   }
   const written = () => {
     const cases = state.map(s => ({ selector: selectorOf(s), text: s.text, options: s.options }));

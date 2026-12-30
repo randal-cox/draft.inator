@@ -163,3 +163,29 @@ test('fuzz: random edits to prose never touch a kept piece, and each lands where
     }
   }
 });
+
+test('access passages: the wording of one copy is prose in its sentence; markers and other wordings are kept (#195)', async () => {
+  const { resolveAccess } = await import('../src/editor/access.js');
+  const { accessForProofread } = await import('../src/editor/proofread.js');
+  const HOST = { conditions: [{ id: 'audience', default: 'public', values: [{ id: 'public' }, { id: 'reviewer' }, { id: 'author' }] }] };
+  const text = 'The {access audience:reviewer:"recent study" | otherwise:"our \\"recent\\" study"} found an effect.\n\n'
+    + '{access audience:reviewer}\n{access otherwise}\nA. Author and B. Author\n\nExample Universty\n{access end}\n';
+  const view = ctx => proseBlocks(text, { access: accessForProofread(resolveAccess(text, ctx, HOST)) });
+  // The author's copy: the otherwise wording and both byline paragraphs, each its own block.
+  const pub = view({ audience: 'author' });
+  assert.deepEqual(pub.map(b => b.prose.map(p => p.text).join('')), ['The our recent study found an effect.', 'A. Author and B. Author', 'Example Universty']);
+  // The reviewer's copy: the reviewer wording; the byline is absent.
+  const rev = view({ audience: 'reviewer' });
+  assert.deepEqual(rev.map(b => b.prose.map(p => p.text).join('')), ['The recent study found an effect.']);
+  // A change in the wording is written in place, quoted; the markers and the other wording keep their bytes; one step.
+  const edit = (blocks, fn) => blocks.flatMap(b => blockEdits(b, { ...shownAs(b), gaps: shownAs(b).gaps.map(fn) }).edits);
+  const r1 = applyEdits(text, edit(rev, g => g.replace('recent study', 'recent "large" study')));
+  assert.equal(r1, text.replace('reviewer:"recent study"', 'reviewer:"recent \\"large\\" study"'));
+  assert.equal(resolveAccess(r1, { audience: 'reviewer' }, HOST).text.split('\n')[0], 'The recent "large" study found an effect.');
+  const r2 = applyEdits(text, edit(pub, g => g.replace('Universty', 'University')));
+  assert.equal(r2, text.replace('Universty', 'University'));
+  assert.ok(oneReplacement(text, edit(pub, g => g.replace('Universty', 'University').replace('effect', 'affect'))));
+  // Nothing changed writes nothing; without the access option the passage is one kept piece, as before.
+  assert.deepEqual(edit(rev, g => g), []);
+  assert.equal(proseBlocks(text)[0].prose.map(p => p.text).join('|'), 'The | found an effect.');
+});

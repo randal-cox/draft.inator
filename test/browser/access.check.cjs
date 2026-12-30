@@ -10,7 +10,10 @@
 // editor.accessText() give the same text; Find's "This copy" searches the bar's copy. On ?sample=access: the
 // reviewer copy names nobody (no comment highlights, no comment authors, no other wording in the preview, Export →
 // HTML, or the download) and counts its own words, and editor + print shows the passage for both. A passage that
-// can't be read stops Print, Export → HTML, and the download, while the text itself is kept. Synthetic text only.
+// can't be read stops Print, Export → HTML, and the download, while the text itself is kept. The Access dialog keeps
+// focus on a value ticked from the keyboard; a click on the line before an Access block edits that line, even after a
+// press on the opener was let go elsewhere (#196); and the bar shows only with passages, with this copy's wording
+// and its problems in disclosures (#197). Synthetic text only.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -227,6 +230,115 @@ const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-con
     assert.match(await page.locator('.di-status').innerText(), /HTML export not made/);
     // The exact source is kept as written, so it can be saved and repaired.
     assert.match(await page.evaluate(() => window.draftEditor.text), /\{access audience:reviewer:"x"\n$/);
+  });
+
+  // A fresh editor page holding `text` (Tidy view, the demo's conditions).
+  const fresh = async (text, query = '') => {
+    const p = await context.newPage();
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto(BASE + '?versions=off' + query, { waitUntil: 'networkidle' });
+    await p.waitForFunction(() => window.draftEditor);
+    await p.evaluate(async t => { await window.draftEditor.ready; window.draftEditor.text = t; }, text);
+    return p;
+  };
+  const deepActive = p => p.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a ? { id: a.id, checked: a.checked } : null; });
+
+  await check('the Access dialog: a value ticked from the keyboard keeps focus after the cases redraw', async () => {
+    const p = await fresh('Most lines were louder.\n');
+    await p.evaluate(() => { const v = document.querySelector('.di-tidy-host').tidyView; v.dispatch({ selection: { anchor: 0, head: 'Most lines'.length } }); });
+    await choose(p, 'Insert', 'Access…');
+    const dialog = p.locator('dialog.di-access-dialog');
+    await dialog.waitFor();
+    const reviewer = dialog.getByLabel('Reviewer', { exact: true });
+    await reviewer.focus();
+    await p.keyboard.press('Space');
+    const id = await reviewer.getAttribute('id');
+    assert.deepEqual(await deepActive(p), { id, checked: true }, 'focus stays on the box just ticked');
+    await p.keyboard.press('Tab');
+    const next = await deepActive(p);
+    assert.match(next.id, /-audience-editor$/, 'Tab goes on to the next value');
+    await p.keyboard.press('Space');
+    assert.deepEqual(await deepActive(p), { id: next.id, checked: true });
+    await p.keyboard.press('Space');
+    assert.deepEqual(await deepActive(p), { id: next.id, checked: false }, 'and unticking it too');
+    assert.equal(await dialog.locator('output').innerText(), '{access audience:reviewer:"Most lines"}');
+    await p.keyboard.press('Escape');
+    await p.close();
+  });
+
+  for (const gap of ['', '\n']) {
+    await check(`#196: a click on the sentence just before an Access block edits the sentence${gap ? ' (a blank line between)' : ''}, even after a press on the opener let go elsewhere; the opener still opens`, async () => {
+      const text = `This is an ordinary sentence.\n${gap}{access audience:reviewer}\nReviewer text.\n{access end}\n`;
+      const p = await fresh(text);
+      const at = word => p.evaluate(w => { const v = document.querySelector('.di-tidy-host').tidyView; const c = v.coordsAtPos(v.state.doc.toString().indexOf(w) + 2); return { x: c.left + 1, y: (c.top + c.bottom) / 2 }; }, word);
+      const head = () => p.evaluate(() => document.querySelector('.di-tidy-host').tidyView.state.selection.main.head);
+      const opener = p.locator('.di-tidy-host .di-tidy-access').first();
+      const ob = await opener.boundingBox();
+      // A stationary click on the sentence.
+      let c = await at('ordinary');
+      await p.mouse.click(c.x, c.y);
+      await p.waitForTimeout(200);
+      assert.equal(await p.locator('dialog[open]').count(), 0, 'no dialog after a click on the sentence');
+      assert.ok(await head() < 'This is an ordinary sentence.'.length, 'the caret is in the sentence');
+      // A press on the opener, let go over the menu bar (no move inside the text), then a click on the sentence.
+      const bar = await p.locator('.di-menubar').boundingBox();
+      await p.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2);
+      await p.mouse.down();
+      await p.mouse.move(bar.x + bar.width - 20, bar.y + bar.height / 2);
+      await p.mouse.up();
+      c = await at('sentence');
+      await p.mouse.click(c.x, c.y);
+      await p.waitForTimeout(300);
+      assert.equal(await p.locator('dialog[open]').count(), 0, 'the stale press on the chip is not finished by this click');
+      assert.ok(await head() < 'This is an ordinary sentence.'.length, 'the caret is in the sentence');
+      await p.keyboard.type('Z');
+      const now = await p.evaluate(() => window.draftEditor.text);
+      assert.ok(now.split('\n')[0].includes('Z'), 'typing edits the sentence');
+      assert.equal(now.slice(now.indexOf('\n')), text.slice(text.indexOf('\n')), 'the passage is untouched');
+      // A press and release on the opener still opens it.
+      await opener.click();
+      await p.locator('dialog.di-access-dialog').waitFor({ timeout: 3000 });
+      await p.keyboard.press('Escape');
+      await p.close();
+    });
+  }
+
+  await check('#197: the Access bar shows only with passages or problems, lists this copy\'s wording and who reads the rest, and its problems without rewritings', async () => {
+    const p = await fresh('Plain text, with no passages.\n');
+    const bar = p.locator('.di-access-bar');
+    assert.equal(await bar.isHidden(), true, 'no passages, no problems: no bar');
+    const both = 'The {access audience:reviewer:"recent study" | otherwise:"our recent study"} found an effect.\n\n{access audience:reviewer}\nReviewers read this block.\n{access otherwise}\nEveryone else reads this block.\n{access end}\n';
+    await p.evaluate(t => { window.draftEditor.text = t; }, both);
+    await bar.waitFor({ state: 'visible' });
+    const wording = bar.locator('details.di-access-wording');
+    assert.equal(await wording.locator('summary').innerText(), 'Wording in this copy (2 passages)');
+    await wording.locator('summary').click();
+    let list = await wording.locator('li').allInnerTexts();
+    assert.match(list[0], /^Line 1: reads “our recent study”\. No wording matched[\s\S]*Other wording: for Audience Reviewer\.$/);
+    assert.match(list[1], /^Line 3: reads “Everyone else reads this block\.”/);
+    assert.ok(!list.join(' ').includes('Reviewers read'), 'other wording is named, never shown');
+    await pick(p, 'audience', 'reviewer');
+    assert.equal(await p.evaluate(() => window.draftEditor.text), both, 'switching the copy leaves the text as it was');
+    list = await wording.locator('li').allInnerTexts();
+    assert.match(list[0], /^Line 1: reads “recent study”\. Reads the first wording: audience is Reviewer\. Other wording: for everyone else\.$/);
+    assert.ok(!list.join(' ').includes('our recent'));
+    assert.match(await p.locator('.di-article').innerText(), /The recent study found/);
+    assert.equal(await bar.locator('details.di-access-problems').isHidden(), true);
+    // Problems: listed in their own disclosure, located, with no rewriting (which would quote the other wording).
+    await p.evaluate(t => { window.draftEditor.text = t + '\n{anonymous public:"Our own lab" | review:"A lab"} ran it.\n'; }, both);
+    const probs = bar.locator('details.di-access-problems');
+    await probs.waitFor({ state: 'visible' });
+    assert.equal(await probs.locator('summary').innerText(), 'One passage can’t be read');
+    await probs.locator('summary').click();
+    const said = await probs.locator('li').innerText();
+    assert.match(said, /^Line 9, column 1: \{anonymous public:"…" \| review:"…"\} is an earlier spelling/);
+    assert.ok(!/Our own lab|A lab|Rewrite/.test(said), said);
+    assert.equal(await probs.locator('ol').getAttribute('tabindex'), '0', 'the list scrolls from the keyboard');
+    // A narrow window: the bar wraps, nothing runs off its side.
+    await p.setViewportSize({ width: 480, height: 820 });
+    await p.waitForTimeout(200);
+    if (await bar.isVisible()) assert.ok(await bar.evaluate(b => b.scrollWidth <= b.clientWidth + 1), 'no sideways overflow');
+    await p.close();
   });
 
   await check('no errors in the console', async () => assert.deepEqual(errors, []));

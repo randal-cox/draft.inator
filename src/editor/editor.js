@@ -1018,6 +1018,15 @@ export function mountEditor(root, options = {}) {
   // note that a view isn't access control, and the passages that can't be read. Never printed, never saved.
   const accessSelects = new Map();
   const accessNote = el('p', { class: 'di-access-note', role: 'status', 'aria-live': 'polite' });
+  // Two disclosures under it (#197): the wording this copy reads, passage by passage, with who reads the other
+  // wordings (named, never shown: the preview shows one copy); and the passages that can't be read, without the
+  // rewritings (which could quote the other wording). Each scrolls on its own, and keyboard users can scroll it.
+  const accessWordingList = el('ol', { class: 'di-access-list', tabindex: '0', 'aria-label': 'Wording in this copy' });
+  const accessWordingSum = el('summary', { text: 'Wording in this copy' });
+  const accessWording = el('details', { class: 'di-access-more di-access-wording', hidden: true }, [accessWordingSum, accessWordingList]);
+  const accessProblemList = el('ol', { class: 'di-access-list', tabindex: '0', 'aria-label': 'Passages that can’t be read' });
+  const accessProblemSum = el('summary', { text: 'Passages that can’t be read' });
+  const accessProblemBox = el('details', { class: 'di-access-more di-access-problems', hidden: true }, [accessProblemSum, accessProblemList]);
   const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar', role: 'group', 'aria-label': 'Access: which copy the preview shows' }, [
     el('strong', { class: 'di-access-title', text: 'Access' }),
     ...[...CAT.conditions.values()].map(c => {
@@ -1028,7 +1037,7 @@ export function mountEditor(root, options = {}) {
       accessSelects.set(c.id, sel);
       return el('span', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), sel]);
     }),
-    accessNote]) : null;
+    accessNote, accessWording, accessProblemBox]) : null;
   const readPane = el('div', { class: 'di-pane di-read' }, [accessBar, preview].filter(Boolean));
   const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
@@ -2124,8 +2133,10 @@ export function mountEditor(root, options = {}) {
     plain: () => setPlain(true),
     // Prose only, for Grammarly: markers, math, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
-      const { openProofread } = await import('./proofread.js');
-      openProofread({ el, root, text: source.value, at: source.selectionStart, chips: chipsIn(source.value), getText: () => source.value,
+      const { openProofread, accessForProofread } = await import('./proofread.js');
+      // With access passages, the copy the Access bar shows (#195): its wording is prose to change in its sentence.
+      const access = ACCESS_ON && hasAccess(source.value) ? accessForProofread(resolveAccess(source.value, viewContext(), ACCESS)) : null;
+      openProofread({ el, root, text: source.value, at: source.selectionStart, chips: chipsIn(source.value), getText: () => source.value, access, copyLabel: access ? viewLabel() : null,
         replace: (a, b, t, sel) => replaceAs('proofread', a, b, t, sel, {}), announce, focus: () => source.focus() });
     },
     grammarly: () => setGrammarly(grammarlyItem.getAttribute('aria-checked') !== 'true'),
@@ -2225,6 +2236,28 @@ export function mountEditor(root, options = {}) {
     const trouble = problems.length ? ` ${problems.length === 1 ? 'One access passage' : `${problems.length} access passages`} can’t be read and ${problems.length === 1 ? 'is' : 'are'} left out (first: ${first.line ? `line ${first.line}, ` : ''}${first.message}). Print and export wait until ${problems.length === 1 ? 'it is' : 'they are'} fixed.` : '';
     accessNote.textContent = `A view, not access control: anyone with the source can read every passage. ${hide.size ? `This copy conceals ${[...hide].join(', ')}. ` : ''}Your own tools (the text, Versions, Who wrote what, comments, Export → Markdown) show everything.${trouble}`;
     accessBar.classList.toggle('di-access-trouble', problems.length > 0);
+    // The bar shows only for a page with passages or problems (#197); the copy it chose stays chosen meanwhile.
+    const any = hasAccess(source.value) || problems.length > 0 || CAT.problems.length > 0;
+    accessBar.hidden = !any;
+    const res = any && hasAccess(source.value) ? resolveAccess(source.value, viewContext(), ACCESS) : { matches: [] };
+    const lineAt = at => source.value.slice(0, Math.max(0, at)).split('\n').length;
+    const short = t => { const w = String(t || '').replace(/\s+/g, ' ').trim(); return w.length > 80 ? w.slice(0, 79).trimEnd() + '…' : w; };
+    const who = (terms, other) => (other ? 'everyone else' : terms ? selectorWords(terms, CAT) : 'a selector that can’t be read');
+    accessWordingList.replaceChildren(...res.matches.map(({ item, choice }) => {
+      const units = item.kind === 'inline' ? item.options.map(opt => ({ unit: opt, terms: opt.terms, other: opt.otherwise })) : [...item.cases.map(c => ({ unit: c, terms: c.terms })), ...(item.otherwise ? [{ unit: item.otherwise, other: true }] : [])];
+      const chosen = choice.option || (choice.part && units.find(u => u.unit.part === choice.part)?.unit) || null;
+      const words = choice.option ? choice.option.value : choice.part ? source.value.slice(choice.part.start, choice.part.end) : '';
+      const rest = units.filter(u => u.unit !== chosen).map(u => who(u.terms, u.other));
+      return el('li', {}, [
+        el('strong', { text: `Line ${lineAt(item.start)}: ` }),
+        document.createTextNode(choice.kind === 'omitted' || choice.kind === 'none' ? `${choice.why}` : `reads “${short(words) || '(nothing)'}”. ${choice.why}`),
+        rest.length ? el('span', { class: 'di-access-others', text: ` Other wording: for ${rest.join('; for ')}.` }) : null]);
+    }));
+    accessWordingSum.textContent = `Wording in this copy (${res.matches.length} ${res.matches.length === 1 ? 'passage' : 'passages'})`;
+    accessWording.hidden = !res.matches.length;
+    accessProblemList.replaceChildren(...problems.map(p => el('li', { text: `${p.line ? `Line ${p.line}, column ${p.column}: ` : ''}${String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '')}` })));
+    accessProblemSum.textContent = `${problems.length === 1 ? 'One passage' : `${problems.length} passages`} can’t be read`;
+    accessProblemBox.hidden = !problems.length;
   }
   // The box the cursor is in (its opening or end line, or its text): the last thing Edit opens, so a citation or a
   // figure inside a box opens first.

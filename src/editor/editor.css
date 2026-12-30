@@ -2044,6 +2044,14 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-access-bar .di-access-note { flex-basis: 100%; margin: 0; font-size: .8rem; color: var(--di-muted); }
 .di-access-bar.di-access-trouble { background: var(--di-warn-bg); color: var(--di-warn-ink); border: 2px solid var(--di-warn-line); }
 .di-access-bar.di-access-trouble .di-access-note { color: inherit; }
+.di-access-bar[hidden] { display: none; }
+.di-access-bar .di-access-more { flex-basis: 100%; font-size: .8rem; }
+.di-access-bar .di-access-more > summary { cursor: pointer; width: fit-content; }
+.di-access-bar .di-access-list { margin: .3rem 0 0; padding-left: 1.4rem; max-height: 9rem; overflow: auto; }
+.di-access-bar .di-access-list li + li { margin-top: .2rem; }
+.di-access-bar .di-access-others { color: var(--di-muted); }
+.di-access-bar.di-access-trouble .di-access-others { color: inherit; }
+@media (max-width: 40rem) { .di-access-bar { gap: .25rem .6rem; padding: .35rem .5rem; } .di-access-bar .di-access-list { max-height: 6rem; } }
 @media print { .di-access-bar { display: none !important; } }
 .di-access-dialog .di-access-field { display: grid; gap: .25rem; margin: .6rem 0; }
 .di-access-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem .5rem; border: 1px solid var(--di-line); border-radius: 6px; background: var(--di-bg); color: var(--di-ink); resize: vertical; }
