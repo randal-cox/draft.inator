@@ -29,11 +29,13 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  * @param {boolean} [options.spellcheck=true]  Ask the browser to check spelling (and, on phones, to correct and
  *   capitalize); setSpellcheck() changes it later.
+ * @param {(text: string, from: number, to: number, typed: string) => string|null} [options.typed]  With chips on, what
+ *   typing a quote mark or a backslash writes (an inline access passage's wording escapes it); null: as typed.
  */
 /** How long the pointer rests on a chip (or the cursor before it) before its tooltip shows, in milliseconds. */
 export const TIP_DELAY = 450;
 
-export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true }) {
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true, typed = null }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
@@ -227,6 +229,14 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
         } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) },
         ...['Left', 'Right', 'Up', 'Down'].map(d => ({ key: 'Shift-Alt-Arrow' + d, run: v => keyMove(v, d.toLowerCase()) }))])),
         keymap.of([...historyKeymap, ...defaultKeymap]),
+        // A quote mark or backslash typed where `typed` writes it otherwise (inside an inline access wording: \").
+        EditorView.inputHandler.of((v, from, to, text) => {
+          if (typeof typed !== 'function' || !/["\\]/.test(text) || !v.state.field(tidyOn)) return false;
+          const t = typed(v.state.doc.toString(), from, to, text);
+          if (t == null || t === text) return false;
+          v.dispatch({ changes: { from, to, insert: t }, selection: { anchor: from + t.length }, scrollIntoView: true, userEvent: 'input.type' });
+          return true;
+        }),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');

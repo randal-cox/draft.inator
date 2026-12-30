@@ -691,18 +691,19 @@ export function concealFor(context, host) {
 export function accessChoice(item, ctx, cat) {
   const label = (c, v) => cat?.conditions?.get(c)?.values?.get(v)?.label || v;
   const reasons = bound => bound.map(t => `${cat?.conditions?.get(t.condition)?.label?.toLowerCase() || t.condition} is ${[...ctx.values.get(t.condition)].filter(v => t.values.includes(v)).map(v => label(t.condition, v)).join(' and ')}`);
-  if (item.bad) return { kind: 'omitted', why: 'Left out for every reader: the passage has a problem to fix first.' };
+  if (item.bad) return { kind: 'omitted', because: 'the passage has a problem', why: 'Left out for every reader: the passage has a problem to fix first.' };
   const units = item.kind === 'inline' ? item.options.filter(o => !o.otherwise) : item.cases;
   for (const [n, u] of units.entries()) {
     const m = selectorMatches(u.bound, ctx);
-    if (m && m.missing) return { kind: 'omitted', why: `Left out: the reader context has no ${m.missing}, and it has no default.`, missing: m.missing };
+    if (m && m.missing) return { kind: 'omitted', because: `the reader context has no ${m.missing}`, why: `Left out: the reader context has no ${m.missing}, and it has no default.`, missing: m.missing };
     if (m === true) return item.kind === 'inline'
-      ? { kind: 'option', index: n, option: u, why: `Reads the ${n ? `${ordinal(n)} wording, the first that matches` : 'first wording'}: ${reasons(u.bound).join(' and ')}.` }
-      : { kind: 'case', index: n, part: u.part, why: `${units.length > 1 ? (n ? `Case ${n + 1} matched, the first that does` : 'Case 1 matched') : 'Shown'}: ${reasons(u.bound).join(' and ')}.` };
+      ? { kind: 'option', index: n, option: u, because: reasons(u.bound).join(' and '), why: `Reads the ${n ? `${ordinal(n)} wording, the first that matches` : 'first wording'}: ${reasons(u.bound).join(' and ')}.` }
+      : { kind: 'case', index: n, part: u.part, because: reasons(u.bound).join(' and '), why: `${units.length > 1 ? (n ? `Case ${n + 1} matched, the first that does` : 'Case 1 matched') : 'Shown'}: ${reasons(u.bound).join(' and ')}.` };
   }
   const other = item.kind === 'inline' ? item.options.find(o => o.otherwise) : item.otherwise;
-  if (other) return item.kind === 'inline' ? { kind: 'otherwise', option: other, why: 'No wording matched, so the otherwise wording is read.' } : { kind: 'otherwise', part: other.part, why: `No case matched, so the otherwise part is shown.` };
-  return { kind: 'none', why: `No ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise part, so nothing is shown.` };
+  // `because`: the reason in a few words, for the Access bar's list and the preview's tint ("audience is Reviewer").
+  if (other) return item.kind === 'inline' ? { kind: 'otherwise', option: other, because: 'no wording matched (otherwise)', why: 'No wording matched, so the otherwise wording is read.' } : { kind: 'otherwise', part: other.part, because: 'no case matched (otherwise)', why: `No case matched, so the otherwise part is shown.` };
+  return { kind: 'none', because: `no ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise`, why: `No ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise part, so nothing is shown.` };
 }
 const ordinal = n => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][n] || `${n + 1}th`;
 
@@ -724,8 +725,10 @@ export const explainMatch = (item, context, host) => {
  * @param {object} host  The host's declaration (accessCatalog).
  * @returns {{ text, problems, matches: Array<{ item, choice }>, segments: Array<{ from, to, at }>, conceal: Set }}
  *   `segments` maps the copy back to the source: copy [from, to) came from source offset `at` (for "Go to it").
+ *   With `options.marks` (the editor's preview only, never a copy for a reader): each chosen wording sits between two
+ *   tokens (ACCESS_MARK_TOKEN), `shown` lists each one's `because`, and `segments` doesn't cover the tokens.
  */
-function resolveAccessLF(text, context, host) {
+function resolveAccessLF(text, context, host, { marks = false } = {}) {
   const cat = accessCatalog(host);
   const ctx = readerContext(context, cat);
   const conceal = concealFor(ctx, cat);
@@ -734,10 +737,10 @@ function resolveAccessLF(text, context, host) {
   if (!found.items.length && !found.problems.some(p => p.omit)) return { text, problems: found.items.length || found.problems.length ? problems : [...cat.problems, ...(hasAccess(text) ? ctx.problems : [])], matches: [], segments: [{ from: 0, to: text.length, at: 0 }], conceal };
   // A reader context that can't be read leaves every passage out.
   const blind = ctx.problems.length > 0 || cat.problems.length > 0;
-  const ranges = [], matches = [];
+  const ranges = [], matches = [], shown = [];
   for (const it of found.items) {
     let choice;
-    if (blind) choice = { kind: 'omitted', why: 'Left out: the reader context or the app’s conditions have a problem.' };
+    if (blind) choice = { kind: 'omitted', because: 'the reader context or the app’s conditions have a problem', why: 'Left out: the reader context or the app’s conditions have a problem.' };
     else {
       choice = accessChoice(it, ctx, cat);
       if (choice.missing) {
@@ -779,12 +782,37 @@ function resolveAccessLF(text, context, host) {
         else if (next >= text.length && /\n[ \t]*\n$/.test(before)) before = before.replace(/[ \t]*\n$/, '');
       }
     }
-    put(before, at); put(piece, pieceAt);
+    put(before, at);
+    if (marks && piece && r.item && r.choice.because) {
+      // The editor's preview only (accessMarkTokens): the chosen wording between two tokens, which renderArticle
+      // makes empty marker spans. A block's tokens sit on lines of their own after a blank line (so the part's first
+      // line keeps its meaning: a heading, a list), else at the end of the line before.
+      const n = shown.push({ because: r.choice.because, line: lineOf(text, r.item.start) }) - 1;
+      const S = `\u2045DIAS${n}\u2046`, E = `\u2045DIAE${n}\u2046`;
+      if (!r.block) out += S + piece + E;
+      else {
+        const prev = out;
+        out += (prev === '' || /\n[ \t]*\n$/.test(prev) ? `${S}\n\n` : /\n$/.test(prev) ? `${S}\n` : `\n${S}\n`) + piece + (/\n$/.test(piece) ? '' : '\n');
+        const tail = text.slice(next);
+        out += tail === '' || /^[ \t]*\n/.test(tail) ? `\n${E}\n` : `${E}\n`;
+      }
+    } else put(piece, pieceAt);
     at = next;
   }
   put(text.slice(at), at);
   const seen = new Set();
-  return { text: out, problems: problems.filter(p => { const k = `${p.where || ''}${p.start}:${p.message}`; return !seen.has(k) && seen.add(k); }), matches, segments, conceal };
+  return { text: out, problems: problems.filter(p => { const k = `${p.where || ''}${p.start}:${p.message}`; return !seen.has(k) && seen.add(k); }), matches, segments, conceal, ...(marks ? { shown } : {}) };
+}
+const lineOf = (text, at) => text.slice(0, Math.max(0, at)).split('\n').length;
+
+/** The tokens resolveAccess({ marks: true }) puts round each chosen wording (the editor's preview only). */
+export const ACCESS_MARK_TOKEN = /\u2045DIA([SE])(\d+)\u2046/g;
+/** HTML with those tokens made empty marker spans (a paragraph holding only one, just the span); `shown` from the same
+ * call names each one's reason. drawAccessMarks (editor.js) then tints the text between them. */
+export function accessMarkHTML(html, shown) {
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const span = (k, n) => { const m = shown[n]; return m ? `<span class="di-access-anchor" data-di-access="${n}" data-di-edge="${k === 'S' ? 'start' : 'end'}" data-di-why="${esc(m.because)}"></span>` : ''; };
+  return String(html).replace(/<p>\s*\u2045DIA([SE])(\d+)\u2046\s*<\/p>/g, (x, k, n) => span(k, +n)).replace(ACCESS_MARK_TOKEN, (x, k, n) => span(k, +n));
 }
 
 /**
@@ -792,10 +820,12 @@ function resolveAccessLF(text, context, host) {
  * keeps the text's own line endings, and every offset is in the text as written.
  * @returns {{ text, problems, matches, segments, conceal }}
  */
-export function resolveAccess(text, context, host) {
+export function resolveAccess(text, context, host, options) {
   text = String(text ?? '');
   const L = lineEnds(text);
-  if (!L) return resolveAccessLF(text, context, host);
+  if (!L) return resolveAccessLF(text, context, host, options);
+  // Marked for the editor's preview: the copy with LF line endings (it is only drawn, never kept).
+  if (options?.marks) return resolveAccessLF(L.norm, context, host, options);
   const r = resolveAccessLF(L.norm, context, host);
   let out = '';
   const segments = [];
@@ -980,8 +1010,22 @@ export function selectorWords(terms, host) {
   }).join(' · ');
 }
 
-/** Chips for Tidy view: an inline passage as one chip; a block's marker lines one chip each. */
+/** Chips for Tidy view: an inline passage's syntax (its wordings stay text, with an escape such as \" one small chip
+ * showing the character it stands for); a block's marker lines one chip each. */
 export function accessChips(text, found = findAccess(text)) {
+  // An escape inside a wording (\" \\ \{ \}): one chip showing what it reads as, so the words around it read whole
+  // and a quote mark in the wording is never mistaken for its end.
+  const escapeChips = (a, z) => {
+    const got = [];
+    for (let i = a; i < z - 1; i++) {
+      if (text[i] !== '\\') continue;
+      const d = text[i + 1];
+      if ('"\\{}'.includes(d)) got.push({ from: i, to: i + 2, kind: 'access-escape', fixed: true, text: d,
+        title: `${d === '"' ? 'A quote mark' : d === '\\' ? 'A backslash' : 'A brace'} in the wording, written \\${d} so it reads as text.` });
+      i++;
+    }
+    return got;
+  };
   const cat = found.catalog || accessCatalog(null);
   const words = s => { const t = String(s).replace(/\{[^{}]*\}/g, '…').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim(); return t.length > 40 ? t.slice(0, 39).trimEnd() + '…' : t; };
   const termsFor = terms => (terms || []).map(t => ({ condition: t.condition || cat.defaultCondition || null, values: t.values, labels: t.values.map(v => cat.conditions.get(t.condition || cat.defaultCondition)?.values.get(v)?.label || v), conditionLabel: cat.conditions.get(t.condition || cat.defaultCondition)?.label }));
@@ -991,7 +1035,26 @@ export function accessChips(text, found = findAccess(text)) {
     if (it.kind === 'inline') {
       const label = 'Access: ' + it.options.map(o => `${o.otherwise ? 'otherwise' : selectorWords(o.terms, cat)} “${words(o.value) || '(nothing)'}”`).join(' · ');
       const explain = explainAccess({ options: it.options.map(o => ({ otherwise: o.otherwise, terms: termsFor(o.terms), value: words(o.value) })) });
-      out.push({ from: it.start, to: it.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${label}.${trouble(it)} Click, or press Enter just before it, to change it.` });
+      const opts = it.options;
+      // Its wordings are text (so spelling, Grammarly, and Proofread read them), and only the syntax round them is
+      // chips: `{access audience:reviewer:"`, `" | otherwise:"`, and `"}` (#203). A passage that can't be read, or
+      // one whose wordings weren't found, stays one chip. The chips can't be moved: that would break the passage.
+      const split = !it.bad && opts.length && opts.every((o, k) => Number.isInteger(o.valueStart) && Number.isInteger(o.valueEnd)
+        && o.valueStart <= o.valueEnd && o.valueStart > (k ? opts[k - 1].valueEnd : it.start) && o.valueEnd < it.end);
+      if (!split) {
+        out.push({ from: it.start, to: it.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${label}.${trouble(it)} Click, or press Enter just before it, to change it.` });
+        continue;
+      }
+      const who = o => (o.otherwise ? 'otherwise' : selectorWords(o.terms, cat));
+      opts.forEach((o, k) => {
+        const from = k ? opts[k - 1].valueEnd : it.start;
+        const text = k ? `” or ${who(o)} “` : `Access: ${who(o)} “`;
+        out.push({ from, to: o.valueStart, kind: 'access-syntax', fixed: true, text, explain,
+          title: `${k ? `Or, for ${who(o)}` : `Access, for ${who(o)}`}: the wording that follows. ${label}. Click to change the passage.` });
+        out.push(...escapeChips(o.valueStart, o.valueEnd));
+      });
+      out.push({ from: opts[opts.length - 1].valueEnd, to: it.end, kind: 'access-syntax', fixed: true, text: '”', explain,
+        title: `End of access passage. ${label}. Click to change it.` });
       continue;
     }
     it.cases.forEach((c, i) => {

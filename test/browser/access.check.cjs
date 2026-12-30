@@ -62,13 +62,22 @@ const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-con
   await page.waitForFunction(() => window.draftEditor);
   await page.evaluate(async t => { await window.draftEditor.ready; window.draftEditor.text = t; }, TEXT);
 
-  await check('the Access bar: one dropdown per condition, the defaults chosen, and a note that a view is not access control', async () => {
+  await check('the Access bar: one dropdown per condition, the defaults chosen, and an ⓘ that says a view is not access control', async () => {
     const bar = page.locator('.di-access-bar');
     assert.equal(await bar.getAttribute('role'), 'group');
     assert.equal(await bar.locator('select').count(), 2);
     assert.equal(await bar.getByLabel('Audience').inputValue(), 'public');
     assert.equal(await bar.getByLabel('Medium').inputValue(), 'web');
-    assert.match(await bar.innerText(), /A view, not access control/);
+    // The disclaimer isn't in the bar's text: it is the ⓘ's title, and pressing it shows the same line (#203).
+    assert.doesNotMatch(await bar.innerText(), /A view, not access control/);
+    const info = bar.locator('button.di-access-info');
+    assert.match(await info.getAttribute('title'), /^A view, not access control: anyone with the source can read every passage/);
+    assert.equal(await info.getAttribute('aria-expanded'), 'false');
+    await info.click();
+    assert.match(await bar.locator('.di-access-note').innerText(), /A view, not access control/);
+    assert.equal(await info.getAttribute('aria-expanded'), 'true');
+    await info.press('Enter');
+    assert.equal(await bar.locator('.di-access-note').isHidden(), true);
     assert.deepEqual(await page.evaluate(() => window.draftEditor.access), { audience: 'public', medium: 'web' });
     const html = await page.locator('.di-article').innerText();
     assert.match(html, /Our earlier study found/);
@@ -80,16 +89,21 @@ const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-con
     const html = await page.locator('.di-article').innerText();
     assert.match(html, /An earlier study found/);
     assert.ok(!/Our earlier study|Example Foundation/.test(html));
-    assert.match(await page.locator('.di-access-note').innerText(), /conceals authors, comments, versions, running/);
+    assert.match(await page.locator('.di-access-info').getAttribute('title'), /conceals authors, comments, versions, running/);
     assert.equal(await page.evaluate(() => window.draftEditor.access.audience), 'reviewer');
   });
 
-  await check('Tidy view shows each passage as a chip that names the condition and values, with its sentence', async () => {
-    const chips = page.locator('.di-tidy-host').locator('.di-tidy-access');
-    assert.ok(await chips.count() >= 4);
-    assert.match(await chips.first().getAttribute('data-words'), /^Access: Audience Reviewer “An earlier study” · otherwise “Our earlier study”$/);
-    assert.match(await chips.first().getAttribute('aria-label'), /^Access: Audience Reviewer “An earlier study”.*Click/);
+  await check('Tidy view: an inline passage\'s wordings are text between syntax chips; a block\'s marker lines are chips', async () => {
+    const chips = page.locator('.di-tidy-host').locator('.di-tidy-access-syntax');
+    assert.equal(await chips.count(), 3);
+    assert.deepEqual(await chips.evaluateAll(cs => cs.map(c => c.dataset.words)), ['Access: Audience Reviewer “', '” or otherwise “', '”']);
+    assert.match(await chips.first().getAttribute('aria-label'), /Access, for Audience Reviewer.*Click/);
     assert.equal(await chips.first().getAttribute('aria-description'), 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
+    // The wordings are the line's own text (Grammarly and spelling read it); the chips are pictures, never text.
+    const line = await page.locator('.di-tidy-host .cm-line', { hasText: 'found that masks' }).first().evaluate(l => l.textContent);
+    assert.equal(line, 'An earlier studyOur earlier study found that masks change how a line is said.');
+    assert.equal(await page.locator('.di-tidy-host .di-tidy-access').count(), 3, 'the block\'s three marker lines');
+    assert.equal(await page.evaluate(() => window.draftEditor.text.split('\n')[2]), '{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"} found that masks change how a line is said.');
     await chips.first().hover();
     await page.locator('.di-tidy-tip:not([hidden])').first().waitFor({ timeout: 3000 });
     assert.match(await page.locator('.di-tidy-tip:not([hidden])').first().innerText(), /audience is Reviewer read/);
@@ -214,7 +228,7 @@ const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-con
 
   await check('a malformed passage: the bar says so, the passage is left out, and no copy is printed, exported, or downloaded', async () => {
     await page.evaluate(() => { window.draftEditor.text += '\n{access audience:reviewer:"x"\n'; });
-    assert.match(await page.locator('.di-access-note').innerText(), /can’t be read and is left out/);
+    assert.match(await page.locator('.di-access-status').innerText(), /can’t be read and is left out/);
     assert.ok(await page.locator('.di-access-bar.di-access-trouble').count() === 1);
     await choose(page, 'File', 'Download this copy (.md)');
     assert.match(await page.locator('.di-status').innerText(), /This copy wasn’t made/);
@@ -314,14 +328,19 @@ const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-con
     assert.equal(await wording.locator('summary').innerText(), 'Wording in this copy (2 passages)');
     await wording.locator('summary').click();
     let list = await wording.locator('li').allInnerTexts();
-    assert.match(list[0], /^Line 1: reads “our recent study”\. No wording matched[\s\S]*Other wording: for Audience Reviewer\.$/);
-    assert.match(list[1], /^Line 3: reads “Everyone else reads this block\.”/);
-    assert.ok(!list.join(' ').includes('Reviewers read'), 'other wording is named, never shown');
+    // One terse line per passage (#203).
+    assert.deepEqual(list, ['Line 1: “our recent study” because no wording matched (otherwise)', 'Line 3: “Everyone else reads this block.” because no case matched (otherwise)']);
     await pick(p, 'audience', 'reviewer');
     assert.equal(await p.evaluate(() => window.draftEditor.text), both, 'switching the copy leaves the text as it was');
     list = await wording.locator('li').allInnerTexts();
-    assert.match(list[0], /^Line 1: reads “recent study”\. Reads the first wording: audience is Reviewer\. Other wording: for everyone else\.$/);
-    assert.ok(!list.join(' ').includes('our recent'));
+    assert.deepEqual(list, ['Line 1: “recent study” because audience is Reviewer', 'Line 3: “Reviewers read this block.” because audience is Reviewer']);
+    // A click on a line puts the cursor on that line in the text.
+    await wording.locator('li button').nth(1).click();
+    assert.equal(await p.evaluate(() => { const v = document.querySelector('.di-tidy-host').tidyView; return v.state.doc.lineAt(v.state.selection.main.head).number; }), 3);
+    // Nothing shown, tersely.
+    await p.evaluate(t => { window.draftEditor.text = t; }, 'A {access audience:editor:"secret"} b.\n');
+    assert.deepEqual(await wording.locator('li').allInnerTexts(), ['Line 1: nothing shown, because no wording matched and there is no otherwise']);
+    await p.evaluate(t => { window.draftEditor.text = t; }, both);
     assert.match(await p.locator('.di-article').innerText(), /The recent study found/);
     assert.equal(await bar.locator('details.di-access-problems').isHidden(), true);
     // Problems: listed in their own disclosure, located, with no rewriting (which would quote the other wording).
@@ -331,13 +350,102 @@ const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-con
     assert.equal(await probs.locator('summary').innerText(), 'One passage can’t be read');
     await probs.locator('summary').click();
     const said = await probs.locator('li').innerText();
-    assert.match(said, /^Line 9, column 1: \{anonymous public:"…" \| review:"…"\} is an earlier spelling/);
+    assert.match(said, /^Line 9: \{anonymous public:"…" \| review:"…"\} is an earlier spelling/);
     assert.ok(!/Our own lab|A lab|Rewrite/.test(said), said);
     assert.equal(await probs.locator('ol').getAttribute('tabindex'), '0', 'the list scrolls from the keyboard');
     // A narrow window: the bar wraps, nothing runs off its side.
     await p.setViewportSize({ width: 480, height: 820 });
     await p.waitForTimeout(200);
     if (await bar.isVisible()) assert.ok(await bar.evaluate(b => b.scrollWidth <= b.clientWidth + 1), 'no sideways overflow');
+    await p.close();
+  });
+
+  await check('#203: the bar\'s selects are the dialogs\' (height, font, radius); "Access" and each label share one baseline with the selects', async () => {
+    const p = await fresh('The {access audience:reviewer:"recent study" | otherwise:"our recent study"} found it.\n');
+    const bar = p.locator('.di-access-bar');
+    await bar.waitFor({ state: 'visible' });
+    const got = await p.evaluate(() => {
+      const bar = document.querySelector('.di-access-bar');
+      const sel = bar.querySelector('select'), cs = getComputedStyle(sel);
+      // A dialog's select, as Document settings draws it, for comparison.
+      const d = document.createElement('dialog'); d.className = 'di-dialog'; const s2 = document.createElement('select'); s2.append(new Option('x')); d.append(s2);
+      document.querySelector('.di-editor').append(d);
+      const ds = getComputedStyle(s2);
+      const pick = st => [st.minHeight, st.fontSize, st.fontFamily, st.fontWeight, st.borderTopLeftRadius, st.appearance, st.paddingRight];
+      const r = { bar: pick(cs), dialog: pick(ds) };
+      d.remove();
+      // Baselines: a zero-height inline-block at the baseline of each label and of each select's text.
+      const base = n => { const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; n.prepend(m); const y = m.getBoundingClientRect().top; m.remove(); return y; };
+      const title = bar.querySelector('.di-access-title');
+      r.labels = [title, ...bar.querySelectorAll('.di-access-pick > label')].map(base);
+      r.title = [getComputedStyle(title).textTransform, getComputedStyle(title).fontWeight, title.textContent];
+      r.selTop = [...bar.querySelectorAll('select')].map(s => s.getBoundingClientRect().top);
+      return r;
+    });
+    assert.deepEqual(got.bar, got.dialog);
+    assert.ok(Math.max(...got.labels) - Math.min(...got.labels) <= 1, 'labels on one baseline: ' + got.labels);
+    assert.ok(Math.max(...got.selTop) - Math.min(...got.selTop) <= 1, 'selects in one row');
+    assert.deepEqual(got.title, ['none', '600', 'Access']);
+    // The label's baseline and the select's text: within a pixel of each other.
+    const off = await p.evaluate(() => {
+      const pick = document.querySelector('.di-access-pick'), label = pick.querySelector('label'), sel = pick.querySelector('select');
+      const lb = label.getBoundingClientRect(), sb = sel.getBoundingClientRect(), cs = getComputedStyle(sel);
+      const fs = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight);
+      const selBase = sb.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) + (lh - fs) / 2 + fs * 0.8;
+      const lfs = parseFloat(getComputedStyle(label).fontSize), llh = parseFloat(getComputedStyle(label).lineHeight);
+      const labBase = lb.top + (llh - lfs) / 2 + lfs * 0.8;
+      return Math.abs(selBase - labBase);
+    });
+    assert.ok(off <= 2, 'label and select text on one baseline, off by ' + off);
+    if (process.env.SHOT) await bar.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-bar.png') });
+    await p.close();
+  });
+
+  await check('#203: Tidy view: typing in a wording edits it in place; a quote mark typed there is escaped; an escape is a small chip', async () => {
+    const p = await fresh('The {access audience:reviewer:"recent study" | otherwise:"our \\"recent\\" study"} found it.\n');
+    assert.deepEqual(await p.locator('.di-tidy-host .di-tidy-access-escape').evaluateAll(cs => cs.map(c => c.dataset.words)), ['"', '"']);
+    await p.evaluate(() => { const v = document.querySelector('.di-tidy-host').tidyView; const a = v.state.doc.toString().indexOf('study"'); v.focus(); v.dispatch({ selection: { anchor: a } }); });
+    await p.keyboard.type('"big" ');
+    const text = await p.evaluate(() => window.draftEditor.text);
+    assert.equal(text, 'The {access audience:reviewer:"recent \\"big\\" study" | otherwise:"our \\"recent\\" study"} found it.\n');
+    await pick(p, 'audience', 'reviewer');
+    assert.match(await p.locator('.di-article').innerText(), /The recent "big" study found it\./);
+    assert.equal(await p.locator('.di-access-bar.di-access-trouble').count(), 0);
+    await p.close();
+  });
+
+  await check('#203: the preview tints the chosen wording, titled with the case; Pages too; never Export → HTML or a host\'s renderArticle', async () => {
+    const t = 'The {access audience:reviewer:"recent study" | otherwise:"our recent study"} found it.\n\n{access audience:reviewer}\n## Reviewers\n\nReviewers read this block.\n{access end}\n\nThe end.\n';
+    const p = await fresh(t);
+    await pick(p, 'audience', 'reviewer');
+    const marks = p.locator('.di-article .di-access-shown');
+    assert.deepEqual(await marks.allInnerTexts(), ['recent study', 'Reviewers', 'Reviewers read this block.']);
+    assert.equal(await marks.first().getAttribute('title'), 'Shown because audience is Reviewer');
+    assert.equal(await p.locator('.di-article .di-access-anchor').count(), 0);
+    assert.equal(await p.locator('.di-article h2', { hasText: 'Reviewers' }).count(), 1, 'the block keeps its heading');
+    const style = await marks.first().evaluate(m => { const c = getComputedStyle(m); return [c.textDecorationStyle, c.backgroundColor]; });
+    assert.equal(style[0], 'dotted');
+    assert.notEqual(style[1], 'rgba(0, 0, 0, 0)');
+    await pick(p, 'audience', 'public');
+    assert.deepEqual(await marks.allInnerTexts(), ['our recent study']);
+    assert.equal(await marks.first().getAttribute('title'), 'Shown because no wording matched (otherwise)');
+    // Dark mode keeps the tint (from the look's accent) and the text's own color.
+    await p.emulateMedia({ colorScheme: 'dark' });
+    assert.notEqual(await marks.first().evaluate(m => getComputedStyle(m).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await p.emulateMedia({ colorScheme: 'light' });
+    // Export → HTML: no tint, no marker spans.
+    const [dl] = await Promise.all([p.waitForEvent('download'), choose(p, 'File', 'Export', 'HTML (.html)')]);
+    const html = require('node:fs').readFileSync(await dl.path(), 'utf8');
+    assert.match(html, /our recent study/);
+    assert.doesNotMatch(html, /di-access-shown|di-access-anchor|\u2045/);
+    // A host's renderArticle: none.
+    const host = await p.evaluate(async t => { const m = await import('/src/editor/editor.js'); return m.renderArticle(t, { access: { audience: ['reviewer'] }, conditions: window.draftEditor.options?.access || { conditions: [{ id: 'audience', values: [{ id: 'public' }, { id: 'reviewer' }] }] } }).html; }, t);
+    assert.doesNotMatch(host, /di-access|\u2045/);
+    // Pages view: tinted too.
+    await p.evaluate(() => { window.draftEditor.pageView = 'pages'; });
+    await p.waitForFunction(() => document.querySelector('.di-pages')?.shadowRoot?.querySelector('.di-sheets .di-sheet'), null, { timeout: 8000 });
+    const inPages = await p.evaluate(() => document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-access-shown').length);
+    assert.ok(inPages >= 1, 'Pages shows the tint: ' + inPages);
     await p.close();
   });
 

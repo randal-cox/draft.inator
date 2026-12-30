@@ -56,7 +56,7 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
-import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, selectorWords } from './access.js';
+import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, accessMarkHTML, ACCESS_MARK_TOKEN } from './access.js';
 import { checkReveals, hostFindings, accessRevision } from './reveals.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
@@ -160,6 +160,8 @@ export function bodyKind(body) {
  *   `{access …}` passages are chosen for it first (access.js, one evaluator), after comments, and its `conceal`
  *   applies. A passage with a problem is left out and listed in the result's `access` (and `crossref`).
  * @param {object} [options.conditions]  The app's conditions: mountEditor's `access` option, or its `conditions` list.
+ * @param {boolean} [options.accessMarks]  The editor's preview only, never a host's page, a copy, print, or export:
+ *   each passage's chosen wording between empty marker spans naming why (`di-access-anchor`), which the editor tints.
  * @returns {{ html: string, title: string, words: number, citations: number, figures: number, boxes: number, comments: number,
  *   access: Array, conceal: string[] }}
  */
@@ -178,8 +180,8 @@ export function renderArticle(text, options = {}) {
   }
   // The front matter the copy conceals, then the passages ({access …}), chosen before anything is rendered.
   if (conceal.size) text = concealFrontMatter(text, conceal);
-  let accessProblems = [];
-  if (accessOn) ({ text, problems: accessProblems } = resolveAccess(text, options.access || {}, options.conditions));
+  let accessProblems = [], accessShown = null;
+  if (accessOn) ({ text, problems: accessProblems, shown: accessShown = null } = resolveAccess(text, options.access || {}, options.conditions, { marks: !!options.accessMarks }));
   const W = globalThis.window || {};   // none on a server: printDocument and renderArticle run in Node too
   const { cite, figure } = enabledBlocks(options.blocks, options.components);
   const WORKS = Object.fromEntries((options.works || W.DRAFT_WORKS || []).map(w => [w.id, w]));
@@ -461,6 +463,7 @@ export function renderArticle(text, options = {}) {
   }
   if (commentMarks) html = commentMarkHTML(html, commentMarks);
   else if (commentCount) assertNoComments(html, original);
+  if (accessShown) { html = accessMarkHTML(html, accessShown); text = text.replace(ACCESS_MARK_TOKEN, ''); }
   const h1 = text.match(/^#\s+(.+)$/m);
   // Words and things by wordcount.js, as the editor's status line and Tools → Count… count them (without the works
   // cited list, which only the drawn page has). Citations include those in a figure's or a table's caption.
@@ -966,7 +969,11 @@ export function mountEditor(root, options = {}) {
   const tidyChips = text => (COMMENT_ONLY ? [] : chipsIn(text)).concat(commentChips(text)).sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
-      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: (text, tidyOn) => tidyOn ? commentMarksIn(text) : [...(commentMarksIn(text) || []), ...typographicMarks(text)], spellcheck: o.spellcheck !== false })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: (text, tidyOn) => tidyOn ? commentMarksIn(text) : [...(commentMarksIn(text) || []), ...typographicMarks(text)], spellcheck: o.spellcheck !== false,
+      // Typed inside an inline access passage's wording (shown as text, #203): a quote mark or backslash is escaped, so
+      // the wording reads back as typed and never ends early.
+      typed: (text, from, to, t) => (hasAccess(text) && findAccess(text, ACCESS).items.some(it => it.kind === 'inline' && !it.bad
+        && it.options.some(op => from >= op.valueStart && to <= op.valueEnd)) ? t.replace(/["\\]/g, '\\$&') : null) })
     : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': 'The article, in Markdown' });
   // Spelling (the spellcheck option, editor.setSpellcheck): the browser's spelling marks, and on phones autocorrect and
   // autocapitalize, on or off together, in the text box and in Tidy view alike.
@@ -1006,7 +1013,8 @@ export function mountEditor(root, options = {}) {
   // ring stood a gap outside the button's border, doubled, where no ring should be (Randal, 26 Dec 2026).
   // And a dialog's radios and checkboxes (Randal, 26 Dec 2026: a square ring round a round radio after a click): the
   // ring, round for a radio, only from the keyboard (editor.css).
-  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button, input[type=radio], input[type=checkbox])');
+  // The Access bar's selects are the dialogs' selects (#203), so they take the same ring.
+  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button, input[type=radio], input[type=checkbox]), .di-editor .di-access-bar select');
   listen(document, 'focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
   listen(document, 'pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
   listen(document, 'keydown', e => {
@@ -1014,13 +1022,22 @@ export function mountEditor(root, options = {}) {
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
   // Which copy the preview shows, when it isn't the first (the public one): a banner that can't be missed (not printed).
-  // The Access bar (with the app's access conditions): one dropdown per condition, the copy the preview shows; a
-  // note that a view isn't access control, and the passages that can't be read. Never printed, never saved.
+  // The Access bar (with the app's access conditions): one dropdown per condition, the copy the preview shows, and an
+  // ⓘ button whose title (and, pressed, a line under the bar) says that a view isn't access control (#203). Never
+  // printed, never saved.
   const accessSelects = new Map();
-  const accessNote = el('p', { class: 'di-access-note', role: 'status', 'aria-live': 'polite' });
-  // Two disclosures under it (#197): the wording this copy reads, passage by passage, with who reads the other
-  // wordings (named, never shown: the preview shows one copy); and the passages that can't be read, without the
-  // rewritings (which could quote the other wording). Each scrolls on its own, and keyboard users can scroll it.
+  const accessNote = el('p', { class: 'di-access-note', id: `di-access-note-${Math.random().toString(36).slice(2, 8)}`, hidden: true });
+  const accessInfo = el('button', { type: 'button', class: 'di-access-info', 'aria-label': 'About this view', 'aria-expanded': 'false', 'aria-controls': accessNote.id, text: 'ⓘ' });
+  accessInfo.addEventListener('click', () => {
+    const show = accessNote.hidden;
+    accessNote.hidden = !show;
+    accessInfo.setAttribute('aria-expanded', String(show));
+  });
+  // A status line only while a passage can't be read (said once, politely).
+  const accessTrouble = el('p', { class: 'di-access-status', role: 'status', 'aria-live': 'polite' });
+  // Two disclosures under it (#197): the wording this copy reads, one terse line per passage (a click goes to it),
+  // and the passages that can't be read, without the rewritings (which could quote the other wording). Each scrolls
+  // on its own, and keyboard users can scroll it.
   const accessWordingList = el('ol', { class: 'di-access-list', tabindex: '0', 'aria-label': 'Wording in this copy' });
   const accessWordingSum = el('summary', { text: 'Wording in this copy' });
   const accessWording = el('details', { class: 'di-access-more di-access-wording', hidden: true }, [accessWordingSum, accessWordingList]);
@@ -1028,7 +1045,7 @@ export function mountEditor(root, options = {}) {
   const accessProblemSum = el('summary', { text: 'Passages that can’t be read' });
   const accessProblemBox = el('details', { class: 'di-access-more di-access-problems', hidden: true }, [accessProblemSum, accessProblemList]);
   const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar', role: 'group', 'aria-label': 'Access: which copy the preview shows' }, [
-    el('strong', { class: 'di-access-title', text: 'Access' }),
+    el('span', { class: 'di-access-title', text: 'Access' }),
     ...[...CAT.conditions.values()].map(c => {
       const id = `di-access-${c.id}-${Math.random().toString(36).slice(2, 8)}`;
       const sel = el('select', { id, 'data-condition': c.id }, [...c.values.values()].map(v => el('option', { value: v.id, text: v.label })));
@@ -1037,7 +1054,7 @@ export function mountEditor(root, options = {}) {
       accessSelects.set(c.id, sel);
       return el('span', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), sel]);
     }),
-    accessNote, accessWording, accessProblemBox]) : null;
+    accessInfo, accessNote, accessTrouble, accessWording, accessProblemBox]) : null;
   const readPane = el('div', { class: 'di-pane di-read' }, [accessBar, preview].filter(Boolean));
   // Setup guidance for the host, shown only where citations are on (shownBlocks) and not yet formatted (render).
   const note = el('p', { class: 'di-note', hidden: true, text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
@@ -1724,7 +1741,7 @@ export function mountEditor(root, options = {}) {
     const inspector = !!(o.citations && window.customElements?.get('citation-inspector'));
     const r = renderArticle(full(), { comments: COMMENTS_ON ? 'mark' : 'strip', render: o.render, imageURL, images: IMAGES, blocks: o.blocks, citations: o.citations, hoverTitles: !inspector,
       math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, document: docSettings(), boxes: o.boxes, figures: figureOptions(),
-      access: viewContext(), conditions: ACCESS });
+      access: viewContext(), conditions: ACCESS, accessMarks: ACCESS_ON });
     showAccess(r);
     if (inspector && r.formatted) {
       const panel = document.createElement('citation-inspector');
@@ -1734,6 +1751,8 @@ export function mountEditor(root, options = {}) {
       try { panel.cache = o.citations.cache; } catch { /* the panel is a nicety: the formatted citations stand without it */ }
     } else preview.innerHTML = r.html;
     drawFigures(r.jsFigures);
+    // The wording access passages chose for this copy, tinted (the preview and Pages only: export and print unmark it).
+    drawAccessMarks(preview);
     // Boxes' own colors and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
     applyFigureWidths(preview);
@@ -2236,32 +2255,43 @@ export function mountEditor(root, options = {}) {
     if (!accessBar) return;
     const problems = r.access || [];
     const hide = viewConceal();
-    const first = problems[0];
-    const trouble = problems.length ? ` ${problems.length === 1 ? 'One access passage' : `${problems.length} access passages`} can’t be read and ${problems.length === 1 ? 'is' : 'are'} left out (first: ${first.line ? `line ${first.line}, ` : ''}${first.message}). Print and export wait until ${problems.length === 1 ? 'it is' : 'they are'} fixed.` : '';
-    accessNote.textContent = `A view, not access control: anyone with the source can read every passage. ${hide.size ? `This copy conceals ${[...hide].join(', ')}. ` : ''}Your own tools (the text, Versions, Who wrote what, comments, Export → Markdown) show everything.${trouble}`;
-    accessBar.classList.toggle('di-access-trouble', problems.length > 0);
+    const about = `A view, not access control: anyone with the source can read every passage. ${hide.size ? `This copy conceals ${[...hide].join(', ')}. ` : ''}Your own tools (the text, Versions, Who wrote what, comments, Export → Markdown) show everything.`;
+    accessNote.textContent = about;
+    accessInfo.title = about;
+    accessInfo.setAttribute('aria-description', about);
+    const n = problems.length;
+    accessTrouble.textContent = n ? `${n === 1 ? 'One passage' : `${n} passages`} can’t be read and ${n === 1 ? 'is' : 'are'} left out; print and export wait until ${n === 1 ? 'it is' : 'they are'} fixed.` : '';
+    accessTrouble.hidden = !n;
+    accessBar.classList.toggle('di-access-trouble', n > 0);
     // The bar shows only for a page with passages or problems (#197); the copy it chose stays chosen meanwhile.
-    const any = hasAccess(source.value) || problems.length > 0 || CAT.problems.length > 0;
+    const any = hasAccess(source.value) || n > 0 || CAT.problems.length > 0;
     accessBar.hidden = !any;
     const res = any && hasAccess(source.value) ? resolveAccess(source.value, viewContext(), ACCESS) : { matches: [] };
     const lineAt = at => source.value.slice(0, Math.max(0, at)).split('\n').length;
-    const short = t => { const w = String(t || '').replace(/\s+/g, ' ').trim(); return w.length > 80 ? w.slice(0, 79).trimEnd() + '…' : w; };
-    const who = (terms, other) => (other ? 'everyone else' : terms ? selectorWords(terms, CAT) : 'a selector that can’t be read');
+    const short = t => { const w = String(t || '').replace(/\s+/g, ' ').trim(); return w.length > 60 ? w.slice(0, 59).trimEnd() + '…' : w; };
+    // One line per passage, a button that goes to it in the text:
+    //   Line 3: “An earlier study” because audience is Reviewer
+    //   Line 14: nothing shown, because no case matched and there is no otherwise
+    const goLine = (at, words) => {
+      const b = el('button', { type: 'button', class: 'di-access-go', text: words });
+      b.addEventListener('click', () => { source.focus(); source.setSelectionRange(at, at); announce(`Line ${lineAt(at)}.`); });
+      return el('li', {}, [b]);
+    };
     accessWordingList.replaceChildren(...res.matches.map(({ item, choice }) => {
-      const units = item.kind === 'inline' ? item.options.map(opt => ({ unit: opt, terms: opt.terms, other: opt.otherwise })) : [...item.cases.map(c => ({ unit: c, terms: c.terms })), ...(item.otherwise ? [{ unit: item.otherwise, other: true }] : [])];
-      const chosen = choice.option || (choice.part && units.find(u => u.unit.part === choice.part)?.unit) || null;
       const words = choice.option ? choice.option.value : choice.part ? source.value.slice(choice.part.start, choice.part.end) : '';
-      const rest = units.filter(u => u.unit !== chosen).map(u => who(u.terms, u.other));
-      return el('li', {}, [
-        el('strong', { text: `Line ${lineAt(item.start)}: ` }),
-        document.createTextNode(choice.kind === 'omitted' || choice.kind === 'none' ? `${choice.why}` : `reads “${short(words) || '(nothing)'}”. ${choice.why}`),
-        rest.length ? el('span', { class: 'di-access-others', text: ` Other wording: for ${rest.join('; for ')}.` }) : null]);
+      const because = choice.because || String(choice.why || '').replace(/\.$/, '');
+      const said = choice.kind === 'omitted' ? `left out, because ${because}`
+        : choice.kind === 'none' || !short(words) ? `nothing shown, because ${because}` : `“${short(words)}” because ${because}`;
+      return goLine(item.start, `Line ${lineAt(item.start)}: ${said}`);
     }));
     accessWordingSum.textContent = `Wording in this copy (${res.matches.length} ${res.matches.length === 1 ? 'passage' : 'passages'})`;
     accessWording.hidden = !res.matches.length;
-    accessProblemList.replaceChildren(...problems.map(p => el('li', { text: `${p.line ? `Line ${p.line}, column ${p.column}: ` : ''}${String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '')}` })));
-    accessProblemSum.textContent = `${problems.length === 1 ? 'One passage' : `${problems.length} passages`} can’t be read`;
-    accessProblemBox.hidden = !problems.length;
+    accessProblemList.replaceChildren(...problems.map(p => {
+      const msg = String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '').replace(/\.$/, '');
+      return Number.isInteger(p.start) ? goLine(p.start, `${p.line ? `Line ${p.line}: ` : ''}${msg}`) : el('li', { text: msg });
+    }));
+    accessProblemSum.textContent = `${n === 1 ? 'One passage' : `${n} passages`} can’t be read`;
+    accessProblemBox.hidden = !n;
   }
   // The box the cursor is in (its opening or end line, or its text): the last thing Edit opens, so a citation or a
   // figure inside a box opens first.
@@ -2550,6 +2580,41 @@ export function mountEditor(root, options = {}) {
     commentCount.title = 'Open the comments list';
   }
   commentCount.addEventListener('click', () => openComments());
+  // The wording an access passage chose for this copy, in the preview (renderArticle's accessMarks): each stretch of
+  // text between a passage's two marker spans wrapped in a tint with a dotted underline, titled with the case
+  // ("Shown because audience is Reviewer"); the marker spans go. Never in a copy, an export, or print (unmarkAccess).
+  function drawAccessMarks(root) {
+    if (!root.querySelector('.di-access-anchor')) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    const open = [], jobs = [], anchors = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeType === 1) {
+        if (!n.classList.contains('di-access-anchor')) continue;
+        anchors.push(n);
+        if (n.dataset.diEdge === 'start') open.push(n.dataset.diWhy);
+        else open.pop();
+        continue;
+      }
+      if (!open.length || !n.nodeValue.trim() || n.parentElement?.closest('math, svg, .katex-mathml, .di-access-shown')) continue;
+      jobs.push([n, open[open.length - 1]]);
+    }
+    for (const [node, why] of jobs) {
+      const span = document.createElement('span');
+      span.className = 'di-access-shown';
+      span.title = `Shown because ${why}`;
+      node.replaceWith(span); span.append(node);
+    }
+    for (const a of anchors) a.remove();
+  }
+  // The tint in Pages (a shadow root, which editor.css doesn't reach): the same rule as the preview's.
+  const ACCESS_SHOWN_CSS = '.di-access-shown { background: color-mix(in srgb, var(--di-accent, #2563eb) 13%, transparent); text-decoration: underline dotted color-mix(in srgb, var(--di-accent, #2563eb) 75%, currentColor); text-underline-offset: .2em; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }\n@media print { .di-access-shown { background: none; text-decoration: none; } }';
+  // A copy of the preview as a reader's copy: the access tints unwrapped.
+  function unmarkAccess(root) {
+    for (const s of root.querySelectorAll('.di-access-shown')) s.replaceWith(...s.childNodes);
+    for (const a of root.querySelectorAll('.di-access-anchor')) a.remove();
+    root.normalize?.();
+    return root;
+  }
   // The preview: a highlighted stretch (or a point) opens its thread, by click or Enter or Space.
   const commentHit = e => { const m = e.target.closest && e.target.closest('.di-comment-mark:not(.di-comment-quiet), .di-comment-point:not(.di-comment-quiet)'); return m && preview.contains(m) ? m.dataset.diComment : null; };
   preview.addEventListener('click', e => { const id = commentHit(e); if (id && !window.getSelection()?.toString()) { e.preventDefault(); openComment(id); } });
@@ -3110,8 +3175,9 @@ export function mountEditor(root, options = {}) {
     const inspector = copy.querySelector(':scope > citation-inspector');
     if (inspector) inspector.replaceWith(...inspector.childNodes);
     copy.querySelectorAll('.di-here').forEach(n => n.classList.remove('di-here'));
-    // Comments are never published: highlights out, then checked (a leak stops the export).
+    // Comments are never published: highlights out, then checked (a leak stops the export). The access tints too.
     unmarkComments(copy);
+    unmarkAccess(copy);
     assertNoComments(copy.innerHTML, whole());
     copy.querySelectorAll('[aria-busy]').forEach(n => n.removeAttribute('aria-busy'));
     await Promise.all([...copy.querySelectorAll('img[src]')].map(async img => {
@@ -3203,7 +3269,7 @@ export function mountEditor(root, options = {}) {
       if (!r) { announce('Not printed: the pages were being laid out again. Try again.'); return; }
       if (pageView === 'pages') drawPages();
     }
-    const pages = r.pages.map(p => p.sheet.cloneNode(true));
+    const pages = r.pages.map(p => unmarkAccess(p.sheet.cloneNode(true)));
     if (printFrame) printFrame.remove();
     const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
     root.append(frame);
@@ -3453,7 +3519,7 @@ export function mountEditor(root, options = {}) {
     const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
       ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
     if (!list.length) return false;
-    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note', nbsp: 'non-breaking space', space: 'space', 'line-break': 'line break', 'thin-space': 'thin space', 'thin-nbsp': 'thin non-breaking space', 'soft-hyphen': 'soft hyphen', 'nb-hyphen': 'non-breaking hyphen' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note', nbsp: 'non-breaking space', space: 'space', 'line-break': 'line break', 'thin-space': 'thin space', 'thin-nbsp': 'thin non-breaking space', 'soft-hyphen': 'soft hyphen', 'nb-hyphen': 'non-breaking hyphen', 'access-syntax': 'access', 'access-escape': 'access' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
     // Items and submenus (Format ▸, Insert ▸, Break ▸), drawn as the menubar's are: a submenu with makeSub, an item
     // with a check (Heading 2 ✓) as a menuitemradio or menuitemcheckbox, its check where the icon would be.
     const ctxSubs = [], byId = new Map();
@@ -3649,7 +3715,7 @@ export function mountEditor(root, options = {}) {
   // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS, with
   // the article's own values as rules, as print has them: boxes' and figures' (a figure's width:17% would otherwise be
   // lost in the copy, and the picture drawn at its own size: Randal, round 3, "resized the images").
-  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, LINE_BREAK_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, LINE_BREAK_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup), ALIGN_CSS.trim(), ACCESS_SHOWN_CSS].filter(Boolean).join('\n');
   /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
   async function layPages(into) {
     const run = ++pagesRun;

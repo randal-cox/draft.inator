@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeInline, writeBlock, writeAlternative, quoteValue,
   accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
-  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords } from '../src/editor/access.js';
+  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords, accessChoice, accessMarkHTML, ACCESS_MARK_TOKEN } from '../src/editor/access.js';
 import { resolveDocument } from '../src/editor/document.js';
 import { checkReveals, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
 import { merge3 } from '../src/editor/merge.js';
@@ -308,18 +308,68 @@ test('writing: a phrase inline, more than a phrase as a block; the selector as w
 
 test('chips name the condition and values, and say what they do; merge zones follow the syntax alone', () => {
   const chips = accessChips(PAGE, findAccess(PAGE, HOST));
-  assert.equal(chips[0].text, 'Access: Audience Reviewer “An earlier study” · otherwise “Our earlier study”');
-  assert.equal(chips[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
+  // An inline passage: only its syntax is chips; its wordings stay text, between them (#203).
+  const inl = findAccess(PAGE, HOST).items[0];
+  const inline = chips.filter(c => c.from >= inl.start && c.to <= inl.end);
+  assert.deepEqual(inline.map(c => c.text), ['Access: Audience Reviewer “', '” or otherwise “', '”']);
+  assert.deepEqual(inline.map(c => PAGE.slice(c.from, c.to)), ['{access audience:reviewer:"', '" | otherwise:"', '"}']);
+  assert.equal(inline[0].from, inl.start); assert.equal(inline[2].to, inl.end);
+  assert.equal(PAGE.slice(inline[0].to, inline[1].from), 'An earlier study');
+  assert.equal(PAGE.slice(inline[1].to, inline[2].from), 'Our earlier study');
+  assert.ok(inline.every(c => c.fixed && c.kind === 'access-syntax'), 'the syntax chips can\'t be moved apart');
+  assert.equal(inline[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
   const block = chips.filter(c => c.from >= PAGE.indexOf('{access case: audience:editor'));
   assert.deepEqual(block.map(c => c.text), ['Access: Audience Editor', 'Or Audience Reviewer · Medium Print', 'Otherwise', 'End of access passage']);
   assert.equal(block[1].explain, 'Otherwise, readers whose audience is Reviewer and whose medium is Print see this passage.');
-  assert.ok(chips.every(c => c.kind === 'access' && /Click/.test(c.title)));
+  assert.ok(chips.every(c => /^access/.test(c.kind) && /Click/.test(c.title)));
   assert.ok(accessChips('{access region:x}\ny\n{access end}\n', findAccess('{access region:x}\ny\n{access end}\n', HOST))[0].bad);
   const base = 'A.\n\n{access members}\n\nG.\n\n{access end}\n\nZ.\n', mine = base.replace('G.', 'G. S.'), theirs = 'A.\n\nG.\n\nZ.\n';
   assert.deepEqual(accessZones(base).filter(e => e.zone).map(e => e.zone), ['access:members']);
   assert.deepEqual(merge3(base, mine, theirs).conflicts, []);
   assert.deepEqual(merge3(base, mine, theirs, { zones: accessZones }).conflicts.map(c => c.kind), ['audience']);
   assert.deepEqual(parseAccess('{access region:x}\ny\n{access end}\n').problems, [], 'zones never depend on the host');
+});
+
+test('an inline passage\'s wordings are text between its syntax chips: escapes are small chips, and the text is untouched', () => {
+  const t = 'The {access audience:reviewer:"An \\"earlier\\" study {cite x | cue:"X"}" | otherwise:"Our \\\\ study"} found it.\n';
+  const it = findAccess(t, HOST).items[0];
+  const chips = accessChips(t, findAccess(t, HOST));
+  // The chips and the text between them are the passage, byte for byte (Tidy view only draws; nothing is rewritten).
+  let at = it.start, rebuilt = '';
+  for (const c of chips) { assert.ok(c.from >= at); rebuilt += t.slice(at, c.from) + t.slice(c.from, c.to); at = c.to; }
+  assert.equal(at, it.end); assert.equal(rebuilt, it.raw);
+  assert.deepEqual(chips.filter(c => c.kind === 'access-escape').map(c => [t.slice(c.from, c.to), c.text]), [['\\"', '"'], ['\\"', '"'], ['\\\\', '\\']]);
+  // A citation in a wording is left to its own chip (none of these covers it).
+  const cite = t.indexOf('{cite');
+  assert.ok(!chips.some(c => c.from <= cite && c.to > cite));
+  // A passage that can't be read stays one chip.
+  const bad = 'A {access audience:nobody:"x" | otherwise:"y"} b.\n';
+  const one = accessChips(bad, findAccess(bad, HOST));
+  assert.equal(one.length, 1); assert.ok(one[0].bad);
+});
+
+test('marks for the editor\'s preview: the chosen wording between tokens, made marker spans; never without asking', () => {
+  const ctx = { audience: ['reviewer'] };
+  const plain = resolveAccess(PAGE, ctx, HOST);
+  assert.equal(plain.shown, undefined);
+  assert.doesNotMatch(plain.text, ACCESS_MARK_TOKEN);
+  const marked = resolveAccess(PAGE, ctx, HOST, { marks: true });
+  assert.equal(marked.text.replace(ACCESS_MARK_TOKEN, '').replace(/\n{3,}/g, '\n\n'), plain.text.replace(/\n{3,}/g, '\n\n'));
+  assert.ok(marked.shown.length >= 1);
+  assert.equal(marked.shown[0].because, 'audience is Reviewer');
+  const html = accessMarkHTML('<p>The \u2045DIAS0\u2046An earlier study\u2045DIAE0\u2046 found.</p><p>\u2045DIAS1\u2046</p><h2>H</h2><p>\u2045DIAE1\u2046</p>', [{ because: 'audience is Reviewer' }, { because: 'no case matched (otherwise)' }]);
+  assert.equal(html, '<p>The <span class="di-access-anchor" data-di-access="0" data-di-edge="start" data-di-why="audience is Reviewer"></span>An earlier study<span class="di-access-anchor" data-di-access="0" data-di-edge="end" data-di-why="audience is Reviewer"></span> found.</p>'
+    + '<span class="di-access-anchor" data-di-access="1" data-di-edge="start" data-di-why="no case matched (otherwise)"></span><h2>H</h2><span class="di-access-anchor" data-di-access="1" data-di-edge="end" data-di-why="no case matched (otherwise)"></span>');
+  // renderArticle marks only when the editor's preview asks (accessMarks); a host's page, a copy, and print never.
+  const opts = { access: ctx, conditions: HOST };
+  assert.doesNotMatch(renderArticle(PAGE, opts).html, /di-access-anchor|\u2045/);
+  const r = renderArticle(PAGE, { ...opts, accessMarks: true });
+  assert.match(r.html, /data-di-edge="start" data-di-why="audience is Reviewer"/);
+  assert.doesNotMatch(r.html, /\u2045/);
+  assert.equal(r.words, renderArticle(PAGE, opts).words);
+  // A case nobody matches, and the reason in a few words.
+  const none = findAccess('{access audience:editor:"E"} x.\n', HOST).items[0];
+  assert.equal(accessChoice(none, readerContext(ctx, accessCatalog(HOST)), accessCatalog(HOST)).because, 'no wording matched and there is no otherwise');
 });
 
 test('Check what this copy reveals: names, self-citations (flagged, not removed), phrases, sections, sites, fields', () => {

@@ -153,7 +153,8 @@ function buildBlock(text, b, chips, math, inline = []) {
     if (c.from < start || c.to > end) { outside = true; break; }
     const what = c.kind || 'marker';
     const show = c.text ? String(c.text) : what === 'display' ? '(equation)' : what === 'math' ? mathWord(text.slice(c.from, c.to)) : '(…)';
-    keep(c.from - start, c.to - start, show, what === 'display' ? 'math' : what);
+    // An inline access passage's syntax chips are marks: its wordings, between them, are prose (#203).
+    keep(c.from - start, c.to - start, show, what === 'display' ? 'math' : what, what === 'access-syntax');
   }
   for (const m of math) {
     if (m.end <= start || m.start >= end) continue;

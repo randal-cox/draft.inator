@@ -972,16 +972,24 @@ mountEditor(root, {
 });
 ```
 
-- **The Access bar** above the preview: one dropdown per condition, starting at each condition's default (or its
-  first value). It is a view, never saved with the page, and its note says so: anyone with the source can read every
-  passage. Print, Pages, File → Export → HTML, File → Download this copy (.md), the status line, Tools → Count…, the
-  limit meter, and Find's **This copy** follow it. While a passage can't be read, the bar turns to a warning saying
-  where, the passage is left out of the preview, and Print, Export → HTML, and the download refuse. Saving keeps the
-  exact source. `editor.access` reads or sets the bar's values. The bar shows only for a page with passages or
-  problems (#197). Under its note, two disclosures: **Wording in this copy**, each passage by line with the wording
-  this copy reads, why, and who reads the other wording (named, not shown), and **Passages that can't be read**,
-  each located, without the rewritings (which could quote the other wording). Each list scrolls on its own and from
-  the keyboard; at narrow widths the bar wraps.
+- **The Access bar** above the preview: "Access", then one labelled dropdown per condition, starting at each
+  condition's default (or its first value), each label on one baseline with its select, and the selects styled as the
+  dialogs' (Document settings, Compare). It is a view, never saved with the page. The **ⓘ** button at its end says
+  so in its tooltip (pressed, the same line shows under the bar): "A view, not access control: anyone with the source
+  can read every passage", what this copy conceals, and that the writer's own tools show everything. Print, Pages,
+  File → Export → HTML, File → Download this copy (.md), the status line, Tools → Count…, the limit meter, and Find's
+  **This copy** follow it. While a passage can't be read, the bar turns to a warning saying so, the passage is left
+  out of the preview, and Print, Export → HTML, and the download refuse. Saving keeps the exact source.
+  `editor.access` reads or sets the bar's values. The bar shows only for a page with passages or problems (#197).
+  Under it, two disclosures, one terse line per passage, each a button that puts the cursor on that line in the
+  text: **Wording in this copy** (`Line 3: “An earlier study” because audience is Reviewer`, `Line 14: nothing
+  shown, because no case matched and there is no otherwise`), and **Passages that can't be read** (`Line 9: …`,
+  without the rewritings, which could quote the other wording). Each list scrolls on its own and from the keyboard;
+  at narrow widths the bar wraps.
+- **The chosen wording in the preview** (#203): text that came from an access passage has a soft tint of the look's
+  accent and a dotted underline (never color alone), titled with the case ("Shown because audience is Reviewer"), in
+  the preview and Pages only. `renderArticle`'s `accessMarks` option, which only the editor passes, leaves marker spans
+  the editor turns into the tint; export, print, Download this copy, and a host's `renderArticle` never have it.
 - **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
   **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
   comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
@@ -992,10 +1000,16 @@ mountEditor(root, {
   (`{author}` in headers and footers), `front-matter`, and `field:<name>`. A reader with several values gets every
   concealment any of them asks for. Draft hides only what it holds; real concealment is the host's job where the copy
   is made (its server or its build).
-- **Tidy view:** an inline passage is one chip naming who reads what (“Access: Audience Reviewer “An earlier study” ·
-  otherwise “Our earlier study””); a block's marker lines are chips (“Access: Audience Reviewer or Editor · Medium
-  Print”, “Or …”, “Otherwise”, “End of access passage”), and its text stays text with its own chips. Each chip's
-  description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens the Access dialog.
+- **Tidy view:** an inline passage's wordings are ordinary text, editable in place, so spelling, Grammarly, and
+  Proofread read them; only the syntax around them is chips (#203): `{access audience:reviewer:"` reads “Access:
+  Audience Reviewer “”, `" | otherwise:"` reads “” or otherwise “”, and `"}` reads “””. Those chips can't be moved
+  (that would break the passage). An escape in a wording (`\"`, `\\`, `\{`, `\}`) is a small chip drawn as the
+  character it reads as, so a quote mark in the wording is never taken for its end, and a quote mark or backslash
+  typed in a wording is written escaped (`\"`, `\\`), so it reads back as typed. Nothing else is rewritten: the chips are
+  only how the source is drawn. A passage that can't be read stays one chip. A block's marker lines are chips
+  (“Access: Audience Reviewer or Editor · Medium Print”, “Or …”, “Otherwise”, “End of access passage”), and its text
+  stays text with its own chips. Each chip's description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens
+  the Access dialog.
 - **Insert → Access…** (a command in `commands.js`, `needs: 'access'`, menu only; `insert: { access: false }` leaves it
   out): for each case, a checkbox per value of each condition, and the wording; **Add a case**; what everyone else
   reads (otherwise); what it writes; a sentence per case; and which case the bar's copy gets (`explainMatch`). It

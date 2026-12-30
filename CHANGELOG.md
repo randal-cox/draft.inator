@@ -38,6 +38,16 @@
   can't be read** disclosures (#197). Proofread shows the Access bar's copy: its inline wording is prose in its
   sentence, other copies' parts are kept or absent (#195). Tests: `test/access.test.js`, `test/access-cases.test.js`,
   `test/proofread.test.js`, `test/browser/access.check.cjs`, and the new `test/browser/proofread.check.cjs`.
+  Then Randal's review of the Access bar (#203): its selects are the dialogs' (same height, font, radius, edge, and
+  chevron), "Access" is an ordinary label, and each label sits on one baseline with its select; the "a view, not
+  access control" note moved into the tooltip of an ⓘ button at the bar's end (pressed, it shows under the bar); the
+  two disclosures list one terse line per passage (`Line 3: “An earlier study” because audience is Reviewer`), each
+  a button that goes to that line. Tidy view shows an inline passage's wordings as ordinary editable text, so
+  spelling, Grammarly, and Proofread read them, with only its syntax as (fixed) chips and an escape as a small chip;
+  the source is untouched. The preview and Pages tint the wording a passage chose for this copy (a soft accent tint
+  and a dotted underline, titled "Shown because audience is Reviewer"), through `renderArticle`'s new editor-only
+  `accessMarks` option; export, print, the download, and a host's `renderArticle` never carry it. New
+  `choice.because`, `resolveAccess(…, { marks })`, `ACCESS_MARK_TOKEN`, and `accessMarkHTML`.
 
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
   well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone
