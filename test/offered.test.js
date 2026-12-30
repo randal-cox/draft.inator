@@ -1,7 +1,7 @@
 // What the editor offers, from its options (src/editor/offered.js): Insert items and arrangements a host turns off.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INSERT_ITEMS, LAYOUT_IDS, resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from '../src/editor/offered.js';
+import { INSERT_ITEMS, LAYOUT_IDS, resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel, shownBlocks } from '../src/editor/offered.js';
 
 test('every Insert item is on unless the host turns it off', () => {
   assert.deepEqual(resolveInsert({}), Object.fromEntries(INSERT_ITEMS.map(k => [k, true])));
@@ -98,4 +98,18 @@ test('toggleLabel: what the toggle does, for the arrangements offered', () => {
   assert.equal(toggleLabel(['split', 'preview']), 'Show or hide the text');
   assert.equal(toggleLabel(['split', 'stacked']), 'Side by side or stacked');
   assert.equal(toggleLabel(['write']), null);
+});
+
+test('the preview and status line speak only of blocks the editor has on (issue #201)', () => {
+  const block = {};
+  const notes = shownBlocks({ cite: null, figure: null, insert: resolveInsert({ insert: { citation: false, figure: false } }) });
+  assert.deepEqual(notes, { citations: false, figures: false }, 'blocks: [] and Insert off: neither');
+  assert.deepEqual(shownBlocks({ cite: block, figure: block, insert: resolveInsert({}) }), { citations: true, figures: true }, 'both on by default, even at zero');
+  assert.deepEqual(shownBlocks({ cite: block, figure: block, insert: resolveInsert({ insert: { citation: false, figure: false } }) }),
+    { citations: false, figures: false }, 'loaded, but Insert off and none in the text');
+  assert.deepEqual(shownBlocks({ cite: block, figure: block, insert: resolveInsert({ insert: { citation: false, figure: false } }), citations: 2, figures: 1 }),
+    { citations: true, figures: true }, 'Insert off, but some already written: still counted');
+  assert.deepEqual(shownBlocks({ cite: null, figure: block, insert: resolveInsert({}), citations: 3 }), { citations: false, figures: true },
+    'a block the page did not load (tags left as text) is never counted');
+  assert.deepEqual(shownBlocks(), { citations: false, figures: false });
 });

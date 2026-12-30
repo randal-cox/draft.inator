@@ -89,6 +89,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `done(text)` | Adds Done, to leave the editor |
 | `reset()` | Adds File → Start again from the sample, which loads the text it returns (no button in the head) |
 | `label` | The badge on the box ("Editing") |
+| `textLabel` | The editable text's accessible name ("Notes"), in the text box and Tidy view; default "The article, in Markdown" |
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
