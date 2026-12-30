@@ -206,7 +206,7 @@ which version is its newest and for comparing versions it hears. A store with on
 | `id` | Opaque string |
 | `at` | ISO time it was made |
 | `kind` | `auto`, `saved`, `restored`, or `set-aside` |
-| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`; since Revert, `before-revert` and `revert` |
+| `reason` | Why: `pause`, `timer`, `leave`, `import`, `open-file`, `paste`, `replace`, `restore`, `save`, `recovered`; since Revert, `before-revert` and `revert`; since the close flow, `before-discard` and `discard` |
 | `name` | The writer's name for it, or none |
 | `base` | The version the text was edited from (its parent) |
 | `restoredFrom` | For `restored`: the version whose text this is |
@@ -387,6 +387,64 @@ its own save. A store with its own `restore(id)` (cms.inator's whole files) gets
 versions there is nothing to revert to, and the items and the button are absent. `file: { revert: false }` takes them
 out; a function shows File → Revert… and the button, and is called instead. New VersionInfo reasons, additive:
 `before-revert` and `revert`.
+
+## Done, Save, and Discard
+
+Randal (30 Dec 2026): "the big Save button usually means 'I'm done, take me back'. With continuous versions, 'save
+and keep editing' is rarer, and sometimes I want to throw away what I did since opening." **Built, next version**
+(pull request `feature/done-save-discard`; `src/editor/close.js`, pure, with `test/close.test.js` and
+`test/browser/close.check.cjs`). It adds to the data contract ([Closing the editor](data-contract.md#closing-the-editor-next-version)),
+so it is Randal's to merge.
+
+**The host decides.** Only a host that can take the writer back knows where "back" is, so the flow is on only when
+it passes `file.close`:
+
+```js
+mountEditor(el, { text, save,
+  file: {
+    close: async ({ reason, text, savedSinceOpen }) => { /* reason: 'done' or 'discard' */ showList(); },
+    context: 'dialog',          // or 'page' (the default) or 'inline'
+    doneLabel: 'Save & close',  // optional; default 'Done'
+    discard: true               // optional; false hides Discard changes…
+  }
+});
+```
+
+Without `close`, nothing changes: Save alone, primary, as before. With it:
+
+| Command | Where | Does |
+|---|---|---|
+| **Done** (⌘Enter; the host's `doneLabel`) | The head's primary button, last; File | Saves through Save's own path (its checks, the host's `save`, a saved version), then calls `close({ reason: 'done', text })`. Nothing unsaved: no write and no version, it just closes. A refused or failed save keeps the editor open with Save's words and the edits; so does typing that arrives while the save is under way. Pressing it again, or ⌘S, meanwhile never writes or closes twice. A rejected `close` keeps the editor open with "Not closed: …". With `file: { save: false }`, Done calls `close` with the text and the host saves it |
+| **Save** (⌘S) | The head, secondary (the plain button look); File | Saves and stays, exactly as before |
+| **Discard changes…** | The head, quiet (no border until hovered or focused); File | Asks first, in a small dialog that says what will be lost since the editor opened ("Your changes since 3:12 PM: 214 words added and 3 new comments."), with Cancel (focused) and Discard changes. Then, where versions are on, keeps what is there as a version (`before-discard`, never pruned; if it can't, nothing is discarded), puts back the opening text (one Undo step), marks it (`discard`), and calls `close({ reason: 'discard', text: openingText })`. Nothing changed since opening: no question. Hidden with `discard: false` |
+
+`savedSinceOpen` is true when a Save reached the host's `save` during this sitting: after a Discard, the host's copy
+is then the last save, not the opening text, and the host decides whether to write the opening text back. Once
+`close` resolves, a new sitting starts: a host that keeps the editor and shows it again (a dialog reopened) discards
+back to the text as it was closed.
+
+**The context** adjusts small things:
+
+| `context` | Escape | Close (×) in the head | Meant for |
+|---|---|---|---|
+| `'dialog'` | Closes when nothing is unsaved; with unsaved changes asks "Close the editor? Your changes aren't saved.", with Keep editing (focused), Discard changes (when offered), and Done. Never closes over unsaved changes without asking. Only when nothing of the editor's own is open to close first (a menu, a dialog, Find, Plain) | Yes, as Escape | The editor inside the host's own dialog. The host prevents its dialog's `cancel` event and calls `editor.requestClose()`, so Escape is the editor's |
+| `'page'` (default) | Left to the page | No | The editor as a page of the host's; Done can read "Back" (`doneLabel: 'Back'`) |
+| `'inline'` | Left to the page | No | The editor inside a larger form; for now the same as `'page'` |
+
+**Commands.** Done, Save, and Discard changes… are defined once in the command registry (`FILE_COMMAND_DEFS`,
+commands.js), so the head's buttons, File, and the command palette share one label and one key, and Customize toolbar
+never offers them as row buttons. A guard test checks that editor.js draws them from there.
+
+**Keys.** ⌘S saves, as before. ⌘Enter (Ctrl+Enter) is Done, from anywhere in the editor, ahead of the text pane
+(CodeMirror's own ⌘Enter would add a line), and not while one of the editor's dialogs is open. Escape as above.
+
+**test.inator's "Save & close"** (#200) is this flow: the host passes `doneLabel: 'Save & close'`, and the two buttons
+sit at the end of the same head, Save and then Save & close (primary). Its acceptance criteria are the Done row above:
+the same validation and persistence as Save, no write or version when clean, a failed save or newer typing keeps the
+editor open, and no duplicate write or close.
+
+**Try it:** the demo's `?host=close` (the editor in a pretend host's dialog, which logs each close and can refuse
+the next save), `&context=page` (Done reads "Back"), and `&context=inline`.
 
 ## 6. Hosts
 

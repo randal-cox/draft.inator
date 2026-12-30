@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Done, Save, and Discard: the editor's close flow** (Randal, 30 Dec 2026; **data contract, additive, Randal's to
+  merge**: "Closing the editor"). A host that can take the writer back passes `file.close(async ({ reason, text,
+  savedSinceOpen }) => …)`, with `file.context` (`'dialog'`, `'page'`, or `'inline'`), `file.doneLabel`, and
+  `file.discard`. The head's primary button becomes **Done** (⌘Enter): it saves through Save's own path, then calls
+  `close({ reason: 'done', text })`; nothing unsaved means no write and no version; a failed save, or typing during
+  the save, keeps the editor open; repeated presses never write or close twice. **Save** stays, secondary, and saves
+  and stays (⌘S). **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
+  ("Your changes since 3:12 PM: 214 words added and 3 new comments."), keeps a `before-discard` version (never
+  pruned), restores the opening text, and calls `close({ reason: 'discard', text })`. In a dialog, Escape and a Close
+  (×) close when nothing is unsaved and ask (Keep editing, Discard changes, Done) when something is;
+  `editor.requestClose()` does the same for a host's own control. Done, Save, and Discard are defined once in the
+  command registry (`FILE_COMMAND_DEFS`), for the head, File, and the palette. Without `close`, nothing changes.
+  Covers test.inator's #200 ("Save & close" beside Save: `doneLabel: 'Save & close'`) and #204. New pure
+  `src/editor/close.js`; demo `?host=close` (`&context=page`, `&context=inline`); tests: `test/close.test.js` and
+  `test/browser/close.check.cjs`.
+
 - **Bold, Italic, and the other inline wraps leave spaces outside the markers** (#198). A selection's leading and
   trailing spaces, and a heading's `# ` marker, are no longer wrapped, so Bold on `# Review note` with the space chosen
   gives `# **Review note**`, not literal stars. Spaces inside the selection stay inside; a selection of only spaces

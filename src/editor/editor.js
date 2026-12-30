@@ -38,6 +38,7 @@ import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter, writeFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
+import { resolveClose, escapeAction, isDoneKey, discardSummary, discardQuestion, planDiscard, unsavedQuestion } from './close.js';
 import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
@@ -818,6 +819,11 @@ export function mountEditor(root, options = {}) {
   const editItem = menuItems.edit || null;
   // File, decided by the host (the `file` option; file-menu.js): an item turned off is absent, not grayed.
   const FILE = resolveFileMenu(o);
+  // The close flow (close.js; the `file` option's `close`, `context`, `doneLabel`, and `discard`): with `close`, the
+  // head's primary button is Done (save, then the host's close), Save is secondary, and Discard changes… goes back to
+  // the opening text. Without it, nothing here changes: Save alone, as before.
+  const CLOSE = resolveClose(o);
+  for (const p of CLOSE.problems) console.warn('draft.inator: ' + p);
   // A host's own places to import from (the `import` option: Google Docs…, with its own sign-in), after Import a file.
   const IMPORT_SOURCES = FILE.importSources;
   // Versions (versions.js): off unless the host passes `versions` (its own store, or options for this browser's).
@@ -854,8 +860,10 @@ export function mountEditor(root, options = {}) {
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'), ...IMPORT_SOURCES.map((x, i) => mi('import-source-' + i, x.label)),
       FILE.importCitations && mi('import', 'Import citations…', { extra: { disabled: FILE.importCitations === 'disabled' } }), sep(),
-      FILE.save && mi('save', 'Save', { key: 'S' }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
+      FILE.save && mi('save', REG.get('save').label, { key: REG.get('save').key }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
       revertItem, revertNamed?.wrap, FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
+      // Done and Discard changes… (close.js), with the host's `file.close`: their labels and key from the registry.
+      CLOSE.on && mi('done', CLOSE.doneLabel, { key: REG.get('done').key }), CLOSE.discard && mi('discard', REG.get('discard').label), sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
       exportSub, ACCESS_ON && mi('access-copy', 'Download this copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' })]],
@@ -890,15 +898,25 @@ export function mountEditor(root, options = {}) {
   ]);
   // Reset (a host's "start again", such as the demo's sample) is in the File menu, not the head: the head keeps Save.
   const resetButton = null;
-  const doneButton = o.done && el('button', { type: 'button', class: 'di-quiet', text: 'Done' });
+  // The older `done` option: a quiet Done that hands the text over without saving. `file.close` replaces it.
+  const doneButton = o.done && !CLOSE.on && el('button', { type: 'button', class: 'di-quiet', text: 'Done' });
+  if (o.done && CLOSE.on) console.warn('draft.inator: both `done` and `file.close` were given; `file.close` is used.');
   // The head's Save follows File → Save: a host with its own Save (covering its fields too) passes file: { save: false },
   // and gets neither the button nor the menu item nor ⌘S; it can call editor.saveVersion() after its own save.
-  const saveButton = FILE.save && el('button', { type: 'button', class: 'di-primary', text: 'Save' });
+  // With `file.close`, Save is secondary (the plain button look) and Done is the primary one, last in the head.
+  const headButton = (id, cls, text = REG.get(id).label) => el('button', { type: 'button', class: cls, 'data-cmd': id, text,
+    title: `${REG.get(id).title}${REG.get(id).key ? ` (${keyName(REG.get(id).key)})` : ''}` });
+  const saveButton = FILE.save && (CLOSE.on ? headButton('save', 'di-save') : el('button', { type: 'button', class: 'di-primary', text: 'Save' }));
+  const closeDone = CLOSE.on && headButton('done', 'di-primary di-close-done', CLOSE.doneLabel);
+  if (closeDone && CLOSE.doneLabel !== REG.get('done').label) closeDone.title = `${CLOSE.doneLabel}: ${REG.get('done').title.toLowerCase()} (${keyName('Enter')})`;
+  const discardButton2 = (CLOSE.discard && headButton('discard', 'di-subtle di-discard')) || null;
+  // In a dialog, a Close (×) at the end of the head, as Escape: it asks first when there are unsaved changes.
+  const closeX = (CLOSE.on && CLOSE.context === 'dialog' && el('button', { type: 'button', class: 'di-subtle di-close-x', 'aria-label': 'Close', title: 'Close (Esc)', text: '×' })) || null;
   // Revert, beside Save and quieter than it: back to the last saved version, asked first (File → Revert to last save).
   // Dimmed (aria-disabled, so it can still be reached and says why) when there is nothing to go back to.
   const revertButton = FILE.revert && el('button', { type: 'button', class: 'di-quiet di-revert', text: 'Revert',
     ...(FILE.revert === true ? { 'aria-disabled': 'true', title: 'Nothing saved yet to go back to' } : { title: 'Go back to a saved version' }) });
-  head.append(...[resetButton, doneButton, revertButton, saveButton].filter(Boolean));
+  head.append(...[resetButton, doneButton, revertButton, discardButton2, saveButton, closeDone, closeX].filter(Boolean));
   // What Revert can go back to (refreshRevert), and the texts of those versions, read once (a version's text never changes).
   const revertCache = { targets: { last: null, named: [], more: false }, texts: new Map() };
   let revertSeq = 0, revertTimer = null, reverting = false;
@@ -1081,6 +1099,13 @@ export function mountEditor(root, options = {}) {
   const rCancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' }), rGo = el('button', { type: 'submit', class: 'di-primary', text: 'Revert' });
   const rForm = el('form', { method: 'dialog' }, [rQuestion, rNote, el('div', { class: 'di-actions' }, [rCancel, rGo])]);
   const revertDialog = FILE.revert === true && el('dialog', { class: 'di-dialog di-revert-dialog', 'aria-labelledby': rQuestion.id, 'aria-describedby': rNote.id }, [rForm]);
+  // The close flow's confirm (close.js): Discard changes… ("Discard your changes?"), and Escape or Close with unsaved
+  // changes in a dialog ("Close the editor? Your changes aren’t saved."). Its choices are drawn per question; the
+  // safe one (Cancel, Keep editing) is first and has the focus.
+  const cQuestion = el('h2', { id: nInput.id + '-cq' }), cNote = el('p', { id: nInput.id + '-cn' }), cRecover = el('p', { class: 'di-hint', id: nInput.id + '-cr' });
+  const cActions = el('div', { class: 'di-actions' });
+  const cForm = el('form', { method: 'dialog' }, [cQuestion, cNote, cRecover, cActions]);
+  const closeDialog = CLOSE.on && el('dialog', { class: 'di-dialog di-close-dialog', 'aria-labelledby': cQuestion.id, 'aria-describedby': cNote.id + ' ' + cRecover.id }, [cForm]);
   const counts = el('span'), saved = el('span'), live = el('span', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   // A small working sign: the preview catching up with a long article, or a file being brought in.
   const updating = el('span', { class: 'di-busy-note', hidden: true }, [el('span', { class: 'di-spinner', 'aria-hidden': 'true' }), document.createTextNode('Updating the preview…')]);
@@ -1151,7 +1176,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, findBar?.element].filter(Boolean));
+  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, closeDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   cleanups.push(watchDialogs(root, { announce: msg => announce(msg) }));
 
@@ -2982,7 +3007,8 @@ export function mountEditor(root, options = {}) {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || COMMENT_ONLY) return;
     const k = e.key.toLowerCase();
     // The keys are the commands' own (commands.js: Bold ⌘B, Italic ⌘I, Link ⌘K, Equation ⌘M, Edit ⌘E), where offered.
-    const cmd = REG.list().find(d => d.key && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
+    // File's (⌘S, ⌘Enter) are bound on their own, below, only where the host offers them.
+    const cmd = REG.list().find(d => d.key && !d.file && d.key.toLowerCase() === k && d.key.length === 1 && offers(d.id))?.id;
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); }
   });
 
@@ -2990,21 +3016,30 @@ export function mountEditor(root, options = {}) {
   let saving = false;
   // Save: the host's save (o.save), if any, and, with versions on, a saved version (after the host's save succeeds).
   // Without o.save, Save makes a saved version only. A refused or failed Save still leaves an automatic version.
-  async function doSave() {
-    if ((!o.save && !WRITES) || saving) return;
+  // Resolves to { ok, text, clean? } (ok: the text is saved, or there was nothing to save, `clean`), so Done knows
+  // whether to close. A Save pressed while one is under way waits for it and answers as it does (one write, not two).
+  let saveRun = null;
+  function doSave() {
+    if (saveRun) return saveRun;
+    saveRun = saveNow().finally(() => { saveRun = null; });
+    return saveRun;
+  }
+  async function saveNow() {
+    if ((!o.save && !WRITES) || saving) return { ok: false };
     let refused = null;   // a conflict: the newer version is merged once Save has finished
     feed.flush();   // a host hears the last typing before the save
     const text = whole();
     if (o.save && text === base) {
       saved.textContent = 'Nothing to save: no changes since it was opened or saved.';
-      announce(saved.textContent); return;
+      announce(saved.textContent); return { ok: true, clean: true, text };
     }
     if (!o.save && text === base) {
-      saved.textContent = 'Nothing to save: no changes since it was opened.'; nameIt.hidden = true; announce(saved.textContent); return;
+      saved.textContent = 'Nothing to save: no changes since it was opened.'; nameIt.hidden = true; announce(saved.textContent); return { ok: true, clean: true, text };
     }
     if (!o.save && latest.text === text && latest.info && latest.info.kind !== 'auto') {
-      saved.textContent = `No changes since the version ${latest.info.kind === 'saved' ? 'saved' : 'kept'} at ${hhmm(latest.info.at)}.`; nameIt.hidden = true; announce(saved.textContent); return;
+      saved.textContent = `No changes since the version ${latest.info.kind === 'saved' ? 'saved' : 'kept'} at ${hhmm(latest.info.at)}.`; nameIt.hidden = true; announce(saved.textContent); return { ok: true, clean: true, text };
     }
+    let ok = false;
     saving = true; if (saveButton) saveButton.disabled = true; saved.textContent = 'Saving…'; nameIt.hidden = true;
     try {
       await checkTyped();
@@ -3023,7 +3058,8 @@ export function mountEditor(root, options = {}) {
       // app doesn't know) is never saved as a reference: said, and the Save refused.
       if (IMAGES_GUARDED) { const bad = imageProblemsIn(text, imageState); if (bad.length) throw new Error(imageProblemsText(bad)); }
       const msg = o.save ? await o.save(text) : null;
-      if (o.save) { base = text; forgetDraft(); }   // saved: the kept copy has done its job
+      if (o.save) { base = text; forgetDraft(); savedSinceOpen = true; }   // saved: the kept copy has done its job
+      ok = true;
       showSaveBlocked();
       let words = msg || 'Saved';
       if (WRITES) {
@@ -3034,6 +3070,7 @@ export function mountEditor(root, options = {}) {
           nameIt.dataset.id = r.version.id; nameIt.hidden = typeof vstore.rename !== 'function';
         } catch (e) {
           if (!o.save && isConflict(e)) throw e;   // with versions alone, the version is the Save
+          if (!o.save) ok = false;   // …so without it, nothing was saved
           words = (o.save ? (msg || 'Saved') + ' · ' : '') + versionTrouble(e);
         }
       }
@@ -3041,6 +3078,7 @@ export function mountEditor(root, options = {}) {
       lastMerge = null;
     }
     catch (error) {
+      ok = false;
       saved.textContent = 'Not saved: ' + (error?.message || error);
       if (VERS.on) autoVersion('save', text);   // refusing never risks the text
       if (isConflict(error)) refused = error;
@@ -3048,7 +3086,8 @@ export function mountEditor(root, options = {}) {
       announce(saved.textContent);
     }
     finally { saving = false; if (saveButton) saveButton.disabled = false; }
-    if (refused) await mergeAfterRefusal(refused, text);
+    if (refused) { await mergeAfterRefusal(refused, text); return { ok: false, text }; }
+    return { ok, text };
   }
   if (saveButton) saveButton.addEventListener('click', doSave);
 
@@ -3576,6 +3615,153 @@ export function mountEditor(root, options = {}) {
     doSave();
   });
   if (doneButton) doneButton.addEventListener('click', () => { feed.flush(); o.done(whole()); });
+
+  // ---------- Done, Discard changes…, and Escape (close.js; docs/versions-and-save.md, "Done, Save, and Discard") ----------
+  // The text as the editor opened it, and when: what Discard changes… goes back to. Whether a Save reached the host
+  // since then (the host may want to write the opening text back after a Discard).
+  let openingText = '', openedAt = new Date().toISOString(), savedSinceOpen = false, closing = false;
+  // Unsaved: what Save would write. The same test as Save's "Nothing to save": unchanged since it was opened or the
+  // host's last save, or, with versions alone, since the last saved version.
+  const unsaved = () => {
+    const t = whole();
+    if (t === base) return false;
+    if (!o.save && WRITES && latest.text === t && latest.info && latest.info.kind !== 'auto') return false;
+    return true;
+  };
+  const busyClose = on => { for (const b of [closeDone, discardButton2, closeX]) if (b) { b.disabled = on; if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); } };
+  // The host's close, awaited once: a rejection keeps the editor open and says why. Nothing else may close meanwhile.
+  async function callClose(reason, text) {
+    try {
+      await CLOSE.close({ reason, text, savedSinceOpen });
+      // A host that keeps the editor and shows it again (a dialog reopened) starts a new sitting: Discard goes back to
+      // the text as it was closed.
+      openingText = text; openedAt = new Date().toISOString(); savedSinceOpen = false;
+      announce(reason === 'done' ? 'Closed.' : 'Changes discarded; closed.');
+      return true;
+    } catch (e) {
+      saved.textContent = 'Not closed: ' + (e?.message || e);
+      announce(saved.textContent);
+      return false;
+    }
+  }
+  // Done: save through Save's own path (its checks, the host's save, a saved version), then the host's close. With
+  // nothing unsaved, no write and no version: it closes. A refused or failed Save keeps the editor open with Save's
+  // words; so does typing that arrived while the save was under way (that text isn't saved yet). Pressing Done again,
+  // or ⌘S, meanwhile, never writes or closes twice.
+  async function doDone() {
+    if (!CLOSE.on || closing) return;
+    closing = true; busyClose(true);
+    try {
+      feed.flush();
+      if (saveRun) await saveRun;   // a Save already under way: wait for it, then look again
+      let text = whole();
+      if (FILE.save && unsaved()) {
+        const r = await doSave();
+        if (!r?.ok) return;   // Save has said why (refused, failed, a conflict and its merge); the editor stays open
+        text = r.text;
+        if (whole() !== text) {
+          saved.textContent = 'Not closed: you typed while it was saving, and that isn’t saved yet. Press ' + CLOSE.doneLabel + ' again to save it and close.';
+          announce(saved.textContent); return;
+        }
+      }
+      await callClose('done', text);
+    } finally { closing = false; busyClose(false); }
+  }
+  // Discard changes…: asked first, saying what would be lost; then what is there is kept as a version (where versions
+  // are on, so nothing is lost for good), the opening text put back (one Undo step), and the host's close called with it.
+  let closeJob = null;
+  function askClose(kind) {
+    if (!closeDialog || closing) return;
+    feed.flush();
+    const sum = discardSummary({ opening: openingText, current: whole(), openedAt });
+    if (kind === 'discard' && !sum.changed) { runDiscard(); return; }   // nothing would be lost: no question
+    const q = kind === 'discard' ? discardQuestion(sum, { versions: WRITES }) : unsavedQuestion(sum, { doneLabel: CLOSE.doneLabel, discard: CLOSE.discard });
+    cQuestion.textContent = q.question; cNote.textContent = q.note;
+    cRecover.textContent = kind === 'discard' ? q.recover : CLOSE.discard && WRITES ? 'Discarding keeps your changes as a version you can go back to.' : '';
+    cRecover.hidden = !cRecover.textContent;
+    const choice = (id, text, cls) => { const b = el('button', { type: id === 'cancel' || id === 'keep' ? 'button' : 'submit', class: cls, 'data-choice': id, text }); return b; };
+    const buttons = kind === 'discard'
+      ? [choice('cancel', 'Cancel', 'di-quiet'), choice('discard', 'Discard changes', 'di-primary di-danger')]
+      : q.choices.map(c => choice(c, q.labels[c], c === 'keep' ? 'di-quiet' : c === 'done' ? 'di-primary' : 'di-danger'));
+    cActions.replaceChildren(...buttons);
+    closeJob = kind;
+    if (!closeDialog.open) closeDialog.showModal();
+    buttons[0].focus();
+  }
+  if (closeDialog) {
+    cActions.addEventListener('click', e => {
+      const b = e.target.closest?.('button[data-choice]');
+      if (!b) return;
+      e.preventDefault();
+      const what = b.dataset.choice;
+      closeJob = null; closeDialog.close();
+      if (what === 'discard') runDiscard();
+      else if (what === 'done') doDone();
+      else source.focus();
+    });
+    cForm.addEventListener('submit', e => e.preventDefault());   // Enter in the form: only a button decides
+    closeDialog.addEventListener('close', () => { if (closeJob !== null) { closeJob = null; source.focus(); } });
+  }
+  async function runDiscard() {
+    if (closing) return;
+    closing = true; busyClose(true);
+    try {
+      feed.flush();
+      if (saveRun) await saveRun;
+      if (sender) await sender.settled();
+      const current = whole();
+      if (current !== openingText) {
+        const steps = planDiscard({ current, opening: openingText, versions: WRITES });
+        const keep = steps.find(st => st.add?.reason === 'before-discard'), mark = steps.find(st => st.add?.reason === 'discard');
+        if (keep) {
+          try { const r = await makeVersion(keep.add); if (r?.skipped && r.skipped !== 'read-only') throw Object.assign(new Error('versions are stopped'), { code: 'forbidden' }); }
+          catch (e) { saved.textContent = 'Not discarded: your changes couldn’t be kept as a version first. ' + versionTrouble(e); announce(saved.textContent); return; }
+        }
+        restoreUploads(openingText);
+        replaceAs('restore', 0, source.value.length, load(openingText));
+        if (mark) makeVersion(mark.add).catch(() => {});   // the text is back; the mark is only for the list
+        if (whole() === base) forgetDraft();
+        saved.textContent = 'Changes discarded' + (keep ? ' · what you had is the version “before discard”' : '');
+        versionsPanel?.isOpen && versionsPanel.refresh();
+        if (FILE.revert === true) refreshRevert();
+      }
+      await callClose('discard', openingText);
+    } finally { closing = false; busyClose(false); }
+  }
+  // Escape and the head's Close (×), in a dialog: closes when nothing is unsaved, asks when something is.
+  function requestClose() {
+    if (!CLOSE.on || closing) return;
+    const act = escapeAction({ on: CLOSE.on, context: 'dialog', dirty: unsaved() });
+    if (act === 'ask') askClose('unsaved'); else doDone();
+  }
+  if (CLOSE.on) {
+    COMMANDS.done = doDone;
+    if (CLOSE.discard) COMMANDS.discard = () => askClose('discard');
+    closeDone.addEventListener('click', doDone);
+    discardButton2?.addEventListener('click', () => COMMANDS.discard());
+    closeX?.addEventListener('click', requestClose);
+    // ⌘Enter (Ctrl+Enter): Done, from anywhere in the editor, ahead of the text pane (CodeMirror's own ⌘Enter adds a
+    // line). Not while one of the editor's dialogs is open: there Enter belongs to the dialog.
+    listen(window, 'keydown', e => {
+      if (e.defaultPrevented || !root.isConnected || !isDoneKey(e, MAC)) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      const nobody = e.target === document.body || e.target === document.documentElement;
+      if (!path.includes(root) && !(nobody && document.querySelectorAll('.di-editor').length === 1)) return;
+      if (root.querySelector('dialog[open]')) return;
+      e.preventDefault(); e.stopPropagation();
+      doDone();
+    }, true);
+    // Escape, in a dialog only, when nothing of the editor's own is open to close first (a menu, a dialog, Find,
+    // Plain): those take Escape themselves. Heard on the document, after them; it never closes over unsaved changes.
+    if (CLOSE.context === 'dialog') listen(document, 'keydown', e => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !root.isConnected || closing) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      if (!path.includes(root)) return;
+      if (root.querySelector('dialog[open]') || root.classList.contains('di-plain') || root.querySelector('.di-menu:not([hidden])')) return;
+      e.preventDefault();
+      requestClose();
+    });
+  }
   COMMANDS.reset = async () => {
     const text = await o.reset();
     base = text;
@@ -4825,6 +5011,7 @@ export function mountEditor(root, options = {}) {
     base = given;
     source.value = load(given);
     feed.baseline(whole());   // loading isn't a change
+    openingText = whole(); openedAt = new Date().toISOString();   // what Discard changes… goes back to
     restoreUploads(given);
     setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);
@@ -4892,6 +5079,12 @@ export function mountEditor(root, options = {}) {
     get handTyped() { return { count: typed.count, examples: typed.examples.slice() }; },
     set text(v) { feed.flush(); const before = whole(); base = v; source.value = load(v); lastWhole = whole(); render(); updateEditButton(); showSaveBlocked(); checkCuesSoon(); feed.changed('api'); if (VERS.on && before !== lastWhole) aroundBig('replace', before); },
     focus() { source.focus(); },
+    /**
+     * With `file.close`: close as Escape and the head's Close do in a dialog, whatever the context: straight away when
+     * nothing is unsaved (the host's close, reason 'done'), else the question (Keep editing, Discard changes, Done).
+     * For a host's own close button, or its dialog's cancel event. Without `file.close`, nothing.
+     */
+    requestClose() { requestClose(); },
     setLayout,
     /**
      * The article's body as a copy for a reader: `context`, a value or values per condition ({ audience: 'reviewer' });

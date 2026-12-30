@@ -1011,6 +1011,25 @@ panel, Compare versions…, and Who wrote what read the host's store; the editor
 revisions stay the one history. Restore calls the store's `restore(id, { text })` when it has one, else replaces the
 text as one Undo step for the host's Save to keep. See [versions and Save](versions-and-save.md#read-only-history-next-version).
 
+## Closing the editor (next version)
+
+Additive (Randal, 30 Dec 2026; Randal's to approve). A host that can take the writer back passes, in mountEditor's
+`file` option:
+
+| Key | Value | Default |
+|---|---|---|
+| `close` | `async ({ reason, text, savedSinceOpen }) => …`, awaited; a rejection keeps the editor open and says why | None: without it, nothing below applies and only Save shows, as before |
+| `context` | `'dialog'`, `'page'`, or `'inline'`: where the host shows the editor | `'page'` |
+| `doneLabel` | Done's words, 1 to 40 characters (`'Back'`, `'Save & close'`) | `'Done'` |
+| `discard` | `false` hides Discard changes… | On with `close` |
+
+`reason` is `'done'` (the text was saved through the host's `save`, or there was nothing to save) or `'discard'`
+(the text is the one the editor opened with; where versions are on, what the writer had is kept as a version first).
+`savedSinceOpen` says whether a Save reached the host's `save` during this sitting. Versions gain two reasons,
+`before-discard` (never pruned) and `discard`; a host's own store receives them like any other. `editor.requestClose()`
+lets a host's own close control (or its dialog's `cancel` event) ask as Escape does. Nothing a block reads or writes
+in a page changes. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard).
+
 ## What the host keeps at save (0.5.0)
 
 An import, the Zotero picker, or a Word file can stage new things for the page before the text refers to them: new
@@ -1323,6 +1342,10 @@ problems.
   images", "Byline context", and "Read-only history". Web HTML export carrying no running headers or footers is
   stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
   passes none of them sees no change.
+
+- Next version (additive, Randal, 30 Dec 2026; Randal's to approve): closing the editor. `file.close({ reason, text,
+  savedSinceOpen })` with `file.context`, `file.doneLabel`, and `file.discard`; `editor.requestClose()`; the version
+  reasons `before-discard` and `discard`. Above, "Closing the editor". A host that passes no `close` sees no change.
 
 - 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
   U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
