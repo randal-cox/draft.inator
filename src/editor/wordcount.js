@@ -126,6 +126,9 @@ function inlineSpans(text, inCode, ctx) {
   add(/<(https?:\/\/[^>\s]+)>|\bhttps?:\/\/[^\s<>"'\])]*[^\s<>"'\]).,;:!?]/g, m => ({ kind: 'url', text: m[1] || m[0], words: 1 }));
   add(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>\n]*)?\/?>/g, () => ({ kind: 'skip' }));
   add(/&(?:#\d+|#x[\da-fA-F]+|[A-Za-z][A-Za-z\d]*);/g, () => ({ kind: 'skip' }));
+  // A space ({space 2em nobreak}, spaces.js) and a line break ({break line 2}) are gaps, never words.
+  add(/\{space(?:[ \t]+[^\s|{}]+)*[ \t]*(?:\|[^{}\n]*)?\}/g, () => ({ kind: 'skip' }));
+  add(/\{break[ \t]+line(?:[ \t]+[^\s|{}]+)?[ \t]*(?:\|[^{}\n]*)?\}/g, () => ({ kind: 'skip' }));
   if (ctx.cite) add(new RegExp(ctx.cite.source, 'g'), m => ({ kind: 'cite', text: citationWords(m[1]), works: citationWorks(m[1]) }));
   for (const m of findMath(text, inCode)) {
     if (m.kind === 'ref') out.push({ start: m.start, end: m.end, kind: 'ref', text: ctx.refWords(m.label), missing: !ctx.known(m.label) });

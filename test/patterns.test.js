@@ -7,6 +7,12 @@
 // string: the same matches, at the same places, with the same groups, found one at a time, all at once ('g'), and
 // anchored (as test/conformance.test.js uses the Cite block's). Locally this was run on 400,000 strings per pattern
 // with no difference; a seeded few thousand are checked on each run.
+//
+// 0.6.x: the Cite pattern reads a quoted value whole, as citation.inator's markerKind does (cite.inator's shared
+// compatibility fixtures, 5ca53a5): braces inside quotes are part of the value ({cite a | prefix:"see {ref eq:a}"}),
+// and a quote left open means it isn't a marker ({cite a cue:"unfinished}). So the reference is the older pattern
+// with one more alternative, a quoted value, and a bare quote no longer a character of its own (CITE_SPEC). On text
+// with no quote the two references are the same, and the new pattern still agrees with OLD_CITE there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,6 +27,7 @@ const root = new URL('..', import.meta.url).pathname;
 
 // The older patterns, as they were in 0.5.0.
 const OLD_CITE = kw => new RegExp('\\{\\s*' + kw + '\\s+(?!\\s*(?:endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}])))((?:[^{}\\\\]|\\\\.)*?)\\s*\\}');
+const CITE_SPEC = kw => new RegExp('\\{\\s*' + kw + '\\s+(?!\\s*(?:endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}])))((?:[^{}\\\\"]|\\\\.|"(?:[^"\\\\]|\\\\.)*")*?)\\s*\\}');
 const OLD_DELIM = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 const OLD_TABLE_OPEN = /^\{table(?:\s+(.*))?\}\s*$/;
 
@@ -40,6 +47,7 @@ const KEYWORDS = ['cite', 'citation', 'c-x'];
 const PIECES = ['{', '}', '\\', '\\', ' ', ' ', '  ', '\t', '\n', '\r', '\u00a0', '\u2028', '|', ':', '"', '$', 'a', 'b', 'x1', '-',
   'endnote', 'list', 'nocite', 'tags', 'evidence', 'credit', 'list-2001', 'endnotes', 'cue:', 'form:', 'locator:12',
   '\\{', '\\}', '\\ ', '\\\n', '{cite ', '{ \n cite\n ', '{figure ', '$a{b}$'];
+PIECES.push('"', '"{', '}"', 'prefix:"see {ref eq:a}"', '\\"');
 function marker(rnd, kw) {
   const pick = a => a[Math.floor(rnd() * a.length)];
   // Markers start whole, split over lines, after text, and nested in a figure's caption.
@@ -58,16 +66,17 @@ function agree(oldRe, newRe, s, label) {
   assert.equal(one(a(newRe), s), one(a(oldRe), s), `${label}, anchored: ${JSON.stringify(s)}`);
 }
 
-test('the Cite pattern matches exactly what the older one did, groups and all (seeded strings, every keyword)', () => {
+test('the Cite pattern matches exactly what the reference does, groups and all (seeded strings, every keyword)', () => {
   const rnd = random(20261224), blocks = Object.fromEntries(KEYWORDS.map(k => [k, blockPattern(k === 'cite' ? null : k)]));
-  let matched = 0;
-  for (let i = 0; i < 4000; i++) {
+  let matched = 0, quoted = 0, unquoted = 0;
+  for (let i = 0; i < 6000; i++) {
     const kw = rnd() < 0.7 ? 'cite' : KEYWORDS[Math.floor(rnd() * KEYWORDS.length)], s = marker(rnd, kw);
-    agree(OLD_CITE(kw), citePattern(kw), s, 'citePattern(' + kw + ')');
-    agree(OLD_CITE(kw), blocks[kw], s, 'the block, ' + kw);
-    if (OLD_CITE(kw).test(s)) matched++;
+    agree(CITE_SPEC(kw), citePattern(kw), s, 'citePattern(' + kw + ')');
+    agree(CITE_SPEC(kw), blocks[kw], s, 'the block, ' + kw);
+    if (!s.includes('"')) { agree(OLD_CITE(kw), citePattern(kw), s, 'citePattern(' + kw + '), no quotes, as 0.5.0'); unquoted++; }
+    if (CITE_SPEC(kw).test(s)) { matched++; if (/"/.test(CITE_SPEC(kw).exec(s)[0])) quoted++; }
   }
-  assert.ok(matched > 1000, `enough of them are markers (${matched})`);
+  assert.ok(matched > 1000 && quoted > 100 && unquoted > 1000, `enough of them are markers (${matched}, ${quoted} with quotes; ${unquoted} strings without)`);
 });
 
 test('the Cite pattern agrees on the cases that matter by name', () => {
@@ -75,8 +84,13 @@ test('the Cite pattern agrees on the cases that matter by name', () => {
     '{cite a\\\\ }', '{cite a\\\nb}', '{cite a {b}', '{cite a\u00a0}', '{cite a\u2028b }', '{cite endnote}', '{cite  endnote | x}',
     '{cite endnotes}', '{cite list a}', '{cite list-2001}', '{cite listing}', '{cite tags x}', '{cite tags}', '{cite evidence}',
     '{cite credit-x}', '{cite nocite a}', '{cite\tnocite\ta}', '{figure /a.png | caption:"{cite a | cue:\\"x\\"}" | label:fig:a}',
-    '{cite a | locator:"p. 3" | cue:"Bell 1992"}', '{cite a}{cite b}', '\\{cite a}', '{cite a; b}', '{citation a}'];
-  for (const kw of KEYWORDS) for (const s of cases) agree(OLD_CITE(kw), citePattern(kw), s.replace(/cite/g, kw), kw);
+    '{cite a | locator:"p. 3" | cue:"Bell 1992"}', '{cite a}{cite b}', '\\{cite a}', '{cite a; b}', '{citation a}',
+    '{cite work cue:"unfinished}', '{cite work | prefix:"see {ref eq:a}"}', '{cite a | cue:"x\\"}', '{cite a | cue:"x\\\\"}',
+    '{cite a"b}', '{cite a "} b" }', '{cite a | cue:"x"} "y"}', '{cite a | cue:"} {cite b}'];
+  for (const kw of KEYWORDS) for (const s of cases) {
+    agree(CITE_SPEC(kw), citePattern(kw), s.replace(/cite/g, kw), kw);
+    if (!s.includes('"')) agree(OLD_CITE(kw), citePattern(kw), s.replace(/cite/g, kw), kw + ', as 0.5.0');
+  }
 });
 
 test('the table patterns match exactly what the older ones did', () => {
@@ -117,7 +131,13 @@ test('the Cite pattern runs in linear time on adversarial text', () => {
     ['many short words, no closing brace', '{cite ' + 'a '.repeat(K / 2)],
     ['many markers left open', '{cite  '.repeat(K / 7)],
     ['spaces before the keyword', '{' + SPACES + 'cite'],
-    ['spaces before a directive', '{cite' + SPACES + 'endnote']]) {
+    ['spaces before a directive', '{cite' + SPACES + 'endnote'],
+    ['a quote left open', '{cite a "' + 'x '.repeat(K / 2)],
+    ['a quote left open, braces after it', '{cite a "' + '{} '.repeat(K / 3)],
+    ['many quotes, the last left open', '{cite a ' + '"x" '.repeat(K / 4) + '"'],
+    ['many markers, each with a quote left open', '{cite a "'.repeat(K / 9)],
+    ['quotes and braces alternating', '{cite a "{cite b "'.repeat(K / 18)],
+    ['escaped quotes inside a quote', '{cite a "' + '\\"'.repeat(K / 2)]]) {
     quick(label, () => [...s.matchAll(g)]);
     quick(label + ' (the block)', () => [...s.matchAll(block)]);
   }

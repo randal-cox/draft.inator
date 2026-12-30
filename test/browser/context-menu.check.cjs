@@ -11,6 +11,8 @@
 // note and back, Copy tag, Move, and Remove for a reference; no Remove or Move for a note's fixed marker.
 // Stop wrapping in Insert ▸ Break ▸, and Stop wrapping here at the top just after a floated figure (and only there).
 // SHOT2=file.png saves the menu on a heading with Format ▸ open.
+// The demo's ?sample=access as it comes, in the Public and the Reviewer copy (the Access bar): every chip ({access …} passages'
+// included) and text inside a passage right-clicked at the pane's bottom edge keeps its menu open; the plain text box too.
 const playwright = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -70,7 +72,7 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.deepEqual(await labels(page), ['Cut', 'Copy', 'Paste', 'Bold', 'Italic', 'Link', 'Format ▸', 'Insert ▸', 'Comment…', 'Find…', 'Count…']);
     // In the Format and Insert menus' order and groups (commands.js, LAYOUT).
     assert.deepEqual(await subLabels(page, 'format'), ['Heading 1', 'Heading 2', 'Heading 3', 'Normal text', 'Underline', 'Strikethrough', 'Superscript', 'Subscript', 'Code', 'Bulleted list', 'Numbered list', 'Quote', 'Align ▸']);
-    assert.deepEqual(await subLabels(page, 'insert'), ['Equation…', 'Figure…', 'Table', 'Footnote', 'Citation…', 'Cross-reference…', 'Break ▸', 'Box…']);
+    assert.deepEqual(await subLabels(page, 'insert'), ['Equation…', 'Figure…', 'Table', 'Footnote', 'Citation…', 'Cross-reference…', 'Break ▸', 'Space…', 'Line break…', 'Special character ▸', 'Box…']);
     assert.equal(await page.locator('.di-context-menu [data-ctx-sub=format]').getAttribute('aria-haspopup'), 'menu');
     assert.equal(await menu(page).getAttribute('role'), 'menu');
     assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the selection');
@@ -319,7 +321,8 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     assert.equal(await active(page), 'equation', 'Right on an item that is no submenu does nothing');
     await page.keyboard.press('Escape');
     assert.equal(await active(page), 'insert ▸', 'Escape in a submenu goes back one level');
-    // Back in, then a submenu inside a submenu: on a plain line, Insert ▸ ends with Break ▸ and Box….
+    // Back in, then a submenu inside a submenu: on a plain line, Insert ▸ ends with Break ▸, Space…, Line break…,
+    // Special character ▸, and Box….
     await page.keyboard.press('Escape');
     assert.equal(await menu(page).count(), 0, 'Escape at the top closes the menu');
     const plainAt = HEAD.indexOf('tolls');
@@ -327,13 +330,18 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.keyboard.press('Shift+F10');
     await menu(page).waitFor({ timeout: 2000 });
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('End'); await page.keyboard.press('ArrowUp');
+    assert.equal(await active(page), 'special ▸');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await active(page), 'line-break');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await active(page), 'space');
+    await page.keyboard.press('ArrowUp');
     assert.equal(await active(page), 'break ▸');
     await page.keyboard.press('ArrowRight');
     assert.equal(await active(page), 'break-page');
     assert.equal(await page.locator('.di-context-menu [data-ctx-sub=insert]').getAttribute('aria-expanded'), 'true', 'Insert ▸ stays open around it');
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(150);
-    assert.equal(await menu(page).count(), 0);
+    await menu(page).waitFor({ state: 'detached', timeout: 2000 });
     assert.ok((await text(page)).includes('{break page}'), 'Enter on Page break inserts one');
     await page.evaluate(t => { window.draftEditor.text = t; }, HEAD);
   });
@@ -447,6 +455,104 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     });
     await w.context.close();
   }
+
+  // The demo's ?sample=access as it comes ({access …} passages, a comment), in the Public and the Reviewer copy
+  // (the Access bar): every chip right-clicked in the middle of the pane and at its bottom edge, where the caret put
+  // on the chip used to scroll the text and so close the menu at once (#134: Randal's "the context menu is not
+  // working"); text near the bottom edge too; and the plain text box inside a passage.
+  const anon = await (async () => {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) errors.push(m.text()); });
+    page.errors = errors;
+    return { page, context };
+  })();
+  const sampleAt = async (page, query) => {
+    await page.goto(BASE + '?versions=off&sample=access' + query, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.draftEditor);
+    await page.evaluate(() => window.draftEditor.ready);
+    await page.waitForTimeout(200);
+  };
+  // Scroll the pane so an element's bottom is 3px above the pane's (or its top at the middle).
+  const placeIn = (page, sel, i, where) => page.evaluate(([sel, i, where]) => {
+    const sc = document.querySelector('.di-tidy-host').shadowRoot.querySelector('.cm-scroller'), c = sc.querySelectorAll(sel)[i];
+    const r = c.getBoundingClientRect(), s = sc.getBoundingClientRect();
+    sc.scrollTop += where === 'bottom' ? r.bottom - (s.bottom - 3) : r.top - (s.top + s.height / 2);
+    const n = c.getBoundingClientRect();
+    return { x: n.left + Math.min(10, n.width / 2), y: n.top + n.height / 2, bottom: n.bottom, paneBottom: s.bottom };
+  }, [sel, i, where]);
+  for (const copy of ['public', 'reviewers']) {
+    await check(`?sample=access, ${copy === 'public' ? 'Public' : 'Reviewer'} copy (Tidy): each chip, an {access …} passage's included, has its menu, in the middle and at the bottom edge`, async () => {
+      const { page } = anon;
+      await sampleAt(page, '');
+      if (copy === 'reviewers') {
+        await page.locator('.di-access-bar select[data-condition="audience"]').selectOption('reviewer');
+        assert.deepEqual(await page.evaluate(() => window.draftEditor.access), { audience: 'reviewer', medium: 'web' });
+      }
+      const n = await page.locator('.di-tidy-host .di-tidy-chip').count();
+      assert.ok(await page.locator('.di-tidy-host .di-tidy-access').count() >= 3, 'the sample\'s passages are chips');
+      for (let i = 0; i < n; i++) {
+        for (const where of ['middle', 'bottom']) {
+          const p = await placeIn(page, '.di-tidy-chip', i, where);
+          await page.waitForTimeout(150);   // the pane's own scroll event, before the right-click
+          const access = await page.locator('.di-tidy-host .di-tidy-chip').nth(i).evaluate(c => c.classList.contains('di-tidy-access'));
+          await page.mouse.click(p.x, p.y, { button: 'right' });
+          await page.waitForTimeout(250);
+          assert.equal(await menu(page).count(), 1, `chip ${i} (${access ? 'access' : 'other'}), ${where}: the menu stays open`);
+          if (access) {
+            assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the access');
+            assert.ok((await labels(page)).includes('Edit…'), 'Edit… on a passage chip');
+          }
+          await page.keyboard.press('Escape');
+          assert.equal(await menu(page).count(), 0);
+        }
+      }
+      // Edit… on the passage's first chip opens the Access dialog.
+      const p = await placeIn(page, '.di-tidy-access', 0, 'bottom');
+      await page.waitForTimeout(150);   // the pane's own scroll event, before the right-click
+      await page.mouse.click(p.x, p.y, { button: 'right' });
+      await menu(page).waitFor({ timeout: 2000 });
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await active(page), 'chip-edit');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => document.querySelector('dialog[open] h2')?.textContent), 'Access passage');
+      await page.keyboard.press('Escape');
+      // Text inside the block passage, at the bottom edge: the caret goes there, and the menu stays.
+      const line = await page.evaluate(() => [...document.querySelector('.di-tidy-host').shadowRoot.querySelectorAll('.cm-line')].findIndex(l => l.textContent.startsWith('We thank')));
+      const t = await placeIn(page, '.cm-line', line, 'bottom');
+      await page.waitForTimeout(150);
+      await page.mouse.click(t.x + 30, t.y, { button: 'right' });
+      await page.waitForTimeout(250);
+      assert.equal(await menu(page).count(), 1, 'inside a passage, at the bottom edge');
+      assert.ok((await labels(page)).includes('Insert ▸'));
+      await page.keyboard.press('Escape');
+    });
+  }
+  await check('?sample=access, plain text box, Reviewer copy: right-click inside a passage', async () => {
+    const { page } = anon;
+    await sampleAt(page, '&tidy=off');
+    await page.evaluate(() => { window.draftEditor.access = { audience: 'reviewer' }; });
+    await page.waitForTimeout(150);
+    const ta = page.locator('textarea.di-source');
+    const v = await ta.inputValue(), at = v.indexOf('An earlier study');
+    await ta.evaluate((t, at) => { t.focus(); t.setSelectionRange(at, at); }, at);
+    await page.waitForTimeout(150);   // the text box's scroll to the caret, before the menu
+    await page.keyboard.press('Shift+F10');
+    await menu(page).waitFor({ timeout: 2000 });
+    assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the access');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    const bb = await ta.boundingBox();
+    await page.mouse.click(bb.x + 40, Math.min(bb.y + bb.height, page.viewportSize().height) - 30, { button: 'right' });
+    await page.waitForTimeout(200);
+    assert.equal(await menu(page).count(), 1);
+    await page.keyboard.press('Escape');
+  });
+  await check('?sample=access: no errors, and nothing refused by the Content Security Policy', async () => { assert.deepEqual(anon.page.errors, []); });
+  await anon.context.close();
 
   const off = await open(browser, '&contextmenu=off');
   await check('contextMenu: false leaves the browser\'s own menu', async () => {

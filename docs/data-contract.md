@@ -168,6 +168,11 @@ cite.inator's marker grammar (0.6), shown with the default keyword:
   `{cite evidence}`, and `{cite credit}` are not citations of a work, and the block leaves them alone. A work whose id only starts
   with one of those words (`list-2001`) is a citation. This follows citation.inator exactly and is tested against its
   `markerKind` (`test/conformance.test.js`).
+- A quoted value is read whole, as citation.inator reads it (its shared compatibility fixtures, 5ca53a5): braces
+  inside quotes are part of the value, so `{cite a | prefix:"see {ref eq:a}"}` opens in the form and goes back as
+  written but for its cue. Its `{ref …}` is part of the citation, as maths in a citation is, and isn't numbered as a
+  reference of its own. A marker with a quote left open (`{cite a cue:"unfinished}`) is malformed in citation.inator;
+  the block doesn't open it, so it stays exactly as written and saving never rewrites it.
 - A placeholder from an import, `{cite pending-… | cue:"Rivera, 2020" | comment:"Original: (Rivera, 2020) …"}`
   (cite.inator 0.6; 0.5.1 wrote `unresolved:"(Rivera, 2020)"`), is a citation of a staged work and opens in the
   form like any other; its options are kept as written.
@@ -444,63 +449,6 @@ keyword `break` and a kind, then options after a `|` as in `{cite …}` and `{fi
 
 {break page}
 
-### Headers and footers in the text (0.6.0)
-
-A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
-language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
-`right`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
-with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
-`**strong**` and `*emphasis*` are drawn):
-
-```
-{header right}
-Part two: {section}
-{header end}
-
-{footer center}
-{section-page} of {section-pages}
-{footer end}
-```
-
-- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
-  anywhere in that section. A block before the first section break is the first section's. The document's `page`
-  settings are the defaults.
-- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
-  the settings. An empty block clears the slot from that section on.
-- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
-- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
-  `{section-pages}` counts every page holding any of it.
-- Never drawn in the text: renderers that know the block leave
-  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
-  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
-  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
-  the text between is the writer's.
-- **A masthead** (0.6.0): a block whose first line starts with an image lays out as an icon with a title and a
-  line or two under it: the image on the left, vertically centered and as tall as the text beside it; the next line in
-  large type, the rest small.
-
-  ```
-  {header left}
-  ![Example Press](../demo/editor/example-press-mark.svg)
-  **Example Press**
-  Notes from the river towns
-  {header end}
-  ```
-
-  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
-  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
-  The template then holds the laid-out HTML instead of the text:
-  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
-  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
-  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
-- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
-  (pure).
-- **Where they appear** (confirmed, next version): Pages layout, File → Print, and `printHTML` / `printDocument`
-  carry the six slots and the section blocks. File → Export ▸ HTML (`standaloneHTML`) is the Web layout's article and
-  carries no running headers or footers, by design: a web page has no pages to run them on. A host that wants them in
-  a file exports Print's document (`editor.printHTML()`), not Web HTML. `{author}` there reads the front matter, else
-  the host's `context.author` (below, "Byline context").
-
 ## References
 
 {break section | start:continuous | columns:2}
@@ -532,7 +480,8 @@ One column again, on a new page.
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
   outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (0.6.0) likewise, with
   its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
-  are kept as written too, for later (docs.inator may want more).
+  are kept as written too, for later (docs.inator may want more). One kind is not a page-level break (0.6.1):
+  `{break line …}`, a line break, below.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
   end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
@@ -590,6 +539,129 @@ One column again, on a new page.
 
 Guarantee (tested, `test/breaks.test.js`): a page with breaks of every kind, options it doesn't know, and a kind it
 doesn't know comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
+### Spaces and line breaks (0.6.1)
+
+Markdown's space rules hide some characters and throw others away. These keep them, and the editor shows each as a
+small chip in Tidy view; nothing rewrites them unless a writer changes one (in the editor's Space, Line break, or Hyphen
+dialog). They are two things, a **space** (across the line) and a **line break** (down the page), plus two hyphens.
+All are the article's own Markdown, not Sveltia blocks, and all are written back exactly as they came in.
+
+| Write | For | A host renders |
+|---|---|---|
+| U+00A0, the character | one non-breaking space ("p. 94", "10 km" kept together) | nothing to do: the character itself |
+| U+2009, U+202F, the characters | a thin space, and a thin one that keeps the words together | the characters themselves |
+| `{space}`, `{space 3}`, `{space 2em}` | a space Markdown won't collapse: one space, three spaces, or 2em wide; a line may wrap after it | its characters, in `<span class="di-space" data-di-space="2em">…</span>` or bare |
+| `{space 3 nobreak}`, `{space 2em nobreak}` | the same, and the words either side stay on one line | the same, with `data-di-space="3 nobreak"` |
+| `\` at the end of a line, or two or more spaces there | a single line break inside a paragraph (CommonMark's own) | what its Markdown renderer already does: `<br>` |
+| `{break line}` | the same single line break, spelled out | `<br class="di-break-line">` where it stands |
+| `{break line 1.5}`, `{break line 2}` | a line break and line spacing: the next line starts 1.5 or 2 lines down (2 is double: a blank line) | `<br class="di-break-line" data-di-break="2"><span class="di-break-gap di-gap-l4" aria-hidden="true"></span>` |
+| `{break line 12pt}`, `{break line 1em}` | a line break and that much blank space after it | `<br …><span class="di-break-gap di-gap-p12" aria-hidden="true"></span>` |
+| U+00AD, the character | a soft hyphen: a place a long word may break | the character itself |
+| U+2011, the character | a non-breaking hyphen | the character itself |
+
+- **The characters** pass through untouched: in the text, in Markdown, and in the HTML. A host need do nothing.
+- **`{space …}`** goes anywhere in a line, outside code. Its words, in either order: the width, none (one space), a
+  whole number of spaces, 1 to 24 (`{space 3}`), or a length in `em`, in quarters, ¼ to 12 (`{space 1.5em}`); and
+  `nobreak`, to keep the words either side together. No other unit and no other word. Options after `|` are kept as
+  written (`{space 2em | comment:"form gap"}`). A width or word it doesn't know (`{space 2cm}`, `{space 30}`,
+  `{space 2 wide}`) is kept as written, reported, and drawn as one space.
+  Its characters: for a number, N no-break spaces (U+00A0) and then a zero-width space (U+200B), so a line may wrap
+  after them but they never collapse; with `nobreak`, no zero-width space. For em, an em space (U+2003) for each
+  whole em, then an en space (U+2002) for a half and a four-per-em space (U+2005) for a quarter; with `nobreak`, held
+  together by word joiners (U+2060). So it needs no CSS and no `style` attribute, and survives any Markdown renderer:
+  `spacesToText(markdown)` in `src/editor/spaces.js` replaces every `{space …}` outside code with its characters
+  before the host's renderer runs. `stripSpaces` makes each one space.
+- **The editor writes** one space kept together as the literal U+00A0, thin spaces as their characters, and anything
+  else as `{space …}`; a `{space …}` with options stays a tag (`{space nobreak | …}`), so no option is dropped.
+- **`{break line …}`** goes anywhere in a line, outside code; options after `|` are kept. Its one word is the space
+  after it: none (single), line spacing as a number of lines in quarters, 1 to 6 (`{break line 1.5}`,
+  `{break line 2}`), or blank space after it in whole points, 1 to 72 (`{break line 12pt}`), or in `em`, in quarters,
+  ¼ to 6 (`{break line 1em}`). An amount it doesn't know is kept as written, reported, and drawn as a single line
+  break. On a line of its own between blank lines it adds the same space between the paragraphs
+  (`<div class="di-break-gap di-gap-l8" data-di-break="3" aria-hidden="true"></div>`; nothing for a single one).
+  A host draws the space with a gap class, never a `style` attribute: `di-gap-l<N>` for N quarter lines added (`l1`
+  to `l20`; line spacing 2 adds four), `di-gap-p<N>` for N points (`p1` to `p72`), and `di-gap-e<N>` for N quarter em
+  (`e1` to `e24`). The rules are `LINE_BREAK_CSS` in `spaces.js` (a line is `--di-line-pitch`, default `1.6em`; set it
+  to the body's line height); `lineBreakHTML(b)` makes the elements, and `findBreakLines(text)` finds the tags.
+  `spacesToText` writes a single one as Markdown's backslash (then the line's own new line, or a new one if it was
+  mid-line), so any CommonMark renderer draws a `<br>`, and one with space after it as its HTML (which needs
+  `LINE_BREAK_CSS`); `stripSpaces` joins the lines.
+- **A line break written as a backslash or two or more spaces** at the end of a line is read and kept exactly as typed;
+  the editor only shows it as a chip so it can be seen. Given space after it in the editor, it becomes
+  `{break line …}` in its place. A backslash or spaces at the end of a paragraph, a heading, or a line before a new
+  block are not line breaks (CommonMark's rules), and get no chip.
+- `{break space …}`, in an earlier draft of 0.6.1 that was never released, is no longer a tag of its own: blank space
+  is a line break's space after it. `{break space}` is a kind of break no one knows, as any other.
+- The editor's `renderArticle` does all of this, so its preview, Pages layout, print, and HTML export agree; print,
+  Pages, and the export carry `LINE_BREAK_CSS`.
+- One regular expression each, for a host that does its own: `SPACE` and `BREAK_LINE` in `spaces.js`:
+  ```js
+  /\{space((?:[ \t]+[^\s|{}]+)*)[ \t]*(\|[^{}\n]*)?\}/                                   // {space …}, anywhere
+  /\{break[ \t]+line(?:[ \t]+([^\s|{}]+))?[ \t]*(\|[^{}\n]*)?\}/                         // {break line …}, anywhere
+  ```
+  (skip code spans and fenced code: `codeFinder` in `src/editor/code.js`, or `findSpaces` and `findBreakLines`, which
+  do).
+
+Guarantee (tested, `test/spaces.test.js`): pages with every one of these, options they don't know, and amounts they
+don't know come back byte for byte through the Cite and Figure blocks; a second pass changes nothing.
+
+### Headers and footers in the text (0.6.0)
+
+A section's own header or footer slot, as a block in the article's Markdown (not a Sveltia block), written as the tag
+language writes blocks: the tag word first (`header` or `footer`), the place as its head word (`left`, `center`, or
+`right`), and an end line (`{header end}`, `{footer end}`), each on a line of its own,
+with the slot's text as ordinary lines between (joined by spaces; tokens as in the `page` settings above;
+`**strong**` and `*emphasis*` are drawn):
+
+```
+{header right}
+Part two: {section}
+{header end}
+
+{footer center}
+{section-page} of {section-pages}
+{footer end}
+```
+
+- A block sets its slot for the section it is in (the text up to the next `{break section …}` line, or the end), from
+  anywhere in that section. A block before the first section break is the first section's. The document's `page`
+  settings are the defaults.
+- A section with no block for a slot inherits that slot from the section before (which may have inherited it), back to
+  the settings. An empty block clears the slot from that section on.
+- Two blocks for one slot in one section: the first wins; the second is ignored and reported.
+- A section that starts part way down a page (`start:continuous`) takes over from the next page that begins in it; its
+  `{section-pages}` counts every page holding any of it.
+- Never drawn in the text: renderers that know the block leave
+  `<template class="di-slot" data-di-slot="header.right">Part two: {section}</template>` (or nothing), and a page's
+  word count leaves its lines out. A host that doesn't know the block shows its lines as text, so a host should know
+  it before writers use it. Inside code it is text. Nothing writes these blocks back: the editor reads them only, and
+  the text between is the writer's.
+- **A masthead** (0.6.0): a block whose first line starts with an image lays out as an icon with a title and a
+  line or two under it: the image on the left, vertically centered and as tall as the text beside it; the next line in
+  large type, the rest small.
+
+  ```
+  {header left}
+  ![Example Press](../demo/editor/example-press-mark.svg)
+  **Example Press**
+  Notes from the river towns
+  {header end}
+  ```
+
+  The image is an ordinary `<img>`, so the page's `img-src` policy applies (an SVG prints as vector); its address is
+  resolved as a figure's is (the host's `imageURL`), and with none, only site paths and http(s) addresses are used.
+  The template then holds the laid-out HTML instead of the text:
+  `<template class="di-slot" data-di-slot="header.left"><span class="di-brand di-brand-lines-2"><img class="di-brand-icon" src="…" alt="Example Press"><span class="di-brand-text"><span class="di-brand-title"><strong>Example Press</strong></span> <span class="di-brand-sub">Notes from the river towns</span></span></span></template>`.
+  A block without an image or formatting leaves its text exactly as before. CSS print (`printHTML`) shows such a
+  block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
+- One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
+  (pure).
+- **Where they appear** (confirmed, next version): Pages layout, File → Print, and `printHTML` / `printDocument`
+  carry the six slots and the section blocks. File → Export ▸ HTML (`standaloneHTML`) is the Web layout's article and
+  carries no running headers or footers, by design: a web page has no pages to run them on. A host that wants them in
+  a file exports Print's document (`editor.printHTML()`), not Web HTML. `{author}` there reads the front matter, else
+  the host's `context.author` (below, "Byline context").
 
 ### Boxes (0.6.0)
 
@@ -957,6 +1029,148 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
 Guarantee (to be tested with the combined import fixture, `docs/import-fixture.md`): Cancel and a stale Apply stage
 nothing; Undo after Apply, then Save, saves none of the import's staged items; Redo, then Save, saves them.
 
+## Access conditions (next version)
+
+Text for some readers only, in the article's own Markdown, chosen **before** rendering so words a reader shouldn't
+see never reach the renderer. **The app declares the conditions and their values; draft responds** (Randal, 26 Dec
+2026). Nothing is built in: "public", "reviewer", and "members" are a host's values, not draft's. A document only
+names values. It never declares a condition, a group, or a permission. (This replaces the unreleased "Audience
+passages" text of #134; no released page used it.)
+
+### What the host declares
+
+mountEditor's `access` option (and `renderArticle`'s `conditions`), read when the editor opens:
+
+```js
+access: {
+  conditions: [
+    { id: 'audience', label: 'Audience', default: 'public',
+      values: [{ id: 'public', label: 'Public' },
+               { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] },
+               { id: 'editor', label: 'Editor' }] },
+    { id: 'medium', label: 'Medium',
+      values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }
+  ],
+  defaultCondition: 'audience',                      // optional: what the bare form {access members} means
+  forms: ['block', 'inline', 'case', 'qualified', 'bare'],   // optional: the forms the app accepts (default: all)
+  identity: () => ({ names: [...], sites: [...], terms: [...] }),   // optional: for "Check what this copy reveals"
+  findings: copy => [...]                            // optional: the app's own findings for a copy
+}
+```
+
+- **Ids** (conditions and values) are lowercase letters, digits, `_`, and `-`, starting with a letter. `case`,
+  `otherwise`, and `end` are the grammar's own. Values come from the app at open time, so an app whose groups change
+  while it runs passes the current ones.
+- **`default`** (a value or a list) is what a reader context that leaves the condition out gets. Declare it only
+  where it is safe, the least-privileged value. A condition with no `default` must be in every reader context that
+  a passage naming it is evaluated for, or that passage is an error.
+- **`defaultCondition`** binds the bare form to one condition. Without it the bare form is a problem that asks for
+  the qualified form. Draft never searches the conditions for a unique match, so adding a condition can't change
+  what old source means.
+- **`forms`**: `block`, `inline`, `case` (more than one case, or `{access case: …}`), `qualified`
+  (`audience:reviewer`), and `bare` (`reviewer`). Insert → Access… offers only these. A passage in any other form
+  keeps its bytes and is a located problem.
+- **`conceal`** on a value lists what a copy for that value must not show: `authors` (the front matter's author
+  fields, `{author}` in running headers and footers, and version notes in an export), `comments` (comments, their
+  authors, and their highlights), `versions` (version names and notes in an export), `running` (`{author}` in running
+  headers and footers alone), `front-matter` (the whole front matter), and `field:<name>` (one front-matter field the
+  app names). A reader with several values conceals everything any of them asks for: a less restrictive value never
+  cancels a more restrictive one. An unknown kind is an error: every copy is refused until it is fixed.
+- **Concealing is the host's job where the copy is made.** Draft hides only what it holds: the passages, the front
+  matter, comments, `{author}`, and version notes. Names typed in the body, file names, PDF metadata, image metadata,
+  and anything the host adds are outside it. `identity` and `findings` let "Check what this copy reveals" look for
+  more, but removing a name is not proof that a copy is anonymous.
+
+### What the page says
+
+**A block**, each marker a line of its own (up to three spaces before it), `{access otherwise}` optional:
+
+```
+{access audience:reviewer,editor medium:print}
+Line numbers are shown for review.
+{access otherwise}
+Everyone else reads this.
+{access end}
+```
+
+**Cases**, the first that matches wins. `{access case: …}` opens a block, or, inside an open one, starts its next
+case:
+
+```
+{access case: audience:editor}
+Editors read this.
+{access case: audience:reviewer}
+Reviewers read this.
+{access otherwise}
+Everyone else reads this.
+{access end}
+```
+
+**Inline**, for a word or a phrase. Each option is a selector, `:`, and quoted wording; `otherwise:` is for everyone
+else; an empty string leaves the words out:
+
+```
+The study {access audience:reviewer:"found" | otherwise:"we found"} a small effect.
+Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://example.org/)"}.
+```
+
+**Bare**, for the host's `defaultCondition` only: `{access members}`, `{access members, studio}` (OR), and inline
+`{access members:"…" | otherwise:"…"}`.
+
+- **Selectors.** `condition:value,value` terms, separated by spaces. **OR within a condition, AND across
+  conditions.** A bare list (`members, studio`) is a term for the default condition. A condition named twice in one
+  selector is a problem.
+- **Who reads what.** A reader is a set of values per condition. A block shows its **first** case whose selector
+  matches, else its otherwise part, else nothing; an inline passage reads its first matching option, else
+  `otherwise:`, else nothing. `explainMatch()` says in one sentence which case matched and why.
+- **Values** are quoted as in `{figure …}`: inside `"…"` a backslash escapes `"` and `\`; any other backslash is kept,
+  so Markdown's own escapes pass through. Whole markers inside a value (`{cite …}`, `{ref …}`) are kept as written; a
+  brace that isn't part of one is written `\{` or `\}`. A pipe inside quotes is text. A value is one paragraph.
+  Inline wording is always quoted (a qualified selector has colons of its own).
+- **Options** on a block's marker lines after a `|` (`{access case: audience:editor | color:"green"}`) are kept as
+  written; none are read yet.
+- **Fails closed.** Each of these is a problem, located by line and column, with a stable `code`; a passage with one
+  is **left out for every reader, never replaced by its otherwise part**, and no copy is made while any remains
+  (`accessText()` throws `AccessError`): malformed syntax (`syntax`), an unclosed passage (`unclosed`), nesting
+  (`nested`), a case after otherwise (`order`), a passage inside another marker, math, or an HTML comment
+  (`inside-marker`), an orphan `{access otherwise}` or `{access end}` (`orphan`), a reserved word (`reserved`), a
+  duplicate selector (`duplicate`), a condition or value the host doesn't declare (`unknown-condition`,
+  `unknown-value`), a bare value with no default condition (`bare-without-default`) or one that is a condition's id
+  (`bare-clash`), a form the host doesn't accept (`form`), a condition the reader context lacks with no declared
+  default (`missing-context`), a near miss such as `{Access …}`, `{ access …}`, or an invisible character in the
+  marker (`near-miss`, left out to its `{access end}`), and an earlier spelling (`earlier-spelling`). Problems with
+  the host's declaration (`catalog`) or the reader context (`context`) leave every passage out. Code (fenced or a
+  span) is never read. Saving the exact source always works, so a moved page can be repaired.
+- **Layout of what's left.** A block's marker lines go, each with its line ending; a block that shows nothing goes
+  with one of the blank lines around it. An inline passage that reads nothing takes the space before it when a space
+  or punctuation follows. Text with no passages is returned byte for byte, and a resolved copy has no passages left,
+  so a second pass changes nothing.
+- **Numbering per copy.** Figures, tables, equations, and footnotes are numbered in each copy as if the other
+  passages weren't there. A `{ref …}` to a label the copy leaves out points at nothing; "Check what this copy
+  reveals" lists it, and a footnote whose marker and note are split across a passage boundary.
+- **A copy as a file** (`accessCopy`, the editor's File → Download this copy) is the body only: the front matter left
+  out and every comment taken out, for every reader.
+- **Not access control.** Choosing a copy in an editor hides nothing from anyone with the source. A host that keeps
+  words from readers selects them on its server (or in its static build) before they leave it, with this same
+  evaluator and the shared cases, `test/fixtures/access-cases.json` ([access-cases.md](access-cases.md)).
+- **Earlier spellings** are problems, each with its `{access …}` rewriting (one click in the editor's check):
+  contamination's `{anonymous public:"P" | review:"R"}` becomes `{access audience:reviewer:"R" | otherwise:"P"}`
+  (the catalog's own reviewer value when it has one); cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines
+  become `{access X}`, `{access otherwise}`, and `{access end}`. What an `{only …}` passage holds is left out of every
+  copy until it is rewritten.
+- **Copy records (a hook, not built).** A host that keeps a record of each copy it makes could be given
+  `onCopy(manifest)`, with the selected values, the renderer version, and a hash of the selected output (never of
+  the full source). It isn't built; Randal decides first.
+- `src/editor/access.js` is the one module that reads and writes the grammar and evaluates it (`findAccess`,
+  `resolveAccess`, `accessText`, `accessCopy`, `readerContext`, `concealFor`, `explainMatch`, `writeInline`,
+  `writeBlock`, and `accessZones`, a ready `zones` option for merges), pure, for Node, a Worker, or the browser.
+  renderArticle, printDocument, the editor's preview, Print, Pages, export, counts, and downloads all use it.
+
+Guarantee (tested, `test/access.test.js` and `test/access-cases.test.js`): a page with inline passages, blocks,
+cases, options the editor doesn't know, and passages in code comes back byte for byte through the Cite and Figure
+blocks, and a second pass changes nothing; each case in `test/fixtures/access-cases.json` gives its expected text and
+problems.
+
 ## Changes to this contract
 
 - 0.2 (additive): `draft-inator works` produces `works.js`; the skipped directives now match citation.inator exactly.
@@ -1003,6 +1217,17 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 - 0.6.0 (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
   `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
   host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
+- Next version (additive; Randal, 26 Dec 2026, replacing the unreleased #134 text, which no released page used):
+  access conditions. The app declares named conditions and their values (mountEditor's `access`, renderArticle's
+  `conditions`); a page names values with `{access condition:value,… …}` (block, inline, and `case:`), AND across
+  conditions and OR within one, first match wins; the bare form binds only to an explicit `defaultCondition`. A reader
+  context is a set of values per condition; a missing condition uses only a declared default. A passage with any
+  problem is left out for every reader (never its otherwise part), problems carry stable codes, and no copy is made
+  while one remains; saving the exact source always works. `conceal` on a value replaces the built-in reviewer copy.
+  Nothing is built in: `public` and `reviewers` are no longer draft's names. Earlier spellings stay problems with a
+  rewriting. #134's unreleased `access.groups`, `access.acceptEarlier`, `audiences`, `anonymity`, and
+  `insert.anonymous` are gone (now `access.conditions`, the Access bar, `access.identity`, and `insert.access`). The
+  shared cases are `test/fixtures/access-cases.json`.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
@@ -1057,6 +1282,9 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   opening line, and the delimiter row run in linear time; they match exactly what they did.
 - 0.6.0 (a fix, approved by Randal): footnote ids are unique. Two labels that make the same id (`[^a.b]` and
   `[^a-b]`) no longer share it: the note used first keeps it, later ones add `-2`, `-3`, … (above, "The Markdown").
+- Unreleased (a fix, for Randal to approve): the Cite block reads a quoted value whole, as citation.inator's
+  `markerKind` does. A marker with braces inside a quoted value now opens; one with a quote left open no longer
+  does, so the block can't rewrite it (above, "Cite"). On text with no quote the pattern matches what it did.
 - Next version (additive): aligned text, `{align left|center|right}` … `{align end}` (above, "Aligned text"); a
   writer changes a block's side in place (only the head word) or takes the block away, keeping its text.
 - Next version (Randal, 26 Dec 2026: "No one except us is using centre. … Kill it."): `center` is the only spelling,
@@ -1095,5 +1323,12 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
   images", "Byline context", and "Read-only history". Web HTML export carrying no running headers or footers is
   stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
   passes none of them sees no change.
+
+- 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
+  U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
+  `nobreak`; and `{break line}`, `{break line N}`, `{break line Npt}`, and `{break line Nem}`, with `spacesToText`,
+  `stripSpaces`, `lineBreakHTML`, and `LINE_BREAK_CSS` for hosts. `{break line}` was before a kind of break no one
+  knew, drawn as a labeled marker ("Break: line"); no page used it. A page without these is drawn as before. (An
+  unreleased draft had `{break space …}` for blank space; it is folded into `{break line …}`.)
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

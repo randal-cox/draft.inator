@@ -8,3 +8,8 @@ body { background: #fbfaf7; }
 .demo-pages-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem .9rem; font: .9rem/1.45 system-ui, sans-serif; }
 .demo-pages-note p { margin: 0; flex: 1 1 20rem; }
 .di-host-header:has(> .demo-pages-note[hidden]) { display: none; }
+/* ?host=items: the host's own controls above the toolbar (host-items.mjs). */
+.demo-host-items { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem .9rem; font: .9rem/1.45 system-ui, sans-serif; }
+.demo-host-items p { margin: 0; flex: 1 1 20rem; }
+.demo-host-items label { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.demo-headers > .demo-pages-note { border-top: 1px solid var(--di-line); }

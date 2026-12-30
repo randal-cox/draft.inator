@@ -16,6 +16,7 @@ import * as codemirror from '../../vendor/codemirror/codemirror.mjs';
 import { wave } from './wave.mjs';
 import { createBrowserVersions } from '../../src/editor/versions.js';
 import { buildHistory, seedHistory, PEOPLE } from './history.js';
+import { hostItemsOn, spellcheckAtStart, hostToolbarItems, hostHeader } from './host-items.mjs';
 
 // The sample site's own citation records: for the formatted preview, and so the importer can offer works it has.
 const siteCache = await (await fetch(new URL('../../examples/sample-site/citations.json', import.meta.url))).json();
@@ -27,7 +28,8 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', comments: 'sample-comments.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md' };
+// ?sample=spaces: typographic chips (spaces, no-break and thin spaces, line breaks with space after them, and hyphens).
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
 // stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
 // sample comment-only: the text is read only, and comments can still be added, answered, and resolved.
@@ -139,13 +141,17 @@ const SAMPLES = [
   { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
   { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
+  { href: '?sample=access', label: 'A short paper with passages for some readers, by two conditions (audience and medium): the Access bar over the preview; Tools, then Check what this copy reveals…; File, then Download this copy' },
   { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
   { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
   { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' },
   { href: '?sample=comments', label: 'The same room with comments from Mara, Jun, and Ada (Tools → Comments…; ?mode=comment for comment-only)' },
   { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' },
   { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' },
-  { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' }
+  { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' },
+  { href: '?host=items', label: 'The sample essay in a host that adds its own toolbar items (Word of the day, and one in Tools) and a Browser spellcheck switch' },
+  { href: '?sample=cite-quotes', label: 'Two citations with quoted values: a quote left open (left as text) and braces inside a quote (opens in the Cite form)' },
+  { href: '?sample=spaces', label: 'Spaces and line breaks you can see, as chips: spaces, kept together or not, and line breaks with space after them (Insert, then Space… or Line break…)' }
 ];
 function openList() {
   const close = document.createElement('button');
@@ -196,13 +202,34 @@ function pagesNote() {
   return box;
 }
 const note = pagesNote();
+// ?host=items: the page acts as a host with toolbar items of its own and a Browser spellcheck switch (host-items.mjs).
+const hostItems = hostItemsOn(), spellOn = spellcheckAtStart();
+const hostBox = hostItems ? hostHeader(() => window.draftEditor, spellOn) : null;
+const headerBox = note && hostBox ? Object.assign(document.createElement('div'), { className: 'demo-headers' }) : null;
+headerBox?.append(hostBox, note);
+const header = headerBox || hostBox || note;
 
 // window.draftEditor: the editor's API for hosts, to try in the console, for example
 //   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
+// The demo's access conditions. Nothing about them is draft's own: a real app passes its own, from its own data.
+const demoAccess = sample === 'members'
+  ? { defaultCondition: 'groups', forms: ['block', 'bare'],
+      conditions: [{ id: 'groups', label: 'Group', default: 'everyone', values: [{ id: 'everyone', label: 'Everyone' }, { id: 'members', label: 'Members' }] }] }
+  : { defaultCondition: 'audience',
+      conditions: [
+        { id: 'audience', label: 'Audience', default: 'public', values: [{ id: 'public', label: 'Public' },
+          { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] }, { id: 'editor', label: 'Editor' }] },
+        { id: 'medium', label: 'Medium', default: 'web', values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }],
+      identity: () => ({ names: ['Ada Lovelace', 'Grace Hopper'], sites: ['example.org/lovelace-lab'] }),
+      // The app's own findings: here, links to the lab's results page, which only some readers may open.
+      findings: copy => [...copy.text.matchAll(/https:\/\/example\.org\/lovelace-lab\/masks\/results/g)].map(m => ({ start: m.index, end: m.index + m[0].length, message: 'Links to the results page, which only signed-in members can open.' })) };
+
 window.draftEditor = mountEditor(document.getElementById('editor'), {
   fullWindow: true,
   label: 'draft.inator',
-  ...(note && { header: note }),   // the GitHub Pages note, above the text
+  ...(header && { header }),   // the GitHub Pages note, and with ?host=items the host's own controls, above the text
+  ...(hostItems && { toolbar: { items: hostToolbarItems(notice) } }),   // ?host=items: the host's own buttons and menu items
+  spellcheck: spellOn,   // ?spellcheck=off: the browser's own spellcheck off at the start
   ...(bodyOnly ? {} : { collection: 'essays', slug: 'masks-in-ritual' }),   // the Details panel (collections.js)
   text: load,
   reset: historySample ? () => { try { sessionStorage.setItem(HISTORY_RESET, '1'); } catch { /* reloads all the same */ } location.reload(); return new Promise(() => {}); } : load,
@@ -227,9 +254,13 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
     // The writer merged with that text of Ana's: the next Save goes through unless she has saved again since.
     accepted: ({ theirs }) => { site.merged = Math.max(site.merged, ...[...site.texts].filter(([, t]) => t === theirs).map(([v]) => v)); site.mergedWith = theirs; }
   },
-  // Audience zones for parts for some readers only ({only members} … {end only}, as cms.inator marks them): a merge
+  // Audience zones for parts for some readers only ({access members} … {access end}; access.js): a merge
   // never moves words between readers without asking. ?sample=members has such a part.
   zones: demoZones,
+  // Access conditions (data contract, "Access conditions"): the app declares them; draft responds. The demo's own two
+  // condition sets, audience and medium, so a page can use both at once; the members sample has a group instead,
+  // as cms.inator's groups are. `identity` is what Tools → Check what this copy reveals… looks for (synthetic names).
+  access: demoAccess,
   zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
   // sample has its own. ?versions=off for none (no IndexedDB database is made).
@@ -288,7 +319,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
   figures: { renderers: { wave }, licenses: ['Used with permission'] },
-  storageKey: historySample ? HISTORY_DRAFT : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX math as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

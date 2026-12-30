@@ -725,6 +725,14 @@ and Save.
   it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
   out of the list.
 - *Restore defaults* is per row: with more rows to come (see below), restoring one shouldn't undo the others.
+- *New buttons reach a saved toolbar.* A kept layout also holds `defaults`, the buttons on the default rows when it
+  was saved (`toolbarDefaults`). When the editor or a host later adds a button to a default row, even one that was
+  already in Customize toolbar's list, `rowLayout` puts it into the writer's row too (`withNewDefaults`: beside a
+  neighbor from its own group, or in a group of its own), while a button the writer took out of a default row stays
+  out. A layout kept without `defaults` (main's, and this change's first, unreleased form, which kept `known`) gets
+  `ROW_ADDITIONS` (Space and Line break). The guard test
+  (`test/commands.test.js`) fails if a command that can be a button (no `menuOnly`) never reaches a row or Customize
+  toolbar, for every combination of what a host turns off.
 
 A writer's layout is `{ format: [ids], insert: [ids], view: [ids] }`, the buttons each row shows in order, with `'|'`
 (`TOOLBAR_DIVIDER`) where a divider goes (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
@@ -734,7 +742,8 @@ at its dividers. It is kept per person, across documents: in
 null) }`, either may return a promise; a profile on its server, say). Saving the default layout, as Restore defaults
 then Save does, stores nothing, so later changes to the defaults reach that writer. The menus never change. A row
 left out of a stored layout is that row's default, so a layout kept before the view row existed shows the view row
-as it starts (bringing new default buttons into a row a writer did customize is #187's business).
+as it starts. A button that joins the view row's defaults later reaches a writer who customized it, as in the
+other rows (withNewDefaults, #187).
 
 A host can leave a row out altogether with `toolbarRows: { view: false }` (or `format`, `insert`): it isn't drawn and
 isn't in Customize…; its commands stay in their menu and the palette. Comment-only mode hides all three.
@@ -966,8 +975,82 @@ keyword isn't `cite` passes `{ cite: citePattern('ref-cite') }`; `codeFinder(tex
 
 `editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
 event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
-`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is not built; when
-it is, it will be a preview setting, never access control, and a host can leave it out.
+`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is built
+as the Access bar (below), a preview setting, never access control, and only with the app's access conditions.
+
+## Access conditions and the Access bar
+
+Text for some readers only is written `{access …}` (the data contract, "Access conditions", has the grammar). **The
+app declares the conditions; draft responds** (Randal, 26 Dec 2026): mountEditor's `access` option lists each
+condition and its values, and nothing is built in. One page may use several conditions at once (the demo has
+audience and medium). Passages are chosen before the Markdown is rendered, by `access.js`, the one module that reads,
+writes, and evaluates the grammar, so a preview, an export, or a server's build never carries words for other readers
+into the HTML.
+
+```js
+mountEditor(root, {
+  access: {
+    conditions: [
+      { id: 'audience', label: 'Audience', default: 'public', values: [{ id: 'public', label: 'Public' },
+        { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] }, { id: 'editor', label: 'Editor' }] },
+      { id: 'medium', label: 'Medium', default: 'web', values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }
+    ],
+    defaultCondition: 'audience',                      // the bare form {access reviewer}
+    forms: ['block', 'inline', 'case', 'qualified', 'bare'],
+    identity: () => ({ names: ['Ada Lovelace'], sites: ['example.org/lovelace-lab'] }),
+    findings: async copy => []                         // the app's own: [{ message, start, end }] in copy.text
+  }
+});
+```
+
+- **The Access bar** above the preview: one dropdown per condition, starting at each condition's default (or its
+  first value). It is a view, never saved with the page, and its note says so: anyone with the source can read every
+  passage. Print, Pages, File → Export → HTML, File → Download this copy (.md), the status line, Tools → Count…, the
+  limit meter, and Find's **This copy** follow it. While a passage can't be read, the bar turns to a warning saying
+  where, the passage is left out of the preview, and Print, Export → HTML, and the download refuse. Saving keeps the
+  exact source. `editor.access` reads or sets the bar's values.
+- **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
+  **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
+  comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
+  submits, or unlocks anything.
+- **`conceal`**, on a value, says what a copy for it leaves out besides passages: `authors` (the front matter's author
+  fields in `renderArticle`, `{author}` in headers and footers, the version note in an HTML export), `comments`
+  (comments, their authors, and their highlights in the preview), `versions` (the version note), `running`
+  (`{author}` in headers and footers), `front-matter`, and `field:<name>`. A reader with several values gets every
+  concealment any of them asks for. Draft hides only what it holds; real concealment is the host's job where the copy
+  is made (its server or its build).
+- **Tidy view:** an inline passage is one chip naming who reads what (“Access: Audience Reviewer “An earlier study” ·
+  otherwise “Our earlier study””); a block's marker lines are chips (“Access: Audience Reviewer or Editor · Medium
+  Print”, “Or …”, “Otherwise”, “End of access passage”), and its text stays text with its own chips. Each chip's
+  description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens the Access dialog.
+- **Insert → Access…** (a command in `commands.js`, `needs: 'access'`, menu only; `insert: { access: false }` leaves it
+  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**; what everyone else
+  reads (otherwise); what it writes; a sentence per case; and which case the bar's copy gets (`explainMatch`). It
+  offers only the app's `forms` (inline or block; several cases; the bare spelling for the default condition).
+  Changing a passage keeps the bytes of everything it didn't change, and keeps terms the app doesn't declare as
+  written. **Take the passage out** leaves the otherwise wording as ordinary text.
+- **Tools → Check what this copy reveals…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
+  lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
+  `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by
+  surname, and the app's other identity terms; citations of their own work (flagged, with no one-click fix: the writer
+  chooses neutral wording or keeps the citation); phrases such as “our previous work”; acknowledgement, funding, and
+  similar sections; addresses on their own sites (`identity().sites`); values of front-matter fields the copy conceals
+  (`field:<name>`); and `{ref …}`s and footnotes the copy would leave pointing at nothing. The app's `findings(copy)`
+  are asked for the same copy and listed under “Found by the app”. Every finding is bound to the text and the bar's
+  values it was made for (`accessRevision`): one made for an older revision is dropped, and a fix on a changed text is
+  refused. Each is a suggestion: Go to it, a one-click fix (`{access audience:reviewer:"[Author]" | otherwise:"…"}`, a
+  section as a block that copy leaves out, or a rewritten spelling), or Dismiss.
+- **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
+  out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
+  `AccessError`). `renderArticle(text, { access, conditions })` and `printDocument` draw a copy without an editor.
+- **Numbering** is per copy: a figure or footnote inside a passage a copy leaves out is not in that copy, so the
+  figures after it are numbered without a gap. A reference to it from text that stays points at nothing, which the
+  check lists.
+- **Merges:** `accessZones` (access.js) is a ready `zones` option, from the syntax alone, so moving a page between
+  apps never changes how it merges.
+- **Copy records (not built):** a host that keeps a record of each copy it makes could be given an
+  `onCopy(manifest)` callback with the selected values, the renderer version, and a hash of the selected output. It
+  is documented in the data contract as a hook only, for Randal to decide.
 
 ## Versions
 
@@ -1811,9 +1894,10 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
-one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and end), footnote (reference and
-note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
-#134, which have no chip yet. Examples:
+one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and
+end), footnote (reference and note), header and footer lines, equation, table card, the typographic chips (spaces,
+line breaks, and hyphens), and access passage (an `{access …}` inline passage, and a block's case, `otherwise`, and
+end lines). Examples:
 
 - “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
 - “Starts a new section on the same page, in two columns.”
@@ -1828,6 +1912,54 @@ doesn't know is named as written). A chip carries its sentence as `explain`; Tid
 `aria-description`, and while the tooltip shows, the chip is `aria-describedby` it (`role="tooltip"`), so a screen
 reader hears the same words. The pointer may move onto the tooltip to read it; Escape, a click, or scrolling hides it.
 A chip with a sentence no longer has the browser's own `title` tooltip, so there is never two.
+
+## Typographic chips: spaces and line breaks
+
+Randal (26 Dec 2026): make visible what Markdown's space rules hide or throw away, and write it back exactly as it
+came in ([the data contract](data-contract.md#spaces-and-line-breaks-061)). Then, after trying it: "we mean two
+separate things: spaces and line breaks", and on line breaks "a configuration is the amount of space". Pure finders in
+`src/editor/spaces.js` give Tidy view's chips (`typographicChips`):
+
+- **Space** (across the line): `{space …}` (`{space}`, `{space 3}`, `{space 2em}`, and `nobreak` to keep the words
+  either side together), the no-break space (U+00A0), and the thin spaces (U+2009, and U+202F kept together), as
+  characters, a run of the same character as one chip.
+- **Line break** (down the page): Markdown's backslash at the end of a line, two or more spaces there, or
+  `{break line …}`, whose one word is the space after it (`{break line 2}` double, `{break line 12pt}`).
+- **Hyphens**, soft (U+00AD) and non-breaking (U+2011): neither, but chips too.
+
+Each has its sentence (`explainTypographic`). A line break written as a backslash or spaces is a fixed chip (moving it
+would make it something else); the rest move like any chip, and Remove turns a no-break, thin, or `{space}` space into
+an ordinary one.
+
+- **Changing a chip in place.** Clicking one, or Enter just before it, opens its dialog (`space-dialog.js`), laid out
+  as the Break dialog is (radios with hints, What it writes, Delete, Cancel, Save): the **Space** dialog (an amount in
+  spaces, em, or thin spaces, and Keep words together; `writeSpace`), the **Line break** dialog (Single, 1.5, and
+  Double as one-click choices, or Custom with a number and a unit, lines, points, or em; `writeLineBreak`), or the
+  **Hyphen** dialog (soft or non-breaking). Each writes only what changed: options after `|` stay, a run of characters
+  keeps its length, and Single leaves a backslash or trailing spaces exactly as typed. Save is unavailable until
+  something would change.
+- **Insert ▸ Space…** and **Insert ▸ Line break…** (commands `space` and `line-break`, in the Insert menu, the
+  context menu's Insert ▸, and the palette) open the same dialogs for a new one, the usual choice ready, so Enter puts
+  it in: `{space}`, or Markdown's backslash and a new line. Opening the dialog, rather than putting in the default at
+  once, costs one Enter and makes the other choices (double, keep together) one click away. Space and Line break are
+  buttons on the insert row by default, side by side (Randal, 27 Dec 2026: he looked for Line break there too). **Insert ▸ Special character ▸** holds the
+  hyphens (menus, context menu, and palette only). A host turns them off with `insert: { space: false }`,
+  `{ lineBreak: false }`, and `{ special: false }`; chips already in the text still show and open.
+- **The plain text, as written** (Tidy off): the same stretches are marks (`typographicMarks`, class
+  `di-typo-mark di-typo-mark-<kind>`), tinted, the soft hyphen with a ¬ before it. The plain `<textarea>` (no
+  CodeMirror) can't draw marks, so there they stay invisible.
+- **Rendering.** `renderArticle` draws `{space}` as `<span class="di-space" data-di-space="…">` holding its characters,
+  and `{break line …}` as `<br class="di-break-line">` and, for space after it, an empty
+  `<span class="di-break-gap di-gap-l4" aria-hidden="true">` (`display: block`, a gap class from `LINE_BREAK_CSS`, in
+  editor.css, and added to print, Pages layout, and the HTML export); alone between paragraphs, the gap as a block.
+  No `style` attributes, so a strict Content Security Policy is no obstacle. Amounts it doesn't know are drawn as one
+  space or a single line break and listed with the other problems.
+- **Why characters for `{space}`:** they need no CSS and survive any Markdown renderer (`spacesToText`), and their
+  widths are defined by Unicode as fractions of the em. N spaces are N no-break spaces and a zero-width space, so a
+  line may wrap after them; `nobreak` leaves the zero-width space out (or, for em, holds the spaces with word joiners).
+  Points aren't offered for a space: characters can't make an arbitrary width without CSS.
+- Not done: `{tab}` (it needs rulers and tab stops; on the roadmap).
+- Try it: `demo/editor/?sample=spaces`; `test/spaces.test.js`, and `test/browser/spaces.check.cjs` (Playwright).
 
 ## Tidy view
 
@@ -2079,10 +2211,11 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
   - **Format:** headings 1 to 3 | bold, italic, strikethrough, superscript, subscript | link, code, and code block |
     bulleted list, numbered list, and quote.
-  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break (a submenu:
+  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Access… (with the app's
+    access conditions; menu only) | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
 - **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
-  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box),
+  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Line break, Box),
   with Edit when Tidy is off. Both are drawn from the menus' own layout, so they keep the menus' order and groups, and
   the menu items show the same icons (see Commands and the toolbar). On a narrow screen a row wraps at its dividers.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a

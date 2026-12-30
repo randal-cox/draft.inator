@@ -96,15 +96,30 @@ export function explainAlign({ side = '', head = '', end = false } = {}) {
 }
 
 /**
- * An audience passage (`{access …}`, #134): `{ audience }`, a role or a list of roles.
- * "Only reviewers see this passage."
+ * An access passage (`{access …}`, access.js). A block's case line: `{ terms, next }`, its selector's terms
+ * ({ condition, values, conditionLabel?, labels? }), `next` for a later case ("Only readers whose audience is Reviewer
+ * or Editor and whose medium is Print see this passage."). Its `{access otherwise}` line: `{ otherwise: true }`; its
+ * end line: `{ end: true }`. An inline passage: `{ options: [{ terms, otherwise, value }] }`, its options as written
+ * ("Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.").
  */
-export function explainAccess({ audience } = {}) {
-  const list = (Array.isArray(audience) ? audience : String(audience || '').split(/[\s,]+/)).map(flat).filter(Boolean);
-  if (!list.length) return 'Marks a passage for an audience it doesn’t name, kept as written.';
-  const who = list.map(a => ({ public: 'everyone', reviewer: 'reviewers', reviewers: 'reviewers', member: 'members', members: 'members', editor: 'editors', editors: 'editors' }[a] || a));
-  if (who.includes('everyone')) return 'Everyone sees this passage.';
-  return sentence(`Only ${listWords(who)} see this passage`);
+const orWords = list => { const xs = list.filter(Boolean); return xs.length < 3 ? xs.join(' or ') : `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1]}`; };
+function accessWho(terms) {
+  const parts = (terms || []).map(t => {
+    const vals = orWords((t.labels || t.values || []).map(flat));
+    return t.condition ? `whose ${flat(t.conditionLabel || t.condition).toLowerCase()} is ${vals}` : `with ${vals} (no condition named)`;
+  });
+  return parts.length ? `readers ${listWords(parts)}` : 'readers it doesn’t name';
+}
+export function explainAccess({ terms = null, next = false, otherwise = false, end = false, options = null } = {}) {
+  if (end) return 'Ends the access passage.';
+  if (otherwise) return 'Readers no case above matches see this passage.';
+  if (Array.isArray(options) && options.length) {
+    const reads = options.map(o => (o.otherwise ? `everyone else reads ${flat(o.value) ? quoted(cut(o.value, 60)) : 'nothing here'}`
+      : `${accessWho(o.terms)} read ${flat(o.value) ? quoted(cut(o.value, 60)) : 'nothing here'}`));
+    return sentence(reads.join('; '));
+  }
+  if (!terms || !terms.length) return 'Marks a passage for readers it doesn’t name, kept as written.';
+  return sentence(`${next ? 'Otherwise, ' : 'Only '}${accessWho(terms)} see this passage`);
 }
 
 /**
@@ -189,4 +204,39 @@ export function explainFigure({ name = '', src = '', caption = '', live = null, 
   }
   const file = String(src || '').split('/').pop();
   return sentence([`${head}${file ? ` (image: ${file})` : ', with no image yet'}`, caption && `captioned ${quoted(cut(caption, 70))}`].filter(Boolean).join(', '));
+}
+
+/**
+ * A typographic chip (spaces.js): `kind` one of nbsp, space, thin-space, thin-nbsp, line-break, soft-hyphen,
+ * nb-hyphen; `count` (a run of the same character, or `{space 3}`), `em` (`{space 2em}`, `{break line 1em}`), `keep`
+ * (`{space … nobreak}`), `lines` and `pt` (a line break's spacing), `alone` (a `{break line …}` between paragraphs),
+ * `width` the amount as written and `problem` (an amount this doesn't know), `form` (a line break: 'backslash',
+ * 'spaces', or 'tag').
+ * "A non-breaking space: the words either side stay on one line."
+ */
+export function explainTypographic({ kind = '', count = 1, em = null, keep = false, width = null, problem = false, form = 'backslash', lines = 1, pt = null, alone = false } = {}) {
+  const n = Number.isInteger(count) && count > 1 ? count : 1;
+  const Count = k => countWord(k)[0].toUpperCase() + countWord(k).slice(1);
+  const some = (one, many) => (n === 1 ? `A ${one}` : `${Count(n)} ${many}`);
+  const together = keep ? '; the words either side stay on one line' : '';
+  switch (kind) {
+    case 'nbsp': return `${some('non-breaking space', 'non-breaking spaces')}: the words either side stay on one line.`;
+    case 'thin-space': return `${some('thin space', 'thin spaces')}, narrower than a word space.`;
+    case 'thin-nbsp': return `${some('thin non-breaking space', 'thin non-breaking spaces')}, narrower than a word space: the words either side stay on one line.`;
+    case 'soft-hyphen': return 'A soft hyphen: a long word may break here, with a hyphen, at the end of a line; otherwise it doesn’t show.';
+    case 'nb-hyphen': return `${some('non-breaking hyphen', 'non-breaking hyphens')}: the words either side stay on one line.`;
+    case 'line-break': {
+      if (form === 'spaces') return 'Starts a new line without starting a new paragraph, written as spaces at the end of the line (which are otherwise invisible).';
+      if (problem) return sentence(`A line break with space after it of ${quoted(width)}, which this editor doesn’t know, kept as written and drawn as a single line break`);
+      const after = pt ? `${pt}pt of space` : em ? `${em}em of space` : lines === 2 ? 'a blank line' : lines === 1.5 ? 'half a line of space' : lines > 1 ? `${lines - 1} lines of space` : '';
+      if (alone) return after ? `Adds ${after} between the paragraphs.` : 'A single line break between paragraphs, which adds nothing.';
+      if (!after) return 'Starts a new line without starting a new paragraph.';
+      return `Starts a new line without starting a new paragraph, with ${after} before it${lines === 2 && !pt && !em ? ' (double spacing)' : lines > 1 && !pt && !em ? ` (${lines} line spacing)` : ''}.`;
+    }
+    case 'space':
+      if (problem) return sentence(`A space of ${quoted(width)}, which this editor doesn’t know, kept as written and drawn as one space`);
+      if (em) return `A space ${em}em wide that Markdown won’t collapse${together}.`;
+      return n === 1 ? `A space that Markdown won’t collapse${together}.` : `${Count(n)} spaces that Markdown won’t collapse${together}.`;
+    default: return sentence(`A ${quoted(kind || '?')} character, kept as written`);
+  }
 }

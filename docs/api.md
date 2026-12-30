@@ -7,10 +7,10 @@ is missing from this page (`tools/docs-check.js`).
 
 **Stability.** Three tiers:
 
-- **Host API**: `mountEditor`, its options, the editor object, the events, the version store interface, and the
+- **Host API**: `mountEditor`, its options (including toolbar items), the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
 - **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
-  `words.js`, `tables.js`, `breaks.js`, `print.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
+  `words.js`, `tables.js`, `breaks.js`, `print.js`, `access.js`, `reveals.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
   but expect it to change; ask for a host API instead (see [AGENTS.md](../AGENTS.md)).
@@ -25,8 +25,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | Export | |
 |---|---|
 | `mountEditor(root, options)` | Build the editor in `root` (an element); returns [the editor object](#the-editor-object). Throws if `forms.js` isn't loaded, or `collection` names no collection in `window.DRAFT_COLLECTIONS` |
-| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans), `images` (next version: the `images` option's shape; an image the host lists or its `resolve` answers is drawn from that address, one it claims but can't give is shown as "not available from the app" and listed in the result's `missingImages`; see [images.js](#imagesjs)). The result's `comments` is how many threads the text has |
-| `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). See [Printing and PDF](editor.md#printing-and-pdf) |
+| `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures, access, conceal }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans), `images` (next version: the `images` option's shape; an image the host lists or its `resolve` answers is drawn from that address, one it claims but can't give is shown as "not available from the app" and listed in the result's `missingImages`; see [images.js](#imagesjs)).. `access` (the reader: a value or values per condition, `{ audience: ['reviewer'] }`; `{access …}` passages are chosen for it first, after comments, by the one evaluator in [access.js](#accessjs), and its `conceal` applies: front-matter fields out, comments stripped even with `'mark'`; a passage that can't be read is left out and listed in the result's `access`, also in `crossref`; the result's `conceal` is what the copy conceals), `conditions` (the app's conditions: mountEditor's `access` option, or its `conditions` list; a text with passages and no conditions or context gets problems, never the passages as written). The result's `comments` is how many threads the text has |
+| `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). It throws an `AccessError` when an access passage can't be read (no copy is made), and a copy that conceals `authors` or `running` prints no `{author}`. See [Printing and PDF](editor.md#printing-and-pdf) |
+| `concealFrontMatter(text, conceal)` | A page's front matter as a copy that conceals some of it gets it: `front-matter` takes it out; `authors` its `author`, `authors`, and `byline`; `field:<name>` that field. One it can't change key by key goes whole |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
 | `notImageFile(src)` | Whether a figure source has a scheme of its own that isn't an image address (`js:chart`): such a source is never put in an `<img>` (the preview, the Figure form, Tidy view's card, and the caption review show a note instead). Paths and `http(s):`, `data:`, and `blob:` addresses are images. The host's `images` are asked first (next version): a retained id it knows (`asset:abc`) is drawn from its address, so `notImageFile` itself is unchanged |
@@ -55,14 +56,14 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `status` | `false` or `{ words?, citations?, figures?, comments?, problems?, grammarly?, kept? }` (each `true` or `false`) | The status line (`resolveStatus`): `false` hides it (its announcements still reach screen readers); an object turns items on or off, the rest at their defaults. All are on by default except `kept` ("Draft kept in this browser"), which is off where the host owns saving (`file: { save: false }`, or a versions store of the host's own): the draft is still kept under `storageKey`, only not said. Under about 500 px wide the line shows the word count, with the rest on hover or with its … button ([writers.md](writers.md#the-status-line)) |
 | `zoomKeys` | `boolean` | `false` leaves ⌘+ (⌘=), ⌘−, and ⌘0 (Ctrl elsewhere) to the browser's page zoom everywhere; View → Zoom ▸ still zooms the panes. By default the editor takes them only while focus is inside it, for the pane with focus (or under the pointer); anywhere else on the page they stay the browser's. Default `true` |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
-| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
+| `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, space?, lineBreak?, special?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table; `space: false` takes out Insert ▸ Space…, `lineBreak: false` Insert ▸ Line break…, and `special: false` Insert ▸ Special character ▸ (the soft and non-breaking hyphens), everywhere (menu, row, Customize toolbar, context menu, palette), their chips still shown and opened. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
 | `bodyOnly` | `boolean` | The text box holds the whole text, whatever `collection` or `fields` say |
 | `header` | `HTMLElement` | Shown above the toolbar and text (above Details) |
 | `storageKey` | `string` | `localStorage` prefix for the recovery copy, uploads, and View choices. Off by default |
 | `versions` | `true \| { key?, limits?, timing? } \| store \| { store, timing?, readOnly? }` | Versions ([store interface](#version-store-interface)). `{ store, readOnly: true }` (next version): read-only history, for a host whose revisions are the history. Versions…, Compare versions…, and Who wrote what read the store; the editor never calls its `add` (no automatic, saved, or named versions; no Save a named version… or Revert; `saveVersion()` throws), and the panels offer no Rename, Delete, or Import. Restore calls the store's `restore(id, { text })` when it has one, else replaces the text as one Undo step for the host's Save to keep ([read-only history](versions-and-save.md#read-only-history-next-version)). `limits`: `keepAllHours` (24), `keepSittingsDays` (30), `keepWeekly` (true), `perDocumentBytes` (20 MB), `totalBytes` (200 MB), `maxVersions`. `timing`: `pause` (30 000 ms), `minWords` (20), `minWork` (120 000), `every` (300 000), `sittingGap` (1 800 000), `bigPaste` (200 words) |
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
-| `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges |
+| `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges (`accessZones` from access.js is a ready one) |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
 | `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `revert`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`). `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button) is on with versions, a host's store included, and absent without them: see [Revert](versions-and-save.md#revert) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
@@ -90,6 +91,10 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `fields` | `Array<object>` | Or the collection's fields directly (Sveltia's format) |
 | `entries` | `Record<string, Array<object>>` | Entries by collection, for relation, list, and order fields. Default `window.DRAFT_ENTRIES` |
 | `slug` | `string` | The page's slug (left out of its collection's other entries; names exports) |
+| `spellcheck` | `boolean` | The browser's spelling marks, and on phones autocorrect and autocapitalise, in the text box and Tidy view. Default `true`; `editor.setSpellcheck()` changes it later |
+| `toolbar` | `{ items: ToolbarItem[] }` | Buttons and menu items of the host's own, drawn like the editor's ([toolbar items](#toolbar-items)) |
+| `insert` | `{ access?: false }`, or `false` | `access: false` (or `insert: false`) leaves out Insert → Access…. A passage already in the text still opens with Edit (⌘E) or its chip. Default: on, when the app declares access conditions. Other keys are other Insert items |
+| `access` | `{ conditions, defaultCondition?, forms?, identity?, findings? }` | The app's access conditions (data contract, "Access conditions"), read once when the editor opens; documents never declare them. `conditions`: `[{ id, label?, values: [{ id, label?, conceal? }], default? }]`. `defaultCondition`: the condition the bare form (`{access members}`) binds to; without it the bare form is a problem. `forms`: the forms the app accepts (`block`, `inline`, `case`, `qualified`, `bare`; default all): Insert → Access… offers only these, and a passage in another form is a located problem. `identity()`: `{ names, sites, terms }` for Tools → Check what this copy reveals…. `findings(copy)`: the app's own findings for a copy (`copy` is `{ text, context, revision, conceal }`; return `[{ message, start?, end?, text? }]` with offsets in `copy.text`, or a promise of them; findings for an older revision are dropped). With conditions come the Access bar over the preview (one dropdown per condition, never saved, never access control), File → Download this copy (.md), Insert → Access…, and Tools → Check what this copy reveals…. Without them, a passage in the text is a problem and is left out of the preview |
 
 ## The editor object
 
@@ -116,6 +121,9 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `document` | Get or set the article's own settings (setting isn't an event) |
 | `documentSettings` | The resolved settings |
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
+| `accessText(context)` | The body (no front matter, no comments) as a copy for a reader: `context`, a value or values per condition (default, the Access bar's). Throws an `AccessError` (`problems`, each with `code`, `line`, `column`, `message`) when an access passage can't be read |
+| `access` | Get the Access bar's values (`{ audience: 'reviewer', medium: 'web' }`; `null` without access conditions), or set some or all of them (the preview follows). A condition or value the app doesn't declare throws a `RangeError` |
+| `checkReveals()` | Open Tools → Check what this copy reveals… (with access conditions) |
 | `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
 | `openComments()` | Open the Comments list (Tools → Comments…) |
 | `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
@@ -126,6 +134,36 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `openCount()`, `openWordCount()` | Open Tools → Count… (`openWordCount` is its first name) |
 | `openCompare({ older?, newer? })`, `openWhoWroteWhat()` | Open Tools → Compare versions… (with two versions chosen, by id) or Who wrote what (or your `tools.compare` or `tools.authorship` function) |
 | `openCues()` | Open Check cues (as Tools → Check cues… does), even when there is nothing to check |
+| `spellcheck`, `setSpellcheck(on)` | Whether spelling is on; turn it on or off (text box and Tidy view alike; kept when Tidy is turned off and on) |
+| `addToolbarItem(item)` | Add a [toolbar item](#toolbar-items) (one with the same `id` is replaced); returns a function that removes it. A bad item throws a `TypeError` |
+| `removeToolbarItem(id)` | Remove one; `false` if there was none |
+| `refreshToolbar()` | Ask each item's `isEnabled` again (your own state changed) |
+| `destroy()` | Take the editor down: typing still waiting is reported, the recovery copy written, and a last automatic version asked for, as when the page is left; then every listener it added on `document` and `window`, its observer, timers, CodeMirror, the store subscription, and open menus, dialogs, panels, and merge view (`openMerge()` resolves `{ accepted: false }`) go, and `root` is emptied and loses the editor's classes. Returns a promise that resolves once versions still being sent are kept (then this browser's store and its `BroadcastChannel` are closed). Calling it again returns the same promise; don't use the editor after it |
+
+### Toolbar items
+
+The `toolbar.items` option and `addToolbarItem` take the same objects (`toolbar.js`, `normalizeToolbarItem`):
+
+| Field | |
+|---|---|
+| `id` | Required. Letters, digits, `-`, `_`; unique among your items |
+| `label` | Required. The menu item's words, the button's spoken name and tooltip |
+| `onClick(editor)` | Required. Called with the editor object, typing still waiting reported first |
+| `isEnabled(editor)` | Optional. `false` grays the button and menu item (skipped by the menu's arrow keys). Asked when the cursor or text moves, a menu opens, and on `refreshToolbar()` |
+| `icon` | One of the editor's icon names (`'table'`, `'link'`, `'citation'`, `'figure'`, `'equation'`, `'footnote'`, `'import'`, `'export'`, …) or SVG path data for a 24 × 24 box, stroked in `currentColor` |
+| `glyph` | Or one to three characters as the icon (`'¶'`) |
+| `showLabel` | The label beside the icon on the button (as Equation and Table do). Default: only without an icon or glyph |
+| `title` | A longer tooltip. Default: the label, and `key` in brackets |
+| `key` | A key to show beside the item (`'Shift+L'`). Shown only: bind it yourself |
+| `row` | `'format'` or `'insert'`: the row for its button; `false` for none. Default `'insert'`, or none when `menu` is given |
+| `group` | The group in that row: one of the editor's (`TOOLBAR_GROUPS`, the command layout's: `headings`, `emphasis`, `code`, `blocks`; `numbered`, `pointers`, `layout`, `edit`) to join its end; any other name, or none, is the `host` group (last in the format row; before Edit in the insert row). Default `'host'` |
+| `menu` | The menu for its item, matched without regard to case: `'File'`, `'Edit'`, `'View'`, `'Format'`, `'Insert'`, `'Tools'`, or a name of your own. In Format or Insert (which must be its row's menu, when it has a row), the item goes where its group is, as the editor's own Format and Insert items do; in another menu, at the end, after a line. A menu the editor doesn't have is made (in `MENU_ORDER`, the menubar's: File, Edit, View, Format, Insert, Tools, then others) and goes with its last item |
+
+Each item is a command in the editor's command registry (`commands.js`), `host:<id>`, defined once: its button is
+drawn from the same layout as the editor's own (so View → Toolbar → Customize… and the command palette list it), and a
+click, its menu item, and the palette run it through the registry, which asks `isEnabled` first. Buttons and items are
+the editor's own markup (`button[data-cmd="host:<id>"]`, with `data-host="<id>"`). A writer who has customized a row
+keeps their layout: a button added later shows there once they turn it on in Customize….
 
 ## Events
 
@@ -441,6 +479,78 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
 | `openBreak(editor, found)` | The Break dialog (internal) |
 
+`findBreaks` leaves out `{break line …}`: a line break, which spaces.js reads.
+
+### spaces.js
+
+Spaces and line breaks ([the data contract](data-contract.md#spaces-and-line-breaks-061)): the literal characters
+U+00A0, U+2009, U+202F, U+00AD, and U+2011; `{space …}`; and line breaks (a backslash, two or more spaces, or
+`{break line …}`, with the space after it). Pure; Node and the browser alike. Nothing here rewrites text except
+`writeSpace` and `writeLineBreak`, which the dialogs use.
+
+| Export | |
+|---|---|
+| `SPACE`, `BREAK_LINE`, `NOBREAK` | The patterns: `{space}`, `{space 3}`, `{space 2em nobreak}` (options after `\|`); `{break line}`, `{break line 2}`, `{break line 12pt}` anywhere in a line; and the word `nobreak` |
+| `MAX_SPACES` (24), `MAX_EM` (12), `MAX_LINES` (6), `MAX_PT` (72), `MAX_VEM` (6) | The largest amounts: spaces, em wide; a line break's spacing in lines (quarters, from 1), points, and em (quarters) |
+| `LINE_SPACINGS` | The Line break dialog's one-click choices, `{ id, amount, label, hint }`: Single, 1.5, Double |
+| `TYPO_CHARS`, `TYPO_KINDS`, `SPACE_KINDS`, `HYPHEN_KINDS` | The literal characters (`{ kind, words, name }` by character); every chip kind; the kinds the Space dialog and the Hyphen dialog open for (the line break has its own) |
+| `SPECIAL_INSERTS` | Insert ▸ Special character ▸, in order: `{ id, label, text }` (the soft and non-breaking hyphens) |
+| `spaceWidth(words)`, `findSpaces(text, inCode)`, `spaceChars(s)`, `spaceHTML(s)` | A space's words read (`{ count }` or `{ em }`, `keep`, and `problem`), every `{space …}` outside code, its characters (no-break spaces and a zero-width space, or em, en, and four-per-em spaces; kept together without the zero-width space, or with word joiners), and its `<span class="di-space" data-di-space="2em">` |
+| `lineAmount(amount)`, `findBreakLines(text, inCode)`, `gapClass(b)`, `lineBreakHTML(b)`, `LINE_BREAK_CSS` | A line break's amount (`{ lines }`, `{ pt }`, `{ em }`, or `{ lines: 1, problem }`), every `{break line …}` (`alone`: between paragraphs), its gap class (`di-gap-l4`: four quarter lines added; `di-gap-p12`; `di-gap-e4`; none for single), its `<br>` and gap span (alone, a `<div>`), and the class rules (in editor.css, print, Pages, and the HTML export too) |
+| `findLineBreaks(text, inCode)` | Every line break, `{ start, end, form }` (`backslash`, `spaces`, or `tag`, with its amount) |
+| `findTypoChars(text, inCode)`, `typographicChips(text, inCode)`, `typographicMarks(text, inCode)`, `lineWords(b)` | The literal characters (a run as one), every chip Tidy view shows for them all (each with its `explain`), the same as marks for the text shown as written, and a line break's amount in words ("double", "12pt") |
+| `spacesToText(markdown)`, `stripSpaces(markdown)` | A host's helpers: `{space}` as its characters, a single `{break line}` as Markdown's backslash, and one with space after it as its HTML, for any Markdown renderer; or all stripped |
+| `spaceSetting(found)`, `writeSpace(s, raw)`, `checkSpace(s)` | The Space dialog's setting from what's written (`{ unit: 'spaces'\|'em'\|'thin', number, keep }`), what a setting writes (U+00A0 for one space kept together, thin spaces as characters, else `{space …}`, options kept; `{ text }` or `{ problem }`), and a setting checked |
+| `lineSetting(found)`, `lineAmountOf(s)`, `writeLineBreak(text, found, amount)` | The Line break dialog's setting (`{ choice, number, unit }`), its amount as written, and what a new amount writes, `{ start, end, text }` (single keeps a backslash or spaces as typed; options kept) |
+
+### space-dialog.js
+
+The Space, Line break, and Hyphen dialogs (internal): `openSpaceDialog(editor, { found })` (an amount in spaces, em,
+or thin spaces, and Keep words together), `openLineBreakDialog(editor, { found })` (Single, 1.5, Double, or a custom
+amount in lines, points, or em), and `openHyphenDialog(editor, { found })` (soft or non-breaking); with no `found`, the
+first two insert a new one. Each has Delete for a chip. `shown(text)` names the invisible characters in What it
+writes; `SPACE_UNITS`, `LINE_UNITS`, and `HYPHENS` are their choices.
+
+### access.js
+
+`{access …}` passages by the app's conditions (data contract, "Access conditions"): the one module that reads,
+writes, and evaluates them, used by `renderArticle`, `printDocument`, the preview, Print, Pages, export, counts, and
+downloads. Pure. The shared cases are in `test/fixtures/access-cases.json` ([access-cases.md](access-cases.md)).
+
+| Export | |
+|---|---|
+| `TAG`, `RESERVED`, `ACCESS_FORMS`, `CONCEAL_KINDS` | `'access'`; `case`, `otherwise`, `end`; the forms a host can accept; the concealment kinds (and `field:<name>`) |
+| `accessCatalog(host)` | The app's declaration made safe to read: `{ conditions: Map, defaultCondition, forms: Set \| null, problems, declared }` (`problems`: unknown concealment kinds, bad ids, a default that isn't a value) |
+| `parseSelector(src)`, `selectorText(terms)`, `selectorWords(terms, host)` | A selector (`audience:reviewer,editor medium:print`, or bare `members, studio`) as terms, back as written, and in words with the app's labels |
+| `hasAccess(text)` | Cheap test: any passage, earlier spelling, or near miss |
+| `parseAccess(text)` | Every passage and every problem of syntax alone (no host), as merges' zones use |
+| `findAccess(text, host)` | `{ items, problems, catalog }`: every passage, its selectors bound to the app's conditions (`bound`), and every problem (located, with a `code`; an earlier spelling carries `rewrite`). An item with a problem is `bad` |
+| `readerContext(context, host)` | A reader's values made safe: `{ values: Map, problems, missing }` (declared defaults fill gaps) |
+| `selectorMatches(bound, ctx)`, `accessChoice(item, ctx, cat)`, `explainMatch(item, context, host)` | The evaluator: AND across conditions, OR within one; which case (first match) or option a reader gets; and why, in one sentence |
+| `concealFor(context, host)` | What a reader's copy conceals: every `conceal` of every value they have (a Set) |
+| `resolveAccess(text, context, host)`, `accessText(text, context, host)` | The copy for a reader: `{ text, problems, matches, segments, conceal }`, or the text (throws `AccessError` on any problem). A passage with a problem is left out for every reader |
+| `sourceOffset(segments, pos, end)` | A position in a copy as a position in the source |
+| `accessCopy(text, context, host)`, `accessCopyText(text, context, host)` | A whole page as a file for a reader: front matter left out, comments taken out, then the passages chosen. The editor's Download this copy and `editor.accessText` use it |
+| `AccessError` | Its `problems`: `{ code, start, end, line, column, message }` (`line` 0 and `where` for the catalog or the context) |
+| `accessZones(text)` | The `zones` option for merges, from the syntax alone |
+| `readInline(text, at)`, `writeInline(values, was)`, `writeBlock({ cases, otherwise, form })`, `quoteValue(v)`, `needsBlock(s)` | Read and write passages; unchanged options kept as written |
+| `writeAlternative(selector, otherText, selectedText)`, `describePassage(item, text)` | Wording for one selector and everyone else (the check's fixes); a passage as the Access dialog edits it |
+| `accessChips(text, found)` | Tidy view's chips, naming the condition and values, with `explain` sentences |
+
+### reveals.js
+
+Tools → Check what this copy reveals…: rules, no AI.
+
+| Export | |
+|---|---|
+| `checkReveals(text, { context, host, identity, frontMatter, works, keyword, findings })` | What the copy for `context` may still reveal: `{ revision, conceal, findings: [{ rule, start, end, text, message, fix, revision }], copy }`. Names and identity terms, self-citations (flagged, never given a fix), phrases, sections, sites, and front-matter fields run only for a copy that conceals `authors` (or that field) |
+| `hostFindings(list, { segments, source }, revision)` | The app's findings (offsets in the copy) made safe and located in the source, bound to `revision` |
+| `accessRevision(text, context)` | The fingerprint findings are bound to: a stale one is dropped, never applied elsewhere |
+| `concealingSelector(context, host)` | The selector a one-click fix writes (each condition whose chosen value conceals something) |
+| `REVEAL_RULES` | The rules and their headings, in order |
+| `applyFix(text, finding)` | A finding's one-click fix: `{ text, start, end }`, or `null` when the text there changed |
+| `personNames(list)`, `namesFromFrontMatter(values)` | Names as `{ full, family }` |
+
 ### box.js
 
 Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
@@ -607,6 +717,13 @@ Saving where Sveltia's editorial workflow would:
 `createWorkflowSaver({ token, owner, repo, base, labelPrefix, api, fetch })` → `{ load(entry), save({ …entry, text, sha, message }) }`; `SaveConflict` (an `Error` with
 `code: 'conflict'`); `workflowBranch(collection, slug)`. See [the editor in depth](editor.md#saving-as-a-pull-request-the-way-sveltia-does).
 
+### toolbar.js
+
+The toolbar hook's pure part (no DOM): `normalizeToolbarItem(item)` (checks an item and fills its defaults; throws a
+`TypeError`), `placeItem(item)` (where it goes in the command registry: `{ family, group, on }`), `TOOLBAR_ROWS`,
+`TOOLBAR_GROUPS`, and `MENU_ORDER` (the command registry's `ROWS`, layout groups, and `MENUBAR_ORDER`),
+`menuIndex(names, name)` (where a new menu goes), `findMenu(names, name)` (case-blind), and `isPathData(s)`.
+
 ### revert.js
 
 Revert, pure ([Revert](versions-and-save.md#revert)): `revertTargets(infos, { limit })` → `{ last, named, more }` (the
@@ -724,11 +841,15 @@ group, items }]`, what isn't offered left out), `familyCommands(family, { has, e
 (the guard: the problems, in words, where two surfaces' order or groups disagree over the commands both have),
 `rowChoices(row, { has, extra })` (what a row may show, `{ id, group, shown }`), `TOOLBAR_DIVIDER` (`'|'`, a divider
 in a stored row), `tidyDividers(list)` (none at either end, never two together), `layoutList(groups)` (a row's groups
-as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)`, `rowLayout(row, user, { has, extra })`
-(a row as shown: the default, or the writer's list split at its dividers), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
+as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a kept layout checked, with `defaults`: the default rows' buttons when it was saved),
+`rowLayout(row, user, { has, extra })` (a row as shown: the default, or the writer's list split at its dividers, with
+default buttons added since it was saved: `withNewDefaults(row, list, defaults, { has, extra })`, `toolbarDefaults({ extra })` (the default rows' buttons now),
+`toolbarKnown({ extra })` (every button Customize toolbar can offer), and `ROW_ADDITIONS`, the buttons a layout from
+before `defaults` gets), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
 `createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
-})`, `define(def, { family, group, on })` for a host's command in a `host` group, `extra()`, `run`, `isEnabled`,
-`isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
+})`, `define(def, { family, group, on })` for a host's command in a group of the layout (`family: null`: in no row or
+Format and Insert menu; a host's toolbar items are `host:<id>`), `remove(id)` (an added command only), `extra()`,
+`run`, `isEnabled`, `isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
 "divider"; `count` is also "word", "words"; the menubar's own commands too).
 
 ### palette.js
@@ -748,10 +869,13 @@ ones; with no query, recent first, then menu order), `useRecent(list, id, max)`,
 the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's items; "Cites Bell 1992, page 94, shown as
 “Bell 1992, 94”."), `explainBreak(b)` (findBreaks' break), `explainBox(box)` and `explainBoxEnd(box)`, `explainAlign({ side, head, end })`
 (an align block's lines; "Centers the text down to its end line."),
-`explainAccess({ audience })` (for the `{access …}` passages of #134; "Only reviewers see this passage."),
+`explainAccess({ terms, next, otherwise, end, options })` (an `{access …}` passage's chips: "Only readers whose audience is Reviewer see this passage."),
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
 `explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
-`explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."), and the
+`explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."),
+`explainTypographic({ kind, count, em, keep, lines, pt, alone, width, problem, form })` (spaces.js's chips: "A
+non-breaking space: the words either side stay on one line.", "Starts a new line without starting a new paragraph,
+with a blank line before it (double spacing)."), and the
 small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(locator)` ("page 94", "pages 4–6"), and
 `countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, alignChips, footnoteChips, and the editor's
 own chips).
@@ -772,7 +896,7 @@ box's layer: `draw(text, paragraph, at)`, `caretLine()`, `refit()`, `clear()`). 
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
-`reference`, `rule`, `break`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
+`reference`, `rule`, `break`, `space`, `lineBreak`, `special`, `box`), `resolveInsert(options)` (each item on or off), `hiddenCommands(insert)` (the editor
 commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (the arrangements offered), and
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered). The arrangement keys:
 `layoutShortcut(event, mac)` (`{ toggle: true }`, `{ layout }`, or `null`; `event` may carry `altGraph`),
@@ -794,6 +918,7 @@ Exported for tests; open them through the editor, not directly.
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
+| `access-dialog.js` | `openAccessDialog(editor, passage, host, view)` (Insert → Access…: cases with the app's values, otherwise, only the app's `forms`), `openRevealCheck(editor, run)` (Tools → Check what this copy reveals…) |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, color blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENSES` (the license menu's standard licenses), `licenseChoices(extra)` (those, then a host's `figures.licenses`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
@@ -802,14 +927,14 @@ Exported for tests; open them through the editor, not directly.
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `maskEscaped(text)` and `unmaskEscaped(text)` (a `\[` or `\(` hidden from cite.inator's importer, same length, and back: a bracket left as typed), `leaveEdit(text, start, end)` (the edit that leaves a citation as typed for good: a backslash before its first bracket or parenthesis, or `null`), `applyEdits(text, edits)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips })`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
 | `palette-dialog.js` | `openPalette(editor)` (the command palette: `editor` is `{ el, root, entries(), face(entry), run(id), recent, keyName(entry), announce, focus }`; a combobox and listbox, made movable by `watchDialogs`) |
-| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
+| `tidy.js` | `tidySource(codemirror, { label, chips, open, tidy, spellcheck, announce, marks })`; a chip with `explain` (explain.js) shows it in a tooltip after `TIP_DELAY` (450 ms) on hover or with the cursor just before it, and as its `aria-description` (`aria-describedby` the tooltip while shown); `marks(text)` gives stretches to draw with a class (commented words); the source adds `setReadOnly(on)`, `setSpellcheck(on)`, and `destroy()`; for the context menu its result also has `chipFor(element)`, `posAtPoint(x, y)`, `caretRect()`, and `moveHint(from)` |
 | `chip-move.js` | Moving a chip (Tidy view's drag and Alt+Shift+Arrow), pure: `moveChip(text, chip, target, { chips, whole })` (one replacement, the tag's bytes kept; `{ refused }` for a box turned inside out), `inlineTarget(text, pos, { chips, chip })`, `lineTarget(text, pos, { chip, chips, whole })`, `stepChip(text, chip, dir, { chips })`, `isLineChip(text, chip)`, `LINE_KINDS` |
 | `details.js` | `drawDetails(host, options)`, `panelFields(fields)`, `checkDetails(fields, values)`, `applyDetail(fm, name, value, hadKey)`, `relationOptions(field, entries)`, `orderOptions(name, siblings)`, `listSuggestions(field, siblings)` |
 | `picker.js` | `picker(o)` |
 | `edit-menu.js` | `EDIT_ITEMS`, `resolveEditMenu`, `riskyPattern`, `compileFind`, `findRegExp`, `searchText`, `findAll`, `expandReplacement`, `RANGE_NAMES`, `placeMatches`, `nextMatch`, `findStatus`, `matchLines`, `replaceMatches`, `replaceSummary`, `findShortcut` |
 | `find-dialog.js` | `createFindDialog` |
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
-| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` |
+| `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` (returns a function that stops watching), `releaseFloating(root)` (takes away the window resize listeners `movable` and `resizable` left for panels inside `root`, for `editor.destroy()`) |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |
 | `versions-extras.js` | `findPattern`, `findMatches`, `snippet`, `searchVersions`, `VERSIONS_FILE`, `allVersionInfo`, `collectVersions`, `versionsFile`, `parseVersionsFile`, `planLoad`, `exportChoice`, `importInto`, `removeAllVersions`, `AGE_CHOICES`, `choosable`, `olderAutomatic`, `sittingState`, `toggleSitting`, `removalSummary`, `keepForUndo`, `tabId`, `tabDraftName`, `keptDraftNames`, `draftsToOffer`, `tabPresence`, `presenceBook`, `PRESENCE_TIMES`, `otherTabText`, `outboxRecord`, `persistentOutbox`, `versionNote`, `markdownWithVersion` |
 | `versions-tools.js` | `createVersionsTools` |

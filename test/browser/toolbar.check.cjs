@@ -15,7 +15,11 @@
 //     disclosure (Format open) with its summary; no Move up / Move down buttons; a button hidden and one added; Box
 //     dragged by its grip with the pointer (a drop line shown) and one moved with the keyboard (Space, arrows, Space;
 //     Escape puts back); a divider added, dragged, one removed by its × and one by dragging it out; kept after a
-//     reload, drawn with the writer's dividers; then Restore defaults.
+//     reload, drawn with the writer's dividers; then Restore defaults;
+//   - Space and Line break reach the insert row whatever toolbar a person had: (a) a fresh profile, nothing saved; (b) a
+//     toolbar saved on main, before Space and Line break existed (rows only, in localStorage); (b2) one saved by this
+//     change's first, unreleased form (with `known`, Line break only in Customize then); (c) a writer who took Space
+//     out in Customize…: Line break shows, Space stays out, after a reload too.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -200,7 +204,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     // Align is one line (the one menu button), never its four choices.
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd="align"]').count(), 1);
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd^="align-"]').count(), 0);
-    assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^11 shown, 3 hidden$/);
+    assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^13 shown, 3 hidden$/);
     assert.equal(await dialog.getByRole('button', { name: /^Move .* (up|down)$/ }).count(), 0, 'no Move up / Move down');
     assert.deepEqual((await lines(dialog, 'format')).slice(0, 4), ['heading', '|', 'bold', 'italic']);
     // A click on the checkbox: no ring. Tab to it: the ring, round the whole line, and not on the box itself.
@@ -304,7 +308,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await again.getByRole('button', { name: 'Save' }).click();
     cmds = await rowCmds(page);
     assert.ok(cmds.includes('strike') && !cmds.includes('h1') && cmds.indexOf('box') > cmds.indexOf('rule'), 'the defaults again');
-    assert.deepEqual(await insertGroups(page), ['equation figure table', 'footnote citation reference comment', 'rule break-page box', 'edit']);
+    assert.deepEqual(await insertGroups(page), ['equation figure table', 'footnote citation reference comment', 'rule break-page space line-break box', 'edit']);
     assert.equal(await page.evaluate(() => localStorage.getItem('draft-inator:toolbar')), null, 'the stored layout forgotten');
     assert.deepEqual(page.errors, []);
     await page.close();
@@ -339,6 +343,85 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await page.evaluate(() => localStorage.removeItem('draft-inator:toolbar'));
     assert.deepEqual(page.errors, []);
     await page.close();
+  });
+
+  // Auto-population, end to end: the insert row as a person sees it, from three (and one more) starting profiles.
+  const ROW_KEY = 'draft-inator:toolbar';
+  // A toolbar saved on main before Space and Line break existed: main's rows (defaultToolbarLayout there), the writer
+  // having taken Comment out and Strikethrough out, as main's toolbarStore kept it: { format, insert }, nothing else.
+  const MAIN_SAVED = { format: ['heading', '|', 'bold', 'italic', 'underline', 'sup', 'sub', '|', 'link', 'code', '|', 'ul', 'ol', 'quote', 'align'],
+    insert: ['equation', 'figure', 'table', '|', 'footnote', 'citation', 'reference', '|', 'rule', 'break-page', 'box', '|', 'edit'] };
+  async function profile(stored) {
+    const ctx = await browser.newContext();
+    if (stored !== undefined) await ctx.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [ROW_KEY, JSON.stringify(stored)]);
+    const page = await open(ctx);
+    return { ctx, page };
+  }
+  const insertRow = page => page.evaluate(() => [...document.querySelectorAll('.di-row-insert button[data-cmd]')].filter(b => b.getClientRects().length).map(b => b.dataset.cmd));
+  const visible = async (page, name) => page.locator('.di-row-insert').getByRole('button', { name, exact: true }).isVisible();
+
+  await check('auto-population (a): a fresh profile shows Space and Line break side by side on the insert row', async () => {
+    const { ctx, page } = await profile();
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), ROW_KEY), null, 'nothing saved');
+    const row = await insertRow(page);
+    assert.ok(row.includes('space') && row.includes('line-break'), row.join(' '));
+    assert.equal(row.indexOf('line-break'), row.indexOf('space') + 1, 'next to each other');
+    assert.equal(await visible(page, 'Space'), true);
+    assert.equal(await visible(page, 'Line break'), true);
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
+  await check('auto-population (b): a toolbar saved on main, before Space and Line break, gets both, and keeps the writer\'s choices', async () => {
+    const { ctx, page } = await profile(MAIN_SAVED);
+    const row = await insertRow(page);
+    assert.deepEqual(row, ['equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'rule', 'break-page', 'space', 'line-break', 'box'], 'Edit is hidden while Tidy is on');
+    assert.equal(await visible(page, 'Space'), true);
+    assert.equal(await visible(page, 'Line break'), true);
+    assert.equal(await page.locator('.di-row-format [data-cmd=strike]').count(), 0, 'Strikethrough, taken out on main, stays out');
+    // Saving from Customize… now keeps what the default rows hold, and the two stay.
+    await page.evaluate(() => document.querySelector('[data-cmd="toolbar-customize"]').click());
+    const dialog = page.locator('dialog.di-toolbar-dialog');
+    await dialog.waitFor();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    const kept = JSON.parse(await page.evaluate(k => localStorage.getItem(k), ROW_KEY));
+    assert.ok(kept.insert.includes('space') && kept.insert.includes('line-break') && kept.defaults.includes('line-break'), JSON.stringify(kept));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => window.draftEditor.ready);
+    assert.ok((await insertRow(page)).includes('line-break'), 'after a reload');
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
+  await check('auto-population (b2): a toolbar saved by this change\'s first form (`known`, Line break only in Customize then) gets Line break', async () => {
+    const known = ['heading', 'h1', 'h3', 'bold', 'italic', 'underline', 'strike', 'sup', 'sub', 'link', 'code', 'ul', 'ol', 'quote', 'align',
+      'equation', 'figure', 'table', 'footnote', 'citation', 'reference', 'comment', 'rule', 'break-page', 'space', 'line-break', 'box', 'edit'];
+    const { ctx, page } = await profile({ format: MAIN_SAVED.format, insert: ['equation', 'figure', 'table', '|', 'footnote', 'citation', 'reference', 'comment', '|', 'rule', 'break-page', 'space', 'box', '|', 'edit'], known });
+    const row = await insertRow(page);
+    assert.ok(row.includes('space') && row.includes('line-break'), row.join(' '));
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
+  await check('auto-population (c): a writer who took Space out sees Line break but not Space, after a reload too', async () => {
+    const { ctx, page } = await profile();
+    await page.evaluate(() => document.querySelector('[data-cmd="toolbar-customize"]').click());
+    const dialog = page.locator('dialog.di-toolbar-dialog');
+    await dialog.waitFor();
+    await dialog.locator('details[data-row=insert]').evaluate(d => { d.open = true; });
+    await dialog.getByRole('checkbox', { name: 'Space', exact: true }).uncheck();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    for (const when of ['saved', 'after a reload']) {
+      const row = await insertRow(page);
+      assert.ok(!row.includes('space'), `${when}: Space stays out (${row.join(' ')})`);
+      assert.ok(row.includes('line-break'), `${when}: Line break shows`);
+      assert.equal(await visible(page, 'Line break'), true);
+      if (when === 'saved') { await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready); await page.waitForTimeout(100); }
+    }
+    const kept = JSON.parse(await page.evaluate(k => localStorage.getItem(k), ROW_KEY));
+    assert.ok(!kept.insert.includes('space') && kept.defaults.includes('space'), 'kept: Space out, and known as a default then');
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
   });
 
   await check('Customize…: a finger drags a line too (touch pointer events)', async () => {

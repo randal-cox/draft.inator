@@ -43,7 +43,7 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
   Escape closes it; each item shows its shortcut.
 - **Three rows of buttons** under it are shortcuts, in the same order and groups as the Format, Insert, and View menus:
   the first formats (Heading | Bold, Italic, Underline, Strikethrough, Superscript, Subscript | Link, Code | lists, Quote); the second
-  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box), with **Edit**
+  inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Line break, Box), with **Edit**
   for the block at the cursor; the third is the **view row**: how the text is shown (Arrangement, Pages | Zoom | Focus
   mode | Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette). A button that
   is on or off (Focus mode, Tidy, Pages, the two comment settings) looks pressed while it's on. **Zoom** shows the size
@@ -211,9 +211,13 @@ block to show the side; otherwise the words read as usual. Try it: `demo/editor/
 | **Comment…** (⌘⌥M; Ctrl+Alt+M on Windows and Linux) | A note on the selected words for the next person, never published. See [Comments](#comments) |
 | **Horizontal rule** | A line across the page |
 | **Break ▸** | A page, column, or section break, or Stop wrapping (`{break wrap}`). See [Footnotes, breaks, and other marks](#footnotes-breaks-and-other-marks) |
+| **Space…** | A space Markdown won't collapse, as wide as you choose (spaces, em, or thin spaces), and whether the words either side stay together. See [Spaces and line breaks](#spaces-and-line-breaks) |
+| **Line break…** | A new line in the same paragraph: single, 1.5, double, or a custom amount of space after it (lines, points, or em). See [Spaces and line breaks](#spaces-and-line-breaks) |
+| **Special character ▸** | A soft hyphen (where a long word may break) or a non-breaking hyphen |
 | **Header or footer ▸** | Where Pages layout is offered: a header or footer block for this section, at the cursor, in one of the six places. See [Pages, headers, and footers](#pages-headers-and-footers) |
 | **Box…** | A border around some text: a sidebar, a note, a read-aloud box. Wraps the selected lines (in a quote or a list, all of it). See [Boxes](#boxes) |
-| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, or box the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
+| **Access…** | Wording for some readers only, by the conditions your site declares (who reads it, and on what). Select words first and they fill in the first case. Only where the site uses access conditions. See [Passages for some readers](#passages-for-some-readers) |
+| **Edit the block at the cursor** (⌘E) | Opens the form of the citation, figure, equation, reference, table, break, box, or access passage the cursor is in. Shown when Tidy is off (with Tidy on, click the chip) |
 
 ## Customize the toolbar
 
@@ -229,6 +233,8 @@ View menu (Zoom is one button with its sizes in its menu).
 - **Dividers** ("──── divider") mark where a row may wrap onto a new line on a narrow screen. **Add divider** puts one
   after the shown buttons; drag it where you want it. Remove one with its **×**, or drag it out of the list.
 - **Restore defaults** puts back a row's own buttons and dividers.
+- **New buttons:** when a later version adds a button to a row (as Space was), it appears in your row too, beside its
+  neighbors. A button you took out stays out.
 
 **Save** keeps it all; **Cancel** forgets it. The menus never change, so everything is still there.
 
@@ -516,6 +522,48 @@ on that one tag, with no replies. It is kept as written and never shown.
   isn't printed. In Tidy view each is a chip: click it to change or delete it. `{break wrap}` (Stop wrapping) is the
   one that works on screen too: see [Stopping the wrap](#stopping-the-wrap).
 
+## Spaces and line breaks
+
+Markdown folds a run of spaces into one, drops spaces at the end of a line, and throws away blank lines; some
+characters can't be seen at all. Insert → **Space…** and Insert → **Line break…** put in what keeps what you mean, and
+in Tidy view each shows as a small chip, so you can see it. Click a chip, or press Enter just before it, to change it
+in place, or to delete it.
+
+**Spaces** (across the line):
+
+| Chip | What it is | What it writes |
+|---|---|---|
+| `␣`, `␣ ×3`, `␣ 2em` | A **space** Markdown won't collapse: one space, three spaces, or 2em wide (an em is the size of the text) | `{space}`, `{space 3}`, `{space 2em}` |
+| `␣ ×3 nb` | The same, **keeping the words together** on one line | `{space 3 nobreak}` |
+| `nbsp` | One **non-breaking space**: keeps "p. 94" or "10 km" together | the no-break space character itself, which every Markdown renderer already understands |
+| `thin`, `thin nb` | A **thin space**, narrower than a word space, and one that keeps the words together | the thin space characters |
+
+The **Space** dialog has an amount (spaces, em, or thin spaces) and **Keep words together**. One space kept together is
+written as the non-breaking space character.
+
+**Line breaks** (down the page):
+
+| Chip | What it is | What it writes |
+|---|---|---|
+| `↵` | A **line break** inside a paragraph (a new line, not a new paragraph) | a backslash at the end of the line, Markdown's own. `{break line}` says the same in words; both work |
+| `↵ spaces` | The same line break, written as two spaces at the end of the line. You can't see those spaces, so the chip shows them; they're kept as you typed them | (kept as written) |
+| `↵ 1.5`, `↵ double` | A line break with **line spacing**: the next line starts 1.5 or 2 lines down | `{break line 1.5}`, `{break line 2}` |
+| `↵ 12pt`, `↵ 1em` | A line break with that much **space after it** | `{break line 12pt}`, `{break line 1em}` |
+
+The **Line break** dialog offers Single, 1.5, and Double with one click, or Custom: a number and a unit (lines, points,
+or em). Single keeps a backslash or spaces exactly as you typed them. A `{break line 2}` on a line of its own, between
+paragraphs, adds the same space between them.
+
+**Hyphens** (Insert → Special character): `soft -`, a **soft hyphen**, where a long word may break, with a hyphen, at
+the end of a line (otherwise it doesn't show); and `nb -`, a **non-breaking hyphen**: the words either side stay on one
+line. Click one to change it to the other.
+
+- **Amounts:** a space is 1 to 24 spaces or em in quarters (¼ to 12). A line break's spacing is lines in quarters (1
+  to 6), whole points (1 to 72), or em in quarters (¼ to 6). Any other amount, such as `{space 2cm}`, is kept as
+  written, drawn as one space (or a single line break), and shown with a question mark on its chip.
+- With **Tidy** off (View → Tidy), the same stretches are tinted in the text instead, so you can still see them.
+- Try it: the demo's `?sample=spaces`.
+
 ## Pages, headers, and footers
 
 View → Layout → **Pages** shows your text as it will print: pages of the paper's size, with page breaks, sections,
@@ -562,6 +610,45 @@ left, then a title in large type and a smaller line under it.
 Working papers
 {header end}
 ```
+
+## Passages for some readers
+
+Some sites let a page say different things to different readers: a reviewer and the public, members and everyone
+else, the printed copy and the web page. **The site decides what the choices are** (its *conditions*, such as
+Audience or Medium, and their values); the editor shows you those and nothing else. Where a site has none, none of
+this appears.
+
+- **See a copy:** the **Access** bar above the preview has one menu per condition (Audience: Public ▾, Medium: Web
+  page ▾). Choose values and the preview shows that copy. Print, Pages, File → Export → HTML, File → Download this copy,
+  word counts and the limit meter, and Find's **This copy** all follow it. It isn't saved with the page, and it hides
+  nothing from anyone: it's a way to see a copy, not to protect one. Your own tools (the text, Versions, Who wrote
+  what, comments, Export → Markdown, and Find's **This text**) keep showing everything.
+- **Write a passage:** select the words and choose Insert → Access…. Tick who reads them (any of the values you tick
+  for one condition, and all the conditions you tick: Reviewer or Editor, *and* Print), and, if you like, what
+  everyone else reads instead. **Add a case** gives a second group different wording; the first case that matches a
+  reader wins. The dialog shows what it will write, and a sentence for each case. In Tidy view the passage is a chip
+  that names who reads it (“Access: Audience Reviewer · Medium Print”); click it to change it.
+- **As written:** a phrase is `{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}`. A longer
+  passage puts `{access audience:reviewer,editor medium:print}` on a line of its own before it and `{access end}` after
+  it, with `{access otherwise}` between the two wordings if everyone else reads something. If your site has a main
+  condition, you can name its values alone: `{access members}`.
+- **If a passage is written wrongly** (a missing quote, a value your site doesn't have, a near miss such as
+  `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
+  and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
+  still works, so you can fix it later.
+- **Check a copy:** Tools → Check what this copy reveals… looks at the copy the bar shows. Where that copy conceals
+  who wrote it (a reviewer copy, say), it lists your names (from the page's authors, or as the site knows them),
+  citations of your own work (flagged, never removed: cite it in the third person, or keep it), phrases like “our
+  previous work”, acknowledgement and funding sections, links to your own sites, and references or footnotes the copy
+  would leave pointing at nothing; your site can add findings of its own. Each is only a suggestion: **Go to it**,
+  **Withhold in this copy** (one click; that copy then reads “[Author]” or similar, which you change by clicking its
+  chip), or **Dismiss**. Rules can't see everything: read the copy yourself too.
+- **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
+  page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in
+  headers and footers, and the version an HTML export came from. The editor can only leave out what it holds: the
+  copy is only as private as the place that makes it keeps it.
+- Numbers follow the copy: a figure or footnote left out of a copy leaves no gap, and the ones after it are numbered
+  again for that copy.
 
 ## Saving and versions
 

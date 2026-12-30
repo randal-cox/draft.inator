@@ -161,7 +161,11 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `actor` | `{ id, name, kind? }` (or a function returning it): who is writing, for versions and comments; may carry `avatar`, `initials`, `color` | Asks for a name when commenting |
 | `people` | `{ [idOrName]: { name?, avatar?, initials?, color?, kind? } }` or `(actor) => person`: pictures beside comment authors ([below](#comments-and-peoples-pictures)) | Initials on a color from the name |
 | `comments`, `mode` | `false` turns comments off; `mode: 'comment'` opens the editor comment-only | Comments on |
+| `spellcheck` | `false`: no spelling marks, autocorrect, or autocapitalize in the text (text box and Tidy view) | `true` |
+| `toolbar` | `{ items: [{ id, label, onClick, icon?, menu?, row?, group?, isEnabled?, … }] }`: buttons and menu items of yours (§13, "Your own buttons") | None |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
+| `access` | `{ conditions, defaultCondition?, forms?, identity?, findings? }`: your app's access conditions, and with them the Access bar, Insert → Access…, Download this copy, and Check what this copy reveals ([below](#access-conditions)) | None: a passage is a problem |
+| `insert` | `{ access: false }`: no Insert → Access… | On |
 
 ### What `mountEditor` returns
 
@@ -190,8 +194,12 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `openCompare()`, `openWhoWroteWhat()` | Open Tools → Compare versions… or Who wrote what |
 | `figureSVG(label)`, `figureSVGs()`, `figureRenderers` | Live figures as stamped static SVG; the renderers in use |
 | `updateWorks(works)`, `openCues()` | Refresh generated cues when your works change; open Tools → Check cues… |
+| `spellcheck` / `setSpellcheck(on)` | Whether spelling is on; turn it on or off |
+| `addToolbarItem(item)` / `removeToolbarItem(id)` | Add a button or menu item of yours (returns a function that removes it); remove one |
+| `refreshToolbar()` | Ask your items' `isEnabled` again |
+| `destroy()` | Take the editor down and empty the element; resolves when versions still being sent are kept |
 
-The full list is in [the API reference](api.md#the-editor-object). There is no `destroy()` yet: see [Common collisions](#13-common-collisions), "Mounting more than once".
+The full list is in [the API reference](api.md#the-editor-object).
 
 ## 4. Saving
 
@@ -428,6 +436,41 @@ mountEditor(el, { text, render, save,
 - **Document settings** need nothing; a body-only host keeps them with the `document` option and the `'document'`
   event.
 
+### Access conditions
+
+Your app declares the conditions a page's `{access …}` passages may name, and their values, when it opens the editor;
+documents never declare them (data contract, "Access conditions"). Pass the values you have now: groups that change
+while your site runs are read at open time.
+
+```js
+mountEditor(el, { text, render, save,
+  access: {
+    conditions: [{ id: 'groups', label: 'Group', default: 'everyone',
+      values: [{ id: 'everyone', label: 'Everyone' }, { id: 'members', label: 'Members' }, { id: 'studio', label: 'Studio' }] }],
+    defaultCondition: 'groups',        // {access members} and {access members, studio} mean groups:…
+    forms: ['block', 'bare'],          // what your reader accepts: Insert → Access… offers only these
+    identity: () => ({ names: [], sites: [] }),
+    findings: async copy => []         // your own checks of a copy: [{ message, start?, end? }], offsets in copy.text
+  }
+});
+```
+
+- **`forms`** says what your own reader accepts (`block`, `inline`, `case`, `qualified`, `bare`). The editor writes
+  only those, and a passage in any other form (an imported page, say) keeps its bytes and is a located problem.
+- **`defaultCondition`** is the only thing the bare form binds to. Without it, `{access members}` is a problem that
+  asks for `{access groups:members}`. A bare value that is also a condition's id is reported, never guessed.
+- **Enforcement is yours.** The Access bar is a view for the writer. To keep words from readers, select them on your
+  server or in your build, before they leave it: `renderArticle(text, { access: readerValues, conditions })`, or
+  `resolveAccess` / `accessText` from `access.js` before your own Markdown renderer, with the reader's values already
+  expanded (a set per condition). A passage with a problem is left out and listed; refuse to publish while any
+  remains. `conceal` on a value tells draft what to leave out of what it holds (front-matter fields, comments,
+  `{author}`, version notes); file names, PDF metadata, and anything your app adds are yours to conceal.
+- **Shared cases:** run `test/fixtures/access-cases.json` against your reader ([access-cases.md](access-cases.md)), so
+  your reader and draft's never drift.
+- **Copy records** (a hook, not built): an `onCopy(manifest)` callback with the selected values, the renderer version,
+  and a hash of the selected output is proposed in the data contract. Ask before relying on it.
+- #134's unreleased `audiences`, `anonymity`, `access.groups`, `access.acceptEarlier`, and `insert.anonymous` are gone.
+
 ### A paper app's seams: images, byline, and history (next version)
 
 Proposed, Randal's to approve ([the data contract](data-contract.md#host-images-next-version)). For a host that owns
@@ -527,8 +570,13 @@ on the element:
   flex item won't shrink below its content and the page scrolls instead of the panes. Every ancestor up to the one
   with the height needs the same (`min-height: 0` on flex items, or `overflow: hidden`).
 - **A grid cell:** `grid-template-rows: auto 1fr` on the parent, `min-height: 0; height: auto` on the editor.
-- **A readable width:** `max-width: 90rem; margin-inline: auto`. Below 760 px wide (the window, not the box) side by
-  side becomes stacked.
+- **A readable width:** `max-width: 90rem; margin-inline: auto`. When the editor itself is under 700 px wide (its own
+  box, not the window: it is a size container, `container: di-editor / inline-size`), side by side becomes stacked
+  and the button rows scroll sideways under 40rem.
+- **Its width comes from outside.** Because it is a size container, the editor's width never comes from its
+  content: give it a block parent, `flex: 1` in a row, or a grid cell. As a shrink-to-fit item (an `inline-block`, a
+  flex item without `flex-grow` in a row, an absolutely positioned box with no width) it would collapse; give it a
+  width there.
 - **No frame:** `fullWindow: true` removes the border, radius, and shadow and sets `height: 100%`; give the parent a
   height.
 - **Hidden:** the `hidden` attribute on the editor (or an ancestor) hides it; printing then prints your page.
@@ -625,11 +673,38 @@ say so); with your own store, an IndexedDB outbox, `draft-inator-outbox`, for ve
 (`versions: { store, outbox: false }` keeps it in memory). Every page on the same origin
 can read both: on a shared origin, choose keys accordingly.
 
-**Mounting more than once.** There is no `destroy()` yet. The editor adds listeners to `document` and `window` (keys,
-clicks, `beforeprint`, `visibilitychange`, `pagehide`, `online`) and a `MutationObserver` that it never removes. In a
-single-page app, mount one editor and reuse it: hide it with `hidden` and load each document with
-`editor.text = …` (as `demo/site/` does), rather than mounting a new one per route. Two editors on one page work, but
-⌘S with nothing focused is then left alone.
+**Mounting more than once.** The editor adds listeners to `document` and `window` (keys, clicks, `beforeprint`,
+`visibilitychange`, `pagehide`, `online`), a `MutationObserver`, timers, and with browser versions a
+`BroadcastChannel`. `await editor.destroy()` takes all of them away, closes its menus, dialogs, and panels, and empties
+the element, so a single-page app can mount an editor per route and destroy it on leaving. Destroying keeps the text
+safe as leaving the page does (pending typing reported, recovery copy written, a last automatic version asked for);
+save first if you want a save. Reusing one editor (hide it with `hidden`, load each document with `editor.text = …`,
+as `demo/site/` does) still works and is cheaper. Two editors on one page work, but ⌘S with nothing focused is then
+left alone.
+
+**Your own buttons.** Don't append into `.di-toolbar` or the menus: the markup changes between releases, and your
+buttons wouldn't follow the menu bar's keys or View → Toolbar buttons. Pass them as toolbar items instead: each is a
+command in the editor's command registry, so it is drawn like the editor's own (icon, tooltip, spoken name, arrow keys
+in menus, grayed by `isEnabled`), offered in View → Toolbar → Customize… and the command palette, and run the same way:
+
+```js
+const editor = mountEditor(el, { text, render,
+  toolbar: { items: [
+    { id: 'contamination', label: 'Check contamination', icon: 'M12 3v10M12 17h.01', menu: 'Tools', row: 'insert',
+      onClick: ed => runContaminationCheck(ed.text), isEnabled: ed => ed.text.trim() !== '' }
+  ] }
+});
+const remove = editor.addToolbarItem({ id: 'send', label: 'Send to reviewer', menu: 'File', onClick: ed => send(ed.text) });
+```
+
+`menu: 'Tools'` puts the item at the end of Tools, after a line (a Tools menu is made, after Insert, where the editor
+has none). A button goes in the `host` group of its row (in the insert row, before Edit), or at the end of one of the
+editor's groups named by `group`; with `menu: 'Insert'` (or `'Format'`, for the format row) its menu item goes in the
+same place in that menu. Full fields: [the API reference](api.md#toolbar-items).
+
+**Spelling.** The text asks the browser to check spelling. A host whose texts are mostly markers, data, or another
+language passes `spellcheck: false`, or calls `editor.setSpellcheck(false)` (it stays as set when Tidy view is turned
+off and on). Don't set attributes on `.di-source` yourself: in Tidy view there is no such text box.
 
 **Grammarly and similar extensions** are asked to stay out of the text pane (they read markers and LaTeX as mistakes);
 View → Grammarly lets them in, and View → Proofread gives them the prose alone.
@@ -642,7 +717,8 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 - [ ] The element has a height (or `flex: 1; min-height: 0`).
 - [ ] `save` returns a message, throws `code: 'conflict'` on a stale save, and `merge.fetch` returns the newer text.
 - [ ] `file: { save: false }` if your app owns ⌘S; `file: { print: false }` if it owns printing (or `file: { print: { render } }` if your preview `render` draws nothing). For PDFs on a server, `printDocument` ([Printing and PDF](editor.md#printing-and-pdf)).
-- [ ] One editor per page, reused across documents.
+- [ ] One editor per page, reused across documents, or `await editor.destroy()` before mounting another.
+- [ ] Your own buttons as `toolbar` items, not appended into `.di-toolbar`.
 - [ ] The security policy above, with no `'unsafe-inline'` needed.
 - [ ] If you render pages yourself: `stripComments` before rendering, and `.di-break-wrap, .di-clear { clear: both; }`
   in your CSS.
@@ -770,8 +846,9 @@ Versions panel over your history instead, pass your store (`versions: { list, re
 `file: { save: false }`, and call `editor.saveVersion()` after your own Save. Throw `code: 'conflict'` from a save
 to get the merge view (§7).
 
-**Spelling.** The text box still asks the browser to check spelling (`spellcheck="true"`), and there is no option to
-turn it off; setting `spellcheck` and `autocorrect` on `.di-source` after `ready` still works while Tidy view is off.
+**Spelling.** The text box still asks the browser to check spelling by default. Replace any code that set
+`spellcheck` or `autocorrect` on `.di-source` with the `spellcheck: false` option or `editor.setSpellcheck(false)`,
+which also cover Tidy view (where `.di-source` is not a text box).
 
 **Citations.** cite.inator 0.6 renamed `note:` to `cue:`; texts already written with `cue:` need nothing. Run
 `npx draft-inator cues --write` (or `migrate --write`) once over older texts; the Cite block also moves an old
@@ -797,10 +874,18 @@ a placeholder rather than loading the source as an image. To draw them, register
 again from the sample. The full list is in [the changelog](../CHANGELOG.md).
 
 **Your own buttons.** Appending buttons into the editor's toolbar (`.di-toolbar`) is not supported: there are now two
-toolbar rows, and their markup may change. An insert action of your own (a "Figure…" for computed charts) belongs in
-the Insert menu and the insert row: pull request #129 adds `toolbar.items` for exactly that, and it is the way to do
-it once it merges. Until then there is no supported place for it: `file.more` puts it in File (and brings back a File
-menu you had emptied), and the `header` option puts controls above the text.
+toolbar rows, and their markup may change. Pass them as toolbar items (§13, "Your own buttons"): a host that
+appended a button with `document.querySelector('.di-toolbar').append(button)` passes
+`toolbar: { items: [{ id, label, icon, row: 'insert', menu: 'Tools', onClick }] }` instead, or calls
+`editor.addToolbarItem(…)` after mounting, and drops its own button and CSS. An insert action of your own (a
+"Figure…" for computed charts) goes in the Insert menu and the insert row: `row: 'insert', menu: 'Insert'`. `file.more`
+still adds File items.
+
+**Mounting per route.** Where 0.4.0 left listeners behind, call `await editor.destroy()` before mounting again in the
+same page (§13, "Mounting more than once").
+
+**Sizing.** Side by side now stacks by the editor's own width (under 700 px), not the window's. If the editor sits in
+a shrink-to-fit box, give it a width (§11).
 
 **Find and dialogs.** The Find window (⌘F, ⌘G) floats over the editor and can be dragged anywhere in the window, so in a
 write-only layout inside your page it can sit over your own content. Every dialog the editor opens is movable and
@@ -810,8 +895,8 @@ your own outside it.
 ## Coming (open pull requests, not on main)
 
 - #129: `destroy()`, the editor as its own size container, a `spellcheck` option, and `toolbar.items` for a host's
-  own buttons and menu items.
-- #134: audience passages (`{access …}`) and anonymous reviewer copies.
+  own buttons and menu items (commands in the command registry).
+- #134: access conditions: `{access …}` passages for app-defined conditions, with an Access preview bar.
 - #162: Google Docs import (Google's `.docx`, paste, host sources, and the import review).
 - #132: a proposal, one tag language for the inator apps (for Randal's decisions).
 

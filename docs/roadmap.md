@@ -30,7 +30,7 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 
 The audience and grammar decisions that hosts are waiting on.
 
-- [ ] `{access …}` and reviewer copies, plus cms.inator's host options (#134).
+- [ ] Access conditions: `{access …}` for app-defined conditions, the Access bar, and Check what this copy reveals (#134).
 - [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
@@ -55,7 +55,9 @@ Making long documents easy to find your way around, and making the source calm.
 
 - [ ] Receding markers, and heading `##` as a badge.
 - [ ] Link URLs as chips.
-- [ ] Typographic chips (Randal, 26 Dec 2026): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
+- [ ] Typographic chips (Randal, 26 Dec 2026), **partly done** (the first slice, brought forward: spaces, `{space …}`
+  and the non-breaking and thin spaces; line breaks with the space after them, `{break line 2}`, `{break line 12pt}`;
+  and soft and non-breaking hyphens, each a chip you change in place; still to do: `{tab}`, with rulers): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
 - [ ] The optional `{list …}` opener for bullet and number styles.
 - [ ] The document map: a slim outline you can drag sections around in.
 - [ ] `{toc}`, with page numbers in Pages view.
@@ -127,7 +129,7 @@ In this order (Randal, 24 Dec 2026):
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
 Design rule (Randal, 24 Dec 2026): every tool dialog that summarizes offers **Copy report** (plain text plus a simple
-table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
+table), via `src/editor/report.js`. Count has it; Check what this copy reveals, Compare versions, Who wrote what, Proofread's
 results, and the To check lists are next.
 
 ## 0.1: Cite (released, v0.1.0)
@@ -373,8 +375,12 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Headers and footers per
       section, and `first_page:`, came in 0.6.0 (#149).
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
-- [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
-      Randal's call.
+- [x] **Access variants**, chosen before rendering: `{access …}` (Randal, 24 Dec 2026: one family, tag word first;
+      26 Dec: the app declares the conditions), inline, as a block, and in cases, for any number of app-defined
+      conditions at once; the Access bar, Insert → Access…, Tools → Check what this copy reveals…, File → Download
+      this copy, and `conceal` (data contract, "Access conditions"). Contamination's `{anonymous …}` and cms.inator's
+      `{only …}` map onto it. Later, each Randal's call: time-based values computed by the host, a frozen-copy record
+      (`onCopy`), and access-aware claim and material records.
 - [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and math (the Grammarly
       switch in #66 is the first step).
 - [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
