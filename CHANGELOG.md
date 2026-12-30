@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`./bin/serve` says less.** A run prints only "#N title (commit)", what to look for, and the address with "(Ctrl+C
+  to stop)"; a clean Ctrl+C prints nothing. The step lines ("Opening the page…", "Fetching…", "Ready.", "Serving
+  <folder>", "Back on main.") come back with `-v` or `--verbose`. Problems and warnings print as before, and GitHub out
+  of reach now says so. `bin/setup` is silent from `bin/serve` when nothing is missing (it still asks before
+  installing); `scripts/serve.js` prints just the address (`-v` or `DRAFT_VERBOSE=1` for the old lines). Tooling only.
 - **`./bin/serve <number>` prints what to look for.** Before the server starts, it shows "What to look for in #N:
   title" and the bullets under the pull request's `## Try it` (or `## What to look for`) section, wrapped to the
   terminal, with Markdown emphasis and backticks taken out; without them, one line says the pull request doesn't list
