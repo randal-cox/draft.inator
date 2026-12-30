@@ -956,6 +956,10 @@ export function mountEditor(root, options = {}) {
   // emptied by the next save that works.
   const saveError = (saveButton || closeDone) ? el('p', { class: 'di-save-error', role: 'alert' }) : null;
   head.append(...[resetButton, doneButton, revertButton, discardButton2, saveButton, closeDone, closeX, saveError].filter(Boolean));
+  // A press in the head never takes the focus out of the text: after Save, or a click on the head's empty part, the
+  // writer goes on typing. (It went to the button, to nobody, or to the host's dialog, which drew a ring round the whole
+  // editor while typing went nowhere: Randal, 30 Dec 2026, Safari.) Tab still reaches every button.
+  head.addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('.di-save-error')) e.preventDefault(); });
   // What Revert can go back to (refreshRevert), and the texts of those versions, read once (a version's text never changes).
   const revertCache = { targets: { last: null, named: [], more: false }, texts: new Map() };
   let revertSeq = 0, revertTimer = null, reverting = false;
@@ -1903,6 +1907,27 @@ export function mountEditor(root, options = {}) {
     const range = { start, end: source.value.length - tail };
     if (detail) arrived(why, range, detail);
     if (big != null) aroundBig(BIG_CHANGES[why] || 'paste', big);
+    return range;
+  }
+  // The whole text put back to `text` (a restore, Revert, Discard, the kept changes) as one Undo step, the writer's place
+  // kept: only the stretch that differs is replaced, the caret stays by the same words, and the pane stays where it was
+  // scrolled. Replacing all of it left the caret at the very end and scrolled there (Randal, 30 Dec 2026).
+  function putBack(text) {
+    const was = source.value, top = source.scrollTop, caret = source.selectionStart;
+    const max = Math.min(was.length, text.length);
+    let a = 0, z = 0;
+    while (a < max && was[a] === text[a]) a++;
+    while (z < max - a && was[was.length - 1 - z] === text[text.length - 1 - z]) z++;
+    const low = (t, i) => /[\uDC00-\uDFFF]/.test(t[i] || '');   // never between the two halves of one character
+    if (low(was, a) || low(text, a)) a--;
+    if (z && (low(was, was.length - z) || low(text, text.length - z))) z--;
+    const end = was.length - z, middle = text.slice(a, text.length - z);
+    const at = caret <= a ? caret : caret >= end ? caret + text.length - was.length : Math.min(caret, a + middle.length);
+    const range = replaceAs('restore', a, end, middle, [at - a, at - a]);
+    const keep = () => { source.scrollTop = top; };
+    keep();
+    // CodeMirror scrolls to the caret when it next measures, so once more after that.
+    if (source.tidy) requestAnimationFrame(() => { keep(); requestAnimationFrame(keep); });
     return range;
   }
   // Inline emphasis: the markers go around the words chosen, not the spaces at its ends or a heading's `# ` (#198).
@@ -3357,7 +3382,8 @@ export function mountEditor(root, options = {}) {
       saved.textContent = `No changes since the version ${latest.info.kind === 'saved' ? 'saved' : 'kept'} at ${hhmm(latest.info.at)}.`; nameIt.hidden = true; announce(saved.textContent); return { ok: true, clean: true, text };
     }
     let ok = false;
-    saving = true; if (saveButton) saveButton.disabled = true; saved.textContent = 'Saving…'; nameIt.hidden = true;
+    // Busy, never `disabled`, which would push the focus out of the editor (a second press waits for this one: saveRun).
+    saving = true; saveButton?.setAttribute('aria-busy', 'true'); saved.textContent = 'Saving…'; nameIt.hidden = true;
     try {
       await checkTyped();
       if (typedHolds && typed.count && !typed.override) {
@@ -3405,7 +3431,7 @@ export function mountEditor(root, options = {}) {
       if (saveError && !refused) showSaveError(failedSaveWords(saved.textContent));
       else announce(saved.textContent);
     }
-    finally { saving = false; if (saveButton) saveButton.disabled = false; }
+    finally { saving = false; saveButton?.removeAttribute('aria-busy'); }
     // A save that didn't keep the text without throwing (a version the store refused, with versions alone): said too.
     if (!ok && !refused && saveError && !saveError.textContent) showSaveError(failedSaveWords(saved.textContent));
     if (refused) { await mergeAfterRefusal(refused, text); return { ok: false, text }; }
@@ -3416,7 +3442,12 @@ export function mountEditor(root, options = {}) {
     saveError.textContent = '';
     setTimeout(() => { if (!destroyed) saveError.textContent = words; }, 30);
   }
-  if (saveButton) saveButton.addEventListener('click', doSave);
+  // Pressed while dimmed, a head button does nothing you can see (Randal, 30 Dec 2026: "The button is dimmed"); a
+  // screen reader hears why. Save held back by citations typed by hand still says so (doSave).
+  if (saveButton) saveButton.addEventListener('click', () => {
+    if (!saveRun && saveButton.getAttribute('aria-disabled') === 'true' && !unsaved()) { announce(saveButton.title + '.'); return; }
+    doSave();
+  });
 
   // ---------- File: Save, Export, Print, and the host's own items ----------
   // A host's function is called with the editor (what mountEditor returns), after any typing still waiting is sent.
@@ -4028,8 +4059,8 @@ export function mountEditor(root, options = {}) {
     if (!closeDialog || closing) return;
     feed.flush();
     const sum = discardSummary({ opening: openingText, current: whole(), openedAt });
-    // Nothing would be lost: Discard is dimmed, and pressing it says why (it neither asks nor closes).
-    if (kind === 'discard' && !sum.changed) { saved.textContent = `Nothing to discard: ${NO_CHANGES.toLowerCase()}.`; announce(saved.textContent); return; }
+    // Nothing would be lost: Discard is dimmed, and pressing it does nothing (a screen reader hears why).
+    if (kind === 'discard' && !sum.changed) { announce(NO_CHANGES + '.'); return; }
     const q = kind === 'discard' ? discardQuestion(sum, { versions: WRITES }) : unsavedQuestion(sum, { doneLabel: CLOSE.doneLabel, discard: CLOSE.discard });
     cQuestion.textContent = q.question; cNote.textContent = q.note;
     cRecover.textContent = kind === 'discard' ? q.recover : CLOSE.discard && WRITES ? 'Discarding keeps your changes as a version you can go back to.' : '';
@@ -4049,10 +4080,9 @@ export function mountEditor(root, options = {}) {
       if (!b) return;
       e.preventDefault();
       const what = b.dataset.choice;
+      if (what !== 'discard' && what !== 'done') { closeDialog.close(); return; }   // its close event gives the text the focus
       closeJob = null; closeDialog.close();
-      if (what === 'discard') runDiscard();
-      else if (what === 'done') doDone();
-      else source.focus();
+      if (what === 'discard') runDiscard(); else doDone();
     });
     cForm.addEventListener('submit', e => e.preventDefault());   // Enter in the form: only a button decides
     closeDialog.addEventListener('close', () => { if (closeJob !== null) { closeJob = null; source.focus(); } });
@@ -4073,7 +4103,7 @@ export function mountEditor(root, options = {}) {
           catch (e) { saved.textContent = 'Not discarded: your changes couldn’t be kept as a version first. ' + versionTrouble(e); announce(saved.textContent); return; }
         }
         restoreUploads(openingText);
-        replaceAs('restore', 0, source.value.length, load(openingText));
+        putBack(load(openingText));
         if (mark) makeVersion(mark.add).catch(() => {});   // the text is back; the mark is only for the list
         if (whole() === base) forgetDraft();
         saved.textContent = 'Changes discarded' + (keep ? ' · what you had is the version “before discard”' : '');
@@ -4450,7 +4480,7 @@ export function mountEditor(root, options = {}) {
       if (more) setTimeout(() => offerDrafts(list.slice(1)), 0);
     };
     const forgetCopy = () => { if (item.name !== tabDraftName(thisTab)) store.remove(item.name); };
-    recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); replaceAs('restore', 0, source.value.length, load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
+    recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); putBack(load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
     // With versions on, Discard becomes Set aside: the kept copy becomes a version instead of vanishing.
     discardButton.textContent = WRITES ? 'Set aside' : 'Discard';
     let asked = false;
@@ -4934,7 +4964,7 @@ export function mountEditor(root, options = {}) {
     if (!WRITES) {
       const chosen = await vstore.read(info.id);
       restoreUploads(chosen.text);
-      replaceAs('restore', 0, source.value.length, load(chosen.text));
+      putBack(load(chosen.text));
       saved.textContent = `Restored the version of ${whenLabel(info.at)} · Undo puts back what you had · not saved yet`;
       announce(saved.textContent);
       return;
@@ -4945,7 +4975,7 @@ export function mountEditor(root, options = {}) {
     for (const st of steps) {
       if (st.add) { await makeVersion(st.add); continue; }
       restoreUploads(chosen.text);
-      replaceAs('restore', 0, source.value.length, load(st.replace.text));
+      putBack(load(st.replace.text));
     }
     saved.textContent = `Restored the version of ${whenLabel(info.at)} · ` + (fields ? 'the version made just before has what you had' : 'Undo puts back what you had');
     announce(saved.textContent);
@@ -5030,10 +5060,11 @@ export function mountEditor(root, options = {}) {
     if (reverting) return;
     const st = revertStateOf(v, whole());
     if (!st.enabled) {
-      saved.textContent = st.why === 'none' ? 'Nothing to revert to: no version has been saved yet.'
+      const why = st.why === 'none' ? 'Nothing to revert to: no version has been saved yet.'
         : st.why === 'same' ? `Nothing to revert: the text is already ${revertLabel(v)}.`
           : st.why === 'clean' ? 'Nothing to revert: no changes since your last save.' : 'Still reading the saved version: try again in a moment.';
-      announce(saved.textContent); return;
+      if (st.why === 'reading') saved.textContent = why;   // not dimmed for good: worth saying
+      announce(why); return;
     }
     const q = v.kind === 'last-save' ? { question: `Revert to ${revertLabel(v)}?`, note: 'Your changes since then are kept as a version you can go back to.' } : revertQuestion(v);
     rQuestion.textContent = q.question; rNote.textContent = q.note;
@@ -5070,7 +5101,7 @@ export function mountEditor(root, options = {}) {
         saved.textContent = `Reverted to ${revertLabel(v)} · what you had is the version “before revert”`;
       } else {
         restoreUploads(text);
-        replaceAs('restore', 0, source.value.length, load(put.replace.text));
+        putBack(load(put.replace.text));
         // (Back to the last save's text with no version of it: nothing to mark as restored from.)
         if (v.id != null) try { await makeVersion(mark.add); } catch (e) { /* the text is back; the restored version will follow with the next */ }
         saved.textContent = `Reverted to ${revertLabel(v)} · ` + (fields ? 'Undo: File → Versions (the version “before revert” has what you had)' : 'Undo puts back what you had');

@@ -690,7 +690,8 @@ your app's font families; the preview takes your `previewClass` fonts. Its base 
 root font size doesn't scale the chrome.
 
 **Focus.** `editor.focus()` puts the caret in the text. Dialogs return focus to where they were opened from. The text
-pane draws its focus ring only when the keyboard brought focus there. Opening the editor from a button of yours: call
+pane draws its focus ring only when the keyboard brought focus there. A click in the editor's head leaves the focus in
+the text. The editor's edge is a plain line (`--di-line`), not the accent. Opening the editor from a button of yours: call
 `editor.focus()` after `ready`; closing it: move focus back to your button yourself (the editor doesn't know about it).
 
 **Host shortcuts.** If your app uses ⌘S for its own save, pass `file: { save: false }`, or ⌘S inside the editor runs

@@ -10,7 +10,7 @@
   --di-radius: 12px;
   display: flex; flex-direction: column; min-height: 24rem; height: min(80vh, 56rem);
   background: var(--di-bg); color: var(--di-ink); font: 15px/1.5 var(--di-sans);
-  border: 2px solid var(--di-accent); border-radius: var(--di-radius); overflow: hidden;
+  border: 1px solid var(--di-line); border-radius: var(--di-radius); overflow: hidden;
   box-shadow: 0 6px 24px rgb(0 0 0 / .12); text-align: left;
   /* The editor is its own size container, so its layout follows the box it's given, not the window: side by side
      stacks when the editor is narrow, wherever it sits. Its width comes from its parent (a block, a flex: 1 item, or a
@@ -50,7 +50,7 @@
 .di-editor .di-close-x { font-size: 1.15rem; line-height: 1; padding: .2rem .5rem; }
 /* Revert, Discard changes…, and Save in the head: lit (an accent tint, the accent's outline and words) when there is
    something to revert, discard, or save; dimmed otherwise (grey words and outline, no tint), plainly different in
-   either theme. Still focusable, and pressing one says why. */
+   either theme. Still focusable; the tooltip says why. */
 .di-editor .di-head :is(.di-revert, .di-discard, .di-save).di-quiet:not([aria-disabled=true]):not(:disabled) {
   background: color-mix(in srgb, var(--di-accent) 12%, transparent); }
 .di-editor .di-head :is(.di-revert, .di-discard, .di-save):is([aria-disabled=true], :disabled) {

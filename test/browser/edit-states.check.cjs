@@ -89,7 +89,7 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       await expect(page, { save: false, revert: false, discard: false, done: true }, 'opened');
       await typeAtEnd(page, ' Lit.');
       await expect(page, { save: true, revert: true, discard: true, done: true }, 'typed');
-      await page.keyboard.press('Control+s');
+      await page.keyboard.press('ControlOrMeta+s');
       await waitStatus(page, /Saved/);
       let s = await expect(page, { save: false, revert: false, discard: true }, 'after ⌘S');
       assert.equal(s.save.title, 'No changes since your last save');
@@ -102,7 +102,7 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       await expect(page, { save: false, revert: false, discard: true }, 'after Revert (back to the save, which differs from the opening)');
       // Undo puts the typing back. (Redo after Undoing a Revert is left out: it brings back the text as opened, not
       // the reverted text, on main too; a separate fix. Undo and Redo are checked on a plain change below.)
-      await page.keyboard.press('Control+z');
+      await page.keyboard.press('ControlOrMeta+z');
       await expect(page, { save: true, revert: true, discard: true }, 'after Undo');
       assert.deepEqual(page.errors, []);
       await context.close();
@@ -118,7 +118,7 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       await waitStatus(page, /Reverted/);
       await page.waitForFunction(() => !!document.activeElement?.closest('.di-tidy-host'));   // Revert gives the text the focus back
       await expect(page, { save: false, revert: false, discard: false }, 'after Revert');
-      await page.keyboard.press('Control+z');
+      await page.keyboard.press('ControlOrMeta+z');
       await expect(page, { save: true, revert: true, discard: true }, 'after Undo');
       await context.close();
     });
@@ -127,11 +127,11 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       const { page, context } = await open(browser);
       await typeAtEnd(page, 'Q');
       await expect(page, { save: true, revert: true, discard: true }, 'typed');
-      await page.keyboard.press('Control+z');
+      await page.keyboard.press('ControlOrMeta+z');
       await expect(page, { save: false, revert: false, discard: false }, 'undone to the opening');
-      await page.keyboard.press('Control+Shift+z');
+      await page.keyboard.press('ControlOrMeta+Shift+z');
       await expect(page, { save: true, revert: true, discard: true }, 'redone');
-      await page.keyboard.press('Control+s');
+      await page.keyboard.press('ControlOrMeta+s');
       await waitStatus(page, /Saved/);
       await expect(page, { save: false, revert: false, discard: true }, 'saved');
       // A version restored from Versions…: one whose text isn't the current text (the text as opened, kept before the
@@ -162,6 +162,63 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       await page.waitForFunction(() => (window.demoCloses || []).length === 1);
       await page.locator('.demo-close-edit').click();   // the host shows the editor again
       await expect(page, { save: false, revert: false, discard: false }, 'shown again after Discard');
+      await context.close();
+    });
+
+    // Randal (30 Dec 2026, Safari): Revert and Save scrolled the page down, and he got into a place where he couldn't type.
+    const typesOn = async (page, when) => {
+      const was = await page.evaluate(() => window.draftEditor.text.length);
+      await page.keyboard.type('q');
+      await page.waitForTimeout(60);
+      assert.equal(await page.evaluate(() => window.draftEditor.text.length), was + 1, 'typing still reaches the text ' + when);
+    };
+    const top = page => page.evaluate(() => Math.round(document.querySelector('.di-tidy-host').shadowRoot.querySelector('.cm-scroller').scrollTop));
+    const line = (page, n) => page.locator('.di-tidy-host .cm-line').nth(n);
+
+    await check(L('Revert, Save, and Undo keep the place, and typing goes on there'), async () => {
+      const { page, context } = await open(browser);
+      await line(page, 6).click();
+      await page.keyboard.type('Here ');
+      const at = await top(page);
+      await page.locator(SEL.save).click();
+      await waitStatus(page, /Saved/);
+      assert.equal(await top(page), at, 'Save doesn\'t scroll');
+      await typesOn(page, 'after Save is clicked');
+      await page.locator(SEL.revert).click();
+      await page.locator('.di-revert-dialog button[type=submit]').click();
+      await waitStatus(page, /Reverted/);
+      await page.waitForTimeout(250);
+      assert.equal(await top(page), at, 'Revert doesn\'t scroll');
+      await typesOn(page, 'after Revert');
+      assert.match(await page.evaluate(() => window.draftEditor.text), /Here q/, 'the caret stayed by the same words');
+      await context.close();
+    });
+
+    await check(L('a click on the head, Cancel in Discard, and the citation panel under the pointer never take typing away'), async () => {
+      const { page, context } = await open(browser);
+      await line(page, 6).click();
+      await typesOn(page, 'at first');
+      await page.locator('.di-head').click({ position: { x: 300, y: 15 } });
+      await typesOn(page, 'after a click on the head\'s empty part');
+      await page.locator(SEL.discard).click();
+      await page.locator('.di-close-dialog button[data-choice=cancel]').click();
+      await page.waitForTimeout(500);
+      await typesOn(page, 'after Cancel');
+      await page.mouse.move(5, 5); await page.waitForTimeout(700);   // a panel opened as the pointer crossed the preview closes
+      await page.locator('.di-read a.citation-cite').first().hover();
+      await page.waitForFunction(() => document.querySelector('.di-read citation-inspector')?.hasAttribute('open'));
+      await typesOn(page, 'with the citation panel open under the pointer');
+      await context.close();
+    });
+
+    await check(L('a dimmed button pressed says nothing on the page; no ring round the whole editor'), async () => {
+      const { page, context } = await open(browser);
+      const was = await status(page);
+      for (const k of ['save', 'revert', 'discard']) await page.locator(SEL[k]).click({ force: true });
+      await page.waitForTimeout(200);
+      assert.equal(await status(page), was);
+      const look = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.di-editor')); const q = document.createElement('i'); q.style.color = 'var(--di-accent)'; document.querySelector('.di-editor').append(q); const accent = getComputedStyle(q).color; q.remove(); return { edge: s.borderTopColor, accent }; });
+      assert.notEqual(look.edge, look.accent, 'the editor\'s edge is a plain line');
       await context.close();
     });
 

@@ -159,6 +159,10 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   const host = document.createElement('div');
   host.className = 'di-source di-tidy-host';
   const shadow = host.attachShadow({ mode: 'open' });
+  // From outside, the focused element is this host, which can't hold the focus itself. Whoever puts the focus back where
+  // it was (cite.inator's panel, opened by resting the pointer on a citation in the preview) calls focus() on it, and
+  // typing then went nowhere (Randal, 30 Dec 2026): it goes to the text.
+  host.focus = () => view.focus();
   // CodeMirror adds its own stylesheet to the root it's in; tidy.css already carries everything this pane needs, and
   // Safari refuses the added one under a strict policy (with a console error). So this root accepts none.
   Object.defineProperty(shadow, 'adoptedStyleSheets', { configurable: true, get: () => [], set: () => {} });
@@ -540,6 +544,12 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   view.contentDOM.addEventListener('mousedown', hideTip);
   view.scrollDOM.addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, { passive: true });
   view.contentDOM.addEventListener('blur', () => { if (tipWhy === 'key') hideTip(); });
+
+  // A click in the text always ends with the focus there, so typing works: Safari can leave it on the dialog around the
+  // editor. Not for a chip, whose click opens its form.
+  view.contentDOM.addEventListener('mouseup', e => {
+    if (e.button === 0 && !view.hasFocus && !e.target.closest?.('.di-tidy-chip')) view.focus();
+  });
 
   const src = {
     tidy: true,

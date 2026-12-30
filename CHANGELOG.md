@@ -22,6 +22,10 @@
   (×) close when nothing is unsaved and ask (Keep editing, Discard changes, Done) when something is;
   `editor.requestClose()` does the same for a host's own control. Done, Save, and Discard are defined once in the
   command registry (`FILE_COMMAND_DEFS`), for the head, File, and the palette. Without `close`, nothing changes.
+  Revert, Discard, a restored version, and the kept changes put back only what differs, so the caret and the scroll stay
+  where they were (they jumped to the end). Typing goes on after Save, a click on the head, or Cancel, and while the
+  citation panel is open under the pointer (it took the focus from Tidy view). A dimmed button pressed says nothing on
+  the page. The editor's edge is a plain line, not the accent, which read as a focus ring round everything.
   Covers test.inator's #200 ("Save & close" beside Save: `doneLabel: 'Save & close'`) and #204. New pure
   `src/editor/close.js`; demo `?host=close` (`&context=page`, `&context=inline`); tests: `test/close.test.js` and
   `test/browser/close.check.cjs`.

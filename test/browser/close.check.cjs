@@ -62,8 +62,9 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     assert.ok(['solid', 'dashed'].includes(look.border) && look.width >= 1 && look.color !== 'rgba(0, 0, 0, 0)', 'it has a border, like the other buttons (dashed while dimmed): ' + JSON.stringify(look));
     await page.locator('.di-menu-button', { hasText: /^File$/ }).click();
     const file = await page.locator('.di-menu:not([hidden]) [role=menuitem]').evaluateAll(bs => bs.map(b => b.textContent));
-    assert.ok(file.includes('SaveCtrl+S'), file.join(' | '));
-    assert.ok(file.includes('DoneCtrl+Enter'), file.join(' | '));
+    const MAC = process.platform === 'darwin';
+    assert.ok(file.includes(MAC ? 'Save⌘S' : 'SaveCtrl+S'), file.join(' | '));
+    assert.ok(file.includes(MAC ? 'Done⌘Enter' : 'DoneCtrl+Enter'), file.join(' | '));
     assert.ok(file.includes('Discard changes…'), file.join(' | '));
     assert.deepEqual(page.errors, []);
     await context.close();
@@ -81,12 +82,13 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     assert.equal(s.discard.title, 'No changes since you opened this');
     assert.ok(Number(s.save.opacity) < 0.8 && Number(s.discard.opacity) < 0.8, 'visibly dimmed');
     assert.ok(!s.done.off && s.done.opacity === '1', 'Done is on');
-    // File's item too, and pressing the dimmed head button says why, without asking or closing.
+    // File's item too; pressing the dimmed head button does nothing on the page (its tooltip says why).
     await page.locator('.di-menu-button', { hasText: /^File$/ }).click();
     assert.equal(await page.locator('.di-menu:not([hidden]) [data-cmd=discard]').isDisabled(), true);
     await page.keyboard.press('Escape');
     await head(page).locator('[data-cmd=discard]').click({ force: true });
-    await page.waitForFunction(() => /Nothing to discard: no changes since you opened this/.test(document.querySelector('.di-status').textContent));
+    await page.waitForTimeout(150);
+    assert.doesNotMatch(await page.locator('.di-saved').textContent(), /Nothing to discard/);
     assert.equal(await page.locator('.di-close-dialog').isVisible(), false, 'no question');
     assert.equal((await closes(page)).length, 0, 'not closed');
     // Typing lights Save and Discard (live, without waiting for a pause).
@@ -98,7 +100,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     assert.ok(!s.revert.off, 'Revert lit too: back to the last save, the text as it was opened');
     assert.equal(s.revert.title, 'Go back to the text as you opened it');
     // After a save: Save dims (since your last save), Discard stays lit (it goes back to the opening text).
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(() => /version saved/i.test(document.querySelector('.di-status').textContent));
     await page.waitForTimeout(400);
     s = await state();
@@ -134,7 +136,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     const box = await head(page).locator('[data-cmd=discard]').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
     r = await ring();
-    assert.equal(r.cmd, 'discard'); assert.equal(r.ring, false, 'no ring after a click');
+    assert.notEqual(r.cmd, 'discard', 'a press leaves the focus where it was, so there is no ring on the button');
     await page.mouse.up();
     await page.locator('.di-close-dialog').waitFor({ state: 'visible' });
     await context.close();
@@ -197,7 +199,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     await stillOpen('double-clicked');
     await done.dblclick();
     await stillOpen('dblclick');
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await stillOpen('⌘Enter');
     // A host that fails once (the box unchecks itself at the refusal, as the old one-shot box did): a double-click's
     // second click is not a second press, so it doesn't save again and close.
@@ -222,12 +224,14 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
   await check('Save saves and stays (⌘S as now)', async () => {
     const { page, context } = await open(browser, '?host=close&tidy=off');
     await typeAtEnd(page, '\n\nSaved, still editing.');
-    await page.keyboard.press('Control+s');
+    await page.keyboard.press('ControlOrMeta+s');
     await page.waitForFunction(() => /version saved/i.test(document.querySelector('.di-status').textContent));
     assert.equal((await closes(page)).length, 0);
     assert.equal(await hostDialogOpen(page), true);
-    await head(page).locator('[data-cmd=save]').click({ force: true });   // aria-disabled (nothing to save), still pressable: it says why
-    await page.waitForFunction(() => /Nothing to save/.test(document.querySelector('.di-status').textContent));
+    const before = await page.locator('.di-saved').textContent();
+    await head(page).locator('[data-cmd=save]').click({ force: true });   // dimmed (nothing to save): nothing changes on the page
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.di-saved').textContent(), before);
     await context.close();
   });
 
@@ -316,7 +320,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     assert.equal(await page.locator('.di-menu:not([hidden]) [data-cmd=done], .di-menu:not([hidden]) [data-cmd=discard]').count(), 0);
     await page.keyboard.press('Escape');
     await typeAtEnd(page, ' x');
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.di-close-dialog').count(), 0);
     await context.close();
@@ -328,7 +332,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     await box.click(); await page.keyboard.press('Control+End');
     await page.keyboard.type(' Tidy words.');
     const typed = await text(page);
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await page.waitForFunction(() => (window.demoCloses || []).length === 1);
     assert.equal((await closes(page))[0].length, typed.length, 'closed with the typed text, no line added');
     await context.close();

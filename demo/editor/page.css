@@ -26,6 +26,7 @@ body { background: #fbfaf7; }
 .demo-close-bar label { cursor: pointer; }
 .demo-close-dialog[open], .demo-close-shell:not([hidden]) { display: flex; flex-direction: column; }
 .demo-close-dialog { width: min(72rem, 94vw); height: 88vh; padding: 0; border: 0; border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
+.demo-close-dialog:focus, .demo-close-dialog:focus-visible { outline: none; }   /* the box itself: its controls have their own rings */
 .demo-close-dialog::backdrop { background: rgba(20, 18, 15, .45); }
 .demo-close-shell { height: 78vh; margin: 0 1.25rem 1.25rem; }
 .demo-close-in-inline .demo-close-shell { height: 60vh; max-width: 60rem; margin: 0 auto 1.25rem; }
