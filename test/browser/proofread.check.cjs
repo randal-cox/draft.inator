@@ -31,7 +31,12 @@ async function choose(page, top, item) {
   await menu(page, top).click();
   await page.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: item }).first().click();
 }
-const pick = (page, cond, value) => page.locator(`.di-access-bar select[data-condition="${cond}"]`).selectOption(value);
+// The preview control: its button opens the panel with one select per condition.
+const pick = async (page, cond, value) => {
+  const bar = page.locator('.di-access-bar');
+  if (await bar.locator('.di-access-panel').isHidden()) await bar.locator('button.di-access-toggle').click();
+  await bar.locator(`.di-access-panel select[data-condition="${cond}"]`).selectOption(value);
+};
 // Select `word` in the box holding it, and type over it (as a writer, or Grammarly, would).
 async function retype(page, word, by) {
   await page.evaluate(w => {

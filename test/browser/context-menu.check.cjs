@@ -488,7 +488,10 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
       const { page } = anon;
       await sampleAt(page, '');
       if (copy === 'reviewers') {
-        await page.locator('.di-access-bar select[data-condition="audience"]').selectOption('reviewer');
+        // The preview control: its button opens the panel with one select per condition.
+        await page.locator('.di-access-bar button.di-access-toggle').click();
+        await page.locator('.di-access-panel select[data-condition="audience"]').selectOption('reviewer');
+        await page.keyboard.press('Escape');
         assert.deepEqual(await page.evaluate(() => window.draftEditor.access), { audience: 'reviewer', medium: 'web' });
       }
       const n = await page.locator('.di-tidy-host .di-tidy-chip').count();

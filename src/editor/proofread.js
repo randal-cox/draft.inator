@@ -138,14 +138,14 @@ function buildBlock(text, b, chips, math, inline = []) {
   };
   let outside = false;
   // An inline access passage: the wording this copy reads is prose; its markers and other wordings are marks.
-  const quoted = [];
+  const quoted = [], natural = [];
   for (const a of inline) {
     if (a.end <= start || a.start >= end) continue;
     if (a.start < start || a.end > end) { outside = true; break; }
     if (a.value) {
       keep(a.start - start, a.value[0] - start, '', 'access', true);
       keep(a.value[1] - start, a.end - start, '', 'access', true);
-      quoted.push(a.value);
+      (a.natural ? natural : quoted).push(a.value);
     } else keep(a.start - start, a.end - start, '', 'access', true);
   }
   for (const c of chips) {
@@ -219,7 +219,7 @@ function buildBlock(text, b, chips, math, inline = []) {
     prose.push({ from: at, to: k.from, text: shown, map });
     at = k.to;
   }
-  return { kind: b.kind, level: b.level, quote: b.quote, start, end, prose, kept, quoted };
+  return { kind: b.kind, level: b.level, quote: b.quote, start, end, prose, kept, quoted, natural };
 }
 
 /**
@@ -232,7 +232,7 @@ export function accessForProofread(resolved) {
   for (const { item, choice } of resolved?.matches || []) {
     if (item.kind === 'inline') {
       const o = choice?.option;
-      inline.push({ start: item.start, end: item.end, value: o ? [o.valueStart, o.valueEnd] : null });
+      inline.push({ start: item.start, end: item.end, value: o ? [o.valueStart, o.valueEnd] : null, natural: !!item.natural });
       continue;
     }
     const parts = [...item.cases.map(c => c.part), item.otherwise?.part].filter(Boolean);
@@ -299,6 +299,8 @@ export function blockEdits(block, got) {
       const e = { start: p.map[h.a0], end: p.map[h.a1], text: now.slice(h.b0, h.b1) };
       // Typed inside an access passage's quoted wording: written so it reads back as typed.
       if ((block.quoted || []).some(([a, z]) => e.start >= a && e.end <= z)) e.text = e.text.replace(/[\\"{}]/g, '\\$&');
+      // In a natural passage's wording (between markers), only a brace: it could start a marker.
+      else if ((block.natural || []).some(([a, z]) => e.start >= a && e.end <= z)) e.text = e.text.replace(/[{}]/g, '\\$&');
       edits.push(e);
     }
   });
@@ -347,7 +349,7 @@ export function openProofread(o) {
       el('div', { class: 'di-pf-intro' }, [
         el('h2', { id: 'di-pf-title', text: 'Proofread: just the prose' }),
         el('p', { class: 'di-pf-help', text: 'Paragraphs, headings, and list items, for Grammarly or the browser\'s spelling check. Gray words stand for citations, math, references, and code: they can\'t be changed. Nothing is sent anywhere; Done writes your changes into the article, as one step Undo can take back.' }),
-        o.copyLabel ? el('p', { class: 'di-pf-help di-pf-copy', text: `Access passages read as in the copy for ${o.copyLabel} (the Access bar over the preview): its wording is here to change; other copies’ wording is kept as it is. Choose another copy there to proofread its wording.` }) : null
+        o.copyLabel ? el('p', { class: 'di-pf-help di-pf-copy', text: `Access passages read as in the copy for ${o.copyLabel} (the preview control over the preview): its wording is here to change; other copies’ wording is kept as it is. Choose another copy there to proofread its wording.` }) : null
       ]),
       el('div', { class: 'di-pf-actions' }, [cancel, done])
     ]),

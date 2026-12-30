@@ -1061,7 +1061,8 @@ nothing; Undo after Apply, then Save, saves none of the import's staged items; R
 Text for some readers only, in the article's own Markdown, chosen **before** rendering so words a reader shouldn't
 see never reach the renderer. **The app declares the conditions and their values; draft responds** (Randal, 26 Dec
 2026). Nothing is built in: "public", "reviewer", and "members" are a host's values, not draft's. A document only
-names values. It never declares a condition, a group, or a permission. (This replaces the unreleased "Audience
+names values. It never declares a condition, a group, or a permission; where the app allows it
+(`documentValues: true`, below), it may add values to the app's conditions, for its own copies only. (This replaces the unreleased "Audience
 passages" text of #134; no released page used it.)
 
 ### What the host declares
@@ -1080,6 +1081,7 @@ access: {
   ],
   defaultCondition: 'audience',                      // optional: what the bare form {access members} means
   forms: ['block', 'inline', 'case', 'qualified', 'bare'],   // optional: the forms the app accepts (default: all)
+  documentValues: false,                             // optional: true lets a document add values (below)
   identity: () => ({ names: [...], sites: [...], terms: [...] }),   // optional: for "Check what this copy reveals"
   findings: copy => [...]                            // optional: the app's own findings for a copy
 }
@@ -1097,6 +1099,18 @@ access: {
 - **`forms`**: `block`, `inline`, `case` (more than one case, or `{access case: …}`), `qualified`
   (`audience:reviewer`), and `bare` (`reviewer`). Insert → Access… offers only these. A passage in any other form
   keeps its bytes and is a located problem.
+- **`documentValues`** (default false; Randal, 30 Dec 2026). With `true`, a document may add values to the app's
+  declared conditions in its front matter: `access: { audience: [reviewer-2, bob] }` (a flow map on one line, or the
+  same as a block map). Values only: naming a condition the app doesn't declare is a problem with the declaration
+  (`catalog`), so every copy waits until it is fixed. Added values are read as if the app declared them, marked as
+  the document's (`document: true` on the value, from `withDocumentValues(host, frontMatter)`), with no `conceal`.
+  The editor shows them in the preview control and its copies, and offers a value the document hasn't added yet as a
+  one-click fix ("Add bob as an audience in this document") that writes the front matter; nothing is added silently.
+  With `false`, the front matter's `access` key isn't read, and such a value stays `unknown-value`. **Document values
+  only make copies: they never grant access on a host's server.** A host that keeps words from readers decides who
+  is a reviewer or a bob itself; a value a document invented is not a group anyone belongs to until the host says
+  so. docs.inator is expected to allow document values; cms.inator, whose values are its sites' groups, is not.
+  `renderArticle` and `accessCopy` read the front matter of the text they are given when the option is on.
 - **`conceal`** on a value lists what a copy for that value must not show: `authors` (the front matter's author
   fields, `{author}` in running headers and footers, and version notes in an export), `comments` (comments, their
   authors, and their highlights), `versions` (version names and notes in an export), `running` (`{author}` in running
@@ -1110,18 +1124,29 @@ access: {
 
 ### What the page says
 
-**A block**, each marker a line of its own (up to three spaces before it), `{access otherwise}` optional:
+**The natural form** (Randal, 30 Dec 2026): markers `{access <selector>}`, `{access otherwise}`, and `{access end}`,
+with the wording between them. A new `{access …}` inside an open passage starts its next case, the first that matches
+wins, and `{access otherwise}` is for everyone else. It works inside a paragraph:
+
+```
+{access audience:reviewer}this is reviewer text{access audience:bob}some stuff for bob{access otherwise}for everyone else{access end}
+The study {access audience:reviewer}found{access otherwise}we found{access end} a small effect.
+Code is available {access audience:reviewer}{access otherwise}on [GitHub](https://example.org/){access end}.
+```
+
+and as **a block**, each marker a line of its own (up to three spaces before it):
 
 ```
 {access audience:reviewer,editor medium:print}
 Line numbers are shown for review.
+{access audience:bob}
+Bob reads this.
 {access otherwise}
 Everyone else reads this.
 {access end}
 ```
 
-**Cases**, the first that matches wins. `{access case: …}` opens a block, or, inside an open one, starts its next
-case:
+`{access case: …}` is still read as the next case (and may open a passage), so older pages read as before:
 
 ```
 {access case: audience:editor}
@@ -1133,8 +1158,16 @@ Everyone else reads this.
 {access end}
 ```
 
-**Inline**, for a word or a phrase. Each option is a selector, `:`, and quoted wording; `otherwise:` is for everyone
-else; an empty string leaves the words out:
+A passage whose first marker is inside a paragraph (anything else on its line) is **inline**: it ends in the same
+paragraph, and every marker in that paragraph is its own, on a line of its own or not. One that runs past its
+paragraph is a problem (`unclosed`), left out to the paragraph's end. A passage whose first marker is a line of its own
+is a **block**; inside a block, each marker goes on a line of its own (one inside a line is a problem). The wording
+between two markers is kept as written: `"` and `|` are text, and a brace that isn't part of a whole marker
+(`{cite …}`) is written `\{` or `\}`, so it can't start a marker (Markdown shows it as the brace).
+
+**The quoted inline form** is still read, and written back as it is when changed: each option a selector, `:`, and
+quoted wording, `otherwise:` for everyone else, an empty string leaving the words out. Insert → Access… and the
+editor's one-click fixes write the natural form.
 
 ```
 The study {access audience:reviewer:"found" | otherwise:"we found"} a small effect.
@@ -1153,15 +1186,21 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
 - **Values** are quoted as in `{figure …}`: inside `"…"` a backslash escapes `"` and `\`; any other backslash is kept,
   so Markdown's own escapes pass through. Whole markers inside a value (`{cite …}`, `{ref …}`) are kept as written; a
   brace that isn't part of one is written `\{` or `\}`. A pipe inside quotes is text. A value is one paragraph.
-  Inline wording is always quoted (a qualified selector has colons of its own).
+  In the quoted form, inline wording is always quoted (a qualified selector has colons of its own); in the natural
+  form it runs from one marker to the next.
 - **Options** on a block's marker lines after a `|` (`{access case: audience:editor | color:"green"}`) are kept as
   written, but none are read yet, so each is a problem (`unknown-option`) and the passage is left out of every copy:
   a later version that reads one could show the passage differently, so no copy guesses.
 - **Fails closed.** Each of these is a problem, located by line and column, with a stable `code`; a passage with one
   is **left out for every reader, never replaced by its otherwise part**, and no copy is made while any remains
   (`accessText()` throws `AccessError`): malformed syntax (`syntax`), an unclosed passage (`unclosed`), nesting
-  (`nested`), a case after otherwise (`order`), a passage inside another marker, math, or an HTML comment
-  (`inside-marker`), an orphan `{access otherwise}` or `{access end}` (`orphan`), a reserved word (`reserved`), a
+  (`nested`: a passage inside a block's line, or a quoted one inside an open inline passage), a case after otherwise
+  (`order`), a passage inside another marker, math, or an HTML comment (`inside-marker`), an orphan
+  `{access otherwise}` or `{access end}` (`orphan`; a stray `{access end}` also leaves out the passage before it, the
+  block before it or the inline passage before it in its paragraph, since a second opener now starts the next case
+  and the end may have been meant for it), a passage that starts inside a paragraph and runs past it (`unclosed`),
+  a typo for a marker such as `{access:otherwise}`, `{access-end}`, or `{accessotherwise}` (`near-miss`, with the
+  marker it most likely means: "Did you mean {access otherwise}?"), a reserved word (`reserved`), a
   duplicate selector (`duplicate`), a condition or value the host doesn't declare (`unknown-condition`,
   `unknown-value`), a bare value with no default condition (`bare-without-default`) or one that is a condition's id
   (`bare-clash`), a form the host doesn't accept (`form`), a condition the reader context lacks with no declared
@@ -1172,9 +1211,7 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   `|` on a block's line (`unknown-option`), and an earlier spelling in any case, `{Only …}` or `{End only}` included
   (`earlier-spelling`). Folding is used only to find these: what is read is the text as written. Problems with
   the host's declaration (`catalog`) or the reader context (`context`) leave every passage out. Code (fenced or a
-  span) is never read. Saving the exact source always works, so a moved page can be repaired. A block opened inside
-  an open one (`nested`) keeps its own lines, so the outer block runs on to its own `{access end}` and is left out
-  whole.
+  span) is never read. Saving the exact source always works, so a moved page can be repaired.
 - **Line endings.** CR and CRLF line endings are read as LF, so `{access end}\r\n` closes a passage and a lone CR
   ends a line. Offsets, `raw`, values, and problems' lines and columns are in the text as written, and a copy keeps
   the text's own line endings, byte for byte.
@@ -1191,11 +1228,12 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   out still carry the note (rule `footnote`).
 - **A copy as a file** (`accessCopy`, the editor's File → Download this copy) is the body only: the front matter left
   out and every comment taken out, for every reader.
-- **Not access control.** Choosing a copy in an editor hides nothing from anyone with the source. A host that keeps
+- **Not access control.** Choosing a copy in an editor hides nothing from anyone with the source (a view, not access
+  control: anyone with the source can read every passage; the editor's UI doesn't repeat it, by Randal's choice). A host that keeps
   words from readers selects them on its server (or in its static build) before they leave it, with this same
   evaluator and the shared cases, `test/fixtures/access-cases.json` ([access-cases.md](access-cases.md)).
 - **Earlier spellings** are problems, each with its `{access …}` rewriting (one click in the editor's check):
-  contamination's `{anonymous public:"P" | review:"R"}` becomes `{access audience:reviewer:"R" | otherwise:"P"}`
+  contamination's `{anonymous public:"P" | review:"R"}` becomes `{access audience:reviewer}R{access otherwise}P{access end}`
   (the catalog's own reviewer value when it has one); cms.inator's `{only X}`, `{otherwise}`, and `{end only}` lines
   become `{access X}`, `{access otherwise}`, and `{access end}`. What an `{only …}` passage holds is left out of every
   copy until it is rewritten.
@@ -1203,12 +1241,13 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   `onCopy(manifest)`, with the selected values, the renderer version, and a hash of the selected output (never of
   the full source). It isn't built; Randal decides first.
 - `src/editor/access.js` is the one module that reads and writes the grammar and evaluates it (`findAccess`,
-  `resolveAccess`, `accessText`, `accessCopy`, `readerContext`, `concealFor`, `explainMatch`, `writeInline`,
-  `writeBlock`, and `accessZones`, a ready `zones` option for merges), pure, for Node, a Worker, or the browser.
+  `resolveAccess`, `accessText`, `accessCopy`, `readerContext`, `concealFor`, `explainMatch`, `writeNatural`,
+  `writeInline`, `writeBlock`, `withDocumentValues`, `addDocumentValue`, and `accessZones`, a ready `zones` option
+  for merges), pure, for Node, a Worker, or the browser.
   renderArticle, printDocument, the editor's preview, Print, Pages, export, counts, and downloads all use it.
 
-Guarantee (tested, `test/access.test.js` and `test/access-cases.test.js`): a page with inline passages, blocks,
-cases, options the editor doesn't know, and passages in code comes back byte for byte through the Cite and Figure
+Guarantee (tested, `test/access.test.js` and `test/access-cases.test.js`): a page with inline passages (natural
+and quoted), blocks, cases (with and without `case:`), options the editor doesn't know, and passages in code comes back byte for byte through the Cite and Figure
 blocks, and a second pass changes nothing; each case in `test/fixtures/access-cases.json` gives its expected text and
 problems.
 
@@ -1267,7 +1306,7 @@ problems.
   while one remains; saving the exact source always works. `conceal` on a value replaces the built-in reviewer copy.
   Nothing is built in: `public` and `reviewers` are no longer draft's names. Earlier spellings stay problems with a
   rewriting. #134's unreleased `access.groups`, `access.acceptEarlier`, `audiences`, `anonymity`, and
-  `insert.anonymous` are gone (now `access.conditions`, the Access bar, `access.identity`, and `insert.access`). The
+  `insert.anonymous` are gone (now `access.conditions`, the Access bar (since the preview control), `access.identity`, and `insert.access`). The
   shared cases are `test/fixtures/access-cases.json`.
 - Next version (follow-ups to the above, from cms.inator running the shared cases; each fails closed): markers that
   read as `{access …}` only after NFKC folding (full-width braces) and stray closers (`{end access}`, `{/access}`,
@@ -1276,6 +1315,18 @@ problems.
   block's own lines stay with it, so the outer block is left out to its own end; `\{access …}` is documented as
   literal text; and the reveals check's `footnote` rule. New shared cases, including bare-form twins of the block
   cases.
+- Next version (Randal, 30 Dec 2026, on #203; unreleased, so no released page is affected): **the natural form.**
+  `{access audience:reviewer}…{access audience:bob}…{access otherwise}…{access end}` works inside a paragraph and as
+  lines of their own; a new `{access …}` inside an open passage starts its next case (`case:` still read). Before,
+  an opener inside an open block was `nested` and kept its own lines; now it is the next case, and a stray
+  `{access end}` (`orphan`) leaves out the passage before it too, so a block written inside another still fails
+  closed. A passage that starts inside a paragraph must end there (`unclosed`). Typos such as `{access:otherwise}`
+  are `near-miss` (before, read as ordinary text). The quoted form is still read; the editor writes the natural form,
+  and earlier spellings' rewritings use it. A block with more than one case counts as the `case` form, as this
+  contract always said. **Document values** (additive): `access.documentValues: true` lets a document add values to
+  the app's conditions in its front matter (`access: { audience: [bob] }`); they only make copies, never grant access
+  on a host's server. New shared cases (host `people`); the bare-twin nested case now expects `form` and `orphan`, with
+  the same text.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store

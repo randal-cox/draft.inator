@@ -49,11 +49,14 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
-    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain; }
+    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain && !!o.c.bad === !!this.c.bad && o.c.problem === this.c.problem; }
     toDOM() {
       const card = !!this.c.block;
       const span = document.createElement(card ? 'div' : 'span');
       span.className = 'di-tidy-chip di-tidy-' + this.c.kind + (card ? ' di-tidy-card' : '');
+      // A chip with a problem (an access marker the app can't read): drawn as one, and named so (its aria-label).
+      if (this.c.bad) span.classList.add('di-tidy-bad');
+      if (this.c.problem) span.classList.add('di-tidy-problem');
       if (card) {
         // A card is one thing to a screen reader: a picture of the block, named by its title.
         const inside = document.createElement('div');

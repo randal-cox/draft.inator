@@ -29,7 +29,7 @@ const PREFS = 'draft-inator:find-options';
  * @param {(msg: string) => void} [p.announce]
  * @param {((query: string, compiled: object) => void) | null} [p.versions]  Searches every version (the editor opens
  *   the Versions panel); null leaves out "All versions".
- * @param {(() => { text: string, segments: Array } | null) | null} [p.copy]  The copy the Access bar shows
+ * @param {(() => { text: string, segments: Array } | null) | null} [p.copy]  The copy the preview control shows
  *   (resolveAccess's result), for "Search in: This copy": matches in that copy, found in the text where it holds them
  *   as written; null leaves it out.
  * @param {HTMLElement} [p.preview]  The preview, for its highlights.
@@ -78,7 +78,7 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     T('fieldset', { class: 'di-fd-row' }, [T('legend', { text: 'Search in:' }),
       (versions || copy) && T('span', { class: 'di-fd-scope', role: 'radiogroup', 'aria-label': 'Search in' }, [
         T('label', { for: scopeText.id, class: 'di-fd-opt', title: 'The exact text, every access passage' }, [scopeText, document.createTextNode(copy ? ' This text (exact source)' : ' This text')]),
-        copy && T('label', { for: scopeCopy.id, class: 'di-fd-opt', title: 'The copy the Access bar shows' }, [scopeCopy, document.createTextNode(' This copy')]),
+        copy && T('label', { for: scopeCopy.id, class: 'di-fd-opt', title: 'The copy the preview control shows' }, [scopeCopy, document.createTextNode(' This copy')]),
         versions && T('label', { for: scopeAll.id, class: 'di-fd-opt' }, [scopeAll, document.createTextNode(' All versions')])
       ].filter(Boolean)),
       wrap.label].filter(Boolean)),
@@ -124,7 +124,7 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     const text = source.value;
     let found = searchText(text, compiled);
     if (inCopy()) {
-      // The Access bar's copy: each match found in the text where the copy holds the same words, as written.
+      // The preview control's copy: each match found in the text where the copy holds the same words, as written.
       const c = copy() || { text, segments: [{ from: 0, to: text.length, at: 0 }] };
       const inC = searchText(c.text, compiled);
       const mapped = [];

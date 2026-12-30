@@ -1,4 +1,4 @@
-// draft.inator: Tools → Check what this copy reveals. For the copy the Access bar shows (a reader's values per
+// draft.inator: Tools → Check what this copy reveals. For the copy the preview control shows (a reader's values per
 // condition), places that may still say what the copy conceals, found by rules (no language model): the writers'
 // names and the app's other identity terms, citations of their own work (flagged, never removed), phrases such as
 // "our previous work", acknowledgement and funding sections, their own sites, front-matter fields the copy conceals,
@@ -7,7 +7,7 @@
 // nothing guessed silently). Findings are bound to the text and the reader context they were made for
 // (accessRevision), so a stale one is dropped, never applied somewhere else. Pure: no window, no document.
 
-import { findAccess, resolveAccess, readerContext, concealFor, accessCatalog, sourceOffset, writeInline, writeBlock, selectorText } from './access.js';
+import { findAccess, resolveAccess, readerContext, concealFor, accessCatalog, sourceOffset, writeNatural, writeBlock, selectorText } from './access.js';
 import { codeFinder } from './code.js';
 
 /** The kinds of finding, in the order the check lists them, with their headings. */
@@ -97,7 +97,7 @@ export function concealingSelector(context, host) {
  * Check a text's copy for one reader: what it may still reveal.
  * @param {string} text  The article (the editor's body).
  * @param {object} o
- * @param {object} o.context  The reader's values per condition (the Access bar's).
+ * @param {object} o.context  The reader's values per condition (the preview control's).
  * @param {object} o.host  The host's declaration (mountEditor's `access`).
  * @param {{ names?, sites?, terms? }} [o.identity]  The app's identity terms (its `identity()`).
  * @param {object} [o.frontMatter]  The page's front matter values (names and concealed fields come from it).
@@ -132,7 +132,7 @@ export function checkReveals(text, o = {}) {
   const where = (a, z) => { const r = shown.find(x => a >= x.start && z <= x.end); return r ? (r.inside ? 'passage' : 'text') : null; };
   const sel = concealingSelector(o.context, cat);
   const inlineOK = !cat.forms || cat.forms.has('inline'), blockOK = !cat.forms || cat.forms.has('block');
-  const wrapFix = (a, z, put) => (sel && inlineOK ? { kind: 'wrap', start: a, end: z, replace: writeInline({ [sel]: put, otherwise: text.slice(a, z) }) } : null);
+  const wrapFix = (a, z, put) => (sel && inlineOK ? { kind: 'wrap', start: a, end: z, replace: writeNatural({ [sel]: put, otherwise: text.slice(a, z) }) } : null);
   const blockFix = (a, z) => (sel && blockOK ? { kind: 'wrap-block', start: a, end: z, replace: writeBlock({ cases: [{ selector: sel, text: '' }], otherwise: text.slice(a, z) }) } : null);
   const add = (rule, a, z, message, put = '[withheld]', fixable = true) => {
     const w = where(a, z);

@@ -189,3 +189,16 @@ test('access passages: the wording of one copy is prose in its sentence; markers
   assert.deepEqual(edit(rev, g => g), []);
   assert.equal(proseBlocks(text)[0].prose.map(p => p.text).join('|'), 'The | found an effect.');
 });
+
+test('access passages in the natural form: the wording is prose; a quote mark is written as typed, a brace escaped (Randal, 30 Dec 2026)', async () => {
+  const { resolveAccess } = await import('../src/editor/access.js');
+  const { accessForProofread } = await import('../src/editor/proofread.js');
+  const HOST = { conditions: [{ id: 'audience', default: 'public', values: [{ id: 'public' }, { id: 'reviewer' }] }] };
+  const text = 'The {access audience:reviewer}recent study{access otherwise}our study{access end} found an effect.\n';
+  const rev = proseBlocks(text, { access: accessForProofread(resolveAccess(text, { audience: 'reviewer' }, HOST)) });
+  assert.deepEqual(rev.map(b => b.prose.map(p => p.text).join('')), ['The recent study found an effect.']);
+  const edit = (blocks, fn) => blocks.flatMap(b => blockEdits(b, { ...shownAs(b), gaps: shownAs(b).gaps.map(fn) }).edits);
+  const r = applyEdits(text, edit(rev, g => g.replace('recent study', 'recent "large" {x} study')));
+  assert.equal(r, text.replace('recent study', 'recent "large" \\{x\\} study'));
+  assert.deepEqual(resolveAccess(r, { audience: 'reviewer' }, HOST).problems, []);
+});

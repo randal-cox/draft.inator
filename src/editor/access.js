@@ -16,8 +16,11 @@
 //     Everyone else reads this.
 //     {access end}
 //
-//   Cases, the first that matches wins:   {access case: audience:editor} … {access case: audience:reviewer} …
-//   Inline, inside a paragraph:            {access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}
+//   Cases, the first that matches wins: a new {access …} inside an open passage starts the next one (`case:` is read
+//   too):                                  {access audience:editor} … {access audience:reviewer} … {access otherwise} …
+//   Inline, inside one paragraph (the natural form, Randal, 30 Dec 2026):
+//     {access audience:reviewer}this is reviewer text{access audience:bob}for bob{access otherwise}for everyone{access end}
+//   and the quoted form, still read:       {access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}
 //   Bare, for the host's default condition only (`defaultCondition`):   {access members} … {access members, studio}
 //
 // A reader is a set of values per condition ({ audience: ['reviewer'], medium: ['print'] }). A selector matches when,
@@ -36,6 +39,7 @@ import { codeFinder, fenceMarks } from './code.js';
 import { explainAccess } from './explain.js';
 import { hasComments, stripComments, blankComments } from './comments.js';
 import { splitFrontMatter } from './frontmatter.js';
+import { readFrontMatter, writeFrontMatter } from './yaml.js';
 
 export const TAG = 'access';
 /** The grammar's own words, never a condition or a value. */
@@ -53,6 +57,10 @@ const INVISIBLES = /[\s\u00a0\u00ad\u200b-\u200f\u2028\u2029\u2060\ufeff]/g;
 // A block line: `{access <selector>}`, `{access case: <selector>}`, `{access otherwise}`, `{access end}`, options
 // after `|`. The part before `|` has no quotes or braces (an inline passage always quotes its wording).
 const BLOCK_LINE = new RegExp(`^ {0,3}\\{${TAG}[ \\t]+([^"{}|\\n]*?)[ \\t]*(\\|[^\\n]*)?\\}[ \\t]*$`);
+// A marker inside a paragraph, the natural form (Randal, 30 Dec 2026): `{access <selector>}`, `{access case: …}`,
+// `{access otherwise}`, or `{access end}`, with no quotes, braces, or `|` in it. The wording runs from one marker to the
+// next, in the same paragraph.
+const NATURAL = new RegExp(`^\\{${TAG}[ \\t]+([^"{}|\\n]*?)[ \\t]*\\}`);
 
 /** A problem found in the text, with where it is: { start, end, line, column, message } (line and column from 1). */
 function located(text, start, end, message, extra = {}) {
@@ -115,7 +123,7 @@ export function accessCatalog(host) {
       if (values.has(vid)) { problems.push(unplaced('catalog', `${id} declares the value “${vid}” twice.`)); continue; }
       const conceal = asList(v?.conceal);
       for (const k of conceal) if (!CONCEAL_KINDS.includes(k) && !/^field:[A-Za-z_][\w-]*$/.test(k)) problems.push(unplaced('catalog', `${id}:${vid} conceals “${k}”, which draft.inator doesn’t know (it knows ${CONCEAL_KINDS.join(', ')}, and field:<name>).`));
-      values.set(vid, { id: vid, label: String(v?.label || vid), conceal });
+      values.set(vid, { id: vid, label: String(v?.label || vid), conceal, document: !!v?.document });
     }
     let def = c.default == null ? null : asList(c.default);
     if (def) for (const d of def) if (!values.has(d)) { problems.push(unplaced('catalog', `${id}’s default “${d}” isn’t one of its values.`)); def = null; break; }
@@ -124,7 +132,88 @@ export function accessCatalog(host) {
   let defaultCondition = a.defaultCondition == null ? null : String(a.defaultCondition);
   if (defaultCondition && !conditions.has(defaultCondition)) { problems.push(unplaced('catalog', `defaultCondition “${defaultCondition}” isn’t a declared condition.`)); defaultCondition = null; }
   const forms = Array.isArray(a.forms) ? new Set(a.forms.map(String).filter(f => ACCESS_FORMS.includes(f))) : null;
-  return { __catalog: true, conditions, defaultCondition, forms, problems, declared: conditions.size > 0 };
+  for (const m of Array.isArray(a.documentProblems) ? a.documentProblems : []) problems.push(unplaced('catalog', m));
+  return { __catalog: true, conditions, defaultCondition, forms, problems, declared: conditions.size > 0, documentValues: a.documentValues === true };
+}
+
+// ---------- Document values (`access.documentValues: true`) ----------
+// An app that allows it lets a document add values to the app's declared conditions, in its front matter:
+//   access: { audience: [reviewer-2, bob] }      (or the same as a block map)
+// Values only, never a condition. They make copies; they never grant access on a host's server.
+
+// A one-line flow map, `{ audience: [reviewer-2, bob], medium: print }`: { audience: [...], medium: ['print'] }, or null.
+function flowMap(src) {
+  const m = /^\s*\{([\s\S]*)\}\s*(?:#.*)?$/.exec(String(src));
+  if (!m) return null;
+  const out = {}, re = /\s*([A-Za-z_][\w-]*)\s*:\s*(\[[^\]]*\]|[^,\[\]{}]+?)\s*(?:,|$)/y;
+  const body = m[1].trim();
+  let r;
+  re.lastIndex = 0;
+  while (re.lastIndex < body.length && (r = re.exec(body))) {
+    const v = r[2].trim();
+    out[r[1]] = (v.startsWith('[') ? v.slice(1, -1).split(',') : [v]).map(x => x.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean);
+  }
+  return re.lastIndex >= body.length || !body ? out : null;
+}
+const ACCESS_LINE = /^access[ \t]*:[ \t]*(\{.*\})[ \t]*$/m;
+
+/**
+ * The values a document adds, from its front matter (the `access` key): { values: { condition: [ids] }, problems }.
+ * `problems` are sentences (a value that isn't a name, an `access` key written in a form draft can't read).
+ */
+export function documentValuesIn(frontMatter) {
+  const fm = String(frontMatter ?? ''), problems = [];
+  if (!fm || !/^access[ \t]*:/m.test(fm)) return { values: {}, problems };
+  let raw = null;
+  try {
+    const r = readFrontMatter(fm, { maps: true });
+    if ('access' in r.values && !r.complex.includes('access')) raw = r.values.access;
+  } catch { /* read below */ }
+  if (raw == null) { const line = ACCESS_LINE.exec(fm); raw = line ? flowMap(line[1]) : null; }
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return { values: {}, problems: ['This document’s access values (its front matter’s access key) can’t be read: write them as access: { audience: [bob] }.'] };
+  const values = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const list = asList(v).map(x => x.trim()).filter(Boolean);
+    const bad = list.filter(x => !NAME_ONLY.test(x) || RESERVED.includes(x));
+    if (bad.length) problems.push(`This document adds ${bad.map(x => `“${x}”`).join(', ')} to ${k}: a value is lowercase letters, digits, _ and -, starting with a letter.`);
+    values[k] = list.filter(x => !bad.includes(x));
+  }
+  return { values, problems };
+}
+
+/**
+ * The app's declaration with a document's values added (each marked `document: true`), when the app allows it
+ * (`documentValues: true`); else the declaration as it is. A condition the app doesn't declare is a problem with the
+ * declaration (`catalog`): a document adds values, never a condition.
+ */
+export function withDocumentValues(host, frontMatter) {
+  if (!host || typeof host !== 'object' || Array.isArray(host) || host.documentValues !== true || host.__documentMerged) return host;
+  const { values, problems } = documentValuesIn(frontMatter);
+  const declared = new Set((host.conditions || []).map(c => String(c?.id)));
+  for (const k of Object.keys(values)) if (!declared.has(k)) problems.push(`This document adds values to “${k}”, which isn’t a condition this app declares: a document can add values, not conditions.`);
+  const conditions = (host.conditions || []).map(c => {
+    const have = new Set((c.values || []).map(v => String(v && typeof v === 'object' ? v.id : v)));
+    const add = (values[c.id] || []).filter(v => !have.has(v) && (have.add(v), true));
+    return add.length ? { ...c, values: [...(c.values || []), ...add.map(id => ({ id, label: id, document: true }))] } : c;
+  });
+  return { ...host, conditions, documentProblems: [...(host.documentProblems || []), ...problems], __documentMerged: true };
+}
+
+/**
+ * The front matter with `value` added to the document's values for `condition` (Add bob as an audience in this
+ * document). Keeps the rest of the front matter as written; a one-line `access: { … }` stays one line. Throws when the
+ * `access` key is written in a form draft keeps as it is.
+ */
+export function addDocumentValue(frontMatter, condition, value) {
+  const fm = String(frontMatter ?? '');
+  const { values } = documentValuesIn(fm);
+  const next = { ...values, [condition]: [...new Set([...(values[condition] || []), value])] };
+  const line = ACCESS_LINE.exec(fm);
+  if (line && flowMap(line[1])) {
+    const flow = `access: { ${Object.entries(next).map(([k, v]) => `${k}: [${v.join(', ')}]`).join(', ')} }`;
+    return fm.slice(0, line.index) + flow + fm.slice(line.index + line[0].length);
+  }
+  return writeFrontMatter(fm, { access: { [condition]: next[condition] } });
 }
 
 // ---------- Selectors ----------
@@ -283,6 +372,8 @@ const INVISIBLES_ONLY = /[\u00ad\u200b-\u200f\u2028\u2029\u2060\ufeff]/g;
 // written exactly, a stray closer, or an earlier spelling in any case.
 function foldedMarker(f) {
   if (/^\{\s*access(?=[\s|}]|$)/.test(f)) return 'access';
+  // A typo for a marker: `{access:otherwise}`, `{access-end}`, `{accessotherwise}`.
+  if (/^\{\s*access(?:[:=.-]|(?:otherwise|end|case)(?=[\s|}:]|$))/.test(f)) return 'typo';
   if (/^\{\s*(?:\/\s*access|end\s+access)(?=[\s|}]|$)/.test(f)) return 'closer';
   const e = /^\{\s*(only|anonymous)(?=[\s|}]|$)|^\{\s*(otherwise|end\s+only)\s*\}/.exec(f);
   return e ? (e[1] || e[2].replace(/\s+/, ' ')) : null;
@@ -312,7 +403,7 @@ function earlierSpelling(text, at, word, line, lineStart, cat) {
     if (re.lastIndex !== body.length && body.slice(re.lastIndex).trim()) return null;
     const pub = opts.public, rev = opts.review ?? opts.reviewer ?? opts.reviewers;
     if (pub == null || rev == null || n !== 2) return null;
-    return { start: at, end: e, replace: `{${TAG} ${reviewerSelector(cat)}:${quoteValue(rev)} | otherwise:${quoteValue(pub)}}` };
+    return { start: at, end: e, replace: writeNatural({ [reviewerSelector(cat)]: rev, otherwise: pub }) };
   }
   const t = line.trim();
   const only = new RegExp(`^\\{only[ \\t]+(${NAME_SRC}(?:[ \\t]*,[ \\t]*${NAME_SRC})*)\\}$`).exec(t);
@@ -366,11 +457,68 @@ function parseAccessLF(text, cat = null) {
     const last = block.otherwise || block.cases[block.cases.length - 1];
     last.part = { start: Math.min(last.line.end + 1, lineStart), end: lineStart };
   };
+  // Natural inline passages (Randal, 30 Dec 2026): `{access audience:reviewer}reviewer text{access audience:bob}for
+  // bob{access otherwise}for everyone else{access end}`, inside one paragraph. Each case is an option, as the quoted
+  // form's are: its wording runs from its marker to the next one (`valueStart` to `valueEnd`), kept as written.
+  let inl = null;
+  const naturalAt = at => {
+    const m = NATURAL.exec(text.slice(at, at + 400));
+    if (!m) return null;
+    const inner = m[1], caseM = /^case[ \t]*:[ \t]*/.exec(inner);
+    const innerAt = at + m[0].indexOf(inner, 1 + TAG.length);
+    if (!caseM && (inner === 'otherwise' || inner === 'end')) return { kind: inner, end: at + m[0].length };
+    const selSrc = caseM ? inner.slice(caseM[0].length) : inner, selAt = innerAt + (caseM ? caseM[0].length : 0);
+    return { kind: 'select', end: at + m[0].length, selSrc, selAt, form: caseM ? 'case' : 'plain' };
+  };
+  const naturalOption = (nat, at) => {
+    const o = { key: nat.kind === 'otherwise' ? 'otherwise' : nat.selSrc, terms: null, otherwise: nat.kind === 'otherwise', natural: true,
+      keyStart: at, selAt: nat.kind === 'select' ? nat.selAt : at, marker: { start: at, end: nat.end }, markerRaw: text.slice(at, nat.end),
+      valueStart: nat.end, valueEnd: nat.end, value: '', raw: text.slice(at, nat.end), form: nat.form || 'plain' };
+    if (nat.kind === 'select') {
+      const p = parseSelector(nat.selSrc);
+      const reserved = !p.error && p.terms.flatMap(t => [t.condition, ...t.values]).find(x => RESERVED.includes(x));
+      if (p.error) problems.push(located(text, nat.selAt + p.at, nat.end, p.error, { code: 'syntax' }));
+      else if (reserved) problems.push(located(text, at, nat.end, `“${reserved}” is part of the grammar, not a condition or a value: write {access case: …}, {access otherwise}, or {access end}.`, { code: 'reserved' }));
+      else o.terms = p.terms;
+    }
+    return o;
+  };
+  const finishOption = at => {
+    const last = inl.options[inl.options.length - 1];
+    last.valueEnd = at; last.value = text.slice(last.valueStart, at); last.raw = text.slice(last.keyStart, at);
+  };
+  const openInline = (nat, at) => { inl = { kind: 'inline', natural: true, start: at, options: [naturalOption(nat, at)], close: null }; };
+  const inlineMarker = (nat, at) => {
+    finishOption(at);
+    if (nat.kind === 'end') {
+      inl.close = { start: at, end: nat.end }; inl.end = nat.end; inl.raw = text.slice(inl.start, nat.end);
+      duplicates(inl); items.push(inl); inl = null; return;
+    }
+    if (inl.options.some(o => o.otherwise)) problems.push(located(text, at, nat.end, nat.kind === 'otherwise' ? 'A second {access otherwise} in one passage.' : `${text.slice(at, nat.end)} after {access otherwise}: the otherwise part comes last.`, { code: 'order' }));
+    inl.options.push(naturalOption(nat, at));
+  };
+  // A passage that starts inside a paragraph ends there: one that runs on is left out to the paragraph's end.
+  const unclosedInline = at => {
+    finishOption(at);
+    inl.end = at; inl.raw = text.slice(inl.start, at); inl.unclosed = true;
+    items.push(inl);
+    problems.push(located(text, inl.start, inl.options[0].marker.end, `${inl.options[0].markerRaw} starts inside a paragraph, so it must end there: add {access end} before the paragraph ends (or put each marker on a line of its own, for a block).`, { code: 'unclosed' }));
+    inl = null;
+  };
+  const duplicates = item => {
+    const seen = new Set();
+    for (const o of item.options) {
+      if (!o.otherwise && !o.terms) continue;
+      const k = o.otherwise ? 'otherwise' : selectorKey(o.terms);
+      if (seen.has(k) && !(o.otherwise && o.natural)) problems.push(located(text, o.keyStart, o.natural ? o.marker.end : o.valueEnd, o.natural ? `${o.markerRaw} is given twice in one passage.` : `${o.key}: is given twice in one passage.`, { code: 'duplicate' }));
+      seen.add(k);
+    }
+  };
   let depth = 0;
   const headRe = new RegExp(`^\\{(${TAG}|anonymous|only|otherwise\\}|end only\\})(?=[ \\t\\n|}]|$)`);
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (c === '\n') { if (blankAt(text, i)) depth = 0; continue; }
+    if (c === '\n') { if (blankAt(text, i)) { depth = 0; if (inl) unclosedInline(i); } continue; }
     if (c === '\\') { i++; continue; }
     // A brace written another way (full-width ｛, small ﹛) is never a marker, but one that folds to a marker is a
     // near miss, never text (it would show the words to every reader).
@@ -382,6 +530,17 @@ function parseAccessLF(text, cat = null) {
     const li = lineOf(i), line = lines[li], lineStart = starts[li], lineEnd = lineStart + line.length;
     const fold = head ? null : folded(text.slice(i, i + 48));
     const foldWord = fold && foldedMarker(fold);
+    if (!head && foldWord === 'typo') {
+      // A typo for a marker (`{access:otherwise}`): a near miss, with what it most likely means.
+      const alone = !fenced[li] && text.slice(lineStart, i).trim() === '' && /\}[ \t]*$/.test(line.normalize('NFKC'));
+      const rest = fold.replace(/^\{\s*access[:=.-]*\s*/, '').replace(/[|}][\s\S]*$/, '').replace(/[:\s]+$/, '').trim();
+      const meant = `{${TAG} ${rest || '…'}}`;
+      const opener = alone && rest !== 'otherwise' && rest !== 'end';
+      const end = alone ? lineEnd : markerEnd(i);
+      problems.push(located(text, i, end, `This looks like an access marker with a typo. Did you mean ${meant}?`,
+        { code: 'near-miss', meant, omit: { start: alone ? lineStart : i, end: opener ? endLike(i) : end, block: alone } }));
+      i = (opener ? endLike(i) : end) - 1; continue;
+    }
     if (!head && (foldWord === TAG || foldWord === 'closer')) {
       // A near miss: `{ access …}`, `{Access …}`, `｛access …｝`, an invisible character in the word, or a closer
       // written as `{/access}` or `{end access}`. Never read as text.
@@ -414,6 +573,14 @@ function parseAccessLF(text, cat = null) {
       problems.push(located(text, i, i + 1 + TAG.length, `An access passage can't go inside ${inShield(i) ? 'math or an HTML comment' : 'another marker'}. Put it around the whole thing instead.`, { code: 'inside-marker', omit: { start: i, end } }));
       depth++; continue;
     }
+    const nat = naturalAt(i);
+    // Inside an open inline passage, every marker in its paragraph is its own: the next case, otherwise, or its end.
+    if (inl) {
+      if (nat) { inlineMarker(nat, i); i = nat.end - 1; continue; }
+      const r = readInline(text, i), end = r.error ? markerEnd(i) : r.end;
+      problems.push(located(text, i, end, r.error || 'Access passages can\'t be nested: this one is inside another that started earlier in the paragraph. Close that one with {access end} first.', { code: r.error ? 'syntax' : 'nested', omit: { start: i, end } }));
+      i = end - 1; continue;
+    }
     const alone = !fenced[li] && text.slice(lineStart, i).trim() === '';
     const m = alone ? BLOCK_LINE.exec(line) : null;
     // A line that is a block marker only once folded (`{access members｝`, a no-break space before `}`): a near miss
@@ -431,18 +598,17 @@ function parseAccessLF(text, cat = null) {
       const lineR = { start: lineStart, end: lineEnd };
       const innerAt = lineStart + line.indexOf(inner, line.indexOf('{' + TAG) + TAG.length + 1);
       const caseM = /^case[ \t]*:[ \t]*/.exec(inner);
-      // Inside a block nested in an open one (already a problem): its own case, otherwise, and end lines belong to it,
-      // so the outer block runs on to its own end and everything in it is left out together.
-      if (block?.nest) {
-        if (!caseM && inner === 'end') block.nest--;
-        i = lineEnd - 1; continue;
-      }
       if (!caseM && inner === 'otherwise') {
         if (!block) problems.push(located(text, i, lineEnd, '{access otherwise} with no {access …} line before it.', { code: 'orphan', omit: { start: lineStart, end: lineEnd, block: true } }));
         else if (block.otherwise) problems.push(located(text, i, lineEnd, 'A second {access otherwise} in one passage.', { code: 'order' }));
         else { endPart(lineStart); block.otherwise = { line: lineR, options, optionsAt }; }
       } else if (!caseM && inner === 'end') {
-        if (!block) problems.push(located(text, i, lineEnd, '{access end} with no {access …} line before it.', { code: 'orphan', omit: { start: lineStart, end: lineEnd, block: true } }));
+        if (!block) {
+          // A stray end may close a passage that ended early (a second opener now starts the next case, so a block
+          // written inside another closes the outer one): the block before it is left out with it, to be safe.
+          const prev = [...items].reverse().find(x => x.kind === 'block');
+          problems.push(located(text, i, lineEnd, '{access end} with no {access …} line before it.' + (prev ? ' The passage before it is left out too, in case this end was meant for it.' : ''), { code: 'orphan', omit: { start: prev ? prev.start : lineStart, end: lineEnd, block: true } }));
+        }
         else {
           endPart(lineStart);
           block.close = lineR; block.closeOptions = options; block.closeOptionsAt = optionsAt; block.end = lineEnd; block.raw = text.slice(block.start, block.end);
@@ -455,14 +621,28 @@ function parseAccessLF(text, cat = null) {
         const kase = { terms: p.error ? null : p.terms, key: selSrc, keyAt: selAt, options, optionsAt, line: lineR, form: caseM ? 'case' : 'plain', broken: !!p.error };
         if (p.error) problems.push(located(text, selAt + p.at, lineEnd, p.error, { code: 'syntax' }));
         else if (reserved) problems.push(located(text, i, lineEnd, `“${reserved}” is part of the grammar, not a condition or a value: write {access case: …}, {access otherwise}, or {access end}.`, { code: 'reserved' }));
-        if (block && caseM && !block.otherwise) { endPart(lineStart); block.cases.push(kase); }
-        else if (block) {
-          problems.push(located(text, i, lineEnd, caseM ? '{access case: …} after {access otherwise}: the otherwise part comes last.' : 'Access passages can\'t be nested: close the one above with {access end} first (or start its next case with {access case: …}).', { code: caseM ? 'order' : 'nested' }));
-          if (!caseM) block.nest = 1;
-        }
+        // Inside an open block, a new {access …} line starts its next case (with or without `case:`).
+        if (block && !block.otherwise) { endPart(lineStart); block.cases.push(kase); }
+        else if (block) problems.push(located(text, i, lineEnd, `${text.slice(i, lineEnd).trim()} after {access otherwise}: the otherwise part comes last.`, { code: 'order' }));
         else block = { kind: 'block', start: lineStart, cases: [kase], otherwise: null, close: null };
       }
       i = lineEnd - 1; continue;
+    }
+    if (nat && block) {
+      problems.push(located(text, i, nat.end, nat.kind === 'select'
+        ? 'Access passages can\'t be nested: this one is inside an {access …} block. Inside a block, each marker goes on a line of its own.'
+        : `Inside a block, {access ${nat.kind}} goes on a line of its own.`, { code: nat.kind === 'select' ? 'nested' : 'syntax', omit: { start: i, end: nat.end } }));
+      i = nat.end - 1; continue;
+    }
+    if (nat) {
+      if (nat.kind === 'select') openInline(nat, i);
+      else {
+        // An orphan: for an end, the inline passage before it in the paragraph is left out with it, to be safe.
+        const prev = items[items.length - 1];
+        const back = nat.kind === 'end' && prev && prev.kind === 'inline' && paragraphEnd(text, prev.start) >= i ? prev.start : i;
+        problems.push(located(text, i, nat.end, `{access ${nat.kind}} with no {access …} before it in this paragraph.`, { code: 'orphan', omit: { start: back, end: nat.end } }));
+      }
+      i = nat.end - 1; continue;
     }
     const r = readInline(text, i);
     if (r.error) {
@@ -473,16 +653,12 @@ function parseAccessLF(text, cat = null) {
       i = end - 1; continue;
     }
     const item = { kind: 'inline', start: i, end: r.end, raw: text.slice(i, r.end), options: r.options };
-    const seen = new Set();
-    for (const o of r.options) {
-      const k = o.otherwise ? 'otherwise' : selectorKey(o.terms);
-      if (seen.has(k)) problems.push(located(text, o.keyStart, o.valueEnd, `${o.key}: is given twice in one passage.`, { code: 'duplicate' }));
-      seen.add(k);
-    }
+    duplicates(item);
     if (block) problems.push(located(text, i, r.end, 'Access passages can\'t be nested: this one is inside an {access …} block.', { code: 'nested' }));
     else items.push(item);
     i = r.end - 1;
   }
+  if (inl) unclosedInline(text.length);
   if (block) {
     const l = block.cases[0].line;
     block.end = text.length; block.raw = text.slice(block.start); block.unclosed = true;
@@ -525,7 +701,7 @@ function lineEnds(text) {
   };
   return { norm, toOrig, restore, slice: (a, b) => text.slice(toOrig(a), toOrig(b)) };
 }
-const OFFSET_KEYS = new Set(['start', 'end', 'keyAt', 'keyStart', 'valueStart', 'valueEnd', 'optionsAt', 'closeOptionsAt']);
+const OFFSET_KEYS = new Set(['start', 'end', 'keyAt', 'keyStart', 'selAt', 'valueStart', 'valueEnd', 'optionsAt', 'closeOptionsAt']);
 // Every offset in a result read from the LF text, mapped back to the text as written (in place, each object once).
 function toWritten(x, L, text, seen = new Set()) {
   if (!x || typeof x !== 'object' || seen.has(x)) return;
@@ -539,8 +715,9 @@ function toWritten(x, L, text, seen = new Set()) {
   }
   if (typeof x.raw === 'string') {
     if (x.kind && Number.isInteger(x.start)) x.raw = text.slice(x.start, x.end);
-    else if (Number.isInteger(x.keyStart)) x.raw = text.slice(x.keyStart, x.valueEnd + 1);
+    else if (Number.isInteger(x.keyStart)) x.raw = text.slice(x.keyStart, x.valueEnd + (x.natural ? 0 : 1));
   }
+  if (typeof x.markerRaw === 'string' && x.marker) x.markerRaw = text.slice(x.marker.start, x.marker.end);
 }
 
 /**
@@ -591,7 +768,13 @@ function bindTerms(terms, cat, say) {
     const c = cat.conditions.get(cond);
     if (!c) { say(cat.declared ? `“${cond}” isn’t a condition this app declares (it has ${[...cat.conditions.keys()].join(', ')}).` : `This app declares no access conditions, so “${cond}” can’t be read.`, t, 'unknown-condition'); return null; }
     const unknown = t.values.filter(v => !c.values.has(v));
-    if (unknown.length) { say(`${unknown.map(v => `“${v}”`).join(', ')} ${unknown.length === 1 ? 'isn’t a value' : 'aren’t values'} of ${cond} (it has ${[...c.values.keys()].join(', ')}).`, t, 'unknown-value'); return null; }
+    if (unknown.length) {
+      // With document values allowed (`documentValues`), one click adds them to this document's front matter.
+      const what = c.label.toLowerCase(), an = /^[aeiou]/.test(what) ? 'an' : 'a';
+      const fix = cat.documentValues && unknown.every(v => NAME_ONLY.test(v)) ? { label: `Add ${unknown.join(' and ')} as ${unknown.length === 1 ? `${an} ${what}` : `${what} values`} in this document`, addValues: unknown.map(value => ({ condition: cond, value })) } : null;
+      say(`${unknown.map(v => `“${v}”`).join(', ')} ${unknown.length === 1 ? 'isn’t a value' : 'aren’t values'} of ${cond} (it has ${[...c.values.keys()].join(', ')}).${fix ? ' This app lets a document add its own values: add it to this document, or choose one it has.' : ''}`, t, 'unknown-value', fix ? { fix } : {});
+      return null;
+    }
     if (seen.has(cond)) { say(`${cond} is named twice in one selector: list its values together, such as ${cond}:a,b.`, t, 'duplicate'); return null; }
     seen.add(cond);
     out.push({ condition: cond, values: t.values, bare: !t.qualified });
@@ -613,11 +796,11 @@ function findAccessLF(text, host) {
   const forms = cat.forms;
   const add = (it, start, end, message, extra) => { problems.push(located(text, start, end, message, extra)); it.bad = true; };
   for (const it of items) {
-    const units = it.kind === 'inline' ? it.options.filter(o => !o.otherwise).map(o => ({ terms: o.terms, at: o.keyStart, holder: o }))
+    const units = it.kind === 'inline' ? it.options.filter(o => !o.otherwise).map(o => ({ terms: o.terms, at: o.selAt ?? o.keyStart, holder: o }))
       : it.cases.map(c => ({ terms: c.terms, at: c.keyAt, holder: c }));
     for (const u of units) {
       if (!u.terms) { u.holder.bound = null; continue; }
-      u.holder.bound = bindTerms(u.terms, cat, (msg, t, code) => add(it, u.at + t.start, u.at + t.end, msg, { code, condition: t.condition, values: t.values }));
+      u.holder.bound = bindTerms(u.terms, cat, (msg, t, code, more) => add(it, u.at + t.start, u.at + t.end, msg, { code, condition: t.condition, values: t.values, ...more }));
     }
     // Options after `|` on a block's lines: none are read yet, so each is unknown. Kept as written, and reported: a
     // host that reads one (a later version) might show the passage differently, so it is left out until then.
@@ -628,7 +811,7 @@ function findAccessLF(text, host) {
       }
     }
     if (forms) {
-      const used = new Set([it.kind === 'inline' ? 'inline' : it.cases.some(c => c.form === 'case') ? 'case' : 'block']);
+      const used = new Set([it.kind === 'inline' ? 'inline' : it.cases.length > 1 || it.cases.some(c => c.form === 'case') ? 'case' : 'block']);
       for (const u of units) for (const t of u.terms || []) used.add(t.qualified ? 'qualified' : 'bare');
       const off = [...used].filter(f => !forms.has(f));
       if (off.length) add(it, it.start, it.kind === 'inline' ? it.end : it.cases[0].line.end, `This app doesn’t accept the ${off.join(' and ')} form${off.length === 1 ? '' : 's'} of {access …} (it accepts ${[...forms].join(', ') || 'none'}). Rewrite it in one it accepts.`, { code: 'form', form: off });
@@ -701,7 +884,7 @@ export function accessChoice(item, ctx, cat) {
       : { kind: 'case', index: n, part: u.part, because: reasons(u.bound).join(' and '), why: `${units.length > 1 ? (n ? `Case ${n + 1} matched, the first that does` : 'Case 1 matched') : 'Shown'}: ${reasons(u.bound).join(' and ')}.` };
   }
   const other = item.kind === 'inline' ? item.options.find(o => o.otherwise) : item.otherwise;
-  // `because`: the reason in a few words, for the Access bar's list and the preview's tint ("audience is Reviewer").
+  // `because`: the reason in a few words, for the preview control's list and the preview's tint ("audience is Reviewer").
   if (other) return item.kind === 'inline' ? { kind: 'otherwise', option: other, because: 'no wording matched (otherwise)', why: 'No wording matched, so the otherwise wording is read.' } : { kind: 'otherwise', part: other.part, because: 'no case matched (otherwise)', why: `No case matched, so the otherwise part is shown.` };
   return { kind: 'none', because: `no ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise`, why: `No ${item.kind === 'inline' ? 'wording' : 'case'} matched and there is no otherwise part, so nothing is shown.` };
 }
@@ -768,7 +951,7 @@ function resolveAccessLF(text, context, host, { marks = false } = {}) {
     if (!r.block) {
       const ch = r.choice;
       if (ch.option) { piece = ch.option.value; pieceAt = ch.option.valueStart; }
-      if (!piece && / $/.test(before) && (text[next] === ' ' || /^[.,;:!?)]/.test(text.slice(next)))) before = before.slice(0, -1);
+      if (!piece && / $/.test(before) && (text[next] === ' ' || text[next] === '\n' || next >= text.length || /^[.,;:!?)]/.test(text.slice(next)))) before = before.slice(0, -1);
       else if (!piece && text[next] === ' ' && /(^|\n)$/.test(out + before)) next++;
     } else {
       const p = r.choice.part;
@@ -864,6 +1047,7 @@ export function accessText(text, context, host) {
 export function accessCopy(text, context, host) {
   text = String(text ?? '');
   const { frontMatter, body } = splitFrontMatter(text);
+  host = withDocumentValues(host, frontMatter);
   const copy = resolveAccess(hasComments(body) ? stripComments(body) : body, context, host);
   if (!copy.problems.some(p => p.line) || !frontMatter && !hasComments(body)) return { text: copy.text, problems: copy.problems, conceal: copy.conceal };
   // Problems located in the page as given (its lines and columns): read again with the front matter and the
@@ -942,6 +1126,7 @@ export function quoteValue(v) {
  * takes one out; a new one goes at the end (before `otherwise`).
  */
 export function writeInline(values, was = null) {
+  if (was?.natural) return writeNatural(values, was);
   const out = [], done = new Set();
   for (const o of was?.options || []) {
     if (o.key in values) {
@@ -956,6 +1141,46 @@ export function writeInline(values, was = null) {
   if (other >= 0) out.splice(other, 0, ...named); else out.push(...named);
   for (const [k, v] of fresh) if (k === 'otherwise') out.push(`otherwise:${quoteValue(v)}`);
   return `{${TAG} ${out.join(' | ')}}`;
+}
+
+/** Wording as the natural form writes it, between markers: whole markers kept as written; a brace that isn't part of
+ * one, and a backslash at the end, escaped (\{, \}, \\), so the wording never reads as a marker. Markdown shows each
+ * escape as the character itself. */
+export function naturalValue(v) {
+  const s = String(v ?? '');
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { if (i + 1 >= s.length) out += '\\\\'; else { out += c + s[i + 1]; i++; } continue; }
+    if (c === '{') { const e = braceEnd(s, i); if (e > 0 && !new RegExp(`^\\{\\s*${TAG}\\b`, 'i').test(s.slice(i, e))) { out += s.slice(i, e); i = e - 1; } else out += '\\{'; continue; }
+    out += c === '}' ? '\\}' : c;
+  }
+  return out;
+}
+
+/**
+ * Write an inline passage in the natural form (Randal, 30 Dec 2026): `{access audience:reviewer}An earlier
+ * study{access otherwise}Our earlier study{access end}`. `values` maps a selector as written (or `otherwise`) →
+ * wording, in order. With `was` (a natural passage as found), its markers and unchanged wordings stay as written;
+ * options not in `values` are kept; null takes one out; a new one goes before `otherwise`.
+ */
+export function writeNatural(values, was = null) {
+  const out = [], done = new Set();
+  for (const o of was?.natural ? was.options : []) {
+    if (o.key in values) {
+      done.add(o.key);
+      if (values[o.key] == null) continue;
+      out.push({ key: o.key, text: values[o.key] === o.value ? o.raw : o.markerRaw + naturalValue(values[o.key]) });
+    } else out.push({ key: o.key, text: o.raw });
+  }
+  const marker = k => `{${TAG} ${k}}`;
+  const fresh = Object.entries(values).filter(([k, v]) => !done.has(k) && v != null);
+  const named = fresh.filter(([k]) => k !== 'otherwise').map(([k, v]) => ({ key: k, text: marker(k) + naturalValue(v) }));
+  const other = out.findIndex(x => x.key === 'otherwise');
+  if (other >= 0) out.splice(other, 0, ...named); else out.push(...named);
+  for (const [k, v] of fresh) if (k === 'otherwise') out.push({ key: k, text: marker('otherwise') + naturalValue(v) });
+  const close = was?.natural && was.close ? was.raw.slice(was.close.start - was.start) : marker('end');
+  return out.map(x => x.text).join('') + close;
 }
 
 /**
@@ -977,13 +1202,13 @@ export function writeBlock({ cases, otherwise = null, form = cases.length > 1 ? 
 export const needsBlock = s => /\n[ \t]*\n/.test(s) || (/\n/.test(s) && /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\||\{)/m.test(s));
 
 /**
- * Wording for one selector, and for everyone else, as written: `{access S:"R" | otherwise:"P"}` for a phrase, else the
+ * Wording for one selector, and for everyone else, as written: `{access S}R{access otherwise}P{access end}` for a phrase, else the
  * block `{access S}` R `{access otherwise}` P `{access end}`. Empty wording for S leaves it out of that copy. The
  * one-click fixes of Tools → Check what this copy reveals write this.
  */
 export function writeAlternative(selector, otherText, selectedText = '') {
   if (needsBlock(otherText) || needsBlock(selectedText)) return writeBlock({ cases: [{ selector, text: selectedText }], otherwise: otherText });
-  return writeInline({ [selector]: selectedText, otherwise: otherText });
+  return writeNatural({ [selector]: selectedText, otherwise: otherText });
 }
 
 /**
@@ -1031,7 +1256,30 @@ export function accessChips(text, found = findAccess(text)) {
   const termsFor = terms => (terms || []).map(t => ({ condition: t.condition || cat.defaultCondition || null, values: t.values, labels: t.values.map(v => cat.conditions.get(t.condition || cat.defaultCondition)?.values.get(v)?.label || v), conditionLabel: cat.conditions.get(t.condition || cat.defaultCondition)?.label }));
   const out = [];
   const trouble = it => (it.bad ? ' It has a problem, so every copy leaves it out.' : '');
+  // A chip's own problem (the first located inside it), with its one-click fix where there is one.
+  const problems = found.problems || [];
+  const own = (from, to) => problems.find(p => p.start >= from && p.start < to) || null;
+  const withProblem = c => {
+    const p = own(c.from, c.to);
+    if (!p) return c;
+    return { ...c, bad: true, problem: p.message, fix: p.fix || null, title: `Problem: ${p.message}${p.fix ? ` Click for the fix: ${p.fix.label}.` : ' Click to change it.'}` };
+  };
   for (const it of found.items) {
+    if (it.kind === 'inline' && it.natural) {
+      // The natural form (Randal, 30 Dec 2026): every marker is a chip, and each wording between two of them is
+      // ordinary text (spelling, Grammarly, and Proofread read it). The chips can't be moved apart.
+      const who = o => (o.otherwise ? 'otherwise' : o.terms ? selectorWords(o.terms, cat) : o.key);
+      const label = 'Access: ' + it.options.map(o => `${who(o)} “${words(o.value) || '(nothing)'}”`).join(' · ');
+      const explain = explainAccess({ options: it.options.map(o => ({ otherwise: o.otherwise, terms: termsFor(o.terms), value: words(o.value) })) });
+      it.options.forEach((o, k) => {
+        const text = o.otherwise ? 'otherwise' : k ? `or ${who(o)}` : `Access: ${who(o)}`;
+        out.push(withProblem({ from: o.marker.start, to: o.marker.end, kind: 'access-syntax', fixed: true, bad: !!it.bad, text, explain,
+          title: `${o.otherwise ? 'Otherwise: the wording that follows is for everyone else' : `${k ? 'Or, for' : 'Access, for'} ${who(o)}: the wording that follows`}. ${label}.${trouble(it)} Click to change the passage.` }));
+      });
+      if (it.close) out.push(withProblem({ from: it.close.start, to: it.close.end, kind: 'access-syntax', fixed: true, bad: !!it.bad, text: 'end', explain,
+        title: `End of access passage. ${label}.${trouble(it)} Click to change it.` }));
+      continue;
+    }
     if (it.kind === 'inline') {
       const label = 'Access: ' + it.options.map(o => `${o.otherwise ? 'otherwise' : selectorWords(o.terms, cat)} “${words(o.value) || '(nothing)'}”`).join(' · ');
       const explain = explainAccess({ options: it.options.map(o => ({ otherwise: o.otherwise, terms: termsFor(o.terms), value: words(o.value) })) });
@@ -1049,8 +1297,8 @@ export function accessChips(text, found = findAccess(text)) {
       opts.forEach((o, k) => {
         const from = k ? opts[k - 1].valueEnd : it.start;
         const text = k ? `” or ${who(o)} “` : `Access: ${who(o)} “`;
-        out.push({ from, to: o.valueStart, kind: 'access-syntax', fixed: true, text, explain,
-          title: `${k ? `Or, for ${who(o)}` : `Access, for ${who(o)}`}: the wording that follows. ${label}. Click to change the passage.` });
+        out.push(withProblem({ from, to: o.valueStart, kind: 'access-syntax', fixed: true, text, explain,
+          title: `${k ? `Or, for ${who(o)}` : `Access, for ${who(o)}`}: the wording that follows. ${label}. Click to change the passage.` }));
         out.push(...escapeChips(o.valueStart, o.valueEnd));
       });
       out.push({ from: opts[opts.length - 1].valueEnd, to: it.end, kind: 'access-syntax', fixed: true, text: '”', explain,
@@ -1061,11 +1309,20 @@ export function accessChips(text, found = findAccess(text)) {
       const said = c.terms ? selectorWords(c.terms, cat) : c.key;
       const label = `${i ? 'Or ' : 'Access: '}${said}${c.part && c.part.end > c.part.start ? '' : ' (nothing)'}`;
       const explain = explainAccess({ terms: termsFor(c.terms), next: i > 0 });
-      out.push({ from: c.line.start, to: c.line.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${label}.${trouble(it)} Click, or press Enter just before it, to change it.` });
+      out.push(withProblem({ from: c.line.start, to: c.line.end, kind: 'access', text: label, bad: !!it.bad, explain, title: `${label}.${trouble(it)} Click, or press Enter just before it, to change it.` }));
     });
-    if (it.otherwise) out.push({ from: it.otherwise.line.start, to: it.otherwise.line.end, kind: 'access', text: 'Otherwise', bad: !!it.bad, explain: explainAccess({ otherwise: true }),
-      title: `Otherwise: what readers no case matches read follows.${trouble(it)} Click to change the passage.` });
-    if (it.close) out.push({ from: it.close.start, to: it.close.end, kind: 'access', text: 'End of access passage', bad: !!it.bad, explain: explainAccess({ end: true }), title: `End of access passage.${trouble(it)} Click to change it.` });
+    if (it.otherwise) out.push(withProblem({ from: it.otherwise.line.start, to: it.otherwise.line.end, kind: 'access', text: 'Otherwise', bad: !!it.bad, explain: explainAccess({ otherwise: true }),
+      title: `Otherwise: what readers no case matches read follows.${trouble(it)} Click to change the passage.` }));
+    if (it.close) out.push(withProblem({ from: it.close.start, to: it.close.end, kind: 'access', text: 'End of access passage', bad: !!it.bad, explain: explainAccess({ end: true }), title: `End of access passage.${trouble(it)} Click to change it.` }));
   }
-  return out;
+  // A marker that is a problem of its own, outside any passage (a typo such as {access:otherwise}, a stray end): a
+  // problem chip on its one line, with its fix where there is one (the marker it most likely means).
+  for (const p of problems) {
+    if (!['near-miss', 'orphan'].includes(p.code) || !(p.end > p.start) || text.slice(p.start, p.end).includes('\n')) continue;
+    if (out.some(c => p.start < c.to && p.end > c.from)) continue;
+    const fix = p.meant ? { label: `Change it to ${p.meant}`, start: p.start, end: p.end, replace: p.meant } : null;
+    out.push({ from: p.start, to: p.end, kind: 'access-syntax', fixed: true, bad: true, problem: p.message, fix, text: `⚠ ${text.slice(p.start, p.end).trim()}`,
+      title: `Problem: ${p.message}${fix ? ` Click for the fix: ${fix.label}.` : ''}` });
+  }
+  return out.sort((a, b) => a.from - b.from);
 }

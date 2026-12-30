@@ -176,6 +176,29 @@
           ]
         }
       ]
+    },
+    "people": {
+      "conditions": [
+        {
+          "id": "audience",
+          "label": "Audience",
+          "default": "public",
+          "values": [
+            {
+              "id": "public",
+              "label": "Public"
+            },
+            {
+              "id": "reviewer",
+              "label": "Reviewer"
+            },
+            {
+              "id": "bob",
+              "label": "Bob"
+            }
+          ]
+        }
+      ]
     }
   },
   "cases": [
@@ -1123,7 +1146,7 @@
       ]
     },
     {
-      "name": "bare twin: a nested passage leaves the outer one out whole",
+      "name": "bare twin: a second opener starts the next case, and a stray end leaves the block before it out",
       "host": "groups",
       "source": "A.\n\n{access members}\nOuter.\n{access studio}\nInner.\n{access end}\nAfter.\n{access end}\n\nB.\n",
       "context": {
@@ -1132,8 +1155,13 @@
       "text": "A.\n\nB.\n",
       "problems": [
         {
-          "code": "nested",
-          "line": 5,
+          "code": "form",
+          "line": 3,
+          "column": 1
+        },
+        {
+          "code": "orphan",
+          "line": 9,
           "column": 1
         }
       ]
@@ -1156,6 +1184,171 @@
           "code": "earlier-spelling",
           "line": 5,
           "column": 1
+        }
+      ]
+    },
+    {
+      "name": "natural inline on one line: reviewer",
+      "host": "people",
+      "source": "{access audience:reviewer}this is reviewer text{access audience:bob}some stuff for bob{access otherwise}for everyone else{access end}\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "this is reviewer text\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline on one line: bob",
+      "host": "people",
+      "source": "{access audience:reviewer}this is reviewer text{access audience:bob}some stuff for bob{access otherwise}for everyone else{access end}\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "some stuff for bob\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline on one line: otherwise",
+      "host": "people",
+      "source": "{access audience:reviewer}this is reviewer text{access audience:bob}some stuff for bob{access otherwise}for everyone else{access end}\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "for everyone else\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline inside a sentence",
+      "host": "people",
+      "source": "The study {access audience:reviewer}found{access otherwise}we found{access end} a small effect.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "The study found a small effect.\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline with empty wording takes the space before it",
+      "host": "people",
+      "source": "Code is available {access audience:reviewer}{access otherwise}on the lab site{access end}.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "Code is available.\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline: an end on a line of its own in the same paragraph closes it",
+      "host": "people",
+      "source": "Mid {access audience:reviewer}secret\n{access end} after.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "Mid after.\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline: case: still reads",
+      "host": "people",
+      "source": "A {access case: audience:bob}b{access case: audience:reviewer}r{access end} z.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A r z.\n",
+      "problems": []
+    },
+    {
+      "name": "natural block: a second opener starts the next case",
+      "host": "people",
+      "source": "A.\n\n{access audience:reviewer}\nFor reviewers.\n{access audience:bob}\nFor Bob.\n{access otherwise}\nEveryone else.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "A.\n\nFor Bob.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "natural inline that runs past its paragraph is left out to the paragraph end",
+      "host": "people",
+      "source": "Text {access audience:reviewer}secret\n\nNext.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "Text\n\nNext.\n",
+      "problems": [
+        {
+          "code": "unclosed",
+          "line": 1,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "name": "natural inline: a case after otherwise is out of order",
+      "host": "people",
+      "source": "A {access audience:bob}b{access otherwise}o{access audience:reviewer}r{access end} z.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "A z.\n",
+      "problems": [
+        {
+          "code": "order",
+          "line": 1,
+          "column": 44
+        }
+      ]
+    },
+    {
+      "name": "natural inline: an orphan end leaves the passage before it out",
+      "host": "people",
+      "source": "A {access audience:bob}b{access end} c {access end} d.\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "A d.\n",
+      "problems": [
+        {
+          "code": "orphan",
+          "line": 1,
+          "column": 40
+        }
+      ]
+    },
+    {
+      "name": "a typo for a marker is a near miss: {access:otherwise}",
+      "host": "people",
+      "source": "A {access audience:bob}b{access:otherwise}o{access end} z.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "A z.\n",
+      "problems": [
+        {
+          "code": "near-miss",
+          "line": 1,
+          "column": 25
+        }
+      ]
+    },
+    {
+      "name": "natural inline inside a block is nested",
+      "host": "people",
+      "source": "{access audience:bob}\nB {access audience:reviewer}r{access end}.\n{access end}\n\nZ.\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "Z.\n",
+      "problems": [
+        {
+          "code": "nested",
+          "line": 2,
+          "column": 3
+        },
+        {
+          "code": "syntax",
+          "line": 2,
+          "column": 30
         }
       ]
     }

@@ -1,11 +1,11 @@
 // draft.inator: the Access dialogs. Insert → Access… (and a chip, or ⌘E, on a passage) lists the app's conditions
 // and their values for each case, the wording each case reads, and what everyone else reads, and shows what it will
 // write; it offers only the forms the app accepts (`forms`). Tools → Check what this copy reveals… lists what the
-// copy the Access bar shows may still reveal, each a suggestion the writer goes to, fixes in one click, or dismisses;
-// the app's own findings are bound to the text and the bar's values they were made for, so stale ones are dropped.
+// copy the preview control shows may still reveal, each a suggestion the writer goes to, fixes in one click, or dismisses;
+// the app's own findings are bound to the text and the preview control.s values they were made for, so stale ones are dropped.
 // Built like the editor's other dialogs (a <dialog class="di-dialog"> in the editor, named by its heading), so the
 // movable-dialog hook finds them; plain browser JavaScript, elements made with the editor's el(), no inline handlers.
-import { describePassage, writeInline, writeBlock, needsBlock, accessCatalog, selectorText, explainMatch } from './access.js';
+import { describePassage, writeInline, writeNatural, writeBlock, needsBlock, accessCatalog, selectorText, explainMatch } from './access.js';
 import { REVEAL_RULES, applyFix } from './reveals.js';
 import { explainAccess } from './explain.js';
 
@@ -16,7 +16,7 @@ let ids = 0;
  * @param {object} editor  { el, root, getText, getSelection, replace(a, b, text, select), announce, focus }
  * @param {object|null} passage  The passage to change (findAccess's item), or null to insert one.
  * @param {object} host  The app's declaration (mountEditor's `access`).
- * @param {object} [view]  The Access bar's values ({ audience: ['reviewer'] }), to say which case that copy gets.
+ * @param {object} [view]  The preview control's values ({ audience: ['reviewer'] }), to say which case that copy gets.
  */
 export function openAccessDialog(editor, passage, host, view = null) {
   const { el } = editor, n = ++ids, opener = document.activeElement;
@@ -141,7 +141,7 @@ export function openAccessDialog(editor, passage, host, view = null) {
       if (passage?.kind === 'inline') for (const o of passage.options) values[o.key] = null;
       for (const c of cases) values[c.selector] = c.text;
       if (other != null) values.otherwise = other;
-      return writeInline(values, passage?.kind === 'inline' ? passage : null);
+      return passage?.kind === 'inline' ? writeInline(values, passage) : writeNatural(values);
     }
     return writeBlock({ cases, otherwise: other, form: cases.length > 1 ? 'case' : passage?.kind === 'block' ? d.form : 'plain' });
   };
@@ -170,7 +170,7 @@ export function openAccessDialog(editor, passage, host, view = null) {
         const it = { kind, bad: false, options: [], cases: [] };
         if (kind === 'inline') it.options = state.map(s => ({ bound: boundOf(s), otherwise: false })).concat(otherOn.checked ? [{ otherwise: true, value: otherBox.value }] : []);
         else { it.cases = state.map(s => ({ bound: boundOf(s), part: { start: 0, end: 0 } })); it.otherwise = otherOn.checked ? { part: { start: 0, end: 0 } } : null; }
-        if (state.every(s => boundOf(s).length)) explainOut.append(el('li', { class: 'di-access-now', text: `In the copy the Access bar shows: ${explainMatch(it, view, cat)}` }));
+        if (state.every(s => boundOf(s).length)) explainOut.append(el('li', { class: 'di-access-now', text: `In the copy the preview control shows: ${explainMatch(it, view, cat)}` }));
       } catch { /* a view this dialog can't say: nothing */ }
     }
     problem.textContent = '';
@@ -219,8 +219,8 @@ export function openAccessDialog(editor, passage, host, view = null) {
  * one can be made), and Dismiss. Nothing is changed until the writer chooses.
  * @param {object} editor  { el, root, getText, replace(a, b, text, select), select(a, b), announce, focus }
  * @param {object} run
- * @param {() => { revision, findings, conceal }} run.check  The rules, on the text and the bar's values as they are now.
- * @param {() => string} run.revision  The revision now (accessRevision of the text and the bar's values).
+ * @param {() => { revision, findings, conceal }} run.check  The rules, on the text and the preview control.s values as they are now.
+ * @param {() => string} run.revision  The revision now (accessRevision of the text and the preview control.s values).
  * @param {(revision) => Promise<Array>|null} [run.host]  The app's own findings for that revision (hostFindings'
  *   result), or null when the app has none.
  * @param {string} run.copyLabel  The copy, in words ("Audience: Reviewer · Medium: Web page").
@@ -246,7 +246,7 @@ export function openRevealCheck(editor, run) {
     hostState = { revision: rev, findings: [], status: 'asking' };
     let got = [];
     try { got = (await run.host(rev)) || []; } catch (e) { if (hostState.revision === rev) hostState = { revision: rev, findings: [], status: 'failed', error: e?.message || String(e) }; draw(false); return; }
-    // Bound to the revision it was asked for: if the text or the bar changed meanwhile, it is stale and dropped.
+    // Bound to the revision it was asked for: if the text or the preview control changed meanwhile, it is stale and dropped.
     if (hostState.revision !== rev || run.revision() !== rev) return;
     hostState = { revision: rev, findings: got.filter(f => f.revision === rev), status: 'done' };
     draw(false);
@@ -292,4 +292,41 @@ export function openRevealCheck(editor, run) {
   dialog.showModal();
   (list.querySelector('button') || close).focus();
   return { refresh: () => draw(false), dialog };
+}
+
+/**
+ * A problem chip's dialog (Tidy view): what is wrong with an access marker, in a sentence, and its one-click fix where
+ * there is one (`chip.fix`: the marker a typo most likely means, or "Add bob as an audience in this document"). Nothing
+ * changes until the writer chooses the fix.
+ * @param {object} editor  { el, root, announce, focus }
+ * @param {object} chip  accessChips' chip, with `problem` and `fix`.
+ * @param {{ apply: (fix) => string|void, edit: (() => void)|null }} act  Apply the fix (returns what to announce);
+ *   open the passage in the Access dialog (null when the marker isn't part of one).
+ */
+export function openAccessFix(editor, chip, act) {
+  const { el } = editor, n = ++ids, opener = document.activeElement;
+  const titleId = `di-access-fix-${n}-title`;
+  const fix = chip.fix && el('button', { type: 'button', class: 'di-primary', text: chip.fix.label });
+  const edit = act.edit && el('button', { type: 'button', class: 'di-quiet', text: 'Change the passage…' });
+  const cancel = el('button', { type: 'button', text: fix || edit ? 'Cancel' : 'Close' });
+  const dialog = el('dialog', { class: 'di-dialog di-access-fix', 'aria-labelledby': titleId }, [
+    el('h2', { id: titleId, text: 'Access problem' }),
+    el('p', { class: 'di-access-fix-message', text: chip.problem }),
+    chip.fix?.addValues ? el('p', { class: 'hint', text: 'The value goes in this document’s front matter (access:). It makes copies of this document only: it gives nobody access on the site’s server.' }) : null,
+    el('div', { class: 'di-actions' }, [cancel, edit, fix].filter(Boolean))].filter(Boolean));
+  editor.root.append(dialog);
+  const close = refocus => { dialog.close(); dialog.remove(); if (refocus) { if (opener?.isConnected && opener !== document.body) opener.focus(); else editor.focus(); } };
+  cancel.addEventListener('click', () => close(true));
+  dialog.addEventListener('cancel', e => { e.preventDefault(); close(true); });
+  if (edit) edit.addEventListener('click', () => { close(false); act.edit(); });
+  if (fix) fix.addEventListener('click', () => {
+    close(false);
+    let said;
+    try { said = act.apply(chip.fix); } catch (e) { editor.announce(`Not changed: ${e?.message || e}`); editor.focus(); return; }
+    editor.announce(said || 'Fixed.');
+    editor.focus();
+  });
+  dialog.showModal();
+  (fix || edit || cancel).focus();
+  return { dialog };
 }

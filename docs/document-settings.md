@@ -194,7 +194,7 @@ would mostly set these.
 | **Footnotes** | Numbering (1, i, \*); restart each section | Both |
 | **Lists** | A list of figures; a list of tables | Both |
 | **Page setup** | Paper size (Letter, A4); margins; line spacing (double for manuscripts); font and size; line numbers; page numbers; running head; headers and footers (tied to section breaks) | Print |
-| **Audience** | Which copy: built instead as the Access bar, by the app's own conditions (`{access …}` passages: data contract, "Access conditions") | Both |
+| **Audience** | Which copy: built instead as the preview control, by the app's own conditions (`{access …}` passages: data contract, "Access conditions") | Both |
 | **Word count** (built) | What counts (references, captions, abstract); a limit, with a warning. The count itself is in a **Tools** menu (Word count, and more later) | Screen |
 
 **cms.inator's notes (24 Dec), to build in:**

@@ -56,7 +56,11 @@ a passage inside a figure's alt text; unclosed and nested passages; earlier spel
 unknown concealment kind; a save with an access error followed by a refused export; full-width braces and a
 full-width closing brace; stray closers (`{end access}`, `{/access}`, `{/access studio}`); an unknown option on a
 block opener; CR and CRLF line endings; earlier spellings in another case; `\{access …}` as literal text; a footnote
-used inside a passage but defined outside it; and bare-form twins (host `groups`) of the block cases.
+used inside a passage but defined outside it; bare-form twins (host `groups`) of the block cases; and the natural
+form (host `people`, with Randal's one-line example for a reviewer, for bob, and for everyone else; a passage inside a
+sentence; empty wording; an end on a line of its own closing an inline passage; `case:` inline; a second opener
+starting a block's next case; an inline passage that runs past its paragraph; a case after otherwise; an orphan end
+that leaves the passage before it out; a typo, `{access:otherwise}`; and an inline passage inside a block).
 
 **Blank lines may differ between hosts.** The cases give draft's layout byte for byte: a block's marker lines go
 with their line endings, and a block that shows nothing takes one of the blank lines around it. A host that renders
