@@ -17,6 +17,7 @@ import { wave } from './wave.mjs';
 import { createBrowserVersions } from '../../src/editor/versions.js';
 import { buildHistory, seedHistory, PEOPLE } from './history.js';
 import { hostItemsOn, spellcheckAtStart, hostToolbarItems, hostHeader } from './host-items.mjs';
+import { closeHostOn, closeHost } from './close-host.mjs';
 
 // The sample site's own citation records: for the formatted preview, and so the importer can offer works it has.
 const siteCache = await (await fetch(new URL('../../examples/sample-site/citations.json', import.meta.url))).json();
@@ -149,6 +150,7 @@ const SAMPLES = [
   { href: '?sample=pages', label: 'A report in three sections, opened in Pages layout, with headers and footers (File, then Document settings, then Page)' },
   { href: '?sample=columns', label: 'A section in two columns with a long box, opened in Pages layout (the box goes on in the next column)' },
   { href: '?sample=align', label: 'A module’s title page with centered, right-aligned, and left-aligned blocks (the Align button)' },
+  { href: '?host=close', label: 'The sample essay in a pretend host’s dialog, with Done, Save, and Discard changes… (&context=page: a page of its own, Done reading Back)' },
   { href: '?host=items', label: 'The sample essay in a host that adds its own toolbar items (Word of the day, and one in Tools) and a Browser spellcheck switch' },
   { href: '?sample=cite-quotes', label: 'Two citations with quoted values: a quote left open (left as text) and braces inside a quote (opens in the Cite form)' },
   { href: '?sample=spaces', label: 'Spaces and line breaks you can see, as chips: spaces, kept together or not, and line breaks with space after them (Insert, then Space… or Line break…)' }
@@ -224,8 +226,12 @@ const demoAccess = sample === 'members'
       // The app's own findings: here, links to the lab's results page, which only some readers may open.
       findings: copy => [...copy.text.matchAll(/https:\/\/example\.org\/lovelace-lab\/masks\/results/g)].map(m => ({ start: m.index, end: m.index + m[0].length, message: 'Links to the results page, which only signed-in members can open.' })) };
 
-window.draftEditor = mountEditor(document.getElementById('editor'), {
-  fullWindow: true,
+// ?host=close: a pretend host that can take the writer back (close-host.mjs): Done, Save, and Discard changes…, the
+// editor in the host's dialog (&context=page: a page of the host's, Done reading "Back"; &context=inline: in a form).
+const closeDemo = closeHostOn() ? closeHost({ editor: () => window.draftEditor }) : null;
+
+window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getElementById('editor'), {
+  fullWindow: !closeDemo,
   label: 'draft.inator',
   ...(header && { header }),   // the GitHub Pages note, and with ?host=items the host's own controls, above the text
   ...(hostItems && { toolbar: { items: hostToolbarItems(notice) } }),   // ?host=items: the host's own buttons and menu items
@@ -247,7 +253,7 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
   ...(new URLSearchParams(location.search).get('mode') === 'comment' && { mode: 'comment' }),
   // Save: the demo's stand-in for a host's save (nothing is sent; ?save=host says how much a real save would change),
   // refused with `conflict` after File → Simulate someone else's save, until the writer merges.
-  save: hostSave,
+  save: closeDemo ? closeDemo.save(hostSave) : hostSave,
   merge: {
     // Where the writer's text came from (the last save, or Ana's text last merged), and Ana's newest.
     fetch: async () => (site.text == null ? null : { base: site.mergedWith ?? lastSaved, theirs: site.text, label: 'Ana’s save (simulated)' }),
@@ -278,7 +284,8 @@ window.draftEditor = mountEditor(document.getElementById('editor'), {
       { label: 'In another paragraph (merges on its own)', run: editor => simulate(editor, 'elsewhere') },
       { label: 'In the sentence you changed (a conflict)', run: editor => simulate(editor, 'clash') },
       { label: 'Opening the members’ part to everyone', run: editor => simulate(editor, 'open-part') }
-    ] }]
+    ] }],
+    ...(closeDemo && closeDemo.file)   // ?host=close: close, context, and doneLabel, the pretend host's
   },
   // A host's own place to import from (the `import` option): File → Google Docs (sample)… stands in for a host's
   // Google Picker and Drive export (docs/import-google-docs.md), handing the editor a made-up Google Docs file

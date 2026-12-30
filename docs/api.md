@@ -28,6 +28,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `renderArticle(text, options)` | The article as the preview draws it, without an editor: `{ html, title, words, citations, figures, equations, comments, crossref, formatted, diagnostics, jsFigures, access, conceal }`, plus `compileError` if the citation compiler stopped. Options: `render`, `blocks`, `imageURL(path)` (null: shown as a note), `document` (settings, partial allowed), `refNames`, `math` (the KaTeX object itself, not `{ katex }`), `mathMacros`, `citations` (`{ compileHTML, cache, citationStyle }`), `hoverTitles` (`false`: no reference tooltips), `components` (`{ citation, figure }`, instead of `window.DraftForms`), `works` (instead of `window.DRAFT_WORKS`), `figures` (`{ renderers, cache, staticSVG, mode }`: live figures; one not yet drawn is a placeholder listed in `jsFigures`, `{ key, name, renderer, values, label, alt, tag }`, for the caller to draw), `comments` (`'strip'`, the default: comments taken out first and the HTML checked, a `CommentLeakError` thrown if anything would leak; `'mark'`: the editor preview's empty marker spans), `images` (next version: the `images` option's shape; an image the host lists or its `resolve` answers is drawn from that address, one it claims but can't give is shown as "not available from the app" and listed in the result's `missingImages`; see [images.js](#imagesjs)).. `access` (the reader: a value or values per condition, `{ audience: ['reviewer'] }`; `{access …}` passages are chosen for it first, after comments, by the one evaluator in [access.js](#accessjs), and its `conceal` applies: front-matter fields out, comments stripped even with `'mark'`; a passage that can't be read is left out and listed in the result's `access`, also in `crossref`; the result's `conceal` is what the copy conceals), `conditions` (the app's conditions: mountEditor's `access` option, or its `conditions` list; a text with passages and no conditions or context gets problems, never the passages as written). The result's `comments` is how many threads the text has |
 | `printDocument(text, settings, options)` | The article on paper, as one HTML document with its print stylesheet inlined, without an editor or a window (Node, a Worker, headless Chrome): `renderArticle`, then `printHTML` ([print.js](#printjs)). Options: `renderArticle`'s, plus `components` (`{ citation, figure }`, for a server with no `window.DraftForms`) and `works` (for the plain notes list), and `printHTML`'s (`title`, `lang`, `page`, `locale`, `urls`, `justify`, `runningHead`, `pageNumbers`, `notesHeading`, `referencesNumbered`, `css`, `articleClass`). It throws an `AccessError` when an access passage can't be read (no copy is made), and a copy that conceals `authors` or `running` prints no `{author}`. See [Printing and PDF](editor.md#printing-and-pdf) |
 | `concealFrontMatter(text, conceal)` | A page's front matter as a copy that conceals some of it gets it: `front-matter` takes it out; `authors` its `author`, `authors`, and `byline`; `field:<name>` that field. One it can't change key by key goes whole |
+| `textLabel(given)`, `DEFAULT_TEXT_LABEL` | The text pane's accessible name from the `textLabel` option: `given` trimmed when it has words, else `DEFAULT_TEXT_LABEL` (`'The article, in Markdown'`). Next version |
 | `bodyKind(body)` | `'html'` when most of a body is inside HTML elements, else `'markdown'` (the editor edits Markdown) |
 | `recoveryChoice(given, kept)` | What to do with a kept draft: `'none'`, `'same'`, `'offer'`, or `'offer-changed'` |
 | `notImageFile(src)` | Whether a figure source has a scheme of its own that isn't an image address (`js:chart`): such a source is never put in an `<img>` (the preview, the Figure form, Tidy view's card, and the caption review show a note instead). Paths and `http(s):`, `data:`, and `blob:` addresses are images. The host's `images` are asked first (next version): a retained id it knows (`asset:abc`) is drawn from its address, so `notImageFile` itself is unchanged |
@@ -39,7 +40,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `text` | `string` or `() => string \| Promise<string>` | The text to edit (the body, or the whole file with the Details panel) |
 | `render` | `(markdown) => html` | The preview's Markdown renderer. Must escape raw HTML |
 | `save` | `(text) => Promise<string \| void>` | Adds Save. The returned string is shown; a throw is shown (`code: 'conflict'` merges; `'forbidden'`, `'not-found'` say it can't be saved here) |
-| `done` | `(text) => void` | Adds Done |
+| `done` | `(text) => void` | Adds a quiet Done that hands the text over without saving (older; `file.close` replaces it, and wins when both are given) |
 | `reset` | `() => Promise<string>` | Adds File → Start again from the sample |
 | `meter` | `boolean` | The limit meter between the menus and the text, shown when the document has a limit ([document settings](document-settings.md#limits)). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
@@ -48,6 +49,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `toolbarStore` | `{ get(), set(layout \| null) }` (either may return a promise) | Where a writer's own toolbar layout is kept (View → Toolbar → Customize…; `layout` is `{ format: [ids], insert: [ids], view: [ids] }`, the buttons each row shows (a row left out is its default, so a layout kept before the view row existed shows the view row's defaults), in order, `'|'` for a divider; `null` is the default, after Restore defaults). Default: this browser's `localStorage`, under `draft-inator:toolbar`, one layout per person across documents ([editor.md](editor.md#commands-and-the-toolbar)) |
 | `toolbarRows` | `{ format?, insert?, view? }` | `false` leaves that row of buttons out altogether: not drawn, and not in View → Toolbar → Customize…. Its commands stay in their menu (and the palette). Default: all three rows ([editor.md](editor.md#commands-and-the-toolbar)) |
 | `label` | `string` | The badge. Default `'Editing'` |
+| `textLabel` | `string` | The editable text's accessible name, in the plain text box and Tidy view alike, kept when Tidy is turned off and on ("Notes"). Apart from `label` and the preview's name. Default `'The article, in Markdown'`; one with no words is ignored. Next version, additive ([data contract](data-contract.md#the-text-panes-name-next-version)) |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
@@ -65,7 +67,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `merge` | `{ fetch?, accepted?, extraItems?, onExtraItem? }` | `fetch({ reason, error, version, base, text, editor })` → `{ base?, theirs, label?, extraItems? }` or `null`; `accepted({ trigger, text, base, theirs, version })`; `extraItems({ trigger, editor })` → items `{ id, title, summary?, choices: [{ id, label }], chosen?, resolved? }`; `onExtraItem(id, choiceId, view)` → `{ chosen, resolved, summary }` |
 | `zones` | `(text) => Array<{ start, end, zone? , marker?, problem? }>` | Audience zones for merges (`accessZones` from access.js is a ready one) |
 | `zoneLabel` | `(name \| null) => string` | A zone's readers in words; `null` is text outside every zone |
-| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `revert`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`). `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button) is on with versions, a host's store included, and absent without them: see [Revert](versions-and-save.md#revert) |
+| `file` | object | File items: `new`, `open`, `importFile`, `importCitations`, `save`, `saveVersion`, `versions`, `revert`, `settings`, `print` (each `true`, `false`, or `(editor) => void`; `print` also takes `{ render?, page?, urls?, justify?, runningHead?, pageNumbers?, notesHeading?, referencesNumbered?, pages? }` (`pages: false`: never print the drawn pages), the editor's own Print set up: see [Printing and PDF](editor.md#printing-and-pdf)), `export` (`string[]` of `'markdown'`, `'html'`, `'pdf'`, or `true`/`false`), `more` (`[{ label, run(editor) }]` or `{ label, items }`). `revert` (File → Revert to last save, Revert to a named version ▸, and the head's Revert button) is on with versions, a host's store included, and absent without them: see [Revert](versions-and-save.md#revert). Next version, the close flow ([data contract](data-contract.md#closing-the-editor-next-version)): `close` (`async ({ reason: 'done' \| 'discard', text, savedSinceOpen }) => …`) makes the head's primary button **Done** (Save's own path, then `close`; a failed save keeps the editor open), Save secondary, and adds **Discard changes…** (asked first, a `before-discard` version kept, the opening text put back, then `close`); `context` (`'dialog'`, `'page'`, the default, or `'inline'`: in a dialog, Escape and a Close × close when nothing is unsaved and ask when something is), `doneLabel` (Done's words, such as `'Back'` or `'Save & close'`; at most 40 characters), and `discard` (`false`: no Discard changes…). Without `close`, nothing changes: see [Done, Save, and Discard](versions-and-save.md#done-save-and-discard) |
 | `openFiles` | `boolean` | `false`: no Import a file (older name) |
 | `import` | `{ sources: Array<{ id?, label, pick(editor) }>, commenters? }` | The host's own places to import from, each a File item after Import a file… (its `label`, such as `'Google Docs…'`). `pick(editor)` → a Promise of `{ name, docx: ArrayBuffer }`, `{ name, html }` (Google Docs' HTML), `{ name, markdown }`, or `null` (nothing chosen); the result goes through the same import as a file (suggestions asked about, Replace or Insert, the import review). draft never holds the credentials: see [Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source). `commenters: { aliases?: { [name]: personId }, prefixes?: { [prefix]: personId } }`: who an imported comment is from in the app's people (`attributeComment`, people.js): a name as Word or Google writes it, or a comment starting with a prefix such as `'XY:'` (the prefix leaves the words); the message keeps `actor: { id, kind: 'human' }`, and its name comes from `people` ([Comments](import-google-docs.md#comments)) |
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
@@ -104,6 +106,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `text` | Get: the whole text now. Set: replace it (a `'change'` with `source: 'api'`; with versions, a version before and after) |
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
+| `requestClose()` | Next version, with `file.close`: close as Escape and the head's Close do in a dialog (at once when nothing is unsaved, else the question: Keep editing, Discard changes, Done), for a host's own close button or its dialog's `cancel` event. Without `file.close`, nothing |
 | `pageView` | Get or set View → Layout: `'web'` or `'pages'` (only one the `pageView` option offers) |
 | `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
 | `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function). In Pages layout, or when the document has headers, footers, or numbering of its own, it prints the drawn pages ([Pages layout](editor.md#pages-layout)) |
@@ -211,7 +214,7 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
-(`VERSION_REASONS`: `merge`, and since Revert `before-revert` and `revert`), `name`, `base`, `restoredFrom`, `actor`, `sitting`, `words`, `size`, `added`,
+(`VERSION_REASONS`: `merge`, since Revert `before-revert` and `revert`, and next version `before-discard` and `discard`), `name`, `base`, `restoredFrom`, `actor`, `sitting`, `words`, `size`, `added`,
 `removed`, `spacing`, `removable`, `whyNot`, `sent`. Not sent when nothing new was made.
 
 **`'document'`** `{ changes, paths, document, settings }`: only the changed keys (`null`: removed), their dotted
@@ -734,6 +737,19 @@ with reason `revert`), `revertWhen(iso, { now, locale })` ("6:46 PM", "Yesterday
 as `whenLabel` writes it), `revertAt(iso, { now, locale })` ("at 6:46 PM", "yesterday at 6:46 PM", or "on Dec 24,
 6:46 PM"), and `revertQuestion(target, { now, locale })` → `{ question, note }` (the confirm's words).
 
+### close.js
+
+The close flow, pure ([Done, Save, and Discard](versions-and-save.md#done-save-and-discard)): `resolveClose(options)` →
+`{ on, close, context, doneLabel, discard, problems }` (what `file.close`, `file.context`, `file.doneLabel`, and
+`file.discard` turn on; `problems`, in words, for values it couldn't use), `CLOSE_CONTEXTS` (`dialog`, `page`,
+`inline`), `CLOSE_REASONS` (`done`, `discard`), `DONE_LABEL` (`'Done'`), `escapeAction({ on, context, dirty })` →
+`'ignore'`, `'close'`, or `'ask'` (only in a dialog; never closes over unsaved changes), `isDoneKey(event, mac)`
+(⌘Enter on a Mac, Ctrl+Enter elsewhere), `discardSummary({ opening, current, openedAt, now, locale })` → `{ changed,
+added, removed, newComments, commentChanges, line }` ("Your changes since 3:12 PM: 214 words added and 3 new
+comments."), `discardQuestion(summary, { versions })` → `{ question, note, recover }`,
+`planDiscard({ current, opening, versions })` (the steps: a `before-discard` version, the whole text replaced, a `discard` version), and
+`unsavedQuestion(summary, { doneLabel, discard })` → `{ question, note, choices, labels }` (Escape's question).
+
 ### file-menu.js
 
 `resolveFileMenu(options)` (what File holds, `revert` included), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,
@@ -846,7 +862,7 @@ as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a 
 default buttons added since it was saved: `withNewDefaults(row, list, defaults, { has, extra })`, `toolbarDefaults({ extra })` (the default rows' buttons now),
 `toolbarKnown({ extra })` (every button Customize toolbar can offer), and `ROW_ADDITIONS`, the buttons a layout from
 before `defaults` gets), `defaultToolbarLayout({ has, extra })`, `createToolbarStore(host, { storage, key })` (the `toolbarStore` option, else `localStorage`, else memory: `get()`, `set(layout | null)`), and
-`createCommandRegistry({ fallback })` (one editor's commands: `get`, `list`, `bind(id, { run, isEnabled, isChecked
+`FILE_COMMAND_DEFS` (Done, Save, and Discard changes…: `{ id, label, key?, title, file, head, menuOnly }`; the head's buttons and File take their labels and keys from it, the palette finds them in File, and Customize toolbar never offers them), `createCommandRegistry({ fallback })` (one editor's commands, File's three included: `get`, `list`, `bind(id, { run, isEnabled, isChecked
 })`, `define(def, { family, group, on })` for a host's command in a group of the layout (`family: null`: in no row or
 Format and Insert menu; a host's toolbar items are `host:<id>`), `remove(id)` (an added command only), `extra()`,
 `run`, `isEnabled`, `isChecked`). `SYNONYMS` (other words for commands, by id, for the command palette: `rule` is also "hr", "line",
@@ -901,7 +917,9 @@ commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (t
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered). The arrangement keys:
 `layoutShortcut(event, mac)` (`{ toggle: true }`, `{ layout }`, or `null`; `event` may carry `altGraph`),
 `layoutKeyNames(mac)` (as the menu shows them), `toggleLayout(current, offered, back)` (where ⌘\ goes; `back` is the
-last two-pane arrangement), and `toggleLabel(offered)` (the toggle's menu name).
+last two-pane arrangement), and `toggleLabel(offered)` (the toggle's menu name). `shownBlocks({ cite, figure, insert, citations, figures })`
+says which blocks the preview's citation note and the status line's counts speak of: a block the editor has whose
+Insert item is on, or one already in the text (returns `{ citations, figures }`, each `true` or `false`).
 
 ## Internal modules
 

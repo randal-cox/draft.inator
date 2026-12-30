@@ -120,6 +120,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `done(text)` | Adds a Done button, to leave the editor | None |
 | `reset()` | Adds File → Start again from the sample; loads the text it returns | None |
 | `label` | The badge at the top left | `'Editing'` |
+| `textLabel` | The editable text's accessible name, in the text box and Tidy view ("Notes") | `'The article, in Markdown'` |
 | `previewClass` | Your article class on the preview, so it looks like your pages; your styles win | None |
 | `fullWindow` | Fill the window (or the element's box) with no frame, instead of a framed box | `false` |
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
@@ -217,6 +218,43 @@ Saving is yours. draft.inator never decides where text goes.
   (300 ms, or `changeDelay`) before it reports. For a Save button that lights up at the first keystroke, listen for
   `'input'`, which comes at once.
 
+### Done and Discard: taking the writer back (next version)
+
+When your app can take the writer back (close a dialog, go back to a list), pass `file.close`. The head's primary
+button becomes **Done**: it saves exactly as Save does, then calls your `close`. **Save** stays, secondary, for
+"save and keep editing"; **Discard changes…** goes back to the text as it was opened (asked first; with versions, what
+the writer had is kept as a version), then calls your `close`. Without `close` nothing changes.
+
+```js
+const editor = mountEditor(dialogBody, { text, save,
+  file: {
+    context: 'dialog',            // 'page' (default) or 'inline'
+    doneLabel: 'Save & close',    // or 'Back' in a page; default 'Done'
+    close: async ({ reason, text, savedSinceOpen }) => {
+      // reason 'done': saved (or nothing to save). reason 'discard': `text` is the opening text; if
+      // savedSinceOpen, your copy is the last save and you may write `text` back.
+      dialog.close();
+    }
+  }
+});
+// In a <dialog> of yours, Escape is the editor's: it closes when nothing is unsaved, and asks when something is.
+dialog.addEventListener('cancel', e => { e.preventDefault(); editor.requestClose(); });
+```
+
+- **Done** never closes over a failed save: a refusal from your `save` (or Save's own checks) keeps the editor open
+  with the error, and so does typing that arrived while saving. With nothing unsaved it calls `close` without calling
+  `save` or making a version. Pressing it twice, or ⌘S meanwhile, never writes or closes twice. If `close` throws, the
+  editor stays and says "Not closed: …".
+- **`context`**: `'dialog'` adds a Close (×) at the end of the head and makes Escape ask (only with unsaved changes);
+  `'page'` and `'inline'` leave Escape to your page. `doneLabel: 'Back'` suits a page.
+- **`discard: false`** hides Discard changes….
+- With **`file: { save: false }`** (your own Save), Done calls `close({ reason: 'done', text })` and you save there.
+- The older `done(text)` option (a quiet Done that only hands the text over) still works; `file.close` wins when both
+  are given.
+
+Details and the reasons: [Done, Save, and Discard](versions-and-save.md#done-save-and-discard). Try it in the demo
+with `?host=close`.
+
 ### The File menu
 
 The `file` option decides what File holds. An item turned off is absent, not grayed. Each key is `true` (the editor's
@@ -242,6 +280,7 @@ mountEditor(el, { text, render, save,
 | `save` | Save | On with `save` or versions |
 | `saveVersion` | Save a named version… | On with versions |
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
+| `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes… | Next version; absent unless you pass `close` (above) |
 | `settings` | Document settings… | On |
 | `export` | Export ▸ Markdown, HTML, PDF | `['markdown', 'html', 'pdf']` |
 | `print` | Print… (⌘P in the editor) | On: the article on paper. `false` also removes the editor's print stylesheet and ⌘P; your function replaces it; `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` sets it up ([Printing and PDF](editor.md#printing-and-pdf)) |
@@ -591,6 +630,7 @@ editor, except Save, Find, and the arrangement keys, which also work with nothin
 | Keys | Does | Where it listens | To turn it off |
 |---|---|---|---|
 | ⌘S | Save | The document: a press inside the editor or its dialogs, or with nothing focused when the page has one editor | `file: { save: false }` (or don't pass `save` or `versions`) |
+| ⌘Enter | Done (save, then your `close`) | The window, in the capture phase (ahead of the text pane): inside the editor, or with nothing focused when the page has one editor; not while one of its dialogs is open | Absent unless you pass `file.close` |
 | ⌘F, ⌘G, ⇧⌘G | Find…; next and previous match | The window, in the capture phase (before your page and the browser): inside the editor, or with nothing focused when the page has one editor; not while one of its modal dialogs is open | `edit: { find: false }` or `edit: false` |
 | ⌘\, ⌥⌘1 to ⌥⌘4 | Write only and back; Side by side, Stacked, Write only, Preview only | The document, as ⌘S; AltGr is left alone; only arrangements `layouts` offers | `layoutKeys: false` |
 | ⌘+ (⌘=), ⌘−, ⌘0 | Zoom the pane with focus (or under the pointer) in, out, back to 100%: the editor's type, never the page | The window, in the capture phase, only for a press inside the editor (not while a modal dialog is open); everywhere else, and with nothing focused, they stay the browser's page zoom | `zoomKeys: false` |
@@ -603,7 +643,7 @@ editor, except Save, Find, and the arrangement keys, which also work with nothin
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
 | Shift+F10, the menu key | The context menu at the caret (a right-click opens it at the pointer; Alt or Option with a right-click gives the browser's) | The text pane | `contextMenu: false` |
 | Alt+Shift+Arrow | Move the chip after the caret | Tidy view | Not configurable |
-| Escape | Leave Plain, then focus mode; close a menu, dialog, panel, or the Find window | The document while Plain or focus mode is on; otherwise the editor | Not configurable |
+| Escape | Leave Plain, then focus mode; close a menu, dialog, panel, or the Find window. With `file.close` and `context: 'dialog'`, when none of those is open: close the editor, asking first if anything is unsaved | The document while Plain or focus mode is on; otherwise the editor | Not configurable; the close only with `context: 'dialog'` |
 | ⌘N, ⌘O | Not taken | | |
 | Arrows, Home, End, Enter, Space | The menu bar and menus (a real ARIA menu bar) | The menu bar | |
 | Arrows (Shift for bigger steps), Enter | Move a dialog by its title bar; resize it by its corner grip (Enter puts back its size) | A dialog's title bar or grip | |
@@ -611,7 +651,7 @@ editor, except Save, Find, and the arrangement keys, which also work with nothin
 | Tab, Enter, Alt+R, Alt+C | Move through cells; row and column menus | The table dialog | |
 
 Your own page's shortcuts keep working whenever focus is outside the editor; inside it, ⌘B, ⌘I, ⌘K, ⌘E, ⌘M, ⌘⌥M,
-⌘S, ⌘P, ⌘F, ⌘G, ⌘\, ⌥⌘1 to ⌥⌘4, ⇧⌘F, and the zoom keys are taken (`preventDefault`).
+⌘S, ⌘P, ⌘F, ⌘G, ⌘\, ⌥⌘1 to ⌥⌘4, ⇧⌘F, and the zoom keys are taken (`preventDefault`), and ⌘Enter with `file.close`.
 
 **Why the zoom keys are ⌘+, ⌘−, and ⌘0, and only inside the editor.** Inside the editor a writer who presses ⌘+ wants
 bigger text where they are writing, not a bigger menu bar, so the editor takes the keys there and zooms that pane with

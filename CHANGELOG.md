@@ -2,6 +2,51 @@
 
 ## Unreleased
 
+- **Done, Save, and Discard: the editor's close flow** (Randal, 30 Dec 2026; **data contract, additive, Randal's to
+  merge**: "Closing the editor"). A host that can take the writer back passes `file.close(async ({ reason, text,
+  savedSinceOpen }) => …)`, with `file.context` (`'dialog'`, `'page'`, or `'inline'`), `file.doneLabel`, and
+  `file.discard`. The head's primary button becomes **Done** (⌘Enter): it saves through Save's own path, then calls
+  `close({ reason: 'done', text })`; nothing unsaved means no write and no version; a failed save, or typing during
+  the save, keeps the editor open; repeated presses never write or close twice. **Save** stays, secondary, and saves
+  and stays (⌘S). **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
+  ("Your changes since 3:12 PM: 214 words added and 3 new comments."), keeps a `before-discard` version (never
+  pruned), restores the opening text, and calls `close({ reason: 'discard', text })`. In a dialog, Escape and a Close
+  (×) close when nothing is unsaved and ask (Keep editing, Discard changes, Done) when something is;
+  `editor.requestClose()` does the same for a host's own control. Done, Save, and Discard are defined once in the
+  command registry (`FILE_COMMAND_DEFS`), for the head, File, and the palette. Without `close`, nothing changes.
+  Covers test.inator's #200 ("Save & close" beside Save: `doneLabel: 'Save & close'`) and #204. New pure
+  `src/editor/close.js`; demo `?host=close` (`&context=page`, `&context=inline`); tests: `test/close.test.js` and
+  `test/browser/close.check.cjs`.
+
+- **`./bin/serve` says less.** A run prints only "#N title (commit)", what to look for, and the address with "(Ctrl+C
+  to stop)"; a clean Ctrl+C prints nothing. The step lines ("Opening the page…", "Fetching…", "Ready.", "Serving
+  <folder>", "Back on main.") come back with `-v` or `--verbose`. Problems and warnings print as before, and GitHub out
+  of reach now says so. `bin/setup` is silent from `bin/serve` when nothing is missing (it still asks before
+  installing); `scripts/serve.js` prints just the address (`-v` or `DRAFT_VERBOSE=1` for the old lines). Tooling only.
+
+- **A host can name the editable text** (#202, from test.inator; a new option, for Randal to approve). mountEditor's
+  `textLabel` (such as `'Notes'`) is the accessible name of the control a writer types in, in the plain text box and
+  in Tidy view alike, and kept when Tidy is turned off and on. It is apart from the badge (`label`) and the preview's
+  name; without it the name is "The article, in Markdown", as before. Recorded, additively, in
+  [data-contract.md](docs/data-contract.md#the-text-panes-name-next-version) and [api.md](docs/api.md). Changes nothing
+  a block reads or writes. The notes demo (`demo/notes/`) uses it, with `?tidy=on` for Tidy view. Tests:
+  `test/text-label.test.js` and `test/browser/notes.check.cjs`.
+
+- **The preview and status line follow the blocks a host turns off** (#201, from test.inator). An editor with the
+  citation block off (`blocks` leaves it out), or with Insert → Citation off and no citations in the text, no longer
+  shows the preview's citation setup note or "0 citations" in the status line; the same for figures. The word count
+  always stays, and a citation already in the text is still counted. A citation compiler that stops is still said
+  wherever the citation block is on. Changes nothing a block reads or writes, and adds no option. New
+  `shownBlocks` (src/editor/offered.js); a notes editor to try, `demo/notes/`. Tests: `test/offered.test.js` and
+  `test/browser/notes.check.cjs`.
+
+- **`./bin/serve <number>` prints what to look for.** Before the server starts, it shows "What to look for in #N:
+  title" and the bullets under the pull request's `## Try it` (or `## What to look for`) section, wrapped to the
+  terminal, with Markdown emphasis and backticks taken out; without them, one line says the pull request doesn't list
+  any. New `.github/pull_request_template.md` carries the section; [AGENTS.md](AGENTS.md),
+  [serve-recipe.md](docs/serve-recipe.md), and [try-a-pull-request.md](docs/try-a-pull-request.md) describe it.
+  Tooling only: changes nothing a block reads or writes.
+
 - **Bold, Italic, and the other inline wraps leave spaces outside the markers** (#198). A selection's leading and
   trailing spaces, and a heading's `# ` marker, are no longer wrapped, so Bold on `# Review note` with the space chosen
   gives `# **Review note**`, not literal stars. Spaces inside the selection stay inside; a selection of only spaces

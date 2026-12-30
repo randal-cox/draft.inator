@@ -1004,12 +1004,39 @@ value is read each time (a host's roster may change), and nothing is written int
 editing now, kept on versions and comment messages) and not `people` (avatars for comments). On a server, pass
 `author` to `printDocument` or `printHTML` as before.
 
+## The text pane's name (next version)
+
+Additive (test.inator's #202; proposed, Randal's to approve). `mountEditor`'s `textLabel` (a string) is the accessible
+name of the control a writer types in: the plain text box, or Tidy view's editing area, which keeps it when Tidy is
+turned off and on. A host that embeds the editor for something other than an article names it for its context
+("Notes"). It is apart from `label` (the badge) and from the preview's name ("Preview"), and nothing is written into
+the page. Without it, or with a string of only spaces, the name is "The article, in Markdown", as before.
+
 ## Read-only history (next version)
 
 Additive (docs.inator's 0015; proposed, Randal's to approve): `versions: { store, readOnly: true }`. The Versions
 panel, Compare versions…, and Who wrote what read the host's store; the editor never calls its `add`, so the host's
 revisions stay the one history. Restore calls the store's `restore(id, { text })` when it has one, else replaces the
 text as one Undo step for the host's Save to keep. See [versions and Save](versions-and-save.md#read-only-history-next-version).
+
+## Closing the editor (next version)
+
+Additive (Randal, 30 Dec 2026; Randal's to approve). A host that can take the writer back passes, in mountEditor's
+`file` option:
+
+| Key | Value | Default |
+|---|---|---|
+| `close` | `async ({ reason, text, savedSinceOpen }) => …`, awaited; a rejection keeps the editor open and says why | None: without it, nothing below applies and only Save shows, as before |
+| `context` | `'dialog'`, `'page'`, or `'inline'`: where the host shows the editor | `'page'` |
+| `doneLabel` | Done's words, 1 to 40 characters (`'Back'`, `'Save & close'`) | `'Done'` |
+| `discard` | `false` hides Discard changes… | On with `close` |
+
+`reason` is `'done'` (the text was saved through the host's `save`, or there was nothing to save) or `'discard'`
+(the text is the one the editor opened with; where versions are on, what the writer had is kept as a version first).
+`savedSinceOpen` says whether a Save reached the host's `save` during this sitting. Versions gain two reasons,
+`before-discard` (never pruned) and `discard`; a host's own store receives them like any other. `editor.requestClose()`
+lets a host's own close control (or its dialog's `cancel` event) ask as Escape does. Nothing a block reads or writes
+in a page changes. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard).
 
 ## What the host keeps at save (0.5.0)
 
@@ -1324,6 +1351,12 @@ problems.
   stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
   passes none of them sees no change.
 
+- Next version (additive, Randal, 30 Dec 2026; Randal's to approve): closing the editor. `file.close({ reason, text,
+  savedSinceOpen })` with `file.context`, `file.doneLabel`, and `file.discard`; `editor.requestClose()`; the version
+  reasons `before-discard` and `discard`. Above, "Closing the editor". A host that passes no `close` sees no change.
+
+- Next version (additive, test.inator's #202, Randal's to approve): `mountEditor`'s `textLabel`, the editable text's
+  accessible name (above, "The text pane's name"). Without it, the name is as before.
 - 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
   U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
   `nobreak`; and `{break line}`, `{break line N}`, `{break line Npt}`, and `{break line Nem}`, with `spacesToText`,

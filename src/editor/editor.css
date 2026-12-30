@@ -2,7 +2,7 @@
    Colors are --di- tokens: a site can set them on .di-editor to match itself. Preview text styles use :where(), so a
    site's own article class (the previewClass option) wins. */
 .di-editor {
-  --di-bg: #fbfaf7; --di-surface: #ffffff; --di-ink: #1d1b18; --di-muted: #5d5850; --di-line: #d9d4ca;
+  --di-bg: #fbfaf7; --di-surface: #ffffff; --di-ink: #1d1b18; --di-muted: #5d5850; --di-line: #d9d4ca; --di-danger: #a3261b; --di-danger-ink: #fff;
   --di-accent: #7a2e1f; --di-accent-ink: #ffffff; --di-focus: #1f5fbf; --di-mark: #fff1b8; --di-error: #b3261e; --di-warn-bg: #fff4d6; --di-warn-ink: #6b3d00; --di-warn-line: #c27a00;
   --di-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --di-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -19,12 +19,12 @@
 }
 @media (prefers-color-scheme: dark) {
   .di-editor:not([data-di-theme="light"]) {
-    --di-bg: #171614; --di-surface: #201f1c; --di-ink: #ece8e1; --di-muted: #a8a196; --di-line: #3a3732;
+    --di-bg: #171614; --di-surface: #201f1c; --di-ink: #ece8e1; --di-muted: #a8a196; --di-line: #3a3732; --di-danger: #ff9b8c; --di-danger-ink: #171614;
     --di-accent: #e39a7f; --di-accent-ink: #1b1210; --di-focus: #8ab4ff; --di-mark: #5a4a12; --di-error: #ffb4ab; --di-warn-bg: #3a2a08; --di-warn-ink: #ffd88a; --di-warn-line: #e0a030; color-scheme: dark;
   }
 }
 .di-editor[data-di-theme="dark"] {
-  --di-bg: #171614; --di-surface: #201f1c; --di-ink: #ece8e1; --di-muted: #a8a196; --di-line: #3a3732;
+  --di-bg: #171614; --di-surface: #201f1c; --di-ink: #ece8e1; --di-muted: #a8a196; --di-line: #3a3732; --di-danger: #ff9b8c; --di-danger-ink: #171614;
   --di-accent: #e39a7f; --di-accent-ink: #1b1210; --di-focus: #8ab4ff; --di-mark: #5a4a12; --di-error: #ffb4ab; --di-warn-bg: #3a2a08; --di-warn-ink: #ffd88a; --di-warn-line: #e0a030; color-scheme: dark;
 }
 /* A site hides the box with the hidden attribute; that must win over display: flex above. */
@@ -42,6 +42,15 @@
 .di-editor button:disabled { opacity: .45; cursor: default; }
 .di-editor .di-primary { background: var(--di-accent); border-color: var(--di-accent); color: var(--di-accent-ink); }
 .di-editor .di-quiet { background: transparent; color: var(--di-accent); border-color: var(--di-accent); }
+/* The close flow (close.js): Discard changes… and the dialog's Close (×) are quiet, borderless, and muted until hovered
+   or focused; Discard changes in its confirm is marked as the one that loses words (and says so in its text). */
+.di-editor .di-subtle { background: transparent; border-color: transparent; color: var(--di-muted); font-weight: 500; }
+.di-editor .di-subtle:hover:not(:disabled), .di-editor .di-subtle:focus-visible { color: var(--di-ink); border-color: var(--di-line); }
+.di-editor .di-close-x { font-size: 1.15rem; line-height: 1; padding: .2rem .5rem; }
+.di-editor .di-danger { background: transparent; color: var(--di-danger, #a3261b); border-color: currentColor; }
+.di-editor .di-primary.di-danger { background: var(--di-danger, #a3261b); border-color: var(--di-danger, #a3261b); color: var(--di-danger-ink, #fff); }
+.di-editor button[aria-busy=true] { cursor: progress; }
+@media (forced-colors: active) { .di-editor .di-subtle { border-color: ButtonText; } }
 .di-editor input[type=text], .di-editor input[type=number], .di-editor select, .di-editor textarea {
   width: 100%; font: inherit; color: var(--di-ink); background: var(--di-bg); border: 1px solid var(--di-line); border-radius: 6px; padding: .4rem .55rem;
 }
