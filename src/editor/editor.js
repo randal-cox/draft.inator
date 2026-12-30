@@ -22,6 +22,7 @@ import { splitFrontMatter } from './frontmatter.js';
 import { drawDetails, checkDetails, applyDetail } from './details.js';
 import { isGoogleDocsHTML, googleDocsToMarkdown } from './gdocs-html.js';
 import { tidySource } from './tidy.js';
+import { inlineWrap } from './inline-wrap.js';
 import { findSpaces, spaceHTML, findBreakLines, lineBreakHTML, LINE_BREAK_CSS, findLineBreaks, findTypoChars, typographicChips, typographicMarks, SPECIAL_INSERTS, SPACE_KINDS, HYPHEN_KINDS } from './spaces.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.js';
@@ -1850,7 +1851,14 @@ export function mountEditor(root, options = {}) {
     if (big != null) aroundBig(BIG_CHANGES[why] || 'paste', big);
     return range;
   }
+  // Inline emphasis: the markers go around the words chosen, not the spaces at its ends or a heading's `# ` (#198).
   function wrap(before, after, placeholder) {
+    const { selectionStart: a, selectionEnd: b, value } = source;
+    const w = inlineWrap(value, a, b, before, after, placeholder);
+    replace(w.start, w.end, w.text, w.select);
+  }
+  // A code span keeps its selection whole: its spaces are its own.
+  function wrapCode(before, after, placeholder) {
     const { selectionStart: a, selectionEnd: b, value } = source;
     const inner = value.slice(a, b) || placeholder;
     replace(a, b, before + inner + after, [before.length, before.length + inner.length]);
@@ -2074,7 +2082,7 @@ export function mountEditor(root, options = {}) {
   const COMMANDS = {
     bold: () => wrap('**', '**', 'bold text'),
     italic: () => wrap('*', '*', 'italic text'),
-    code: () => wrap('`', '`', 'code'),
+    code: () => wrapCode('`', '`', 'code'),
     link: () => { const { selectionStart: a, selectionEnd: b, value } = source; const t = value.slice(a, b) || 'link text';
       replace(a, b, `[${t}](https://)`, [t.length + 3, t.length + 11]); },
     heading: () => prefixLines('## '),

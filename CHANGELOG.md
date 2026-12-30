@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Bold, Italic, and the other inline wraps leave spaces outside the markers** (#198). A selection's leading and
+  trailing spaces, and a heading's `# ` marker, are no longer wrapped, so Bold on `# Review note` with the space chosen
+  gives `# **Review note**`, not literal stars. Spaces inside the selection stay inside; a selection of only spaces
+  keeps them and puts the placeholder after; one Undo step as before. Code spans are unchanged. Changes nothing a
+  block reads or writes. New pure `src/editor/inline-wrap.js`; tests: `test/inline-wrap.test.js`.
+
 - **Zoom, per pane** (View → Zoom ▸: Zoom in ⌘+ or ⌘=, Zoom out ⌘−, Actual size ⌘0; roadmap 0.6.1). The text pane and
   the preview each have their own size, 80% to 200% in steps of 10%, set as CSS custom properties (`--di-text-zoom`,
   `--di-preview-zoom`), never the browser's zoom; kept for the session. The keys zoom the pane with focus (a click
