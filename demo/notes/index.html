@@ -13,8 +13,9 @@
     <h1>A notes editor</h1>
     <p>The editor as a host embeds it for short notes: the text alone, citations and figures turned off, set by
       mountEditor's options and nothing else (notes.mjs). The preview has no citation setup note, and the status line
-      gives the words without "0 citations · 0 figures".
-      <a href="?blocks=on">With citations and figures on</a> · <a href="./">Off</a></p>
+      gives the words without "0 citations · 0 figures". The text is named "Notes" for a screen reader (the
+      <code>textLabel</code> option), in the plain text box and in Tidy view.
+      <a href="?blocks=on">With citations and figures on</a> · <a href="./">Off</a> · <a href="?tidy=on">Tidy view</a></p>
     <div id="editor"></div>
   </main>
   <script src="../../src/editor/forms.js"></script>

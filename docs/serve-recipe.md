@@ -36,11 +36,21 @@ Try page: /demo/editor/?sample=columns
 ```
 
 `bin/serve` reads it from GitHub's API, opens the `Try page:` (the line is read wherever it is in the description),
-and, just before the server starts, prints the bullets under `## Try it` (or `## What to look for`) in the terminal:
-a bold heading "What to look for in #N: title", then the bullets wrapped to the terminal's width, with Markdown
-emphasis and backticks taken out. The pull request template carries the section, so authors (human or agent) fill it
-in. Without a `Try page:` line it opens the project's front page; without bullets it prints one line saying the pull
-request doesn't list what to look for.
+and, just before the server starts, prints the bullets under `## Try it` (or `## What to look for`) in the terminal,
+wrapped to its width, with Markdown emphasis and backticks taken out. The pull request template carries the section,
+so authors (human or agent) fill it in. Without a `Try page:` line it opens the project's front page; without bullets
+it prints one line saying the pull request doesn't list what to look for. A whole run looks like this:
+
+```text
+#203 Access follow-ups: leak fixes, dialog focus, and #195, #196, #197 (595572f)
+
+What to look for:
+  - In the Access bar over the preview, pick Audience: Reviewer and open both
+    disclosures under its note: …
+  - Delete every {access …} passage: the Access bar hides.
+
+http://localhost:4321/demo/editor/?sample=access   (Ctrl+C to stop)
+```
 
 ## Design rules (each one is there because something went wrong without it)
 
@@ -55,8 +65,11 @@ request doesn't list what to look for.
 - **Only this repository.** A pull request from a fork is someone else's code, so don't run it this way. Korazon
   Research's version checks and refuses those; draft's says so in its usage notes.
 - **Local only.** The server listens on `127.0.0.1`, refuses paths outside the repository, and never serves `.git`.
-- **Speak plainly.** Each step prints one short line ("Fetching pull request #174 from GitHub…", "Back on main."),
-  and any command it suggests is copy-pasteable in zsh: URLs with `?` come out quoted.
+- **Say only what matters.** A run prints what is shown, what to look for, and the address; a clean Ctrl+C prints
+  nothing. Problems and warnings still print, briefly: uncommitted changes, a branch gone from GitHub (so it shows
+  main), GitHub out of reach, something setup needs. `-v` (or `--verbose`) brings back a line per step ("Fetching pull
+  request #174 from GitHub…", "Back on main."). Any command it suggests is copy-pasteable in zsh: URLs with `?` come
+  out quoted.
 - **Private repositories:** the description is read with `gh api` (signed in once with `gh auth login`) before
   falling back to an unsigned request, which only works for public repositories.
 

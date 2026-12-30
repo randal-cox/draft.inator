@@ -6,7 +6,8 @@
 #
 # On a Mac it offers to install anything missing with Homebrew, and offers to install Homebrew first if it isn't
 # there. It always asks before installing; nothing is installed silently. On Linux and Windows it says what to
-# install. ./bin/serve runs this for you, so you rarely need to run it by hand.
+# install. ./bin/serve runs this for you, so you rarely need to run it by hand; from there it says nothing when
+# nothing is missing (./bin/serve -v, or DRAFT_VERBOSE=1, makes it say "Ready.").
 set -euo pipefail
 cd "${DRAFT_ROOT:-$(dirname "$0")/..}"   # ./bin/serve runs a copy of this from outside the repository
 
@@ -70,4 +71,7 @@ if (( dev )); then
   fi
 fi
 
-say "Ready. ./bin/serve <branch> [page] opens a branch's demos; npm test runs the tests."
+# Quiet when ./bin/serve runs it (it sets DRAFT_ROOT) and nothing was missing, unless asked to be verbose.
+if [[ -z "${DRAFT_ROOT:-}" || -n "${DRAFT_VERBOSE:-}" ]]; then
+  say "Ready. ./bin/serve <branch> [page] opens a branch's demos; npm test runs the tests."
+fi

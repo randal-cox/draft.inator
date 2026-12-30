@@ -88,6 +88,20 @@ export const COMMAND_DEFS = Object.freeze([
 ].map(d => Object.freeze(d)));
 
 /**
+ * The commands that finish or keep a sitting, defined here as the Format and Insert ones are, so the head's buttons,
+ * File, and the command palette (which reads the menus as drawn) share one label and one key. Not in a family: never
+ * a row button, so Customize toolbar leaves them out (`menuOnly`); the head holds them (`head`). `file`: a File
+ * command, whose key editor.js binds itself (⌘S from anywhere in the editor, ⌘Enter for Done), never the text pane's.
+ * Done and Discard changes… are there only when the host passes `file.close` (close.js); Done's label is the host's
+ * `file.doneLabel` where given. docs/versions-and-save.md, "Done, Save, and Discard".
+ */
+export const FILE_COMMAND_DEFS = Object.freeze([
+  { id: 'done', label: 'Done', key: 'Enter', file: true, head: true, menuOnly: true, title: 'Save, then go back' },
+  { id: 'save', label: 'Save', key: 'S', file: true, head: true, menuOnly: true, title: 'Save and keep editing' },
+  { id: 'discard', label: 'Discard changes…', file: true, head: true, menuOnly: true, title: 'Go back to the text as it was when you opened it, then close' }
+].map(d => Object.freeze(d)));
+
+/**
  * Other words for commands, for the command palette (palette.js): typing one finds the command ("hr" or "line" finds
  * Horizontal rule, "word" finds Count…). By command id, for the Format and Insert commands above and for the menubar's
  * own (File, Edit, View, Tools). Words only: they change nothing a menu or a button shows.
@@ -123,7 +137,8 @@ export const SYNONYMS = Object.freeze({
   count: ['word', 'word count', 'words', 'characters', 'length', 'statistics'], comments: ['threads', 'discussion', 'review'],
   'compare-versions': ['diff', 'changes', 'compare'], 'who-wrote-what': ['authorship', 'blame', 'authors'],
   'check-cues': ['citations', 'cues'], 'layout-toggle': ['preview', 'side by side'], 'view-web': ['web page'], 'view-pages': ['print layout', 'pagination'],
-  palette: ['commands', 'search menus', 'actions']
+  palette: ['commands', 'search menus', 'actions'],
+  done: ['close', 'finish', 'save and close', 'back', 'exit'], discard: ['throw away', 'cancel changes', 'abandon', 'revert all', 'close without saving']
 });
 
 const R = 'row', M = 'menu', C = 'context';
@@ -462,7 +477,7 @@ export function createToolbarStore(host, { storage = globalThis.localStorage, ke
  * `remove(id)` takes an added command away again (never one of the editor's own).
  */
 export function createCommandRegistry({ fallback = () => {} } = {}) {
-  const cmds = new Map(COMMAND_DEFS.map(d => [d.id, { ...d, group: null }]));
+  const cmds = new Map([...COMMAND_DEFS, ...FILE_COMMAND_DEFS].map(d => [d.id, { ...d, group: null }]));
   const extra = [];
   for (const name of ROWS) for (const x of familyCommands(name)) cmds.get(x.id).group = x.group;
   const api = {
