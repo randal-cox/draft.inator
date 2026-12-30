@@ -18,6 +18,11 @@
   `src/editor/close.js`; demo `?host=close` (`&context=page`, `&context=inline`); tests: `test/close.test.js` and
   `test/browser/close.check.cjs`.
 
+- **Redo is ⇧⌘Z (Ctrl+Shift+Z) in Tidy view whatever case the key reports.** With Caps Lock on, or a key sent as
+  "z" with Shift held, CodeMirror's keymap read Shift+Z as plain Z and ran Undo: Redo after Undoing a Revert brought
+  back the text as opened, not the reverted text. The history was right; the key was read wrong. Tests:
+  `test/browser/revert.check.cjs` (Redo after Undoing a Revert, Chromium and WebKit).
+
 - **`./bin/serve` says less.** A run prints only "#N title (commit)", what to look for, and the address with "(Ctrl+C
   to stop)"; a clean Ctrl+C prints nothing. The step lines ("Opening the page…", "Fetching…", "Ready.", "Serving
   <folder>", "Back on main.") come back with `-v` or `--verbose`. Problems and warnings print as before, and GitHub out
