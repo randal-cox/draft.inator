@@ -27,7 +27,7 @@ import { findSpaces, spaceHTML, findBreakLines, lineBreakHTML, LINE_BREAK_CSS, f
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
-import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel } from './offered.js';
+import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel, shownBlocks } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
 import { explainCitation, explainSlot, explainTable, explainFigure, explainRef, explainEquation, explainComment } from './explain.js';
 import { paletteEntries, createRecentStore, paletteShortcut } from './palette.js';
@@ -1030,7 +1030,8 @@ export function mountEditor(root, options = {}) {
     }),
     accessNote]) : null;
   const readPane = el('div', { class: 'di-pane di-read' }, [accessBar, preview].filter(Boolean));
-  const note = el('p', { class: 'di-note', text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
+  // Setup guidance for the host, shown only where citations are on (shownBlocks) and not yet formatted (render).
+  const note = el('p', { class: 'di-note', hidden: true, text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
   // Pages layout (paginate.js): the pages in a shadow root, so the print stylesheet styles them and nothing of the
   // editor's or the site's reaches them (adopted stylesheets: allowed under a strict CSP). A bar above says how many.
@@ -1729,8 +1730,13 @@ export function mountEditor(root, options = {}) {
     applyFigureWidths(preview);
     // Comments: the commented words highlighted (in the editor only), and their count in the status line.
     drawComments();
-    note.hidden = r.formatted;
-    if (r.compileError) { note.hidden = false; note.textContent = 'Citations show each work\'s note: the citation compiler stopped (' + r.compileError + ').'; }
+    // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too); citations
+    // and figures only where the editor has them on (shownBlocks: a notes editor without them says neither).
+    const wc = countWords(), line = wordCountLine(wc), th = wc.things;
+    const shown = shownBlocks({ cite, figure, insert: INSERT, citations: th.citations.count, figures: th.figures.count });
+    note.hidden = r.formatted || !shown.citations;
+    // A compiler that stopped is said wherever the citation block is on, whatever Insert offers.
+    if (r.compileError && cite) { note.hidden = false; note.textContent = 'Citations show each work\'s note: the citation compiler stopped (' + r.compileError + ').'; }
     title.textContent = (panel && typeof panel.values().title === 'string' && panel.values().title) || r.title;
     // Unresolved placeholders stay visible until someone finishes them (opens each and chooses its work).
     const kw = window.DRAFT_CITATION?.keyword || 'cite';
@@ -1739,15 +1745,13 @@ export function mountEditor(root, options = {}) {
     // Math that doesn't parse, references to missing labels, and labels used twice: counted, and listed on hover.
     const fix = r.crossref || [];
     const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-    // Words by the document's word count settings (wordcount.js), as Tools → Count… counts them; over a limit,
-    // "4,212 / 4,000 words", marked, and said once when it goes over.
-    const wc = countWords(), line = wordCountLine(wc);
+    // Words (counted above by the document's word count settings, wordcount.js); over a limit, "4,212 / 4,000 words",
+    // marked, and said once when it goes over.
     const metered = drawMeter(wc);
     if (line.over && overLimit === false && !metered) announce(`Over the word limit: ${line.said}.`);
     overLimit = line.over;
-    // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too).
-    const th = wc.things;
-    counts.textContent = `${line.text} · ${n(th.citations.count, 'citation')} · ${n(th.figures.count, 'figure')}` + (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : '') +
+    counts.textContent = line.text + (shown.citations ? ` · ${n(th.citations.count, 'citation')}` : '') + (shown.figures ? ` · ${n(th.figures.count, 'figure')}` : '') +
+      (th.equations.count ? ` · ${n(th.equations.count, 'equation')}` : '') +
       (unresolved ? ` · ${unresolved} unresolved` : '') + (fix.length ? ` · ${fix.length} to fix` : '');
     counts.title = [line.over && `${line.said}.`, ...fix.map(d => d.message)].filter(Boolean).join('\n');
     counts.classList.toggle('di-counts-warn', unresolved > 0 || fix.length > 0 || line.over);

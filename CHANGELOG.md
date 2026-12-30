@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+- **The preview and status line follow the blocks a host turns off** (#201, from test.inator). An editor with the
+  citation block off (`blocks` leaves it out), or with Insert → Citation off and no citations in the text, no longer
+  shows the preview's citation setup note or "0 citations" in the status line; the same for figures. The word count
+  always stays, and a citation already in the text is still counted. A citation compiler that stops is still said
+  wherever the citation block is on. Changes nothing a block reads or writes, and adds no option. New
+  `shownBlocks` (src/editor/offered.js); a notes editor to try, `demo/notes/`. Tests: `test/offered.test.js` and
+  `test/browser/notes.check.cjs`.
+
 - **`./bin/serve <number>` prints what to look for.** Before the server starts, it shows "What to look for in #N:
   title" and the bullets under the pull request's `## Try it` (or `## What to look for`) section, wrapped to the
   terminal, with Markdown emphasis and backticks taken out; without them, one line says the pull request doesn't list
   any. New `.github/pull_request_template.md` carries the section; [AGENTS.md](AGENTS.md),
   [serve-recipe.md](docs/serve-recipe.md), and [try-a-pull-request.md](docs/try-a-pull-request.md) describe it.
   Tooling only: changes nothing a block reads or writes.
+
 - **Bold, Italic, and the other inline wraps leave spaces outside the markers** (#198). A selection's leading and
   trailing spaces, and a heading's `# ` marker, are no longer wrapped, so Bold on `# Review note` with the space chosen
   gives `# **Review note**`, not literal stars. Spaces inside the selection stay inside; a selection of only spaces
