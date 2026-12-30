@@ -191,7 +191,9 @@ test('malformed, nested, misplaced, and near-miss passages are problems, located
     ['a {access audience:reviewer}S{access audience:reviewer}p{access end}', /given twice/],
     ['a {access audience:reviewer}S{access:otherwise}p{access end}', /Did you mean \{access otherwise\}\?/],
     ['{access-end}', /Did you mean \{access end\}\?/],
-    ['{access audience:reviewer}\nS {access end}\n{access end}', /goes on a line of its own/],
+    // One paragraph (Randal, 30 Dec 2026): the opener on its own line and the inline end are one inline passage, so the
+    // second end is an orphan, and the passage before it is left out with it.
+    ['{access audience:reviewer}\nS {access end}\n{access end}', /with no \{access …\} line before it/],
     ['{access audience:reviewer:"a" | audience:reviewer:"b"}', /given twice/],
     ['{access audience:reviewer:a}', /second colon|Quote the wording/],
     ['{access audience:reviewer:"a\n\nb"}', /runs past the end of its paragraph/],
@@ -621,4 +623,80 @@ test('document values (documentValues: true): read from the front matter, values
   const fix = findAccess('A {access audience:bob}b{access end}.', APP).problems[0].fix;
   assert.deepEqual(fix, { label: 'Add bob as an audience in this document', addValues: [{ condition: 'audience', value: 'bob' }] });
   assert.equal(findAccess('A {access audience:bob}b{access end}.', HOST).problems[0].fix, undefined);
+});
+
+// One rule for the form (Randal, 30 Dec 2026): markers inside one paragraph are inline, markers each on a line of their
+// own are a block, and anything else is `mixed`: left out of every copy, its opener a problem chip, with a fix that
+// puts each marker on a line of its own (and, where it can, one that joins the paragraphs). Every in-between state of
+// turning an inline passage into a block is one of the three.
+test('in-between states of an access passage: inline, block, or mixed with a fix, never unread', () => {
+  const states = {
+    'all inline': ['A {access audience:reviewer}r{access otherwise}o{access end} z.', 'inline'],
+    'opener on its own line, the rest inline in its paragraph': ['A.\n{access audience:reviewer}\nr {access otherwise}o{access end} z.', 'inline'],
+    'end on its own line in the paragraph': ['A {access audience:reviewer}r{access otherwise}o\n{access end}\nZ.', 'inline'],
+    'middle marker on its own line in the paragraph': ['A {access audience:reviewer}r\n{access otherwise}\no{access end} z.', 'inline'],
+    'every marker on its own line, one paragraph': ['A.\n{access audience:reviewer}\nr\n{access otherwise}\no\n{access end}\nZ.', 'block'],
+    'every marker on its own line, across paragraphs': ['A.\n\n{access audience:reviewer}\nr\n\nr2\n{access otherwise}\no\n{access end}\n\nZ.', 'block'],
+    'open inline, close on its own line in a later paragraph': ['A {access audience:reviewer}r\n\nr2\n{access end}\n\nZ.', 'mixed'],
+    'open on its own line, close inline in a later paragraph': ['A.\n\n{access audience:reviewer}\nr\n\nr2 {access end} z.', 'mixed'],
+    'open inline, middle on its own line in a later paragraph': ['A {access audience:reviewer}r\n\n{access otherwise}\no{access end} z.', 'mixed'],
+    'open on its own line, middle inline in a later paragraph': ['A.\n\n{access audience:reviewer}\nr\n\nso {access otherwise}o\n{access end}\n\nZ.', 'mixed'],
+    'open inline, a case on its own line in a later paragraph': ['A {access audience:reviewer}r\n\n{access audience:editor}\ne {access end} z.', 'mixed'],
+    'all inline, the end in a later paragraph': ['A {access audience:reviewer}r\n\nr2 {access end} z.', 'mixed'],
+    'open inline, every later marker on its own line in later paragraphs': ['A {access audience:reviewer}r\n\n{access otherwise}\no\n\n{access end}\n\nZ.', 'mixed']
+  };
+  for (const [name, [src, want]] of Object.entries(states)) {
+    const found = findAccess(src, HOST);
+    assert.equal(found.items.length, 1, `${name}: one passage`);
+    const it = found.items[0];
+    const form = it.mixed ? 'mixed' : it.kind;
+    assert.equal(form, want, name);
+    if (want !== 'mixed') {
+      assert.deepEqual(found.problems, [], `${name}: no problem`);
+      assert.doesNotMatch(accessText(src, P, HOST), /\{access|\br\b/, `${name}: the public copy has neither markers nor the reviewer's words`);
+      continue;
+    }
+    // Mixed: one located problem at the opener, the passage left out of every copy, never read as text.
+    assert.deepEqual(found.problems.map(p => p.code), ['mixed'], name);
+    const p = found.problems[0];
+    assert.equal(p.start, src.indexOf('{access'), `${name}: located at the opener`);
+    assert.match(p.message, /is (on a line of its own|inside a line), but .* A passage is inline \(every marker inside one paragraph\) or a block/, name);
+    assert.ok(it.bad, `${name}: bad`);
+    for (const ctx of [P, R, { audience: ['editor'] }]) {
+      const copy = resolveAccess(src, ctx, HOST);
+      assert.doesNotMatch(copy.text, /\{access|\br2?\b|\bo\b|\be\b/, `${name}: nothing of the passage in the copy`);
+      assert.throws(() => accessText(src, ctx, HOST), AccessError);
+    }
+    // The chips: the opener is a problem chip with the fix; every other marker is a chip too, marked bad.
+    const chips = accessChips(src, found);
+    const opener = chips.find(c => c.from <= p.start && c.to > p.start);
+    assert.ok(opener?.problem && opener.fix, `${name}: the opener is a problem chip with its fix`);
+    assert.equal(opener.fix.label, 'Put each marker on a line of its own');
+    assert.equal(chips.filter(c => /^access/.test(c.kind)).length, (src.match(/\{access/g) || []).length, `${name}: a chip per marker`);
+    assert.ok(chips.every(c => c.bad), `${name}: every chip is marked`);
+    // Each fix reads back as one passage of its form, with no problem, keeps every wording, and a second pass changes
+    // nothing (no fix is offered on what it wrote).
+    for (const fx of p.fixes) {
+      assert.equal(src.slice(fx.start, fx.end), fx.was);
+      const fixed = src.slice(0, fx.start) + fx.replace + src.slice(fx.end);
+      const back = findAccess(fixed, HOST);
+      assert.deepEqual(back.problems, [], `${name}: ${fx.label} reads back clean: ${JSON.stringify(fixed)}`);
+      assert.equal(back.items.length, 1);
+      assert.equal(back.items[0].kind, fx.form === 'block' ? 'block' : 'inline', `${name}: ${fx.label}`);
+      const words = s => s.replace(/\{access[^}]*\}/g, ' ').split(/\s+/).filter(Boolean);
+      assert.deepEqual(words(fixed), words(src), `${name}: ${fx.label} keeps every word, in order`);
+      if (fx.form === 'block') for (const l of fixed.split('\n')) if (/\{access/.test(l)) assert.match(l, /^\{access [^}]*\}$/, `${name}: each marker on a line of its own`);
+      if (fx.form !== 'block') assert.doesNotMatch(fixed.slice(back.items[0].start, back.items[0].end), /\n[ \t]*\n/, `${name}: one paragraph`);
+    }
+    assert.equal(p.fixes[0].form, 'block', `${name}: the block fix comes first`);
+  }
+  // The join is offered only where the paragraphs between can be joined (no heading, list, or fence between).
+  const listed = findAccess('A {access audience:reviewer}r\n\n- item\n{access end}\n\nZ.', HOST).problems[0];
+  assert.equal(listed.code, 'mixed');
+  assert.deepEqual(listed.fixes.map(f => f.form), ['block']);
+  // Offsets in a CRLF text are in its own bytes.
+  const crlf = 'A {access audience:reviewer}r\r\n\r\nr2\r\n{access end}\r\n\r\nZ.';
+  const cp = findAccess(crlf, HOST).problems[0];
+  assert.equal(cp.code, 'mixed');
+  assert.equal(crlf.slice(cp.start, cp.end), '{access audience:reviewer}');
 });

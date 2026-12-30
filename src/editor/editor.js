@@ -2360,12 +2360,21 @@ export function mountEditor(root, options = {}) {
       edit: passage ? () => openAccessDlg(passage) : null,
       apply: fix => {
         if (fix.addValues) return addDocumentValues(fix.addValues);
+        if (fix.was != null) return applyPassageFix(fix);
         // Only while the marker is still as it was when the chip was drawn.
         if (`⚠ ${source.value.slice(fix.start, fix.end).trim()}` !== chip.text) throw new Error('the text there changed');
         replace(fix.start, fix.end, fix.replace, [fix.replace.length, fix.replace.length]);
         return `Changed to ${fix.replace}.`;
       }
     });
+  }
+  // A passage's fix of form (`mixed`: each marker on a line of its own, or its paragraphs joined), only while the
+  // passage is still as it was read. The cursor goes to its first marker. One Undo step.
+  function applyPassageFix(fix) {
+    if (source.value.slice(fix.start, fix.end) !== fix.was) throw new Error('the text there changed');
+    const lead = fix.replace.length - fix.replace.trimStart().length;
+    replaceAs('block', fix.start, fix.end, fix.replace, [lead, lead], { block: 'access' });
+    return fix.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.';
   }
   // The one-click fix "Add bob as an audience in this document" (with `documentValues`): the values go in the
   // document's front matter (`access:`), never silently; they make copies only, never grant access on a server.
@@ -2486,9 +2495,20 @@ export function mountEditor(root, options = {}) {
     }));
     accessWordingSum.textContent = `Wording in this copy (${res.matches.length} ${res.matches.length === 1 ? 'passage' : 'passages'})`;
     accessWording.hidden = !res.matches.length;
+    // Fixes of form are found in the text as it is (the preview's problems are read from the copy's own text).
+    const mixedHere = problems.some(p => p.code === 'mixed') ? findAccess(source.value, ACCESS).problems.filter(q => q.code === 'mixed') : [];
     accessProblemList.replaceChildren(...problems.map(p => {
       const msg = String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '').replace(/\.$/, '');
-      return Number.isInteger(p.start) ? goLine(p.start, `${p.line ? `Line ${p.line}: ` : ''}${msg}`) : el('li', { text: msg });
+      if (!Number.isInteger(p.start)) return el('li', { text: msg });
+      const li = goLine(p.start, `${p.line ? `Line ${p.line}: ` : ''}${msg}`);
+      // A passage of mixed form: its fix, here as on its chip and in the Access dialog.
+      const fix = p.code === 'mixed' && (mixedHere.find(q => q.message === p.message && q.line === p.line) || mixedHere.find(q => q.message === p.message))?.fix;
+      if (fix?.was != null) {
+        const b = el('button', { type: 'button', class: 'di-access-fix-go', text: fix.label });
+        b.addEventListener('click', () => { openAccessPanel(false); try { announce(applyPassageFix(fix)); } catch (e) { announce(`Not changed: ${e?.message || e}`); } source.focus(); });
+        li.append(' ', b);
+      }
+      return li;
     }));
     accessProblemSum.textContent = `${n === 1 ? 'One passage' : `${n} passages`} can’t be read`;
     accessProblemBox.hidden = !n;

@@ -1332,7 +1332,7 @@
       ]
     },
     {
-      "name": "natural inline inside a block is nested",
+      "name": "one paragraph: an opener on its own line with an inline end is inline, and a second end is an orphan",
       "host": "people",
       "source": "{access audience:bob}\nB {access audience:reviewer}r{access end}.\n{access end}\n\nZ.\n",
       "context": {
@@ -1341,13 +1341,165 @@
       "text": "Z.\n",
       "problems": [
         {
+          "code": "orphan",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "in-between: an opener on its own line with the rest inline in its paragraph is inline",
+      "host": "people",
+      "source": "A.\n{access audience:reviewer}\nfor reviewers {access otherwise}for everyone{access end} z.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A.\nfor reviewers  z.\n",
+      "problems": []
+    },
+    {
+      "name": "in-between: a middle marker on its own line in the paragraph is inline",
+      "host": "people",
+      "source": "A {access audience:reviewer}for reviewers\n{access otherwise}\nfor everyone{access end} z.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "A \nfor everyone z.\n",
+      "problems": []
+    },
+    {
+      "name": "in-between: every marker on its own line in one paragraph is a block",
+      "host": "people",
+      "source": "A.\n{access audience:reviewer}\nfor reviewers\n{access otherwise}\nfor everyone\n{access end}\nZ.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "A.\nfor everyone\nZ.\n",
+      "problems": []
+    },
+    {
+      "name": "in-between: a block that spans paragraphs, every marker on its own line",
+      "host": "people",
+      "source": "A.\n\n{access audience:reviewer}\nfor reviewers\n\nmore for reviewers\n{access otherwise}\nfor everyone\n{access end}\n\nZ.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A.\n\nfor reviewers\n\nmore for reviewers\n\nZ.\n",
+      "problems": []
+    },
+    {
+      "name": "in-between: opener on its own line, end inside a later paragraph, is mixed",
+      "host": "people",
+      "source": "A.\n\n{access audience:reviewer}\nfor reviewers\n\nmore for reviewers {access end} z.\n\nB.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A.\n\nz.\n\nB.\n",
+      "problems": [
+        {
+          "code": "mixed",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "in-between: opener inside a line, end on its own line in a later paragraph, is mixed",
+      "host": "people",
+      "source": "A {access audience:reviewer}for reviewers\n\nmore for reviewers\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A\n\nB.\n",
+      "problems": [
+        {
+          "code": "mixed",
+          "line": 1,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "name": "in-between: opener inside a line, otherwise on its own line in a later paragraph, is mixed",
+      "host": "people",
+      "source": "A {access audience:reviewer}for reviewers\n\n{access otherwise}\nfor everyone{access end} z.\n\nB.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "A z.\n\nB.\n",
+      "problems": [
+        {
+          "code": "mixed",
+          "line": 1,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "name": "in-between: opener on its own line, otherwise inside a line in a later paragraph, is mixed",
+      "host": "people",
+      "source": "A.\n\n{access audience:reviewer}\nfor reviewers\n\nso {access otherwise}for everyone\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "public"
+      },
+      "text": "A.\n\nB.\n",
+      "problems": [
+        {
+          "code": "mixed",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "name": "in-between: every marker inside a line, the end in a later paragraph, is mixed",
+      "host": "people",
+      "source": "A {access audience:reviewer}for reviewers\n\nmore {access end} z.\n\nB.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A z.\n\nB.\n",
+      "problems": [
+        {
+          "code": "mixed",
+          "line": 1,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "name": "in-between: a case marker on its own line in a later paragraph after an inline opener is mixed",
+      "host": "people",
+      "source": "A {access audience:reviewer}for reviewers\n\n{access audience:bob}\nfor bob {access end} z.\n\nB.\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "A z.\n\nB.\n",
+      "problems": [
+        {
+          "code": "mixed",
+          "line": 1,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "name": "an inline passage inside a block, in a paragraph of its own, is nested",
+      "host": "people",
+      "source": "{access audience:bob}\n\nB {access audience:reviewer}r{access end}.\n\n{access end}\n\nZ.\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "Z.\n",
+      "problems": [
+        {
           "code": "nested",
-          "line": 2,
+          "line": 3,
           "column": 3
         },
         {
           "code": "syntax",
-          "line": 2,
+          "line": 3,
           "column": 30
         }
       ]

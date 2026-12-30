@@ -74,8 +74,26 @@ export function openAccessDialog(editor, passage, host, view = null) {
   const intro = conds.length
     ? 'Wording for some readers only. The app says who: tick the values each case is for (any value of one condition, and every condition ticked). The first case that matches is shown; everyone else reads the otherwise wording, or nothing.'
     : 'This app declares no access conditions, so a passage can’t name its readers here. Change it as text (View → Tidy off).';
+  // A passage whose markers are neither all inside one paragraph nor each on a line of its own (`mixed`): its problem,
+  // and its fixes, first. Save writes it as a block too.
+  const mixed = passage?.mixed || null;
+  const mixedFixes = (mixed?.fixes || []).map((f, k) => {
+    const b = el('button', { type: 'button', class: k ? 'di-quiet' : 'di-primary', text: f.label });
+    b.addEventListener('click', () => {
+      if (editor.getText().slice(f.start, f.end) !== f.was) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
+      dialog.close(); dialog.remove();
+      const lead = f.replace.length - f.replace.trimStart().length;
+      editor.replace(f.start, f.end, f.replace, [lead, lead]);
+      editor.announce(f.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.');
+    });
+    return b;
+  });
+  const mixedBox = mixed && el('div', { class: 'di-access-mixed', role: 'group', 'aria-label': 'Problem' }, [
+    el('p', { class: 'di-error', text: mixed.message }),
+    mixedFixes.length ? el('div', { class: 'di-actions di-access-mixed-fixes' }, mixedFixes) : null].filter(Boolean));
   const form = el('form', { method: 'dialog' }, [
     el('h2', { id: titleId, text: passage ? 'Access passage' : 'Insert access passage' }),
+    mixedBox,
     el('p', { class: 'hint', text: intro }),
     kindRow.childNodes.length > 1 ? kindRow : null,
     bareBox && el('div', { class: 'di-access-choice' }, [bareBox, el('label', { for: bareBox.id, text: `Write ${cat.conditions.get(cat.defaultCondition).label.toLowerCase()} values bare ({access ${[...cat.conditions.get(cat.defaultCondition).values.keys()][0] || 'value'}})` })]),
@@ -294,7 +312,7 @@ export function openAccessDialog(editor, passage, host, view = null) {
     let line = written();
     dialog.close(); dialog.remove();
     const a = passage ? passage.start : selA, b = passage ? passage.end : selB;
-    if (!passage && kind === 'block') {
+    if ((!passage || passage.mixed) && kind === 'block') {
       const v = editor.getText();
       if (a > 0 && v[a - 1] !== '\n') line = '\n\n' + line;
       if (b < v.length && v[b] !== '\n') line += '\n\n';
@@ -304,7 +322,7 @@ export function openAccessDialog(editor, passage, host, view = null) {
   });
   draw();
   dialog.showModal();
-  (casesBox.querySelector('input') || otherOn).focus();
+  (mixedFixes[0] || casesBox.querySelector('input') || otherOn).focus();
   return { dialog };
 }
 
@@ -400,23 +418,26 @@ export function openRevealCheck(editor, run) {
 export function openAccessFix(editor, chip, act) {
   const { el } = editor, n = ++ids, opener = document.activeElement;
   const titleId = `di-access-fix-${n}-title`;
-  const fix = chip.fix && el('button', { type: 'button', class: 'di-primary', text: chip.fix.label });
+  // Every fix (a passage of mixed form has two: each marker on a line of its own, and, where it can be, one paragraph);
+  // the first is the primary one.
+  const fixes = (chip.fixes?.length ? chip.fixes : chip.fix ? [chip.fix] : []).map((f, k) => ({ f, b: el('button', { type: 'button', class: k ? 'di-quiet' : 'di-primary', text: f.label }) }));
+  const fix = fixes[0]?.b || null;
   const edit = act.edit && el('button', { type: 'button', class: 'di-quiet', text: 'Change the passage…' });
   const cancel = el('button', { type: 'button', text: fix || edit ? 'Cancel' : 'Close' });
   const dialog = el('dialog', { class: 'di-dialog di-access-fix', 'aria-labelledby': titleId }, [
     el('h2', { id: titleId, text: 'Access problem' }),
     el('p', { class: 'di-access-fix-message', text: chip.problem }),
     chip.fix?.addValues ? el('p', { class: 'hint', text: 'The value goes in this document’s front matter (access:). It makes copies of this document only: it gives nobody access on the site’s server.' }) : null,
-    el('div', { class: 'di-actions' }, [cancel, edit, fix].filter(Boolean))].filter(Boolean));
+    el('div', { class: 'di-actions' }, [cancel, edit, ...fixes.slice(1).map(x => x.b), fix].filter(Boolean))].filter(Boolean));
   editor.root.append(dialog);
   const close = refocus => { dialog.close(); dialog.remove(); if (refocus) { if (opener?.isConnected && opener !== document.body) opener.focus(); else editor.focus(); } };
   cancel.addEventListener('click', () => close(true));
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(true); });
   if (edit) edit.addEventListener('click', () => { close(false); act.edit(); });
-  if (fix) fix.addEventListener('click', () => {
+  for (const { f, b } of fixes) b.addEventListener('click', () => {
     close(false);
     let said;
-    try { said = act.apply(chip.fix); } catch (e) { editor.announce(`Not changed: ${e?.message || e}`); editor.focus(); return; }
+    try { said = act.apply(f); } catch (e) { editor.announce(`Not changed: ${e?.message || e}`); editor.focus(); return; }
     editor.announce(said || 'Fixed.');
     editor.focus();
   });

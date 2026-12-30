@@ -423,7 +423,147 @@ function earlierSpelling(text, at, word, line, lineStart, cat) {
  *   two markers, with the last one's line ending. A problem for an earlier spelling carries `rewrite`
  *   ({ start, end, replace }). `omit` ({ start, end }) is what a copy leaves out because of a problem outside any item.
  */
-function parseAccessLF(text, cat = null) {
+// ---------- Inline, block, or neither: one rule ----------
+// Randal, 30 Dec 2026: markers inside one paragraph (no blank line between the first and the last), however its lines
+// are broken, are an inline passage. Markers each on a line of their own are a block, which may span paragraphs.
+// Anything else (an opener on a line of its own with its end inside a later paragraph, say) is a passage with a
+// problem, `mixed`: never left unread, left out of every copy, with a fix. The parser, Tidy's chips, the Access
+// dialog, the context menu, and the preview control's list all read passages from here, so they agree.
+
+// The natural form's markers, in order, outside code, math, HTML comments, and other braces:
+// [{ at, end, kind: 'select'|'otherwise'|'end', alone, nat, options, para, lineStart, lineEnd }]. `alone`: the marker
+// is its line (a block line); `nat`: it reads as a marker inside a line too; `options`: it has options after `|`.
+function naturalMarkers(text, { inCode, inShield, lines, starts, fenced, lineOf }) {
+  const out = [];
+  let depth = 0, para = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\n') { if (blankAt(text, i)) { depth = 0; para++; } continue; }
+    if (c === '\\') { i++; continue; }
+    if (c !== '{' && c !== '}') continue;
+    if (inCode(i)) continue;
+    if (c === '}') { if (depth) depth--; continue; }
+    const li = lineOf(i), line = lines[li], lineStart = starts[li], lineEnd = lineStart + line.length;
+    const alone = !fenced[li] && text.slice(lineStart, i).trim() === '' ? BLOCK_LINE.exec(line) : null;
+    const m = NATURAL.exec(text.slice(i, i + 400));
+    if (!alone && !m) { depth++; continue; }
+    const end = alone ? lineEnd : i + m[0].length;
+    if (depth || inShield(i)) { i = end - 1; continue; }
+    const inner = (alone ? alone[1] : m[1]).trim();
+    const kind = !/^case[ \t]*:/.test(inner) && (inner === 'otherwise' || inner === 'end') ? inner : 'select';
+    out.push({ at: i, end, kind, alone: !!alone, nat: !!m, options: !!(alone && alone[2]), para, lineStart, lineEnd, li });
+    i = end - 1;
+  }
+  return out;
+}
+
+// Each passage's form, by its first marker's offset: Map(at → { form: 'inline'|'block'|'mixed', markers }). A
+// passage runs from an opener to the first {access end}. After an opener inside a line, an opener inside a line of a
+// later paragraph starts a new passage (the first one is unclosed), and one on a line of its own continues it; after an opener on a line of its own, a complete inline
+// passage in a later paragraph is one nested inside the block, a problem of its own (`nested`). A passage never
+// closed isn't planned here: it is `unclosed`.
+function planPassages(text, ctx) {
+  const ms = naturalMarkers(text, ctx), plan = new Map();
+  for (let i = 0; i < ms.length;) {
+    const first = ms[i];
+    if (first.kind !== 'select') { i++; continue; }
+    const group = [first];
+    let j = i + 1, closed = false;
+    while (j < ms.length) {
+      const m = ms[j], prev = group[group.length - 1];
+      if (m.kind === 'select' && !first.alone && !m.alone && m.para !== prev.para) break;
+      if (first.alone && m.kind === 'select' && !m.alone && m.para !== first.para) {
+        let k = j;
+        while (k + 1 < ms.length && ms[k].kind !== 'end' && !ms[k + 1].alone && ms[k + 1].para === m.para) k++;
+        if (ms[k].kind === 'end' && !ms[k].alone && ms[k].para === m.para) { j = k + 1; continue; }
+      }
+      group.push(m); j++;
+      if (m.kind === 'end') { closed = true; break; }
+    }
+    i = j;
+    if (!closed) continue;
+    const last = group[group.length - 1];
+    const form = group.every(m => m.alone) ? 'block'
+      : group.every(m => m.nat) && first.para === last.para ? 'inline' : 'mixed';
+    plan.set(first.at, { form, markers: group });
+  }
+  return plan;
+}
+
+const BLOCKISH = /^[ \t]*(#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>|```|~~~|\|)/m;
+// A passage whose markers are neither all inside one paragraph nor each on a line of its own (planPassages): an item
+// read as a block (so the Access dialog, the chips, and the copy treat it as one), `bad`, with its problem (`mixed`)
+// and fixes: { label, start, end, replace, was }, the first putting each marker on a line of its own, the second
+// (where it can be done) joining its paragraphs into one.
+function mixedPassage(text, planned, cat, verify = true) {
+  const ms = planned.markers, first = ms[0], last = ms[ms.length - 1];
+  const start = first.alone ? first.lineStart : first.at, end = last.alone ? last.lineEnd : last.end;
+  const range = m => (m.alone ? { start: m.lineStart, end: m.lineEnd } : { start: m.at, end: m.end });
+  const markerText = m => text.slice(m.at, m.alone ? m.lineEnd : m.end).trim();
+  const problems = [], cases = [];
+  let otherwise = null, close = null;
+  ms.forEach((m, k) => {
+    const r = range(m), next = ms[k + 1];
+    const part = next ? { start: m.alone ? Math.min(m.lineEnd + 1, range(next).start) : m.end, end: range(next).start } : null;
+    if (m.kind === 'end') { close = r; return; }
+    if (m.kind === 'otherwise') { if (!otherwise) otherwise = { line: r, options: [], optionsAt: -1, part }; return; }
+    const raw = markerText(m);
+    const inner = (m.alone ? BLOCK_LINE.exec(text.slice(m.lineStart, m.lineEnd))[1] : NATURAL.exec(raw)[1]).trim();
+    const caseM = /^case[ \t]*:[ \t]*/.exec(inner), selSrc = caseM ? inner.slice(caseM[0].length) : inner;
+    const selAt = m.at + raw.indexOf(selSrc, 1 + TAG.length);
+    const p = parseSelector(selSrc);
+    if (p.error) problems.push(located(text, selAt + p.at, r.end, p.error, { code: 'syntax' }));
+    const alone = m.alone && BLOCK_LINE.exec(text.slice(m.lineStart, m.lineEnd));
+    const options = alone && alone[2] ? splitOptions(alone[2].slice(1)) : [];
+    cases.push({ terms: p.error ? null : p.terms, key: selSrc, keyAt: selAt, options, optionsAt: options.length ? m.lineStart + text.slice(m.lineStart, m.lineEnd).lastIndexOf(alone[2]) : -1, line: r, part, form: caseM ? 'case' : 'plain', broken: !!p.error });
+  });
+  // What is wrong, plainly: the first marker that doesn't match the opener (or the one in a later paragraph).
+  const odd = ms.find(m => m.alone !== first.alone) || ms.find(m => m.para !== first.para) || last;
+  const where = m => (m.alone ? 'on a line of its own' : 'inside a line');
+  const later = odd.para !== first.para ? (first.alone === odd.alone ? ' in a later paragraph' : ', in a later paragraph') : '';
+  const message = `${markerText(first)} is ${where(first)}, but ${markerText(odd)} is ${first.alone === odd.alone ? 'in a later paragraph' : `${where(odd)}${later}`}. `
+    + 'A passage is inline (every marker inside one paragraph) or a block (every marker on a line of its own), so this one is left out of every copy until it is one or the other.';
+  // The fixes: each marker on a line of its own, keeping every wording; joining the paragraphs into one.
+  const fixes = [];
+  {
+    let a = start, b = end, pre = '', post = '';
+    if (!first.alone) { while (a > 0 && /[ \t]/.test(text[a - 1])) a--; if (a > 0 && text[a - 1] !== '\n') pre = '\n'; }
+    if (!last.alone) { while (b < text.length && /[ \t]/.test(text[b])) b++; if (b < text.length && text[b] !== '\n') post = '\n'; }
+    const out = [];
+    ms.forEach((m, k) => {
+      out.push(markerText(m));
+      const next = ms[k + 1];
+      if (!next) return;
+      const w = text.slice(m.alone ? Math.min(m.lineEnd + 1, range(next).start) : m.end, range(next).start).replace(/^[ \t]*\n?/, '').replace(/\n?[ \t]*$/, '');
+      if (w.trim()) out.push(w);
+    });
+    const replace = pre + out.join('\n') + post;
+    fixes.push({ label: 'Put each marker on a line of its own', start: a, end: b, replace, was: text.slice(a, b), form: 'block' });
+  }
+  const inner = text.slice(start, end);
+  if (!ms.some(m => m.options) && !BLOCKISH.test(inner.slice(inner.indexOf('\n') + 1)) && /\n[ \t]*\n/.test(inner)) {
+    const replace = inner.replace(/\n[ \t]*\n(?:[ \t]*\n)*/g, '\n');
+    fixes.push({ label: 'Join it into one paragraph', start, end, replace, was: inner, form: 'inline' });
+  }
+  // A fix is offered only where what it writes reads back as one passage of that form.
+  // (Read in the whole text: what follows the passage on its line decides whether a marker is on a line of its own;
+  // that reading doesn't check the fixes of other passages again.)
+  const ok = !verify ? fixes : fixes.filter(f => {
+    // The paragraphs it touches are enough to read it in.
+    const m = /\n[ \t]*\n(?![\s\S]*\n[ \t]*\n)/.exec(text.slice(0, f.start)), from = m ? m.index + m[0].length : 0;
+    const to = paragraphEnd(text, f.end);
+    const a = f.start - from, z = a + f.replace.length;
+    const back = parseAccessLF(text.slice(from, f.start) + f.replace + text.slice(f.end, to), cat, false);
+    const it = back.items.filter(x => x.start < z && x.end > a);
+    return it.length === 1 && !it[0].mixed && it[0].kind === (f.form === 'block' ? 'block' : 'inline')
+      && !back.problems.some(p => p.start >= a && p.start < z && (p.code === 'mixed' || p.code === 'unclosed' || p.code === 'orphan'));
+  });
+  const problem = located(text, first.at, range(first).end, message, { code: 'mixed', fix: ok[0] || null, fixes: ok, omit: { start, end, block: true } });
+  problems.unshift(problem);
+  return { kind: 'block', mixed: problem, start, end, raw: text.slice(start, end), cases, otherwise, close, problems };
+}
+
+function parseAccessLF(text, cat = null, verify = true) {
   text = String(text ?? '');
   const items = [], problems = [];
   if (!hasAccess(text)) return { items, problems };
@@ -452,6 +592,11 @@ function parseAccessLF(text, cat = null) {
     }
     return text.length;
   };
+  // One rule for which form a passage is (Randal, 30 Dec 2026), decided before reading it, so every view agrees:
+  // markers inside one paragraph, however its lines are broken, are an inline passage; markers each on a line of their
+  // own are a block, which may span paragraphs; anything else is a passage with a problem (`mixed`), left out of every
+  // copy, with a fix that puts each marker on a line of its own (and, where it can be, one that joins its paragraphs).
+  const plan = planPassages(text, { inCode, inShield, lines, starts, fenced, lineOf });
   let block = null;
   const endPart = lineStart => {
     const last = block.otherwise || block.cases[block.cases.length - 1];
@@ -574,6 +719,15 @@ function parseAccessLF(text, cat = null) {
       depth++; continue;
     }
     const nat = naturalAt(i);
+    const planned = !inl && !block ? plan.get(i) : null;
+    if (planned?.form === 'mixed') {
+      const it = mixedPassage(text, planned, cat, verify);
+      problems.push(...it.problems); delete it.problems;
+      items.push(it);
+      i = it.end - 1; continue;
+    }
+    // An opener on a line of its own whose passage ends in its paragraph, with a marker inside a line: inline.
+    if (planned?.form === 'inline' && nat) { openInline(nat, i); i = nat.end - 1; continue; }
     // Inside an open inline passage, every marker in its paragraph is its own: the next case, otherwise, or its end.
     if (inl) {
       if (nat) { inlineMarker(nat, i); i = nat.end - 1; continue; }
@@ -606,7 +760,8 @@ function parseAccessLF(text, cat = null) {
         if (!block) {
           // A stray end may close a passage that ended early (a second opener now starts the next case, so a block
           // written inside another closes the outer one): the block before it is left out with it, to be safe.
-          const prev = [...items].reverse().find(x => x.kind === 'block');
+          const last = items[items.length - 1];
+          const prev = last && last.kind === 'inline' && paragraphEnd(text, last.start) >= i ? last : [...items].reverse().find(x => x.kind === 'block');
           problems.push(located(text, i, lineEnd, '{access end} with no {access …} line before it.' + (prev ? ' The passage before it is left out too, in case this end was meant for it.' : ''), { code: 'orphan', omit: { start: prev ? prev.start : lineStart, end: lineEnd, block: true } }));
         }
         else {
@@ -930,7 +1085,9 @@ function resolveAccessLF(text, context, host) {
       }
     }
     matches.push({ item: it, choice });
-    ranges.push({ start: it.start, end: it.end, block: it.kind === 'block', item: it, choice });
+    // A passage with a problem of form (`mixed`) that starts or ends inside a line is left out as words are.
+    const lines = it.kind === 'block' && (!it.mixed || ((it.start === 0 || text[it.start - 1] === '\n') && (it.end >= text.length || text[it.end] === '\n')));
+    ranges.push({ start: it.start, end: it.end, block: lines, item: it, choice });
   }
   for (const p of found.problems) if (p.omit && !found.items.some(it => p.omit.start >= it.start && p.omit.end <= it.end)) ranges.push({ start: p.omit.start, end: p.omit.end, block: !!p.omit.block, choice: { kind: 'omitted' } });
   ranges.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -949,6 +1106,11 @@ function resolveAccessLF(text, context, host) {
     if (!r.block) {
       const ch = r.choice;
       if (ch.option) { piece = ch.option.value; pieceAt = ch.option.valueStart; }
+      // A marker on a line of its own inside the paragraph takes its line break with it, so the copy never gains a
+      // blank line (a new paragraph) where the passage was one paragraph.
+      if (/\n$/.test(out + before) || r.start === 0) { if (piece.startsWith('\n')) { piece = piece.slice(1); pieceAt++; } }
+      if (piece.endsWith('\n') && text[next] === '\n') piece = piece.slice(0, -1);
+      if (!piece && /\n$/.test(out + before) && text[next] === '\n') next++;
       if (!piece && / $/.test(before) && (text[next] === ' ' || text[next] === '\n' || next >= text.length || /^[.,;:!?)]/.test(text.slice(next)))) before = before.slice(0, -1);
       else if (!piece && text[next] === ' ' && /(^|\n)$/.test(out + before)) next++;
     } else {
@@ -1274,6 +1436,19 @@ export function accessChips(text, found = findAccess(text)) {
       });
       out.push({ from: opts[opts.length - 1].valueEnd, to: it.end, kind: 'access-syntax', fixed: true, text: '”', explain,
         title: `End of access passage. ${label}. Click to change it.` });
+      continue;
+    }
+    if (it.mixed) {
+      // A passage of mixed form (`mixed`): a chip per marker, as the natural form has, marked; the opener carries the
+      // problem and its fixes, so a click on it says what is wrong and offers them.
+      const marks = [...it.cases.map((c, i) => ({ r: c.line, text: i ? `or ${c.terms ? selectorWords(c.terms, cat) : c.key}` : `Access: ${c.terms ? selectorWords(c.terms, cat) : c.key}` })),
+        it.otherwise && { r: it.otherwise.line, text: 'otherwise' }, it.close && { r: it.close, text: 'end' }].filter(Boolean).sort((a, b) => a.r.start - b.r.start);
+      for (const m of marks) {
+        const c = withProblem({ from: m.r.start, to: m.r.end, kind: 'access-syntax', fixed: true, bad: true, text: m.text,
+          title: `${m.text}. This passage’s markers are neither all inside one paragraph nor each on a line of its own, so every copy leaves it out. Click to fix it.` });
+        if (c.problem && it.mixed.fixes?.length) c.fixes = it.mixed.fixes;
+        out.push(c);
+      }
       continue;
     }
     it.cases.forEach((c, i) => {

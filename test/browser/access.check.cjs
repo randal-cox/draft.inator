@@ -18,7 +18,9 @@
 // marker, a typo is a problem chip with its fix, and an unknown value offers "Add bob as an audience in this document",
 // which writes the front matter. The preview is exactly the copy (no tint); "Wording in this copy" highlights each
 // copy's wording instead. The Access dialog says why it can't save, beside Save, naming and marking the case, and
-// never shows broken output (Randal, 30 Dec 2026). Synthetic text only.
+// never shows broken output (Randal, 30 Dec 2026). An inline passage walked step by step into a block is, at each
+// step, a passage that works or a problem chip whose fix (from the chip, the Access dialog, the preview control's
+// list, or the context menu) makes it one. Synthetic text only.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -617,6 +619,96 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     const said = await w.locator('li').first().innerText();
     assert.doesNotMatch(said, /##|\]\(|\*\*|\{cite/);
     assert.match(said, /“Reviewers read this .*” because audience is Reviewer/);
+    await p.close();
+  });
+
+  // One rule (Randal, 30 Dec 2026): markers inside one paragraph are inline, each on a line of its own a block, and
+  // anything else a problem with a fix. An inline passage turned into a block one keystroke at a time: every step is
+  // either a passage that works (its chips open the Access dialog) or a problem chip whose fix makes it a block.
+  await check('an inline passage walked step by step into a block: each step works, or is a problem chip with the fix', async () => {
+    const A = '{access audience:reviewer}', O = '{access otherwise}', E = '{access end}';
+    const wrap = s => `Before.\n\n${s}\n\nAfter.\n`;
+    const steps = [
+      [`The study ${A}found${O}we found${E} an effect.`, 'ok'],
+      [`The study\n${A}found${O}we found${E} an effect.`, 'ok'],
+      [`The study\n${A}\nfound${O}we found${E} an effect.`, 'ok'],
+      [`The study\n${A}\nfound\n${O}we found${E} an effect.`, 'ok'],
+      [`The study\n${A}\nfound\n\n${O}we found${E} an effect.`, 'mixed'],           // a blank line before an inline marker
+      [`The study\n${A}\nfound\n${O}\nwe found${E} an effect.`, 'ok'],
+      [`The study\n${A}\nfound\n${O}\nwe found\n${E} an effect.`, 'ok'],
+      [`The study\n${A}\nfound\n${O}\nwe found\n\n${E} an effect.`, 'mixed'],       // the end inside a later paragraph
+      [`The study\n${A}\nfound\n${O}\nwe found\n${E}\nan effect.`, 'ok'],            // every marker on a line of its own
+      [`The study\n\n${A}\nfound\n\n${O}\nwe found\n${E}\n\nan effect.`, 'ok']       // a block across paragraphs
+    ];
+    const p = await fresh(wrap(steps[0][0]));
+    const article = () => p.locator('.di-article').innerText();
+    for (const [k, [s, want]] of steps.entries()) {
+      await p.evaluate(t => { window.draftEditor.text = t; }, wrap(s));
+      await p.waitForTimeout(150);
+      const problems = p.locator('.di-tidy-host .di-tidy-problem');
+      const chips = p.locator('.di-tidy-host .di-tidy-access-syntax, .di-tidy-host .di-tidy-access');
+      assert.equal(await chips.count(), 3, `step ${k}: a chip per marker`);
+      if (want === 'ok') {
+        assert.equal(await problems.count(), 0, `step ${k}: no problem chip`);
+        assert.match(await article(), /we found/, `step ${k}: the public copy reads the otherwise wording`);
+        await chips.first().click();
+        const d = p.locator('dialog.di-access-dialog');
+        await d.waitFor({ timeout: 3000 });
+        assert.equal(await d.locator('.di-access-mixed').count(), 0, `step ${k}: no problem in the dialog`);
+        await d.getByRole('button', { name: 'Cancel' }).click();
+        continue;
+      }
+      // A problem: the opener is a problem chip that says what is wrong; nothing of the passage is in the copy.
+      assert.equal(await problems.count(), 1, `step ${k}: one problem chip`);
+      assert.match(await problems.getAttribute('aria-label'), /is on a line of its own, but .*inside a line, in a later paragraph[\s\S]*Put each marker on a line of its own/, `step ${k}`);
+      assert.doesNotMatch(await article(), /found/, `step ${k}: left out of the copy`);
+      // The preview control's list says so too, with the same fix.
+      const panel = await openPanel(p);
+      const box = panel.locator('details.di-access-problems');
+      if (!(await box.evaluate(d => d.open))) await box.locator('summary').click();
+      await box.locator('button.di-access-fix-go', { hasText: 'Put each marker on a line of its own' }).waitFor({ timeout: 3000 });   // the list offers the fix
+      await p.keyboard.press('Escape');
+      // A click on another of its chips opens the Access dialog, which shows the problem and the fix.
+      await chips.last().click();
+      const d = p.locator('dialog.di-access-dialog');
+      await d.waitFor({ timeout: 3000 });
+      assert.match(await d.locator('.di-access-mixed').innerText(), /A passage is inline \(every marker inside one paragraph\) or a block/);
+      assert.equal(await d.locator('.di-access-mixed button', { hasText: 'Put each marker on a line of its own' }).count(), 1);
+      assert.equal(await d.locator('.di-access-mixed button', { hasText: 'Join it into one paragraph' }).count(), 1);
+      await d.getByRole('button', { name: 'Cancel' }).click();
+      // The problem chip opens the problem with both fixes; the first writes each marker on a line of its own.
+      await problems.click();
+      const fx = p.locator('dialog.di-access-fix');
+      await fx.waitFor();
+      assert.match(await fx.innerText(), /left out of every copy/);
+      assert.equal(await fx.getByRole('button', { name: 'Join it into one paragraph' }).count(), 1);
+      await fx.getByRole('button', { name: 'Put each marker on a line of its own' }).click();
+      await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
+      const now = await p.evaluate(() => window.draftEditor.text);
+      for (const l of now.split('\n')) if (l.includes('{access')) assert.match(l, /^\{access [^}]*\}$/, `step ${k}: ${JSON.stringify(now)}`);
+      assert.match(await article(), /we found/, `step ${k}: fixed, the copy reads again`);
+      // Undo takes the fix back in one step.
+      await p.evaluate(() => window.draftEditor.focus?.());
+      await p.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+      await p.waitForTimeout(150);
+      assert.equal(await p.evaluate(() => window.draftEditor.text), wrap(s), `step ${k}: one Undo step`);
+    }
+    // Join it into one paragraph, from the context menu: right-click the problem chip, Edit…, then the join.
+    await p.evaluate(t => { window.draftEditor.text = t; }, wrap(steps[4][0]));
+    await p.waitForTimeout(150);
+    const chip = p.locator('.di-tidy-host .di-tidy-problem');
+    const box = await chip.boundingBox();
+    await p.mouse.click(box.x + 4, box.y + box.height / 2, { button: 'right' });
+    const cm = p.locator('.di-context-menu');
+    await cm.waitFor({ timeout: 2000 });
+    assert.equal(await cm.getAttribute('aria-label'), 'Actions for the access');
+    await cm.locator('[data-ctx="chip-edit"]').click();
+    const fx = p.locator('dialog.di-access-fix');
+    await fx.waitFor();
+    await fx.getByRole('button', { name: 'Join it into one paragraph' }).click();
+    await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
+    assert.equal(await p.evaluate(() => window.draftEditor.text), wrap(`The study\n${A}\nfound\n${O}we found${E} an effect.`));
+    assert.match(await article(), /we found an effect/);
     await p.close();
   });
 

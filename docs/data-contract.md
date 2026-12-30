@@ -1158,10 +1158,19 @@ Everyone else reads this.
 {access end}
 ```
 
-A passage whose first marker is inside a paragraph (anything else on its line) is **inline**: it ends in the same
-paragraph, and every marker in that paragraph is its own, on a line of its own or not. One that runs past its
-paragraph is a problem (`unclosed`), left out to the paragraph's end. A passage whose first marker is a line of its own
-is a **block**; inside a block, each marker goes on a line of its own (one inside a line is a problem). The wording
+**One rule for the form** (Randal, 30 Dec 2026). A passage runs from its first marker to its `{access end}`.
+- Markers inside **one paragraph** (no blank line between the first and the last), however its lines are broken,
+  are an **inline** passage, even where some of them are lines of their own.
+- Markers **each on a line of its own** are a **block**, which may span paragraphs.
+- **Anything else** (an opener on a line of its own with its end inside a line of a later paragraph, an opener inside
+  a line with `{access otherwise}` on a line of its own after a blank line, and so on) is a passage with a problem,
+  `mixed`: never read as text, left out of every copy. The editor offers a fix that puts each marker on a line of its
+  own (a block), and, where no heading, list, quote, fence, or table lies between, one that joins its paragraphs
+  into one (inline).
+
+A passage that starts inside a paragraph and has no `{access end}` is a problem (`unclosed`), left out to the
+paragraph's end; after an opener inside a line, an opener inside a line of a later paragraph starts a new passage.
+An inline passage written whole inside a later paragraph of a block is `nested`. The wording
 between two markers is kept as written: `"` and `|` are text, and a brace that isn't part of a whole marker
 (`{cite …}`) is written `\{` or `\}`, so it can't start a marker (Markdown shows it as the brace).
 
@@ -1199,6 +1208,7 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   `{access otherwise}` or `{access end}` (`orphan`; a stray `{access end}` also leaves out the passage before it, the
   block before it or the inline passage before it in its paragraph, since a second opener now starts the next case
   and the end may have been meant for it), a passage that starts inside a paragraph and runs past it (`unclosed`),
+  a passage whose markers are neither all inside one paragraph nor each on a line of its own (`mixed`, above),
   a typo for a marker such as `{access:otherwise}`, `{access-end}`, or `{accessotherwise}` (`near-miss`, with the
   marker it most likely means: "Did you mean {access otherwise}?"), a reserved word (`reserved`), a
   duplicate selector (`duplicate`), a condition or value the host doesn't declare (`unknown-condition`,
@@ -1327,6 +1337,16 @@ problems.
   the app's conditions in its front matter (`access: { audience: [bob] }`); they only make copies, never grant access
   on a host's server. New shared cases (host `people`); the bare-twin nested case now expects `form` and `orphan`, with
   the same text.
+- Next version (Randal, 30 Dec 2026, on #203; unreleased): **one rule for inline, block, or neither** (above). Before,
+  an opener on a line of its own made a block even when the rest of its markers were inside its paragraph (they were
+  then problems), and an inline opener's passage stopped at its paragraph's end while its `{access end}` in a later
+  paragraph was an orphan. Now markers inside one paragraph are inline, markers each on a line of their own a block,
+  and anything else a new problem code, `mixed`, left out of every copy, located at its first marker, with fixes
+  (`fix`, `fixes`: `{ label, start, end, replace, was, form }`). The shared case "natural inline inside a block is
+  nested" (one paragraph) is now "one paragraph: an opener on its own line with an inline end is inline, and a second
+  end is an orphan" (`orphan`, the same text), and its across-paragraphs twin keeps `nested`. Eleven new shared
+  cases cover the in-between states. A stray `{access end}` on a line of its own also leaves out the inline passage
+  before it in its paragraph.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
