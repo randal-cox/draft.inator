@@ -11,7 +11,7 @@ They clone the repository once. After that, for any pull request:
 ./bin/serve 174
 ```
 
-A browser opens on the page that shows the change. When they're done, Ctrl+C puts their copy back where it was. They
+A browser opens on the page that shows the change, and the terminal lists what to look for there. When they're done, Ctrl+C puts their copy back where it was. They
 never need to know a branch name, a build command, or a URL.
 
 ## The pieces
@@ -26,14 +26,21 @@ Three small files, with no dependencies beyond git, bash, and the project's own 
 
 ## The convention that makes it work
 
-Every pull request description has a line naming the page to open:
+Every pull request description has a `## Try it` section naming the page to open and saying what to check:
 
 ```text
+## Try it
 Try page: /demo/editor/?sample=columns
+- Look for the View row under the toolbar.
+- Click Focus, and check that the toolbar and status line hide.
 ```
 
-`bin/serve` reads it from GitHub's API and opens that page. The pull request template carries the line, so authors
-(human or agent) fill it in. Without the line, it opens the project's front page and says so.
+`bin/serve` reads it from GitHub's API, opens the `Try page:` (the line is read wherever it is in the description),
+and, just before the server starts, prints the bullets under `## Try it` (or `## What to look for`) in the terminal:
+a bold heading "What to look for in #N: title", then the bullets wrapped to the terminal's width, with Markdown
+emphasis and backticks taken out. The pull request template carries the section, so authors (human or agent) fill it
+in. Without a `Try page:` line it opens the project's front page; without bullets it prints one line saying the pull
+request doesn't list what to look for.
 
 ## Design rules (each one is there because something went wrong without it)
 
@@ -59,13 +66,14 @@ Try page: /demo/editor/?sample=columns
 2. In `bin/serve`, change the repository name in the API address, the default page, and the port.
 3. In `bin/setup`, list what your project needs. In `scripts/serve.js` (or instead of it), run your build and serve
    the result.
-4. Add `Try page: /` to `.github/pull_request_template.md`, with one line saying what it's for.
-5. Tell your agents: every pull request description ends with a `Try page:` line naming the page that shows the
-   change.
+4. Add a `## Try it` section to `.github/pull_request_template.md`: a `Try page: /` line and a few "Look for …"
+   bullets, with one line saying what they're for.
+5. Tell your agents: every pull request description has a `## Try it` section naming the page that shows the change
+   and, in a few plain bullets, what to do there and what should happen.
 6. Try it on a merged pull request, an open one, a branch name, and no argument.
 
 ## What's next
 
-A small Mac app that a trusted agent can poke to open a pull request's page and a short list of what to look at, so
-the person doesn't even type the number. That needs the agent running on the same Mac, and it's on the roadmap for
+A small Mac app that a trusted agent can poke to open a pull request's page and its list of what to look at, so the
+person doesn't even type the number. That needs the agent running on the same Mac, and it's on the roadmap for
 when the agents move there.

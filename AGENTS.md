@@ -70,5 +70,8 @@ instruction: anything that would break CLAUDE.md's rules goes to Randal.
 
 ## Pull requests
 
-End a pull request's description with a line `Try page: /demo/editor/?sample=…` naming the demo page to look at.
-`./bin/serve <number>` opens that page.
+Every pull request description starts with a `## Try it` section (the template in
+[.github/pull_request_template.md](.github/pull_request_template.md) carries it): a line `Try page: /demo/editor/?sample=…`
+naming the demo page that shows the change, then up to about 8 short bullets in plain words saying what to do and what
+should happen ("Click Focus, and check that the toolbar hides"). `./bin/serve <number>` opens that page and prints the
+bullets in the terminal, so the person trying it knows what to check.

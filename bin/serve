@@ -6,6 +6,7 @@
 #   ./bin/serve feature/equation-dialog-2 '/demo/editor/?sample=equations'   ...and open that page (quote a ? for zsh)
 #   ./bin/serve 135                                  pull request #135, even after it was merged and its branch deleted,
 #                                                    opening the page its description names ("Try page: /demo/…")
+#                                                    and printing what it says to look for (its "## Try it" bullets)
 #
 # A merged pull request's branch is deleted on GitHub. Asked for such a branch, this says so and shows main, which has
 # its changes; to see the pull request as it was, give its number instead.
@@ -45,14 +46,53 @@ cd "$DRAFT_ROOT"
 
 branch="${1:-}"
 page="${2:-}"
-# With a pull request number and no page, open the page its description names on a line "Try page: /demo/…"
-# (public repository, so no sign-in is needed; if GitHub can't be reached, the demos' index opens).
-pr_page() {
+# With a pull request number, read its description once from GitHub (public repository, so no sign-in is needed; if
+# GitHub can't be reached, the demos' index opens and there are no notes).
+pr_json() {
   command -v curl >/dev/null || return 0
-  curl -fsSL --max-time 8 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/randal-cox/draft.inator/pulls/$1" 2>/dev/null \
-    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
+  curl -fsSL --max-time 8 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/randal-cox/draft.inator/pulls/$1" 2>/dev/null || true
 }
-if [[ -z "$page" && "${1:-}" =~ ^#?[0-9]+$ ]]; then page="$(pr_page "${1#\#}")"; if [[ -n "$page" ]]; then say "Opening the page pull request ${1#\#} names: $page"; fi; fi
+# The page its description names on a line "Try page: /demo/…".
+pr_page() {
+  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
+}
+# What it says to look for: the bullets under "## Try it" (or "## What to look for"), wrapped to the terminal, with
+# Markdown emphasis, backticks, and link addresses taken out. Printed just before the server starts.
+pr_notes() {
+  COLUMNS="$cols" PR="$1" node -e '
+let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+  let pr;try{pr=JSON.parse(s)}catch(e){return}
+  const n=process.env.PR, width=Math.max(40,Math.min(Number(process.env.COLUMNS)||80,100));
+  const plain=t=>t.replace(/`([^`]*)`/g,"$1").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/__([^_]+)__/g,"$1")
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g,"$1$2").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1");
+  const wrap=(t,first,rest)=>{const out=[];let line=first,empty=true;
+    for(const w of t.split(/\s+/).filter(Boolean)){
+      if(!empty&&line.length+1+w.length>width){out.push(line);line=rest+w}else line+=(empty?"":" ")+w;empty=false}
+    out.push(line);return out.join("\n")};
+  const lines=(pr.body||"").replace(/\r/g,"").split("\n");
+  const at=lines.findIndex(l=>/^#{2,3}\s*(Try it|What to look for)\b/i.test(l));
+  const items=[];
+  if(at>=0)for(const l of lines.slice(at+1)){
+    if(/^#{1,3}\s/.test(l))break;
+    const m=l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
+    if(m)items.push(m[1]);else if(items.length&&/^\s{2,}\S/.test(l))items[items.length-1]+=" "+l.trim();
+  }
+  const title=plain(pr.title||"");
+  if(!items.length){process.stdout.write("Pull request #"+n+" ("+title+") does not list what to look for.\n");return}
+  process.stdout.write("\n\x1b[1m"+wrap("What to look for in #"+n+": "+title,"","")+"\x1b[0m\n");
+  for(const i of items)process.stdout.write(wrap(plain(i),"  • ","    ")+"\n");
+  process.stdout.write("\n");
+})' 2>/dev/null || true
+}
+notes=""
+if [[ "${1:-}" =~ ^#?[0-9]+$ ]]; then
+  cols="$(tput cols 2>/dev/null || echo 80)"
+  json="$(pr_json "${1#\#}")"
+  if [[ -n "$json" ]]; then
+    if [[ -z "$page" ]]; then page="$(pr_page <<<"$json")"; if [[ -n "$page" ]]; then say "Opening the page pull request ${1#\#} names: $page"; fi; fi
+    notes="$(pr_notes "${1#\#}" <<<"$json")"
+  fi
+fi
 page="${page:-/demo/}"
 [[ "$page" == /* ]] || page="/$page"
 port="${PORT:-4321}"
@@ -100,6 +140,7 @@ on="$(git branch --show-current || true)"
 say "Showing ${on:-pull request #${pr:-?}} at $(git log -1 --format='%h %s')"
 
 DRAFT_ROOT="$DRAFT_ROOT" bash "$DRAFT_SERVE_COPY/setup"
+[[ -n "$notes" ]] && printf '%s\n' "$notes"
 
 DRAFT_ROOT="$DRAFT_ROOT" DRAFT_PAGE="$page" node "$DRAFT_SERVE_COPY/serve.js" "$port" &
 server=$!
