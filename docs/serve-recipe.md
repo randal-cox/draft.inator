@@ -37,7 +37,9 @@ Try page: /demo/editor/?sample=columns
 
 `bin/serve` reads it from GitHub's API, opens the `Try page:` (the line is read wherever it is in the description),
 and, just before the server starts, prints the bullets under `## Try it` (or `## What to look for`) in the terminal,
-wrapped to its width, with Markdown emphasis and backticks taken out. The pull request template carries the section,
+numbered 1., 2., … (so a reviewer can say "3 looks wrong" in chat), wrapped to its width with each wrapped line
+indented to the bullet's text (from 10 on, the numbers are right-aligned so the text keeps one column), with Markdown
+emphasis and backticks taken out. The pull request template carries the section,
 so authors (human or agent) fill it in. Without a `Try page:` line it opens the project's front page; without bullets
 it prints one line saying the pull request doesn't list what to look for. A whole run looks like this:
 
@@ -45,9 +47,9 @@ it prints one line saying the pull request doesn't list what to look for. A whol
 #203 Access follow-ups: leak fixes, dialog focus, and #195, #196, #197 (595572f)
 
 What to look for:
-  - In the Access bar over the preview, pick Audience: Reviewer and open both
-    disclosures under its note: …
-  - Delete every {access …} passage: the Access bar hides.
+  1. In the Access bar over the preview, pick Audience: Reviewer and open both
+     disclosures under its note: …
+  2. Delete every {access …} passage: the Access bar hides.
 
 http://localhost:4321/demo/editor/?sample=access   (Ctrl+C to stop)
 ```
