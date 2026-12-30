@@ -59,7 +59,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     const discard = head(page).locator('[data-cmd=discard]');
     assert.match(await discard.getAttribute('class'), /di-quiet/, 'a real button, Revert\'s look');
     const look = await discard.evaluate(b => { const s = getComputedStyle(b); return { border: s.borderTopStyle, width: parseFloat(s.borderTopWidth), color: s.borderTopColor }; });
-    assert.ok(look.border === 'solid' && look.width >= 1 && look.color !== 'rgba(0, 0, 0, 0)', 'it has a border, like the other buttons: ' + JSON.stringify(look));
+    assert.ok(['solid', 'dashed'].includes(look.border) && look.width >= 1 && look.color !== 'rgba(0, 0, 0, 0)', 'it has a border, like the other buttons (dashed while dimmed): ' + JSON.stringify(look));
     await page.locator('.di-menu-button', { hasText: /^File$/ }).click();
     const file = await page.locator('.di-menu:not([hidden]) [role=menuitem]').evaluateAll(bs => bs.map(b => b.textContent));
     assert.ok(file.includes('SaveCtrl+S'), file.join(' | '));
@@ -79,7 +79,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     assert.ok(s.save.off && s.discard.off && s.revert.off, 'all three dimmed at opening: ' + JSON.stringify(s));
     assert.equal(s.save.title, 'No changes since you opened this');
     assert.equal(s.discard.title, 'No changes since you opened this');
-    assert.ok(Number(s.save.opacity) < 0.6 && Number(s.discard.opacity) < 0.6, 'visibly dimmed');
+    assert.ok(Number(s.save.opacity) < 0.8 && Number(s.discard.opacity) < 0.8, 'visibly dimmed');
     assert.ok(!s.done.off && s.done.opacity === '1', 'Done is on');
     // File's item too, and pressing the dimmed head button says why, without asking or closing.
     await page.locator('.di-menu-button', { hasText: /^File$/ }).click();
@@ -95,7 +95,8 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
     assert.ok(!s.save.off && !s.discard.off, 'lit after typing: ' + JSON.stringify(s));
     assert.equal(s.save.opacity, '1'); assert.equal(s.discard.opacity, '1');
     assert.match(s.discard.title, /^Go back to the text as it was when you opened it/);
-    assert.ok(s.revert.off, 'Revert: nothing saved yet to go back to');
+    assert.ok(!s.revert.off, 'Revert lit too: back to the last save, the text as it was opened');
+    assert.equal(s.revert.title, 'Go back to the text as you opened it');
     // After a save: Save dims (since your last save), Discard stays lit (it goes back to the opening text).
     await page.keyboard.press('Control+s');
     await page.waitForFunction(() => /version saved/i.test(document.querySelector('.di-status').textContent));
@@ -181,7 +182,7 @@ const hostDialogOpen = page => page.evaluate(() => document.querySelector('.demo
       seen = await refusals();
       await page.waitForFunction(() => !document.querySelector('.di-head [data-cmd=done]').disabled);
       await page.waitForTimeout(600);   // the host's close takes 150 ms: long enough to have closed, had it been called
-      assert.match(await status(page), /pretend host refused/, how);
+      assert.match(await status(page), /pretend host refused/, how + ': ' + await status(page));
       assert.equal((await closes(page)).length, 0, how + ': close never called');
       assert.equal(await hostDialogOpen(page), true, how + ': still open');
       assert.doesNotMatch(await page.locator('.demo-close-log').textContent(), /close:/, how + ': the host heard no close');

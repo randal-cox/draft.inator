@@ -11,7 +11,12 @@
   close twice. ⌘Enter follows the common web "submit" convention. **Save** stays, secondary, and saves and stays (⌘S).
   Save, **Discard changes…**, and Revert are quiet buttons, lit only when there is something to save, discard, or
   revert, and dimmed otherwise (`aria-disabled`, with a tooltip saying why: "No changes since you opened this"); they
-  follow the text as it changes and after a save. Done is always on. **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
+  follow the text as it changes and after a save. Done is always on. The states come from two facts only, changed
+  since the last save (Save and Revert, which now goes back to the text as opened when nothing has been saved yet)
+  and changed since the editor opened (Discard), recomputed on every change, save, Revert, Discard, Undo, Redo, and
+  restore; dimmed is grey with a dashed outline, lit has the accent's tint, in both themes. A failed save is said under
+  the buttons (`role=alert`), with the host's reason, that the text is kept, and that it can be tried again
+  (`failedSaveWords`), and in the status line; Done keeps the focus. **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
   ("Your changes since 3:12 PM: 214 words added and 3 new comments."), keeps a `before-discard` version (never
   pruned), restores the opening text, and calls `close({ reason: 'discard', text })`. In a dialog, Escape and a Close
   (×) close when nothing is unsaved and ask (Keep editing, Discard changes, Done) when something is;

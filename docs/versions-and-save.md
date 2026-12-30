@@ -360,9 +360,12 @@ differ. Built as recommended, and open to Randal's choice:
 If Randal means named saves only, the change is one line (`revertTargets`: `last` from the named list) and the button
 would follow it.
 
-**Dimmed.** Revert to last save, the button, and each named item are dimmed when there is nothing to go back to (no
-saved version), while the target's text is still being read, or when the text already matches the target
-(`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
+**Dimmed, and the last save.** Revert to last save and the button follow Save (Randal, 30 Dec 2026): lit exactly when
+the text changed since the last save (`unsaved()` in editor.js, the same test as Save's), dimmed otherwise. Its target
+is the newest saved version when that holds the last save's text; otherwise (nothing saved yet in the store, or the
+newest saved version is from an earlier visit while the host has other text) it is the last save's text itself, as the
+host has it: until a save, the text as opened ("Revert to the text as you opened it?"), with no `restored` version
+marked. Each named item is dimmed while its text is being read or when the text already matches it (`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
 pressing it says why in the status line. It is quiet (`di-quiet`), beside Save, never primary.
 
 **Safety.** Revert asks first, in a small dialog: "Revert to the version saved at 2:32 PM? Your changes since then
@@ -410,7 +413,11 @@ mountEditor(el, { text, save,
 });
 ```
 
-Without `close`, nothing changes: Save alone, primary, as before. With it (Save, Discard changes…, and Revert are lit only when there is something to save, discard, or revert, and follow the text as it changes; Done is always on):
+Without `close`, nothing changes: Save alone, primary, as before. With it, Save, Discard changes…, and Revert are lit only when there is something to save, discard, or revert, and dimmed otherwise (grey, dashed outline, `aria-disabled`, and a tooltip saying why); Done is always on. Their states come from two facts only: **changed since the last save** (Save and Revert) and **changed since the editor opened** (Discard changes…). They are recomputed on every change of the text (typing, Undo, Redo, a restored version, Revert, Discard), after every save (Save, ⌘S, Done), and when a sitting starts.
+
+A **failed save** (Save, ⌘S, or Done) is said by the buttons, on a line under them, as well as in the status line: "Not saved: (the host's reason). Your text is kept here, so you can try again." (`failedSaveWords`). It is `role=alert`, so it is spoken as it appears, and stays until the next save that works. Pressed with the mouse, Done keeps the focus.
+
+
 
 | Command | Where | Does |
 |---|---|---|
