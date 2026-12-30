@@ -19,6 +19,9 @@
 # Only for branches in this repository. A pull request from someone's fork is their code, so look at it some other way.
 #
 # PORT=4322 ./bin/serve ...   uses another port.
+# ./bin/serve -v ...            (or --verbose) also prints each step: fetching, setup, the folder served, and the
+#                               branch it goes back to. Without it, it prints only the pull request or branch, what to
+#                               look for, the address, and any problem.
 set -euo pipefail
 
 # Switching branches can remove these very scripts (a branch made before they existed has no bin/), so run from
@@ -29,14 +32,20 @@ if [[ -z "${DRAFT_SERVE_COPY:-}" ]]; then
   cp "$repo/bin/serve" "$repo/bin/setup" "$repo/scripts/serve.js" "$copy/"   # this version of each, whatever the branch has
   DRAFT_SERVE_COPY="$copy" DRAFT_ROOT="$repo" exec bash "$copy/serve" "$@"
 fi
-say() { printf '\033[1m%s\033[0m\n' "$*"; }
+say() { printf '\033[1m%s\033[0m\n' "$*"; }    # problems and warnings: always printed
+# -v or --verbose, anywhere among the arguments: also print each step (info).
+args=(); verbose="${DRAFT_VERBOSE:-}"
+for a in "$@"; do case "$a" in -v|--verbose) verbose=1;; *) args+=("$a");; esac; done
+set -- ${args[@]+"${args[@]}"}
+export DRAFT_VERBOSE="$verbose"
+info() { [[ -z "$verbose" ]] || say "$@"; }
 
 # When it stops (Ctrl+C, or an error), go back to the branch you started on, so bin/ is there again.
 start="$(git -C "$DRAFT_ROOT" branch --show-current)"
 finish() {
   [[ -n "${server:-}" ]] && kill "$server" 2>/dev/null
   if [[ -n "$start" && "$(git branch --show-current)" != "$start" && -z "$(git status --porcelain --untracked-files=no)" ]]; then
-    git switch --quiet "$start" && say "Back on $start."
+    git switch --quiet "$start" && info "Back on $start."
   fi
   rm -rf "$DRAFT_SERVE_COPY"
 }
@@ -47,12 +56,15 @@ cd "$DRAFT_ROOT"
 branch="${1:-}"
 page="${2:-}"
 # With a pull request number, read its description once from GitHub (public repository, so no sign-in is needed; if
-# GitHub can't be reached, the demos' index opens and there are no notes).
+# GitHub can't be reached, it says so, the demos' index opens, and there are no notes).
 pr_json() {
   command -v curl >/dev/null || return 0
   curl -fsSL --max-time 8 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/randal-cox/draft.inator/pulls/$1" 2>/dev/null || true
 }
-# The page its description names on a line "Try page: /demo/…".
+# Its title, and the page its description names on a line "Try page: /demo/…".
+pr_title() {
+  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write((JSON.parse(s).title||"").replace(/`/g,""))}catch(e){}})' 2>/dev/null || true
+}
 pr_page() {
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
 }
@@ -77,20 +89,21 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
     const m=l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
     if(m)items.push(m[1]);else if(items.length&&/^\s{2,}\S/.test(l))items[items.length-1]+=" "+l.trim();
   }
-  const title=plain(pr.title||"");
-  if(!items.length){process.stdout.write("Pull request #"+n+" ("+title+") does not list what to look for.\n");return}
-  process.stdout.write("\n\x1b[1m"+wrap("What to look for in #"+n+": "+title,"","")+"\x1b[0m\n");
-  for(const i of items)process.stdout.write(wrap(plain(i),"  • ","    ")+"\n");
-  process.stdout.write("\n");
+  if(!items.length){process.stdout.write("#"+n+" does not list what to look for.\n");return}
+  process.stdout.write("\x1b[1mWhat to look for:\x1b[0m\n");
+  for(const i of items)process.stdout.write(wrap(plain(i),"  - ","    ")+"\n");
 })' 2>/dev/null || true
 }
-notes=""
+notes=""; title=""
 if [[ "${1:-}" =~ ^#?[0-9]+$ ]]; then
   cols="$(tput cols 2>/dev/null || echo 80)"
   json="$(pr_json "${1#\#}")"
   if [[ -n "$json" ]]; then
-    if [[ -z "$page" ]]; then page="$(pr_page <<<"$json")"; if [[ -n "$page" ]]; then say "Opening the page pull request ${1#\#} names: $page"; fi; fi
+    title="$(pr_title <<<"$json")"
+    if [[ -z "$page" ]]; then page="$(pr_page <<<"$json")"; if [[ -n "$page" ]]; then info "Opening the page pull request ${1#\#} names: $page"; fi; fi
     notes="$(pr_notes "${1#\#}" <<<"$json")"
+  else
+    say "Couldn't read pull request #${1#\#}'s description from GitHub, so there's no list of what to look for."
   fi
 fi
 page="${page:-/demo/}"
@@ -108,7 +121,7 @@ if [[ -n "$branch" ]]; then
   pr="${branch#\#}"
   if [[ "$pr" =~ ^[0-9]+$ ]]; then
     # A pull request by number: GitHub keeps refs/pull/N/head after the branch is deleted.
-    say "Fetching pull request #$pr from GitHub…"
+    info "Fetching pull request #$pr from GitHub…"
     if ! git fetch --quiet origin "pull/$pr/head:refs/remotes/origin/pr/$pr" 2>/dev/null; then
       say "GitHub has no pull request #$pr in this repository."
       exit 1
@@ -117,7 +130,7 @@ if [[ -n "$branch" ]]; then
     branch=""
   else
     pr=""
-    say "Fetching $branch from GitHub…"
+    info "Fetching $branch from GitHub…"
     if ! git fetch --quiet origin "$branch" 2>/dev/null; then
       say "$branch isn't on GitHub. Usually that means its pull request was merged and the branch deleted, so its"
       say "changes are on main: showing main. To see the pull request as it was, run ./bin/serve <its number>."
@@ -137,10 +150,16 @@ if [[ -n "$branch" ]]; then
   fi
 fi
 on="$(git branch --show-current || true)"
-say "Showing ${on:-pull request #${pr:-?}} at $(git log -1 --format='%h %s')"
+info "Showing ${on:-pull request #${pr:-?}} at $(git log -1 --format='%h %s')"
 
 DRAFT_ROOT="$DRAFT_ROOT" bash "$DRAFT_SERVE_COPY/setup"
-[[ -n "$notes" ]] && printf '%s\n' "$notes"
+
+# What's being shown: "#203 Title (595572f)" for a pull request, "branch: last commit (595572f)" otherwise.
+sha="$(git log -1 --format=%h)"
+if [[ -n "${pr:-}" ]]; then say "#$pr ${title:-$(git log -1 --format=%s)} ($sha)"
+else say "${on:-detached}: $(git log -1 --format=%s) ($sha)"; fi
+echo
+if [[ -n "$notes" ]]; then printf '%s\n\n' "$notes"; fi
 
 DRAFT_ROOT="$DRAFT_ROOT" DRAFT_PAGE="$page" node "$DRAFT_SERVE_COPY/serve.js" "$port" &
 server=$!
