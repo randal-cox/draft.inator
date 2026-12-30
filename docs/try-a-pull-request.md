@@ -14,7 +14,8 @@ In the repository's folder, run:
 
 That's pull request #174. It fetches the pull request from GitHub and opens the page its description names, at
 `http://localhost:4321/`. The terminal shows the pull request's number and title, then "What to look for:" with the
-description's `## Try it` bullets (what to do on that page, and what should happen), then the address. If the
+description's `## Try it` bullets, numbered so you can refer to one in chat ("2 doesn't happen"), then the address.
+Each bullet says what to do on that page, and what should happen. If the
 description has none, it says so in one line. Otherwise it stays quiet unless something is wrong; add `-v` to see
 each step. Only your computer can reach it. Every demo is that pull request's version; there's nothing
 to build. Press Ctrl+C when you're done, and it switches back to the branch you started on.

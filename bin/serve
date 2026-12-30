@@ -68,8 +68,8 @@ pr_title() {
 pr_page() {
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
 }
-# What it says to look for: the bullets under "## Try it" (or "## What to look for"), wrapped to the terminal, with
-# Markdown emphasis, backticks, and link addresses taken out. Printed just before the server starts.
+# What it says to look for: the bullets under "## Try it" (or "## What to look for"), numbered 1., 2., …, wrapped to
+# the terminal, with Markdown emphasis, backticks, and link addresses taken out. Printed just before the server starts.
 pr_notes() {
   COLUMNS="$cols" PR="$1" node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
@@ -91,7 +91,10 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
   }
   if(!items.length){process.stdout.write("#"+n+" does not list what to look for.\n");return}
   process.stdout.write("\x1b[1mWhat to look for:\x1b[0m\n");
-  for(const i of items)process.stdout.write(wrap(plain(i),"  - ","    ")+"\n");
+  // Numbered, so a bullet can be named in chat ("3 looks wrong"); numbers right-aligned, and a wrapped line indented
+  // to the text, so 10. and later keep the same column as 1.
+  const w=String(items.length).length;
+  items.forEach((i,k)=>{const head="  "+String(k+1).padStart(w)+". ";process.stdout.write(wrap(plain(i),head," ".repeat(head.length))+"\n")});
 })' 2>/dev/null || true
 }
 notes=""; title=""
