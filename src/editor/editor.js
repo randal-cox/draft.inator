@@ -117,6 +117,12 @@ function enabledBlocks(allowed, given) {
   return { cite: on('citation'), figure: on('figure') };
 }
 
+/** The text pane's accessible name: the host's `textLabel` when it is a string with words in it, else the default. */
+export const DEFAULT_TEXT_LABEL = 'The article, in Markdown';
+export function textLabel(given) {
+  return typeof given === 'string' && given.trim() ? given.trim() : DEFAULT_TEXT_LABEL;
+}
+
 /**
  * Whether a page body is written in HTML rather than Markdown (most of its text is inside HTML elements). The editor
  * edits Markdown; an HTML body would show its tags as text in the preview, so a site may prefer not to offer it.
@@ -539,6 +545,8 @@ export function recoveryChoice(given, kept) {
  * @param {() => void} [options.done]  Adds a Done button (to leave the editor).
  * @param {() => Promise<string>} [options.reset]  Adds a Reset button that loads this text.
  * @param {string} [options.label]  What the box says it is ("Editing").
+ * @param {string} [options.textLabel]  The text pane's accessible name, in the text box and Tidy view alike ("Notes");
+ *   default "The article, in Markdown". Apart from `label`, the badge.
  * @param {string | null} [options.storageKey]  Keep the draft and settings in this browser under this name.
  * @param {Array<{label, path, url?}>} [options.images]  Images a figure can use; `url` if the path isn't servable.
  * @param {string} [options.publicFolder]  Where uploads are written (default `/uploads`).
@@ -964,10 +972,13 @@ export function mountEditor(root, options = {}) {
   // The text pane: a plain text box, or, when the site gives CodeMirror (o.tidy.codemirror), Tidy view: the same text
   // with citations, figures, and math shown as chips you click to edit (tidy.js). Either way the text is the article.
   const tidyChips = text => (COMMENT_ONLY ? [] : chipsIn(text)).concat(commentChips(text)).sort((a, b) => a.from - b.from).filter((c, i, all) => i === 0 || c.from >= all[i - 1].to);
+  // Its accessible name: the host's `textLabel` ("Notes"), else what it is in an article editor (issue #202). The same
+  // name in the text box and in Tidy view, which keeps it when Tidy is turned off and on; apart from the badge (`label`).
+  const TEXT_LABEL = textLabel(o.textLabel);
   const source = o.tidy?.codemirror
-    ? tidySource(o.tidy.codemirror, { label: 'The article, in Markdown', chips: tidyChips, open: at => openChip(at),
+    ? tidySource(o.tidy.codemirror, { label: TEXT_LABEL, chips: tidyChips, open: at => openChip(at),
       announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: (text, tidyOn) => tidyOn ? commentMarksIn(text) : [...(commentMarksIn(text) || []), ...typographicMarks(text)], spellcheck: o.spellcheck !== false })
-    : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': 'The article, in Markdown' });
+    : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': TEXT_LABEL });
   // Spelling (the spellcheck option, editor.setSpellcheck): the browser's spelling marks, and on phones autocorrect and
   // autocapitalize, on or off together, in the text box and in Tidy view alike.
   let spelling = o.spellcheck !== false;
