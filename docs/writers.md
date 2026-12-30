@@ -68,6 +68,8 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 | **Import a file…** | Bring a Word file (`.docx`), Markdown, or text file into this article: replacing it, or at the cursor. See [Bringing in a Word file](#bringing-in-a-word-file) |
 | **Import citations…** | Turn citations typed as "(Bell, 1992, p. 94)" into real citations. See [Importing typed citations](#importing-typed-citations) |
 | **Save** (⌘S) | Does what the Save button does: on most sites, sends your changes to be reviewed. Where versions are kept, it also keeps a *saved* version |
+| **Done** (⌘Enter) | Where the site can take you back: saves, then takes you back (the site may call it Back or Save & close). See [Done, and discarding your changes](#done-and-discarding-your-changes) |
+| **Discard changes…** | Where the site has Done: throws away what you did since you opened the editor, after asking, and takes you back |
 | **Save a named version…** | Keeps a version with a name you give ("sent to the editor") |
 | **Revert to last save** | Goes back to the text as you last saved it. Asks first; what you had is kept as a version. Also the **Revert** button beside Save. See [Going back to a save](#going-back-to-a-save) |
 | **Revert to a named version ▸** | Goes back to one of your five newest named versions (**More…** opens Versions…) |
@@ -677,6 +679,20 @@ paste, Restore).
 Versions kept in your browser stay in that browser only: clearing the site's data removes them, and anyone using the
 same browser can see them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub
 Pages project of that account shares and can read: don't keep confidential writing there.
+
+### Done, and discarding your changes
+
+Where the site can take you back to where you were (a list of pages, the question you were editing), the big button
+is **Done** (the site may call it something else, such as **Back** or **Save & close**):
+
+- **Done** (⌘Enter) saves, then takes you back. If the save doesn't go through, you stay, with the reason in the
+  status line, and nothing you wrote is lost. With nothing new to save, it just takes you back.
+- **Save** (⌘S), beside it, saves and lets you keep writing.
+- **Discard changes…** throws away what you did since you opened the editor and takes you back. It asks first and says
+  what you would lose ("Your changes since 3:12 PM: 214 words added and 3 new comments."). Where the site keeps
+  versions, what you had is kept first as a version marked *before discard*, which you can bring back from Versions….
+- If the editor is in a window of its own, **Escape** (or the **×** at the top right) closes it. With unsaved changes
+  it asks first: **Keep editing**, **Discard changes**, or **Done**.
 
 ### Going back to a save
 

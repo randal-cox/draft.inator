@@ -26,7 +26,7 @@ export function versionError(code, message, extra = {}) {
 // ---------- Records ----------
 
 /** Why a version was made, as `reason`. 'sitting': the text as it was at the first change of a new sitting. */
-export const VERSION_REASONS = Object.freeze(['pause', 'timer', 'leave', 'import', 'open-file', 'paste', 'replace', 'restore', 'save', 'recovered', 'sitting', 'merge', 'suggestion', 'before-revert', 'revert']);
+export const VERSION_REASONS = Object.freeze(['pause', 'timer', 'leave', 'import', 'open-file', 'paste', 'replace', 'restore', 'save', 'recovered', 'sitting', 'merge', 'suggestion', 'before-revert', 'revert', 'before-discard', 'discard']);
 /** What kind of version: made by the editor, by Save, by Restore, or a recovery copy set aside. */
 export const VERSION_KINDS = Object.freeze(['auto', 'saved', 'restored', 'set-aside']);
 
@@ -112,8 +112,11 @@ export function kindLabel(info) {
   return { auto: 'automatic', saved: 'saved', restored: 'restored', 'set-aside': 'set aside' }[info.kind] || info.kind;
 }
 
-/** Whether pruning may remove it: only automatic versions without a name, and never what a Revert kept (`before-revert`). */
-export const prunable = info => info.kind === 'auto' && !info.name && info.reason !== 'before-revert';
+/**
+ * Whether pruning may remove it: only automatic versions without a name, and never what a Revert or a Discard kept
+ * (`before-revert`, `before-discard`).
+ */
+export const prunable = info => info.kind === 'auto' && !info.name && info.reason !== 'before-revert' && info.reason !== 'before-discard';
 
 // ---------- Words ----------
 
