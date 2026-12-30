@@ -6,17 +6,25 @@
 //   - the menubar reads File, Edit, View, Format, Insert, Tools;
 //   - the Format and Insert menus, as drawn, have the rows' order and groups for the commands both have (the guard
 //     test, test/commands.test.js, checks the layout; this checks the page);
-//   - at 1280, 900, 600, and 400 px the rows wrap only at their dividers: no group split across lines (unless the group
+//   - the View menu, as drawn, agrees with the view row (each menu button standing for its submenu), every View
+//     command that can be a button is one (a name, a tooltip, an icon; toggles pressed or not), and Customize… edits
+//     the view row (a layout kept before it existed shows its defaults; Restore defaults);
+//   - at 1280, 900, 600, and 400 px the rows (the view row too) wrap only at their dividers: no group split across lines (unless the group
 //     alone is wider than a line), no divider at the start of a line, every button inside the window, and Box in view;
-//   - View → Toolbar → Customize…: the checkbox focus ring only from the keyboard, round the whole line; a row per
-//     disclosure (Format open) with its summary; no Move up / Move down buttons; a button hidden and one added; Box
+//   - View → Customize toolbar…: the checkbox focus ring only from the keyboard, round the whole line; a row per
+//     disclosure, in the order drawn (the first, View, open) with its summary; no Move up / Move down on a button's
+//     line (only on whole rows); a button hidden and one added; Box
 //     dragged by its grip with the pointer (a drop line shown) and one moved with the keyboard (Space, arrows, Space;
 //     Escape puts back); a divider added, dragged, one removed by its × and one by dragging it out; kept after a
 //     reload, drawn with the writer's dividers; then Restore defaults;
 //   - Space and Line break reach the insert row whatever toolbar a person had: (a) a fresh profile, nothing saved; (b) a
 //     toolbar saved on main, before Space and Line break existed (rows only, in localStorage); (b2) one saved by this
 //     change's first, unreleased form (with `known`, Line break only in Customize then); (c) a writer who took Space
-//     out in Customize…: Line break shows, Space stays out, after a reload too.
+//     out in Customize…: Line break shows, Space stays out, after a reload too;
+//   - the rows drawn in the menubar's order (View, Format, Insert); Customize toolbar… at the View menu's top level, the
+//     view row's last button, and in the palette; whole rows reordered in Customize toolbar by Move up and Move down,
+//     a row's grip from the keyboard, and a drag of a row's header, kept after a reload, nothing kept when back to the
+//     default, and a saved order from before a row existed gets that row where the default has it.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -42,8 +50,9 @@ async function open(context, width = 1280) {
 }
 const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-button', { hasText: name });
 
-// The rows as drawn: each group's buttons, its lines, and whether its divider shows.
-const measure = page => page.evaluate(() => [...document.querySelectorAll('.di-row')].map(frame => {
+// The rows as drawn (format, insert, view, whatever order they're drawn in): each group's buttons, its lines, and
+// whether its divider shows.
+const measure = page => page.evaluate(() => ['format', 'insert', 'view'].map(r => document.querySelector(`.di-row[data-row=${r}]`)).filter(Boolean).map(frame => {
   const fr = frame.getBoundingClientRect();
   return [...frame.querySelectorAll('.di-group')].filter(g => getComputedStyle(g).display !== 'none').map(g => {
     const buttons = [...g.querySelectorAll('button[data-cmd]')].filter(b => !b.hidden);
@@ -97,6 +106,35 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await page.close();
   });
 
+  // The view row is the View menu's commands as buttons (Randal, 27 Dec 2026), so the menu as drawn and the row agree:
+  // a menu button stands for its menu's items (Zoom for Zoom ▸, Arrangement for Arrangement ▸), Pages for Layout ▸.
+  await check('the View menu, as drawn, has the view row\'s order and groups; every button-able View command is a button', async () => {
+    const page = await open(context);
+    await page.evaluate(() => { localStorage.removeItem('draft-inator:toolbar'); });
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready);
+    const rows = await measure(page);
+    assert.equal(rows.length, 3, 'three rows: view, format, insert');
+    const stands = { zoom: ['zoom-in', 'zoom-out', 'zoom-reset'], arrangement: ['layout', 'layout-toggle'], pages: ['view-web', 'view-pages'] };
+    const row = rows[2].map(g => ({ group: g.group, items: g.cmds.flatMap(id => (stands[id] || [id]).map(x => ({ id: x }))) }));
+    const drawn = (await menuGroups(page, 'View')).map(ids => ({ items: [...new Set(ids)].map(id => ({ id })) }));
+    assert.deepEqual(compareSurfaces(drawn, row), [], 'View');
+    const { familyCommands, commandDef } = await import(path.join(__dirname, '../../src/editor/commands.js'));
+    const shown = new Set(rows[2].flatMap(g => g.cmds));
+    const offeredHere = { tidy: true, 'show-resolved': true, 'preview-comments': true, arrangement: true, pages: true };
+    for (const x of familyCommands('view')) if (!commandDef(x.id).menuOnly && (offeredHere[x.id] ?? true)) assert.ok(shown.has(x.id), `${x.id} in the view row`);
+    // Each a real button with a name, a tooltip, and an icon; the toggles with aria-pressed, the menu buttons aria-haspopup.
+    for (const b of await page.locator('.di-row-view button[data-cmd]').all()) {
+      const d = commandDef(await b.getAttribute('data-cmd'));
+      assert.ok(await b.getAttribute('aria-label'), d.id);
+      assert.ok(await b.getAttribute('title'), d.id);
+      assert.equal(await b.locator('svg.di-icon').count(), 1, `${d.id} has an icon`);
+      if (d.toggle) assert.match(await b.getAttribute('aria-pressed'), /^(true|false)$/, d.id);
+      if (d.menuButton) assert.equal(await b.getAttribute('aria-haspopup'), 'menu', d.id);
+    }
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   for (const width of [1280, 900, 600, 400]) {
     await check(`${width} px: the rows wrap at their dividers, never inside a group, and Box stays in view`, async () => {
       const page = await open(context, width);
@@ -114,7 +152,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
       }
       const box = await page.locator('.di-row-insert [data-cmd=box]').boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width, 'Box in view');
-      console.log(`     lines: format ${lines[0]}, insert ${lines[1]}`);
+      console.log(`     lines: format ${lines[0]}, insert ${lines[1]}, view ${lines[2]}`);
       if (SHOTS && width === 600) await page.screenshot({ path: path.join(SHOTS, 'toolbar-wrap-600.png'), clip: { x: 0, y: 0, width: 600, height: 300 } });
       await page.close();
     });
@@ -122,8 +160,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
 
   const openCustomize = async page => {
     await menu(page, 'View').click();
-    await page.getByRole('menuitem', { name: 'Toolbar' }).hover();
-    await page.getByRole('menuitem', { name: 'Customize…' }).click();
+    await page.getByRole('menuitem', { name: 'Customize toolbar…' }).click();
     const dialog = page.locator('dialog.di-toolbar-dialog');
     await dialog.waitFor();
     return dialog;
@@ -166,14 +203,18 @@ const menuGroups = (page, name) => page.evaluate(name => {
     const page = await open(context);
     await page.evaluate(() => { localStorage.removeItem('draft-inator:toolbar'); sessionStorage.clear(); });
     const dialog = await openCustomize(page);
-    assert.equal(await dialog.locator('details[data-row=format]').getAttribute('open'), '', 'Format row open');
+    assert.deepEqual(await dialog.locator('.di-tbc-rowwrap').evaluateAll(ws => ws.map(w => w.dataset.row)), ['view', 'format', 'insert'], 'the rows in the menubar\'s order');
+    assert.equal(await dialog.locator('details[data-row=view]').getAttribute('open'), '', 'the first row (View) open');
+    assert.equal(await dialog.locator('details[data-row=format]').getAttribute('open'), null, 'Format row closed');
     assert.equal(await dialog.locator('details[data-row=insert]').getAttribute('open'), null, 'Insert row closed');
+    await dialog.locator('details[data-row=format] > summary').click();
     assert.equal(await dialog.locator('details[data-row=format] .di-disclosure-sum').innerText(), '13 shown, 3 hidden');
     // Align is one line (the one menu button), never its four choices.
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd="align"]').count(), 1);
     assert.equal(await dialog.locator('details[data-row=format] li[data-cmd^="align-"]').count(), 0);
     assert.match(await dialog.locator('details[data-row=insert] .di-disclosure-sum').innerText(), /^13 shown, 3 hidden$/);
-    assert.equal(await dialog.getByRole('button', { name: /^Move .* (up|down)$/ }).count(), 0, 'no Move up / Move down');
+    assert.equal(await dialog.locator('li.di-tbc-item').getByRole('button', { name: /^Move .* (up|down)$/ }).count(), 0, 'no Move up / Move down on a button\'s line');
+    assert.equal(await dialog.getByRole('button', { name: /^Move the .* row (up|down)$/ }).count(), 6, 'Move up and Move down for each whole row');
     assert.deepEqual((await lines(dialog, 'format')).slice(0, 4), ['heading', '|', 'bold', 'italic']);
     // A click on the checkbox: no ring. Tab to it: the ring, round the whole line, and not on the box itself.
     const box = dialog.getByRole('checkbox', { name: 'Bold' });
@@ -191,6 +232,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     const page = await open(context);
     await page.evaluate(() => { localStorage.removeItem('draft-inator:toolbar'); sessionStorage.clear(); });
     const dialog = await openCustomize(page);
+    await dialog.locator('details[data-row=format] > summary').click();
     // Format: Strikethrough off, Heading 1 on.
     await dialog.getByRole('checkbox', { name: 'Strikethrough' }).uncheck();
     await dialog.getByRole('checkbox', { name: 'Heading 1' }).check();
@@ -269,6 +311,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     // Restore defaults, per row: both rows, then Save forgets the stored layout.
     const again = await openCustomize(page);
     assert.deepEqual((await lines(again, 'insert')).filter(x => x !== '|').slice(0, 3), expected.filter(x => x !== '|').slice(0, 3));
+    await again.locator('details[data-row=format]').evaluate(d => { d.open = true; });
     await again.locator('details[data-row=format]').getByRole('button', { name: /Restore/ }).click();
     assert.equal(await again.getByRole('checkbox', { name: 'Strikethrough' }).isChecked(), true);
     await again.locator('details[data-row=insert]').evaluate(d => { d.open = true; });   // remembered open, or not
@@ -278,6 +321,37 @@ const menuGroups = (page, name) => page.evaluate(name => {
     assert.ok(cmds.includes('strike') && !cmds.includes('h1') && cmds.indexOf('box') > cmds.indexOf('rule'), 'the defaults again');
     assert.deepEqual(await insertGroups(page), ['equation figure table', 'footnote citation reference comment', 'rule break-page space line-break box', 'edit']);
     assert.equal(await page.evaluate(() => localStorage.getItem('draft-inator:toolbar')), null, 'the stored layout forgotten');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  await check('Customize…: the view row, editable like the others; a layout kept before it existed shows its defaults', async () => {
+    const page = await open(context);
+    // A layout stored by an older version: format and insert only.
+    await page.evaluate(() => localStorage.setItem('draft-inator:toolbar', JSON.stringify({ format: ['bold', 'italic'], insert: ['box'] })));
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready); await page.waitForTimeout(100);
+    const viewCmds = () => page.evaluate(() => [...document.querySelectorAll('.di-row-view [data-cmd]')].map(b => b.dataset.cmd));
+    assert.ok((await viewCmds()).includes('focus-mode') && (await viewCmds()).includes('zoom'), 'the view row\'s defaults');
+    const dialog = await openCustomize(page);
+    const view = dialog.locator('details[data-row=view]');
+    assert.equal(await view.locator('summary .di-disclosure-label').innerText(), 'View row');
+    assert.match(await view.locator('.di-disclosure-sum').innerText(), /^\d+ shown/);
+    await view.evaluate(d => { d.open = true; });
+    assert.equal(await view.locator('li[data-cmd="zoom"]').count(), 1, 'Zoom is one line');
+    assert.equal(await view.locator('li[data-cmd^="zoom-"]').count(), 0, 'its steps are not');
+    await dialog.getByRole('checkbox', { name: 'Proofread: just the prose' }).uncheck();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    assert.ok(!(await viewCmds()).includes('proofread'), 'hidden from the row');
+    assert.equal(await page.getByRole('menuitem', { name: 'Proofread: just the prose', includeHidden: true }).count(), 1, 'still in the View menu');
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('draft-inator:toolbar')));
+    assert.ok(Array.isArray(stored.view) && !stored.view.includes('proofread'));
+    // Restore defaults for the view row brings it back.
+    const again = await openCustomize(page);
+    await again.locator('details[data-row=view]').evaluate(d => { d.open = true; });
+    await again.locator('details[data-row=view]').getByRole('button', { name: /Restore/ }).click();
+    await again.getByRole('button', { name: 'Save' }).click();
+    assert.ok((await viewCmds()).includes('proofread'));
+    await page.evaluate(() => localStorage.removeItem('draft-inator:toolbar'));
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -361,6 +435,89 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await ctx.close();
   });
 
+  // Rows follow the menus (Randal, 30 Dec 2026), and a writer can reorder whole rows; Customize toolbar… is easy to find.
+  await check('the rows in the menubar\'s order; Customize toolbar… top level in View, the view row\'s last button, and in the palette', async () => {
+    const page = await open(context);
+    await page.evaluate(() => { localStorage.removeItem('draft-inator:toolbar'); sessionStorage.clear(); });
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready);
+    const order = () => page.evaluate(() => [...document.querySelectorAll('.di-toolbars > .di-row')].map(f => f.dataset.row));
+    assert.deepEqual(await order(), ['view', 'format', 'insert']);
+    // In the View menu itself, not in a submenu.
+    assert.equal(await page.locator('.di-menubar > .di-view').filter({ hasText: 'View' }).first().locator('.di-menu > [data-cmd="toolbar-customize"]').count(), 1, 'top level in View');
+    const last = await page.evaluate(() => [...document.querySelectorAll('.di-row-view button[data-cmd]')].filter(b => b.getClientRects().length).pop()?.dataset.cmd);
+    assert.equal(last, 'toolbar-customize', 'the view row\'s last button');
+    const btn = page.locator('.di-row-view [data-cmd="toolbar-customize"]');
+    assert.equal(await btn.getAttribute('aria-label'), 'Customize toolbar');
+    await btn.click();
+    await page.locator('dialog.di-toolbar-dialog').waitFor();
+    await page.locator('dialog.di-toolbar-dialog').getByRole('button', { name: 'Cancel' }).click();
+    // The palette finds it.
+    await page.locator('.di-editor textarea, .di-editor .cm-content').first().click();
+    await page.keyboard.press('ControlOrMeta+Slash');
+    await page.keyboard.type('customize');
+    const found = await page.locator('[role=option]').allInnerTexts();
+    assert.ok(found.some(t => /Customize toolbar/.test(t)), `palette: ${found.join(' / ')}`);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  await check('Customize toolbar: whole rows reordered by Move up/down, the keyboard, and a drag; kept after a reload; Restore order', async () => {
+    const page = await open(context);
+    await page.evaluate(() => { localStorage.removeItem('draft-inator:toolbar'); sessionStorage.clear(); });
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready);
+    const order = () => page.evaluate(() => [...document.querySelectorAll('.di-toolbars > .di-row')].map(f => f.dataset.row));
+    const live = () => page.evaluate(() => new Promise(r => setTimeout(() => r(document.querySelector('.di-editor .di-sr[role=status][aria-live]')?.textContent || ''), 80)));
+    let dialog = await openCustomize(page);
+    const dOrder = () => dialog.locator('.di-tbc-rowwrap').evaluateAll(ws => ws.map(w => w.dataset.row));
+    // Move up: Insert above Format; the button keeps focus.
+    await dialog.getByRole('button', { name: 'Move the Insert row up' }).click();
+    assert.deepEqual(await dOrder(), ['view', 'insert', 'format']);
+    assert.match(await live(), /^Insert row moved to 2 of 3\.$/);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Move the Insert row up', 'focus stays');
+    // At the top its Move up is disabled, and focus goes to its Move down.
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await dOrder(), ['insert', 'view', 'format']);
+    assert.equal(await dialog.getByRole('button', { name: 'Move the Insert row up' }).isDisabled(), true);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Move the Insert row down');
+    // The keyboard on a row's grip: Space, End, Space puts View last.
+    await dialog.getByRole('button', { name: 'Move the View row', exact: true }).focus();
+    await page.keyboard.press('Space'); await page.keyboard.press('End'); await page.keyboard.press('Space');
+    assert.deepEqual(await dOrder(), ['insert', 'format', 'view']);
+    assert.match(await live(), /dropped at 3 of 3/);
+    assert.ok(await dialog.isVisible());
+    // A drag by the row's header: Format's heading dragged above Insert's.
+    const head = dialog.locator('details[data-row=format] > summary'), target = dialog.locator('.di-tbc-rowwrap[data-row=insert]');
+    const wasOpen = await dialog.locator('details[data-row=format]').evaluate(d => d.open);
+    const hb = await head.boundingBox(), tb = await target.boundingBox();
+    await page.mouse.move(hb.x + 60, hb.y + hb.height / 2); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(hb.x + 60, hb.y + hb.height / 2 + (tb.y + 2 - hb.y - hb.height / 2) * i / 12);
+    await page.mouse.up();
+    assert.deepEqual(await dOrder(), ['format', 'insert', 'view']);
+    assert.equal(await dialog.locator('details[data-row=format]').evaluate(d => d.open), wasOpen, 'a drag doesn\'t open or close the row');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    assert.deepEqual(await order(), ['format', 'insert', 'view'], 'drawn in the new order');
+    let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('draft-inator:toolbar')));
+    assert.deepEqual(stored.order, ['format', 'insert', 'view']);
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready); await page.waitForTimeout(100);
+    assert.deepEqual(await order(), ['format', 'insert', 'view'], 'kept after a reload');
+    // Back to the menubar's order: nothing kept.
+    dialog = await openCustomize(page);
+    assert.deepEqual(await dOrder(), ['format', 'insert', 'view'], 'the dialog shows the order drawn');
+    await dialog.getByRole('button', { name: 'Move the View row up' }).click();
+    await dialog.getByRole('button', { name: 'Move the View row up' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    assert.deepEqual(await order(), ['view', 'format', 'insert']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('draft-inator:toolbar')), null, 'the default again: nothing kept');
+    // A saved order from before a row existed (format then insert): the view row arrives where the default has it.
+    await page.evaluate(() => localStorage.setItem('draft-inator:toolbar', JSON.stringify({ order: ['insert', 'format'] })));
+    await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => window.draftEditor.ready); await page.waitForTimeout(100);
+    assert.deepEqual(await order(), ['view', 'insert', 'format']);
+    await page.evaluate(() => localStorage.removeItem('draft-inator:toolbar'));
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   await check('Customize…: a finger drags a line too (touch pointer events)', async () => {
     const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 420, height: 800 } });
     const page = await touch.newPage();
@@ -373,6 +530,7 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await page.evaluate(() => document.querySelector('[data-cmd="toolbar-customize"]').click());
     const dialog = page.locator('dialog.di-toolbar-dialog');
     await dialog.waitFor();
+    await dialog.locator('details[data-row=format]').evaluate(d => { d.open = true; });
     const grip = dialog.locator('details[data-row=format] li[data-cmd=quote] .di-tbc-grip');
     assert.equal(await grip.evaluate(g => getComputedStyle(g).touchAction), 'none', 'the grip takes the finger, not the scroll');
     await grip.scrollIntoViewIfNeeded();

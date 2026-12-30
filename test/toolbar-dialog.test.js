@@ -1,10 +1,10 @@
-// View → Toolbar → Customize… (toolbar-dialog.js): the list logic, without a browser. Reordering from the keyboard (the
+// View → Customize toolbar… (toolbar-dialog.js): the list logic, without a browser. Reordering from the keyboard (the
 // sortable-list pattern: Space picks a line up, the arrow keys move it, Space drops it, Escape puts it back), moving a
 // line by dragging, where a dragged line lands, and a row's summary. The dialog itself is checked in a browser
 // (test/browser/toolbar.check.cjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reorderKey, moveItem, dropIndex, rowSummary } from '../src/editor/toolbar-dialog.js';
+import { reorderKey, moveItem, dropIndex, rowSummary, orderToKeep } from '../src/editor/toolbar-dialog.js';
 
 const name = k => ({ b: 'Bold', i: 'Italic', d: 'Divider', q: 'Quote' })[k] || k;
 
@@ -79,4 +79,15 @@ test('a row\'s summary counts its commands, not its dividers', () => {
   const items = [{ id: 'bold', on: true }, { id: '|', on: true }, { id: 'italic', on: true }, { id: 'h1', on: false }];
   assert.equal(rowSummary(items), '2 shown, 1 hidden');
   assert.equal(rowSummary([]), '0 shown, 0 hidden');
+});
+
+test('orderToKeep: the rows\' order kept only where the writer changed it', () => {
+  assert.equal(orderToKeep(['view', 'format', 'insert'], ['view', 'format', 'insert']), null);
+  assert.deepEqual(orderToKeep(['format', 'view', 'insert'], ['view', 'format', 'insert']), ['format', 'view', 'insert']);
+  // Moving whole rows is the same sortable list as buttons (reorderKey), by row.
+  let s = { order: ['view', 'format', 'insert'], lifted: null };
+  s = reorderKey(s, ' ', 'insert', r => r + ' row');
+  s = reorderKey(s, 'Home', 'insert', r => r + ' row');
+  assert.deepEqual(s.order, ['insert', 'view', 'format']);
+  assert.equal(s.message, 'insert row moved to 1 of 3.');
 });
