@@ -46,7 +46,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `tools` | `{ count, compare, authorship, cues, items: [{ id, label, run }] }` or `false` | The Tools menu: Count… (`count: false` removes it), Compare versions… and Who wrote what (with versions on), Check cues… (`cues: false` removes it; shown where the Cite block is loaded, with the number of suggestions), then the host's own items; any of the editor's can be the host's own function; `false` for no menu |
 | `edit` | `{ undo, redo, cut, copy, paste, selectAll, find, findInVersions }` or `false` | The Edit menu (`resolveEditMenu`): each `true`, `false` (absent), or your function. `find: false` (or `edit: false`) leaves ⌘F, ⌘G, and ⇧⌘G to the browser; Find in versions… needs the editor's own Versions panel. Default: all on |
 | `contextMenu` | `{ items: [{ id, label, icon?, key?, when?(ctx), run(editor, ctx) }] }` or `false` | The text's context menu ([editor.md](editor.md#the-context-menu)): your items after the editor's; `false` leaves the browser's own menu. Alt (Option) with a right-click always gives the browser's |
-| `toolbarStore` | `{ get(), set(layout \| null) }` (either may return a promise) | Where a writer's own toolbar layout is kept (View → Toolbar → Customize…; `layout` is `{ format: [ids], insert: [ids] }`, the buttons each row shows, in order, `'|'` for a divider; `null` is the default, after Restore defaults). Default: this browser's `localStorage`, under `draft-inator:toolbar`, one layout per person across documents ([editor.md](editor.md#commands-and-the-toolbar)) |
+| `toolbarStore` | `{ get(), set(layout \| null) }` (either may return a promise) | Where a writer's own toolbar layout is kept (View → Customize toolbar…; `layout` is `{ view: [ids], format: [ids], insert: [ids], order?: [rows] }`, the buttons each row shows (a row left out is its default, so a layout kept before the view row existed shows the view row's defaults), in order, `'|'` for a divider, and `order` the rows' order where the writer moved them; `null` is the default, after Restore defaults). Default: this browser's `localStorage`, under `draft-inator:toolbar`, one layout per person across documents ([editor.md](editor.md#commands-and-the-toolbar)) |
+| `toolbarRows` | `{ format?, insert?, view? }` | `false` leaves that row of buttons out altogether: not drawn, and not in View → Customize toolbar…. Its commands stay in their menu (and the palette). Default: all three rows ([editor.md](editor.md#commands-and-the-toolbar)) |
 | `label` | `string` | The badge. Default `'Editing'` |
 | `textLabel` | `string` | The editable text's accessible name, in the plain text box and Tidy view alike, kept when Tidy is turned off and on ("Notes"). Apart from `label` and the preview's name. Default `'The article, in Markdown'`; one with no words is ignored. Next version, additive ([data contract](data-contract.md#the-text-panes-name-next-version)) |
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
@@ -54,6 +55,8 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
 | `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
+| `status` | `false` or `{ words?, citations?, figures?, comments?, problems?, grammarly?, kept? }` (each `true` or `false`) | The status line (`resolveStatus`): `false` hides it (its announcements still reach screen readers); an object turns items on or off, the rest at their defaults. All are on by default except `kept` ("Draft kept in this browser"), which is off where the host owns saving (`file: { save: false }`, or a versions store of the host's own): the draft is still kept under `storageKey`, only not said. Under about 500 px wide the line shows the word count, with the rest on hover or with its … button ([writers.md](writers.md#the-status-line)) |
+| `zoomKeys` | `boolean` | `false` leaves ⌘+ (⌘=), ⌘−, and ⌘0 (Ctrl elsewhere) to the browser's page zoom everywhere; View → Zoom ▸ still zooms the panes. By default the editor takes them only while focus is inside it, for the pane with focus (or under the pointer); anywhere else on the page they stay the browser's. Default `true` |
 | `layoutKeys` | `boolean` | `false` turns off the arrangement keys: ⌘\ (Ctrl+\), the toggle between Write only and the two panes, and ⌥⌘1 to ⌥⌘4 (Ctrl+Alt+1 to 4). Default `true` |
 | `insert` | `{ equation?, figure?, table?, footnote?, citation?, reference?, rule?, break?, space?, lineBreak?, special?, box?, align? }` (each `false` to turn off), or `false` | Insert items turned off (`resolveInsert`): gone from the Insert menu and the insert row, with their key (⌘M for Equation); `align: false` takes Format → Align ▸ away (menu and context menu); `table: false` also stops spreadsheet cells pasting as a table; `space: false` takes out Insert ▸ Space…, `lineBreak: false` Insert ▸ Line break…, and `special: false` Insert ▸ Special character ▸ (the soft and non-breaking hyphens), everywhere (menu, row, Customize toolbar, context menu, palette), their chips still shown and opened. One already in the text still opens with Edit (⌘E). Default: all on (Equation and Cross-reference need `math`; Figure and Citation their block) |
 | `changeDelay` | `number` (ms) | How long typing pauses before `'change'` reports it. Default `300`; `0` reports every keystroke at once |
@@ -160,7 +163,7 @@ The `toolbar.items` option and `addToolbarItem` take the same objects (`toolbar.
 | `menu` | The menu for its item, matched without regard to case: `'File'`, `'Edit'`, `'View'`, `'Format'`, `'Insert'`, `'Tools'`, or a name of your own. In Format or Insert (which must be its row's menu, when it has a row), the item goes where its group is, as the editor's own Format and Insert items do; in another menu, at the end, after a line. A menu the editor doesn't have is made (in `MENU_ORDER`, the menubar's: File, Edit, View, Format, Insert, Tools, then others) and goes with its last item |
 
 Each item is a command in the editor's command registry (`commands.js`), `host:<id>`, defined once: its button is
-drawn from the same layout as the editor's own (so View → Toolbar → Customize… and the command palette list it), and a
+drawn from the same layout as the editor's own (so View → Customize toolbar… and the command palette list it), and a
 click, its menu item, and the palette run it through the registry, which asks `isEnabled` first. Buttons and items are
 the editor's own markup (`button[data-cmd="host:<id>"]`, with `data-host="<id>"`). A writer who has customized a row
 keeps their layout: a button added later shows there once they turn it on in Customize….
@@ -839,19 +842,26 @@ to say "Figure 2 (wave): frequency 2 → 3" where the text alone shows one marke
 
 ### commands.js
 
-The editor's commands, defined once, and the one layout the Format and Insert menus, the two rows of buttons, and the
-context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
-`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs? }`), `LAYOUT`
-(`{ format, insert }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
-`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`format`, `insert`), `MENUBAR_ORDER` (File, Edit,
-View, Format, Insert, Tools), `commandDef(id)`, `glyphName(glyph, label)` ("x², Superscript"),
+The editor's commands, defined once, and the one layout the View, Format, and Insert menus, the three rows of buttons,
+and the context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
+`COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, view?, check?, radio?, menuButton?, toggle? }`;
+`view`: a View command, whose key is never read as a letter in the text; `check`: a menu checkbox; `menuButton`: a row
+button that opens a menu of choices (Align, Zoom, Arrangement); `toggle`: a row button that is on or off,
+`aria-pressed`), `LAYOUT`
+(`{ format, insert, view }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
+`on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`view`, `format`, `insert`: the rows of buttons,
+each its family's, in their default order, read from `MENUBAR_ORDER`), `ROW_LABELS` (each row's name: "View row"),
+`CONTEXT_FAMILIES` (`format`, `insert`: the families in the context menu), `FAMILIES` (the same list as `ROWS`),
+`MENUBAR_ORDER` (File, Edit, View, Format, Insert, Tools; the one definition of the menus' and the rows' order),
+`rowOrder(user)` (the rows in the order drawn: a kept layout's `order`, else `ROWS`; a row its `order` doesn't name goes
+in where the default has it), `commandDef(id)`, `glyphName(glyph, label)` ("x², Superscript"),
 `buttonText(def, keyName)` (`{ label, name, tooltip }`), `layoutFor(family, surface, { has, ids, extra })` (a surface's groups: `[{
 group, items }]`, what isn't offered left out), `familyCommands(family, { has, extra })`, `groupOf(family, id, extra)`,
 `contextPlace(contextId)` and `contextSections()` (the context submenus' order and sections), `compareSurfaces(a, b)`
 (the guard: the problems, in words, where two surfaces' order or groups disagree over the commands both have),
 `rowChoices(row, { has, extra })` (what a row may show, `{ id, group, shown }`), `TOOLBAR_DIVIDER` (`'|'`, a divider
 in a stored row), `tidyDividers(list)` (none at either end, never two together), `layoutList(groups)` (a row's groups
-as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a kept layout checked, with `defaults`: the default rows' buttons when it was saved),
+as a stored row: ids, `'|'` between groups), `normalizeToolbarLayout(value)` (a kept layout checked, with `defaults`: the default rows' buttons when it was saved, and `order`: the rows' order, where the writer changed it),
 `rowLayout(row, user, { has, extra })` (a row as shown: the default, or the writer's list split at its dividers, with
 default buttons added since it was saved: `withNewDefaults(row, list, defaults, { has, extra })`, `toolbarDefaults({ extra })` (the default rows' buttons now),
 `toolbarKnown({ extra })` (every button Customize toolbar can offer), and `ROW_ADDITIONS`, the buttons a layout from
@@ -890,6 +900,19 @@ small words they use: `listWords(list)` (with the Oxford comma), `locatorWords(l
 `countWord(n)` ("two"). A chip carries its sentence as `explain` (breakChip, boxChips, alignChips, footnoteChips, and the editor's
 own chips).
 
+### view-modes.js
+
+How the editor is shown, never what it writes: zoom per pane, focus mode, and the status line's items. Pure, but for
+the focus layer. Zoom: `ZOOM_MIN`, `ZOOM_MAX`, `ZOOM_STEP` (80, 200, 10), `ZOOM_PANES` (`text`, `preview`),
+`clampZoom(pct)` (to a step, within range; not a number → 100), `zoomStep(pct, dir)` (`1` in, `-1` out, `0` actual
+size), `zoomScale(pct)` (the multiplier: 1.2), `readZoom(raw)` (`{ text, preview }` from the session's JSON),
+`zoomLabel(pane, pct)` ("Text 120%"), and `zoomKey(event, mac)` (`'in'`, `'out'`, `'reset'`, or `null`; never with Alt
+or AltGr). Focus mode: `focusKey(event, mac)` (⇧⌘F), `paragraphAt(text, pos)` (`{ from, to }`, the lines around it
+that aren't blank), `typewriterTop(caretTop, lineHeight, viewHeight)`, and `textareaFocusLayer(box)` (the plain text
+box's layer: `draw(text, paragraph, at)`, `caretLine()`, `refit()`, `clear()`). The status line: `STATUS_ITEMS`,
+`resolveStatus(status, { hostSaves })` (`{ on, items, problems }`), `hostOwnsSaving(options, versions)`, and
+`statusCounts(parts, items)` (the counts shown, item by item).
+
 ### offered.js
 
 What the editor offers, from its options: `INSERT_ITEMS` (`equation`, `figure`, `table`, `footnote`, `citation`,
@@ -921,7 +944,7 @@ Exported for tests; open them through the editor, not directly.
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, color blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENSES` (the license menu's standard licenses), `licenseChoices(extra)` (those, then a host's `figures.licenses`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |
-| `toolbar-dialog.js` | `openToolbarDialog(editor)` (View → Toolbar → Customize…: `editor` is `{ el, root, rows, current, defaults, save(layout \| null), announce, focus }`; a disclosure per row, lines dragged by their grips, dividers added and removed), `reorderKey(state, key, focus, name)` (the keyboard's sortable list: `state` `{ order, lifted }`; Space or Enter picks up and drops, arrows, Home, and End move, Escape puts back; returns the next state with `handled` and `message`), `moveItem(list, from, to)`, `dropIndex(mids, y)` (where a dragged line lands), `rowSummary(items)` ("11 shown, 3 hidden") |
+| `toolbar-dialog.js` | `openToolbarDialog(editor)` (View → Customize toolbar…: `editor` is `{ el, root, rows, current, defaults, defaultOrder, save(layout \| null), announce, focus }`; a disclosure per row, lines dragged by their grips, dividers added and removed; whole rows moved by their grip, their header, or Move up and Move down), `orderToKeep(order, defaults)` (the rows' order to keep with a layout, or null where it's the default), `reorderKey(state, key, focus, name)` (the keyboard's sortable list: `state` `{ order, lifted }`; Space or Enter picks up and drops, arrows, Home, and End move, Escape puts back; returns the next state with `handled` and `message`), `moveItem(list, from, to)`, `dropIndex(mids, y)` (where a dragged line lands), `rowSummary(items)` ("11 shown, 3 hidden") |
 | `comments-dialog.js` | `messageNodes(text, doc)` (a message's safe Markdown as `<p>` elements built node by node, never `innerHTML`; links get `rel="noopener noreferrer"`), `avatarNode(person, doc)` (a person's small round avatar: an `<img>` or initials), `openNewComment(bridge)`, `openThread(bridge, id)`, `openCommentsList(bridge)`, `openCommentWalk(bridge, id, { only })` (the comments bar above the text: one open comment at a time, its words selected, Reply…, Resolve and on to the next, Previous, Next, and how many are left; `{ element, show(id), refresh(), close(), focusFirst() }`), `drawCommentMarks(root, threads, { showResolved })` (the preview's highlights, nested where comments overlap), `unmarkComments(root)` (taken out again, for an export) (each made movable by `watchDialogs`, like every dialog) |
 | `importer.js` | `openImport(editor, options)`, `findHandTyped(text, process)`, `maskEscaped(text)` and `unmaskEscaped(text)` (a `\[` or `\(` hidden from cite.inator's importer, same length, and back: a bracket left as typed), `leaveEdit(text, start, end)` (the edit that leaves a citation as typed for good: a backslash before its first bracket or parenthesis, or `null`), `applyEdits(text, edits)`, `planUnresolved(text, process, options)`, `planReplacement(…)`, `siteStyleId(record, { taken })`, `siteEvidence(…)`, `isProbablyRight(match)`, `worksToKeep(preview, decisions)`, `decisionFor(i, choices)`, `citationContext(text, start, end)`, `citationKeyword()`, `PLACEHOLDER` |
 | `proofread.js` | `openProofread(o)`, `proseBlocks(text, { chips, access })`, `accessForProofread(resolved)`, `blockEdits(block, got)`, `applyEdits(text, edits)`, `oneReplacement(text, edits)`, `shownAs(block)` |
@@ -987,6 +1010,8 @@ Set on `.di-editor` (or `.di-article` for the equation layout). Light defaults s
 | `--di-radius` | `12px` | The frame's corner radius |
 | `--di-eq-indent`, `--di-eq-align` | `2.5em`, `left` | Displayed equations (on `.di-article`) |
 | `--di-tidy-measure`, `--di-tidy-top`, `--di-tidy-font`, `--di-tidy-leading` | Set by Plain | Tidy view's column in Plain |
+| `--di-text-zoom`, `--di-preview-zoom` | Set by View → Zoom ▸ (`1`) | The text pane's and the preview's type size, multiplied (0.8 to 2). A site's `previewClass` that sizes its text in `em` follows the preview's; one in `rem` or `px` doesn't. Pages layout isn't zoomed |
+| `--di-focus-dim` | `var(--di-ink)` at 32% | The dimmed paragraphs in focus mode (the plain text box; Tidy view uses opacity) |
 | `--di-tab-w`, `--di-tab-h` | Set by the table dialog | Internal |
 | `--di-fill-<name>`, `--di-line-<name>` | The box palette (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`) | A named fill and its border color, with light, dark, and print values (on `:root`, or any element with `data-di-theme`) |
 | `--di-box-border`, `--di-box-color`, `--di-box-fill`, `--di-box-radius`, `--di-box-padding`, `--di-box-width` | Set by `applyBoxStyles` | One box's custom values |

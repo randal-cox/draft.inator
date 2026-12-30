@@ -221,7 +221,7 @@ async function check(name, fn) {
     await lineDlg.waitFor();
     await page.keyboard.press('Escape');
     await lineDlg.waitFor({ state: 'detached' });
-    await menuItem('View', 'Toolbar', 'toolbar-customize');
+    await menuItem('View', 'toolbar-customize');
     const tb = page.locator('dialog.di-toolbar-dialog');
     await tb.waitFor();
     await tb.locator('summary', { hasText: 'Insert' }).click();

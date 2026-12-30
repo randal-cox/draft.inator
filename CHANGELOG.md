@@ -53,6 +53,58 @@
   keeps them and puts the placeholder after; one Undo step as before. Code spans are unchanged. Changes nothing a
   block reads or writes. New pure `src/editor/inline-wrap.js`; tests: `test/inline-wrap.test.js`.
 
+- **Zoom, per pane** (View → Zoom ▸: Zoom in ⌘+ or ⌘=, Zoom out ⌘−, Actual size ⌘0; roadmap 0.6.1). The text pane and
+  the preview each have their own size, 80% to 200% in steps of 10%, set as CSS custom properties (`--di-text-zoom`,
+  `--di-preview-zoom`), never the browser's zoom; kept for the session. The keys zoom the pane with focus (a click
+  in the preview now focuses it, outside the Tab order), the menu the one with focus or under the pointer. The status
+  line shows the new size for a moment ("Preview 120%"), and a screen reader hears it. The keys are taken only while
+  focus is inside the editor: anywhere else on the page they stay the browser's page zoom, and a host can leave them
+  to the browser everywhere with `zoomKeys: false`. Not ⌥⌘+, which is macOS's own Zoom, and AltGr (`}`) on Windows
+  keyboards (docs/integration.md, §12). Pages layout keeps its own fit.
+- **Focus mode** (View → Focus mode, ⇧⌘F; ⌘F stays Find and ⇧⌘G the previous match). The paragraph with the caret
+  stays bright and the rest of the text dims; the caret's line is kept near the middle of the pane (typewriter
+  scrolling, not while a selection is being dragged); the toolbar fades until the pointer moves or focus goes into it.
+  Escape (or ⇧⌘F) leaves; in Plain, Escape leaves Plain first. In the plain text box a layer drawn over it shows the
+  caret's paragraph (textareaFocusLayer); in Tidy view CodeMirror's line decorations dim the rest. Announced to screen
+  readers both ways.
+- **Status line options** (the `status` host option): `false` hides the line (its announcements are still heard), or
+  `{ words, citations, figures, comments, problems, grammarly, kept }` turns items on or off. "Draft kept in this
+  browser" (`kept`) is off by default where the host owns saving (`file: { save: false }`, or a versions store of its
+  own); the draft is still kept, only not said. The demo keeps it. Under about 500 px wide the line collapses to the
+  word count, with the rest on hover or with its … button.
+- **The view row** (Randal, 27 Dec 2026, after trying this: "we definitely need this in the button bar. The focus mode
+  is pretty pleasant, actually!", then "the View menu gets put into a row of buttons like Format and Insert. And
+  automatically. But allowing the user to edit this."). A row of buttons filled from the View menu, first of the rows,
+  as View comes first of these menus (Randal, 30 Dec 2026: rows follow the menus): Arrangement (a menu button: the host's arrangements, the current one checked, and Show or hide the
+  preview) and Pages (pressed in Pages layout, where Web and Pages are both offered) | **Zoom** | **Focus mode** |
+  Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize toolbar. A
+  button that is on or
+  off is a toggle (`aria-pressed`), kept in step with its menu item and its key. **Zoom** is one menu button, as Align
+  is (#186): its face the percent of the pane it acts on (the one last focused, or the only one shown), its menu Zoom
+  in, Zoom out, 80% to 200%, and Reset to 100%. One control rather than −/+ with the percent between them, because
+  every row item is one control (one tab stop, one line in Customize…), and the menu offers every size as well as a
+  step. The menu's only, on purpose: Show toolbar, Grammarly, and Zoom's steps. Customize toolbar edits the view row
+  like the others (reorder, hide, dividers, Restore defaults); a layout kept before it existed shows its defaults.
+  It wraps at its dividers like the other rows. A host can leave a row out with the new `toolbarRows` option
+  (`{ view: false }`, or `format`, `insert`); the demo takes `?rows=format,insert`.
+- **Rows follow the menus** (Randal, 30 Dec 2026). The rows' default order is the menubar's, View, Format, Insert,
+  read from the one definition (`MENUBAR_ORDER` in `commands.js`; `ROWS` is derived from it), with a guard test that
+  they match. In Customize toolbar a writer can reorder whole rows: drag a row's grip or its header, use its ↑ and ↓
+  (Move up, Move down), or, on its grip, Space and the arrow keys; each move is announced. The order is kept with the
+  layout (`order`, only where it isn't the default), and a row added later goes in where the default has it
+  (`rowOrder`), so new default rows still reach saved layouts.
+- **Customize toolbar… is easy to find** (Randal looked for it in View and didn't see it): it's at the View menu's top
+  level (no longer in Toolbar ▸), in the command palette, and the view row's last button (on by default; hide it in
+  Customize toolbar, and the menu still has it). A saved layout gets the new button too. Toolbar ▸'s other item is
+  now View → Show toolbar.
+- **Commands:** the View menu is drawn from the command registry like Format and Insert (`commands.js`: the `view`
+  family, now a row: `ROWS` is `view`, `format`, `insert`; `ROW_LABELS`, `CONTEXT_FAMILIES`; `toggle` on a
+  definition), so adding a View command to `LAYOUT.view` reaches the menu, the row, Customize…, and the palette at
+  once. Guard tests: every View command that can be a button is in the view row and Customize…, the View menu and the
+  row agree, and editor.js writes no View item by hand. New pure module `view-modes.js` (zoom math, the keys, the
+  paragraph at the caret, status resolution), with `test/view-modes.test.js` and `test/browser/view-modes.check.cjs`
+  (now with the view row's Zoom, Focus mode, Arrangement, Pages, and `toolbarRows`); the toolbar, toolbar-names, and
+  palette checks cover the view row too.
 - **Access conditions: follow-ups** (**changes what a block reads; data contract, additive; Randal's to merge**).
   Leaks cms.inator found running the shared cases, each now a located problem that fails closed: markers that read as
   `{access …}` only after NFKC folding (full-width `｛access …｝`, a full-width closing brace) and stray closers
