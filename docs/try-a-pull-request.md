@@ -39,7 +39,9 @@ In zsh (the Mac's Terminal), put quotes around any page with a `?` in it, as abo
   Chromium for the browser tests.
 - The demo in Sveltia CMS keeps your changes in this browser for `localhost:4321`. Start fresh with Sveltia's
   Settings → Data Management → Erase All Data.
-- If port 4321 is busy: `PORT=4322 ./bin/serve 174`.
+- Forgot to stop the last one? Run `./bin/serve 174` anyway: it stops the one still running for this folder, waits while
+  that goes back to its branch, and takes its place. If some other program has port 4321, the next free port is used,
+  and it says so. `PORT=4322 ./bin/serve 174` uses that port and no other.
 - It won't switch away from changes you haven't committed. It says so and stops.
 - Without the script: `git fetch origin pull/174/head`, `git switch --detach FETCH_HEAD`, then `npm run demo`.
 
