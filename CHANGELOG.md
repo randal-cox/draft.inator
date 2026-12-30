@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`./bin/serve` and `npm run demo` no longer stop at "Port 4321 is in use"** (Randal, 30 Dec 2026). A server still
+  running for the same folder is asked to stop, and the new one takes its place; when another program has the port, the
+  next free one is used, and it says so. A port you name (`PORT=4322`, `npm run demo -- 4322`) is used or refused, never
+  swapped. `bin/serve` settles the port before it switches branches, and goes back to the starting branch even when the
+  server ended by itself; it used to leave you on the pull request. Tests: `test/serve.test.js`. Tooling only.
+
 - **Done, Save, and Discard: the editor's close flow** (Randal, 30 Dec 2026; **data contract, additive, Randal's to
   merge**: "Closing the editor"). A host that can take the writer back passes `file.close(async ({ reason, text,
   savedSinceOpen }) => …)`, with `file.context` (`'dialog'`, `'page'`, or `'inline'`), `file.doneLabel`, and
