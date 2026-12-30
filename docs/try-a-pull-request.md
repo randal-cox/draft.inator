@@ -13,7 +13,9 @@ In the repository's folder, run:
 ```
 
 That's pull request #174. It fetches the pull request from GitHub and opens the page its description names, at
-`http://localhost:4321/`. Only your computer can reach it. Every demo is that pull request's version; there's nothing
+`http://localhost:4321/`. Before the server starts, the terminal prints "What to look for in #174", with the
+description's `## Try it` bullets: what to do on that page, and what should happen. If the description has none, it
+says so in one line. Only your computer can reach it. Every demo is that pull request's version; there's nothing
 to build. Press Ctrl+C when you're done, and it switches back to the branch you started on.
 
 It works after the pull request is merged too, when its branch has been deleted: GitHub keeps every pull request's
