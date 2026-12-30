@@ -712,8 +712,10 @@ Where the site can take you back to where you were (a list of pages, the questio
 is **Done** (the site may call it something else, such as **Back** or **Save & close**):
 
 - **Done** (⌘Enter) saves, then takes you back. If the save doesn't go through, you stay, with the reason in the
-  status line, and nothing you wrote is lost. With nothing new to save, it just takes you back.
-- **Save** (⌘S), beside it, saves and lets you keep writing.
+  status line, and nothing you wrote is lost. With nothing new to save, it just takes you back. ⌘Enter is the key
+  most web apps use to send or submit (a message, a comment), so it is the same here.
+- **Save** (⌘S), beside it, saves and lets you keep writing. Save, **Discard changes…**, and **Revert** are dimmed
+  when there's nothing to save, discard, or go back to (rest the pointer on one to see why), and light up as you type.
 - **Discard changes…** throws away what you did since you opened the editor and takes you back. It asks first and says
   what you would lose ("Your changes since 3:12 PM: 214 words added and 3 new comments."). Where the site keeps
   versions, what you had is kept first as a version marked *before discard*, which you can bring back from Versions….

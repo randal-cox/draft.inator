@@ -742,7 +742,7 @@ as `whenLabel` writes it), `revertAt(iso, { now, locale })` ("at 6:46 PM", "yest
 The close flow, pure ([Done, Save, and Discard](versions-and-save.md#done-save-and-discard)): `resolveClose(options)` →
 `{ on, close, context, doneLabel, discard, problems }` (what `file.close`, `file.context`, `file.doneLabel`, and
 `file.discard` turn on; `problems`, in words, for values it couldn't use), `CLOSE_CONTEXTS` (`dialog`, `page`,
-`inline`), `CLOSE_REASONS` (`done`, `discard`), `DONE_LABEL` (`'Done'`), `escapeAction({ on, context, dirty })` →
+`inline`), `CLOSE_REASONS` (`done`, `discard`), `DONE_LABEL` (`'Done'`), `NO_CHANGES` (`'No changes since you opened this'`, why Save and Discard changes… are dimmed), `escapeAction({ on, context, dirty })` →
 `'ignore'`, `'close'`, or `'ask'` (only in a dialog; never closes over unsaved changes), `isDoneKey(event, mac)`
 (⌘Enter on a Mac, Ctrl+Enter elsewhere), `discardSummary({ opening, current, openedAt, now, locale })` → `{ changed,
 added, removed, newComments, commentChanges, line }` ("Your changes since 3:12 PM: 214 words added and 3 new

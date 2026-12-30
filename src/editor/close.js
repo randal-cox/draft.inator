@@ -18,6 +18,9 @@ export const CLOSE_CONTEXTS = Object.freeze(['dialog', 'page', 'inline']);
 /** Why the editor asked the host to close: Done (saved, or nothing to save) or Discard changes… (the opening text). */
 export const CLOSE_REASONS = Object.freeze(['done', 'discard']);
 
+/** Why Save and Discard changes… are dimmed when nothing differs from the text as it was opened. */
+export const NO_CHANGES = 'No changes since you opened this';
+
 /** Done's label when the host gives none. */
 export const DONE_LABEL = 'Done';
 

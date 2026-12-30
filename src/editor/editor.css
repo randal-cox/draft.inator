@@ -42,8 +42,9 @@
 .di-editor button:disabled { opacity: .45; cursor: default; }
 .di-editor .di-primary { background: var(--di-accent); border-color: var(--di-accent); color: var(--di-accent-ink); }
 .di-editor .di-quiet { background: transparent; color: var(--di-accent); border-color: var(--di-accent); }
-/* The close flow (close.js): Discard changes… and the dialog's Close (×) are quiet, borderless, and muted until hovered
-   or focused; Discard changes in its confirm is marked as the one that loses words (and says so in its text). */
+/* The close flow (close.js): the dialog's Close (×) is quiet, borderless, and muted until hovered or focused; Discard
+   changes… and Save are quiet buttons (Revert's look), dimmed while there is nothing to discard or save; Discard
+   changes in its confirm is marked as the one that loses words (and says so in its text). */
 .di-editor .di-subtle { background: transparent; border-color: transparent; color: var(--di-muted); font-weight: 500; }
 .di-editor .di-subtle:hover:not(:disabled), .di-editor .di-subtle:focus-visible { color: var(--di-ink); border-color: var(--di-line); }
 .di-editor .di-close-x { font-size: 1.15rem; line-height: 1; padding: .2rem .5rem; }

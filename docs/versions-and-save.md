@@ -410,13 +410,13 @@ mountEditor(el, { text, save,
 });
 ```
 
-Without `close`, nothing changes: Save alone, primary, as before. With it:
+Without `close`, nothing changes: Save alone, primary, as before. With it (Save, Discard changes…, and Revert are lit only when there is something to save, discard, or revert, and follow the text as it changes; Done is always on):
 
 | Command | Where | Does |
 |---|---|---|
-| **Done** (⌘Enter; the host's `doneLabel`) | The head's primary button, last; File | Saves through Save's own path (its checks, the host's `save`, a saved version), then calls `close({ reason: 'done', text })`. Nothing unsaved: no write and no version, it just closes. A refused or failed save keeps the editor open with Save's words and the edits; so does typing that arrives while the save is under way. Pressing it again, or ⌘S, meanwhile never writes or closes twice. A rejected `close` keeps the editor open with "Not closed: …". With `file: { save: false }`, Done calls `close` with the text and the host saves it |
-| **Save** (⌘S) | The head, secondary (the plain button look); File | Saves and stays, exactly as before |
-| **Discard changes…** | The head, quiet (no border until hovered or focused); File | Asks first, in a small dialog that says what will be lost since the editor opened ("Your changes since 3:12 PM: 214 words added and 3 new comments."), with Cancel (focused) and Discard changes. Then, where versions are on, keeps what is there as a version (`before-discard`, never pruned; if it can't, nothing is discarded), puts back the opening text (one Undo step), marks it (`discard`), and calls `close({ reason: 'discard', text: openingText })`. Nothing changed since opening: no question. Hidden with `discard: false` |
+| **Done** (⌘Enter; the host's `doneLabel`) | The head's primary button, last; File | Saves through Save's own path (its checks, the host's `save`, a saved version), then calls `close({ reason: 'done', text })`. Nothing unsaved: no write and no version, it just closes (it is never dimmed). A refused or failed save never calls `close`: the editor stays open with Save's words and the edits; so does typing that arrives while the save is under way. Pressing it again, or ⌘S, meanwhile never writes or closes twice, and a double-click is one press (its second click would otherwise save again the moment a failed save gave the button back). While it runs it is `aria-disabled` and `aria-busy`, never `disabled`, so the focus stays on it and ⌘Enter still works after a failed save. A rejected `close` keeps the editor open with "Not closed: …". With `file: { save: false }`, Done calls `close` with the text and the host saves it |
+| **Save** (⌘S) | The head, secondary (a quiet button, Revert's look); File | Saves and stays, exactly as before. Dimmed (`aria-disabled`, still focusable; pressing it says why) with nothing to save, its tooltip saying "No changes since you opened this" (or "…since your last save"); it lights up as soon as the text changes, and dims again after a save |
+| **Discard changes…** | The head, a quiet button (Revert's look); File | Asks first, in a small dialog that says what will be lost since the editor opened ("Your changes since 3:12 PM: 214 words added and 3 new comments."), with Cancel (focused) and Discard changes. Then, where versions are on, keeps what is there as a version (`before-discard`, never pruned; if it can't, nothing is discarded), puts back the opening text (one Undo step), marks it (`discard`), and calls `close({ reason: 'discard', text: openingText })`. Nothing changed since opening: dimmed (the head's `aria-disabled` with the tooltip "No changes since you opened this", File's item disabled), and pressing it only says so: no question, no close. Hidden with `discard: false` |
 
 `savedSinceOpen` is true when a Save reached the host's `save` during this sitting: after a Discard, the host's copy
 is then the last save, not the opening text, and the host decides whether to write the opening text back. Once
@@ -435,7 +435,8 @@ back to the text as it was closed.
 commands.js), so the head's buttons, File, and the command palette share one label and one key, and Customize toolbar
 never offers them as row buttons. A guard test checks that editor.js draws them from there.
 
-**Keys.** ⌘S saves, as before. ⌘Enter (Ctrl+Enter) is Done, from anywhere in the editor, ahead of the text pane
+**Keys.** ⌘S saves, as before. ⌘Enter (Ctrl+Enter) is Done, following the common web convention for "submit" (it sends a
+message or a comment in most web apps, and finishes a form), from anywhere in the editor, ahead of the text pane
 (CodeMirror's own ⌘Enter would add a line), and not while one of the editor's dialogs is open. Escape as above.
 
 **test.inator's "Save & close"** (#200) is this flow: the host passes `doneLabel: 'Save & close'`, and the two buttons

@@ -7,8 +7,11 @@
   savedSinceOpen }) => …)`, with `file.context` (`'dialog'`, `'page'`, or `'inline'`), `file.doneLabel`, and
   `file.discard`. The head's primary button becomes **Done** (⌘Enter): it saves through Save's own path, then calls
   `close({ reason: 'done', text })`; nothing unsaved means no write and no version; a failed save, or typing during
-  the save, keeps the editor open; repeated presses never write or close twice. **Save** stays, secondary, and saves
-  and stays (⌘S). **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
+  the save, keeps the editor open and never calls `close`; repeated presses, a double-click among them, never write or
+  close twice. ⌘Enter follows the common web "submit" convention. **Save** stays, secondary, and saves and stays (⌘S).
+  Save, **Discard changes…**, and Revert are quiet buttons, lit only when there is something to save, discard, or
+  revert, and dimmed otherwise (`aria-disabled`, with a tooltip saying why: "No changes since you opened this"); they
+  follow the text as it changes and after a save. Done is always on. **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
   ("Your changes since 3:12 PM: 214 words added and 3 new comments."), keeps a `before-discard` version (never
   pruned), restores the opening text, and calls `close({ reason: 'discard', text })`. In a dialog, Escape and a Close
   (×) close when nothing is unsaved and ask (Keep editing, Discard changes, Done) when something is;
