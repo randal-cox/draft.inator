@@ -880,7 +880,9 @@ commands those turned off stand for), `LAYOUT_IDS`, `resolveLayouts(options)` (t
 `pickLayout(offered, wanted)` (the first wanted arrangement that is offered). The arrangement keys:
 `layoutShortcut(event, mac)` (`{ toggle: true }`, `{ layout }`, or `null`; `event` may carry `altGraph`),
 `layoutKeyNames(mac)` (as the menu shows them), `toggleLayout(current, offered, back)` (where ⌘\ goes; `back` is the
-last two-pane arrangement), and `toggleLabel(offered)` (the toggle's menu name).
+last two-pane arrangement), and `toggleLabel(offered)` (the toggle's menu name). `shownBlocks({ cite, figure, insert, citations, figures })`
+says which blocks the preview's citation note and the status line's counts speak of: a block the editor has whose
+Insert item is on, or one already in the text (returns `{ citations, figures }`, each `true` or `false`).
 
 ## Internal modules
 

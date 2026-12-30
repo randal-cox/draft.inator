@@ -123,3 +123,20 @@ export function toggleLabel(offered) {
   const solo = ['write', 'preview'].find(id => offered.includes(id));
   return !solo ? 'Side by side or stacked' : solo === 'write' ? 'Show or hide the preview' : 'Show or hide the text';
 }
+
+/**
+ * Which blocks the preview and the status line speak of (issue #201): a block the editor has (the page loaded it and
+ * `blocks` allows it) whose Insert item is on, or one already in the text, so nothing written goes uncounted. A notes
+ * editor with citations and figures off (`blocks: []`, or `insert: { citation: false, figure: false }` on empty text)
+ * shows neither the citation note nor "0 citations · 0 figures"; the word count always stays.
+ * @param {{ cite?: unknown, figure?: unknown, insert?: Record<string, boolean>, citations?: number, figures?: number }} s
+ *   `cite` and `figure`: the blocks the editor has; `insert`: resolveInsert's result; `citations`, `figures`: how many
+ *   the text has.
+ * @returns {{ citations: boolean, figures: boolean }}
+ */
+export function shownBlocks({ cite, figure, insert = {}, citations = 0, figures = 0 } = {}) {
+  return {
+    citations: !!cite && (insert.citation !== false || citations > 0),
+    figures: !!figure && (insert.figure !== false || figures > 0)
+  };
+}
