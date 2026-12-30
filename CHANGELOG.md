@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Bold, Italic, and the other inline wraps leave spaces outside the markers** (#198). A selection's leading and
+  trailing spaces, and a heading's `# ` marker, are no longer wrapped, so Bold on `# Review note` with the space chosen
+  gives `# **Review note**`, not literal stars. Spaces inside the selection stay inside; a selection of only spaces
+  keeps them and puts the placeholder after; one Undo step as before. Code spans are unchanged. Changes nothing a
+  block reads or writes. New pure `src/editor/inline-wrap.js`; tests: `test/inline-wrap.test.js`.
+
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
   well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone
   that also takes an image dragged from the computer, with a drag-over state ("Drop to upload"). A dropped image goes
