@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>draft.inator: a notes editor</title>
+  <link rel="stylesheet" href="../../src/editor/editor.css">
+  <link rel="stylesheet" href="notes.css">
+</head>
+<body>
+  <main>
+    <h1>A notes editor</h1>
+    <p>The editor as a host embeds it for short notes: the text alone, citations and figures turned off, set by
+      mountEditor's options and nothing else (notes.mjs). The preview has no citation setup note, and the status line
+      gives the words without "0 citations · 0 figures".
+      <a href="?blocks=on">With citations and figures on</a> · <a href="./">Off</a></p>
+    <div id="editor"></div>
+  </main>
+  <script src="../../src/editor/forms.js"></script>
+  <script src="../../examples/sample-site/works.js"></script>
+  <script src="../../src/blocks/citation.js"></script>
+  <script src="../../src/blocks/figure.js"></script>
+  <script type="module" src="notes.mjs"></script>
+</body>
+</html>
