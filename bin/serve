@@ -76,7 +76,7 @@ pr_title() {
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write((JSON.parse(s).title||"").replace(/`/g,""))}catch(e){}})' 2>/dev/null || true
 }
 pr_page() {
-  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
+  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*|[\w-]+\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1].replace(/^(?!\/)/,"/"))}catch(e){}})' 2>/dev/null || true
 }
 # What it says to look for: the bullets under "## Try it" (or "## What to look for"), numbered 1., 2., …, wrapped to
 # the terminal, with Markdown emphasis, backticks, and link addresses taken out. Text to paste (a long code span, or one
