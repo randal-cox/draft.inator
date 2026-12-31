@@ -182,6 +182,22 @@ async function run(engine) {
     assert.equal(await text(), 'a the lab site b');
   });
 
+  await check('in an access passage: a chip that opens the Link dialog, and only its words in "Wording in this copy"', async () => {
+    const link = '[the {cite turner-1969-ritual | cue:"Turner 1969"} mask](https://example.org/Mask_(theater) "The mask")';
+    for (const [t, chips] of [[`We {access audience:public}saw ${link} there{access otherwise}saw it{access end}.`, 1],
+      [`{access audience:public}\nWe saw ${link} there.\n{access end}\n`, 1], ['We {access audience:public:"saw [the mask](https://example.org/Mask_(theater)) there" | otherwise:"saw it"}.', 0]]) {
+      await set(t);
+      assert.equal(await arrows.count(), chips, t);
+      await page.waitForFunction(() => /mask/.test(document.querySelector('.di-access-words')?.textContent || ''));
+      const words = await page.locator('.di-access-words').first().textContent();
+      assert.match(words, chips ? /saw the \(?Turner 1969\)? mask there/ : /^saw the mask there$/, words);
+      assert.doesNotMatch(words, /↗|link to|example|[[\]]/i);
+      if (!chips) continue;
+      await arrows.first().click(); await dlg.waitFor(); await page.keyboard.press('Escape'); await dlg.waitFor({ state: 'detached' });
+      assert.equal(await text(), t);
+    }
+  });
+
   await check('copying a link and pasting it keeps its Markdown', async () => {
     const t = `a ${LAB} b `;
     await set(t, 2, 2 + LAB.length); await key(`${MOD}+c`);

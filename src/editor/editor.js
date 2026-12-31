@@ -2507,11 +2507,11 @@ export function mountEditor(root, options = {}) {
     if (!quiet) announce(`Preview: ${viewLabel()}.`);
   }
   // A passage's wording as a reader would read it, for "Wording in this copy": chips as their labels ({cite …} as
-  // "Bell 1992"), Markdown taken out (headings, emphasis, links, images, lists, quotes), on one line, cut short.
+  // "Bell 1992"; a link's two chips, its brackets and address, as nothing, so only its words are left), Markdown taken out (headings, emphasis, links, images, lists, quotes), on one line, cut short.
   function readableWording(t) {
     let w = String(t || '');
     const chips = chipsIn(w).filter(c => c.to > c.from).sort((a, b) => b.from - a.from);
-    for (const c of chips) w = w.slice(0, c.from) + (c.text || String(c.title || '').split(/\. (?:Click|Enter)/)[0] || '') + w.slice(c.to);
+    for (const c of chips) w = w.slice(0, c.from) + (c.pair ? '' : c.text || String(c.title || '').split(/\. (?:Click|Enter)/)[0] || '') + w.slice(c.to);
     w = w.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
       .replace(/^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/gm, '').replace(/(\*\*|__|\*|_|~~|`)(?=\S)([\s\S]*?\S)\1/g, '$2')
       .replace(/<[^>]+>/g, '').replace(/\\([\\`*_{}\[\]()#+\-.!|"])/g, '$1').replace(/\s+/g, ' ').trim();

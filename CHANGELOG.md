@@ -8,7 +8,7 @@
   the words. Only what changed is written; the text is otherwise unchanged byte for byte. Deleting one end of a link
   takes the other too, in one Undo step, and an address being typed isn't covered until the cursor leaves it. Reference
   links, bare addresses, images, and links in code, math, or a marker's options stay as written. ⌘K inside a link used to
-  put a second link in it. A link saved in the dialog is a `block` change with `block: 'link'` (additive). New pure
+  put a second link in it. The Access bar's "Wording in this copy" gives a link's words alone. A link saved in the dialog is a `block` change with `block: 'link'` (additive). New pure
   `src/editor/links.js`, and `link-dialog.js`; demo `?sample=links`; tests: `test/links.test.js` and
   `test/browser/links.check.cjs`.
 - **`./bin/serve <number>` prints text to paste on a line of its own** (Randal, 31 Dec 2026): in what to look for, a
