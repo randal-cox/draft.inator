@@ -111,3 +111,17 @@ test('text to paste, in what to look for, is on a line of its own and never wrap
   assert.ok(lines.filter(l => l !== paste).every(l => l.length <= 60), r.stdout);
   assert.doesNotMatch(r.stdout.replace(/\x1b\[\d*m/g, ''), /[\x00-\x09\x0b-\x1f]/, 'nothing hidden is left in');
 });
+
+test('a branch with a website: its front page at /, and its documents as pages; a branch without one opens the demos', { skip }, async t => {
+  const { repo } = repository(t), get = (port, u) => fetch(`http://localhost:${port}${u}`, { redirect: 'manual' });
+  const before = await run(t, repo, process.execPath, ['scripts/serve.js', '0']).url;
+  assert.equal((await get(before, '/')).headers.get('location'), '/demo/');
+  fs.mkdirSync(path.join(repo, 'docs')); fs.writeFileSync(path.join(repo, 'docs/README.md'), '# Docs\n'); fs.writeFileSync(path.join(repo, 'docs/a.md'), '# A\n');
+  assert.equal((await get(before, '/docs/a.html')).status, 404);
+  fs.writeFileSync(path.join(repo, 'index.html'), 'front');
+  fs.writeFileSync(path.join(repo, 'scripts/site-page.js'), "import fs from 'node:fs';\nexport const docPage = (root, file) => 'page of ' + fs.readFileSync(file, 'utf8');\n");
+  assert.equal(await (await get(before, '/')).text(), 'front');
+  assert.equal(await (await get(before, '/docs/')).text(), 'page of # Docs\n');
+  assert.equal(await (await get(before, '/docs/a.html')).text(), 'page of # A\n');
+  assert.equal((await get(before, '/docs/missing.html')).status, 404);
+});

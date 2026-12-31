@@ -372,7 +372,7 @@ export function openToolbarDialog(editor) {
     rowMoved(d.row);
   }
   const titleId = id('heading');
-  const hint = el('p', { class: 'hint', id: id('hint'), text: 'Tick the buttons to show, and drag them by their grip (⠿) to put them in order. Move a whole row by its grip, or with ↑ and ↓. A row wraps at its dividers when narrow. The menus keep every command, whatever is shown here.' });
+  const hint = el('p', { class: 'hint', id: id('hint'), text: 'Tick the buttons to show, and drag them by their grip (⠿) to put them in order. Move a whole row by its grip, or with ↑ and ↓. A row wraps at its dividers when narrow. The buttons for the preview (Pages, its comments, and a Zoom of its own) show over the preview. The menus keep every command, whatever is shown here.' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const save = el('button', { type: 'submit', class: 'di-primary', text: 'Save' });
   const scroller = el('div', { class: 'di-tbc-rows' }, sections);
