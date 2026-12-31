@@ -25,6 +25,7 @@ import { tidySource } from './tidy.js';
 import { inlineWrap } from './inline-wrap.js';
 import { findSpaces, spaceHTML, findBreakLines, lineBreakHTML, LINE_BREAK_CSS, findLineBreaks, findTypoChars, typographicChips, typographicMarks, SPECIAL_INSERTS, SPACE_KINDS, HYPHEN_KINDS } from './spaces.js';
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
+import { findLinks, linkAt, linkChips } from './links.js';
 import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel, shownBlocks } from './offered.js';
@@ -1621,6 +1622,8 @@ export function mountEditor(root, options = {}) {
     // Footnotes: a reference reads as the number the reader sees ("1", raised), a hint of its note on hover; a
     // definition's "[^1]:" reads as its number too, its note left as text to edit in place (markdown-extras.js).
     for (const f of footnoteChips(text)) if (!inBlock(f.from, f.to) && !found.inCode(f.from)) out.push(f);
+    // Links (links.js): the words are text; "[" is a thin mark, and "](address)" a small chip after the words.
+    out.push(...linkChips(text, linksIn(text, found, math, tables)));
     // Typographic chips (spaces.js): a no-break space, {space}, a line break, a thin space, soft and no-break hyphens.
     // One inside another chip (a citation's locator) is that chip's: the overlap filter below drops it.
     for (const c of typographicChips(text, found.inCode)) if (!inBlock(c.from, c.to)) out.push(c);
@@ -1641,6 +1644,18 @@ export function mountEditor(root, options = {}) {
     // In order, none overlapping: a chip that starts inside one already kept is left out.
     let reach = -1;
     return out.sort((a, b) => a.from - b.from || b.to - a.to).filter(c => (c.from >= reach ? (reach = c.to, true) : false));
+  }
+  // Every inline link outside other blocks, math, and tables (each a chip or card of its own).
+  function linksIn(text, found = blocks(text), math = findMath(text, found.inCode), tables = findTables(text)) {
+    return findLinks(text, { skip: [...found, ...math, ...tables] });
+  }
+  // The link the cursor or selection is in, if any.
+  const linkHere = () => (source.value.includes('](') ? linkAt(linksIn(source.value), source.selectionStart, source.selectionEnd) : null);
+  // The Link dialog (link-dialog.js): a link's address and title changed in place, or the link taken away.
+  async function openLink(link) {
+    const { openLinkDialog } = await import('./link-dialog.js');
+    openLinkDialog({ el, root, getText: () => source.value, announce, focus: () => source.focus(),
+      replace: (a, b, t, sel) => replaceAs('block', a, b, t, sel, { block: 'link' }) }, link);
   }
   // A table card's insides: what tidy.js draws in the card (it is hidden from screen readers, who hear the title).
   const CARD_ROWS = 3, CARD_COLS = 6;
@@ -1672,6 +1687,9 @@ export function mountEditor(root, options = {}) {
   function openChip(at) {
     const ca = COMMENTS_ON && findComments(full()).anchors.find(a => a.open.start === at || a.close?.start === at);
     if (ca) { source.setSelectionRange(at, at); openComment(ca.id); return; }
+    // A link's chip, before the passage it may be in: only the link's own chips start where its parts do.
+    const ln = !COMMENT_ONLY && linksIn(source.value).find(l => l.close.start === at || l.start === at);
+    if (ln) { source.setSelectionRange(at, at); openLink(ln); return; }
     if (COMMENT_ONLY) return;
     // An access marker with a problem of its own (a typo, a value the app doesn't declare): its problem and its fix.
     const ach = ACCESS_ON && hasAccess(source.value) ? accessChips(source.value, findAccess(source.value, ACCESS)).find(c => c.problem && at >= c.from && at < c.to) : null;
@@ -2232,7 +2250,9 @@ export function mountEditor(root, options = {}) {
     bold: () => wrap('**', '**', 'bold text'),
     italic: () => wrap('*', '*', 'italic text'),
     code: () => wrapCode('`', '`', 'code'),
-    link: () => { const { selectionStart: a, selectionEnd: b, value } = source; const t = value.slice(a, b) || 'link text';
+    // In a link already: its dialog, rather than a link inside a link.
+    link: () => { const ln = linkHere(); if (ln) { openLink(ln); return; }
+      const { selectionStart: a, selectionEnd: b, value } = source; const t = value.slice(a, b) || 'link text';
       replace(a, b, `[${t}](https://)`, [t.length + 3, t.length + 11]); },
     heading: () => prefixLines('## '),
     h1: () => prefixLines('# '),
@@ -2317,6 +2337,8 @@ export function mountEditor(root, options = {}) {
       if (pass) { openAccessDlg(pass); return; }
       const ref = findMath(source.value).find(m => m.kind === 'ref' && at >= m.start && at <= m.end);
       if (ref) { openReference(ref); return; }
+      const ln = linkHere();
+      if (ln) { openLink(ln); return; }
       const bx = boxHere(at);
       if (bx) editBox(bx);
     },
@@ -2485,11 +2507,11 @@ export function mountEditor(root, options = {}) {
     if (!quiet) announce(`Preview: ${viewLabel()}.`);
   }
   // A passage's wording as a reader would read it, for "Wording in this copy": chips as their labels ({cite …} as
-  // "Bell 1992"), Markdown taken out (headings, emphasis, links, images, lists, quotes), on one line, cut short.
+  // "Bell 1992"; a link's two chips, its brackets and address, as nothing, so only its words are left), Markdown taken out (headings, emphasis, links, images, lists, quotes), on one line, cut short.
   function readableWording(t) {
     let w = String(t || '');
     const chips = chipsIn(w).filter(c => c.to > c.from).sort((a, b) => b.from - a.from);
-    for (const c of chips) w = w.slice(0, c.from) + (c.text || String(c.title || '').split(/\. (?:Click|Enter)/)[0] || '') + w.slice(c.to);
+    for (const c of chips) w = w.slice(0, c.from) + (c.pair ? '' : c.text || String(c.title || '').split(/\. (?:Click|Enter)/)[0] || '') + w.slice(c.to);
     w = w.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
       .replace(/^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/gm, '').replace(/(\*\*|__|\*|_|~~|`)(?=\S)([\s\S]*?\S)\1/g, '$2')
       .replace(/<[^>]+>/g, '').replace(/\\([\\`*_{}\[\]()#+\-.!|"])/g, '$1').replace(/\s+/g, ' ').trim();
@@ -2858,9 +2880,10 @@ export function mountEditor(root, options = {}) {
     const t = !b && !m && !r && tableAt(source.value, at);
     const k = !b && !m && !r && !t && breakAt(at);
     const w = !b && !m && !r && !t && !k && passageAt(at);
-    const x = !b && !m && !r && !t && !k && !w && boxHere(at);
-    editButton.disabled = !b && !m && !r && !t && !k && !w && !x;
-    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : w ? 'Edit wording' : x ? 'Edit box' : 'Edit';
+    const l = !b && !m && !r && !t && !k && !w && linkHere();
+    const x = !b && !m && !r && !t && !k && !w && !l && boxHere(at);
+    editButton.disabled = !b && !m && !r && !t && !k && !w && !l && !x;
+    editButton.querySelector('.di-tb-label').textContent = b ? `Edit ${b.kind}` : m ? 'Edit equation' : r ? 'Edit reference' : t ? 'Edit table' : k ? 'Edit break' : w ? 'Edit wording' : l ? 'Edit link' : x ? 'Edit box' : 'Edit';
     // With Tidy on, every block is a chip or card you click (tables and breaks included), so Edit stays hidden there;
     // Ctrl+E still opens what the cursor is beside.
     const hide = !!source.tidyOn;
@@ -3919,7 +3942,7 @@ export function mountEditor(root, options = {}) {
   function contextNow(hit) {
     const a = source.selectionStart, z = source.selectionEnd, off = frontMatter.length, v = source.value;
     const chips = chipsIn(v);
-    const { kind, chip } = contextOf({ start: a, end: z, chips, hit });
+    const { kind, chip } = contextOf({ start: a, end: z, chips: chips.filter(c => !c.quiet), hit });
     const tidyOn = !!source.tidyOn;
     // The line it was opened on (where the selection starts): a heading, a list item, a quote, a table, a box, code.
     const boxes = findBoxes(v, { presets: BOX_PRESETS }).boxes;
@@ -3963,13 +3986,24 @@ export function mountEditor(root, options = {}) {
       const c = ctx.body.chip, v = source.value;
       // An align block's line takes the other with it, keeping the text between (No alignment).
       if (c.kind === 'align' || c.kind === 'align-end') { source.setSelectionRange(c.from, c.from); alignCommand('none'); return; }
+      if (c.kind === 'link') {   // its words stay
+        const l = linksIn(v).find(x => x.close.start === c.from);
+        if (!l) return;
+        const words = v.slice(l.words.start, l.words.end);
+        replaceAs('block', l.start, l.end, words, [words.length, words.length], null);
+        announce('Link removed; its words stay. Undo puts it back.');
+        return;
+      }
       const pair = c.kind === 'box' || c.kind === 'box-end' ? ctx.body.chips.find(x => x.from !== c.from && (x.kind === 'box' || x.kind === 'box-end') &&
         findBoxes(v, { presets: BOX_PRESETS }).boxes.some(b => [c.from, x.from].every(p => (p >= b.open.start && p <= b.open.end) || (p >= b.close.start && p <= b.close.end)))) : null;
       const r = removeChip(v, c, { pair });
       replaceAs('block', r.start, r.end, r.text, [r.text.length, r.text.length], null);
       announce(`${String(c.title || c.kind).split(/[.:] /)[0]} removed. Undo puts it back.`);
     },
-    'chip-copy': async ctx => { try { await navigator.clipboard.writeText(ctx.chip.text); announce('Tag copied.'); } catch { announce('The browser didn’t allow copying here.'); } },
+    'chip-copy': async ctx => {
+      const link = ctx.chip.kind === 'link' && linksIn(source.value).find(x => x.close.start === ctx.body.chip.from);
+      try { await navigator.clipboard.writeText(link ? link.address : ctx.chip.text); announce(link ? 'Address copied.' : 'Tag copied.'); } catch { announce('The browser didn’t allow copying here.'); }
+    },
     'chip-move': ctx => source.moveHint(ctx.body.chip.from)
   };
   function runContext(it, ctx) {

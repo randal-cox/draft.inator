@@ -29,7 +29,8 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md', links: 'sample-links.md' };
+// ?sample=links: links as chips, and the kinds left as text.
 // ?sample=spaces: typographic chips (spaces, no-break and thin spaces, line breaks with space after them, and hyphens).
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
 // stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
@@ -153,7 +154,8 @@ const SAMPLES = [
   { href: '?host=close', label: 'The sample essay in a pretend host’s dialog, with Done, Save, and Discard changes… (&context=page: a page of its own, Done reading Back)' },
   { href: '?host=items', label: 'The sample essay in a host that adds its own toolbar items (Word of the day, and one in Tools) and a Browser spellcheck switch' },
   { href: '?sample=cite-quotes', label: 'Two citations with quoted values: a quote left open (left as text) and braces inside a quote (opens in the Cite form)' },
-  { href: '?sample=spaces', label: 'Spaces and line breaks you can see, as chips: spaces, kept together or not, and line breaks with space after them (Insert, then Space… or Line break…)' }
+  { href: '?sample=spaces', label: 'Spaces and line breaks you can see, as chips: spaces, kept together or not, and line breaks with space after them (Insert, then Space… or Line break…)' },
+  { href: '?sample=links', label: 'Links as chips: the words are text, the address is behind a small arrow (and the kinds of link left as written)' }
 ];
 function openList() {
   const close = document.createElement('button');

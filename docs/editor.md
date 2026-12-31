@@ -787,6 +787,7 @@ frequently used things in the base of the menu and some submenus for insertions 
 | Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote, Align ▸ | as on a selection |
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow); an align block's chip: Edit… opens the choice of side, Remove takes the block away (its text kept), and Format ▸ has Align ▸ | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
+| A link's chip | Edit link…, Remove link (its words stay), Copy address | | |
 
 Format ▸ and Insert ▸ take their order and groups from the same layout as the Format and Insert menus (see
 [Commands and the toolbar](#commands-and-the-toolbar)); only Bold, Italic, and Link sit at the top instead.
@@ -893,7 +894,7 @@ never anything beyond the words put in:
 | `drop` | A drop from outside the text (a drag within it is a move, and isn't reported) | `{ types }` |
 | `open-file` | Import a file | `{ name, how }`: the file's name, and `'insert'` or `'replace'` |
 | `import` | Import citations converting, or Save without importing | `{ citations: 'converted' }` or `{ citations: 'unresolved' }`. The range is the stretch rewritten, which can include the writer's own words between citations |
-| `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, or `'break'` |
+| `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, `'break'`, or `'link'` |
 | `proofread` | The Proofread view's Done: one stretch covering the prose that changed (perhaps with a writing tool's help, such as Grammarly) | `{}` |
 | `insert` | `editor.insert()` | `{}` |
 
@@ -1965,7 +1966,7 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
 one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and
-end), footnote (reference and note), header and footer lines, equation, table card, the typographic chips (spaces,
+end), footnote (reference and note), header and footer lines, equation, link, table card, the typographic chips (spaces,
 line breaks, and hyphens), and access passage (an `{access …}` inline passage, and a block's case, `otherwise`, and
 end lines). Examples:
 
@@ -1974,6 +1975,7 @@ end lines). Examples:
 - “Stops text wrapping beside the floated figure or box above.”
 - “Comment by Mara Ellison, two replies, urgent.”
 - “Figure 2 (live: Wave), amplitude .60, frequency 2.”
+- “https://example.org/lovelace-lab/masks is where “the lab site” goes.”
 
 The sentences are built from the parsed tag by pure functions, one per kind, in `src/editor/explain.js`
 (`test/explain.test.js` has one test per kind, on synthetic tags). The rule is **no narration**: one sentence, what the
@@ -2065,6 +2067,22 @@ is shown.
   - The moving is pure (`src/editor/chip-move.js`, tested in `test/chip-move.test.js`); the pointer handling is in
     `tidy.js`, with pointer events (no inline handlers, nothing a strict policy refuses). The plain text box (Tidy off)
     keeps the browser's own drag of selected text. `test/browser/drag-chips.check.cjs` checks it in Chromium.
+- **Links as chips.** `[the lab site](https://example.org/lovelace-lab/masks)` reads as its
+  words, underlined, then a small ↗. The words are ordinary text: typing, spelling, Grammarly, Proofread, and Find work
+  in them, and a citation among them keeps its own chip. `[` is a small corner where the underline starts, so the cursor
+  shows whether it is before the link or in its words. Resting on the ↗ shows the whole address and the title.
+  - **Changing one:** click the ↗, press Enter just before it, or press ⌘K or ⌘E anywhere in the link. The Link dialog
+    changes the address and the title, or removes the link and keeps its words. Only what changed is written.
+  - **Never half a link:** Backspace after the ↗ takes the link away and keeps the words, and so does deleting, cutting,
+    or typing over a selection that ends inside one; it is one Undo step. At the start of the words Backspace deletes
+    what is before the link, not the link.
+  - **While an address is being typed** (after ⌘K, or by hand inside `(…)`), the link stays as written until the cursor
+    leaves the address: a chip there would take the cursor in with it.
+  - **Left as written:** reference links (`[words][label]`) and their definitions, bare addresses, `<https://…>`, images,
+    a link with no address yet, and a link in code, math, an HTML tag, or a `{…}` marker's options. A table is a card, so
+    its links are in it. Links aren't dragged as chips: select, cut, and paste one, and its Markdown goes along.
+  - `src/editor/links.js` finds them and `link-dialog.js` is the dialog. Try it: `demo/editor/?sample=links`;
+    `test/links.test.js`, and `test/browser/links.check.cjs` (Chromium and WebKit).
 - **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:

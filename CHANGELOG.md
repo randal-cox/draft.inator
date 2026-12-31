@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Links as chips in Tidy view** (roadmap 0.9; Randal, 31 Dec 2026). `[the lab site](https://…)` shows its words,
+  underlined, as ordinary text, and its address behind a small ↗ whose tooltip gives it in full. Clicking the ↗, Enter
+  just before it, or ⌘K or ⌘E in the link opens a new Link dialog: the address, the title, and Remove link, which keeps
+  the words. Only what changed is written; the text is otherwise unchanged byte for byte. Deleting one end of a link
+  takes the other too, in one Undo step, and an address being typed isn't covered until the cursor leaves it. Reference
+  links, bare addresses, images, and links in code, math, or a marker's options stay as written. ⌘K inside a link used to
+  put a second link in it. The Access bar's "Wording in this copy" gives a link's words alone. A link saved in the dialog is a `block` change with `block: 'link'` (additive). New pure
+  `src/editor/links.js`, and `link-dialog.js`; demo `?sample=links`; tests: `test/links.test.js` and
+  `test/browser/links.check.cjs`.
 - **`./bin/serve <number>` prints text to paste on a line of its own** (Randal, 31 Dec 2026): in what to look for, a
   long snippet starts in the first column and is never wrapped, so a copy of it has no added line breaks or spaces, and
   a shorter piece of code is never broken across lines. Tests: `test/serve.test.js`.

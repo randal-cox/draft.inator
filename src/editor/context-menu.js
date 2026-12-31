@@ -116,9 +116,10 @@ export const CONTEXT_ITEMS = Object.freeze([
   // On a chip: that chip's own actions.
   // A footnote's chips go somewhere rather than open a form: a reference to its note, a note's marker back to where
   // it's used. A note's marker is fixed to its note (tidy.js `fixed`), so it can't be removed or moved on its own.
-  { id: 'chip-edit', section: 'chip', label: 'Edit…', labels: { footnote: 'Go to note', 'footnote-def': 'Go to where it’s used' }, icon: 'edit', when: on('chip') },
-  { id: 'chip-remove', section: 'chip', label: 'Remove', icon: 'remove', when: and(on('chip'), ctx => !ctx.chip?.fixed) },
-  { id: 'chip-copy', section: 'chip', label: 'Copy tag', icon: 'copy', when: has('copyTag', 'chip') },
+  // A link's chip (links.js) is its address: Remove link keeps the words.
+  { id: 'chip-edit', section: 'chip', label: 'Edit…', labels: { link: 'Edit link…', footnote: 'Go to note', 'footnote-def': 'Go to where it’s used' }, icon: 'edit', when: on('chip') },
+  { id: 'chip-remove', section: 'chip', label: 'Remove', labels: { link: 'Remove link' }, icon: 'remove', when: and(on('chip'), ctx => !ctx.chip?.fixed || ctx.chip.kind === 'link') },
+  { id: 'chip-copy', section: 'chip', label: 'Copy tag', labels: { link: 'Copy address' }, icon: 'copy', when: has('copyTag', 'chip') },
   { id: 'chip-move', section: 'chip', label: 'Move', icon: 'move', key: 'Alt+Shift+Arrow', when: has('move', 'chip') },
   // Always at the end.
   { id: 'find', section: 'end', label: 'Find…', icon: 'find', key: 'F', when: has('find', ...ALL) },
