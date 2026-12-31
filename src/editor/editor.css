@@ -2227,7 +2227,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-anon-actions kbd { font: 600 .75em/1 var(--di-sans, system-ui, sans-serif); opacity: .75; margin-left: .25em; }
 .di-anon-done { font-size: 1.15rem; font-weight: 600; }
 .di-anon-done:focus { outline: none; }
-.di-anon-clear, .di-editor .di-anon-mark[data-state=clear] { color: var(--di-ok-ink); }
+.di-anon-clear, .di-editor :is(.di-anon-mark, .di-private-mark)[data-state=clear] { color: var(--di-ok-ink); }
 .di-anon-alert { color: var(--di-warn-ink); font-weight: 600; }
 .di-anon-card .di-anon-done + .hint, .di-anon-alert + .di-anon-done { margin-top: .4rem; }
 .di-anon-folds { display: grid; gap: .4rem; margin-top: .8rem; }
@@ -2240,7 +2240,12 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* The mark beside a condition in the preview control. */
 .di-access-choose { display: flex; align-items: center; gap: .6rem; min-width: 0; }
 .di-editor .di-access-panel .di-access-choose select { flex: 1 1 9rem; width: auto; min-width: 8rem; }
-.di-editor .di-anon-mark { flex: none; min-height: 2.25rem; padding: .3rem .65rem; font: 600 .82rem/1.2 var(--di-sans); background: transparent; border: 1px solid currentColor; border-radius: 999px; }
-.di-editor .di-anon-mark[hidden] { display: none; }
-.di-editor .di-anon-mark:is([data-state=left], [data-state=unnamed]) { background: var(--di-warn-bg); color: var(--di-warn-ink); border-color: var(--di-warn-line); }
+.di-editor :is(.di-anon-mark, .di-private-mark) { flex: none; min-height: 2.25rem; padding: .3rem .65rem; font: 600 .82rem/1.2 var(--di-sans); background: transparent; border: 1px solid currentColor; border-radius: 999px; }
+.di-editor :is(.di-anon-mark, .di-private-mark)[hidden] { display: none; }
+.di-editor :is(.di-anon-mark, .di-private-mark):is([data-state=left], [data-state=unnamed]) { background: var(--di-warn-bg); color: var(--di-warn-ink); border-color: var(--di-warn-line); }
 .di-editor .di-access-pages { margin-top: .6rem; }
+/* Names and topics the app asks to keep private: a small mark of their own by the preview control, or alone. */
+.di-private-bar { position: sticky; top: 0; z-index: 3; margin: 0 0 .75rem; }
+.di-private-bar[hidden] { display: none; }
+.di-editor .di-private-mark[data-state=clear] { background: var(--di-bg); }
+@media print { .di-private-bar { display: none !important; } }

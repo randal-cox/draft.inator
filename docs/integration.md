@@ -167,6 +167,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
 | `access` | `{ conditions, defaultCondition?, forms?, documentValues?, identity?, findings? }`: your app's access conditions, and with them the preview control, Insert → Access…, Download this copy, and Check anonymity ([below](#access-conditions)) | None: a passage is a problem |
 | `insert` | `{ access: false }`: no Insert → Access… | On |
+| `sensitive` | Names and topics to keep out of a page: a list, or a function that returns one ([below](#names-and-topics-to-keep-private)) | None |
 
 ### What `mountEditor` returns
 
@@ -516,6 +517,32 @@ mountEditor(el, { text, render, save,
 - **Copy records** (a hook, not built): an `onCopy(manifest)` callback with the selected values, the renderer version,
   and a hash of the selected output is proposed in the data contract. Ask before relying on it.
 - #134's unreleased `audiences`, `anonymity`, `access.groups`, `access.acceptEarlier`, and `insert.anonymous` are gone.
+
+### Names and topics to keep private
+
+Some names must not be in a page at all, for any reader: a person who asked not to be named, say. Give the editor the
+list, and Tools → Check anonymity… finds them and offers other words, which replace them for everyone. It needs no
+access conditions.
+
+```js
+mountEditor(el, { text, render, save,
+  sensitive: () => [
+    { name: 'Jun Park', also: ['Juno'], use: 'Tomas', note: 'Asked not to be named' },
+    { topic: 'The clinic', words: ['clinic', 'diagnos*'], use: 'the studio' }
+  ]
+});
+```
+
+- **The list reaches the browser of whoever opens the editor**, where they can read it. Send only what that writer may
+  know, and don't put it in a public file. draft.inator writes it nowhere: not in the page, comments, versions, or the
+  console.
+- A function is read each time the check runs, so it can follow your data, but it must answer at once: fetch the list
+  before you mount the editor.
+- **It's a help to the writer, not a lock.** Nothing stops a save with a name left in. If that matters, check on your
+  server too, with `sensitiveFindings(text, readSensitive(list), { frontMatter })` from `src/editor/sensitive.js`.
+- Older versions, and the page's history in Git, still hold the old words after a fix.
+
+The rules are in [the data contract](data-contract.md#names-and-topics-to-keep-private-next-version).
 
 ### A paper app's seams: images, byline, and history (next version)
 

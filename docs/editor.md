@@ -1140,6 +1140,17 @@ mountEditor(root, {
   passage, a near miss, or an earlier spelling; when some copy conceals `authors` and no name is known, since the check
   then says so; and when any rule finds something. It is asked as Tools or the command palette opens, never while
   typing. `editor.checkReveals()` opens the check either way.
+  **Names and topics the app asks to keep private** (`sensitive.js`, the
+  [`sensitive`](data-contract.md#names-and-topics-to-keep-private-next-version) option) come first, with or without
+  access conditions. The text is read once as written, every passage included, whichever copy is chosen. **Fix it
+  changes the words themselves, for everyone** (the box says "Everyone reads"), with the app's words or `[withheld]`
+  filled in; it never writes an access passage. A name that is an ordinary word too ("Will") is never fixed or marked
+  OK many at once. In a tag, an address, a file name, math, code, a link or footnote label, an HTML comment, or the front
+  matter, it is flagged with no one-key fix. Its OK is kept with none of its words. Once something is changed for
+  everyone, the dialog says that earlier versions may still hold the old words. Comments are not looked at: they are in
+  no copy. **A mark of its own** ("⚠ 3 private words") is beside the preview control, or alone over the preview in an
+  app with no access conditions, and shows only while the page has one. The menu item is on when the page has one, or
+  when the app's list couldn't be read, which the check then says.
 - **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
   out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
   `AccessError`). `renderArticle(text, { access, conditions })` and `printDocument` draw a copy without an editor.
@@ -2158,7 +2169,7 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
   its wording. Without access conditions, a passage is one kept piece, as before.
 - Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
   into a page (no data-contract change).
-- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`, `?sample=anonymity`).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`, `?sample=anonymity`, `?sample=private`).
 
 ## Importing a Word file
 

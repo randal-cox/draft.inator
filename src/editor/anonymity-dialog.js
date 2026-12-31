@@ -4,6 +4,7 @@
 // press. What is left stays in red boxes, with how far along it is; what is done folds away, where each can be taken
 // back or looked at again. Save keeps it all, Cancel puts everything back as it was. Nothing changes until the writer chooses (CLAUDE.md: nothing guessed silently). What is found, and what a fix writes, is anonymity.js.
 // A <dialog class="di-dialog"> like the editor's others, so it can be moved; no inline handlers.
+import { isSensitive } from './sensitive.js';
 import { RULE_NAMES, mustFix, around, suggested, withWords, fixAll, locateEdit, span, undoLog } from './anonymity.js';
 
 let ids = 0;
@@ -24,6 +25,10 @@ export const newRun = () => ({ copy: null, at: null, skipped: new Set(), fixed: 
  * @param {object} run
  * @param {Array<{ id, label }>} run.copies  The copies that hide the writers (anonymityCopies); empty: the one previewed.
  * @param {(copy) => { findings, unnamed, hides }} run.check  checkCopy on the text as it is now.
+ * @param {boolean} run.conditions  The app has access conditions, so the page has copies.
+ * @param {boolean} run.sensitive  The app gives names and topics to keep private: findings that isSensitive, in every
+ *   copy, whose fix changes the words for everyone.
+ * @param {() => boolean} run.listFailed  That list couldn't be read.
  * @param {(copy) => Promise<Array>} [run.host]  The app's own findings for that copy, with ids.
  * @param {() => object} run.oks  What is marked OK (readOks).
  * @param {(findings, on: boolean, copy) => { error? }} run.setOk  Mark or unmark.
@@ -45,6 +50,8 @@ export function openAnonymity(editor, run) {
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel', title: 'Undo everything done here since it opened' });
   const save = el('button', { type: 'button', class: 'di-quiet di-anon-save', text: 'Save', title: 'Keep what was done here' });
   const keepNote = el('p', { class: 'di-anon-keep', role: 'status' });
+  // Said for as long as a private name or topic replaced here stands: this page's older versions are not this page.
+  const oldNote = el('p', { class: 'hint di-anon-old', role: 'status' });
   const barLabel = el('p', { class: 'di-anon-count' }), bar = el('progress', { class: 'di-anon-bar', 'aria-label': 'Checked so far' });
   const progress = el('div', { class: 'di-anon-progress' }, [barLabel, bar]);
   const todo = el('div', { class: 'di-anon-todo' });
@@ -52,7 +59,7 @@ export function openAnonymity(editor, run) {
   const dialog = el('dialog', { class: 'di-dialog di-anon', 'aria-labelledby': id('title'), 'aria-describedby': id('head') }, [
     el('h2', { id: id('title'), text: 'Check anonymity' }),
     pick && el('p', { class: 'di-anon-pick' }, [el('label', { for: pick.id, text: 'Copy' }), pick]),
-    head, progress, card, said, hostNote, todo, folds, keepNote, el('div', { class: 'di-actions' }, [cancel, save])].filter(Boolean));
+    head, progress, card, said, hostNote, todo, folds, oldNote, keepNote, el('div', { class: 'di-actions' }, [cancel, save])].filter(Boolean));
   editor.root.append(dialog);
 
   let copy = run.copies.find(c => c.id === st.copy) || run.copies[0] || null;
@@ -104,26 +111,32 @@ export function openAnonymity(editor, run) {
     return (st.at && left.find(f => rank(f) > rank(st.at) || (f.rule === st.at.rule && f.start >= st.at.start))) || left[0];
   }
   // The same words found elsewhere, with the same kind of fix: done together.
-  const alike = (f, left) => left.filter(x => x.rule === f.rule && x.text === f.text && !!x.fix === !!f.fix && !!x.here === !!f.here);
+  // A name that is an ordinary word too ("Will") is always done one place at a time.
+  const alike = (f, left) => (f.careful ? [f] : left).filter(x => x.rule === f.rule && x.text === f.text && !x.careful === !f.careful && !!x.fix === !!f.fix && !!x.here === !!f.here);
 
   function draw({ keep = false, focus = false } = {}) {
     if (run.host && !fresh()) askHost();
     const g = gather(), was = now;
     now = next(g.left);
     st.at = now || st.at; st.copy = copy?.id || null;
-    head.textContent = copy ? `The ${copy.label} copy: anything that could show who wrote it.`
-      : `The copy you are previewing (${run.viewLabel()}): access passages that can’t be read, and references that lead nowhere. It isn’t meant to hide the writers, so names aren’t looked for.`;
-    hostNote.textContent = host.status === 'asking' ? 'Asking the app for its own findings…' : host.status === 'failed' ? `The app’s own check didn’t answer (${host.error}).` : '';
+    const every = run.sensitive ? 'Names and topics the app asks to keep private come first, in every copy: fixing one changes the words for everyone. ' : '';
+    head.textContent = !run.conditions ? 'Names and topics the app asks to keep private. Fixing one changes the words for everyone.'
+      : copy ? `${every}${every ? 'Then the' : 'The'} ${copy.label} copy: anything that could show who wrote it.`
+      : `${every}${every ? 'Then the' : 'The'} copy you are previewing (${run.viewLabel()}): access passages that can’t be read, and references that lead nowhere. It isn’t meant to hide the writers, so ${every ? 'their names' : 'names'} aren’t looked for.`;
+    hostNote.textContent = (run.listFailed?.() ? 'The app’s list of names and topics to keep private couldn’t be read, so they weren’t looked for. ' : '') + (host.status === 'asking' ? 'Asking the app for its own findings…' : host.status === 'failed' ? `The app’s own check didn’t answer (${host.error}).` : '');
     // Words being typed aren't thrown away when the app's findings come in.
     if (!(keep && was && now && was.id === now.id)) drawCard(g);
     else card.querySelector('.di-anon-pos')?.replaceChildren(...position(g));
     drawProgress(g); drawTodo(g); drawFolds(g);
+    oldNote.textContent = replaced() ? OLD : '';
     keepNote.textContent = '';
     if (focus) focusCard();
   }
   const position = g => { const n = alike(now, g.left).length; return [el('b', { text: RULE_NAMES[now.rule] || now.rule }), n > 1 ? ` · ${n} places with these words` : '']; };
   // Fixes still in the text: one the writer has since rewritten, or undone there, isn't counted.
   const standing = () => { const t = editor.getText(); return st.fixed.filter(x => x.edits.some(e => locateEdit(t, e) >= 0)); };
+  const OLD = 'Changed for everyone from here on. Earlier versions of this page may still hold the old words.';
+  const replaced = () => standing().some(isSensitive);
   function drawProgress(g) {
     const done = standing().reduce((s, x) => s + x.edits.length, 0) + g.ok.length, left = g.left.length + g.skipped.length;
     progress.hidden = !(done + left);
@@ -153,23 +166,25 @@ export function openAnonymity(editor, run) {
     if (!now) {
       const parts = [];
       if (g.unnamed) parts.push(el('p', { class: 'di-anon-alert', text: 'No writer’s name is known, so names weren’t looked for. Fill in the page’s author, then check again.' }));
-      const doneText = g.skipped.length ? `${count(g.skipped.length, 'place')} skipped.` : g.unnamed ? 'Nothing else to check.' : copy ? 'Nothing left to check.' : 'Nothing found.';
-      parts.push(el('p', { class: 'di-anon-done' + (g.skipped.length || g.unnamed ? '' : ' di-anon-clear'), tabindex: '-1' }, [g.skipped.length || g.unnamed ? null : copy ? el('span', { 'aria-hidden': 'true', text: '✓ ' }) : null, doneText].filter(Boolean)));
+      const doneText = g.skipped.length ? `${count(g.skipped.length, 'place')} skipped.` : g.unnamed ? 'Nothing else to check.' : run.listFailed?.() ? 'Nothing else found.' : copy || run.sensitive ? 'Nothing left to check.' : 'Nothing found.';
+      parts.push(el('p', { class: 'di-anon-done' + (g.skipped.length || g.unnamed ? '' : ' di-anon-clear'), tabindex: '-1' }, [g.skipped.length || g.unnamed || run.listFailed?.() ? null : copy || run.sensitive ? el('span', { 'aria-hidden': 'true', text: '✓ ' }) : null, doneText].filter(Boolean)));
       if (g.skipped.length) {
         const again = el('button', { type: 'button', class: 'di-primary', text: 'Go through them' });
         again.addEventListener('click', () => { st.skipped.clear(); st.at = null; draw({ focus: true }); });
         parts.push(el('div', { class: 'di-anon-actions' }, [again]));
-      } else if (copy && !g.unnamed) parts.push(el('p', { class: 'hint', text: 'Give that copy one last read yourself: this can’t catch everything, such as a hint only a colleague would get.' }));
+      } else if (!copy && run.sensitive) parts.push(el('p', { class: 'hint', text: 'Give the page one last read yourself: this finds only the words on the app’s list, not a nickname or a hint.' }));
+      else if (copy && !g.unnamed) parts.push(el('p', { class: 'hint', text: 'Give that copy one last read yourself: this can’t catch everything, such as a hint only a colleague would get.' }));
       card.replaceChildren(...parts);
       return;
     }
     const f = now, group = alike(f, g.left), many = group.length, put = suggested(f);
-    const canFix = run.canFix && !!f.fix, ctx = around(editor.getText(), f), kind = f.fix?.kind;
+    const forAll = isSensitive(f), canFix = run.canFix && !!f.fix, ctx = around(editor.getText(), f), kind = f.fix?.kind;
     const quote = el('blockquote', { class: 'di-anon-quote' }, f.start >= 0 ? [ctx.before, el('mark', { text: kind === 'wrap-block' ? short(f.text, 220) : f.text }), ctx.after] : [f.text || f.message]);
     const why = el('p', { id: id('why'), class: 'hint', text: (f.here ? `In the copy you are previewing (${run.viewLabel()}). ` : '') + f.message });
     const input = canFix && put != null ? el('input', { type: 'text', id: id('put'), autocomplete: 'off', placeholder: 'nothing: left out' }) : null;
     if (input) input.value = put;
-    const field = input && el('div', { class: 'di-anon-field' }, [el('label', { for: input.id, text: `${copy ? copy.label : 'This copy'} reads` }), input, el('span', { class: 'hint', text: 'Everyone else reads what’s there now.' })]);
+    const field = input && el('div', { class: 'di-anon-field' }, [el('label', { for: input.id, text: forAll ? 'Everyone reads' : `${copy ? copy.label : 'This copy'} reads` }), input,
+      el('span', { class: 'hint', text: forAll ? 'This changes the words themselves, for everyone, in every copy.' : 'Everyone else reads what’s there now.' })]);
     const btn = (text, cls, k, keys, act) => { const b = key(el('button', { type: 'button', class: cls }, [text + ' ']), k, keys); b.addEventListener('click', act); return b; };
     const words = () => (input ? input.value : null);
     const fix = canFix && btn(kind === 'spelling' ? 'Rewrite it' : 'Fix it', 'di-primary', '⏎', 'Enter', () => doFix([f], words()));
@@ -185,12 +200,12 @@ export function openAnonymity(editor, run) {
   }
   // Enter goes on: on Fix it, or, where there is no fix, on Show in text (never on It's OK, so a run of Enters can
   // not wave through something unread).
-  function focusCard() { (card.querySelector('.di-primary') || card.querySelector('.di-anon-actions button') || card.querySelector('.di-anon-done') || save).focus(); }
+  function focusCard() { (card.querySelector('.di-primary') || card.querySelector('.di-anon-actions [aria-keyshortcuts=S]') || card.querySelector('.di-anon-actions button') || card.querySelector('.di-anon-done') || save).focus(); }
 
   function doFix(list, words) {
     sync();
     const text = editor.getText();
-    const r = fixAll(text, words == null ? list : list.map(f => withWords(f, words)));
+    const r = fixAll(text, words == null ? list : list.map(f => withWords(f, words, text)));
     if (!r) { draw({ focus: true }); say('The text there changed. Checked again.'); return; }
     // Earlier fixes after this one move with the text.
     const moved = r.replace.length - (r.end - r.start);
@@ -200,7 +215,7 @@ export function openAnonymity(editor, run) {
     st.fixed.push(item);
     last = { undo: () => takeBack(item), said: 'Taken back.' };
     draw({ focus: true });
-    say(`Fixed${list.length > 1 ? ` ${count(list.length, 'place')}` : ''}. ${leftText()}`);
+    say(`Fixed${list.length > 1 ? ` ${count(list.length, 'place')}` : ''}${isSensitive(item) ? ', for everyone' : ''}. ${leftText()}`);
   }
   const leftText = () => { const k = gather().left.length; return k ? `${k} left.` : 'Nothing left to check.'; };
   // Put a fix's words back as they were: each place where the fix still is. Says how many could not be.
@@ -272,7 +287,7 @@ export function openAnonymity(editor, run) {
     keep();
     if (had) editor.announce(missed ? `Taken back, except ${count(missed, 'place')} changed since.` : 'Everything done in the check was taken back.');
   });
-  save.addEventListener('click', keep);
+  save.addEventListener('click', () => { const old = replaced(); keep(); if (old) editor.announce(OLD); });
   // Escape never throws work away, or keeps it, unasked.
   dialog.addEventListener('cancel', e => {
     e.preventDefault();

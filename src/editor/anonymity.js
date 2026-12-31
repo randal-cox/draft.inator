@@ -12,12 +12,14 @@
 
 import { checkReveals, writersOf, applyFix } from './reveals.js';
 import { accessCatalog, hasAccess, concealFor, writeNatural, writeBlock } from './access.js';
+import { isSensitive, sensitiveFix } from './sensitive.js';
 import { findComments, writeStore, stamp, OK_KEY, isOkEntry } from './comments.js';
 
 export { OK_KEY };
 
 /** One finding's kind, in a word or two, for the head of its card. */
 export const RULE_NAMES = Object.freeze({
+  'sensitive-name': 'Name to keep private', 'sensitive-topic': 'Topic to keep private',
   problem: 'A passage that can’t be read', spelling: 'An earlier spelling', host: 'Found by the app', name: 'Name', 'self-citation': 'Citing your own work',
   phrase: 'Phrase', section: 'Thanks or funding', site: 'Your own site', field: 'Hidden detail', numbering: 'Numbering', footnote: 'Footnote'
 });
@@ -76,7 +78,7 @@ export function findingId(text, f, copyId = '') {
 }
 
 // ---------- The OKs, in the store ----------
-/** The places marked OK: { id: { rule, text, copy, by?, at } }. Empty when there are none, or the store can't be read. */
+/** The places marked OK: { id: { rule, text?, copy?, by?, at } }. Empty when there are none, or the store can't be read. */
 export function readOks(text) {
   const d = findComments(text).store?.data?.[OK_KEY];
   return d && isOkEntry(OK_KEY, d) ? d : {};
@@ -85,8 +87,11 @@ export function readOks(text) {
  * The text with findings marked OK (`on`), or no longer: { text } or { error }. Only the store changes.
  * @param {string} text  The whole body, store and all.
  * @param {Array<{ id, rule, text }>} findings
+ * @param {{ copy?: string, by?: string, at?, hide?: (words: string) => boolean }} [o]  `hide`: words that must not be
+ *   kept here (the app's private names and topics). One of those names or topics marked OK keeps neither its words nor
+ *   a copy: it is for every copy.
  */
-export function setOks(text, findings, on, { copy = '', by = '', at } = {}) {
+export function setOks(text, findings, on, { copy = '', by = '', at, hide } = {}) {
   try {
     const { store } = findComments(text);
     if (store?.error) throw new Error(store.error);
@@ -94,8 +99,9 @@ export function setOks(text, findings, on, { copy = '', by = '', at } = {}) {
     if (had && !isOkEntry(OK_KEY, had)) throw new Error(`A comment has the id ${OK_KEY}, so OKs can’t be kept.`);
     const oks = had || {};
     for (const f of findings) {
-      if (on) oks[f.id] = { rule: f.rule, text: String(f.text || f.message || '').replace(/\s+/g, ' ').trim().slice(0, 80), ...(copy && { copy }), ...(by && { by }), at: stamp(at || new Date()) };
-      else delete oks[f.id];
+      if (!on) { delete oks[f.id]; continue; }
+      const own = isSensitive(f), words = String(f.text || f.message || '').replace(/\s+/g, ' ').trim();
+      oks[f.id] = { rule: f.rule, ...(!own && !hide?.(words) && { text: words.slice(0, 80) }), ...(!own && copy && { copy }), ...(by && { by }), at: stamp(at || new Date()) };
     }
     if (Object.keys(oks).length) data[OK_KEY] = oks; else delete data[OK_KEY];
     return { text: writeStore(text, data) };
@@ -154,9 +160,11 @@ const own = (x, k) => Object.prototype.hasOwnProperty.call(x || {}, k);
 
 // ---------- Fixing ----------
 /** What a fix gives the copy to read, before the writer changes it ('' for left out); null where there is no such fix. */
-export const suggested = f => (f.fix?.selector ? f.fix.put : null);
-/** The finding with its fix giving `words` in place of the suggestion ('' leaves the place out of that copy). */
-export function withWords(f, words) {
+export const suggested = f => (f.fix?.selector || f.fix?.kind === 'replace' ? f.fix.put : null);
+/** The finding with its fix giving `words` in place of the suggestion ('' leaves the place out of that copy, or, for a
+ * name or topic to keep private, out of the page). `text`: the page, for one of those. */
+export function withWords(f, words, text = '') {
+  if (f.fix?.kind === 'replace') return { ...f, fix: sensitiveFix(text, f.fix.start, f.fix.end, words) };
   if (!f.fix?.selector) return f;
   const w = String(words ?? '').trim(), { selector, kind } = f.fix;
   return { ...f, fix: { ...f.fix, put: w, replace: kind === 'wrap-block' ? writeBlock({ cases: [{ selector, text: w }], otherwise: f.text }) : writeNatural({ [selector]: w, otherwise: f.text }) } };
@@ -175,7 +183,7 @@ export function fixAll(text, list) {
     if (!r || f.fix.start < at) return null;
     const now = r.text.slice(r.start, r.end);
     out += text.slice(at, f.fix.start);
-    edits.push({ start: start + out.length, now, was: text.slice(f.fix.start, f.fix.end) });
+    edits.push({ start: start + out.length, now, was: text.slice(f.fix.start, f.fix.end), ...(f.fix.kind === 'replace' && { plain: true }) });
     out += now; at = f.fix.end;
   }
   return { start, end, replace: out, edits };
@@ -213,9 +221,11 @@ export function undoLog(editor, log) {
   }
   return missed;
 }
-/** Where a fix is now, to take it back: at its place, or the only place its words are; else -1. */
+/** Where a fix is now, to take it back: at its place, or the only place its words are; else -1. `plain` words, put in
+ * for everyone, could be anyone's: only at their place. */
 export function locateEdit(text, e) {
   if (text.startsWith(e.now, e.start)) return e.start;
+  if (e.plain) return -1;
   const i = text.indexOf(e.now);
   return i >= 0 && text.indexOf(e.now, i + 1) < 0 ? i : -1;
 }

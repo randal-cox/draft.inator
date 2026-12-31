@@ -164,7 +164,7 @@ export const SYNONYMS = Object.freeze({
   'soft-hyphen': ['shy', 'hyphenation', 'discretionary hyphen', 'special character'], 'nb-hyphen': ['hard hyphen', 'no-break hyphen', 'special character'],
   box: ['border', 'callout', 'sidebar', 'frame', 'aside'],
   edit: ['open', 'change block'], access: ['audience', 'reviewer', 'restrict', 'only', 'condition', 'blind review', 'members'],
-  'access-copy': ['download', 'reviewer copy', 'copy for', 'audience'], reveals: ['anonymous', 'anonymize', 'blind review', 'names', 'self-citation', 'identity', 'reveal', 'what this copy reveals'],
+  'access-copy': ['download', 'reviewer copy', 'copy for', 'audience'], reveals: ['anonymous', 'anonymize', 'blind review', 'names', 'self-citation', 'identity', 'reveal', 'what this copy reveals', 'private names', 'private topics', 'sensitive words'],
   'access-bar': ['audience', 'preview as', 'condition', 'view as'],
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
