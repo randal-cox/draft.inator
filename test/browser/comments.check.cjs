@@ -280,6 +280,29 @@ const SECRET = 'This sentence is for the referee';
     await context.close();
   });
 
+  await check('Pages layout: comments show and open, take no room, follow View → Show comments in preview, and are never in what prints', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    const sheets = () => page.evaluate(() => { const r = document.querySelector('.di-pages').shadowRoot, ms = [...r.querySelectorAll('.di-sheets:not([aria-hidden]) mark.di-comment-mark:not(.di-comment-quiet)')];
+      return { n: ms.length, bg: ms[0] && getComputedStyle(ms[0]).backgroundColor, tab: ms[0]?.tabIndex, lines: [...r.querySelectorAll('.di-sheet')].map(s => s.innerText).join('|'), tops: [...r.querySelectorAll('.di-sheet p, .di-sheet h2')].map(e => Math.round(e.getBoundingClientRect().height * 10)).join() }; });
+    const settle = async want => { for (let i = 0; i < 40; i++) { const s = await sheets(); if (s.lines && want(s)) return s; await page.waitForTimeout(100); } return sheets(); };
+    await page.locator('.di-toolbar [data-cmd=pages], .di-toolbar button[aria-label^="Pages"]').first().click();
+    const on = await settle(s => s.n > 0);
+    assert.ok(on.n > 0); assert.notEqual(on.bg, 'rgba(0, 0, 0, 0)'); assert.equal(on.tab, 0);
+    const mark = page.locator('.di-pages mark.di-comment-mark[role=button]').first();
+    await mark.click(); await page.locator('dialog.di-comment-dialog[open]').waitFor(); await page.keyboard.press('Escape');
+    await mark.focus(); await page.keyboard.press('Enter'); await page.locator('dialog.di-comment-dialog[open]').waitFor(); await page.keyboard.press('Escape');
+    const printed = await page.evaluate(() => new Promise(done => {
+      new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) { o.disconnect(); n.contentWindow.print = () => done(n.contentDocument.documentElement.outerHTML); } }).observe(document.querySelector('.di-editor'), { childList: true });
+      document.querySelector('.di-menubar [data-cmd=print]').click();
+    }));
+    assert.ok(printed.includes('di-sheet')); assert.ok(!/di-comment|data-di-comment|Press Enter to open it/.test(printed), 'nothing of a comment prints, in a label either');
+    await page.evaluate(() => document.querySelector('.di-menubar [data-cmd="preview-comments"]').click());
+    const off = await settle(s => s.n === 0);
+    assert.equal(off.n, 0); assert.equal(off.lines, on.lines); assert.equal(off.tops, on.tops);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
   await check('Tidy view: a chip for each anchor, the threads nowhere in the text; a chip opens its thread', async () => {
     const { page, context } = await open(browser, '?sample=comments&versions=off');
     const r = await page.evaluate(() => { const h = document.querySelector('.di-tidy-host');
