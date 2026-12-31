@@ -67,8 +67,8 @@ ${site.license.say ? `      <p class="lede">${site.license.say}</p>\n` : ''}${si
 const usesBody = (site, read) => `    <div class="wrap top narrow">
       <h1>Built with</h1>
       <p class="lede">${site.uses.say}</p>
-${site.uses.notices ? `      <p><a href="@${site.uses.notices}">Every notice in one file</a>, to put in your own app.</p>\n` : ''}${site.uses.projects.map(u => `      <section class="use">
-        <h2><a href="${esc(u.href)}">${esc(u.name)}</a></h2>
+${site.uses.notices ? `      <p><a href="@${site.uses.notices}">Every notice in one file</a>, to put in your own app.</p>\n` : ''}${site.uses.projects.map(u => `      <section class="use${u.logo ? ' has-logo' : ''}">
+${u.logo ? `        <img class="logo" src="@${esc(u.logo)}" alt="" width="88" height="64">\n` : ''}        <h2><a href="${esc(u.href)}">${esc(u.name)}</a></h2>
         <p>${u.what}</p>
         <p class="small">${esc(u.by)}. ${esc(u.version)}. ${esc(u.license)} license.</p>
 ${[[`The ${u.name} license`, u.text], ...(u.more || [])].filter(([, f]) => f).map(([t, f]) => `        <details><summary>${esc(t)}</summary>${plainText(t, read(f))}</details>`).join('\n')}

@@ -1,7 +1,10 @@
 .try-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 1.5rem; }
 .try-bar label { font-weight: 600; }
 .try-bar select, .try-bar button { min-height: 44px; padding: 0 1rem; font: 600 1rem var(--sans); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 7px; }
-.try-bar button { cursor: pointer; }
+.try-bar button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; cursor: pointer; }
+.try-bar select { box-sizing: border-box; height: 44px; max-width: 100%; padding-right: 2.4rem; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background: linear-gradient(45deg, transparent 50%, var(--link) 50%) right 1.3rem center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, var(--link) 50%) right 1rem center / 6px 6px no-repeat, var(--card); }
+.try-bar select:hover { border-color: var(--link); }
 .try-bar .plain { color: var(--link); }
 .try-bar .plain:hover { border-color: var(--link); }
 .try-bar .act { min-width: 6rem; color: #071f4a; background: var(--gold); border-color: var(--gold); }

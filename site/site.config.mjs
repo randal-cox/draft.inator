@@ -46,18 +46,18 @@ export default {
   license: { page: 'site/license.html', text: 'LICENSE', summary: 'rights.html', say: 'You can use draft.inator in a commercial product, for free, and keep your own code private. What you owe in return is mostly to keep the notices.' },
   // Everything of other people's that is in the repository or that a demo loads. The versions are in each one's README.
   uses: { page: 'site/built-with.html', notices: 'site/notices.txt', say: 'Draft.inator stands on other people’s work. Here is each project, what it does here, and its license.', projects: [
-    { name: 'CodeMirror', href: 'https://codemirror.net/', by: 'Marijn Haverbeke and others', version: 'State 6.7.6, view 6.44.4, and commands 6.11.2', license: 'MIT', text: 'vendor/codemirror/LICENSE',
+    { name: 'CodeMirror', logo: 'site/logos/codemirror.svg', href: 'https://codemirror.net/', by: 'Marijn Haverbeke and others', version: 'State 6.7.6, view 6.44.4, and commands 6.11.2', license: 'MIT', text: 'vendor/codemirror/LICENSE',
       more: [['The packages CodeMirror needs, and their licenses', 'vendor/codemirror/THIRD_PARTY_LICENSES.txt']],
       what: 'The text side of the editor: typing, selecting, and showing citations and figures as things you can click.' },
-    { name: 'KaTeX', href: 'https://katex.org/', by: 'Khan Academy and others', version: 'Version 0.16.11', license: 'MIT', text: 'vendor/katex/LICENSE',
+    { name: 'KaTeX', logo: 'site/logos/katex.svg', href: 'https://katex.org/', by: 'Khan Academy and others', version: 'Version 0.16.11', license: 'MIT', text: 'vendor/katex/LICENSE',
       more: [['The arrow shapes in KaTeX, and their license', 'vendor/katex/THIRD_PARTY_LICENSES.txt']],
       what: 'Equations, from the LaTeX you write to the math on the page.' },
-    { name: 'cite.inator', href: 'https://randal-cox.github.io/cite.inator/', by: 'Randal Cox and others', version: 'Version 0.6.2', license: 'MIT', text: 'vendor/citation-inator/LICENSE',
+    { name: 'cite.inator', logo: 'site/kit/cite-mark.svg', href: 'https://randal-cox.github.io/cite.inator/', by: 'Randal Cox and others', version: 'Version 0.6.2', license: 'MIT', text: 'vendor/citation-inator/LICENSE',
       more: [['The projects cite.inator is built with, and their licenses', 'vendor/citation-inator/THIRD_PARTY_LICENSES.txt']],
       what: 'Citations: finding typed ones, formatting them in each style, and the panel a reader opens.' },
-    { name: 'marked', href: 'https://marked.js.org/', by: 'Christopher Jeffrey, MarkedJS, and others', version: 'Version 16.4.2', license: 'MIT', text: 'demo/vendor/marked/LICENSE.md',
+    { name: 'marked', logo: 'site/logos/marked.svg', href: 'https://marked.js.org/', by: 'Christopher Jeffrey, MarkedJS, and others', version: 'Version 16.4.2', license: 'MIT', text: 'demo/vendor/marked/LICENSE.md',
       what: 'Markdown to HTML, in this site’s previews. A site that uses draft.inator can bring its own.' },
-    { name: 'Sveltia CMS', href: 'https://github.com/sveltia/sveltia-cms', by: 'Kohei Yoshino and others', version: 'Version 0.262.4', license: 'MIT',
+    { name: 'Sveltia CMS', logo: 'site/logos/sveltia.svg', href: 'https://github.com/sveltia/sveltia-cms', by: 'Kohei Yoshino and others', version: 'Version 0.262.4', license: 'MIT',
       what: 'The content manager in one of the examples, loaded from the web when you open it. Draft.inator’s blocks work inside it.' }
   ] },
   docs: true,
