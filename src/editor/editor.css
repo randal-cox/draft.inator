@@ -55,8 +55,8 @@
   background: color-mix(in srgb, var(--di-accent) 12%, transparent); }
 .di-editor .di-head :is(.di-revert, .di-discard, .di-save):is([aria-disabled=true], :disabled) {
   background: transparent; color: var(--di-muted); border-color: var(--di-line); border-style: dashed; opacity: .7; }
-/* A failed save, by the buttons (role=alert): on a line of its own under them, in the danger colour. */
-.di-editor .di-save-error { flex: 1 0 100%; order: 99; margin: 0; text-align: right; color: var(--di-danger); font: 600 .85rem/1.35 var(--di-sans); }
+/* A failed save, by the buttons (role=alert): on a line of its own under them, in the error color (which has a dark value). */
+.di-editor .di-save-error { flex: 1 0 100%; order: 99; margin: 0; text-align: right; color: var(--di-error); font: 600 .85rem/1.35 var(--di-sans); }
 .di-editor .di-save-error:empty { display: none; }
 .di-editor .di-danger { background: transparent; color: var(--di-danger, #a3261b); border-color: currentColor; }
 .di-editor .di-primary.di-danger { background: var(--di-danger, #a3261b); border-color: var(--di-danger, #a3261b); color: var(--di-danger-ink, #fff); }

@@ -259,6 +259,32 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       await context.close();
     });
 
+    // Randal's step 11 (dark mode): on a page set to dark over a light system, the red line kept the light red, 2:1. Every demo look,
+    // light and dark, both as the system's choice and as the page's own over a light system.
+    await check(L('the failed-save line is easy to read in every look, light and dark (4.5:1 or better)'), async () => {
+      const low = [];
+      for (const look of ['inator', 'kr', 'plain']) for (const [mode, colorScheme] of [['system', 'light'], ['system', 'dark'], ['dark', 'light']]) {
+        const { page, context } = await open(browser, { query: `?host=close&look=${look}&mode=${mode}`, colorScheme });
+        await page.locator('.demo-close-dialog label[for=demo-fail-save]').click();
+        await typeAtEnd(page, ' Refused.');
+        await page.locator(SEL.done).click();
+        await page.locator('.di-head .di-save-error').waitFor({ state: 'visible' });
+        const ratio = await page.evaluate(() => {
+          const line = document.querySelector('.di-head .di-save-error');
+          const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+          const rgb = v => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
+          const lum = ([r, g, b]) => [r, g, b].map(x => x / 255).map(x => (x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)).reduce((t, x, i) => t + x * [.2126, .7152, .0722][i], 0);
+          let n = line, back;
+          for (; n; n = n.parentElement) { back = rgb(getComputedStyle(n).backgroundColor); if (back[3] === 255) break; }
+          const [a, b] = [lum(rgb(getComputedStyle(line).color)), lum(back)].sort((x, y) => y - x);
+          return (a + .05) / (b + .05);
+        });
+        if (ratio < 4.5) low.push(`${look}, mode ${mode}, system ${colorScheme}: ${ratio.toFixed(2)}:1`);
+        await context.close();
+      }
+      assert.deepEqual(low, [], 'too faint');
+    });
+
     await check(L('a failed save, then Done when the host accepts: closes'), async () => {
       const { page, context } = await open(browser);
       await page.locator('.demo-close-dialog label[for=demo-fail-save]').click();
