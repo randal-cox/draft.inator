@@ -4,11 +4,23 @@
 
 - **Tools → Check anonymity…** (Randal, 31 Dec 2026) is the new name of "Check what this copy reveals…", in the menu,
   the dialog, the command palette (the old words still find it), the demo, and the docs. The command id `reveals` and
-  `editor.checkReveals()` are unchanged. **The item hides when the page has nothing for it to check** in any copy the
-  app offers, not only the one shown: no access passage, near miss, or earlier spelling, no `findings` of the app's
-  own, and nothing any rule finds. It stays when a copy conceals the writers and no name is known, as the check then
-  says so. Asked when Tools or the palette opens. New pure `revealsToCheck` (`src/editor/reveals.js`). Changes nothing
-  a block reads or writes. Tests: `test/access.test.js` and `test/browser/access.check.cjs`.
+  `editor.checkReveals()` are unchanged. **The item is grayed out when the page has nothing for it to check** ("Nothing
+  on this page to check", in its tooltip and the palette) in any copy the app offers, not only the one shown: no access
+  passage, near miss, or earlier spelling, no `findings` of the app's own, and nothing any rule finds. It stays on when
+  a copy conceals the writers and no name is known, as the check then says so. Asked when Tools or the palette opens.
+  **The dialog opens with one plain sentence**: which copy it checks, and what for. A copy that isn't meant to hide the
+  writers says names weren't looked for, not "Nothing found"; an author in the front matter now counts as a known name.
+  New pure `revealsToCheck` and `writersOf` (`src/editor/reveals.js`). Changes nothing a block reads or writes. Tests:
+  `test/access.test.js` and `test/browser/access.check.cjs`.
+- **Links as chips in Tidy view** (roadmap 0.9; Randal, 31 Dec 2026). `[the lab site](https://…)` shows its words,
+  underlined, as ordinary text, and its address behind a small ↗ whose tooltip gives it in full. Clicking the ↗, Enter
+  just before it, or ⌘K or ⌘E in the link opens a new Link dialog: the address, the title, and Remove link, which keeps
+  the words. Only what changed is written; the text is otherwise unchanged byte for byte. Deleting one end of a link
+  takes the other too, in one Undo step, and an address being typed isn't covered until the cursor leaves it. Reference
+  links, bare addresses, images, and links in code, math, or a marker's options stay as written. ⌘K inside a link used to
+  put a second link in it. The Access bar's "Wording in this copy" gives a link's words alone. A link saved in the dialog is a `block` change with `block: 'link'` (additive). New pure
+  `src/editor/links.js`, and `link-dialog.js`; demo `?sample=links`; tests: `test/links.test.js` and
+  `test/browser/links.check.cjs`.
 - **`./bin/serve <number>` prints text to paste on a line of its own** (Randal, 31 Dec 2026): in what to look for, a
   long snippet starts in the first column and is never wrapped, so a copy of it has no added line breaks or spaces, and
   a shorter piece of code is never broken across lines. Tests: `test/serve.test.js`.

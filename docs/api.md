@@ -126,7 +126,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
 | `accessText(context)` | The body (no front matter, no comments) as a copy for a reader: `context`, a value or values per condition (default, the preview control's). Throws an `AccessError` (`problems`, each with `code`, `line`, `column`, `message`) when an access passage can't be read |
 | `access` | Get the preview control's values (`{ audience: 'reviewer', medium: 'web' }`; `null` without access conditions), or set some or all of them (the preview follows). A condition or value the app doesn't declare throws a `RangeError` |
-| `checkReveals()` | Open Tools → Check anonymity… (with access conditions), even while the menu item is hidden because the page has nothing to check |
+| `checkReveals()` | Open Tools → Check anonymity… (with access conditions), even while the menu item is grayed out because the page has nothing to check |
 | `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
 | `openComments()` | Open the Comments list (Tools → Comments…) |
 | `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
@@ -210,7 +210,7 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `drop` | `{ types }` |
 | `open-file` | `{ name, how: 'insert' \| 'replace' }` |
 | `import` | `{ citations: 'converted' \| 'unresolved' }` |
-| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }`; cues changed in Check cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
+| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' \| 'link' }`; cues changed in Check cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
@@ -512,7 +512,21 @@ The Space, Line break, and Hyphen dialogs (internal): `openSpaceDialog(editor, {
 or thin spaces, and Keep words together), `openLineBreakDialog(editor, { found })` (Single, 1.5, Double, or a custom
 amount in lines, points, or em), and `openHyphenDialog(editor, { found })` (soft or non-breaking); with no `found`, the
 first two insert a new one. Each has Delete for a chip. `shown(text)` names the invisible characters in What it
-writes; `SPACE_UNITS`, `LINE_UNITS`, and `HYPHENS` are their choices.
+writes; `SPACE_UNITS`, `LINE_UNITS`, and `HYPHENS` are their choices. `frame(editor, options)`
+(`{ name, title, found, body, removeLabel }`) is what they, and the Link dialog, are built in: the heading, What it writes, the problem line, and the
+buttons.
+
+### links.js and link-dialog.js
+
+Markdown's inline links as chips ([editor.md](editor.md#tidy-view)), pure. `findLinks(text, { skip })` →
+`[{ start, end, open, words, close, dest, titleAt, address, title, raw }]`: every `[words](address "title")` with an
+address, by CommonMark's rules, each part a `{ start, end }`; `skip` is stretches read as something else (`{ start, end }`:
+citations, figures, math, tables), and code, HTML, and `{…}` markers are found here. `linkAt(links, a, z)`: the one a
+selection is in. `linkChips(text, links)`: Tidy view's two chips for each (`link-open` for `[`, `link` for the rest), each
+naming the other's stretch as `pair`. `isAddress(a)`: not empty, and more than `https://`. `writeAddress(address, angle)`:
+an address as Markdown writes it. `writeLinkEnd(link, { address, title })`: the `](address "title")` with only what
+changed written again. Imports `code.js` and `explain.js`: copy all three. `openLinkDialog(editor, link)` (internal) is
+the dialog.
 
 ### access.js
 
@@ -548,7 +562,8 @@ Tools → Check anonymity…: rules, no AI.
 | Export | |
 |---|---|
 | `checkReveals(text, { context, host, identity, frontMatter, works, keyword, findings })` | What the copy for `context` may still reveal: `{ revision, conceal, findings: [{ rule, start, end, text, message, fix, revision }], copy }`. Names and identity terms, self-citations (flagged, never given a fix), phrases, sections, sites, and front-matter fields run only for a copy that conceals `authors` (or that field) |
-| `revealsToCheck(text, { host, identity, frontMatter, works, keyword })` | Whether any copy the app offers has something to check, and why: `'app'`, `'passage'`, `'names'` (writers concealed, no name known), `'found'`, or `null`, when the menu item hides |
+| `revealsToCheck(text, { host, identity, frontMatter, works, keyword })` | Whether any copy the app offers has something to check, and why: `'app'`, `'passage'`, `'names'` (writers concealed, no name known), `'found'`, or `null`, when the menu item is grayed out |
+| `writersOf({ frontMatter, identity })` | Every writer the check knows by name, `[{ full, family }]` |
 | `hostFindings(list, { segments, source }, revision)` | The app's findings (offsets in the copy) made safe and located in the source, bound to `revision` |
 | `accessRevision(text, context)` | The fingerprint findings are bound to: a stale one is dropped, never applied elsewhere |
 | `concealingSelector(context, host)` | The selector a one-click fix writes (each condition whose chosen value conceals something) |
@@ -891,7 +906,7 @@ the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's item
 (an align block's lines; "Centers the text down to its end line."),
 `explainAccess({ terms, next, otherwise, end, options })` (an `{access …}` passage's chips: "Only readers whose audience is Reviewer see this passage."),
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
-`explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
+`explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainLink({ words, address, title })` (the whole address, never cut), `explainTable({ name, title, columns, rows, headings })`,
 `explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."),
 `explainTypographic({ kind, count, em, keep, lines, pt, alone, width, problem, form })` (spaces.js's chips: "A
 non-breaking space: the words either side stay on one line.", "Starts a new line without starting a new paragraph,

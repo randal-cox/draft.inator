@@ -366,8 +366,8 @@ export function openAccessDialog(editor, passage, host, view = null) {
  * @param {() => string} run.revision  The revision now (accessRevision of the text and the preview control.s values).
  * @param {(revision) => Promise<Array>|null} [run.host]  The app's own findings for that revision (hostFindings'
  *   result), or null when the app has none.
- * @param {string} run.copyLabel  The copy, in words ("Audience: Reviewer · Medium: Web page").
- * @param {{ names: number, sites: number, terms: number }} run.known  How many identity terms the check knew.
+ * @param {() => string} run.copyLabel  The copy, as the preview control names it ("Reviewer · Web page").
+ * @param {number} run.names  How many writers the check knows by name.
  */
 export function openRevealCheck(editor, run) {
   const { el } = editor, n = ++ids, opener = document.activeElement;
@@ -375,11 +375,11 @@ export function openRevealCheck(editor, run) {
   const dismissed = new Set();
   let hostState = { revision: null, findings: [], status: run.host ? 'asking' : 'none' };
   const list = el('div', { class: 'di-reveal-results' });
-  const summary = el('p', { class: 'di-reveal-summary', role: 'status' });
+  const summary = el('p', { id: `di-reveal-${n}-summary`, class: 'di-reveal-summary', role: 'status' });
   const hostNote = el('p', { class: 'hint', 'aria-live': 'polite' });
   const close = el('button', { type: 'button', class: 'di-primary', text: 'Close' });
-  const head = el('p', { class: 'hint' });
-  const dialog = el('dialog', { class: 'di-dialog di-reveal-check', 'aria-labelledby': titleId }, [
+  const head = el('p', { id: `di-reveal-${n}-head`, class: 'di-reveal-head' });
+  const dialog = el('dialog', { class: 'di-dialog di-reveal-check', 'aria-labelledby': titleId, 'aria-describedby': `${head.id} ${summary.id}` }, [
     el('h2', { id: titleId, text: 'Check anonymity' }), head, summary, hostNote, list, el('div', { class: 'di-actions' }, [close])]);
   editor.root.append(dialog);
   const key = h => `${h.rule}:${h.text}:${h.start}`;
@@ -401,11 +401,15 @@ export function openRevealCheck(editor, run) {
     const hits = [...now.findings, ...fromHost].filter(h => !dismissed.has(key(h)));
     const order = Object.keys(REVEAL_RULES);
     hits.sort((x, y) => order.indexOf(x.rule) - order.indexOf(y.rule) || x.start - y.start);
-    const k = run.known;
-    head.textContent = `For ${run.copyLabel()}. ${now.conceal.length ? `This copy conceals ${now.conceal.join(', ')}.` : 'This copy conceals nothing, so names aren’t looked for.'} ${now.conceal.includes('authors') ? `${k.names ? `Names: ${k.names}.` : 'No names given (front matter author or authors, or the app’s identity terms).'} ${k.sites ? `Sites: ${k.sites}.` : ''}` : ''} Rules only, no AI: each finding is a suggestion for you to confirm, and the copy is only as private as the place it is made keeps it.`.replace(/\s+/g, ' ');
+    // One sentence: which copy, and what for. What wasn't looked for is said with the result, never as "Nothing found".
+    const hides = now.conceal.includes('authors'), fields = now.conceal.filter(c => c.startsWith('field:')).map(c => c.slice(6));
+    const sought = [hides && 'who wrote it', fields.length && `the page’s ${fields.join(', ')}`].filter(Boolean).join(' or ');
+    head.textContent = `This checks the copy you are previewing (${run.copyLabel()}) for ${sought ? `anything that could show ${sought}` : 'access passages that can’t be read, and references that lead nowhere'}.`;
+    const unsought = !hides ? 'This copy isn’t meant to hide the writers, so names weren’t looked for.' : !run.names ? 'No writer’s name is known, so names weren’t looked for.' : '';
     hostNote.textContent = hostState.status === 'asking' ? 'Asking the app for its own findings…' : hostState.status === 'failed' ? `The app’s own check didn’t answer (${hostState.error}).` : hostState.status === 'done' ? `The app’s own check found ${fromHost.length || 'nothing'}.` : '';
     list.replaceChildren();
-    summary.textContent = hits.length ? `${hits.length} place${hits.length === 1 ? '' : 's'} where this copy may reveal more than it should.` : 'Nothing found by these rules. Read the copy yourself too: rules can’t see everything.';
+    summary.textContent = [unsought, hits.length ? `${hits.length} place${hits.length === 1 ? '' : 's'} to look at.`
+      : !unsought && 'Nothing found. Rules can’t see everything, so read the copy yourself too.'].filter(Boolean).join(' ');
     let group = null;
     for (const h of hits) {
       if (h.rule !== group) { group = h.rule; list.append(el('h3', { text: REVEAL_RULES[h.rule] || h.rule })); }

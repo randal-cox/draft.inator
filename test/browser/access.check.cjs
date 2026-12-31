@@ -151,7 +151,7 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     const dialog = page.locator('dialog.di-reveal-check');
     await dialog.waitFor();
     const text = await dialog.innerText();
-    for (const re of [/For Audience: Reviewer · Medium: Web page/, /Names/, /Ada Lovelace/, /our previous work/, /lovelace-lab/]) assert.match(text, re);
+    for (const re of [/the copy you are previewing \(Reviewer · Web page\) for anything that could show who wrote it\./, /places to look at/, /Names/, /Ada Lovelace/, /our previous work/, /lovelace-lab/]) assert.match(text, re);
     assert.ok(!/Example Foundation/.test(text), 'the acknowledgements are already left out of this copy');
     const before = await dialog.locator('.di-reveal-hit').count();
     if (process.env.SHOT) {
@@ -164,42 +164,49 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     await dialog.getByRole('button', { name: 'Close' }).click();
   });
 
-  await check('?sample=members: Check anonymity… hides when there is nothing to check, from the menu and the palette, with no stray separator, and comes back', async () => {
+  await check('?sample=members: Check anonymity… is grayed out, with its reason, when there is nothing to check, in the menu and the palette', async () => {
     const p3 = await context.newPage();
     p3.on('pageerror', e => errors.push(e.message));
     await p3.goto(BASE + '?sample=members&versions=off', { waitUntil: 'networkidle' });
     await p3.waitForFunction(() => window.draftEditor);
     await p3.evaluate(async () => { await window.draftEditor.ready; });
+    // The item as Tools opens from the keyboard, and the item Up from the first goes to (the last one that can run).
     const tools = async () => {
       await menu(p3, 'Tools').focus();
       await p3.keyboard.press('ArrowDown');
-      const seen = await p3.locator('.di-menu[aria-label="Tools"]').evaluate(m => [...m.children].filter(x => getComputedStyle(x).display !== 'none').map(x => (x.getAttribute('role') === 'separator' ? '-' : x.querySelector('span:not(.di-mi-icon)').textContent)));
-      await p3.keyboard.press('ArrowUp');   // the first item's Up goes to the last one shown
-      const last = await p3.evaluate(() => document.activeElement.querySelector('span:not(.di-mi-icon)').textContent);
+      const item = await p3.locator('.di-menu[aria-label="Tools"] [data-cmd="reveals"]').evaluate(x => ({ shown: getComputedStyle(x).display !== 'none', off: x.disabled, title: x.title, opacity: getComputedStyle(x).opacity }));
+      await p3.keyboard.press('ArrowUp');
+      const last = await p3.evaluate(() => document.activeElement.dataset.cmd);
       await p3.keyboard.press('Escape');
       assert.equal(await p3.evaluate(() => document.activeElement.textContent), 'Tools');
-      assert.ok(seen[0] !== '-' && seen.at(-1) !== '-' && !seen.some((x, i) => x === '-' && seen[i + 1] === '-'), seen.join('|'));
-      assert.equal(last, seen.at(-1));
-      return seen;
+      return { ...item, last };
     };
     const inPalette = async () => {
       await choose(p3, 'View', 'Command palette…');   // its key differs by computer (⌘/ or Ctrl+/)
       const d = p3.locator('.di-palette-dialog'); await d.waitFor();
       await d.locator('input').fill('anonymity');
-      const n = await d.getByRole('option', { name: /Check anonymity/ }).count();
+      const o = d.locator('[role=option][data-cmd="reveals"]');
+      const got = { off: await o.getAttribute('aria-disabled'), text: await o.innerText() };
       await p3.keyboard.press('Escape'); await d.waitFor({ state: 'detached' });
-      return n;
+      return got;
     };
     const full = await p3.evaluate(() => window.draftEditor.text);
-    assert.ok((await tools()).includes('Check anonymity…'));
-    assert.equal(await inPalette(), 1);
+    const on = { shown: true, off: false, title: '', opacity: '1', last: 'reveals' };
+    assert.deepEqual(await tools(), on);
+    assert.equal((await inPalette()).off, null);
     await p3.evaluate(() => { window.draftEditor.text = window.draftEditor.text.replace(/\{access (members|end)\}\n\n?/g, ''); });
-    assert.ok(!(await tools()).includes('Check anonymity…'));
-    assert.equal(await inPalette(), 0);
+    assert.deepEqual(await tools(), { shown: true, off: true, title: 'Nothing on this page to check', opacity: '0.45', last: 'check-cues' });
+    const off = await inPalette();
+    assert.equal(off.off, 'true'); assert.match(off.text, /nothing on this page to check/);
     await p3.evaluate(t => { window.draftEditor.text = t; }, full);
-    assert.ok((await tools()).includes('Check anonymity…'));
+    assert.deepEqual(await tools(), on);
+    // The opening: which copy, and what for; names not looked for is said, never "Nothing found".
     await choose(p3, 'Tools', 'Check anonymity…');
-    assert.equal(await p3.locator('dialog.di-reveal-check h2').innerText(), 'Check anonymity');
+    const d = p3.locator('dialog.di-reveal-check');
+    assert.equal(await d.locator('h2').innerText(), 'Check anonymity');
+    assert.equal(await d.locator('.di-reveal-head').innerText(), 'This checks the copy you are previewing (Everyone) for access passages that can’t be read, and references that lead nowhere.');
+    assert.equal(await d.locator('.di-reveal-summary').innerText(), 'This copy isn’t meant to hide the writers, so names weren’t looked for.');
+    assert.equal(await d.evaluate(x => x.getAttribute('aria-describedby').split(' ').every(i => document.getElementById(i))), true);
     await p3.close();
   });
 

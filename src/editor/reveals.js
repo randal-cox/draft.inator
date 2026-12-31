@@ -68,6 +68,11 @@ export function namesFromFrontMatter(values) {
   return personNames([values.author, values.authors, values.byline].flat().filter(Boolean));
 }
 
+/** Every writer the check knows by name: the front matter's, then the app's identity terms' (as personNames gives them). */
+export function writersOf({ frontMatter, identity } = {}) {
+  return personNames([...namesFromFrontMatter(frontMatter).map(a => a.full), ...[].concat(identity?.names || [])]);
+}
+
 const hostOf = u => { try { return new URL(/^[a-z]+:\/\//i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
 
 /** A short, stable fingerprint of a text and a reader context: what a finding was made for (FNV-1a, 32 bits). */
@@ -117,7 +122,7 @@ export function checkReveals(text, o = {}) {
   const hidesAuthors = conceal.has('authors');
   const ident = o.identity || {};
   const fm = o.frontMatter && typeof o.frontMatter === 'object' ? o.frontMatter : {};
-  const people = hidesAuthors ? personNames([...namesFromFrontMatter(fm).map(a => a.full), ...[].concat(ident.names || [])]) : [];
+  const people = hidesAuthors ? writersOf({ frontMatter: fm, identity: ident }) : [];
   const works = new Map((o.works || []).map(w => [w.id, w]));
   const sites = (hidesAuthors ? [].concat(ident.sites || []) : []).map(s => ({ raw: s, host: hostOf(s), path: (String(s).replace(/^[a-z]+:\/\//i, '').split('/').slice(1).join('/') || '').replace(/\/$/, '').toLowerCase() })).filter(s => s.host);
   const terms = hidesAuthors ? [].concat(ident.terms || []).map(String).filter(t => t.trim().length > 1) : [];
@@ -248,8 +253,8 @@ export function checkReveals(text, o = {}) {
 
 /**
  * Whether the page has anything for Tools → Check anonymity… to check, in any copy the app offers, not only the one
- * the preview control shows: the menu item hides when it hasn't. Leans to showing: only a page the check could say
- * nothing about hides it. In order, the cheap ones first:
+ * the preview control shows: the menu item is grayed out when it hasn't. Leans to on: only a page the check could say
+ * nothing about grays it out. In order, the cheap ones first:
  *   'app'      the app has a check of its own (`host.findings`), whose answer isn't known until it is asked;
  *   'passage'  an access passage, a near miss, or an earlier spelling in the text, or a problem in the declaration;
  *   'names'    some copy conceals the writers, there is wording, and no name is known: the check says so;
@@ -268,7 +273,7 @@ export function revealsToCheck(text, o = {}) {
   const context = Object.fromEntries([...cat.conditions.values()].map(c => [c.id, [...c.values.keys()]]));
   const conceal = concealFor(context, cat);
   if (!text.trim() || !conceal.size) return null;   // the other rules need a passage
-  if (conceal.has('authors') && !namesFromFrontMatter(o.frontMatter).length && !personNames(o.identity?.names).length) return 'names';
+  if (conceal.has('authors') && !writersOf(o).length) return 'names';
   return checkReveals(text, { ...o, context }).findings.length ? 'found' : null;
 }
 

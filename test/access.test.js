@@ -10,7 +10,7 @@ import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeI
   accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
   explainMatch, parseSelector, selectorText, sourceOffset, selectorWords, accessChoice } from '../src/editor/access.js';
 import { resolveDocument } from '../src/editor/document.js';
-import { checkReveals, revealsToCheck, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
+import { checkReveals, revealsToCheck, writersOf, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
 import { merge3 } from '../src/editor/merge.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
 
@@ -461,7 +461,7 @@ Fine.
   assert.deepEqual(namesFromFrontMatter({ authors: ['Ada Lovelace'] }).map(a => a.family), ['Lovelace']);
 });
 
-test('Check anonymity hides only when no copy has anything to check', () => {
+test('Check anonymity is grayed out only when no copy has anything to check', () => {
   const identity = { names: ['Ada Lovelace'], sites: ['example.org/lab'] };
   const why = (text, o = {}) => revealsToCheck(text, { host: HOST, identity, ...o });
   const clean = '# Masks\n\nMost lines were louder with a mask on.\n';
@@ -477,9 +477,11 @@ test('Check anonymity hides only when no copy has anything to check', () => {
   assert.equal(why(clean, { identity: {} }), 'names');
   assert.equal(why(clean, { identity: {}, frontMatter: { author: 'Grace Hopper' } }), null);
   assert.equal(why(clean, { host: { ...HOST, findings: () => [] } }), 'app');
+  assert.deepEqual(writersOf({ frontMatter: { author: 'Grace Hopper' }, identity }).map(a => a.family), ['Hopper', 'Lovelace']);
+  assert.deepEqual(writersOf(), []);
   // An app whose copies conceal nothing has nothing to check without a passage.
   assert.equal(why(`${clean}\nAda Lovelace counted.\n`, { host: { conditions: [{ id: 'groups', values: [{ id: 'members' }] }] } }), null);
-  // Never hidden while the check would find something, for any one copy.
+  // Never grayed out while the check would find something, for any one copy.
   const sources = JSON.parse(fs.readFileSync(root + 'test/fixtures/access-cases.json', 'utf8')).cases.map(x => x.source).filter(x => typeof x === 'string');
   assert.ok(sources.length > 20);
   for (const c of sources) for (const audience of HOST.conditions[0].values) for (const medium of HOST.conditions[1].values)

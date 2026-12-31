@@ -150,6 +150,7 @@ function buildBlock(text, b, chips, math, inline = []) {
   }
   for (const c of chips) {
     if (c.to <= start || c.from >= end) continue;
+    if (c.kind === 'link' || c.kind === 'link-open') continue;   // a link's marks are found below, its words prose
     if (c.from < start || c.to > end) { outside = true; break; }
     const what = c.kind || 'marker';
     const show = c.text ? String(c.text) : what === 'display' ? '(equation)' : what === 'math' ? mathWord(text.slice(c.from, c.to)) : '(…)';

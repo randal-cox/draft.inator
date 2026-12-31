@@ -54,7 +54,8 @@ Import and export.
 Making long documents easy to find your way around, and making the source calm.
 
 - [ ] Receding markers, and heading `##` as a badge.
-- [ ] Link URLs as chips.
+- [x] Link URLs as chips (31 Dec 2026): the words stay text, the address is behind a small ↗ that opens a Link dialog
+  ([editor.md](editor.md#tidy-view)). Reference links and bare addresses stay as written.
 - [ ] Typographic chips (Randal, 26 Dec 2026), **partly done** (the first slice, brought forward: spaces, `{space …}`
   and the non-breaking and thin spaces; line breaks with the space after them, `{break line 2}`, `{break line 12pt}`;
   and soft and non-breaking hyphens, each a chip you change in place; still to do: `{tab}`, with rulers): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
