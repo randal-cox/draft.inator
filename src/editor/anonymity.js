@@ -102,6 +102,18 @@ export function setOks(text, findings, on, { copy = '', by = '', at } = {}) {
   } catch (e) { return { error: e.message }; }
 }
 
+/** The text with everything marked OK as `oks` has it ({ id: entry }): { text } or { error }. */
+export function putOks(text, oks) {
+  try {
+    const { store } = findComments(text);
+    if (store?.error) throw new Error(store.error);
+    const data = structuredClone(store?.data || {});
+    if (data[OK_KEY] && !isOkEntry(OK_KEY, data[OK_KEY])) return { text };
+    if (Object.keys(oks).length) data[OK_KEY] = structuredClone(oks); else delete data[OK_KEY];
+    return { text: writeStore(text, data) };
+  } catch (e) { return { error: e.message }; }
+}
+
 // ---------- The check ----------
 /**
  * Every place to look at for one copy.
@@ -167,6 +179,39 @@ export function fixAll(text, list) {
     out += now; at = f.fix.end;
   }
   return { start, end, replace: out, edits };
+}
+/** Where two texts differ, as one stretch: { a, end, words } (`was` from `a` to `end` became `words`), or null. */
+export function span(was, now) {
+  if (was === now) return null;
+  let a = 0, z = 0;
+  while (a < was.length && a < now.length && was[a] === now[a]) a++;
+  while (z < was.length - a && z < now.length - a && was[was.length - 1 - z] === now[now.length - 1 - z]) z++;
+  return { a, end: was.length - z, words: now.slice(a, now.length - z) };
+}
+/**
+ * Take back a run's changes, last first, and leave what was typed between them. The log holds changes
+ * ({ start, now, was }, each in the text as it then was) and typing ({ typed, a, end, by }). A change typed over is
+ * left as it is; returns how many were.
+ * @param {{ getText(): string, replace(a, b, text, select) }} editor
+ */
+export function undoLog(editor, log) {
+  const later = [];
+  let missed = 0;
+  for (const e of [...log].reverse()) {
+    if (e.typed) { later.unshift({ ...e }); continue; }
+    let at = e.start;
+    const before = [];
+    for (const u of later) {
+      if (at + e.now.length <= u.a) before.push(u);
+      else if (at >= u.end) at += u.by;
+      else { at = -1; break; }
+    }
+    if (at < 0 || !editor.getText().startsWith(e.now, at)) { missed++; continue; }
+    editor.replace(at, at + e.now.length, e.was, null);
+    const by = e.was.length - e.now.length;
+    for (const u of before) { u.a += by; u.end += by; }
+  }
+  return missed;
 }
 /** Where a fix is now, to take it back: at its place, or the only place its words are; else -1. */
 export function locateEdit(text, e) {

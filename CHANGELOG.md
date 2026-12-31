@@ -4,8 +4,9 @@
 
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
-  says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. What is done folds into
-  Fixed, Marked OK, and Skipped, to take back or look at again. It checks the copy that hides the writers whichever copy
+  says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says
+  how far along it is, what is left stays in red boxes, and what is done folds into Fixed and Marked OK, to take back or
+  look at again. Save keeps it all, and Cancel undoes everything since the check opened. It checks the copy that hides the writers whichever copy
   is previewed, and what that copy reads in every medium. **A mark beside Audience** in the preview control says how
   many are left, or that nothing is. **OKs are kept with the article**, privately, in the comments' store under
   `anonymity-ok` (additive; see the data contract): co-writers see them, no copy has them, and rewriting the sentence

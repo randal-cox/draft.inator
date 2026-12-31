@@ -32,7 +32,7 @@ async function check(name, fn) {
     assert.equal(await m.count(), 1); assert.match(await m.innerText(), /^⚠ \d+ to check$/);
     const n = Number(/\d+/.exec(await m.innerText())[0]);
     await m.click(); await dlg(p).waitFor();
-    assert.match(await card(p).innerText(), new RegExp(`^Name · 1 of ${n}\\b`));
+    assert.match(await card(p).innerText(), /^Name · 4 places with these words/); assert.equal(await dlg(p).locator('.di-anon-count').innerText(), `0 of ${n} done · ${n} left`);
     assert.equal(await p.locator('.di-access-panel').isHidden(), true);
     assert.match(await focused(p), /^Fix it/);
     await p.close();
@@ -46,7 +46,8 @@ async function check(name, fn) {
     for (; presses < 20 && await card(p).locator('.di-anon-pos').count(); presses++) await p.keyboard.press(/Fix all/.test(await card(p).innerText()) ? 'Shift+Enter' : 'Enter');
     assert.ok(presses <= 9, `${presses} presses`);
     assert.match(await card(p).innerText(), /Nothing left to check\./);
-    await dlg(p).getByRole('button', { name: 'Close' }).click();
+    assert.match(await dlg(p).locator('.di-anon-count').innerText(), /^All \d+ done$/);
+    await dlg(p).getByRole('button', { name: 'Save' }).click();
     assert.match(await (await panel(p)).innerText(), /Nothing left to check/);
     const r = await p.evaluate(() => [window.draftEditor.accessText({ audience: 'public', medium: 'web' }), window.draftEditor.accessText({ audience: 'reviewer', medium: 'web' })].map(x => x.text ?? x));
     assert.equal(r[0].trim(), was.trim());
@@ -62,14 +63,14 @@ async function check(name, fn) {
     const p = await open('By Ada Lovelace.\n\nGrace Hopper read it.\n');
     await tools(p);
     await p.keyboard.press('o');
-    assert.match(await card(p).innerText(), /^Name · 2 of 2[\s\S]*Grace Hopper/);
+    assert.match(await card(p).innerText(), /^Name\n[\s\S]*Grace Hopper/);
     const kept = await text(p);
     assert.match(kept, /\{comment threads\}\n\{\n {2}"anonymity-ok": \{\n {4}"name-[^"]+": \{ "rule": "name", "text": "Ada Lovelace", "copy": "audience:reviewer"/);
     assert.doesNotMatch(await p.locator('.di-article').innerText(), /anonymity|comment threads/);
     assert.doesNotMatch(await p.locator('.di-tidy-host .cm-content').innerText(), /anonymity|comment threads/);
     await p.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
-    assert.match(await card(p).innerText(), /^Name · 1 of 2[\s\S]*Ada Lovelace/); assert.doesNotMatch(await text(p), /anonymity-ok/);
-    await dlg(p).getByRole('button', { name: 'Close' }).click();
+    assert.match(await card(p).innerText(), /^Name\n[\s\S]*Ada Lovelace/); assert.doesNotMatch(await text(p), /anonymity-ok/);
+    await dlg(p).getByRole('button', { name: 'Save' }).click();
     await p.evaluate(t => { window.draftEditor.text = t; }, kept); await p.waitForTimeout(600);
     assert.match(await (await panel(p)).innerText(), /1 to check/);
     assert.equal(await p.evaluate(() => window.draftEditor.comments().length), 0, 'not a comment');
@@ -99,15 +100,64 @@ async function check(name, fn) {
     const p = await open('In {access audience:reviewer}our previous work{access otherwise}2024{access end} we read. Ada Lovelace timed it.\n');
     await tools(p);
     await p.keyboard.press('s');
-    assert.match(await card(p).innerText(), /^Phrase · 2 of 2/); assert.match(await focused(p), /^Show in the text/);
+    assert.match(await card(p).innerText(), /^Phrase/); assert.match(await focused(p), /^Show in text/);
     await p.keyboard.press('Enter');
     assert.equal(await dlg(p).count(), 0);
     assert.equal(await p.evaluate(() => String(document.querySelector('.di-tidy-host').tidyView.state.sliceDoc(...(s => [s.from, s.to])(document.querySelector('.di-tidy-host').tidyView.state.selection.main)))), 'our previous work');
     await p.getByRole('button', { name: 'Back to the check' }).click(); await dlg(p).waitFor();
-    assert.match(await card(p).innerText(), /^Phrase · 2 of 2/);
-    assert.equal(await dlg(p).locator('summary', { hasText: 'Skipped (1)' }).count(), 1);
+    assert.match(await card(p).innerText(), /^Phrase/);
+    assert.match(await dlg(p).locator('.di-anon-row').innerText(), /Ada Lovelace[\s\S]*skipped/);
     assert.doesNotMatch(await text(p), /anonymity-ok/);
     await p.keyboard.press('Escape'); assert.equal(await dlg(p).count(), 0);
+    await p.close();
+  });
+
+  await check('Cancel puts back everything done since it opened, text and OKs, in one Undo step; Save keeps it; Escape does neither unasked; a new run’s Cancel goes back only to the last Save', async () => {
+    const p = await open(), was = await text(p), rows = dlg(p).locator('.di-anon-row');
+    const press = async (...ks) => { for (const k of ks) await p.keyboard.press(k); };
+    await tools(p);
+    await press('Shift+Enter', 'o', 'Enter');
+    const done = await text(p);
+    assert.notEqual(done, was); assert.match(done, /anonymity-ok/);
+    await press('Escape');
+    assert.equal(await dlg(p).count(), 1); assert.match(await dlg(p).locator('.di-anon-keep').innerText(), /Save keeps what you did here\. Cancel undoes all of it\./);
+    await dlg(p).getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await dlg(p).count(), 0); assert.equal(await text(p), was);
+    await tools(p); await press('Shift+Enter', 'o'); await dlg(p).getByRole('button', { name: 'Save' }).click();
+    const kept = await text(p);
+    await tools(p);
+    // In this run: an OK and a fix from the last one taken back, and another place fixed.
+    await dlg(p).locator('summary', { hasText: 'Marked OK (1)' }).click(); await dlg(p).getByRole('button', { name: /^Check .* again$/ }).click();
+    await dlg(p).locator('summary', { hasText: 'Fixed (4)' }).click(); await dlg(p).getByRole('button', { name: /^Take back the fix/ }).click();
+    await rows.last().click(); await dlg(p).locator('.di-primary').click();
+    assert.notEqual(await text(p), kept);
+    await dlg(p).getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await text(p), kept);
+    // Typing in the text during a run stays; what the check did goes.
+    await tools(p); await press('Enter', 't');
+    await p.evaluate(() => { const v = document.querySelector('.di-tidy-host').tidyView; v.dispatch({ changes: { from: 0, insert: 'Typed. ' } }); });
+    await p.getByRole('button', { name: 'Back to the check' }).click(); await dlg(p).waitFor();
+    await dlg(p).getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await text(p), 'Typed. ' + kept);
+    await p.close();
+  });
+
+  await check('how far along: a count and a bar, the one being done and each still to do in a red box; a box clicked is done next; a skipped one stays red', async () => {
+    const p = await open(), rows = dlg(p).locator('.di-anon-row'), count = dlg(p).locator('.di-anon-count');
+    await tools(p);
+    const red = l => l.evaluate(x => { const s = getComputedStyle(x), e = document.createElement('i'); e.style.color = 'var(--di-error)'; x.append(e); const c = getComputedStyle(e).color; e.remove(); return s.borderTopColor === c; });
+    assert.ok(await red(card(p))); assert.ok(await red(rows.first()));
+    assert.match(await rows.first().innerText(), /Grace Hopper[\s\S]*2 places/);
+    const n = await rows.count();
+    await p.keyboard.press('Shift+Enter');
+    assert.equal(await count.innerText(), '4 of 12 done · 8 left'); assert.equal(await rows.count(), n - 1);
+    assert.deepEqual(await dlg(p).locator('progress').evaluate(x => [x.value, x.max]), [4, 12]);
+    await rows.last().click();
+    assert.match(await card(p).innerText(), /^Your own site/); assert.match(await focused(p), /^Fix it/);
+    await p.keyboard.press('s');
+    assert.equal(await count.innerText(), '4 of 12 done · 8 left');
+    assert.match(await rows.last().innerText(), /skipped/); assert.ok(await red(rows.last()));
+    assert.equal(await card(p).locator('.di-anon-set').count(), 3, 'fix, OK, and not now');
     await p.close();
   });
 
@@ -134,7 +184,7 @@ async function check(name, fn) {
       assert.ok(await ratio(card(p).locator('mark')) >= 4.5, scheme + ' mark');
       await p.keyboard.press('Enter');
       assert.ok(await ratio(card(p).locator('.di-anon-clear')) >= 4.5, scheme + ' done');
-      await p.keyboard.press('Escape');
+      await dlg(p).getByRole('button', { name: 'Save' }).click();
       assert.ok(await ratio(await panel(p)) >= 4.5, scheme + ' clear');
       await p.close();
     }

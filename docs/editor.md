@@ -1111,18 +1111,22 @@ mountEditor(root, {
   (`identity().sites`); values of front-matter fields the copy conceals (`field:<name>`); and `{ref …}`s and footnotes
   the copy would leave pointing at nothing. The app's `findings(copy)` are asked for that copy and shown under “Found
   by the app”. With no copy that hides the writers, it checks the one previewed, and says names weren't looked for.
-  **One place at a time**, in its sentence, with what that copy will read instead, filled in and changeable:
+  **One place at a time**, in its sentence, in a red box, with what that copy will read instead, filled in and
+  changeable. A count and a bar say how many are done and left, and each other place left is a red box under it: click
+  one to do it now.
   | Key | Button | |
   |---|---|---|
   | Enter | **Fix it** | Writes `{access audience:reviewer}[Author]{access otherwise}…{access end}` (a section as a block that copy leaves out; nothing typed leaves the words out) and goes on. Everyone else reads what was there. |
   | O | **It's OK** | A false alarm, or a risk taken: remembered with the article, privately (below). |
-  | S | **Skip** | Goes on; nothing is remembered once the dialog closes. |
-  | T | **Show in the text** | Selects the place; **Back to the check**, above the text, goes on from there. |
-  | Shift+Enter, Shift+O | **Fix all**, **OK for all** | Every place with the same words. One Undo step. |
+  | S | **Skip** | Goes on; it stays in the list, in red, as skipped. Nothing is remembered once the dialog closes. |
+  | T | **Show in text** | Selects the place; **Back to the check**, above the text, goes on from there. |
+  | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. |
   | ⌘Z or Ctrl+Z | | Takes back the last thing done here. |
 
-  Where there is no fix, Enter is Show in the text, never It's OK. What is done folds into **Fixed**, **Marked OK**, and
-  **Skipped**, each opened to take one back or look again. A fix on a changed text is refused, and the text checked
+  Where there is no fix, Enter is Show in text, never It's OK. What is done folds into **Fixed** and **Marked OK**, each
+  opened to take one back or look again. **Save** keeps it all; **Cancel** takes back everything done since the check
+  opened, fixes and OKs, in one Undo step, and leaves what was typed in the text meanwhile. Escape closes when nothing
+  was done, and otherwise asks for one or the other. Save here is not the page's own Save. A fix on a changed text is refused, and the text checked
   again. A passage that can't be read can't be marked OK.
   **OKs** are kept in the comments' store ([the data contract](data-contract.md#comments-060)), so co-writers see them
   and no copy has them. Each is tied to its words and the words just around it: edits elsewhere, a fix beside it, or a

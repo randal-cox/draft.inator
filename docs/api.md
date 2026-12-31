@@ -623,6 +623,7 @@ The anonymity check's list and its OKs, for the dialog and the mark in the previ
 | `readOks(text)`, `setOks(text, findings, on, { copy, by, at })`, `OK_KEY` | The places marked OK, from and to the comments' store: `{ text }` or `{ error }` |
 | `suggested(finding)`, `withWords(finding, words)` | What a fix gives the copy to read; the finding with other words (`''` leaves the place out) |
 | `fixAll(text, findings)`, `locateEdit(text, edit)` | Fixes as one change, `{ start, end, replace, edits }`, or `null` when the text changed; where a fix is now, to take it back |
+| `span(was, now)`, `undoLog(editor, log)`, `putOks(text, oks)` | For Cancel: where two texts differ, as one stretch; a run's changes taken back, last first, with what was typed between them left; the OKs put back as they were |
 | `RULE_NAMES`, `mustFix(finding)` | Each rule in a word or two; whether it can't be marked OK |
 
 ### comments.js

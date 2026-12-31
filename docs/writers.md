@@ -653,7 +653,9 @@ this appears.
   to your own sites, and references or footnotes the copy would leave pointing at nothing; your site can add findings of
   its own. It shows one at a time, with what those readers will read instead: **Enter** fixes it and goes on (change the
   words first if you like; everyone else still reads yours), **O** says it's OK, and **S** skips it. **Shift+Enter**
-  fixes the same name everywhere. What you've done folds away below, where you can take it back or look again. Your OKs
+  fixes the same name everywhere. A bar shows how far along you are, what's left stays
+  in red boxes, and what you've done folds away below, where you can take it back or look again. **Save** keeps it all;
+  **Cancel** undoes everything since you opened it. Your OKs
   are kept with the page, privately, for you and your co-writers. Rules can't see everything: read the copy yourself
   too. The menu item is grayed out while the page has nothing for it to check.
 - **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the

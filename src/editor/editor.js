@@ -61,7 +61,7 @@ import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, re
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, withDocumentValues, addDocumentValue } from './access.js';
 import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
-import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks } from './anonymity.js';
+import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks, putOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
 import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments } from './comments-dialog.js';
@@ -2488,9 +2488,9 @@ export function mountEditor(root, options = {}) {
     // The copy asked for (its mark in the preview control), else the one previewed, else where the last run was.
     const previewed = copies.find(c => view[c.condition] === c.value);
     const at = copies.find(c => c.id === wanted) || (anonRun.copy ? null : previewed);
-    if (at && at.id !== anonRun.copy) Object.assign(anonRun, { copy: at.id, at: null, done: 0 });
-    // A run that was finished starts its count again.
-    if (!anonBackTo) { anonRun.done = 0; anonRun.skipped.clear(); anonRun.at = null; }
+    if (at && at.id !== anonRun.copy) Object.assign(anonRun, { copy: at.id, at: null });
+    // Opened afresh, not by Back to the check: a new run, and Cancel goes back only to here.
+    if (!anonBackTo) { anonRun.skipped.clear(); anonRun.at = null; anonRun.start = null; }
     anonBackTo = false;
     // The app's own findings (`access.findings(copy)`): asked for the copy checked, bound to the text they were made for.
     const host = typeof ACCESS.findings === 'function' ? async copy => {
@@ -2512,6 +2512,10 @@ export function mountEditor(root, options = {}) {
         markAnonymitySoon();
         return r || {};
       },
+      putOks: oks => {
+        if (COMMENTS_ON) commentEdit(t => putOks(t, oks)); else okHere = oks;
+        markAnonymitySoon();
+      },
       // Out of the dialog to a place in the text, with a bar over it that goes back to where the run was.
       show: f => {
         source.focus(); source.setSelectionRange(f.start, f.end);
@@ -2519,7 +2523,7 @@ export function mountEditor(root, options = {}) {
         const done = el('button', { type: 'button', class: 'di-quiet', text: 'Stop checking' });
         anonBack = el('div', { class: 'di-anon-back', role: 'region', 'aria-label': 'Checking anonymity' }, [el('span', { text: 'Checking anonymity. Change what you like here.' }), back, done]);
         back.addEventListener('click', () => { anonBackTo = true; openReveals(); });
-        done.addEventListener('click', () => { anonBack?.remove(); anonBack = null; source.focus(); });
+        done.addEventListener('click', () => { anonRun.start = null; anonBack?.remove(); anonBack = null; source.focus(); });
         panes.before(anonBack);
         announce('The words are selected in the text. Back to the check is above the text.');
       }

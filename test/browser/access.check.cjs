@@ -151,13 +151,13 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     const dialog = page.locator('dialog.di-anon'), card = dialog.locator('.di-anon-card');
     await dialog.waitFor();
     assert.match(await dialog.locator('.di-anon-head').innerText(), /^The Reviewer copy: anything that could show who wrote it\.$/);
-    assert.match(await card.innerText(), /^Name · 1 of 3/);
+    assert.match(await card.innerText(), /^Name\n/);
     assert.ok(!/Example Foundation/.test(await dialog.innerText()), 'the acknowledgements are already left out of this copy');
     assert.equal(await dialog.getByLabel('Reviewer reads').inputValue(), '[Author]');
     await dialog.getByRole('button', { name: 'Fix it' }).click();
     assert.match(await page.evaluate(() => window.draftEditor.text), /\{access audience:reviewer\}\[Author\]\{access otherwise\}Ada Lovelace\{access end\} ran/);
-    assert.match(await card.innerText(), /^Phrase · 2 of 3[\s\S]*our previous work/);
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    assert.match(await card.innerText(), /^Phrase\n[\s\S]*our previous work/);
+    await dialog.getByRole('button', { name: 'Save' }).click();
   });
 
   await check('?sample=members: Check anonymity… is grayed out, with its reason, when there is nothing to check, in the menu and the palette', async () => {
@@ -260,10 +260,10 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     const dialog = p2.locator('dialog.di-anon');
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /Ada Lovelace/);
-    await p2.waitForFunction(() => /1 of 5/.test(document.querySelector('dialog.di-anon')?.innerText || ''));
+    await p2.waitForFunction(() => /0 of 5 done/.test(document.querySelector('dialog.di-anon')?.innerText || ''));
     for (let k = 0; k < 4; k++) await p2.keyboard.press('s');
     assert.match(await dialog.locator('.di-anon-card').innerText(), /Found by the app[\s\S]*results page, which only signed-in members can open/);
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
     // Export → HTML follows the bar, and names nobody.
     const [html] = await Promise.all([p2.waitForEvent('download'), choose(p2, 'File', 'Export', 'HTML (.html)')]);
     const pageHTML = require('node:fs').readFileSync(await html.path(), 'utf8');

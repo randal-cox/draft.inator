@@ -88,6 +88,7 @@ test('OKs are kept in the store: round trip, a second pass the same, threads and
   assert.equal(C.splitStore(on).body, C.splitStore(text).body, 'the words are not touched');
   assert.equal(A.setOks(on, [f], true, { copy: COPY.id, by: 'Mara Ellison', at }).text, on);
   assert.equal(A.setOks(on, [f], false).text, text, 'taken back: the same bytes');
+  assert.equal(A.putOks(text, A.readOks(on)).text, on); assert.equal(A.putOks(on, {}).text, text, 'put back as they were');
   const c = C.findComments(on);
   assert.equal(c.threads.length, 1); assert.deepEqual(c.problems, []);
   assert.equal(C.stripComments(on), 'Ada Lovelace and Ada Lovelace.\n');
@@ -121,4 +122,18 @@ test('merging: both sides’ OKs are kept, one taken back is gone; versions say 
   assert.deepEqual(Object.keys(A.readOks(merge3(base, ok(base, a, false), base).text)), [b.id]);
   assert.deepEqual(C.threadChanges(body, base).map(c => c.text), ['2 places marked OK in the anonymity check']);
   assert.deepEqual(C.threadChanges(base, ok(base, a, false)).map(c => c.text), ['1 place no longer marked OK in the anonymity check']);
+});
+
+test('Cancel’s undo: the changes taken back, last first; typing before, between, and after them left; one typed over is counted', () => {
+  const editor = t => ({ t, getText() { return this.t; }, replace(a, b, w) { this.t = this.t.slice(0, a) + w + this.t.slice(b); } });
+  const was = 'x Ada y Ada z Ada w', e = editor(was), log = [];
+  const fix = at => { log.push({ start: at, now: '[A]<Ada>', was: 'Ada' }); e.replace(at, at + 3, '[A]<Ada>'); };
+  const type = (at, n, w) => { const old = e.t; e.replace(at, at + n, w); const d = A.span(old, e.t); log.push({ typed: true, a: d.a, end: d.end, by: d.words.length - (d.end - d.a) }); };
+  fix(2); type(0, 0, 'Typed. '); fix(e.t.indexOf(' y Ada') + 3); type(e.t.length, 0, ' End.'); type(e.t.indexOf(' z '), 3, ' ZED '); fix(e.t.lastIndexOf('Ada'));
+  assert.equal(e.t.split('[A]<Ada>').length, 4);
+  assert.equal(A.undoLog(e, log), 0);
+  assert.equal(e.t, 'Typed. x Ada y Ada ZED Ada w End.');
+  log.length = 0; fix(e.t.indexOf('Ada')); type(e.t.indexOf('<Ada>') + 1, 3, 'Bea');
+  assert.equal(A.undoLog(e, log), 1); assert.match(e.t, /\[A\]<Bea>/);
+  assert.equal(A.span('same', 'same'), null);
 });
