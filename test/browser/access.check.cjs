@@ -840,11 +840,11 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
   });
   await check('the preview menu closes on a click anywhere outside it, the strip beside its button included', async () => {
     const p = await fresh('A {access audience:reviewer}r{access otherwise}o{access end} z.\n');
-    for (const where of ['.di-access-bar', '.di-article', '.di-tidy-host .cm-content', '.di-menubar']) {
+    for (const where of ['.di-preview-bar', '.di-article', '.di-tidy-host .cm-content', '.di-menubar']) {
       const panel = await openPanel(p);
       assert.equal(await panel.isVisible(), true);
       const b = await p.locator(where).first().boundingBox();
-      await p.mouse.click(b.x + b.width - 12, b.y + (where === '.di-access-bar' ? b.height / 2 : 6));
+      await p.mouse.click(b.x + b.width - 12, b.y + (where === '.di-preview-bar' ? b.height / 2 : 6));
       assert.equal(await panel.isHidden(), true, where);
     }
     const panel = await openPanel(p);
