@@ -34,6 +34,7 @@
     history.replaceState(history.state, '', location.pathname + '?' + params.toString() + location.hash);
   }
   apply();
+  if (window !== window.top) document.documentElement.setAttribute('data-framed', '');   // in the website's gallery: no strip
 
   function wire() {
     apply();
