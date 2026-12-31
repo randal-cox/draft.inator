@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- Written by site/kit/build.mjs from site/. Change it there. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>Try it · Draft.inator</title>
+  <meta name="description" content="Change the HTML, CSS, and JavaScript of a page that uses draft.inator, and see it run.">
+  <link rel="icon" href="../site/icon.svg">
+  <link rel="stylesheet" href="../site/kit/kit.css">
+  <link rel="stylesheet" href="../try/try.css">
+  <script src="../site/kit/kit.js" defer></script>
+</head>
+<body class="try">
+  <header class="mast">
+    <a class="skip" href="#main">Skip to content</a>
+    <a class="brand" href="../">
+      <img src="../site/mark.svg" alt="" width="50" height="50">
+      <span><strong>Draft.inator</strong><small>Write it, cite it, publish it.</small></span>
+    </a>
+    <nav aria-label="Site">
+      <a href="../demo/">Gallery</a>
+      <a href="../try/">Try it</a>
+      <details class="menu">
+        <summary>Docs</summary>
+        <ul>
+          <li><a href="../docs/writers.html"><strong>For writers</strong><small>Every menu, block, and shortcut</small></a></li>
+          <li><a href="../docs/integration.html"><strong>Embed the editor</strong><small>Put it in your own app, step by step</small></a></li>
+          <li><a href="../docs/getting-started.html"><strong>Add it to Sveltia</strong><small>The blocks, on a Sveltia site</small></a></li>
+          <li><a href="../docs/api.html"><strong>Reference</strong><small>Every option, export, and event</small></a></li>
+          <li><a href="../docs/"><strong>All the docs</strong><small>Each document, and what it’s for</small></a></li>
+        </ul>
+      </details>
+      <a class="cite-link" href="../site/cite.html"><img src="../site/kit/cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <div class="wrap top">
+      <h1>Try it in your own page</h1>
+      <p class="lede">This is a whole web page with draft.inator in it. Change its HTML, CSS, or JavaScript, and press Run.</p>
+      <div class="try-bar">
+        <label for="starter">Start from</label>
+        <select id="starter"></select>
+        <button type="button" class="act" id="run">Run</button>
+        <button type="button" class="plain" id="undo">Put it back</button>
+        <button type="button" class="plain" id="copy">Copy the whole page</button>
+        <span id="try-said" role="status"></span>
+      </div>
+      <p id="starter-say" class="try-say"></p>
+      <div class="try-grid">
+        <div class="try-code">
+          <section><h2><label for="js">JavaScript</label></h2><textarea id="js" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></section>
+          <section><h2><label for="html">HTML</label></h2><textarea id="html" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></section>
+          <section><h2><label for="css">CSS</label></h2><textarea id="css" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></section>
+        </div>
+        <section class="try-result">
+          <h2>Your page</h2>
+          <p id="try-error" role="alert" hidden></p>
+          <iframe id="result" title="Your page"></iframe>
+        </section>
+      </div>
+      <p>To keep it, copy the whole page into a file in a folder of its own, beside draft.inator’s <code>src</code>,
+        <code>demo</code>, and <code>vendor</code> folders. <a href="../docs/integration.html">Embed the editor</a> goes through
+        every step, and <a href="../docs/api.html">the reference</a> lists every option.</p>
+    </div>
+  </main>
+  <footer class="foot">
+    <nav aria-label="About Draft.inator"><a href="../CHANGELOG.html">What’s new</a> <a href="../docs/roadmap.html">Roadmap</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a> <a href="https://github.com/randal-cox/draft.inator/blob/main/LICENSE">MIT license</a></nav>
+    <p>Citations by <a href="https://randal-cox.github.io/cite.inator/">cite.inator</a>.</p>
+  </footer>
+  <script type="module" src="../try/try.mjs"></script>
+</body>
+</html>

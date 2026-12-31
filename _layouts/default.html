@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Written by site/kit/build.mjs from site/. Change it there. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -6,26 +7,19 @@
   <title>{% if page.title %}{{ page.title | strip_html | escape }} · {% endif %}Draft.inator</title>
   <meta name="description" content="{{ site.description | escape }}">
   <link rel="icon" href="{{ '/' | relative_url }}site/icon.svg">
-  <link rel="stylesheet" href="{{ '/' | relative_url }}site/site.css">
-  <script src="{{ '/' | relative_url }}site/site.js" defer></script>
+  <link rel="stylesheet" href="{{ '/' | relative_url }}site/kit/kit.css">
+  <script src="{{ '/' | relative_url }}site/kit/kit.js" defer></script>
 </head>
 <body class="docs">
   <header class="mast">
     <a class="skip" href="#main">Skip to content</a>
     <a class="brand" href="{{ '/' | relative_url }}">
       <img src="{{ '/' | relative_url }}site/mark.svg" alt="" width="50" height="50">
-      <span><strong>Draft.inator</strong><small>Write it, cite it, print it.</small></span>
+      <span><strong>Draft.inator</strong><small>Write it, cite it, publish it.</small></span>
     </a>
     <nav aria-label="Site">
       <a href="{{ '/' | relative_url }}demo/">Gallery</a>
-      <details class="menu">
-        <summary>Try it</summary>
-        <ul>
-          <li><a href="{{ '/' | relative_url }}demo/editor/"><strong>The editor</strong><small>A sample essay, filling the window</small></a></li>
-          <li><a href="{{ '/' | relative_url }}demo/site/"><strong>Inside a site</strong><small>The editor on a site’s own page</small></a></li>
-          <li><a href="{{ '/' | relative_url }}demo/sveltia/"><strong>In Sveltia CMS</strong><small>The Cite and Figure blocks</small></a></li>
-        </ul>
-      </details>
+      <a href="{{ '/' | relative_url }}try/">Try it</a>
       <details class="menu">
         <summary>Docs</summary>
         <ul>
@@ -36,15 +30,7 @@
           <li><a href="{{ '/' | relative_url }}docs/"><strong>All the docs</strong><small>Each document, and what it’s for</small></a></li>
         </ul>
       </details>
-      <details class="menu">
-        <summary>About</summary>
-        <ul>
-          <li><a href="{{ '/' | relative_url }}CHANGELOG.html"><strong>What’s new</strong><small>Every change, by release</small></a></li>
-          <li><a href="{{ '/' | relative_url }}docs/roadmap.html"><strong>Roadmap</strong><small>What’s next</small></a></li>
-          <li><a href="https://github.com/randal-cox/draft.inator"><strong>GitHub</strong><small>The source, and where to report a problem</small></a></li>
-        </ul>
-      </details>
-      <a class="cite-link" href="{{ '/' | relative_url }}site/cite.html"><img src="{{ '/' | relative_url }}site/cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
+      <a class="cite-link" href="{{ '/' | relative_url }}site/cite.html"><img src="{{ '/' | relative_url }}site/kit/cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
     </nav>
   </header>
   <main id="main">
@@ -53,8 +39,8 @@
     </article>
   </main>
   <footer class="foot">
-    <p><a href="{{ '/' | relative_url }}demo/">Gallery</a> <a href="{{ '/' | relative_url }}docs/">Docs</a> <a href="{{ '/' | relative_url }}site/cite.html">How to cite</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a></p>
-    <p>Free to use and change, under the <a href="https://github.com/randal-cox/draft.inator/blob/main/LICENSE">MIT license</a>. Citations by <a href="https://randal-cox.github.io/cite.inator/">cite.inator</a>.</p>
+    <nav aria-label="About Draft.inator"><a href="{{ '/' | relative_url }}CHANGELOG.html">What’s new</a> <a href="{{ '/' | relative_url }}docs/roadmap.html">Roadmap</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a> <a href="https://github.com/randal-cox/draft.inator/blob/main/LICENSE">MIT license</a></nav>
+    <p>Citations by <a href="https://randal-cox.github.io/cite.inator/">cite.inator</a>.</p>
   </footer>
 </body>
 </html>

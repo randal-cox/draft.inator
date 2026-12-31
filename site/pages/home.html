@@ -1,0 +1,73 @@
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <h1>Write the article. See the page.</h1>
+          <p class="lede">Draft.inator is an article editor for the web. You write on the left and the finished page
+            appears on the right, with its citations, figures, equations, and footnotes in place.</p>
+          <p class="go"><a class="button" href="@demo/example.html?show=article">Try the editor</a> <a class="button quiet" href="@demo/">See the gallery</a></p>
+          <p class="small">It runs in your browser. In the demos, nothing you type is sent anywhere.</p>
+        </div>
+        <a class="shot" href="@demo/example.html?show=article"><img src="@site/shots/article.jpg" width="1280" height="800" alt="The editor: menus and buttons above, an article about cholera in 1854 as text on the left, and the finished page on the right."></a>
+      </div>
+    </section>
+    <section class="wrap tldr" aria-labelledby="short">
+      <h2 id="short">In short</h2>
+      <ul>
+        <li><strong>Plain text underneath.</strong> Your article is Markdown, so it opens anywhere and stays yours.</li>
+        <li><strong>No markup to learn.</strong> Citations, figures, tables, and equations each have a form.</li>
+        <li><strong>Citations that format themselves.</strong> Pick a work, and the citation and its endnote are written for you.</li>
+        <li><strong>A page or a printout.</strong> See it as a web page, or as numbered pages with headers and footers.</li>
+        <li><strong>Made for revising.</strong> Comments, saved versions, and who wrote which words.</li>
+        <li><strong>The right words for each reader.</strong> One article can hold a reviewer’s copy and a public one.</li>
+      </ul>
+    </section>
+    <section class="feature">
+      <div class="wrap">
+        <div>
+          <h2>Send it to reviewers without your name on it</h2>
+          <p>Check anonymity finds what could give you away: your name, your lab’s site, “our previous work”, the people
+            you thank. Press Enter to fix one and go on to the next. Everyone else still reads your own words.</p>
+          <p><a href="@demo/example.html?show=review">Try it on Sherlock Holmes</a></p>
+        </div>
+        <a class="shot" href="@demo/example.html?show=review"><img loading="lazy" src="@site/shots/review.jpg" width="1280" height="800" alt="Check anonymity: Sherlock Holmes’s name highlighted in his own paper, what reviewers will read instead, and the places left in red boxes."></a>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="wrap">
+        <div>
+          <h2>Bring a paper in, typed citations and all</h2>
+          <p>Open a Word file or paste an article whose citations were typed by hand. Draft.inator matches each to its
+            work and shows you the ones it isn’t sure of. Nothing is guessed silently.</p>
+          <p><a href="@demo/example.html?show=typed">Import some citations</a></p>
+        </div>
+        <a class="shot" href="@demo/example.html?show=typed"><img loading="lazy" src="@site/shots/typed.jpg" width="1280" height="800" alt="An essay with a yellow notice saying its citations are typed by hand, and a button, Import citations."></a>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="wrap">
+        <div>
+          <h2>See the printed pages while you write</h2>
+          <p>Switch the preview to pages, and set the paper, the margins, the columns, and what each header and footer
+            says. What you see is what prints.</p>
+          <p><a href="@demo/example.html?show=paper">See the cholera article on paper</a></p>
+        </div>
+        <a class="shot" href="@demo/example.html?show=paper"><img loading="lazy" src="@site/shots/paper.jpg" width="1280" height="800" alt="The same article beside its first printed page, in two columns, with a heading and a page number."></a>
+      </div>
+    </section>
+    <section class="wrap own" aria-labelledby="own">
+      <div>
+        <h2 id="own">Put it in your own site</h2>
+        <p>It is plain files: nothing to build and nothing to install. Your site decides where articles are kept and who
+          may read them.</p>
+        <p><a href="@docs/integration.html">Embed the editor, step by step</a></p>
+        <p><a href="@try/">Change one and watch it run</a></p>
+      </div>
+      <pre tabindex="0" aria-label="Example code"><code>const editor = mountEditor(element, {
+  text: article,
+  render: markdown =&gt; marked.parse(markdown),
+  save: async text =&gt; {
+    await keep(text);
+    return 'Saved';
+  }
+});</code></pre>
+    </section>

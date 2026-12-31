@@ -2,13 +2,17 @@
 
 ## Unreleased
 
-- **A website** (Randal, 31 Dec 2026), served by GitHub Pages: a front page, the gallery (`demo/`, with a picture of
-  each example), How to cite, and every document, all under one masthead that follows docs.inator's. New:
-  `index.html`, `site/` (the logo of #166 as `mark.svg` and `icon.svg`, the How to cite mark, styles, and pictures),
-  `_layouts/default.html` for the documents, and `CITATION.cff`, which gives GitHub its "Cite this repository" button.
-  `npm run demo` opens the front page and shows the documents as pages too (`scripts/site-page.js`);
-  `scripts/site-shots.cjs` takes the gallery's pictures again. A release also changes the version in `CITATION.cff`
-  and `site/cite.html`; `test/site.test.js` says so if it's forgotten. Nothing in the editor or the blocks changed.
+- **A website** (Randal, 31 Dec 2026), served by GitHub Pages: a front page, a gallery, Try it, How to cite, and every
+  document, under one masthead that follows docs.inator's. **The gallery** (`demo/`) opens each example inside the site
+  (`demo/example.html?show=…`), with new texts and pictures: a cholera article on the web and on paper, Sherlock
+  Holmes's paper for anonymous review, comments on the Mad Tea-Party, and more (`site/examples/`; the passages of
+  Carroll and Wells are in the public domain). **Try it** (`try/`) is a page's HTML, CSS, and JavaScript to change and
+  run. The logo of #166 is `site/mark.svg`. **`site/kit/`** is everything another project can share (the look, the
+  menus, How to cite, and a builder with checks), with nothing of draft.inator's in it; the site's settings are
+  `site/site.config.mjs`. `CITATION.cff` gives GitHub its "Cite this repository" button, and How to cite is written from
+  it: a release changes the version there and runs `node site/kit/build.mjs`, and `test/site.test.js` says so if it's
+  forgotten. `npm run demo` serves the site, documents included. The two sample masks are drawn again
+  (`scripts/example-pictures.cjs`). Nothing in the editor or the blocks changed.
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
   says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says

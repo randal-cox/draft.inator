@@ -1,6 +1,6 @@
-/* The website (index.html, the gallery, How to cite, and the docs as GitHub renders them). The masthead follows
-   docs.inator's: navy, the mark, and the name and a line under it beside the mark, together as tall as it is. No inline
-   styles or scripts, so the pages keep a strict Content Security Policy. */
+/* The site kit's look, shared by the inator projects' websites (README.md). The masthead follows docs.inator's: navy,
+   the mark, and the name and a line under it beside the mark, together as tall as it is. No inline styles or scripts,
+   so the pages keep a strict Content Security Policy. A project's own colors go in the custom properties below. */
 :root {
   color-scheme: light dark;
   --navy: #071f4a; --navy-2: #0d2c63; --cyan: #28cce6; --gold: #e5b762;
@@ -87,10 +87,11 @@ h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.18; margin: 0 0 .7rem
 
 /* How to cite */
 .narrow { max-width: 54rem; padding-bottom: 3.5rem; }
+main .top > h2 { margin-top: 2.5rem; }
 .narrow > h2 { margin-top: 2.5rem; }
 .form { margin: 1.25rem 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .form .bar { display: flex; align-items: center; justify-content: space-between; padding: .4rem .5rem .4rem 1rem; background: var(--wash); }
-.form h3 { margin: 0; font-size: 1rem; }
+.form h2 { margin: 0; font: 700 1rem var(--sans); }
 .form pre { margin: 0; border: 0; border-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .copy { min-height: 40px; min-width: 6rem; font: 600 .95rem var(--sans); color: var(--link); background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .copy:hover { border-color: var(--link); }
@@ -112,7 +113,9 @@ pre code { font-size: 1em; overflow-wrap: normal; }
 .foot { padding: 1.25rem 1.75rem; background: var(--navy); color: #b9cde8; font-size: .95rem; }
 .foot p { margin: .35rem 0; }
 .foot a { color: #fff; }
-.foot p:first-child a { display: inline-block; margin-right: 1.25rem; padding: .3rem 0; font-weight: 700; text-decoration: none; }
+.foot nav { display: flex; flex-wrap: wrap; gap: .2rem 1.5rem; }
+.foot nav a { padding: .35rem 0; font-weight: 700; text-decoration: none; }
+.foot nav a:hover { text-decoration: underline; }
 
 @media (max-width: 60rem) {
   .hero .wrap, .feature .wrap, .feature:nth-of-type(even) .wrap, .own { grid-template-columns: minmax(0, 1fr); }
@@ -122,7 +125,7 @@ pre code { font-size: 1em; overflow-wrap: normal; }
 @media (max-width: 52rem) {
   .mast { padding: 0; }
   .brand { padding: 0 1.25rem; }
-  .mast nav { flex: 1 0 100%; justify-content: space-between; padding: 0 .4rem; border-top: 1px solid #ffffff20; }
+  .mast nav { flex: 1 0 100%; justify-content: flex-start; gap: .5rem; padding: 0 .4rem; border-top: 1px solid #ffffff20; }
   .mast nav > a, .menu > summary { padding: 0 .6rem; }
   .mast nav > a, .menu > summary { white-space: nowrap; }
   /* How to cite goes up beside the name, its words under its mark. */
@@ -135,10 +138,11 @@ pre code { font-size: 1em; overflow-wrap: normal; }
 @media (max-width: 34rem) {
   .tldr ul { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
   .more ul { columns: 1; }
-  .mast nav > a, .menu > summary { font-size: .95rem; padding: 0 .4rem; }
+  .mast nav > a, .menu > summary { padding: 0 .6rem; }
 }
 @media (max-width: 22rem) {
-  .brand small { font-size: .8rem; }
-  .mast nav > .cite-link { padding: 0 .5rem; }
+  .brand { padding: 0 .75rem; gap: .5rem; }
+  .brand small { font-size: .74rem; }
+  .mast nav > .cite-link { padding: 0 .5rem; font-size: .72rem; }
 }
 @media print { .mast nav, .foot, .skip { display: none; } }

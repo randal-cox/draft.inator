@@ -7,29 +7,30 @@ const BASE = process.env.DRAFT_URL || 'http://localhost:8921/', OUT = path.join(
 const menu = async (p, top, item) => {
   await p.locator('.di-menubar > .di-view > .di-menu-button', { hasText: top }).click();
   await p.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: item }).first().click();
-  await p.waitForTimeout(900);
+  await new Promise(r => setTimeout(r, 900));
 };
-const editor = '.di-editor';
-const SHOTS = {
-  editor: ['demo/editor/?sample=figures'],
-  import: ['demo/editor/?sample=import'],
-  equations: ['demo/editor/?sample=equations'],
-  anonymity: ['demo/editor/?sample=anonymity', async p => { await menu(p, 'Tools', 'Check anonymity…'); await p.keyboard.press('Shift+Enter'); await p.waitForTimeout(400); }],
-  access: ['demo/editor/?sample=access'],
-  comments: ['demo/editor/?sample=comments'],
-  history: ['demo/editor/?sample=history', p => menu(p, 'Tools', 'Who wrote what')],
-  pages: ['demo/editor/?sample=pages'],
-  boxes: ['demo/editor/?sample=boxes'],
-  site: ['demo/site/', null, 'body']
+// What to do in an example before its picture is taken.
+const FIRST = {
+  review: async p => { await menu(p, 'Tools', 'Check anonymity…'); },
+  history: async p => { await menu(p.frameLocator('#stage'), 'Tools', 'Who wrote what'); }
 };
 (async () => {
+  const { GROUPS } = await import(require('node:url').pathToFileURL(path.join(__dirname, '../site/examples/examples.mjs')).href);
   const browser = await chromium.launch(), only = process.argv.slice(2);
-  await Promise.all(Object.entries(SHOTS).filter(([n]) => !only.length || only.includes(n)).map(async ([name, [url, act, sel]]) => {
-    const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' })).newPage();
-    await p.goto(BASE + url); if (!sel) { await p.waitForFunction(() => window.draftEditor); await p.evaluate(() => window.draftEditor.ready); }
-    await p.waitForTimeout(1800);
-    if (act) await act(p);
-    await (sel ? p : p.locator(editor)).screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: 78 });
-  }));
+  const wanted = GROUPS.flatMap(g => g.examples).filter(e => !only.length || only.includes(e.id));
+  const one = async e => {
+    const p = await (await browser.newContext({ viewport: { width: 1280, height: 952 }, colorScheme: 'light' })).newPage();
+    const errors = [];
+    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); p.on('pageerror', x => errors.push(x.message));
+    await p.goto(BASE + 'demo/example.html?show=' + e.id);
+    if (!e.frame) { await p.waitForFunction(() => window.draftEditor); await p.evaluate(() => window.draftEditor.ready); }
+    await p.waitForTimeout(2200);
+    if (FIRST[e.id]) await FIRST[e.id](p);
+    const box = await p.locator('#stage').boundingBox();
+    await p.screenshot({ path: path.join(OUT, e.id + '.jpg'), type: 'jpeg', quality: 80, clip: { x: 0, y: box.y, width: 1280, height: 800 } });
+    console.log(e.id, Math.round(box.y), Math.round(box.height), errors.join(' | '));
+    await p.close();
+  };
+  for (let i = 0; i < wanted.length; i += 4) await Promise.all(wanted.slice(i, i + 4).map(one));
   await browser.close();
 })().catch(e => { console.error(e.message); process.exit(1); });

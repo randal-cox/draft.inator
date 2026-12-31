@@ -1,0 +1,215 @@
+{
+ "schema": "citation-inator.cache.v1",
+ "records": [
+  {
+   "id": "snow-1855-cholera",
+   "type": "book",
+   "state": "resolved",
+   "title": "On the Mode of Communication of Cholera",
+   "authors": [
+    {
+     "family": "Snow",
+     "given": "John"
+    }
+   ],
+   "issued": [
+    1855
+   ],
+   "edition": "2nd ed.",
+   "publisher": "John Churchill",
+   "publisherPlace": "London"
+  },
+  {
+   "id": "nightingale-1858-notes",
+   "type": "book",
+   "state": "resolved",
+   "title": "Notes on Matters Affecting the Health, Efficiency, and Hospital Administration of the British Army",
+   "authors": [
+    {
+     "family": "Nightingale",
+     "given": "Florence"
+    }
+   ],
+   "issued": [
+    1858
+   ],
+   "publisher": "Harrison and Sons",
+   "publisherPlace": "London"
+  },
+  {
+   "id": "kepler-1609-astronomia",
+   "type": "book",
+   "state": "resolved",
+   "title": "Astronomia nova",
+   "authors": [
+    {
+     "family": "Kepler",
+     "given": "Johannes"
+    }
+   ],
+   "issued": [
+    1609
+   ]
+  },
+  {
+   "id": "kepler-1619-harmonices",
+   "type": "book",
+   "state": "resolved",
+   "title": "Harmonices mundi",
+   "authors": [
+    {
+     "family": "Kepler",
+     "given": "Johannes"
+    }
+   ],
+   "issued": [
+    1619
+   ]
+  },
+  {
+   "id": "newton-1687-principia",
+   "type": "book",
+   "state": "resolved",
+   "title": "Philosophiæ naturalis principia mathematica",
+   "authors": [
+    {
+     "family": "Newton",
+     "given": "Isaac"
+    }
+   ],
+   "issued": [
+    1687
+   ],
+   "publisherPlace": "London"
+  },
+  {
+   "id": "helmholtz-1863-tonempfindungen",
+   "type": "book",
+   "state": "resolved",
+   "title": "Die Lehre von den Tonempfindungen",
+   "authors": [
+    {
+     "family": "Helmholtz",
+     "given": "Hermann von"
+    }
+   ],
+   "issued": [
+    1863
+   ],
+   "publisher": "Vieweg",
+   "publisherPlace": "Braunschweig"
+  },
+  {
+   "id": "darwin-1859-origin",
+   "type": "book",
+   "state": "resolved",
+   "title": "On the Origin of Species by Means of Natural Selection",
+   "authors": [
+    {
+     "family": "Darwin",
+     "given": "Charles"
+    }
+   ],
+   "issued": [
+    1859
+   ],
+   "publisher": "John Murray",
+   "publisherPlace": "London"
+  },
+  {
+   "id": "paine-1966-food-web",
+   "type": "article-journal",
+   "state": "resolved",
+   "title": "Food Web Complexity and Species Diversity",
+   "authors": [
+    {
+     "family": "Paine",
+     "given": "Robert T."
+    }
+   ],
+   "issued": [
+    1966
+   ],
+   "containerTitle": "The American Naturalist",
+   "volume": "100",
+   "issue": "910",
+   "pages": "65–75",
+   "identifiers": [
+    {
+     "scheme": "doi",
+     "value": "10.1086/282400"
+    }
+   ]
+  },
+  {
+   "id": "paine-1969-trophic",
+   "type": "article-journal",
+   "state": "resolved",
+   "title": "A Note on Trophic Complexity and Community Stability",
+   "authors": [
+    {
+     "family": "Paine",
+     "given": "Robert T."
+    }
+   ],
+   "issued": [
+    1969
+   ],
+   "containerTitle": "The American Naturalist",
+   "volume": "103",
+   "issue": "929",
+   "pages": "91–93",
+   "identifiers": [
+    {
+     "scheme": "doi",
+     "value": "10.1086/282586"
+    }
+   ]
+  },
+  {
+   "id": "carroll-1865-alice",
+   "type": "book",
+   "state": "resolved",
+   "title": "Alice’s Adventures in Wonderland",
+   "authors": [
+    {
+     "family": "Carroll",
+     "given": "Lewis"
+    }
+   ],
+   "issued": [
+    1865
+   ]
+  },
+  {
+   "id": "wells-1895-time",
+   "type": "book",
+   "state": "resolved",
+   "title": "The Time Machine",
+   "authors": [
+    {
+     "family": "Wells",
+     "given": "H. G."
+    }
+   ],
+   "issued": [
+    1895
+   ]
+  },
+  {
+   "id": "doyle-1887-scarlet",
+   "type": "book",
+   "state": "resolved",
+   "title": "A Study in Scarlet",
+   "authors": [
+    {
+     "family": "Doyle",
+     "given": "Arthur Conan"
+    }
+   ],
+   "issued": [
+    1887
+   ]
+  }
+ ]
+}
