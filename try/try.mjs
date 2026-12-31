@@ -13,7 +13,7 @@ const whole = report => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My page</title>
-${report ? '<script src="try-run.js" data-written></script>\n' : ''}<style>
+${report ? '<script src="try-run.js" data-written></script>\n' : ''}<style${report ? ' data-try' : ''}>
 ${safe(get('css').value, 'style')}
 </style>
 </head>
@@ -28,7 +28,7 @@ ${safe(get('js').value, 'script')}
 let saying;
 function say(words) { said.textContent = words; clearTimeout(saying); saying = setTimeout(() => { said.textContent = ''; }, 2500); }
 function run() {
-  page = whole(true); wrong.hidden = true;
+  page = whole(true); wrong.hidden = true; get('try-waiting').hidden = true;
   frame.src = 'run.html?' + Date.now();   // a fresh page each time; it asks for the code when it's ready
 }
 function start(s) {
@@ -49,5 +49,8 @@ get('undo').addEventListener('click', () => { start(starter); say('Back as it wa
 get('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(whole(false)); say('Copied'); } catch { say('The browser didn’t allow copying'); }
 });
+// CSS shows as it is typed. A change to the HTML or JavaScript waits for Run, and says so.
+get('css').addEventListener('input', () => { page = whole(true); frame.contentWindow.postMessage({ css: get('css').value }, location.origin); });
+for (const b of ['js', 'html']) get(b).addEventListener('input', () => { get('try-waiting').hidden = false; });
 document.querySelector('.try-code').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); say('Running'); } });
 start(starter);

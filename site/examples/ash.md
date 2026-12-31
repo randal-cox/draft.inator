@@ -6,7 +6,7 @@ Sherlock Holmes has made a special study of cigar ash. In our previous work we s
 
 One hundred and forty tobaccos were smoked in a sitting room in Baker Street over eleven days, with the windows closed. John Watson kept the notes, and asked twice whether the windows might be opened. The full collection is on [the author's page](https://example.org/baker-street/ash).
 
-{table label:tab:ash | title:"Three ashes, and what they give away" | caption:"John Watson's scores are his own, and he stands by them."}
+{table label:tab:ash | title:"Three ashes, and what they give away" | caption:"The scores are out of ten, and the judge was not told which was which."}
 | Tobacco | The ash | Named by the author | Named by J. W. |
 | :--- | :--- | ---: | ---: |
 | Trichinopoly cigar | Dark and flaky | 10 of 10 | 2 of 10 |
