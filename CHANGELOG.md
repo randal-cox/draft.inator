@@ -11,7 +11,7 @@
   `anonymity-ok` (additive; see the data contract): co-writers see them, no copy has them, and rewriting the sentence
   asks again. **Headers and footers…** moved from above the pages into the preview control. New pure
   `src/editor/anonymity.js`, and `anonymity-dialog.js` in place of `openRevealCheck`; demo `?sample=anonymity`; tests:
-  `test/anonymity.test.js` and `test/browser/anonymity.check.cjs`.
+  `test/anonymity.test.js` and `test/browser/anonymity.check.cjs`; `pages.check.cjs` opens the moved button.
 - **Tools → Check anonymity…** (Randal, 31 Dec 2026) is the new name of "Check what this copy reveals…", in the menu,
   the dialog, the command palette (the old words still find it), the demo, and the docs. The command id `reveals` and
   `editor.checkReveals()` are unchanged. **The item is grayed out when the page has nothing for it to check** ("Nothing

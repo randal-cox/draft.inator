@@ -41,7 +41,7 @@ test('fixing everything, one kind at a time, clears the reviewer copy and leaves
   assert.equal(accessText(text, { audience: 'public', medium: 'web' }, HOST).trim(), SAMPLE.trim());
   const blind = accessText(text, { audience: 'reviewer', medium: 'web' }, HOST);
   assert.doesNotMatch(blind, /Lovelace|Hopper|lovelace-lab|our (?:previous|lab)|Example Foundation|Ellison/i);
-  assert.match(blind, /In previous work we counted/); assert.match(blind, /A lab has a quiet room/);
+  assert.match(blind, /In previous work we counted/); assert.match(blind, /A lab has a quiet room/); assert.match(blind, /and earlier work showed that such readings/);
   assert.ok(turns < find(SAMPLE).length, 'the same name in one go');
 });
 

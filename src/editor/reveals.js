@@ -43,6 +43,9 @@ const THANKS = /^(?:we|I)\s+(?:would\s+like\s+to\s+)?(?:thank|are\s+grateful|gra
 // "our lab" → "a lab". Else a stand-in the writer types over.
 function neutral(words) {
   const m = /^((?:in|see)\s+)?(?:our|my)\s+(?:own\s+)?([\s\S]+)$/i.exec(words);
+  // "we previously showed" → "earlier work showed".
+  const we = /^we\s+(?:have\s+)?(?:previously|earlier)\s+([a-z]+)$/i.exec(words);
+  if (we) return (words[0] === 'W' ? 'Earlier' : 'earlier') + ' work ' + we[1];
   if (!m) return '[withheld]';
   const rest = /^(?:lab|laboratory|group|research\s+group|team|institute|department|university)$/i.test(m[2]) ? (/^i/i.test(m[2]) ? 'an ' : 'a ') + m[2] : m[2];
   const out = (m[1] || '') + rest;
