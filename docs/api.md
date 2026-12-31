@@ -878,7 +878,7 @@ The editor's commands, defined once, and the one layout the View, Format, and In
 and the context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
 `COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, view?, check?, radio?, menuButton?, toggle? }`;
 `view`: a View command, whose key is never read as a letter in the text; `check`: a menu checkbox; `menuButton`: a row
-button that opens a menu of choices (Align, Zoom, Arrangement); `toggle`: a row button that is on or off,
+button that opens a menu of choices (Align, Zoom, Arrangement); `preview`: a row button that acts on the preview alone, drawn in the preview's bar; `toggle`: a row button that is on or off,
 `aria-pressed`), `LAYOUT`
 (`{ format, insert, view }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
 `on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`view`, `format`, `insert`: the rows of buttons,

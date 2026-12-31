@@ -41,18 +41,21 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 
 - **The menu bar** (File, Edit, View, Format, Insert, Tools) holds everything. Left and Right move between menus, Down opens one,
   Escape closes it; each item shows its shortcut.
-- **Three rows of buttons** under it are shortcuts, in the same order and groups as the Format, Insert, and View menus:
-  in the menu bar's order. The first is the **view row**: how the text is shown (Arrangement, Pages | Zoom | Focus
-  mode | Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize
-  toolbar); the second formats (Heading | Bold, Italic, Underline, Strikethrough, Superscript, Subscript | Link, Code |
+- **Three rows of buttons**, over the text, are shortcuts, in the same order and groups as the View, Format, and Insert
+  menus. The first is the **view row**: how the text is shown (Arrangement | Zoom | Focus mode | Tidy | Show resolved
+  comments | Plain, Proofread | Command palette | Customize toolbar); the second formats (Heading | Bold, Italic, Underline, Strikethrough, Superscript, Subscript | Link, Code |
   lists, Quote); the third inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule,
   Page break, Space, Line break, Box), with **Edit** for the block at the cursor. A button that
-  is on or off (Focus mode, Tidy, Pages, the two comment settings) looks pressed while it's on. **Zoom** shows the size
-  of the pane you were last in (the text or the preview); click it (or press Down on it) for Zoom in, Zoom out, every
-  size from 80% to 200%, and Reset to 100%. **Arrangement** opens the arrangements, the current one checked. On a
-  narrow screen a row wraps onto more lines, between groups, so every button stays in view. **Customize toolbar…**
+  is on or off (Focus mode, Tidy, Pages, the two comment settings) looks pressed while it's on. **Zoom** shows the text's
+  size; click it (or press Down on it) for Zoom in, Zoom out, every size from 80% to 200%, and Reset to 100%.
+  **Arrangement** opens the arrangements, the current one checked. A row wraps onto more lines as it needs to, between groups, so every button stays in view. **Customize toolbar…**
   (in the View menu, the command palette, and the last button of the view row) chooses which buttons each row shows,
   and the rows' order; see [Customize the toolbar](#customize-the-toolbar). A site may leave a row out.
+- **The preview has a bar of its own** over it, for what changes only the preview: **Previewing**, which copy you're
+  looking at (if your site writes for more than one kind of reader), with a mark beside it when there is something to
+  check (“⚠ 12 to check”: click it); **Headers and footers…**, in Pages; and buttons for Pages, the preview's own Zoom,
+  and comments in the preview. It goes away when the preview does. With only the preview showing, the text's buttons go
+  away instead, and **Arrangement** moves into the preview's bar so you can get back.
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
   readers will see it, and keeps to where you're writing: click anywhere and the same passage is brought into view.
 - **Right-click in the text** (or press Shift+F10, or the menu key) for a short menu of what fits there; see
@@ -140,7 +143,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 |---|---|
 | **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
 | **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
-| **Zoom ▸** | **Zoom in** (⌘+ or ⌘=), **Zoom out** (⌘−), and **Actual size** (⌘0): makes the text, or the preview, bigger or smaller, from 80% to 200% in steps of 10%. Each has its own size: the keys zoom the pane you're in (click the preview to zoom it), and the menu the one you're in or were last pointing at. The view row's **Zoom** button zooms the pane you were last in, and lists every size. The status line shows the new size for a moment ("Preview 120%"). Kept while the tab is open. The keys work this way only while you're in the editor; anywhere else on the page they zoom the whole page, as usual. Pages layout keeps its own fit |
+| **Zoom ▸** | **Zoom in** (⌘+ or ⌘=), **Zoom out** (⌘−), and **Actual size** (⌘0): makes the text, or the preview, bigger or smaller, from 80% to 200% in steps of 10%. Each has its own size: the keys zoom the pane you're in (click the preview to zoom it), and the menu the one you're in or were last pointing at. The **Zoom** button over each pane zooms that pane, and lists every size. The status line shows the new size for a moment ("Preview 120%"). Kept while the tab is open. The keys work this way only while you're in the editor; anywhere else on the page they zoom the whole page, as usual. Pages layout keeps its own fit, so the preview's **Zoom** is grayed out there |
 | **Focus mode** | ⇧⌘F (Ctrl+Shift+F). The paragraph you're writing stays bright and the rest of the text fades; the line you're on stays near the middle of the pane as you type; the toolbar fades until you move the pointer (or Tab into it). Escape, or ⇧⌘F again, leaves. Works with Tidy on or off, and in Plain |
 | **Tidy: markers as chips** | Shows each citation, piece of math, reference, and footnote as a small chip (a footnote as the raised number the reader will see; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Rest the pointer on a chip, or put the cursor just before it, and a moment later a short sentence above it says what it does: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”, “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” A screen reader hears the same sentence as the chip's description. Escape hides it. A link shows its words, underlined, as text you can edit, then a small ↗: rest the pointer on it to see the address, or click it to change the address or remove the link. Turn Tidy off to see the markers as written |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and math as mistakes; turn it on to let it check the text |
@@ -230,7 +233,8 @@ row of buttons, in the order they're shown (the first open; open the others to c
 buttons it shows and hides. Tick the buttons you want and untick the ones you don't; you can also add ones that are
 only in the menus, such as Heading 1, Code block, or Column break. The view row starts with every View command that
 works as a button, Customize toolbar last; Show toolbar, Grammarly, and Zoom's own steps stay in the View menu (Zoom is
-one button with its sizes in its menu). If you hide the Customize toolbar button, the View menu still has it.
+one button over each pane, with its sizes in its menu). The buttons that change only the preview (Pages, Show comments in
+preview, and its Zoom) are listed with the view row but show over the preview. If you hide the Customize toolbar button, the View menu still has it.
 
 - **Move a whole row** by its grip (⠿, left of its heading), or by dragging its heading, or with its **↑** and **↓**
   buttons. From the keyboard: Tab to the row's grip, press Space, the arrow keys, and Space again (Escape puts it
@@ -580,8 +584,8 @@ columns, and a header and footer on each page. It catches up a moment after you 
 pages as you see them.
 
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
-**File → Document settings… → Page** (or click a header or footer on a page, or **Previewing → Headers and
-footers…** above the pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
+**File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** in
+the bar over the pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
 Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
 `{pages}` (how many), `{section}` (the section's title), `{section-page}` and `{section-pages}` (the page within its
 section, and how many the section has), `{title}`, `{date}`, and `{author}`. So "Page {page} of {pages}" reads "Page 3
@@ -647,7 +651,7 @@ this appears.
   `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
   and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
   still works, so you can fix it later.
-- **Check that a copy hides who wrote it:** Tools → Check anonymity…, or the mark beside Audience under **Previewing**
+- **Check that a copy hides who wrote it:** Tools → Check anonymity…, or the mark beside **Previewing**, over the preview
   (“⚠ 5 to check”, or “✓ Nothing left to check”). It looks for your names (from the page's authors, or as the site
   knows them), citations of your own work, phrases like “our previous work”, acknowledgement and funding sections, links
   to your own sites, and references or footnotes the copy would leave pointing at nothing; your site can add findings of

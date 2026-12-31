@@ -105,13 +105,13 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
     await context.close();
   });
 
-  await check('the view row: Zoom, one menu button, zooms the pane last focused, its face the percent', async () => {
+  await check('Zoom, a menu button over each pane, zooms the one it is over, its face the percent', async () => {
     const { page, context } = await open(browser, '?tidy=off');
     await page.evaluate(() => sessionStorage.clear());
-    const zb = page.locator('.di-row-view button[data-cmd="zoom"]');
+    const tb = page.locator('.di-row-view button[data-cmd="zoom"]'), zb = page.locator('.di-row-preview button[data-cmd="zoom"]');
     assert.equal(await zb.getAttribute('aria-haspopup'), 'menu');
-    // The preview, clicked: the button now speaks of it. Choose 150% from its menu.
-    await page.locator('.di-read').click({ position: { x: 30, y: 30 } });
+    // The preview's own, whichever pane was used last. Choose 150% from its menu.
+    await page.locator('textarea.di-source').click();
     assert.match(await zb.getAttribute('aria-label'), /^Zoom the preview, 100%$/);
     await zb.click();
     const m = page.locator('.di-row-menu[aria-label="Zoom the preview"]');
@@ -132,11 +132,11 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
     assert.equal(await page.locator('.di-row-menu').count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.cmd), 'zoom');
-    // Into the text: the button follows it, and Reset sets the text back to 100%.
+    // The text's own, over the text: it follows the key, and Reset sets the text back to 100%.
     await page.locator('textarea.di-source').click();
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+=' : 'Control+=');
-    assert.match(await zb.getAttribute('aria-label'), /^Zoom the text, 110%$/);
-    await zb.click();
+    assert.match(await tb.getAttribute('aria-label'), /^Zoom the text, 110%$/);
+    await tb.click();
     await page.locator('.di-row-menu').getByRole('menuitem', { name: /^Reset to 100%/ }).click();
     assert.deepEqual(await zoomOf(page), { text: '100', preview: '160' });
     assert.deepEqual(page.errors, []);
@@ -158,7 +158,7 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+F' : 'Control+Shift+F');
     assert.equal(await fb.getAttribute('aria-pressed'), 'false', 'the key turns the button off too');
     // Arrangement: a menu button with the arrangements, the current one checked.
-    const ab = page.locator('.di-row-view button[data-cmd="arrangement"]');
+    const ab = page.locator(':is(.di-row-view, .di-row-preview) button[data-cmd="arrangement"]');   // over the preview when it's alone
     if (await ab.count()) {
       await ab.click();
       const m = page.locator('.di-row-menu[aria-label="Arrangement"]');
@@ -167,11 +167,11 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
       assert.ok(await radios.count() > 1);
       await radios.last().click();
       assert.match(await ab.getAttribute('aria-label'), /^Arrangement: /);
-      await page.locator('.di-row-view button[data-cmd="arrangement"]').click();
+      await ab.click();
       await page.locator('.di-row-menu').getByRole('menuitemradio').first().click();
     }
     // Pages: a toggle where both page views are offered.
-    const pb = page.locator('.di-row-view button[data-cmd="pages"]');
+    const pb = page.locator('.di-row-preview button[data-cmd="pages"]');
     if (await pb.count()) {
       await pb.click();
       assert.equal(await pb.getAttribute('aria-pressed'), 'true');
@@ -239,10 +239,10 @@ const lastPrevented = page => page.evaluate(() => window.__prevented[window.__pr
       // The toolbar faded while typing; the pointer brings it back.
       await page.keyboard.type('x');
       await page.waitForTimeout(500);
-      assert.equal(await page.locator('.di-toolbars').evaluate(n => getComputedStyle(n).opacity), '0');
+      assert.equal(await page.locator('.di-edit-bar').evaluate(n => getComputedStyle(n).opacity), '0');
       await page.mouse.move(300, 300); await page.mouse.move(340, 320);
       await page.waitForTimeout(500);
-      assert.equal(await page.locator('.di-toolbars').evaluate(n => getComputedStyle(n).opacity), '1');
+      assert.equal(await page.locator('.di-edit-bar').evaluate(n => getComputedStyle(n).opacity), '1');
       await page.keyboard.press('Backspace');
       if (SHOTS && !tidy) {
         await page.mouse.move(700, 880);

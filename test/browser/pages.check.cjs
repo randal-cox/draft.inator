@@ -107,7 +107,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     const { page, context } = await open(browser);
     await waitPages(page);
     const before = await sheets(page);
-    await page.click('.di-access-toggle'); await page.click('.di-access-pages');
+    await page.click('.di-preview-bar > .di-link-button');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Upper left', 'the button opens the slots');
@@ -169,7 +169,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
   await check('Page tab: six places on a small page; choosing one reveals its editor (text, tokens, how it reads), the place highlighted', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);
-    await page.click('.di-access-toggle'); await page.click('.di-access-pages');
+    await page.click('.di-preview-bar > .di-link-button');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
     assert.equal(await dialog.getByRole('tab', { name: 'Page' }).getAttribute('aria-selected'), 'true', 'opens on the Page tab');
@@ -205,7 +205,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
   await check('Margins on the small page: drawn to scale; a margin clicked reveals four sides with units, or one for all; the page follows live', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);
-    await page.click('.di-access-toggle'); await page.click('.di-access-pages');
+    await page.click('.di-preview-bar > .di-link-button');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
     const mini = dialog.locator('.di-mini-page');

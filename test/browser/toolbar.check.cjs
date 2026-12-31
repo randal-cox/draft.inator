@@ -115,15 +115,19 @@ const menuGroups = (page, name) => page.evaluate(name => {
     const rows = await measure(page);
     assert.equal(rows.length, 3, 'three rows: view, format, insert');
     const stands = { zoom: ['zoom-in', 'zoom-out', 'zoom-reset'], arrangement: ['layout', 'layout-toggle'], pages: ['view-web', 'view-pages'] };
-    const row = rows[2].map(g => ({ group: g.group, items: g.cmds.flatMap(id => (stands[id] || [id]).map(x => ({ id: x }))) }));
+    // Those that act on the preview alone are over it, in its bar (Randal, 31 Dec 2026), each in the place it has in the menu.
+    const over = await page.evaluate(() => [...document.querySelectorAll('.di-row-preview .di-group')].map(g => ({ group: g.dataset.group, cmds: [...g.querySelectorAll('[data-cmd]')].map(b => b.dataset.cmd) })));
+    assert.deepEqual(over, [{ group: 'arrange', cmds: ['pages'] }, { group: 'zoom', cmds: ['zoom'] }, { group: 'comments', cmds: ['preview-comments'] }]);
+    const both = rows[2].map(g => ({ group: g.group, cmds: [...g.cmds, ...(over.find(o => o.group === g.group)?.cmds || []).filter(id => id !== 'zoom')] }));
+    const row = both.map(g => ({ group: g.group, items: g.cmds.flatMap(id => (stands[id] || [id]).map(x => ({ id: x }))) }));
     const drawn = (await menuGroups(page, 'View')).map(ids => ({ items: [...new Set(ids)].map(id => ({ id })) }));
     assert.deepEqual(compareSurfaces(drawn, row), [], 'View');
     const { familyCommands, commandDef } = await import(path.join(__dirname, '../../src/editor/commands.js'));
-    const shown = new Set(rows[2].flatMap(g => g.cmds));
+    const shown = new Set(both.flatMap(g => g.cmds));
     const offeredHere = { tidy: true, 'show-resolved': true, 'preview-comments': true, arrangement: true, pages: true };
-    for (const x of familyCommands('view')) if (!commandDef(x.id).menuOnly && (offeredHere[x.id] ?? true)) assert.ok(shown.has(x.id), `${x.id} in the view row`);
+    for (const x of familyCommands('view')) if (!commandDef(x.id).menuOnly && (offeredHere[x.id] ?? true)) assert.ok(shown.has(x.id), `${x.id} in the view row, or over the preview`);
     // Each a real button with a name, a tooltip, and an icon; the toggles with aria-pressed, the menu buttons aria-haspopup.
-    for (const b of await page.locator('.di-row-view button[data-cmd]').all()) {
+    for (const b of await page.locator(':is(.di-row-view, .di-row-preview) button[data-cmd]').all()) {
       const d = commandDef(await b.getAttribute('data-cmd'));
       assert.ok(await b.getAttribute('aria-label'), d.id);
       assert.ok(await b.getAttribute('title'), d.id);
@@ -452,8 +456,9 @@ const menuGroups = (page, name) => page.evaluate(name => {
     await page.locator('dialog.di-toolbar-dialog').waitFor();
     await page.locator('dialog.di-toolbar-dialog').getByRole('button', { name: 'Cancel' }).click();
     // The palette finds it.
-    await page.locator('.di-editor textarea, .di-editor .cm-content').first().click();
+    await page.locator('.di-editor textarea, .di-editor .cm-content').first().click({ position: { x: 200, y: 20 } });   // its first line, not a chip
     await page.keyboard.press('ControlOrMeta+Slash');
+    await page.locator('dialog.di-palette-dialog[open]').waitFor();   // loaded when first asked for
     await page.keyboard.type('customize');
     const found = await page.locator('[role=option]').allInnerTexts();
     assert.ok(found.some(t => /Customize toolbar/.test(t)), `palette: ${found.join(' / ')}`);
