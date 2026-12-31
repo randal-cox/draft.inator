@@ -18,7 +18,9 @@
 #
 # Only for branches in this repository. A pull request from someone's fork is their code, so look at it some other way.
 #
-# PORT=4322 ./bin/serve ...   uses another port.
+# One runs at a time for a folder: a new one stops the one still running in another window, and takes its place. If some
+# other program has port 4321, the next free port is used, and it says so.
+# PORT=4322 ./bin/serve ...   uses that port, and no other.
 # ./bin/serve -v ...            (or --verbose) also prints each step: fetching, setup, the folder served, and the
 #                               branch it goes back to. Without it, it prints only the pull request or branch, what to
 #                               look for, the address, and any problem.
@@ -40,10 +42,18 @@ set -- ${args[@]+"${args[@]}"}
 export DRAFT_VERBOSE="$verbose"
 info() { [[ -z "$verbose" ]] || say "$@"; }
 
+# The port, before anything is switched: this stops a bin/serve still running for this folder (and waits while it goes
+# back to its own branch), and when no port can be used it ends here, with the branch as it was. The copied serve.js is
+# a module only by its package.json, which the copy doesn't have, so it is given one.
+printf '{ "type": "module" }\n' > "$DRAFT_SERVE_COPY/package.json"
+if command -v node >/dev/null; then   # without Node, bin/setup says what to do, below
+  if ! port="$(DRAFT_ROOT="$DRAFT_ROOT" node "$DRAFT_SERVE_COPY/serve.js" --pick ${PORT:+"$PORT"})"; then rm -rf "$DRAFT_SERVE_COPY"; exit 1; fi
+fi
+
 # When it stops (Ctrl+C, or an error), go back to the branch you started on, so bin/ is there again.
 start="$(git -C "$DRAFT_ROOT" branch --show-current)"
 finish() {
-  [[ -n "${server:-}" ]] && kill "$server" 2>/dev/null
+  if [[ -n "${server:-}" ]]; then kill "$server" 2>/dev/null || true; fi   # it may have ended already
   if [[ -n "$start" && "$(git branch --show-current)" != "$start" && -z "$(git status --porcelain --untracked-files=no)" ]]; then
     git switch --quiet "$start" && info "Back on $start."
   fi
@@ -111,7 +121,7 @@ if [[ "${1:-}" =~ ^#?[0-9]+$ ]]; then
 fi
 page="${page:-/demo/}"
 [[ "$page" == /* ]] || page="/$page"
-port="${PORT:-4321}"
+port="${port:-${PORT:-4321}}"
 
 if [[ -n "$branch" ]]; then
   # Never switch away from unsaved work: git would carry it along, or refuse halfway.
@@ -164,6 +174,6 @@ else say "${on:-detached}: $(git log -1 --format=%s) ($sha)"; fi
 echo
 if [[ -n "$notes" ]]; then printf '%s\n\n' "$notes"; fi
 
-DRAFT_ROOT="$DRAFT_ROOT" DRAFT_PAGE="$page" node "$DRAFT_SERVE_COPY/serve.js" "$port" &
+DRAFT_ROOT="$DRAFT_ROOT" DRAFT_PAGE="$page" DRAFT_OWNER="$$" node "$DRAFT_SERVE_COPY/serve.js" "$port" &
 server=$!
 wait "$server"

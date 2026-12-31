@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { resolveClose, escapeAction, isDoneKey, discardSummary, discardQuestion, planDiscard, unsavedQuestion, CLOSE_CONTEXTS, CLOSE_REASONS, DONE_LABEL } from '../src/editor/close.js';
+import { resolveClose, escapeAction, isDoneKey, discardSummary, discardQuestion, planDiscard, unsavedQuestion, CLOSE_CONTEXTS, CLOSE_REASONS, DONE_LABEL, NO_CHANGES, failedSaveWords } from '../src/editor/close.js';
 import { createCommandRegistry, FILE_COMMAND_DEFS, ROWS, familyCommands, rowChoices, toolbarKnown, SYNONYMS } from '../src/editor/commands.js';
 import { prunable, VERSION_REASONS, memoryStore, createBrowserVersions, applyReplace } from '../src/editor/versions.js';
 
@@ -28,6 +28,7 @@ test('with file.close: Done, Discard on unless false, context page by default, t
   assert.deepEqual(CLOSE_CONTEXTS, ['dialog', 'page', 'inline']);
   assert.deepEqual(CLOSE_REASONS, ['done', 'discard']);
   assert.equal(DONE_LABEL, 'Done');
+  assert.equal(NO_CHANGES, 'No changes since you opened this');
 });
 
 test('what it can\'t use is said, and the default used', () => {
@@ -153,14 +154,24 @@ test('guard: editor.js draws Done, Save, and Discard from the registry, binds th
   const src = fs.readFileSync(new URL('../src/editor/editor.js', import.meta.url), 'utf8');
   assert.match(src, /mi\('save', REG\.get\('save'\)\.label, \{ key: REG\.get\('save'\)\.key \}\)/);
   assert.match(src, /mi\('done', CLOSE\.doneLabel, \{ key: REG\.get\('done'\)\.key \}\)/);
-  assert.match(src, /mi\('discard', REG\.get\('discard'\)\.label\)/);
+  assert.match(src, /mi\('discard', REG\.get\('discard'\)\.label, \{ extra: \{ disabled: true \} \}\)/, 'File → Discard changes…, dimmed until something changed');
+  assert.match(src, /headButton\('discard', 'di-quiet/, 'Discard changes… is a real (quiet) button');
+  assert.match(src, /closeDone\.addEventListener\('click', e => \{ if \(e\.detail > 1\) return; doDone\(\{ fromButton: true \}\); \}\)/, 'a double-click on Done is one press');
   assert.doesNotMatch(src, /mi\('(done|discard)', '/, 'no label written by hand');
   assert.match(src, /headButton\('done', 'di-primary/, 'Done is the primary button');
-  assert.match(src, /CLOSE\.on \? headButton\('save', 'di-save'\) : el\('button', \{ type: 'button', class: 'di-primary', text: 'Save' \}\)/, 'without close, Save as before');
+  assert.match(src, /CLOSE\.on \? headButton\('save', 'di-quiet di-save'\) : el\('button', \{ type: 'button', class: 'di-primary', text: 'Save' \}\)/, 'without close, Save as before');
   assert.match(src, /d\.key && !d\.file && /, 'the text pane never runs a File key (⌘S is bound once, where File has Save)');
   // Nothing inline in the new code: no on* handlers and no HTML strings.
   for (const f of ['../src/editor/close.js', '../demo/editor/close-host.mjs']) {
     const s = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(s, /\bon[a-z]+\s*=|innerHTML|setAttribute\('on/i, f);
   }
+});
+
+test('failedSaveWords: the failure and the host\'s reason, that the text is kept, and that it can be tried again', () => {
+  assert.equal(failedSaveWords('Not saved: the pretend host refused this save (“Fail saves” is checked).'),
+    'Not saved: the pretend host refused this save (“Fail saves” is checked). Your text is kept here, so you can try again.');
+  assert.equal(failedSaveWords('Not saved: Network down'), 'Not saved: Network down. Your text is kept here, so you can try again.');
+  assert.equal(failedSaveWords(''), 'Not saved. Your text is kept here, so you can try again.', 'no reason given');
+  assert.equal(failedSaveWords('You no longer have permission to save this.'), 'Not saved: You no longer have permission to save this. Your text is kept here, so you can try again.');
 });

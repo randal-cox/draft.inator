@@ -2,21 +2,44 @@
 
 ## Unreleased
 
+- **`./bin/serve` and `npm run demo` no longer stop at "Port 4321 is in use"** (Randal, 30 Dec 2026). A server still
+  running for the same folder is asked to stop, and the new one takes its place; when another program has the port, the
+  next free one is used, and it says so. A port you name (`PORT=4322`, `npm run demo -- 4322`) is used or refused, never
+  swapped. `bin/serve` settles the port before it switches branches, and goes back to the starting branch even when the
+  server ended by itself; it used to leave you on the pull request. Tests: `test/serve.test.js`. Tooling only.
+
 - **Done, Save, and Discard: the editor's close flow** (Randal, 30 Dec 2026; **data contract, additive, Randal's to
   merge**: "Closing the editor"). A host that can take the writer back passes `file.close(async ({ reason, text,
   savedSinceOpen }) => …)`, with `file.context` (`'dialog'`, `'page'`, or `'inline'`), `file.doneLabel`, and
   `file.discard`. The head's primary button becomes **Done** (⌘Enter): it saves through Save's own path, then calls
   `close({ reason: 'done', text })`; nothing unsaved means no write and no version; a failed save, or typing during
-  the save, keeps the editor open; repeated presses never write or close twice. **Save** stays, secondary, and saves
-  and stays (⌘S). **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
+  the save, keeps the editor open and never calls `close`; repeated presses, a double-click among them, never write or
+  close twice. ⌘Enter follows the common web "submit" convention. **Save** stays, secondary, and saves and stays (⌘S).
+  Save, **Discard changes…**, and Revert are quiet buttons, lit only when there is something to save, discard, or
+  revert, and dimmed otherwise (`aria-disabled`, with a tooltip saying why: "No changes since you opened this"); they
+  follow the text as it changes and after a save. Done is always on. The states come from two facts only, changed
+  since the last save (Save and Revert, which now goes back to the text as opened when nothing has been saved yet)
+  and changed since the editor opened (Discard), recomputed on every change, save, Revert, Discard, Undo, Redo, and
+  restore; dimmed is grey with a dashed outline, lit has the accent's tint, in both themes. A failed save is said under
+  the buttons (`role=alert`), with the host's reason, that the text is kept, and that it can be tried again
+  (`failedSaveWords`), and in the status line; Done keeps the focus. **Discard changes…** (head and File) asks first, saying what would be lost since the editor opened
   ("Your changes since 3:12 PM: 214 words added and 3 new comments."), keeps a `before-discard` version (never
   pruned), restores the opening text, and calls `close({ reason: 'discard', text })`. In a dialog, Escape and a Close
   (×) close when nothing is unsaved and ask (Keep editing, Discard changes, Done) when something is;
   `editor.requestClose()` does the same for a host's own control. Done, Save, and Discard are defined once in the
   command registry (`FILE_COMMAND_DEFS`), for the head, File, and the palette. Without `close`, nothing changes.
+  Revert, Discard, a restored version, and the kept changes put back only what differs, so the caret and the scroll stay
+  where they were (they jumped to the end). Typing goes on after Save, a click on the head, or Cancel, and while the
+  citation panel is open under the pointer (it took the focus from Tidy view). A dimmed button pressed says nothing on
+  the page. The editor's edge is a plain line, not the accent, which read as a focus ring round everything.
   Covers test.inator's #200 ("Save & close" beside Save: `doneLabel: 'Save & close'`) and #204. New pure
   `src/editor/close.js`; demo `?host=close` (`&context=page`, `&context=inline`); tests: `test/close.test.js` and
   `test/browser/close.check.cjs`.
+
+- **Redo is ⇧⌘Z (Ctrl+Shift+Z) in Tidy view whatever case the key reports.** With Caps Lock on, or a key sent as
+  "z" with Shift held, CodeMirror's keymap read Shift+Z as plain Z and ran Undo: Redo after Undoing a Revert brought
+  back the text as opened, not the reverted text. The history was right; the key was read wrong. Tests:
+  `test/browser/revert.check.cjs` (Redo after Undoing a Revert, Chromium and WebKit).
 
 - **`./bin/serve` says less.** A run prints only "#N title (commit)", what to look for, and the address with "(Ctrl+C
   to stop)"; a clean Ctrl+C prints nothing. The step lines ("Opening the page…", "Fetching…", "Ready.", "Serving

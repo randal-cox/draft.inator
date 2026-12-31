@@ -360,10 +360,13 @@ differ. Built as recommended, and open to Randal's choice:
 If Randal means named saves only, the change is one line (`revertTargets`: `last` from the named list) and the button
 would follow it.
 
-**Dimmed.** Revert to last save, the button, and each named item are dimmed when there is nothing to go back to (no
-saved version), while the target's text is still being read, or when the text already matches the target
-(`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
-pressing it says why in the status line. It is quiet (`di-quiet`), beside Save, never primary.
+**Dimmed, and the last save.** Revert to last save and the button follow Save (Randal, 30 Dec 2026): lit exactly when
+the text changed since the last save (`unsaved()` in editor.js, the same test as Save's), dimmed otherwise. Its target
+is the newest saved version when that holds the last save's text; otherwise (nothing saved yet in the store, or the
+newest saved version is from an earlier visit while the host has other text) it is the last save's text itself, as the
+host has it: until a save, the text as opened ("Revert to the text as you opened it?"), with no `restored` version
+marked. Each named item is dimmed while its text is being read or when the text already matches it (`revertState`). The button uses `aria-disabled`, so it can still be reached with Tab and says why in its tooltip;
+pressing it while dimmed changes nothing on the page (a screen reader hears why). It is quiet (`di-quiet`), beside Save, never primary.
 
 **Safety.** Revert asks first, in a small dialog: "Revert to the version saved at 2:32 PM? Your changes since then
 are kept as a version you can go back to." (for a named one, "Revert to “sent out”, saved at 2:32 PM?"; another day,
@@ -410,13 +413,17 @@ mountEditor(el, { text, save,
 });
 ```
 
-Without `close`, nothing changes: Save alone, primary, as before. With it:
+Without `close`, nothing changes: Save alone, primary, as before. With it, Save, Discard changes…, and Revert are lit only when there is something to save, discard, or revert, and dimmed otherwise (grey, dashed outline, `aria-disabled`, and a tooltip saying why); Done is always on. Their states come from two facts only: **changed since the last save** (Save and Revert) and **changed since the editor opened** (Discard changes…). They are recomputed on every change of the text (typing, Undo, Redo, a restored version, Revert, Discard), after every save (Save, ⌘S, Done), and when a sitting starts.
+
+A **failed save** (Save, ⌘S, or Done) is said by the buttons, on a line under them, as well as in the status line: "Not saved: (the host's reason). Your text is kept here, so you can try again." (`failedSaveWords`). It is `role=alert`, so it is spoken as it appears, and stays until the next save that works. Pressed with the mouse, Done keeps the focus.
+
+
 
 | Command | Where | Does |
 |---|---|---|
-| **Done** (⌘Enter; the host's `doneLabel`) | The head's primary button, last; File | Saves through Save's own path (its checks, the host's `save`, a saved version), then calls `close({ reason: 'done', text })`. Nothing unsaved: no write and no version, it just closes. A refused or failed save keeps the editor open with Save's words and the edits; so does typing that arrives while the save is under way. Pressing it again, or ⌘S, meanwhile never writes or closes twice. A rejected `close` keeps the editor open with "Not closed: …". With `file: { save: false }`, Done calls `close` with the text and the host saves it |
-| **Save** (⌘S) | The head, secondary (the plain button look); File | Saves and stays, exactly as before |
-| **Discard changes…** | The head, quiet (no border until hovered or focused); File | Asks first, in a small dialog that says what will be lost since the editor opened ("Your changes since 3:12 PM: 214 words added and 3 new comments."), with Cancel (focused) and Discard changes. Then, where versions are on, keeps what is there as a version (`before-discard`, never pruned; if it can't, nothing is discarded), puts back the opening text (one Undo step), marks it (`discard`), and calls `close({ reason: 'discard', text: openingText })`. Nothing changed since opening: no question. Hidden with `discard: false` |
+| **Done** (⌘Enter; the host's `doneLabel`) | The head's primary button, last; File | Saves through Save's own path (its checks, the host's `save`, a saved version), then calls `close({ reason: 'done', text })`. Nothing unsaved: no write and no version, it just closes (it is never dimmed). A refused or failed save never calls `close`: the editor stays open with Save's words and the edits; so does typing that arrives while the save is under way. Pressing it again, or ⌘S, meanwhile never writes or closes twice, and a double-click is one press (its second click would otherwise save again the moment a failed save gave the button back). While it runs it is `aria-disabled` and `aria-busy`, never `disabled`, so the focus stays on it and ⌘Enter still works after a failed save. A rejected `close` keeps the editor open with "Not closed: …". With `file: { save: false }`, Done calls `close` with the text and the host saves it |
+| **Save** (⌘S) | The head, secondary (a quiet button, Revert's look); File | Saves and stays, exactly as before. Dimmed (`aria-disabled`, still focusable; pressing it changes nothing on the page) with nothing to save, its tooltip saying "No changes since you opened this" (or "…since your last save"); it lights up as soon as the text changes, and dims again after a save |
+| **Discard changes…** | The head, a quiet button (Revert's look); File | Asks first, in a small dialog that says what will be lost since the editor opened ("Your changes since 3:12 PM: 214 words added and 3 new comments."), with Cancel (focused) and Discard changes. Then, where versions are on, keeps what is there as a version (`before-discard`, never pruned; if it can't, nothing is discarded), puts back the opening text (one Undo step), marks it (`discard`), and calls `close({ reason: 'discard', text: openingText })`. Nothing changed since opening: dimmed (the head's `aria-disabled` with the tooltip "No changes since you opened this", File's item disabled), and pressing it only says so: no question, no close. Hidden with `discard: false` |
 
 `savedSinceOpen` is true when a Save reached the host's `save` during this sitting: after a Discard, the host's copy
 is then the last save, not the opening text, and the host decides whether to write the opening text back. Once
@@ -435,7 +442,8 @@ back to the text as it was closed.
 commands.js), so the head's buttons, File, and the command palette share one label and one key, and Customize toolbar
 never offers them as row buttons. A guard test checks that editor.js draws them from there.
 
-**Keys.** ⌘S saves, as before. ⌘Enter (Ctrl+Enter) is Done, from anywhere in the editor, ahead of the text pane
+**Keys.** ⌘S saves, as before. ⌘Enter (Ctrl+Enter) is Done, following the common web convention for "submit" (it sends a
+message or a comment in most web apps, and finishes a form), from anywhere in the editor, ahead of the text pane
 (CodeMirror's own ⌘Enter would add a line), and not while one of the editor's dialogs is open. Escape as above.
 
 **test.inator's "Save & close"** (#200) is this flow: the host passes `doneLabel: 'Save & close'`, and the two buttons

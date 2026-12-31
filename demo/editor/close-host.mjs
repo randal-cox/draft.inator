@@ -3,8 +3,9 @@
 // (`context: 'dialog'`): Done saves and closes it, Save saves and stays, Discard changes… goes back to the text as it
 // was opened, and Escape or the head's × closes, asking first only when something is unsaved. With &context=page the
 // editor is a page of the host's, and Done reads "Back". With &context=inline it sits inside a larger form.
-// Every close is written in the host's log, with its reason, so it can be seen and checked. "Fail the next save"
-// makes the host's save refuse once, to see a failed Done keep the editor open.
+// Every close is written in the host's log, with its reason, so it can be seen and checked. "Fail saves", in the
+// host's bar just above the editor (so it can be reached while the dialog is open), makes the host refuse every save
+// until it is unchecked, to see a failed Done keep the editor open with the error and the text.
 
 const params = new URLSearchParams(location.search);
 
@@ -24,7 +25,7 @@ const make = (tag, props = {}, kids = []) => {
 
 /**
  * Build the pretend host around the page's #editor element. Returns where to mount the editor, the `file` options to
- * add, and a wrapper for the demo's save (so "Fail the next save" can refuse one).
+ * add, and a wrapper for the demo's save (so "Fail saves" can refuse them).
  * @param {{ editor: () => object }} p  `editor()`: the mounted editor (window.draftEditor), once there.
  */
 export function closeHost({ editor }) {
@@ -36,7 +37,8 @@ export function closeHost({ editor }) {
 
   const log = make('ol', { class: 'demo-close-log', 'aria-live': 'polite', 'aria-label': 'What the host heard' });
   const fail = make('input', { type: 'checkbox', id: 'demo-fail-save' });
-  const failLabel = make('label', { for: 'demo-fail-save' }, [fail, document.createTextNode(' Fail the next save')]);
+  const failLabel = make('label', { for: 'demo-fail-save' }, [fail, document.createTextNode(' Fail saves (the host refuses each save until you uncheck this)')]);
+  const bar = make('p', { class: 'demo-close-bar', 'aria-label': 'The pretend host' }, [make('span', { text: 'Pretend host: ' }), failLabel]);
   const edit = make('button', { type: 'button', class: 'demo-close-edit', text: 'Edit “Masks in ritual”' });
   const variants = make('p', { class: 'demo-close-variants' }, [
     document.createTextNode('Try it as: '),
@@ -48,7 +50,7 @@ export function closeHost({ editor }) {
     make('h1', { id: 'demo-close-h', text: 'A pretend host: Articles' }),
     make('p', { text: `The editor below is shown as ${context === 'dialog' ? 'a dialog' : context === 'page' ? 'a page' : 'part of a larger form'} of this host (file.context: '${context}'). Each close is logged here.` }),
     variants,
-    make('p', {}, [edit, document.createTextNode(' '), failLabel]),
+    make('p', {}, [edit]),
     make('h2', { text: 'What the host heard' }), log
   ]);
 
@@ -56,14 +58,14 @@ export function closeHost({ editor }) {
   let dialog = null, shell = null;
   if (context === 'dialog') {
     dialog = make('dialog', { class: 'demo-close-dialog', 'aria-label': 'Edit “Masks in ritual”' });
-    where.remove(); dialog.append(where);
+    where.remove(); dialog.append(bar, where);
     document.body.append(list, dialog);
     // The host's dialog: Escape is the editor's (it asks first when something is unsaved), never the dialog's own.
     dialog.addEventListener('cancel', e => { e.preventDefault(); editor()?.requestClose(); });
     edit.addEventListener('click', () => { dialog.showModal(); editor()?.focus(); });
     queueMicrotask(() => { dialog.showModal(); editor()?.ready.then(() => editor().focus()); });
   } else {
-    shell = make('section', { class: 'demo-close-shell', 'aria-label': 'The article’s page' }, [where]);
+    shell = make('section', { class: 'demo-close-shell', 'aria-label': 'The article’s page' }, [bar, where]);
     document.body.append(list, shell);
     if (context === 'page') list.hidden = true;   // a page of its own: the list comes back with Back
     edit.addEventListener('click', () => { shell.hidden = false; if (context === 'page') list.hidden = true; editor()?.focus(); });
@@ -79,9 +81,8 @@ export function closeHost({ editor }) {
   };
   const save = hostSave => async text => {
     if (fail.checked) {
-      fail.checked = false;
-      say('save: refused (the “Fail the next save” box was checked)');
-      throw new Error('the pretend host refused this save (“Fail the next save” was checked).');
+      say('save: refused (“Fail saves” is checked)');
+      throw new Error('the pretend host refused this save (“Fail saves” is checked).');
     }
     const msg = await hostSave(text);
     say(`save: ${text.length.toLocaleString()} characters`);

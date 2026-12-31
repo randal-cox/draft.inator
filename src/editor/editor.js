@@ -39,7 +39,7 @@ import { paginate, sheetCSS, partAt } from './paginate.js';
 import { readFrontMatter, writeFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
-import { resolveClose, escapeAction, isDoneKey, discardSummary, discardQuestion, planDiscard, unsavedQuestion } from './close.js';
+import { resolveClose, escapeAction, isDoneKey, discardSummary, discardQuestion, planDiscard, unsavedQuestion, NO_CHANGES, failedSaveWords } from './close.js';
 import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQuestion, REVERT_NAMED_LIMIT } from './revert.js';
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
@@ -908,6 +908,8 @@ export function mountEditor(root, options = {}) {
   const canPaste = typeof EDIT.paste === 'function' || (EDIT.paste && typeof globalThis.navigator?.clipboard?.readText === 'function');
   // Check cues…, where the Cite block is loaded; its label carries the count of suggestions (checkCues).
   const cuesItem = TOOLS.cues && cite ? mi('check-cues', 'Check cues…') : null;
+  // File → Discard changes…: dimmed, like the head's, until something differs from the text as it was opened.
+  const discardItem = CLOSE.discard ? mi('discard', REG.get('discard').label, { extra: { disabled: true } }) : null;
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'), ...IMPORT_SOURCES.map((x, i) => mi('import-source-' + i, x.label)),
@@ -915,7 +917,7 @@ export function mountEditor(root, options = {}) {
       FILE.save && mi('save', REG.get('save').label, { key: REG.get('save').key }), FILE.saveVersion && mi('save-version', 'Save a named version…'),
       revertItem, revertNamed?.wrap, FILE.versions && mi('versions', 'Versions…'), o.reset && mi('reset', 'Start again from the sample'), sep(),
       // Done and Discard changes… (close.js), with the host's `file.close`: their labels and key from the registry.
-      CLOSE.on && mi('done', CLOSE.doneLabel, { key: REG.get('done').key }), CLOSE.discard && mi('discard', REG.get('discard').label), sep(),
+      CLOSE.on && mi('done', CLOSE.doneLabel, { key: REG.get('done').key }), discardItem, sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
       exportSub, ACCESS_ON && mi('access-copy', 'Download this copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' })]],
@@ -954,19 +956,29 @@ export function mountEditor(root, options = {}) {
   // The head's Save follows File → Save: a host with its own Save (covering its fields too) passes file: { save: false },
   // and gets neither the button nor the menu item nor ⌘S; it can call editor.saveVersion() after its own save.
   // With `file.close`, Save is secondary (the plain button look) and Done is the primary one, last in the head.
-  const headButton = (id, cls, text = REG.get(id).label) => el('button', { type: 'button', class: cls, 'data-cmd': id, text,
-    title: `${REG.get(id).title}${REG.get(id).key ? ` (${keyName(REG.get(id).key)})` : ''}` });
-  const saveButton = FILE.save && (CLOSE.on ? headButton('save', 'di-save') : el('button', { type: 'button', class: 'di-primary', text: 'Save' }));
+  const headTitle = id => `${REG.get(id).title}${REG.get(id).key ? ` (${keyName(REG.get(id).key)})` : ''}`;
+  const headButton = (id, cls, text = REG.get(id).label) => el('button', { type: 'button', class: cls, 'data-cmd': id, text, title: headTitle(id) });
+  const saveTitle = headTitle('save'), discardTitle = headTitle('discard');
+  const saveButton = FILE.save && (CLOSE.on ? headButton('save', 'di-quiet di-save') : el('button', { type: 'button', class: 'di-primary', text: 'Save' }));
   const closeDone = CLOSE.on && headButton('done', 'di-primary di-close-done', CLOSE.doneLabel);
   if (closeDone && CLOSE.doneLabel !== REG.get('done').label) closeDone.title = `${CLOSE.doneLabel}: ${REG.get('done').title.toLowerCase()} (${keyName('Enter')})`;
-  const discardButton2 = (CLOSE.discard && headButton('discard', 'di-subtle di-discard')) || null;
+  // Discard changes…: a quiet button (Revert's look), dimmed until there is something to discard (updateCloseStates).
+  const discardButton2 = (CLOSE.discard && headButton('discard', 'di-quiet di-discard')) || null;
   // In a dialog, a Close (×) at the end of the head, as Escape: it asks first when there are unsaved changes.
   const closeX = (CLOSE.on && CLOSE.context === 'dialog' && el('button', { type: 'button', class: 'di-subtle di-close-x', 'aria-label': 'Close', title: 'Close (Esc)', text: '×' })) || null;
   // Revert, beside Save and quieter than it: back to the last saved version, asked first (File → Revert to last save).
   // Dimmed (aria-disabled, so it can still be reached and says why) when there is nothing to go back to.
   const revertButton = FILE.revert && el('button', { type: 'button', class: 'di-quiet di-revert', text: 'Revert',
     ...(FILE.revert === true ? { 'aria-disabled': 'true', title: 'Nothing saved yet to go back to' } : { title: 'Go back to a saved version' }) });
-  head.append(...[resetButton, doneButton, revertButton, discardButton2, saveButton, closeDone, closeX].filter(Boolean));
+  // A failed save, said by the buttons where the person is looking (and in the status line): why, that the text is
+  // kept, and that they can try again. role=alert, so it is spoken as it appears; empty (and not shown) otherwise, and
+  // emptied by the next save that works.
+  const saveError = (saveButton || closeDone) ? el('p', { class: 'di-save-error', role: 'alert' }) : null;
+  head.append(...[resetButton, doneButton, revertButton, discardButton2, saveButton, closeDone, closeX, saveError].filter(Boolean));
+  // A press in the head never takes the focus out of the text: after Save, or a click on the head's empty part, the
+  // writer goes on typing. (It went to the button, to nobody, or to the host's dialog, which drew a ring round the whole
+  // editor while typing went nowhere: Randal, 30 Dec 2026, Safari.) Tab still reaches every button.
+  head.addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('.di-save-error')) e.preventDefault(); });
   // What Revert can go back to (refreshRevert), and the texts of those versions, read once (a version's text never changes).
   const revertCache = { targets: { last: null, named: [], more: false }, texts: new Map() };
   let revertSeq = 0, revertTimer = null, reverting = false;
@@ -1965,6 +1977,27 @@ export function mountEditor(root, options = {}) {
     const range = { start, end: source.value.length - tail };
     if (detail) arrived(why, range, detail);
     if (big != null) aroundBig(BIG_CHANGES[why] || 'paste', big);
+    return range;
+  }
+  // The whole text put back to `text` (a restore, Revert, Discard, the kept changes) as one Undo step, the writer's place
+  // kept: only the stretch that differs is replaced, the caret stays by the same words, and the pane stays where it was
+  // scrolled. Replacing all of it left the caret at the very end and scrolled there (Randal, 30 Dec 2026).
+  function putBack(text) {
+    const was = source.value, top = source.scrollTop, caret = source.selectionStart;
+    const max = Math.min(was.length, text.length);
+    let a = 0, z = 0;
+    while (a < max && was[a] === text[a]) a++;
+    while (z < max - a && was[was.length - 1 - z] === text[text.length - 1 - z]) z++;
+    const low = (t, i) => /[\uDC00-\uDFFF]/.test(t[i] || '');   // never between the two halves of one character
+    if (low(was, a) || low(text, a)) a--;
+    if (z && (low(was, was.length - z) || low(text, text.length - z))) z--;
+    const end = was.length - z, middle = text.slice(a, text.length - z);
+    const at = caret <= a ? caret : caret >= end ? caret + text.length - was.length : Math.min(caret, a + middle.length);
+    const range = replaceAs('restore', a, end, middle, [at - a, at - a]);
+    const keep = () => { source.scrollTop = top; };
+    keep();
+    // CodeMirror scrolls to the caret when it next measures, so once more after that.
+    if (source.tidy) requestAnimationFrame(() => { keep(); requestAnimationFrame(keep); });
     return range;
   }
   // Inline emphasis: the markers go around the words chosen, not the spaces at its ends or a heading's `# ` (#198).
@@ -3401,6 +3434,7 @@ export function mountEditor(root, options = {}) {
     if (cmd === 'import') return 'turned off on this site for now';
     if (cmd === 'revert') return revertButton?.title && !/^Go back/.test(revertButton.title) ? revertButton.title.replace(/^./, c => c.toLowerCase()) : 'nothing to go back to';
     if (/^revert-named-/.test(cmd)) return 'the text already matches this version';
+    if (cmd === 'discard') return NO_CHANGES.toLowerCase();
     return item.title || 'not available now';
   };
   function paletteMenus() {
@@ -3516,7 +3550,8 @@ export function mountEditor(root, options = {}) {
       saved.textContent = `No changes since the version ${latest.info.kind === 'saved' ? 'saved' : 'kept'} at ${hhmm(latest.info.at)}.`; nameIt.hidden = true; announce(saved.textContent); return { ok: true, clean: true, text };
     }
     let ok = false;
-    saving = true; if (saveButton) saveButton.disabled = true; saved.textContent = 'Saving…'; nameIt.hidden = true;
+    // Busy, never `disabled`, which would push the focus out of the editor (a second press waits for this one: saveRun).
+    saving = true; saveButton?.setAttribute('aria-busy', 'true'); saved.textContent = 'Saving…'; nameIt.hidden = true;
     try {
       await checkTyped();
       if (typedHolds && typed.count && !typed.override) {
@@ -3536,6 +3571,7 @@ export function mountEditor(root, options = {}) {
       const msg = o.save ? await o.save(text) : null;
       if (o.save) { base = text; forgetDraft(); savedSinceOpen = true; }   // saved: the kept copy has done its job
       ok = true;
+      if (saveError) saveError.textContent = '';
       showSaveBlocked();
       let words = msg || 'Saved';
       if (WRITES) {
@@ -3559,13 +3595,27 @@ export function mountEditor(root, options = {}) {
       if (VERS.on) autoVersion('save', text);   // refusing never risks the text
       if (isConflict(error)) refused = error;
       else if (error?.code === 'forbidden' || error?.code === 'not-found') saved.textContent = noMergeWords(error.code);
-      announce(saved.textContent);
+      // Said by the buttons too, and spoken from there (role=alert), so not announced twice. A conflict is merged next.
+      if (saveError && !refused) showSaveError(failedSaveWords(saved.textContent));
+      else announce(saved.textContent);
     }
-    finally { saving = false; if (saveButton) saveButton.disabled = false; }
+    finally { saving = false; saveButton?.removeAttribute('aria-busy'); }
+    // A save that didn't keep the text without throwing (a version the store refused, with versions alone): said too.
+    if (!ok && !refused && saveError && !saveError.textContent) showSaveError(failedSaveWords(saved.textContent));
     if (refused) { await mergeAfterRefusal(refused, text); return { ok: false, text }; }
     return { ok, text };
   }
-  if (saveButton) saveButton.addEventListener('click', doSave);
+  // Emptied first and filled a moment later, so the same failure twice is spoken twice (role=alert speaks a change).
+  function showSaveError(words) {
+    saveError.textContent = '';
+    setTimeout(() => { if (!destroyed) saveError.textContent = words; }, 30);
+  }
+  // Pressed while dimmed, a head button does nothing you can see (Randal, 30 Dec 2026: "The button is dimmed"); a
+  // screen reader hears why. Save held back by citations typed by hand still says so (doSave).
+  if (saveButton) saveButton.addEventListener('click', () => {
+    if (!saveRun && saveButton.getAttribute('aria-disabled') === 'true' && !unsaved()) { announce(saveButton.title + '.'); return; }
+    doSave();
+  });
 
   // ---------- File: Save, Export, Print, and the host's own items ----------
   // A host's function is called with the editor (what mountEditor returns), after any typing still waiting is sent.
@@ -3781,7 +3831,7 @@ export function mountEditor(root, options = {}) {
   }
   if (FILE.saveVersion === true) COMMANDS['save-version'] = () => askName({ title: 'Save a named version', action: 'Save' });
   if (FILE.versions === true) COMMANDS.versions = () => openVersions();
-  if (FILE.revert === true) { COMMANDS.revert = () => askRevert(revertCache.targets.last); COMMANDS['revert-more'] = () => openVersions(); }
+  if (FILE.revert === true) { COMMANDS.revert = () => askRevert(lastSaveTarget()); COMMANDS['revert-more'] = () => openVersions(); }
   else if (typeof FILE.revert === 'function') COMMANDS.revert = hostItem(FILE.revert);
   if (revertButton) revertButton.addEventListener('click', () => COMMANDS.revert());
   FILE.more.forEach((x, i) => { if (x.items) x.items.forEach((y, j) => { COMMANDS[`more-${i}-${j}`] = hostItem(y.run); }); else COMMANDS['more-' + i] = hostItem(x.run); });
@@ -4096,22 +4146,47 @@ export function mountEditor(root, options = {}) {
   // The text as the editor opened it, and when: what Discard changes… goes back to. Whether a Save reached the host
   // since then (the host may want to write the opening text back after a Discard).
   let openingText = '', openedAt = new Date().toISOString(), savedSinceOpen = false, closing = false;
-  // Unsaved: what Save would write. The same test as Save's "Nothing to save": unchanged since it was opened or the
-  // host's last save, or, with versions alone, since the last saved version.
-  const unsaved = () => {
-    const t = whole();
-    if (t === base) return false;
-    if (!o.save && WRITES && latest.text === t && latest.info && latest.info.kind !== 'auto') return false;
-    return true;
+  // The two facts the head's states come from, and nothing else (Randal, 30 Dec 2026: the states didn't follow edits):
+  //   unsaved()       changed since the last save: Save, Revert, and Done (Save's "Nothing to save" is the same test).
+  //   sinceOpening()  changed since the editor opened: Discard changes….
+  // The last save is the host's (base: the text as it was opened, or as last saved); with versions alone, the newest
+  // saved version as well. showSaveBlocked() recomputes all three buttons from these.
+  const lastSavedText = () => {
+    try { if (!o.save && WRITES && latest.text != null && latest.info && latest.info.kind !== 'auto') return latest.text; } catch { /* not set up yet */ }
+    return base;
   };
-  const busyClose = on => { for (const b of [closeDone, discardButton2, closeX]) if (b) { b.disabled = on; if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); } };
+  const unsaved = () => { const t = whole(); return t !== base && t !== lastSavedText(); };
+  const sinceOpening = () => whole() !== openingText;
+  // Discard changes… (the head's and File's) is on only when the text differs from the text as it was opened; dimmed
+  // otherwise (aria-disabled, so the head's can still be reached and says why). Called with Save's (showSaveBlocked),
+  // on every change and after a save, and when a sitting starts (callClose).
+  function updateCloseStates() {
+    if (!CLOSE.discard) return;
+    let changed = false;
+    try { changed = sinceOpening(); } catch { changed = false; }   // (before the text is set up: nothing yet)
+    if (discardButton2) {
+      if (changed) { discardButton2.removeAttribute('aria-disabled'); discardButton2.title = discardTitle; }
+      else { discardButton2.setAttribute('aria-disabled', 'true'); discardButton2.title = NO_CHANGES; }
+    }
+    if (discardItem) { discardItem.disabled = !changed; discardItem.title = changed ? '' : NO_CHANGES; }
+  }
+  // Busy while Done or Discard runs: aria-disabled and aria-busy, never `disabled`, which would push the focus out of the
+  // editor (to the host's dialog) when the pressed button had it, so ⌘Enter after a failed save would reach nobody.
+  // Presses meanwhile are refused by `closing`. Discard's own dimming comes back from updateCloseStates.
+  const busyClose = on => {
+    for (const b of [closeDone, discardButton2, closeX]) if (b) {
+      if (on) { b.setAttribute('aria-busy', 'true'); b.setAttribute('aria-disabled', 'true'); }
+      else { b.removeAttribute('aria-busy'); b.removeAttribute('aria-disabled'); }
+    }
+    if (!on) updateCloseStates();
+  };
   // The host's close, awaited once: a rejection keeps the editor open and says why. Nothing else may close meanwhile.
   async function callClose(reason, text) {
     try {
       await CLOSE.close({ reason, text, savedSinceOpen });
       // A host that keeps the editor and shows it again (a dialog reopened) starts a new sitting: Discard goes back to
       // the text as it was closed.
-      openingText = text; openedAt = new Date().toISOString(); savedSinceOpen = false;
+      openingText = text; openedAt = new Date().toISOString(); savedSinceOpen = false; showSaveBlocked();
       announce(reason === 'done' ? 'Closed.' : 'Changes discarded; closed.');
       return true;
     } catch (e) {
@@ -4124,7 +4199,7 @@ export function mountEditor(root, options = {}) {
   // nothing unsaved, no write and no version: it closes. A refused or failed Save keeps the editor open with Save's
   // words; so does typing that arrived while the save was under way (that text isn't saved yet). Pressing Done again,
   // or ⌘S, meanwhile, never writes or closes twice.
-  async function doDone() {
+  async function doDone({ fromButton = false } = {}) {
     if (!CLOSE.on || closing) return;
     closing = true; busyClose(true);
     try {
@@ -4133,7 +4208,9 @@ export function mountEditor(root, options = {}) {
       let text = whole();
       if (FILE.save && unsaved()) {
         const r = await doSave();
-        if (!r?.ok) return;   // Save has said why (refused, failed, a conflict and its merge); the editor stays open
+        // Save has said why (refused, failed, a conflict and its merge), by the buttons too; the editor stays open, and
+        // Done, when it was pressed, keeps the focus (Safari doesn't focus a clicked button: given it here).
+        if (!r?.ok) { if (fromButton && !root.querySelector('dialog[open]')) closeDone.focus({ preventScroll: true }); return; }
         text = r.text;
         if (whole() !== text) {
           saved.textContent = 'Not closed: you typed while it was saving, and that isn’t saved yet. Press ' + CLOSE.doneLabel + ' again to save it and close.';
@@ -4150,7 +4227,8 @@ export function mountEditor(root, options = {}) {
     if (!closeDialog || closing) return;
     feed.flush();
     const sum = discardSummary({ opening: openingText, current: whole(), openedAt });
-    if (kind === 'discard' && !sum.changed) { runDiscard(); return; }   // nothing would be lost: no question
+    // Nothing would be lost: Discard is dimmed, and pressing it does nothing (a screen reader hears why).
+    if (kind === 'discard' && !sum.changed) { announce(NO_CHANGES + '.'); return; }
     const q = kind === 'discard' ? discardQuestion(sum, { versions: WRITES }) : unsavedQuestion(sum, { doneLabel: CLOSE.doneLabel, discard: CLOSE.discard });
     cQuestion.textContent = q.question; cNote.textContent = q.note;
     cRecover.textContent = kind === 'discard' ? q.recover : CLOSE.discard && WRITES ? 'Discarding keeps your changes as a version you can go back to.' : '';
@@ -4170,10 +4248,9 @@ export function mountEditor(root, options = {}) {
       if (!b) return;
       e.preventDefault();
       const what = b.dataset.choice;
+      if (what !== 'discard' && what !== 'done') { closeDialog.close(); return; }   // its close event gives the text the focus
       closeJob = null; closeDialog.close();
-      if (what === 'discard') runDiscard();
-      else if (what === 'done') doDone();
-      else source.focus();
+      if (what === 'discard') runDiscard(); else doDone();
     });
     cForm.addEventListener('submit', e => e.preventDefault());   // Enter in the form: only a button decides
     closeDialog.addEventListener('close', () => { if (closeJob !== null) { closeJob = null; source.focus(); } });
@@ -4194,7 +4271,7 @@ export function mountEditor(root, options = {}) {
           catch (e) { saved.textContent = 'Not discarded: your changes couldn’t be kept as a version first. ' + versionTrouble(e); announce(saved.textContent); return; }
         }
         restoreUploads(openingText);
-        replaceAs('restore', 0, source.value.length, load(openingText));
+        putBack(load(openingText));
         if (mark) makeVersion(mark.add).catch(() => {});   // the text is back; the mark is only for the list
         if (whole() === base) forgetDraft();
         saved.textContent = 'Changes discarded' + (keep ? ' · what you had is the version “before discard”' : '');
@@ -4211,9 +4288,11 @@ export function mountEditor(root, options = {}) {
     if (act === 'ask') askClose('unsaved'); else doDone();
   }
   if (CLOSE.on) {
-    COMMANDS.done = doDone;
+    COMMANDS.done = () => doDone();
     if (CLOSE.discard) COMMANDS.discard = () => askClose('discard');
-    closeDone.addEventListener('click', doDone);
+    // A double-click is one press: its second click (detail 2) would press Done again the moment a failed save gave
+    // the button back, and save again (Randal, 30 Dec 2026: with the demo's failing save, Done closed anyway).
+    closeDone.addEventListener('click', e => { if (e.detail > 1) return; doDone({ fromButton: true }); });
     discardButton2?.addEventListener('click', () => COMMANDS.discard());
     closeX?.addEventListener('click', requestClose);
     // ⌘Enter (Ctrl+Enter): Done, from anywhere in the editor, ahead of the text pane (CodeMirror's own ⌘Enter adds a
@@ -4569,7 +4648,7 @@ export function mountEditor(root, options = {}) {
       if (more) setTimeout(() => offerDrafts(list.slice(1)), 0);
     };
     const forgetCopy = () => { if (item.name !== tabDraftName(thisTab)) store.remove(item.name); };
-    recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); replaceAs('restore', 0, source.value.length, load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
+    recoverButton.onclick = () => { restoreUploads(kept.text); const before = whole(); putBack(load(kept.text)); forgetCopy(); if (VERS.on) aroundBig('restore', before); done(fields ? 'Your kept changes are back. Reload the page to see it as it was.' : 'Your kept changes are back. Undo returns to the page as it was.'); };
     // With versions on, Discard becomes Set aside: the kept copy becomes a version instead of vanishing.
     discardButton.textContent = WRITES ? 'Set aside' : 'Discard';
     let asked = false;
@@ -4802,16 +4881,24 @@ export function mountEditor(root, options = {}) {
 
   // While Save would refuse (nothing changed, or citations to import first), it looks unavailable, but stays
   // focusable so pressing it still says why.
+  // Recomputes Save, Revert, and Discard changes… from unsaved() and sinceOpening(): called on every change of the text
+  // (typing, Undo, Redo, a restore, a revert, a discard, the host's text), and after every save (Save, ⌘S, Done).
   function showSaveBlocked() {
+    updateCloseStates();
+    if (FILE.revert === true) { try { updateRevert(); } catch { /* before the versions are set up */ } }
     if (!saveButton) return;
     const blocked = typedHolds && typed.count > 0 && !typed.override;
-    let sinceVersion = false;   // (latest is set up further down; before then there is no version to compare with)
-    try { sinceVersion = !o.save && WRITES && latest.text === whole() && !!latest.info && latest.info.kind !== 'auto'; } catch { sinceVersion = false; }
-    // Nothing to save: unchanged since it was opened (or the host's last save), or since the last saved version.
-    if (((o.save || WRITES) && whole() === base) || sinceVersion) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'No changes to save'; }
+    let dirty = true, opened = true;
+    try { dirty = unsaved(); opened = sinceOpening(); } catch { dirty = false; opened = false; }   // (before the text is set up)
+    // Nothing to save: unchanged since the last save (or since it was opened, when nothing has been saved).
+    if ((o.save || WRITES) && !dirty) {
+      saveButton.setAttribute('aria-disabled', 'true');
+      saveButton.title = opened || savedSinceOpen ? 'No changes since your last save' : NO_CHANGES;
+    }
     else if (blocked) { saveButton.setAttribute('aria-disabled', 'true'); saveButton.title = 'Import the citations typed by hand first'; }
     else {
-      saveButton.removeAttribute('aria-disabled'); saveButton.removeAttribute('title');
+      saveButton.removeAttribute('aria-disabled');
+      if (CLOSE.on) saveButton.title = saveTitle; else saveButton.removeAttribute('title');
       if (/^Not saved: .*typed by hand/.test(saved.textContent)) saved.textContent = '';   // no stale refusal beside a working Save
     }
   }
@@ -4995,7 +5082,8 @@ export function mountEditor(root, options = {}) {
   function autoVersion(reason, text = whole()) {
     return makeVersion({ text, kind: 'auto', reason }).then(r => {
       if (r.skipped) return null;   // stopped after `forbidden`: said once already
-      if (!r.unchanged && !saving && r.moved) saved.textContent = `Version kept, ${hhmm(r.version.at)}`;
+      // Never over a failed save's words (they stay until the next save works): the version is kept either way.
+      if (!r.unchanged && !saving && r.moved && !saveError?.textContent && !/^Not saved/.test(saved.textContent)) saved.textContent = `Version kept, ${hhmm(r.version.at)}`;
       return r;
     }, e => {
       if (e?.code !== 'forbidden') saved.textContent = versionTrouble(e);   // forbidden: onPause said it
@@ -5044,7 +5132,7 @@ export function mountEditor(root, options = {}) {
     if (!WRITES) {
       const chosen = await vstore.read(info.id);
       restoreUploads(chosen.text);
-      replaceAs('restore', 0, source.value.length, load(chosen.text));
+      putBack(load(chosen.text));
       saved.textContent = `Restored the version of ${whenLabel(info.at)} · Undo puts back what you had · not saved yet`;
       announce(saved.textContent);
       return;
@@ -5055,7 +5143,7 @@ export function mountEditor(root, options = {}) {
     for (const st of steps) {
       if (st.add) { await makeVersion(st.add); continue; }
       restoreUploads(chosen.text);
-      replaceAs('restore', 0, source.value.length, load(st.replace.text));
+      putBack(load(st.replace.text));
     }
     saved.textContent = `Restored the version of ${whenLabel(info.at)} · ` + (fields ? 'the version made just before has what you had' : 'Undo puts back what you had');
     announce(saved.textContent);
@@ -5089,7 +5177,7 @@ export function mountEditor(root, options = {}) {
       updateRevert();
     } catch { /* the store couldn't be listed now: Revert stays as it was */ }
   }
-  const revertLabel = v => (v.name ? `“${v.name}”, ` : 'the version ') + `${v.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(v.at)}`;
+  const revertLabel = v => v.kind === 'last-save' ? (v.opening ? 'the text as you opened it' : 'the text as you last saved it') : (v.name ? `“${v.name}”, ` : 'the version ') + `${v.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(v.at)}`;
   function drawRevertNamed() {
     if (!revertNamed) return;
     const { named, more } = revertCache.targets;
@@ -5103,17 +5191,30 @@ export function mountEditor(root, options = {}) {
     revertNamed.menu.replaceChildren(...items);
   }
   // Dimmed when there is nothing to go back to, or the text already matches it.
-  function revertStateOf(v, current) { return revertState({ target: v, targetText: v ? revertCache.texts.get(v.id) : null, current }); }
+  // Revert to last save follows Save (Randal, 30 Dec 2026): on whenever the text changed since the last save
+  // (unsaved()), and back to that save. The newest saved version is the target when it holds the last save's text;
+  // otherwise (nothing saved yet in this store, or the newest is from an earlier visit while the host has other text)
+  // the target is the last save's text itself, as the host has it: the text as opened, until a save.
+  function lastSaveTarget() {
+    const last = revertCache.targets.last, text = lastSavedText();
+    if (last && revertCache.texts.get(last.id) === text) return last;
+    return { id: null, kind: 'last-save', text, opening: text === openingText };
+  }
+  const targetText = v => (v && v.id == null && typeof v.text === 'string' ? v.text : v ? revertCache.texts.get(v.id) : null);
+  function revertStateOf(v, current) {
+    const st = revertState({ target: v, targetText: targetText(v), current });
+    if (v && v.kind === 'last-save' && st.why === 'same') return { enabled: false, why: 'clean' };
+    return st;
+  }
   function updateRevert() {
     if (FILE.revert !== true) return;
-    const current = whole(), { last, named } = revertCache.targets;
+    const current = whole(), { named } = revertCache.targets, last = lastSaveTarget();
     const st = revertStateOf(last, current);
     revertItem.disabled = !st.enabled;
     if (revertButton) {
       revertButton.setAttribute('aria-disabled', String(!st.enabled));
-      revertButton.title = !last ? 'Nothing saved yet to go back to'
-        : st.why === 'same' ? `The text is the version ${last.kind === 'saved' ? 'saved' : 'kept'} ${revertAt(last.at)}: nothing to revert`
-          : `Go back to ${revertLabel(last)}`;
+      revertButton.title = st.why === 'same' || st.why === 'clean' ? (current !== openingText || savedSinceOpen ? 'No changes since your last save' : NO_CHANGES)
+        : st.why === 'reading' ? 'Still reading the saved version' : `Go back to ${revertLabel(last)}`;
     }
     named.forEach((v, i) => { const b = revertNamedItems[i]; if (b) b.disabled = !revertStateOf(v, current).enabled; });
     if (revertNamed) {
@@ -5127,11 +5228,13 @@ export function mountEditor(root, options = {}) {
     if (reverting) return;
     const st = revertStateOf(v, whole());
     if (!st.enabled) {
-      saved.textContent = st.why === 'none' ? 'Nothing to revert to: no version has been saved yet.'
-        : st.why === 'same' ? `Nothing to revert: the text is already ${revertLabel(v)}.` : 'Still reading the saved version: try again in a moment.';
-      announce(saved.textContent); return;
+      const why = st.why === 'none' ? 'Nothing to revert to: no version has been saved yet.'
+        : st.why === 'same' ? `Nothing to revert: the text is already ${revertLabel(v)}.`
+          : st.why === 'clean' ? 'Nothing to revert: no changes since your last save.' : 'Still reading the saved version: try again in a moment.';
+      if (st.why === 'reading') saved.textContent = why;   // not dimmed for good: worth saying
+      announce(why); return;
     }
-    const q = revertQuestion(v);
+    const q = v.kind === 'last-save' ? { question: `Revert to ${revertLabel(v)}?`, note: 'Your changes since then are kept as a version you can go back to.' } : revertQuestion(v);
     rQuestion.textContent = q.question; rNote.textContent = q.note;
     revertJob = v;
     if (!revertDialog.open) revertDialog.showModal();
@@ -5155,19 +5258,20 @@ export function mountEditor(root, options = {}) {
     try {
       feed.flush();
       await sender.settled();
-      const text = revertCache.texts.has(v.id) ? revertCache.texts.get(v.id) : (await vstore.read(v.id)).text;
+      const text = v.kind === 'last-save' ? v.text : revertCache.texts.has(v.id) ? revertCache.texts.get(v.id) : (await vstore.read(v.id)).text;
       const current = whole();
       if (text === current) { saved.textContent = `Nothing to revert: the text is already ${revertLabel(v)}.`; announce(saved.textContent); return; }
       const [keep, put, mark] = planRevert({ current, target: { id: v.id, text } });
       try { await makeVersion(keep.add); }
       catch (e) { saved.textContent = 'Not reverted: your changes couldn’t be kept as a version first. ' + versionTrouble(e); announce(saved.textContent); return; }
-      if (typeof vstore.restore === 'function') {
+      if (typeof vstore.restore === 'function' && v.id != null) {
         await vstore.restore(v.id, { text: whole() });
         saved.textContent = `Reverted to ${revertLabel(v)} · what you had is the version “before revert”`;
       } else {
         restoreUploads(text);
-        replaceAs('restore', 0, source.value.length, load(put.replace.text));
-        try { await makeVersion(mark.add); } catch (e) { /* the text is back; the restored version will follow with the next */ }
+        putBack(load(put.replace.text));
+        // (Back to the last save's text with no version of it: nothing to mark as restored from.)
+        if (v.id != null) try { await makeVersion(mark.add); } catch (e) { /* the text is back; the restored version will follow with the next */ }
         saved.textContent = `Reverted to ${revertLabel(v)} · ` + (fields ? 'Undo: File → Versions (the version “before revert” has what you had)' : 'Undo puts back what you had');
       }
       announce(saved.textContent);
@@ -5455,6 +5559,8 @@ export function mountEditor(root, options = {}) {
       if (whole() === base) { forgetDraft(); saved.textContent = ''; return; }
       const kept = keepDraft(whole());
       // Said only where the status line has `kept` (off by default where the host saves): the draft is kept either way.
+      // A failed save's words stay until the next save works (the draft is kept either way).
+      if (saveError?.textContent || /^Not saved/.test(saved.textContent)) return;
       saved.textContent = !STATUS.items.kept ? '' : kept ? 'Draft kept in this browser' : 'Draft not kept: browser storage is off';
     }, 400);
   }
@@ -5490,7 +5596,7 @@ export function mountEditor(root, options = {}) {
     base = given;
     source.value = load(given);
     feed.baseline(whole());   // loading isn't a change
-    openingText = whole(); openedAt = new Date().toISOString();   // what Discard changes… goes back to
+    openingText = whole(); openedAt = new Date().toISOString(); updateCloseStates();   // what Discard changes… goes back to
     restoreUploads(given);
     setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);

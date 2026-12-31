@@ -79,6 +79,8 @@ http://localhost:4321/demo/editor/?sample=access   (Ctrl+C to stop)
 
 1. Copy `bin/setup`, `bin/serve`, and `scripts/serve.js` from draft.inator.
 2. In `bin/serve`, change the repository name in the API address, the default page, and the port.
+   In `scripts/serve.js`, change `FIRST` (the first port it tries) and the `app` name, in both places. A server only
+   ever stops one for its own folder.
 3. In `bin/setup`, list what your project needs. In `scripts/serve.js` (or instead of it), run your build and serve
    the result.
 4. Add a `## Try it` section to `.github/pull_request_template.md`: a `Try page: /` line and a few "Look for …"

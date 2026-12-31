@@ -18,6 +18,19 @@ export const CLOSE_CONTEXTS = Object.freeze(['dialog', 'page', 'inline']);
 /** Why the editor asked the host to close: Done (saved, or nothing to save) or Discard changes… (the opening text). */
 export const CLOSE_REASONS = Object.freeze(['done', 'discard']);
 
+/** Why Save and Discard changes… are dimmed when nothing differs from the text as it was opened. */
+export const NO_CHANGES = 'No changes since you opened this';
+
+/**
+ * What a failed save says by the buttons (and is spoken, role=alert): that it failed and why (the host's own words,
+ * from the status line's "Not saved: …"), that the text is kept, and that it can be tried again.
+ * @param {string} status  The status line's words for the failure.
+ */
+export function failedSaveWords(status) {
+  const why = String(status || '').replace(/^Not saved:\s*/i, '').trim().replace(/[.\s]+$/, '');
+  return `Not saved${why ? `: ${why}` : ''}. Your text is kept here, so you can try again.`;
+}
+
 /** Done's label when the host gives none. */
 export const DONE_LABEL = 'Done';
 

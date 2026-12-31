@@ -164,6 +164,10 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   const host = document.createElement('div');
   host.className = 'di-source di-tidy-host';
   const shadow = host.attachShadow({ mode: 'open' });
+  // From outside, the focused element is this host, which can't hold the focus itself. Whoever puts the focus back where
+  // it was (cite.inator's panel, opened by resting the pointer on a citation in the preview) calls focus() on it, and
+  // typing then went nowhere (Randal, 30 Dec 2026): it goes to the text.
+  host.focus = () => view.focus();
   // CodeMirror adds its own stylesheet to the root it's in; tidy.css already carries everything this pane needs, and
   // Safari refuses the added one under a strict policy (with a console error). So this root accepts none.
   Object.defineProperty(shadow, 'adoptedStyleSheets', { configurable: true, get: () => [], set: () => {} });
@@ -258,6 +262,15 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
           open(c.from); return true;
         } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) },
         ...['Left', 'Right', 'Up', 'Down'].map(d => ({ key: 'Shift-Alt-Arrow' + d, run: v => keyMove(v, d.toLowerCase()) }))])),
+        // Redo is ⌘⇧Z (Ctrl+Shift+Z) whatever case the key reports. With Caps Lock on (or a key sent as "z" with
+        // Shift held), CodeMirror's keymap reads Shift+z as plain "z" and runs Undo: Redo after Undoing a Revert then
+        // undid the typing before it as well.
+        Prec.highest(EditorView.domEventHandlers({ keydown: (e, v) => {
+          if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return false;
+          e.preventDefault();
+          cm.redo(v);
+          return true;
+        } })),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         // A quote mark or backslash typed where `typed` writes it otherwise (inside an inline access wording: \").
         EditorView.inputHandler.of((v, from, to, text) => {
@@ -568,6 +581,12 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   view.contentDOM.addEventListener('mousedown', hideTip);
   view.scrollDOM.addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, { passive: true });
   view.contentDOM.addEventListener('blur', () => { if (tipWhy === 'key') hideTip(); });
+
+  // A click in the text always ends with the focus there, so typing works: Safari can leave it on the dialog around the
+  // editor. Not for a chip, whose click opens its form.
+  view.contentDOM.addEventListener('mouseup', e => {
+    if (e.button === 0 && !view.hasFocus && !e.target.closest?.('.di-tidy-chip')) view.focus();
+  });
 
   const src = {
     tidy: true,
