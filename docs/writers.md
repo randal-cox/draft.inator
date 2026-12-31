@@ -580,8 +580,8 @@ columns, and a header and footer on each page. It catches up a moment after you 
 pages as you see them.
 
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
-**File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** above the
-pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
+**File → Document settings… → Page** (or click a header or footer on a page, or **Previewing → Headers and
+footers…** above the pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
 Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
 `{pages}` (how many), `{section}` (the section's title), `{section-page}` and `{section-pages}` (the page within its
 section, and how many the section has), `{title}`, `{date}`, and `{author}`. So "Page {page} of {pages}" reads "Page 3
@@ -647,14 +647,17 @@ this appears.
   `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
   and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
   still works, so you can fix it later.
-- **Check a copy:** Tools → Check anonymity… looks at the copy the bar shows. Where that copy conceals
-  who wrote it (a reviewer copy, say), it lists your names (from the page's authors, or as the site knows them),
-  citations of your own work (flagged, never removed: cite it in the third person, or keep it), phrases like “our
-  previous work”, acknowledgement and funding sections, links to your own sites, and references or footnotes the copy
-  would leave pointing at nothing; your site can add findings of its own. Each is only a suggestion: **Go to it**,
-  **Withhold in this copy** (one click; that copy then reads “[Author]” or similar, which you change by clicking its
-  chip), or **Dismiss**. Rules can't see everything: read the copy yourself too. The item is grayed out while
-  the page has nothing for it to check.
+- **Check that a copy hides who wrote it:** Tools → Check anonymity…, or the mark beside Audience under **Previewing**
+  (“⚠ 5 to check”, or “✓ Nothing left to check”). It looks for your names (from the page's authors, or as the site
+  knows them), citations of your own work, phrases like “our previous work”, acknowledgement and funding sections, links
+  to your own sites, and references or footnotes the copy would leave pointing at nothing; your site can add findings of
+  its own. It shows one at a time, with what those readers will read instead: **Enter** fixes it and goes on (change the
+  words first if you like; everyone else still reads yours), **O** says it's OK, and **S** skips it. **Shift+Enter**
+  fixes the same name everywhere. A bar shows how far along you are, what's left stays
+  in red boxes, and what you've done folds away below, where you can take it back or look again. **Save** keeps it all;
+  **Cancel** undoes everything since you opened it. Your OKs
+  are kept with the page, privately, for you and your co-writers. Rules can't see everything: read the copy yourself
+  too. The menu item is grayed out while the page has nothing for it to check.
 - **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
   page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in
   headers and footers, and the version an HTML export came from. The editor can only leave out what it holds: the

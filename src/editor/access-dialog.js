@@ -6,7 +6,6 @@
 // Built like the editor's other dialogs (a <dialog class="di-dialog"> in the editor, named by its heading), so the
 // movable-dialog hook finds them; plain browser JavaScript, elements made with the editor's el(), no inline handlers.
 import { describePassage, writeInline, writeNatural, writeBlock, needsBlock, accessCatalog, selectorText, explainMatch, findAccess } from './access.js';
-import { REVEAL_RULES, applyFix } from './reveals.js';
 import { explainAccess } from './explain.js';
 import { makeDisclosure } from './disclosure.js';
 
@@ -355,90 +354,6 @@ export function openAccessDialog(editor, passage, host, view = null) {
   dialog.showModal();
   (mixedFixes[0] || casesBox.querySelector('details[open] input') || cancel).focus();
   return { dialog };
-}
-
-/**
- * Tools → Check anonymity…: the findings, grouped by rule, each with Go to it, a one-click fix (where
- * one can be made), and Dismiss. Nothing is changed until the writer chooses.
- * @param {object} editor  { el, root, getText, replace(a, b, text, select), select(a, b), announce, focus }
- * @param {object} run
- * @param {() => { revision, findings, conceal }} run.check  The rules, on the text and the preview control.s values as they are now.
- * @param {() => string} run.revision  The revision now (accessRevision of the text and the preview control.s values).
- * @param {(revision) => Promise<Array>|null} [run.host]  The app's own findings for that revision (hostFindings'
- *   result), or null when the app has none.
- * @param {() => string} run.copyLabel  The copy, as the preview control names it ("Reviewer · Web page").
- * @param {number} run.names  How many writers the check knows by name.
- */
-export function openRevealCheck(editor, run) {
-  const { el } = editor, n = ++ids, opener = document.activeElement;
-  const titleId = `di-reveal-${n}-title`;
-  const dismissed = new Set();
-  let hostState = { revision: null, findings: [], status: run.host ? 'asking' : 'none' };
-  const list = el('div', { class: 'di-reveal-results' });
-  const summary = el('p', { id: `di-reveal-${n}-summary`, class: 'di-reveal-summary', role: 'status' });
-  const hostNote = el('p', { class: 'hint', 'aria-live': 'polite' });
-  const close = el('button', { type: 'button', class: 'di-primary', text: 'Close' });
-  const head = el('p', { id: `di-reveal-${n}-head`, class: 'di-reveal-head' });
-  const dialog = el('dialog', { class: 'di-dialog di-reveal-check', 'aria-labelledby': titleId, 'aria-describedby': `${head.id} ${summary.id}` }, [
-    el('h2', { id: titleId, text: 'Check anonymity' }), head, summary, hostNote, list, el('div', { class: 'di-actions' }, [close])]);
-  editor.root.append(dialog);
-  const key = h => `${h.rule}:${h.text}:${h.start}`;
-  async function askHost() {
-    if (!run.host) return;
-    const rev = run.revision();
-    hostState = { revision: rev, findings: [], status: 'asking' };
-    let got = [];
-    try { got = (await run.host(rev)) || []; } catch (e) { if (hostState.revision === rev) hostState = { revision: rev, findings: [], status: 'failed', error: e?.message || String(e) }; draw(false); return; }
-    // Bound to the revision it was asked for: if the text or the preview control changed meanwhile, it is stale and dropped.
-    if (hostState.revision !== rev || run.revision() !== rev) return;
-    hostState = { revision: rev, findings: got.filter(f => f.revision === rev), status: 'done' };
-    draw(false);
-  }
-  function draw(focusAfter) {
-    const now = run.check();
-    if (run.host && hostState.revision !== now.revision) { askHost(); }
-    const fromHost = hostState.revision === now.revision ? hostState.findings : [];
-    const hits = [...now.findings, ...fromHost].filter(h => !dismissed.has(key(h)));
-    const order = Object.keys(REVEAL_RULES);
-    hits.sort((x, y) => order.indexOf(x.rule) - order.indexOf(y.rule) || x.start - y.start);
-    // One sentence: which copy, and what for. What wasn't looked for is said with the result, never as "Nothing found".
-    const hides = now.conceal.includes('authors'), fields = now.conceal.filter(c => c.startsWith('field:')).map(c => c.slice(6));
-    const sought = [hides && 'who wrote it', fields.length && `the page’s ${fields.join(', ')}`].filter(Boolean).join(' or ');
-    head.textContent = `This checks the copy you are previewing (${run.copyLabel()}) for ${sought ? `anything that could show ${sought}` : 'access passages that can’t be read, and references that lead nowhere'}.`;
-    const unsought = !hides ? 'This copy isn’t meant to hide the writers, so names weren’t looked for.' : !run.names ? 'No writer’s name is known, so names weren’t looked for.' : '';
-    hostNote.textContent = hostState.status === 'asking' ? 'Asking the app for its own findings…' : hostState.status === 'failed' ? `The app’s own check didn’t answer (${hostState.error}).` : hostState.status === 'done' ? `The app’s own check found ${fromHost.length || 'nothing'}.` : '';
-    list.replaceChildren();
-    summary.textContent = [unsought, hits.length ? `${hits.length} place${hits.length === 1 ? '' : 's'} to look at.`
-      : !unsought && 'Nothing found. Rules can’t see everything, so read the copy yourself too.'].filter(Boolean).join(' ');
-    let group = null;
-    for (const h of hits) {
-      if (h.rule !== group) { group = h.rule; list.append(el('h3', { text: REVEAL_RULES[h.rule] || h.rule })); }
-      const shown = h.text.length > 90 ? h.text.slice(0, 89) + '…' : h.text;
-      const go = h.start >= 0 && el('button', { type: 'button', class: 'di-quiet', text: 'Go to it' });
-      const fix = h.fix && el('button', { type: 'button', class: 'di-primary', text: h.fix.kind === 'spelling' ? 'Rewrite as {access …}' : h.fix.kind === 'wrap-block' ? 'Leave out of this copy' : 'Withhold in this copy' });
-      const dismiss = el('button', { type: 'button', class: 'di-quiet', text: 'Dismiss' });
-      const item = el('div', { class: 'di-reveal-hit', role: 'group', 'aria-label': `${REVEAL_RULES[h.rule] || h.rule}: ${shown || h.message}` },
-        [shown ? el('code', { text: shown }) : null, el('p', { text: h.message }), el('div', { class: 'di-reveal-actions' }, [go, fix, dismiss].filter(Boolean))]);
-      if (go) go.addEventListener('click', () => { dialog.close(); dialog.remove(); editor.select(h.start, h.end); editor.announce(`At ${shown || 'the place found'}.`); });
-      dismiss.addEventListener('click', () => { dismissed.add(key(h)); editor.announce('Dismissed.'); draw(true); });
-      if (fix) fix.addEventListener('click', () => {
-        if (h.revision !== run.revision()) { editor.announce('The text changed since this was found. Checking again.'); draw(true); return; }
-        const r = applyFix(editor.getText(), h);
-        if (!r) { editor.announce('The text there changed. Checking again.'); draw(true); return; }
-        editor.replace(h.fix.start, h.fix.end, r.text.slice(r.start, r.end), null);
-        editor.announce(h.fix.kind === 'spelling' ? 'Rewritten as {access …}.' : 'Done: this copy now reads the neutral wording. Click its chip to change it; Undo takes it out.');
-        draw(true);
-      });
-      list.append(item);
-    }
-    if (focusAfter) (list.querySelector('button') || close).focus();
-  }
-  close.addEventListener('click', () => { dialog.close(); dialog.remove(); if (opener?.isConnected && opener !== document.body) opener.focus(); else editor.focus(); });
-  dialog.addEventListener('cancel', e => { e.preventDefault(); close.click(); });
-  draw(false);
-  dialog.showModal();
-  (list.querySelector('button') || close).focus();
-  return { refresh: () => draw(false), dialog };
 }
 
 /**
