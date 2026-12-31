@@ -1413,7 +1413,7 @@ export const needsBlock = s => /\n[ \t]*\n/.test(s) || (/\n/.test(s) && /^\s*(#{
 /**
  * Wording for one selector, and for everyone else, as written: `{access S}R{access otherwise}P{access end}` for a phrase, else the
  * block `{access S}` R `{access otherwise}` P `{access end}`. Empty wording for S leaves it out of that copy. The
- * one-click fixes of Tools → Check what this copy reveals write this.
+ * one-click fixes of Tools → Check anonymity… write this.
  */
 export function writeAlternative(selector, otherText, selectedText = '') {
   if (needsBlock(otherText) || needsBlock(selectedText)) return writeBlock({ cases: [{ selector, text: selectedText }], otherwise: otherText });

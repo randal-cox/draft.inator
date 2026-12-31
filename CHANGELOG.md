@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Tools → Check anonymity…** (Randal, 31 Dec 2026) is the new name of "Check what this copy reveals…", in the menu,
+  the dialog, the command palette (the old words still find it), the demo, and the docs. The command id `reveals` and
+  `editor.checkReveals()` are unchanged. **The item hides when the page has nothing for it to check** in any copy the
+  app offers, not only the one shown: no access passage, near miss, or earlier spelling, no `findings` of the app's
+  own, and nothing any rule finds. It stays when a copy conceals the writers and no name is known, as the check then
+  says so. Asked when Tools or the palette opens. New pure `revealsToCheck` (`src/editor/reveals.js`). Changes nothing
+  a block reads or writes. Tests: `test/access.test.js` and `test/browser/access.check.cjs`.
 - **`./bin/serve <number>` prints text to paste on a line of its own** (Randal, 31 Dec 2026): in what to look for, a
   long snippet starts in the first column and is never wrapped, so a copy of it has no added line breaks or spaces, and
   a shorter piece of code is never broken across lines. Tests: `test/serve.test.js`.

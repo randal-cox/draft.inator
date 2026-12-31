@@ -1,6 +1,6 @@
 // draft.inator: the Access dialogs. Insert → Access… (and a chip, or ⌘E, on a passage) lists the app's conditions
 // and their values for each case, “Everyone else” among them, and the wording each case reads; a case folds to one
-// line when the writer goes on to another; What it writes is folded away; it offers only the forms the app accepts (`forms`). Tools → Check what this copy reveals… lists what the
+// line when the writer goes on to another; What it writes is folded away; it offers only the forms the app accepts (`forms`). Tools → Check anonymity… lists what the
 // copy the preview control shows may still reveal, each a suggestion the writer goes to, fixes in one click, or dismisses;
 // the app's own findings are bound to the text and the preview control.s values they were made for, so stale ones are dropped.
 // Built like the editor's other dialogs (a <dialog class="di-dialog"> in the editor, named by its heading), so the
@@ -358,7 +358,7 @@ export function openAccessDialog(editor, passage, host, view = null) {
 }
 
 /**
- * Tools → Check what this copy reveals…: the findings, grouped by rule, each with Go to it, a one-click fix (where
+ * Tools → Check anonymity…: the findings, grouped by rule, each with Go to it, a one-click fix (where
  * one can be made), and Dismiss. Nothing is changed until the writer chooses.
  * @param {object} editor  { el, root, getText, replace(a, b, text, select), select(a, b), announce, focus }
  * @param {object} run
@@ -380,7 +380,7 @@ export function openRevealCheck(editor, run) {
   const close = el('button', { type: 'button', class: 'di-primary', text: 'Close' });
   const head = el('p', { class: 'hint' });
   const dialog = el('dialog', { class: 'di-dialog di-reveal-check', 'aria-labelledby': titleId }, [
-    el('h2', { id: titleId, text: 'Check what this copy reveals' }), head, summary, hostNote, list, el('div', { class: 'di-actions' }, [close])]);
+    el('h2', { id: titleId, text: 'Check anonymity' }), head, summary, hostNote, list, el('div', { class: 'di-actions' }, [close])]);
   editor.root.append(dialog);
   const key = h => `${h.rule}:${h.text}:${h.start}`;
   async function askHost() {

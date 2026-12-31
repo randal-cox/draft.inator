@@ -1,4 +1,4 @@
-// Access passages ({access …}; src/editor/access.js) and Check what this copy reveals (src/editor/reveals.js): the
+// Access passages ({access …}; src/editor/access.js) and Check anonymity (src/editor/reveals.js): the
 // grammar, the host's conditions, the one evaluator (AND across conditions, OR within one, first match), fail-closed
 // problems, conceal, code left alone, the round trip through the Cite and Figure blocks, numbering per copy, earlier
 // spellings, merge zones, and the check's rules. Synthetic text only.
@@ -10,7 +10,7 @@ import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeI
   accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
   explainMatch, parseSelector, selectorText, sourceOffset, selectorWords, accessChoice } from '../src/editor/access.js';
 import { resolveDocument } from '../src/editor/document.js';
-import { checkReveals, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
+import { checkReveals, revealsToCheck, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
 import { merge3 } from '../src/editor/merge.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
 
@@ -410,7 +410,7 @@ test('the preview is exactly the copy: no marks, whatever the options (Randal, 3
   assert.equal(accessChoice(none, readerContext(ctx, accessCatalog(HOST)), accessCatalog(HOST)).because, 'no wording matched and there is no otherwise');
 });
 
-test('Check what this copy reveals: names, self-citations (flagged, not removed), phrases, sections, sites, fields', () => {
+test('Check anonymity: names, self-citations (flagged, not removed), phrases, sections, sites, fields', () => {
   const text = `# A synthetic paper
 
 Ada Lovelace and G. Hopper wrote this. In our previous work we previously showed it {cite 10.1177/1363460704040142 | cue:"Cox 1995"} and {cite bell-1992-ritual | cue:"Bell 1992"}.
@@ -459,6 +459,31 @@ Fine.
   assert.equal(concealingSelector(R, host), 'audience:reviewer');
   assert.deepEqual(personNames(['Lovelace, Ada', { name: 'Grace Hopper' }]), [{ full: 'Ada Lovelace', family: 'Lovelace' }, { full: 'Grace Hopper', family: 'Hopper' }]);
   assert.deepEqual(namesFromFrontMatter({ authors: ['Ada Lovelace'] }).map(a => a.family), ['Lovelace']);
+});
+
+test('Check anonymity hides only when no copy has anything to check', () => {
+  const identity = { names: ['Ada Lovelace'], sites: ['example.org/lab'] };
+  const why = (text, o = {}) => revealsToCheck(text, { host: HOST, identity, ...o });
+  const clean = '# Masks\n\nMost lines were louder with a mask on.\n';
+  assert.equal(why(clean), null);
+  assert.equal(why(''), null);
+  // The public copy conceals nothing, but the reviewer copy would: the item shows whichever copy is shown.
+  for (const t of ['Ada Lovelace counted.', 'In our previous work we counted.', '## Funding\n\nA grant.', 'We thank the Example Foundation.', 'See https://example.org/lab/data.'])
+    assert.equal(why(`${clean}\n${t}\n`), 'found', t);
+  // A passage, a near miss, an earlier spelling, or a declaration with a problem is always something to check.
+  for (const t of ['{access audience:reviewer:"A" | otherwise:"B"}', '{Access audience:reviewer}', '{anonymous "A" | "B"}']) assert.equal(why(`${clean}\n${t}\n`), 'passage', t);
+  assert.equal(why(clean, { host: { conditions: [{ id: 'audience', values: [{ id: 'reviewer', conceal: ['nonsense'] }] }] } }), 'passage');
+  // No name known: the check can't look for one, and says so. The app's own check: unknown until asked.
+  assert.equal(why(clean, { identity: {} }), 'names');
+  assert.equal(why(clean, { identity: {}, frontMatter: { author: 'Grace Hopper' } }), null);
+  assert.equal(why(clean, { host: { ...HOST, findings: () => [] } }), 'app');
+  // An app whose copies conceal nothing has nothing to check without a passage.
+  assert.equal(why(`${clean}\nAda Lovelace counted.\n`, { host: { conditions: [{ id: 'groups', values: [{ id: 'members' }] }] } }), null);
+  // Never hidden while the check would find something, for any one copy.
+  const sources = JSON.parse(fs.readFileSync(root + 'test/fixtures/access-cases.json', 'utf8')).cases.map(x => x.source).filter(x => typeof x === 'string');
+  assert.ok(sources.length > 20);
+  for (const c of sources) for (const audience of HOST.conditions[0].values) for (const medium of HOST.conditions[1].values)
+    if (checkReveals(c, { context: { audience: audience.id, medium: medium.id }, host: HOST, identity }).findings.length) assert.ok(why(c), c);
 });
 
 test('the app\'s findings are bound to the revision they were made for; stale ones are dropped', () => {

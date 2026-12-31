@@ -59,7 +59,7 @@ import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, withDocumentValues, addDocumentValue } from './access.js';
-import { checkReveals, hostFindings, accessRevision } from './reveals.js';
+import { checkReveals, revealsToCheck, hostFindings, accessRevision } from './reveals.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
 import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments } from './comments-dialog.js';
@@ -808,7 +808,7 @@ export function mountEditor(root, options = {}) {
   // Access (access.js; data contract, "Access conditions"): the app declares its conditions and their values
   // (`access`), read once, here. The preview control ("Previewing: Public · Web page ▾") chooses one value per
   // condition, the copy the preview shows: a view, never saved. Print, Pages, export, counts, Find's "This copy", and
-  // Tools → Check what this copy reveals follow it; the writer's own tools (the text, Versions, Who wrote what,
+  // Tools → Check anonymity… follow it; the writer's own tools (the text, Versions, Who wrote what,
   // comments, Export → Markdown) keep the exact source. Insert → Access… offers only the app's `forms`.
   // With `documentValues: true`, a document may add values to the app's conditions in its front matter
   // (`access: { audience: [bob] }`): ACCESS and CAT are then the app's declaration with them (syncAccess).
@@ -908,6 +908,8 @@ export function mountEditor(root, options = {}) {
   const canPaste = typeof EDIT.paste === 'function' || (EDIT.paste && typeof globalThis.navigator?.clipboard?.readText === 'function');
   // Check cues…, where the Cite block is loaded; its label carries the count of suggestions (checkCues).
   const cuesItem = TOOLS.cues && cite ? mi('check-cues', 'Check cues…') : null;
+  // Check anonymity…, hidden while the page has nothing for it to check (refreshReveals).
+  const revealsItem = ACCESS_ON && mi('reveals', 'Check anonymity…');
   // File → Discard changes…: dimmed, like the head's, until something differs from the text as it was opened.
   const discardItem = CLOSE.discard ? mi('discard', REG.get('discard').label, { extra: { disabled: true } }) : null;
   const MENUS = [
@@ -931,7 +933,7 @@ export function mountEditor(root, options = {}) {
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
-      cuesItem, ACCESS_ON && mi('reveals', 'Check what this copy reveals…'), sep(),
+      cuesItem, revealsItem, sep(),
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
     .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
@@ -2372,7 +2374,7 @@ export function mountEditor(root, options = {}) {
     const v = source.value, found = blocks(v), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     return findBreaks(v, found.inCode).find(p => at >= p.start && at <= p.end && !inBlock(p.start, p.end)) || null;
   }
-  // ---------- Access passages, the preview control, copies, and Check what this copy reveals (access.js, reveals.js) ----------
+  // ---------- Access passages, the preview control, copies, and Check anonymity… (access.js, reveals.js) ----------
   // The passage at the cursor: an inline one it's in, or a block whose marker line it's on.
   function passageAt(at) {
     const v = source.value;
@@ -2432,10 +2434,25 @@ export function mountEditor(root, options = {}) {
   // The app's identity terms (`access.identity()`: { names, sites, terms }), and the page's front matter values.
   const identityNow = () => { try { return (typeof ACCESS?.identity === 'function' ? ACCESS.identity() : null) || {}; } catch { return {}; } };
   const frontMatterNow = () => { try { const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter; return fm ? readFrontMatter(fm).values : {}; } catch { return {}; } };
+  const revealOptions = () => ({ host: ACCESS, identity: identityNow(), frontMatter: frontMatterNow(), works: window.DRAFT_WORKS || [],
+    keyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite' });
+  // Tools → Check anonymity… shows only when the page has something for it to check, in any copy (revealsToCheck).
+  // Asked when Tools or the command palette opens, never while typing. The separators round it follow; a menu it
+  // would leave empty keeps it.
+  function refreshReveals() {
+    if (!revealsItem) return;
+    revealsItem.hidden = !revealsToCheck(source.value, revealOptions());
+    const kids = [...revealsItem.parentElement.children], isSep = x => x.getAttribute('role') === 'separator';
+    if (!kids.some(x => !isSep(x) && !x.hidden)) revealsItem.hidden = false;
+    let last = null, any = false;   // the separator waiting for an item after it; an item since the last one shown
+    for (const x of kids) {
+      if (isSep(x)) { x.hidden = true; if (any) { last = x; any = false; } }
+      else if (!x.hidden) { if (last) last.hidden = false; last = null; any = true; }
+    }
+  }
   async function openReveals() {
     if (!ACCESS_ON) return;
     const { openRevealCheck } = await import('./access-dialog.js');
-    const kw = window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD || 'cite';
     const ident = identityNow();
     const revision = () => accessRevision(source.value, viewContext());
     // The app's own findings (`access.findings(copy)`), for this copy: bound to the revision they were asked for.
@@ -2445,7 +2462,7 @@ export function mountEditor(root, options = {}) {
       return hostFindings(got, { segments: copy.segments, source: source.value }, rev);
     } : null;
     openRevealCheck(accessBridge(), {
-      check: () => checkReveals(source.value, { context: viewContext(), host: ACCESS, identity: identityNow(), frontMatter: frontMatterNow(), works: window.DRAFT_WORKS || [], keyword: kw }),
+      check: () => checkReveals(source.value, { context: viewContext(), ...revealOptions() }),
       revision, host, copyLabel: viewLabel,
       known: { names: [].concat(ident.names || []).length, sites: [].concat(ident.sites || []).length, terms: [].concat(ident.terms || []).length }
     });
@@ -2455,7 +2472,7 @@ export function mountEditor(root, options = {}) {
     feed.flush();
     const r = accessCopy(full(), viewContext(), ACCESS);
     if (r.problems.length) {
-      saved.textContent = `This copy wasn’t made: ${r.problems.length === 1 ? 'an access passage can’t' : `${r.problems.length} access passages can’t`} be read (the preview control and Tools → Check what this copy reveals list ${r.problems.length === 1 ? 'it' : 'them'}). Saving still keeps the exact text.`;
+      saved.textContent = `This copy wasn’t made: ${r.problems.length === 1 ? 'an access passage can’t' : `${r.problems.length} access passages can’t`} be read (the preview control and Tools → Check anonymity… list ${r.problems.length === 1 ? 'it' : 'them'}). Saving still keeps the exact text.`;
       announce(saved.textContent); return;
     }
     const tag = Object.values(view).join('-');
@@ -3227,6 +3244,7 @@ export function mountEditor(root, options = {}) {
     refreshHostItems();
     const m = menus[k]; openIndex = k;
     if (revertItem && m.panel.contains(revertItem)) { updateRevert(); refreshRevert(); }
+    if (revealsItem && m.panel.contains(revealsItem)) refreshReveals();
     if (menuItems['align-left'] && m.panel.contains(menuItems['align-left'])) updateAlign();
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
@@ -3442,6 +3460,7 @@ export function mountEditor(root, options = {}) {
   };
   function paletteMenus() {
     paletteItems.clear();
+    refreshReveals();
     const read = nodes => [...nodes].flatMap(node => {
       if (node.classList?.contains('di-subwrap')) {
         const head = node.querySelector(':scope > [role=menuitem]'), menu = node.querySelector(':scope > [role=menu]');
@@ -5686,7 +5705,7 @@ export function mountEditor(root, options = {}) {
      * some or all of them changes the preview; a condition or value the app doesn't declare throws a RangeError. */
     get access() { return ACCESS_ON ? { ...view } : null; },
     set access(v) { if (!ACCESS_ON) throw new RangeError('This editor has no access conditions (the access option).'); setView(v || {}, true); },
-    /** Open Tools → Check what this copy reveals… (with access conditions). */
+    /** Open Tools → Check anonymity… (with access conditions). */
     checkReveals() { return openReveals(); },
     /**
      * The article on paper, as one HTML document with its print stylesheet inlined (what File → Print… prints): for
