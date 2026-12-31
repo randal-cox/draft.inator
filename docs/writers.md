@@ -711,9 +711,13 @@ Pages project of that account shares and can read: don't keep confidential writi
 Where the site can take you back to where you were (a list of pages, the question you were editing), the big button
 is **Done** (the site may call it something else, such as **Back** or **Save & close**):
 
-- **Done** (⌘Enter) saves, then takes you back. If the save doesn't go through, you stay, with the reason in the
-  status line, and nothing you wrote is lost. With nothing new to save, it just takes you back.
-- **Save** (⌘S), beside it, saves and lets you keep writing.
+- **Done** (⌘Enter) saves, then takes you back. If the save doesn't go through, you stay, with the reason in red
+  just under the buttons (and in the status line), and nothing you wrote is lost: fix the problem and press it again. With nothing new to save, it just takes you back. ⌘Enter is the key
+  most web apps use to send or submit (a message, a comment), so it is the same here.
+- **Save** (⌘S), beside it, saves and lets you keep writing. Save, **Discard changes…**, and **Revert** are dimmed
+  (grey, with a dashed outline) when there's nothing to save, discard, or go back to (rest the pointer on one to see
+  why), and light up as you type. Save and Revert dim again when you save; Discard changes… stays lit until your text
+  is back to how it was when you opened it.
 - **Discard changes…** throws away what you did since you opened the editor and takes you back. It asks first and says
   what you would lose ("Your changes since 3:12 PM: 214 words added and 3 new comments."). Where the site keeps
   versions, what you had is kept first as a version marked *before discard*, which you can bring back from Versions….
@@ -723,11 +727,11 @@ is **Done** (the site may call it something else, such as **Back** or **Save & c
 ### Going back to a save
 
 **Revert** (the button beside Save, or **File → Revert to last save**) takes your text back to the version you last
-saved, with Save or Save a named version…. It asks first ("Revert to the version saved at 14:32? Your changes since
+saved, with Save or Save a named version… (if you haven't saved since you opened it, to the text as you opened it).
+It asks first ("Revert to the version saved at 14:32? Your changes since
 then are kept as a version you can go back to."), with **Revert** and **Cancel**. Nothing is lost: what you had is
 kept first as a version marked *before revert*, which is never removed to make room, and **Undo** (⌘Z) puts it back
-in one step. The button is dimmed when there is nothing to go back to: nothing saved yet, or your text is already the
-saved text.
+in one step. The button is lit whenever your text has changed since your last save, and dimmed when it hasn't.
 
 **File → Revert to a named version ▸** lists your five newest named versions; choose one to go back to it the same
 way. **More…** opens Versions…, where Restore brings back any version at all.

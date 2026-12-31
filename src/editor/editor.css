@@ -10,7 +10,7 @@
   --di-radius: 12px;
   display: flex; flex-direction: column; min-height: 24rem; height: min(80vh, 56rem);
   background: var(--di-bg); color: var(--di-ink); font: 15px/1.5 var(--di-sans);
-  border: 2px solid var(--di-accent); border-radius: var(--di-radius); overflow: hidden;
+  border: 1px solid var(--di-line); border-radius: var(--di-radius); overflow: hidden;
   box-shadow: 0 6px 24px rgb(0 0 0 / .12); text-align: left;
   /* The editor is its own size container, so its layout follows the box it's given, not the window: side by side
      stacks when the editor is narrow, wherever it sits. Its width comes from its parent (a block, a flex: 1 item, or a
@@ -42,11 +42,22 @@
 .di-editor button:disabled { opacity: .45; cursor: default; }
 .di-editor .di-primary { background: var(--di-accent); border-color: var(--di-accent); color: var(--di-accent-ink); }
 .di-editor .di-quiet { background: transparent; color: var(--di-accent); border-color: var(--di-accent); }
-/* The close flow (close.js): Discard changes… and the dialog's Close (×) are quiet, borderless, and muted until hovered
-   or focused; Discard changes in its confirm is marked as the one that loses words (and says so in its text). */
+/* The close flow (close.js): the dialog's Close (×) is quiet, borderless, and muted until hovered or focused; Discard
+   changes… and Save are quiet buttons (Revert's look), dimmed while there is nothing to discard or save; Discard
+   changes in its confirm is marked as the one that loses words (and says so in its text). */
 .di-editor .di-subtle { background: transparent; border-color: transparent; color: var(--di-muted); font-weight: 500; }
 .di-editor .di-subtle:hover:not(:disabled), .di-editor .di-subtle:focus-visible { color: var(--di-ink); border-color: var(--di-line); }
 .di-editor .di-close-x { font-size: 1.15rem; line-height: 1; padding: .2rem .5rem; }
+/* Revert, Discard changes…, and Save in the head: lit (an accent tint, the accent's outline and words) when there is
+   something to revert, discard, or save; dimmed otherwise (grey words and outline, no tint), plainly different in
+   either theme. Still focusable; the tooltip says why. */
+.di-editor .di-head :is(.di-revert, .di-discard, .di-save).di-quiet:not([aria-disabled=true]):not(:disabled) {
+  background: color-mix(in srgb, var(--di-accent) 12%, transparent); }
+.di-editor .di-head :is(.di-revert, .di-discard, .di-save):is([aria-disabled=true], :disabled) {
+  background: transparent; color: var(--di-muted); border-color: var(--di-line); border-style: dashed; opacity: .7; }
+/* A failed save, by the buttons (role=alert): on a line of its own under them, in the error color (which has a dark value). */
+.di-editor .di-save-error { flex: 1 0 100%; order: 99; margin: 0; text-align: right; color: var(--di-error); font: 600 .85rem/1.35 var(--di-sans); }
+.di-editor .di-save-error:empty { display: none; }
 .di-editor .di-danger { background: transparent; color: var(--di-danger, #a3261b); border-color: currentColor; }
 .di-editor .di-primary.di-danger { background: var(--di-danger, #a3261b); border-color: var(--di-danger, #a3261b); color: var(--di-danger-ink, #fff); }
 .di-editor button[aria-busy=true] { cursor: progress; }
