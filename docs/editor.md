@@ -1133,6 +1133,19 @@ mountEditor(root, {
   than a phrase; several cases where the app accepts none; and, last, that what it would
   write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
   that could be written, marked as such with the reason, or nothing and the reason.
+- **Tools → Access summary…** (`access-summary.js`, `access-summary-dialog.js`): who reads which words, for every
+  passage in the order of the text, whichever copy is previewed. Each case is a line in the app's labels (“Reviewer or
+  Editor, and Print”), its wording as readable words, cut short at 110 characters; wording left out, and **Everyone
+  else** where some reader is left for it, are said. A case an earlier one takes all the readers of is marked never
+  read, and where one reader can fit two cases a note says they read the first. What can't be read comes first, in red
+  boxes: what is wrong, and the fixes its chip, the Access dialog, or Check anonymity… has, each one Undo step.
+  Several problems in one stretch show the first, with the rest folded, since fixing it often settles them. A passage
+  a stray `{access end}` leaves out is in that box, not listed as read. Click a card (or Enter on it) to select the
+  passage in the text, near the top of the pane; **Back to the summary**, above the text, returns to the same card. Up,
+  Down, Home, and End move between cards. **Copy report** says beside it that it holds every reader's words. The item
+  is grayed out, with “No passages for some readers on this page” as its tooltip and its reason in the command palette,
+  when there is no passage or problem (`hasSummary`, asked as Tools or the palette opens), and absent without access
+  conditions. Where the writer may only comment, the fixes aren't offered.
 - **Tools → Check anonymity…** (`reveals.js`, `anonymity.js`, `anonymity-dialog.js`): rules, no language model, for the
   copy that hides the writers, whichever copy is previewed (`anonymityCopies`: each value whose `conceal` has `authors`
   or a `field:`; a choice of copy when there are several), in every combination of the other conditions' values. It

@@ -10,7 +10,7 @@ is missing from this page (`tools/docs-check.js`).
 - **Host API**: `mountEditor`, its options (including toolbar items), the editor object, the events, the version store interface, and the
   globals of the [data contract](data-contract.md). Changed only additively, recorded in [the changelog](../CHANGELOG.md).
 - **Pure helpers**: modules with no DOM (`document.js`, `numbering.js`, `placement.js`, `crossref.js`, `code.js`, `merge.js`,
-  `words.js`, `tables.js`, `breaks.js`, `print.js`, `access.js`, `reveals.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
+  `words.js`, `tables.js`, `breaks.js`, `print.js`, `access.js`, `access-summary.js`, `reveals.js`, `frontmatter.js`, `yaml.js`, `markdown-extras.js`, `docx.js`, `omml.js`).
   Safe in Node 22, a Cloudflare Worker, or a build. Used by hosts and servers; changes are recorded in the changelog.
 - **Internal**: everything else is exported so the tests can reach it (dialogs, panels, timers). Use it if you must,
   but expect it to change; ask for a host API instead (see [AGENTS.md](../AGENTS.md)).
@@ -611,6 +611,19 @@ Pure; Node, a Worker, and the browser alike.
 | `ALIGN_CSS` | The aligned-text rules of `editor.css` (screen and paper), for a page, an export, print, or Pages layout that doesn't load it |
 | `alignLabel(a)`, `alignChips(a)` | What a block is called ("Align: center"); Tidy view's two chips (`align`, `align-end`) |
 
+### access-summary.js
+
+Who reads which words on a page (Tools → Access summary…). It only reads. Pure.
+
+| Export | |
+|---|---|
+| `accessSummary(text, host, chips)` | `{ broken: [{ line, start, end, raw, problems: [{ message, line, fixes }] }], passages: [{ line, start, end, kind, readers: [{ who, words, never }], first }] }`: what no copy can read (the declaration's own problems first, `line` 0), then each passage in order. `words` is `''` where they are left out; `never`: an earlier case takes all its readers; `first`: a reader can fit two cases. `chips`: Tidy view's, for the whole text, so wording reads as words |
+| `hasSummary(text, host)` | Whether there is a passage or a problem to show (the menu item's state) |
+| `readersOf(bound, host)` | Who a case is for, in the app's labels: "Reviewer or Editor, and Print" |
+| `readableWording(text, chips, max)`, `WORDING_LENGTH` | Wording as words: chips as their labels, Markdown taken out, on one line, cut at `max` (60; the summary's is 110). The preview control's "Wording in this copy" uses it too |
+| `readerSays(reader)`, `summaryLine(summary)`, `FIRST_NOTE`, `REPORT_NOTE` | The dialog's words: a reader's line, the sentence at the top, and its two notes |
+| `summaryReport(summary, { title, date })` | The summary for [report.js](#reportjs) |
+
 ### anonymity.js
 
 The anonymity check's list and its OKs, for the dialog and the mark in the preview control. Pure.
@@ -813,7 +826,8 @@ a line chip's lines and one blank line, or both of a box's lines).
 ### report.js
 
 Copy report, for any tool dialog that sums something up (Count first). A report is plain data:
-`{ title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }`.
+`{ title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note?, align? }], notes? }`. Values line up on the
+right; `align: 'left'` is for a section of words.
 
 - `reportText(report)`: plain text, the labels padded and the values lined up on the right, ending in a newline.
 - `reportHTML(report)`: a simple HTML table per section (heading as caption, column headers, a header cell for each
@@ -974,6 +988,7 @@ Exported for tests; open them through the editor, not directly.
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
 | `access-dialog.js` | `openAccessDialog(editor, passage, host, view)` (Insert → Access…: cases with the app's values, otherwise, only the app's `forms`), `openAccessFix(editor, chip, act)` (a problem chip: its problem and its one-click fix) |
+| `access-summary-dialog.js` | `openAccessSummary(editor, { read, apply, canFix, show, title, back })` (Tools → Access summary…: the passages as cards, what can't be read first with its fixes, Copy report; `back` is where the list was) |
 | `anonymity-dialog.js` | `openAnonymity(editor, run)` (Tools → Check anonymity…, one place at a time), `newRun()` (what a run remembers while its dialog is closed to look at the text) |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, color blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENSES` (the license menu's standard licenses), `licenseChoices(extra)` (those, then a host's `figures.licenses`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |

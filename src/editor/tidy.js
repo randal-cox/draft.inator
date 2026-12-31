@@ -664,6 +664,8 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     },
     focus() { view.focus(); },
     get focused() { return view.hasFocus; },
+    /** Scroll so that an offset is near the top of the pane, with what follows it in view. */
+    showFrom(at) { view.dispatch({ effects: EditorView.scrollIntoView(Math.min(at, view.state.doc.length), { y: 'start', yMargin: 48 }) }); },
     get scrollTop() { return view.scrollDOM.scrollTop; },
     set scrollTop(v) { view.scrollDOM.scrollTop = v; },
     get clientWidth() { return view.scrollDOM.clientWidth; },

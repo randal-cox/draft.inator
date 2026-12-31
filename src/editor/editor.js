@@ -60,6 +60,7 @@ import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, withDocumentValues, addDocumentValue } from './access.js';
+import { accessSummary, hasSummary, readableWording } from './access-summary.js';
 import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
 import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks, putOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
@@ -914,7 +915,8 @@ export function mountEditor(root, options = {}) {
   const canPaste = typeof EDIT.paste === 'function' || (EDIT.paste && typeof globalThis.navigator?.clipboard?.readText === 'function');
   // Check cues…, where the Cite block is loaded; its label carries the count of suggestions (checkCues).
   const cuesItem = TOOLS.cues && cite ? mi('check-cues', 'Check cues…') : null;
-  // Check anonymity…, grayed out while the page has nothing for it to check (refreshReveals).
+  // Access summary… and Check anonymity…, grayed out while the page has nothing for them (refreshReveals).
+  const summaryItem = ACCESS_ON && mi('access-summary', 'Access summary…');
   const revealsItem = ACCESS_ON && mi('reveals', 'Check anonymity…');
   // File → Discard changes…: dimmed, like the head's, until something differs from the text as it was opened.
   const discardItem = CLOSE.discard ? mi('discard', REG.get('discard').label, { extra: { disabled: true } }) : null;
@@ -939,7 +941,7 @@ export function mountEditor(root, options = {}) {
     ['Tools', [TOOLS.count && mi('count', 'Count…'), COMMENTS_ON && mi('comments', 'Comments…'), sep(),
       (VERS.on || typeof TOOLS.compare === 'function') && TOOLS.compare && mi('compare-versions', 'Compare versions…'),
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
-      cuesItem, revealsItem, sep(),
+      cuesItem, summaryItem, revealsItem, sep(),
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
   ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
     .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
@@ -2424,6 +2426,7 @@ export function mountEditor(root, options = {}) {
     reference: () => openReference(null),
     access: () => openAccessDlg(null),
     reveals: () => openReveals(),
+    'access-summary': () => openSummary(),
     'access-copy': () => downloadCopy(),
     tidy: () => setTidy(!source.tidyOn),
     toolbar: () => setToolbar(root.classList.contains('di-no-toolbar')),
@@ -2528,6 +2531,29 @@ export function mountEditor(root, options = {}) {
     const said = list.map(v => v.value).join(' and ');
     return `Added ${said} to this document’s access values (its front matter).`;
   }
+  // Tools → Access summary…: who reads which words, passage by passage (access-summary.js). Going to a passage leaves a
+  // bar over the text that goes back to the same place in the list.
+  let summaryBack = null;
+  async function openSummary(back = null) {
+    if (!ACCESS_ON) return;
+    const { openAccessSummary } = await import('./access-summary-dialog.js');
+    summaryBack?.remove(); summaryBack = null;
+    openAccessSummary(accessBridge(), {
+      back, canFix: !COMMENT_ONLY, title: docTitle(),
+      read: () => { syncAccess(); return accessSummary(source.value, ACCESS, chipsIn(source.value)); },
+      apply: fix => (fix.addValues ? addDocumentValues(fix.addValues) : applyPassageFix(fix)),
+      show: (place, from) => {
+        source.focus(); source.setSelectionRange(place.start, place.end); source.showFrom?.(place.start);
+        const again = el('button', { type: 'button', class: 'di-primary', text: 'Back to the summary' });
+        const done = el('button', { type: 'button', class: 'di-quiet', text: 'Done' });
+        summaryBack = el('div', { class: 'di-anon-back', role: 'region', 'aria-label': 'Access summary' }, [el('span', { text: `The passage at line ${place.line} is selected.` }), again, done]);
+        again.addEventListener('click', () => openSummary(from));
+        done.addEventListener('click', () => { summaryBack?.remove(); summaryBack = null; source.focus(); });
+        panes.before(summaryBack);
+        announce(`Line ${place.line}. Back to the summary is above the text.`);
+      }
+    });
+  }
   // The app's identity terms (`access.identity()`: { names, sites, terms }), and the page's front matter values.
   const identityNow = () => { try { return (typeof ACCESS?.identity === 'function' ? ACCESS.identity() : null) || {}; } catch { return {}; } };
   const frontMatterNow = () => { try { const fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter; return fm ? readFrontMatter(fm).values : {}; } catch { return {}; } };
@@ -2537,6 +2563,9 @@ export function mountEditor(root, options = {}) {
   // Asked when Tools or the command palette opens, never while typing.
   function refreshReveals() {
     if (!revealsItem) return;
+    syncAccess();
+    summaryItem.disabled = !hasSummary(source.value, ACCESS);
+    summaryItem.title = summaryItem.disabled ? 'No passages for some readers on this page' : '';
     revealsItem.disabled = !revealsToCheck(source.value, revealOptions());
     revealsItem.title = revealsItem.disabled ? 'Nothing on this page to check' : '';
   }
@@ -2666,17 +2695,6 @@ export function mountEditor(root, options = {}) {
     render();
     if (!quiet) announce(`Preview: ${viewLabel()}.`);
   }
-  // A passage's wording as a reader would read it, for "Wording in this copy": chips as their labels ({cite …} as
-  // "Bell 1992"; a link's two chips, its brackets and address, as nothing, so only its words are left), Markdown taken out (headings, emphasis, links, images, lists, quotes), on one line, cut short.
-  function readableWording(t) {
-    let w = String(t || '');
-    const chips = chipsIn(w).filter(c => c.to > c.from).sort((a, b) => b.from - a.from);
-    for (const c of chips) w = w.slice(0, c.from) + (c.pair ? '' : c.text || String(c.title || '').split(/\. (?:Click|Enter)/)[0] || '') + w.slice(c.to);
-    w = w.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
-      .replace(/^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/gm, '').replace(/(\*\*|__|\*|_|~~|`)(?=\S)([\s\S]*?\S)\1/g, '$2')
-      .replace(/<[^>]+>/g, '').replace(/\\([\\`*_{}\[\]()#+\-.!|"])/g, '$1').replace(/\s+/g, ' ').trim();
-    return w.length > 60 ? w.slice(0, 59).trimEnd() + '…' : w;
-  }
   function showAccess(r) {
     if (!accessBar) return;
     syncAccess();
@@ -2701,7 +2719,7 @@ export function mountEditor(root, options = {}) {
       return el('li', {}, [b]);
     };
     accessWordingList.replaceChildren(...res.matches.map(({ item, choice }) => {
-      const words = readableWording(choice.option ? choice.option.value : choice.part ? source.value.slice(choice.part.start, choice.part.end) : '');
+      const raw = choice.option ? choice.option.value : choice.part ? source.value.slice(choice.part.start, choice.part.end) : '', words = readableWording(raw, chipsIn(raw));
       const because = choice.because || String(choice.why || '').replace(/\.$/, '');
       const at = `Line ${lineAt(item.start)}: `;
       if (choice.kind === 'omitted') return goLine(item.start, `${at}left out, because ${because}`);
@@ -3631,7 +3649,7 @@ export function mountEditor(root, options = {}) {
     if (cmd === 'revert') return revertButton?.title && !/^Go back/.test(revertButton.title) ? revertButton.title.replace(/^./, c => c.toLowerCase()) : 'nothing to go back to';
     if (/^revert-named-/.test(cmd)) return 'the text already matches this version';
     if (cmd === 'discard') return NO_CHANGES.toLowerCase();
-    if (cmd === 'reveals') return item.title.toLowerCase();
+    if (cmd === 'reveals' || cmd === 'access-summary') return item.title.toLowerCase();
     return item.title || 'not available now';
   };
   function paletteMenus() {
