@@ -17,7 +17,7 @@ The kit knows nothing about the project it is in. Everything of the project's ow
 
 1. Copy `site/kit/` into the project as `site/kit/`.
 2. Draw `site/mark.svg` (for a navy background, 64 by 64) and `site/icon.svg`.
-3. Write `site/site.config.mjs`. draft.inator's is the example.
+3. Write `site/site.config.mjs`. masthead.inator's `example/` is a small one, and draft.inator's is a full one.
 4. Write the pages' words in `site/pages/`. An address that starts with `@` starts at the site's root.
 5. Run `node site/kit/build.mjs`, and commit what it writes.
 6. In a test, assert that `checkSite(root)` finds nothing: pages out of date, dead links, pictures with no words, or
@@ -32,4 +32,5 @@ when Pages is set to build from a branch. A project whose Pages come from a work
 is the gallery's grid; `lede` is an opening line; `button` and `button quiet` are links that act; `shot` is a
 picture of the app; `narrow` is a page of reading.
 
-A project that changes the kit sends the change to the others, so the copies stay the same.
+The kit's home is [masthead.inator](https://github.com/randal-cox/masthead.inator). Change it there, then copy it to each
+project, so the copies stay the same.
