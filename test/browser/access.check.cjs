@@ -742,6 +742,35 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
       await p.close();
     }
   });
+  await check('{access, typed with a stray comma and a line break: a red chip that offers the marker it means', async () => {
+    const p = await fresh('Before.\n');
+    await p.locator('.di-tidy-host .cm-line', { hasText: 'Before.' }).click();
+    await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
+    await p.keyboard.type('{access,'); await p.keyboard.press('Enter');
+    await p.keyboard.type('audience:reviewer}one{access otherwise}two{access end}');
+    await p.waitForTimeout(250);
+    assert.doesNotMatch(await p.locator('.di-article').innerText(), /one|two/);
+    await p.locator('.di-tidy-host .di-tidy-problem').first().click();
+    await p.locator('dialog.di-access-fix').getByRole('button', { name: 'Change it to {access audience:reviewer}' }).click();
+    await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
+    assert.match(await p.locator('.di-article').innerText(), /two/);
+    await p.close();
+  });
+  await check('a second {access otherwise} is a red chip, never bare text, and its fix writes {access end} in one Undo step', async () => {
+    const src = 'X.\n\n{access audience:reviewer}\nthis is\n{access otherwise}\nstill inside a line\n{access otherwise}\n\n## Method\n\n{access audience:editor}\nFor the editor.\n{access end}\n';
+    const p = await fresh(src);
+    assert.doesNotMatch(await p.locator('.di-tidy-host .cm-content').innerText(), /\{access/);
+    await p.locator('.di-tidy-host .di-tidy-problem').first().click();
+    const d = p.locator('dialog.di-access-fix');
+    assert.match(await d.innerText(), /A second \{access otherwise\}/);
+    await d.getByRole('button', { name: 'Change it to {access end}' }).click();
+    await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
+    assert.equal(await p.evaluate(() => window.draftEditor.text), src.replace('line\n{access otherwise}', 'line\n{access end}'));
+    await p.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => window.draftEditor.text), src);
+    await p.close();
+  });
   await check('the preview menu closes on a click anywhere outside it, the strip beside its button included', async () => {
     const p = await fresh('A {access audience:reviewer}r{access otherwise}o{access end} z.\n');
     for (const where of ['.di-access-bar', '.di-article', '.di-tidy-host .cm-content', '.di-menubar']) {

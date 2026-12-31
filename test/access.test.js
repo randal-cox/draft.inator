@@ -761,3 +761,56 @@ test('a passage never closed: its marker says so and offers to end it, and later
   // Nothing after the marker yet: nothing to end, so no fix.
   assert.equal(findAccess('A.\n\n{access audience:reviewer}\n', HOST).problems[0].fix, null);
 });
+
+// Randal, 31 Dec 2026: a second {access otherwise} stayed bare text, with nothing on it saying what was wrong.
+test('a marker after {access otherwise} is a problem chip with its fixes, in a block, inline, or mixed', () => {
+  const A = '{access audience:reviewer}', O = '{access otherwise}', E = '{access end}', next = '\n\n## Method\n\n{access audience:editor}\nFor the editor.\n{access end}\n';
+  const fix = (src, f) => { assert.equal(src.slice(f.start, f.end), f.was); return src.slice(0, f.start) + f.replace + src.slice(f.end); };
+  const markers = s => (s.match(/\{access/g) || []).length;
+  for (const [name, src, want] of [
+    ['block', `X.\n\n${A}\nr\n${O}\no\n${O}${next}`, `X.\n\n${A}\nr\n${O}\no\n${E}${next}`],
+    ['mixed', `X.\n\n${A}r${O} o\n${O}${next}`, `X.\n\n${A}r${O} o\n${E}${next}`],
+    ['never closed', `X.\n\n${A}\nr\n${O}\no\n${O}\n`, `X.\n\n${A}\nr\n${O}\no\n${E}\n`],
+    ['inline', `X ${A}r${O}o${O} z.\n`, `X ${A}r${O}o${E} z.\n`]]) {
+    const found = findAccess(src, HOST), chips = accessChips(src, found), at = src.lastIndexOf(O);
+    assert.equal(chips.length, markers(src), `${name}: a chip per marker, none bare text`);
+    const second = chips.find(c => c.from === at);
+    assert.match(second.problem, /A second \{access otherwise\}/, name);
+    assert.deepEqual(second.fixes.map(f => f.label), ['Change it to {access end}', 'Take this marker out'], name);
+    assert.equal(fix(src, second.fix), want, name);
+    assert.deepEqual(findAccess(want, HOST).problems, [], `${name}: fixed`);
+    for (const ctx of [P, R]) assert.throws(() => accessText(src, ctx, HOST), AccessError, `${name}: no copy until it is fixed`);
+  }
+  // Its passage is closed already: the second one is one too many.
+  const closed = `X.\n\n${A}\nr\n${O}\no\n${O}\no2\n${E}\n`, extra = accessChips(closed, findAccess(closed, HOST)).find(c => c.problem);
+  assert.deepEqual(extra.fixes.map(f => f.label), ['Take this marker out']);
+  assert.equal(fix(closed, extra.fix), `X.\n\n${A}\nr\n${O}\no\no2\n${E}\n`);
+  // An opener after otherwise: the passage before it was never ended.
+  const ran = `X.\n\n${A}\nr\n${O}\no\n\n{access audience:editor}\ne\n${E}\n`, opener = accessChips(ran, findAccess(ran, HOST)).find(c => c.problem);
+  assert.equal(opener.fix.label, 'End the passage before it');
+  assert.deepEqual(findAccess(fix(ran, opener.fix), HOST).problems, []);
+  assert.equal(accessText(fix(ran, opener.fix), P, HOST).includes('e\n'), false);
+});
+
+// Randal, 31 Dec 2026: a step printed in the terminal as "{access, then Enter" was typed as printed, comma and all.
+test('a stray comma or semicolon after {access is a typo with its fix, over a line break too, and shows no wording', () => {
+  for (const [typo, meant] of [['{access,\naudience:reviewer}', '{access audience:reviewer}'], ['{access; audience:reviewer}', '{access audience:reviewer}'], ['{access, audience:reviewer}', '{access audience:reviewer}']]) {
+    const src = `A ${typo}one{access otherwise}two{access end} z.\n`, chips = accessChips(src, findAccess(src, HOST));
+    assert.match(chips[0].problem, /Did you mean \{access audience:reviewer\}\?/, typo);
+    assert.equal(chips.length, 3, `${typo}: a chip per marker`);
+    for (const ctx of [P, R]) assert.doesNotMatch(resolveAccess(src, ctx, HOST).text, /one|two|\{access/, typo);
+    const f = chips[0].fix, fixed = src.slice(0, f.start) + f.replace + src.slice(f.end);
+    assert.equal(f.replace, meant);
+    assert.deepEqual(findAccess(fixed, HOST).problems, []);
+    assert.equal(accessText(fixed, P, HOST), 'A two z.\n');
+  }
+});
+
+test('no chip over a marker still being typed, at any letter: it would take in the words after it', () => {
+  for (const whole of ['{access,\naudience:reviewer}', '{access:otherwise}', '{Access audience:reviewer}', '{access\naudience:reviewer}']) {
+    for (let k = 1; k < whole.length; k++) {
+      const src = `Before ${whole.slice(0, k)} the rest of the line.\nMore.\n`;
+      assert.deepEqual(accessChips(src, findAccess(src, HOST)), [], JSON.stringify(whole.slice(0, k)));
+    }
+  }
+});

@@ -1357,7 +1357,10 @@ problems.
   still ends it). Before, a line break inside a marker was a `syntax` problem, and the wording after that marker could
   be shown in the preview to every reader (copies, print, and export were refused). Now a marker that can't be read
   and has no quoted wording is left out with everything to its `{access end}` in the paragraph. `unclosed` problems
-  carry a fix, `{ label, start, end, replace, was, form: 'close' }`, and a `mixed` one may too. Four new shared cases.
+  carry a fix, `{ label, start, end, replace, was, form: 'close' }`, and a `mixed` one may too; an `order` problem carries
+  `fixes` of form `order` (end the passage there, or take the marker out). A comma or semicolon after `{access` is a
+  `near-miss`, as a colon is, and a typo's wording is left out to its `{access end}` in the paragraph. Four new shared
+  cases.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store

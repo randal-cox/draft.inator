@@ -2407,6 +2407,7 @@ export function mountEditor(root, options = {}) {
     if (source.value.slice(fix.start, fix.end) !== fix.was) throw new Error('the text there changed');
     const lead = fix.replace.length - fix.replace.trimStart().length;
     replaceAs('block', fix.start, fix.end, fix.replace, [lead, lead], { block: 'access' });
+    if (fix.said) return fix.said;
     if (fix.form === 'close') return 'Added {access end}: the passage ends after this paragraph.';
     return fix.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.';
   }
@@ -2530,7 +2531,7 @@ export function mountEditor(root, options = {}) {
     accessWordingSum.textContent = `Wording in this copy (${res.matches.length} ${res.matches.length === 1 ? 'passage' : 'passages'})`;
     accessWording.hidden = !res.matches.length;
     // Fixes of form are found in the text as it is (the preview's problems are read from the copy's own text).
-    const fixable = p => p.code === 'mixed' || p.code === 'unclosed';
+    const fixable = p => ['mixed', 'unclosed', 'order'].includes(p.code);
     const fixesHere = problems.some(fixable) ? findAccess(source.value, ACCESS).problems.filter(fixable) : [];
     accessProblemList.replaceChildren(...problems.map(p => {
       const msg = String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '').replace(/\.$/, '');

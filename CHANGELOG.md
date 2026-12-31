@@ -183,7 +183,9 @@
   Then Randal's try (31 Dec 2026). **A marker may be broken across lines** (data contract): `{access` and
   `audience:reviewer}` on two lines are one marker, as when text is copied from a terminal; a marker that can't be
   read no longer lets the preview show the wording after it. **A passage never closed** says so on its marker and
-  offers "End it after this paragraph"; the markers it ran into are problem chips, not bare text. The preview menu
+  offers "End it after this paragraph"; the markers it ran into are problem chips, not bare text, and so is a second
+  `{access otherwise}`, with the fix "Change it to {access end}".
+  `{access, …}` is a typo with its fix, as `{access: …}` is. The preview menu
   closes on a click anywhere outside it, the empty strip beside its button included.
 
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag

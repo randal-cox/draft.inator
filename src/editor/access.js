@@ -389,7 +389,7 @@ const INVISIBLES_ONLY = /[\u00ad\u200b-\u200f\u2028\u2029\u2060\ufeff]/g;
 function foldedMarker(f) {
   if (/^\{\s*access(?=[\s|}]|$)/.test(f)) return 'access';
   // A typo for a marker: `{access:otherwise}`, `{access-end}`, `{accessotherwise}`.
-  if (/^\{\s*access(?:[:=.-]|(?:otherwise|end|case)(?=[\s|}:]|$))/.test(f)) return 'typo';
+  if (/^\{\s*access(?:[:=.,;-]|(?:otherwise|end|case)(?=[\s|}:]|$))/.test(f)) return 'typo';
   if (/^\{\s*(?:\/\s*access|end\s+access)(?=[\s|}]|$)/.test(f)) return 'closer';
   const e = /^\{\s*(only|anonymous)(?=[\s|}]|$)|^\{\s*(otherwise|end\s+only)\s*\}/.exec(f);
   return e ? (e[1] || e[2].replace(/\s+/, ' ')) : null;
@@ -522,6 +522,22 @@ function closeAfter(text, line) {
   const end = paragraphEnd(text, from), was = text.slice(line.start, end);
   return { label: CLOSE_LABEL, start: line.start, end, was, replace: `${was.trimEnd()}\n{${TAG} end}`, form: 'close' };
 }
+// The fixes for a marker after {access otherwise} (`order`): a second {access otherwise} most likely meant {access end},
+// unless the passage's end comes next (then it is one too many); an opener there most likely starts a new passage.
+// `from` to `to` is the marker, or its whole line when it is on one of its own (`alone`).
+function orderFixes(text, from, to, kind, alone) {
+  const was = text.slice(from, to), end = `{${TAG} end}`;
+  if (kind !== 'otherwise') return { fixes: [{ label: 'End the passage before it', start: from, end: to, was, replace: alone ? `${end}\n\n${was}` : end + was, form: 'order', said: `Added ${end} before it: it starts a passage of its own.` }] };
+  const next = NEXT_MARKER.exec(text.slice(to)), lineTo = alone && text[to] === '\n' ? to + 1 : to;
+  const change = { label: `Change it to ${end}`, start: from, end: to, was, replace: end, form: 'order', said: `Changed to ${end}.` };
+  const out = { label: 'Take this marker out', start: from, end: lineTo, was: text.slice(from, lineTo), replace: '', form: 'order', said: 'Took the marker out. Its wording stays, as part of the otherwise wording.' };
+  return { fixes: next && next[1] === 'end' ? [out] : [change, out] };
+}
+const NEXT_MARKER = new RegExp(`\\{${TAG}${GAP}+(${WITHIN}*?)${GAP}*\\}`);
+const order = (text, from, to, message, kind, alone) => {
+  const { fixes } = orderFixes(text, from, to, kind, alone);
+  return located(text, from, to, message, { code: 'order', fix: fixes[0], fixes });
+};
 // A passage whose markers are neither all inside one paragraph nor each on a line of its own (planPassages): an item
 // read as a block (so the Access dialog, the chips, and the copy treat it as one), `bad`, with its problem (`mixed`)
 // and fixes: { label, start, end, replace, was }, the first putting each marker on a line of its own, the second
@@ -537,7 +553,11 @@ function mixedPassage(text, planned, cat, verify = true) {
     const r = range(m), next = ms[k + 1];
     const part = next ? { start: m.alone ? Math.min(m.lineEnd + 1, range(next).start) : m.end, end: range(next).start } : null;
     if (m.kind === 'end') { close = r; return; }
-    if (m.kind === 'otherwise') { if (!otherwise) otherwise = { line: r, options: [], optionsAt: -1, part }; return; }
+    if (m.kind === 'otherwise') {
+      if (!otherwise) otherwise = { line: r, options: [], optionsAt: -1, part };
+      else problems.push(order(text, m.at, r.end, 'A second {access otherwise} in one passage.', 'otherwise', m.alone));
+      return;
+    }
     const raw = markerText(m);
     const inner = (m.alone ? BLOCK_LINE.exec(text.slice(m.lineStart, m.lineEnd))[1] : NATURAL.exec(raw)[1]).trim();
     const caseM = /^case\s*:\s*/.exec(inner), selSrc = caseM ? inner.slice(caseM[0].length) : inner;
@@ -678,7 +698,7 @@ function parseAccessLF(text, cat = null, verify = true) {
       inl.close = { start: at, end: nat.end }; inl.end = nat.end; inl.raw = text.slice(inl.start, nat.end);
       duplicates(inl); items.push(inl); inl = null; return;
     }
-    if (inl.options.some(o => o.otherwise)) problems.push(located(text, at, nat.end, nat.kind === 'otherwise' ? 'A second {access otherwise} in one passage.' : `${oneLine(text.slice(at, nat.end))} after {access otherwise}: the otherwise part comes last.`, { code: 'order' }));
+    if (inl.options.some(o => o.otherwise)) problems.push(order(text, at, nat.end, nat.kind === 'otherwise' ? 'A second {access otherwise} in one passage.' : `${oneLine(text.slice(at, nat.end))} after {access otherwise}: the otherwise part comes last.`, nat.kind, false));
     inl.options.push(naturalOption(nat, at));
   };
   // A passage that starts inside a paragraph ends there: one that runs on is left out to the paragraph's end.
@@ -717,12 +737,14 @@ function parseAccessLF(text, cat = null, verify = true) {
     if (!head && foldWord === 'typo') {
       // A typo for a marker (`{access:otherwise}`): a near miss, with what it most likely means.
       const alone = !fenced[li] && text.slice(lineStart, i).trim() === '' && /\}[ \t]*$/.test(line.normalize('NFKC'));
-      const rest = fold.replace(/^\{\s*access[:=.-]*\s*/, '').replace(/[|}][\s\S]*$/, '').replace(/[:\s]+$/, '').trim();
+      const rest = fold.replace(/^\{\s*access[:=.,;-]*\s*/, '').replace(/[|}][\s\S]*$/, '').replace(/[:\s]+$/, '').replace(/\s+/g, ' ').trim();
       const meant = `{${TAG} ${rest || '…'}}`;
       const opener = alone && rest !== 'otherwise' && rest !== 'end';
       const end = alone ? lineEnd : markerEnd(i);
+      // An opener inside a line: the wording after it, to its {access end} in the paragraph, is left out with it.
+      const stop = !alone && !inl && rest !== 'otherwise' && rest !== 'end' && END_MARKER.exec(text.slice(end, paragraphEnd(text, end)));
       problems.push(located(text, i, end, `This looks like an access marker with a typo. Did you mean ${meant}?`,
-        { code: 'near-miss', meant, omit: { start: alone ? lineStart : i, end: opener ? endLike(i) : end, block: alone } }));
+        { code: 'near-miss', meant, omit: { start: alone ? lineStart : i, end: opener ? endLike(i) : stop ? end + stop.index + stop[0].length : end, block: alone } }));
       i = (opener ? endLike(i) : end) - 1; continue;
     }
     if (!head && (foldWord === TAG || foldWord === 'closer')) {
@@ -795,7 +817,7 @@ function parseAccessLF(text, cat = null, verify = true) {
       const caseM = /^case\s*:\s*/.exec(inner);
       if (!caseM && inner === 'otherwise') {
         if (!block) problems.push(located(text, i, markEnd, '{access otherwise} with no {access …} line before it.', { code: 'orphan', omit: { start: lineStart, end: markEnd, block: true } }));
-        else if (block.otherwise) problems.push(located(text, i, markEnd, 'A second {access otherwise} in one passage.', { code: 'order' }));
+        else if (block.otherwise) problems.push(order(text, i, markEnd, 'A second {access otherwise} in one passage.', 'otherwise', true));
         else { endPart(lineStart); block.otherwise = { line: lineR, options, optionsAt }; }
       } else if (!caseM && inner === 'end') {
         if (!block) {
@@ -819,7 +841,7 @@ function parseAccessLF(text, cat = null, verify = true) {
         else if (reserved) problems.push(located(text, i, markEnd, `“${reserved}” is part of the grammar, not a condition or a value: write {access case: …}, {access otherwise}, or {access end}.`, { code: 'reserved' }));
         // Inside an open block, a new {access …} line starts its next case (with or without `case:`).
         if (block && !block.otherwise) { endPart(lineStart); block.cases.push(kase); }
-        else if (block) problems.push(located(text, i, markEnd, `${oneLine(text.slice(i, markEnd))} after {access otherwise}: the otherwise part comes last.`, { code: 'order' }));
+        else if (block) problems.push(order(text, i, markEnd, `${oneLine(text.slice(i, markEnd))} after {access otherwise}: the otherwise part comes last.`, 'select', true));
         else block = { kind: 'block', start: lineStart, cases: [kase], otherwise: null, close: null };
       }
       i = markEnd - 1; continue;
@@ -1442,7 +1464,7 @@ export function accessChips(text, found = findAccess(text)) {
   const withProblem = c => {
     const p = own(c.from, c.to);
     if (!p) return c;
-    return { ...c, bad: true, problem: p.message, fix: p.fix || null, title: `Problem: ${p.message}${p.fix ? ` Click for the fix: ${p.fix.label}.` : ' Click to change it.'}` };
+    return { ...c, bad: true, problem: p.message, fix: p.fix || null, ...(p.fixes?.length && { fixes: p.fixes }), title: `Problem: ${p.message}${p.fix ? ` Click for the fix: ${p.fix.label}.` : ' Click to change it.'}` };
   };
   for (const it of found.items) {
     if (it.kind === 'inline' && it.natural) {
@@ -1511,12 +1533,15 @@ export function accessChips(text, found = findAccess(text)) {
   // A marker that is a problem of its own, outside any passage (a typo such as {access:otherwise}, a stray end): a
   // problem chip on its one line, with its fix where there is one (the marker it most likely means).
   for (const p of problems) {
-    // A marker inside a passage never closed (`nested`, or an end or otherwise there) is one too, never bare text.
+    // A marker inside a passage never closed (`nested`, or an end or otherwise there), or after
+    // its {access otherwise} (`order`), is one too, never bare text.
     const marker = NATURAL.exec(text.slice(p.start, p.end))?.[0].length === p.end - p.start;
-    if (!(['near-miss', 'orphan'].includes(p.code) || (marker && ['nested', 'syntax'].includes(p.code))) || !(p.end > p.start) || (!marker && text.slice(p.start, p.end).includes('\n'))) continue;
+    if (!(['near-miss', 'orphan'].includes(p.code) || (marker && ['nested', 'syntax', 'order'].includes(p.code))) || !(p.end > p.start) || (!marker && !p.meant && text.slice(p.start, p.end).includes('\n'))) continue;
+    // Not while it is being typed: a chip over an unfinished marker would take in the words after it, and the cursor.
+    if (!text.slice(p.start, p.end).trimEnd().normalize('NFKC').endsWith('}')) continue;
     if (out.some(c => p.start < c.to && p.end > c.from)) continue;
-    const fix = p.meant ? { label: `Change it to ${p.meant}`, start: p.start, end: p.end, replace: p.meant } : null;
-    out.push({ from: p.start, to: p.end, kind: 'access-syntax', fixed: true, bad: true, problem: p.message, fix, text: `⚠ ${oneLine(text.slice(p.start, p.end))}`,
+    const fix = p.meant ? { label: `Change it to ${p.meant}`, start: p.start, end: p.end, replace: p.meant } : p.fix || null;
+    out.push({ from: p.start, to: p.end, kind: 'access-syntax', fixed: true, bad: true, problem: p.message, fix, ...(p.fixes?.length && { fixes: p.fixes }), text: `⚠ ${oneLine(text.slice(p.start, p.end))}`,
       title: `Problem: ${p.message}${fix ? ` Click for the fix: ${fix.label}.` : ''}` });
   }
   return out.sort((a, b) => a.from - b.from);

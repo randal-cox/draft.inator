@@ -2165,6 +2165,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-access-dialog .di-access-cond { border: 0; padding: 0; margin: .3rem 0; display: flex; flex-wrap: wrap; gap: .2rem .8rem; }
 .di-access-dialog .di-access-cond legend { font-weight: 600; font-size: .85rem; padding: 0; margin-bottom: .15rem; }
 .di-access-dialog .di-access-choice { display: inline-flex; align-items: center; gap: .3rem; }
+.di-access-dialog button + .di-access-choice { margin-left: 1rem; }   /* “Something for everyone else”, beside Add a case */
 .di-access-dialog .di-access-row { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .4rem 0; }
 .di-access-dialog .di-access-explain { margin: .4rem 0; padding-left: 1.1rem; font-size: .86rem; }
 .di-access-dialog .di-access-now { font-weight: 600; }
