@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`./bin/serve <number>` prints text to paste on a line of its own** (Randal, 31 Dec 2026): in what to look for, a
+  long snippet starts in the first column and is never wrapped, so a copy of it has no added line breaks or spaces, and
+  a shorter piece of code is never broken across lines. Tests: `test/serve.test.js`.
 - **`./bin/serve` and `npm run demo` no longer stop at "Port 4321 is in use"** (Randal, 30 Dec 2026). A server still
   running for the same folder is asked to stop, and the new one takes its place; when another program has the port, the
   next free one is used, and it says so. A port you name (`PORT=4322`, `npm run demo -- 4322`) is used or refused, never
