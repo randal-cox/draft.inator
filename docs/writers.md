@@ -633,9 +633,11 @@ this appears.
   nothing from anyone: it's a way to see a copy, not to protect one. Your own tools (the text, Versions, Who wrote
   what, comments, Export → Markdown, and Find's **This text**) keep showing everything.
 - **Write a passage:** select the words and choose Insert → Access…. Tick who reads them (any of the values you tick
-  for one condition, and all the conditions you tick: Reviewer or Editor, *and* Print), and, if you like, what
-  everyone else reads instead. **Add a case** gives a second group different wording; the first case that matches a
-  reader wins. The dialog shows what it will write, and a sentence for each case. In Tidy view the passage is a chip
+  for one condition, and all the conditions you tick: Reviewer or Editor, *and* Print), and type what they
+  read. **Add a case** gives a second group different wording (the first case that matches a reader wins); tick
+  **Everyone else** in one for all other readers. A case folds to one line when you go on to another; click it to open
+  it again. If the dialog can't save yet, a red box shows what is missing. **What it writes** opens to show the
+  markers, and a sentence for each case. In Tidy view the passage is a chip
   that names who reads it (“Access: Audience Reviewer · Medium Print”); click it to change it.
 - **As written:** a phrase is `{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"}`. A longer
   passage puts `{access audience:reviewer,editor medium:print}` on a line of its own before it and `{access end}` after

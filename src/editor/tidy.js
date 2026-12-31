@@ -29,11 +29,13 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
  * @param {boolean} [options.spellcheck=true]  Ask the browser to check spelling (and, on phones, to correct and
  *   capitalize); setSpellcheck() changes it later.
+ * @param {(text: string, from: number, to: number, typed: string) => string|null} [options.typed]  With chips on, what
+ *   typing a quote mark or a backslash writes (an inline access passage's wording escapes it); null: as typed.
  */
 /** How long the pointer rests on a chip (or the cursor before it) before its tooltip shows, in milliseconds. */
 export const TIP_DELAY = 450;
 
-export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true }) {
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true, typed = null }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
@@ -47,11 +49,14 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
-    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain; }
+    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain && !!o.c.bad === !!this.c.bad && o.c.problem === this.c.problem; }
     toDOM() {
       const card = !!this.c.block;
       const span = document.createElement(card ? 'div' : 'span');
       span.className = 'di-tidy-chip di-tidy-' + this.c.kind + (card ? ' di-tidy-card' : '');
+      // A chip with a problem (an access marker the app can't read): drawn as one, and named so (its aria-label).
+      if (this.c.bad) span.classList.add('di-tidy-bad');
+      if (this.c.problem) span.classList.add('di-tidy-problem');
       if (card) {
         // A card is one thing to a screen reader: a picture of the block, named by its title.
         const inside = document.createElement('div');
@@ -267,6 +272,14 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
           return true;
         } })),
         keymap.of([...historyKeymap, ...defaultKeymap]),
+        // A quote mark or backslash typed where `typed` writes it otherwise (inside an inline access wording: \").
+        EditorView.inputHandler.of((v, from, to, text) => {
+          if (typeof typed !== 'function' || !/["\\]/.test(text) || !v.state.field(tidyOn)) return false;
+          const t = typed(v.state.doc.toString(), from, to, text);
+          if (t == null || t === text) return false;
+          v.dispatch({ changes: { from, to, insert: t }, selection: { anchor: from + t.length }, scrollIntoView: true, userEvent: 'input.type' });
+          return true;
+        }),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
@@ -417,7 +430,13 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     window.addEventListener('keydown', escape, true);
     announce(`Moving ${nameOf(drag.chip)}. Let go where it should go; Escape cancels.`);
   };
+  // A press on a chip that was let go somewhere else (over the toolbar, outside the window), or lost to a scroll or a
+  // switch of window, must not linger: the next ordinary click would be taken as its release and open the chip's form
+  // (#196, an Access opener under the line above it). A fresh press, a release outside the text, a canceled pointer,
+  // and the window losing focus each end a press that hasn't become a drag.
+  const stale = () => { if (drag && !drag.started) endDrag(); };
   view.contentDOM.addEventListener('pointerdown', e => {
+    if (drag && !drag.started) endDrag();
     if (drag || (e.button !== 0 && e.pointerType === 'mouse')) return;
     const el = e.target.closest && e.target.closest('.di-tidy-chip');
     if (!el || !view.state.field(tidyOn)) return;
@@ -450,6 +469,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     const d = drag;
     if (!d.started) {
       endDrag();
+      // A click is a press and a release on the same chip: let go anywhere else, it is the text's, not the chip's.
+      const on = e.target.closest && e.target.closest('.di-tidy-chip');
+      if (on !== d.el && !(on && d.el && !d.el.isConnected && Number(on.dataset.from) === d.chip.from)) return;
       // A click (or a tap): its form opens, as before.
       view.dispatch({ selection: { anchor: d.chip.from } });
       open(d.chip.from);
@@ -467,6 +489,12 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     announce(`Moved ${t.whole ? 'the whole box' : nameOf(d.chip)} ${whereNow(r.text, r)}.`);
   });
   view.contentDOM.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(); });
+  // The text is in a shadow root: a window listener sees its host as the target, so ask the event's path.
+  const outside = e => { if (drag && e.pointerId === drag.id && !(e.composedPath?.() || [e.target]).includes(view.contentDOM)) stale(); };
+  window.addEventListener('pointerup', outside, true);
+  window.addEventListener('pointercancel', outside, true);
+  window.addEventListener('blur', stale);
+  view.contentDOM.addEventListener('blur', stale);
 
   // No typewriter jump while a selection is being dragged out; once the button is let go, the caret's line is centered.
   view.contentDOM.addEventListener('mousedown', () => { tidyPointerDown = true; }, true);
@@ -644,6 +672,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     /** Take CodeMirror down: its own listeners on the document and window, and its observers (editor.destroy()). */
     destroy() {
       if (drag) endDrag();   // its Escape listener is on the window
+      window.removeEventListener('pointerup', outside, true);
+      window.removeEventListener('pointercancel', outside, true);
+      window.removeEventListener('blur', stale);
       clearTimeout(noteTimer); clearTimeout(tipTimer);
       document.removeEventListener('mouseup', tidyMouseUp);
       for (const k of Object.keys(listeners)) delete listeners[k];

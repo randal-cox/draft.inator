@@ -165,7 +165,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `spellcheck` | `false`: no spelling marks, autocorrect, or autocapitalize in the text (text box and Tidy view) | `true` |
 | `toolbar` | `{ items: [{ id, label, onClick, icon?, menu?, row?, group?, isEnabled?, … }] }`: buttons and menu items of yours (§13, "Your own buttons") | None |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
-| `access` | `{ conditions, defaultCondition?, forms?, identity?, findings? }`: your app's access conditions, and with them the Access bar, Insert → Access…, Download this copy, and Check what this copy reveals ([below](#access-conditions)) | None: a passage is a problem |
+| `access` | `{ conditions, defaultCondition?, forms?, documentValues?, identity?, findings? }`: your app's access conditions, and with them the preview control, Insert → Access…, Download this copy, and Check what this copy reveals ([below](#access-conditions)) | None: a passage is a problem |
 | `insert` | `{ access: false }`: no Insert → Access… | On |
 
 ### What `mountEditor` returns
@@ -498,7 +498,14 @@ mountEditor(el, { text, render, save,
   only those, and a passage in any other form (an imported page, say) keeps its bytes and is a located problem.
 - **`defaultCondition`** is the only thing the bare form binds to. Without it, `{access members}` is a problem that
   asks for `{access groups:members}`. A bare value that is also a condition's id is reported, never guessed.
-- **Enforcement is yours.** The Access bar is a view for the writer. To keep words from readers, select them on your
+- **`documentValues: true`** (default false) lets a document add values to your conditions in its front matter,
+  `access: { groups: [book-club] }`: values only, never a condition. The writer sees them in the preview control,
+  marked as the document's, and a value typed before it is added (`{access groups:book-club}`) offers a one-click
+  fix that writes the front matter. Document values only make copies; they never grant access on your server. A
+  documents app (docs.inator) is expected to allow it; a site whose groups are its members (cms.inator) is not. Your
+  own reader passes the same option to `renderArticle` (it reads the front matter of the text it is given), or calls
+  `withDocumentValues(conditions, frontMatter)` from `access.js` first.
+- **Enforcement is yours.** The preview control is a view for the writer. To keep words from readers, select them on your
   server or in your build, before they leave it: `renderArticle(text, { access: readerValues, conditions })`, or
   `resolveAccess` / `accessText` from `access.js` before your own Markdown renderer, with the reader's values already
   expanded (a set per condition). A passage with a problem is left out and listed; refuse to publish while any

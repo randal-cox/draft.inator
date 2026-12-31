@@ -488,7 +488,10 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
       const { page } = anon;
       await sampleAt(page, '');
       if (copy === 'reviewers') {
-        await page.locator('.di-access-bar select[data-condition="audience"]').selectOption('reviewer');
+        // The preview control: its button opens the panel with one select per condition.
+        await page.locator('.di-access-bar button.di-access-toggle').click();
+        await page.locator('.di-access-panel select[data-condition="audience"]').selectOption('reviewer');
+        await page.keyboard.press('Escape');
         assert.deepEqual(await page.evaluate(() => window.draftEditor.access), { audience: 'reviewer', medium: 'web' });
       }
       const n = await page.locator('.di-tidy-host .di-tidy-chip').count();
@@ -537,13 +540,17 @@ const focusName = page => page.evaluate(() => { let a = document.activeElement; 
     await page.evaluate(() => { window.draftEditor.access = { audience: 'reviewer' }; });
     await page.waitForTimeout(150);
     const ta = page.locator('textarea.di-source');
+    // On the passage's syntax, the passage's menu; in its wording, which is text (#203), the text's.
     const v = await ta.inputValue(), at = v.indexOf('An earlier study');
-    await ta.evaluate((t, at) => { t.focus(); t.setSelectionRange(at, at); }, at);
-    await page.waitForTimeout(150);   // the text box's scroll to the caret, before the menu
-    await page.keyboard.press('Shift+F10');
-    await menu(page).waitFor({ timeout: 2000 });
-    assert.equal(await menu(page).getAttribute('aria-label'), 'Actions for the access');
-    await page.keyboard.press('Escape');
+    for (const [where, want] of [[v.lastIndexOf('{access', at) + 3, 'Actions for the access'], [at + 3, 'Actions for the text']]) {
+      await ta.evaluate((t, at) => { t.focus(); t.setSelectionRange(at, at); }, where);
+      await page.waitForTimeout(150);   // the text box's scroll to the caret, before the menu
+      await page.keyboard.press('Shift+F10');
+      await menu(page).waitFor({ timeout: 2000 });
+      assert.equal(await menu(page).getAttribute('aria-label'), want);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+    }
     await page.waitForTimeout(150);
     const bb = await ta.boundingBox();
     await page.mouse.click(bb.x + 40, Math.min(bb.y + bb.height, page.viewportSize().height) - 30, { button: 'right' });

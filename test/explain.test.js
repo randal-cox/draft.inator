@@ -89,7 +89,8 @@ test('an access passage: the chips Tidy view draws carry the sentence, with the 
     { id: 'audience', label: 'Audience', values: [{ id: 'reviewer', label: 'Reviewer' }] }] };
   const t1 = '{access audience:reviewer:"An earlier study" | otherwise:"Our earlier study"} found it.\n';
   const inline = accessChips(t1, findAccess(t1, host));
-  assert.equal(inline.length, 1);
+  assert.equal(inline.length, 3, 'its syntax as three chips, its wordings text (#203)');
+  assert.ok(inline.every(c => c.explain === inline[0].explain));
   assert.equal(inline[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
   const t2 = '{access case: members}\nMembers read this.\n{access otherwise}\nOthers read this.\n{access end}\n';
   assert.deepEqual(accessChips(t2, findAccess(t2, host)).map(c => c.explain), ['Only readers whose group is Members see this passage.',

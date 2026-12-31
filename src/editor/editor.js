@@ -58,7 +58,7 @@ import { limitStatus, meterText, meterLines, limitCrossing } from './limits.js';
 import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
-import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, selectorWords } from './access.js';
+import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, withDocumentValues, addDocumentValue } from './access.js';
 import { checkReveals, hostFindings, accessRevision } from './reveals.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
@@ -173,6 +173,8 @@ export function bodyKind(body) {
  */
 export function renderArticle(text, options = {}) {
   const original = text = String(text ?? '');
+  // A document's own access values, when the app allows them (`documentValues`): read from its front matter.
+  if (options.conditions?.documentValues === true) options = { ...options, conditions: withDocumentValues(options.conditions, splitFrontMatter(text).frontMatter) };
   // What the reader's copy conceals (access.js, concealFor): every `conceal` of every value the reader has.
   const accessOn = options.access != null || options.conditions != null || hasAccess(text);
   const conceal = accessOn ? concealFor(options.access || {}, options.conditions) : new Set();
@@ -804,12 +806,15 @@ export function mountEditor(root, options = {}) {
   // Arrangement: the ways to lay out the panes, one chosen.
   const arrangeSub = layoutItems.length > 1 && submenu('Arrangement', [...layoutItems, sep(), layoutToggleItem].filter(Boolean));
   // Access (access.js; data contract, "Access conditions"): the app declares its conditions and their values
-  // (`access`), read once, here. The Access bar over the preview chooses one value per condition, the copy the
-  // preview shows: a view, never saved, never access control. Print, Pages, export, counts, Find's "This copy", and
+  // (`access`), read once, here. The preview control ("Previewing: Public · Web page ▾") chooses one value per
+  // condition, the copy the preview shows: a view, never saved. Print, Pages, export, counts, Find's "This copy", and
   // Tools → Check what this copy reveals follow it; the writer's own tools (the text, Versions, Who wrote what,
   // comments, Export → Markdown) keep the exact source. Insert → Access… offers only the app's `forms`.
-  const ACCESS = o.access && typeof o.access === 'object' ? o.access : null;
-  const CAT = accessCatalog(ACCESS);
+  // With `documentValues: true`, a document may add values to the app's conditions in its front matter
+  // (`access: { audience: [bob] }`): ACCESS and CAT are then the app's declaration with them (syncAccess).
+  const ACCESS_APP = o.access && typeof o.access === 'object' ? o.access : null;
+  const DOC_VALUES = ACCESS_APP?.documentValues === true;
+  let ACCESS = ACCESS_APP, CAT = accessCatalog(ACCESS), accessFm = null;
   const ACCESS_ON = CAT.declared;
   // The bar's values: each condition's declared default, or its first value.
   const view = {};
@@ -818,6 +823,20 @@ export function mountEditor(root, options = {}) {
   const viewConceal = () => (ACCESS_ON ? concealFor(viewContext(), CAT) : new Set());
   const viewKey = () => JSON.stringify(view);
   const viewLabel = () => [...CAT.conditions.values()].map(c => `${c.label}: ${c.values.get(view[c.id])?.label || view[c.id]}`).join(' · ');
+  // The document's own values, read again when its front matter changes: true when they did.
+  function syncAccess() {
+    if (!DOC_VALUES) return false;
+    let fm;
+    try { fm = fields ? frontMatter : splitFrontMatter(source.value).frontMatter; } catch { return false; }   // still being built
+    if (fm === accessFm) return false;
+    accessFm = fm;
+    ACCESS = withDocumentValues(ACCESS_APP, fm);
+    CAT = accessCatalog(ACCESS);
+    // A value the document no longer adds: back to the condition's default.
+    for (const c of CAT.conditions.values()) if (!c.values.has(view[c.id])) view[c.id] = c.default?.[0] || [...c.values.keys()][0];
+    drawAccessPicks();
+    return true;
+  }
   // The commands (commands.js): each Format and Insert command is defined once, and the Format and Insert menus, the
   // two rows of buttons, and the context menu's Format ▸ and Insert ▸ are all drawn from its one layout, so their order
   // and groups can't drift apart. What this editor offers: the blocks the page loaded, math, and the host's `insert`.
@@ -871,7 +890,7 @@ export function mountEditor(root, options = {}) {
   // own id, and the first time another tab of the document is heard, the writer is told once (versions-extras.js).
   const docName = o.storageKey || versionsKey;
   let thisTab = docName ? tabId() : null;
-  // With access conditions, Markdown is the exact source (every passage); HTML and PDF are the Access bar's copy.
+  // With access conditions, Markdown is the exact source (every passage); HTML and PDF are the preview control's copy.
   const EXPORT_LABELS = { markdown: ACCESS_ON ? 'Markdown, the exact source (.md)' : 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
   // Revert (revert.js): File → Revert to last save, and Revert to a named version ▸, whose items are drawn from the
   // store's named versions (refreshRevert, below); a host function is one item, Revert…, called instead.
@@ -1061,7 +1080,11 @@ export function mountEditor(root, options = {}) {
   const TEXT_LABEL = textLabel(o.textLabel);
   const source = o.tidy?.codemirror
     ? tidySource(o.tidy.codemirror, { label: TEXT_LABEL, chips: tidyChips, open: at => openChip(at),
-      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: (text, tidyOn) => tidyOn ? commentMarksIn(text) : [...(commentMarksIn(text) || []), ...typographicMarks(text)], spellcheck: o.spellcheck !== false })
+      announce: msg => announce(msg), tidy: store.get('tidy') !== '0', marks: (text, tidyOn) => tidyOn ? commentMarksIn(text) : [...(commentMarksIn(text) || []), ...typographicMarks(text)], spellcheck: o.spellcheck !== false,
+      // Typed inside an inline access passage's wording (shown as text, #203): a quote mark or backslash is escaped, so
+      // the wording reads back as typed and never ends early.
+      typed: (text, from, to, t) => (hasAccess(text) && findAccess(text, ACCESS).items.some(it => it.kind === 'inline' && !it.bad
+        && it.options.some(op => op.quoted && from >= op.valueStart && to <= op.valueEnd)) ? t.replace(/["\\]/g, '\\$&') : null) })
     : el('textarea', { class: 'di-source', spellcheck: o.spellcheck === false ? 'false' : 'true', 'aria-label': TEXT_LABEL });
   // Spelling (the spellcheck option, editor.setSpellcheck): the browser's spelling marks, and on phones autocorrect and
   // autocapitalize, on or off together, in the text box and in Tidy view alike.
@@ -1101,29 +1124,70 @@ export function mountEditor(root, options = {}) {
   // ring stood a gap outside the button's border, doubled, where no ring should be (Randal, 26 Dec 2026).
   // And a dialog's radios and checkboxes (Randal, 26 Dec 2026: a square ring round a round radio after a click): the
   // ring, round for a radio, only from the keyboard (editor.css).
-  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button, input[type=radio], input[type=checkbox])');
+  // The preview control's selects are the dialogs' selects (#203), so they take the same ring.
+  const dialogControl = t => t instanceof Element && t.matches('.di-editor dialog.di-dialog :is(select, button, input[type=radio], input[type=checkbox]), .di-editor .di-access-panel select');
   listen(document, 'focusin', e => { if (dialogControl(e.target)) e.target.classList.toggle('di-ring', keyed); }, true);
   listen(document, 'pointerdown', e => { if (dialogControl(e.target)) e.target.classList.remove('di-ring'); }, true);
   listen(document, 'keydown', e => {
     if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
-  // Which copy the preview shows, when it isn't the first (the public one): a banner that can't be missed (not printed).
-  // The Access bar (with the app's access conditions): one dropdown per condition, the copy the preview shows; a
-  // note that a view isn't access control, and the passages that can't be read. Never printed, never saved.
+  // The preview control (with the app's access conditions; Randal, 30 Dec 2026): one compact button above the
+  // preview, "Previewing: Public · Web page ▾", which opens a small panel with one labelled select per condition, in
+  // the app's order and with its labels (a document's own values in a group of their own), then "Wording in this
+  // copy" and the passages that can't be read. A view, never printed, never saved.
   const accessSelects = new Map();
-  const accessNote = el('p', { class: 'di-access-note', role: 'status', 'aria-live': 'polite' });
-  const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar', role: 'group', 'aria-label': 'Access: which copy the preview shows' }, [
-    el('strong', { class: 'di-access-title', text: 'Access' }),
-    ...[...CAT.conditions.values()].map(c => {
-      const id = `di-access-${c.id}-${Math.random().toString(36).slice(2, 8)}`;
-      const sel = el('select', { id, 'data-condition': c.id }, [...c.values.values()].map(v => el('option', { value: v.id, text: v.label })));
+  const accessRand = Math.random().toString(36).slice(2, 8);
+  const accessToggleText = el('span', { class: 'di-access-toggle-text' });
+  const accessToggle = el('button', { type: 'button', class: 'di-access-toggle', 'aria-expanded': 'false', 'aria-controls': `di-access-panel-${accessRand}` },
+    [accessToggleText, el('span', { class: 'di-access-caret', 'aria-hidden': 'true', text: '▾' })]);
+  // A status line only while a passage can't be read (said once, politely), under the button, panel open or not.
+  const accessTrouble = el('p', { class: 'di-access-status', role: 'status', 'aria-live': 'polite', hidden: true });
+  // Two disclosures in the panel (#197): the wording this copy reads, one terse line per passage (a click goes to it),
+  // and the passages that can't be read, without the rewritings (which could quote the other wording). Each scrolls
+  // on its own, and keyboard users can scroll it.
+  const accessWordingList = el('ol', { class: 'di-access-list', tabindex: '0', 'aria-label': 'Wording in this copy' });
+  const accessWordingSum = el('summary', { text: 'Wording in this copy' });
+  const accessWording = el('details', { class: 'di-access-more di-access-wording', hidden: true }, [accessWordingSum, accessWordingList]);
+  const accessProblemList = el('ol', { class: 'di-access-list', tabindex: '0', 'aria-label': 'Passages that can’t be read' });
+  const accessProblemSum = el('summary', { text: 'Passages that can’t be read' });
+  const accessProblemBox = el('details', { class: 'di-access-more di-access-problems', hidden: true }, [accessProblemSum, accessProblemList]);
+  const accessPicks = el('div', { class: 'di-access-picks' });
+  const accessPanel = el('div', { class: 'di-access-panel', id: `di-access-panel-${accessRand}`, role: 'group', 'aria-label': 'Which copy the preview shows', hidden: true },
+    [accessPicks, accessWording, accessProblemBox]);
+  const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar' }, [accessToggle, accessTrouble, accessPanel]) : null;
+  function drawAccessPicks() {
+    if (!accessBar) return;
+    accessSelects.clear();
+    accessPicks.replaceChildren(...[...CAT.conditions.values()].map(c => {
+      const id = `di-access-${c.id}-${accessRand}`;
+      const opt = v => el('option', { value: v.id, text: v.label });
+      const app = [...c.values.values()].filter(v => !v.document), mine = [...c.values.values()].filter(v => v.document);
+      const sel = el('select', { id, 'data-condition': c.id }, [...app.map(opt), mine.length ? el('optgroup', { label: 'Added by this document' }, mine.map(opt)) : null].filter(Boolean));
       sel.value = view[c.id];
       sel.addEventListener('change', () => setView({ [c.id]: sel.value }));
       accessSelects.set(c.id, sel);
-      return el('span', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), sel]);
-    }),
-    accessNote]) : null;
+      return el('div', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), sel]);
+    }));
+  }
+  function accessToggleLabel() {
+    const words = [...CAT.conditions.values()].map(c => { const v = c.values.get(view[c.id]); return `${v?.label || view[c.id]}${v?.document ? ' (this document)' : ''}`; }).join(' · ');
+    accessToggleText.textContent = `Previewing: ${words}`;
+    accessToggle.setAttribute('aria-label', `Previewing the copy for ${viewLabel()}. Choose another copy`);
+  }
+  function openAccessPanel(open) {
+    if (!accessBar || open === !accessPanel.hidden) return;
+    accessPanel.hidden = !open;
+    accessToggle.setAttribute('aria-expanded', String(open));
+    accessBar.classList.toggle('di-access-open', open);
+  }
+  if (accessBar) {
+    drawAccessPicks();
+    accessToggle.addEventListener('click', () => openAccessPanel(accessPanel.hidden));
+    // Escape closes it, back on the button; a click elsewhere closes it too, the empty strip beside the button included.
+    accessBar.addEventListener('keydown', e => { if (e.key === 'Escape' && !accessPanel.hidden) { e.preventDefault(); e.stopPropagation(); openAccessPanel(false); accessToggle.focus(); } });
+    listen(document, 'pointerdown', e => { if (!accessPanel.hidden && !accessPanel.contains(e.target) && !accessToggle.contains(e.target)) openAccessPanel(false); }, true);
+  }
   // Focusable by a click (not in the Tab order), so the zoom keys know the preview is the pane meant.
   const readPane = el('div', { class: 'di-pane di-read', tabindex: '-1' }, [accessBar, preview].filter(Boolean));
   // Setup guidance for the host, shown only where citations are on (shownBlocks) and not yet formatted (render).
@@ -1161,7 +1225,7 @@ export function mountEditor(root, options = {}) {
   const writePane = el('div', { class: 'di-pane di-write' }, [sourceBox]);
   const findBar = EDIT.find === true ? createFindDialog({ el, source, replace: (a, b, t) => replace(a, b, t), ranges: findRanges, tidyOn: () => !!source.tidyOn, announce: msg => announce(msg),
     preview, anchor: () => writePane.getBoundingClientRect(),
-    // Search in: This copy, the Access bar's (access.js), found in the text where it holds the same words.
+    // Search in: This copy, the preview control's (access.js), found in the text where it holds the same words.
     copy: ACCESS_ON ? () => resolveAccess(source.value, viewContext(), ACCESS) : null,
     versions: EDIT.findInVersions === true ? async (query, compiled) => { await openVersions({ focus: false }); versionsPanel?.findIn(query, compiled); } : null }) : null;
   const panes = el('div', { class: 'di-panes' }, [writePane, readPane]);
@@ -1435,7 +1499,7 @@ export function mountEditor(root, options = {}) {
   }
   function countWords(settings = docSettings(), selection = null) {
     let counted = !hasComments(source.value) ? source.value : selection ? blankComments(source.value) : stripComments(source.value);
-    // The whole text is counted as the preview's copy reads it ({access …} passages chosen for the Access bar), so the
+    // The whole text is counted as the preview's copy reads it ({access …} passages chosen for the preview control), so the
     // status line, Tools → Count…, and the limit meter count the words that copy has. A selection counts as written.
     if (!selection && hasAccess(counted)) counted = resolveAccess(counted, viewContext(), ACCESS).text;
     return wordCount(counted, settings, { selection, references: referencesShown(), figure: figure ? figure.pattern : null, cite: cite ? cite.pattern : null, names: docNames(settings) });
@@ -1572,6 +1636,7 @@ export function mountEditor(root, options = {}) {
     }
     // Access passages: an inline one is one chip (a citation inside it is part of its wording); a block's marker
     // lines are chips, and what's between them stays text with its own chips.
+    syncAccess();
     out.push(...accessChips(text, findAccess(text, ACCESS)));
     // In order, none overlapping: a chip that starts inside one already kept is left out.
     let reach = -1;
@@ -1608,6 +1673,9 @@ export function mountEditor(root, options = {}) {
     const ca = COMMENTS_ON && findComments(full()).anchors.find(a => a.open.start === at || a.close?.start === at);
     if (ca) { source.setSelectionRange(at, at); openComment(ca.id); return; }
     if (COMMENT_ONLY) return;
+    // An access marker with a problem of its own (a typo, a value the app doesn't declare): its problem and its fix.
+    const ach = ACCESS_ON && hasAccess(source.value) ? accessChips(source.value, findAccess(source.value, ACCESS)).find(c => c.problem && at >= c.from && at < c.to) : null;
+    if (ach) { source.setSelectionRange(at, at); openAccessFixDlg(ach, passageAt(at)); return; }
     const pass = passageAt(at);
     if (pass) { source.setSelectionRange(at, at); openAccessDlg(pass); return; }
     const bx = findBoxes(source.value, { presets: BOX_PRESETS }).boxes.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
@@ -1826,6 +1894,8 @@ export function mountEditor(root, options = {}) {
   }
   function render() {
     clearTimeout(renderTimer);
+    // The document's own access values changed (its front matter): Tidy view's chips follow.
+    if (syncAccess() && source.tidy) source.refresh?.();
     const started = performance.now();
     // cite.inator's citation panel, as on the site, when the host has loaded it (citation-inspector.mjs and .css);
     // otherwise each citation's reference shows as a plain tooltip.
@@ -2276,8 +2346,10 @@ export function mountEditor(root, options = {}) {
     'focus-mode': () => setFocusMode(!focusMode),
     // Prose only, for Grammarly: markers, math, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
-      const { openProofread } = await import('./proofread.js');
-      openProofread({ el, root, text: source.value, at: source.selectionStart, chips: chipsIn(source.value), getText: () => source.value,
+      const { openProofread, accessForProofread } = await import('./proofread.js');
+      // With access passages, the copy the preview control shows (#195): its wording is prose to change in its sentence.
+      const access = ACCESS_ON && hasAccess(source.value) ? accessForProofread(resolveAccess(source.value, viewContext(), ACCESS)) : null;
+      openProofread({ el, root, text: source.value, at: source.selectionStart, chips: chipsIn(source.value), getText: () => source.value, access, copyLabel: access ? viewLabel() : null,
         replace: (a, b, t, sel) => replaceAs('proofread', a, b, t, sel, {}), announce, focus: () => source.focus() });
     },
     grammarly: () => setGrammarly(grammarlyItem.getAttribute('aria-checked') !== 'true'),
@@ -2300,7 +2372,7 @@ export function mountEditor(root, options = {}) {
     const v = source.value, found = blocks(v), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
     return findBreaks(v, found.inCode).find(p => at >= p.start && at <= p.end && !inBlock(p.start, p.end)) || null;
   }
-  // ---------- Access passages, the Access bar, copies, and Check what this copy reveals (access.js, reveals.js) ----------
+  // ---------- Access passages, the preview control, copies, and Check what this copy reveals (access.js, reveals.js) ----------
   // The passage at the cursor: an inline one it's in, or a block whose marker line it's on.
   function passageAt(at) {
     const v = source.value;
@@ -2314,6 +2386,48 @@ export function mountEditor(root, options = {}) {
   async function openAccessDlg(passage) {
     const { openAccessDialog } = await import('./access-dialog.js');
     openAccessDialog(accessBridge(), passage, ACCESS, ACCESS_ON ? viewContext() : null);
+  }
+  async function openAccessFixDlg(chip, passage) {
+    const { openAccessFix } = await import('./access-dialog.js');
+    openAccessFix(accessBridge(), chip, {
+      edit: passage ? () => openAccessDlg(passage) : null,
+      apply: fix => {
+        if (fix.addValues) return addDocumentValues(fix.addValues);
+        if (fix.was != null) return applyPassageFix(fix);
+        // Only while the marker is still as it was when the chip was drawn.
+        if (`⚠ ${source.value.slice(fix.start, fix.end).replace(/\s*\n\s*/g, ' ').trim()}` !== chip.text) throw new Error('the text there changed');
+        replace(fix.start, fix.end, fix.replace, [fix.replace.length, fix.replace.length]);
+        return `Changed to ${fix.replace}.`;
+      }
+    });
+  }
+  // A passage's fix of form (`mixed`: each marker on a line of its own, or its paragraphs joined), only while the
+  // passage is still as it was read. The cursor goes to its first marker. One Undo step.
+  function applyPassageFix(fix) {
+    if (source.value.slice(fix.start, fix.end) !== fix.was) throw new Error('the text there changed');
+    const lead = fix.caret ?? fix.replace.length - fix.replace.trimStart().length;
+    replaceAs('block', fix.start, fix.end, fix.replace, [lead, lead], { block: 'access' });
+    if (fix.said) return fix.said;
+    if (fix.form === 'close') return 'Added {access end}: the passage ends after this paragraph.';
+    return fix.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.';
+  }
+  // The one-click fix "Add bob as an audience in this document" (with `documentValues`): the values go in the
+  // document's front matter (`access:`), never silently; they make copies only, never grant access on a server.
+  function addDocumentValues(list) {
+    if (!DOC_VALUES) throw new Error('this app doesn’t let a document add its own values');
+    const add = fm => list.reduce((x, v) => addDocumentValue(x, v.condition, v.value), fm);
+    if (fields) {
+      frontMatter = add(frontMatter);
+      drawPanel(); changed('details');
+    } else {
+      const old = splitFrontMatter(source.value).frontMatter, next = add(old);
+      const at = source.selectionStart + next.length - old.length;
+      replace(0, old.length, next);
+      source.setSelectionRange(at, at);
+    }
+    render();
+    const said = list.map(v => v.value).join(' and ');
+    return `Added ${said} to this document’s access values (its front matter).`;
   }
   // The app's identity terms (`access.identity()`: { names, sites, terms }), and the page's front matter values.
   const identityNow = () => { try { return (typeof ACCESS?.identity === 'function' ? ACCESS.identity() : null) || {}; } catch { return {}; } };
@@ -2336,12 +2450,12 @@ export function mountEditor(root, options = {}) {
       known: { names: [].concat(ident.names || []).length, sites: [].concat(ident.sites || []).length, terms: [].concat(ident.terms || []).length }
     });
   }
-  // File → Download this copy (.md): the Access bar's copy, the body only (front matter and comments left out).
+  // File → Download this copy (.md): the preview control's copy, the body only (front matter and comments left out).
   function downloadCopy() {
     feed.flush();
     const r = accessCopy(full(), viewContext(), ACCESS);
     if (r.problems.length) {
-      saved.textContent = `This copy wasn’t made: ${r.problems.length === 1 ? 'an access passage can’t' : `${r.problems.length} access passages can’t`} be read (the Access bar and Tools → Check what this copy reveals list ${r.problems.length === 1 ? 'it' : 'them'}). Saving still keeps the exact text.`;
+      saved.textContent = `This copy wasn’t made: ${r.problems.length === 1 ? 'an access passage can’t' : `${r.problems.length} access passages can’t`} be read (the preview control and Tools → Check what this copy reveals list ${r.problems.length === 1 ? 'it' : 'them'}). Saving still keeps the exact text.`;
       announce(saved.textContent); return;
     }
     const tag = Object.values(view).join('-');
@@ -2352,11 +2466,11 @@ export function mountEditor(root, options = {}) {
     if (!hasAccess(source.value) && !CAT.problems.length) return false;
     const n = resolveAccess(source.value, viewContext(), ACCESS).problems.length;
     if (!n) return false;
-    saved.textContent = `${what} not made: ${n === 1 ? 'an access passage can’t' : `${n} access passages can’t`} be read, so this copy could hold the wrong words. Fix ${n === 1 ? 'it' : 'them'} first (the bar over the preview says where). Saving still keeps the exact text.`;
+    saved.textContent = `${what} not made: ${n === 1 ? 'an access passage can’t' : `${n} access passages can’t`} be read, so this copy could hold the wrong words. Fix ${n === 1 ? 'it' : 'them'} first ("Previewing: …" over the preview says where). Saving still keeps the exact text.`;
     announce(saved.textContent);
     return true;
   }
-  // Change the Access bar's values (one or more conditions); the preview, counts, and Pages follow.
+  // Change the preview control's values (one or more conditions); the preview, counts, and Pages follow.
   function setView(next, quiet) {
     for (const [k, v] of Object.entries(next)) {
       const c = CAT.conditions.get(k);
@@ -2365,18 +2479,75 @@ export function mountEditor(root, options = {}) {
       const sel = accessSelects.get(k);
       if (sel && sel.value !== v) sel.value = v;
     }
+    if (accessBar) accessToggleLabel();
     root.dataset.access = Object.entries(view).map(([k, v]) => `${k}:${v}`).join(' ');
     render();
     if (!quiet) announce(`Preview: ${viewLabel()}.`);
   }
+  // A passage's wording as a reader would read it, for "Wording in this copy": chips as their labels ({cite …} as
+  // "Bell 1992"), Markdown taken out (headings, emphasis, links, images, lists, quotes), on one line, cut short.
+  function readableWording(t) {
+    let w = String(t || '');
+    const chips = chipsIn(w).filter(c => c.to > c.from).sort((a, b) => b.from - a.from);
+    for (const c of chips) w = w.slice(0, c.from) + (c.text || String(c.title || '').split(/\. (?:Click|Enter)/)[0] || '') + w.slice(c.to);
+    w = w.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+      .replace(/^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/gm, '').replace(/(\*\*|__|\*|_|~~|`)(?=\S)([\s\S]*?\S)\1/g, '$2')
+      .replace(/<[^>]+>/g, '').replace(/\\([\\`*_{}\[\]()#+\-.!|"])/g, '$1').replace(/\s+/g, ' ').trim();
+    return w.length > 60 ? w.slice(0, 59).trimEnd() + '…' : w;
+  }
   function showAccess(r) {
     if (!accessBar) return;
+    syncAccess();
+    accessToggleLabel();
     const problems = r.access || [];
-    const hide = viewConceal();
-    const first = problems[0];
-    const trouble = problems.length ? ` ${problems.length === 1 ? 'One access passage' : `${problems.length} access passages`} can’t be read and ${problems.length === 1 ? 'is' : 'are'} left out (first: ${first.line ? `line ${first.line}, ` : ''}${first.message}). Print and export wait until ${problems.length === 1 ? 'it is' : 'they are'} fixed.` : '';
-    accessNote.textContent = `A view, not access control: anyone with the source can read every passage. ${hide.size ? `This copy conceals ${[...hide].join(', ')}. ` : ''}Your own tools (the text, Versions, Who wrote what, comments, Export → Markdown) show everything.${trouble}`;
-    accessBar.classList.toggle('di-access-trouble', problems.length > 0);
+    const n = problems.length;
+    accessTrouble.textContent = n ? `${n === 1 ? 'One passage' : `${n} passages`} can’t be read and ${n === 1 ? 'is' : 'are'} left out; print and export wait until ${n === 1 ? 'it is' : 'they are'} fixed.` : '';
+    accessTrouble.hidden = !n;
+    accessBar.classList.toggle('di-access-trouble', n > 0);
+    // The control shows only for a page with passages or problems (#197); the copy it chose stays chosen meanwhile.
+    const any = hasAccess(source.value) || n > 0 || CAT.problems.length > 0;
+    accessBar.hidden = !any;
+    if (!any) openAccessPanel(false);
+    const res = any && hasAccess(source.value) ? resolveAccess(source.value, viewContext(), ACCESS) : { matches: [] };
+    const lineAt = at => source.value.slice(0, Math.max(0, at)).split('\n').length;
+    // One line per passage, a button that goes to it in the text:
+    //   Line 3: “An earlier study” because audience is Reviewer
+    //   Line 14: nothing shown, because no case matched and there is no otherwise
+    // `words` is the line's text, or its parts (strings and nodes: the quoted wording in its highlight).
+    const goLine = (at, words) => {
+      const b = el('button', { type: 'button', class: 'di-access-go' }, words);
+      b.addEventListener('click', () => { openAccessPanel(false); source.focus(); source.setSelectionRange(at, at); announce(`Line ${lineAt(at)}.`); });
+      return el('li', {}, [b]);
+    };
+    accessWordingList.replaceChildren(...res.matches.map(({ item, choice }) => {
+      const words = readableWording(choice.option ? choice.option.value : choice.part ? source.value.slice(choice.part.start, choice.part.end) : '');
+      const because = choice.because || String(choice.why || '').replace(/\.$/, '');
+      const at = `Line ${lineAt(item.start)}: `;
+      if (choice.kind === 'omitted') return goLine(item.start, `${at}left out, because ${because}`);
+      if (choice.kind === 'none' || !words) return goLine(item.start, `${at}nothing shown, because ${because}`);
+      // What this copy fills in, in a highlight (Randal, 30 Dec 2026: the color goes here, never in the preview).
+      return goLine(item.start, [at, '“', el('span', { class: 'di-access-words', text: words }), `” because ${because}`]);
+    }));
+    accessWordingSum.textContent = `Wording in this copy (${res.matches.length} ${res.matches.length === 1 ? 'passage' : 'passages'})`;
+    accessWording.hidden = !res.matches.length;
+    // Fixes of form are found in the text as it is (the preview's problems are read from the copy's own text).
+    const fixable = p => ['mixed', 'unclosed', 'order'].includes(p.code);
+    const fixesHere = problems.some(fixable) ? findAccess(source.value, ACCESS).problems.filter(fixable) : [];
+    accessProblemList.replaceChildren(...problems.map(p => {
+      const msg = String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '').replace(/\.$/, '');
+      if (!Number.isInteger(p.start)) return el('li', { text: msg });
+      const li = goLine(p.start, `${p.line ? `Line ${p.line}: ` : ''}${msg}`);
+      // A passage of mixed form, or never closed: its fix, here as on its chip and in the Access dialog.
+      const fix = fixable(p) && (fixesHere.find(q => q.message === p.message && q.line === p.line) || fixesHere.find(q => q.message === p.message))?.fix;
+      if (fix?.was != null) {
+        const b = el('button', { type: 'button', class: 'di-access-fix-go', text: fix.label });
+        b.addEventListener('click', () => { openAccessPanel(false); try { announce(applyPassageFix(fix)); } catch (e) { announce(`Not changed: ${e?.message || e}`); } source.focus(); });
+        li.append(' ', b);
+      }
+      return li;
+    }));
+    accessProblemSum.textContent = `${n === 1 ? 'One passage' : `${n} passages`} can’t be read`;
+    accessProblemBox.hidden = !n;
   }
   // The box the cursor is in (its opening or end line, or its text): the last thing Edit opens, so a citation or a
   // figure inside a box opens first.
@@ -3813,7 +3984,7 @@ export function mountEditor(root, options = {}) {
     const list = contextMenuItems(ctx, [...contextItems.list().map(i => ({ ...i, when: () => i.when(publicCtx), run: () => i.run(publicCtx) })),
       ...CTX.items.map(i => ({ ...i, host: true, when: () => i.when(publicCtx), run: () => i.run(api, publicCtx) }))]);
     if (!list.length) return false;
-    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note', nbsp: 'non-breaking space', space: 'space', 'line-break': 'line break', 'thin-space': 'thin space', 'thin-nbsp': 'thin non-breaking space', 'soft-hyphen': 'soft hyphen', 'nb-hyphen': 'non-breaking hyphen' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
+    const what = ctx.kind === 'chip' ? `the ${({ 'box-end': 'box', display: 'equation', math: 'equation', ref: 'cross-reference', 'footnote-def': 'footnote’s note', nbsp: 'non-breaking space', space: 'space', 'line-break': 'line break', 'thin-space': 'thin space', 'thin-nbsp': 'thin non-breaking space', 'soft-hyphen': 'soft hyphen', 'nb-hyphen': 'non-breaking hyphen', 'access-syntax': 'access', 'access-escape': 'access' })[ctx.chip.kind] || ctx.chip.kind}` : ctx.kind === 'selection' ? 'the selection' : 'the text';
     // Items and submenus (Format ▸, Insert ▸, Break ▸), drawn as the menubar's are: a submenu with makeSub, an item
     // with a check (Heading 2 ✓) as a menuitemradio or menuitemcheckbox, its check where the icon would be.
     const ctxSubs = [], byId = new Map();
@@ -5506,12 +5677,12 @@ export function mountEditor(root, options = {}) {
     setLayout,
     /**
      * The article's body as a copy for a reader: `context`, a value or values per condition ({ audience: 'reviewer' });
-     * default, the Access bar's. Front matter and comments are not included. Throws an AccessError (with `problems`,
+     * default, the preview control's. Front matter and comments are not included. Throws an AccessError (with `problems`,
      * each located by line and column) when an access passage can't be read, rather than give a copy that may hold the
      * wrong words.
      */
     accessText(context) { feed.flush(); return accessCopyText(full(), context || viewContext(), ACCESS); },
-    /** The Access bar's values ({ audience: 'reviewer', medium: 'web' }), or null without access conditions. Setting
+    /** The preview control's values ({ audience: 'reviewer', medium: 'web' }), or null without access conditions. Setting
      * some or all of them changes the preview; a condition or value the app doesn't declare throws a RangeError. */
     get access() { return ACCESS_ON ? { ...view } : null; },
     set access(v) { if (!ACCESS_ON) throw new RangeError('This editor has no access conditions (the access option).'); setView(v || {}, true); },

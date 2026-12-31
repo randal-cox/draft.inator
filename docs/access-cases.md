@@ -35,6 +35,10 @@ catalog, then the copy that reader gets and the problems found.
 - **`conceal`** (when present): what the copy must conceal, sorted.
 - **`saved`** and **`export`** (when present): saving keeps the exact source, problems and all, and the export is
   `refused` while any problem remains.
+- **`reveals`** (when present): rules draft's "Check what this copy reveals" must find for that copy (`footnote`).
+  It is draft's own check; another host may skip it.
+- **Line endings**: a source with CR or CRLF endings expects a copy with the same endings. Problems are located as
+  in the same text with LF endings.
 
 ## Running them
 
@@ -49,7 +53,23 @@ without a declared default; context values a host doesn't declare; near-miss mar
 invisible character) and invisible characters in selectors; code spans and fences; footnotes defined outside a
 passage, and a note left out while its marker stays; a hidden figure that a `{ref}` still points at; a hidden table;
 a passage inside a figure's alt text; unclosed and nested passages; earlier spellings; restrictive concealment; an
-unknown concealment kind; and a save with an access error followed by a refused export.
+unknown concealment kind; a save with an access error followed by a refused export; full-width braces and a
+full-width closing brace; stray closers (`{end access}`, `{/access}`, `{/access studio}`); an unknown option on a
+block opener; CR and CRLF line endings; earlier spellings in another case; `\{access …}` as literal text; a footnote
+used inside a passage but defined outside it; bare-form twins (host `groups`) of the block cases; and the natural
+form (host `people`, with Randal's one-line example for a reviewer, for bob, and for everyone else; a passage inside a
+sentence; empty wording; an end on a line of its own closing an inline passage; `case:` inline; a second opener
+starting a block's next case; an inline passage that runs past its paragraph; a case after otherwise; an orphan end
+that leaves the passage before it out; a typo, `{access:otherwise}`; an inline passage inside a block; and the
+in-between states of turning an inline passage into a block: markers inside one paragraph, however its lines are
+broken, are inline, markers each on a line of their own a block, and anything else is `mixed`); and markers
+broken across lines (host `people`).
+
+**Blank lines may differ between hosts.** The cases give draft's layout byte for byte: a block's marker lines go
+with their line endings, and a block that shows nothing takes one of the blank lines around it. A host that renders
+Markdown itself may keep or drop a blank line differently and still be right, since Markdown reads one blank line
+and several alike. Such a host can compare with runs of blank lines folded to one; the words, their order, and the
+problems must still match exactly.
 
 Changing a case changes the shared contract: add cases freely, but change an expected result only with the other
 hosts, recorded in the data contract.

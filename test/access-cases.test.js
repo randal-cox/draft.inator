@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { resolveAccess, accessText, AccessError } from '../src/editor/access.js';
+import { resolveAccess, accessText, AccessError, findAccess } from '../src/editor/access.js';
+import { checkReveals } from '../src/editor/reveals.js';
 
 const file = JSON.parse(fs.readFileSync(new URL('./fixtures/access-cases.json', import.meta.url), 'utf8'));
 
@@ -31,6 +32,18 @@ for (const c of file.cases) {
     if ('saved' in c) {
       assert.equal(c.saved, c.source, 'saving keeps the exact source, problems and all');
       assert.equal(c.export, c.problems.length ? 'refused' : 'allowed');
+    }
+    // Draft's own check (Check what this copy reveals), where the case names the rules it must find.
+    if (c.reveals) {
+      const rules = new Set(checkReveals(c.source, { context: c.context, host }).findings.map(f => f.rule));
+      for (const r of c.reveals) assert.ok(rules.has(r), `the check finds ${r}`);
+    }
+    // Line endings: a CR or CRLF text gives the copy, problems, and offsets of the same text with LF endings.
+    if (c.source.includes('\r')) {
+      const lf = resolveAccess(c.source.replace(/\r\n?/g, '\n'), c.context, host);
+      assert.equal(r.text.replace(/\r\n?/g, '\n'), lf.text);
+      assert.deepEqual(r.problems.map(p => [p.code, p.line, p.column]), lf.problems.map(p => [p.code, p.line, p.column]));
+      for (const it of findAccess(c.source, host).items) assert.equal(c.source.slice(it.start, it.end), it.raw, 'offsets are in the text as written');
     }
     // A second pass over a copy with no problems changes nothing.
     if (!c.problems.length) assert.equal(resolveAccess(c.text, c.context, host).text, c.text);
