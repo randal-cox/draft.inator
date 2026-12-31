@@ -991,9 +991,9 @@ keyword isn't `cite` passes `{ cite: citePattern('ref-cite') }`; `codeFinder(tex
 `editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
 event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
 `renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is built
-as the Access bar (below), a preview setting, never access control, and only with the app's access conditions.
+as the preview control (below), a preview setting, never access control, and only with the app's access conditions.
 
-## Access conditions and the Access bar
+## Access conditions and the preview control
 
 Text for some readers only is written `{access …}` (the data contract, "Access conditions", has the grammar). **The
 app declares the conditions; draft responds** (Randal, 26 Dec 2026): mountEditor's `access` option lists each
@@ -1012,18 +1012,51 @@ mountEditor(root, {
     ],
     defaultCondition: 'audience',                      // the bare form {access reviewer}
     forms: ['block', 'inline', 'case', 'qualified', 'bare'],
+    documentValues: false,                             // true: a document may add values (below)
     identity: () => ({ names: ['Ada Lovelace'], sites: ['example.org/lovelace-lab'] }),
     findings: async copy => []                         // the app's own: [{ message, start, end }] in copy.text
   }
 });
 ```
 
-- **The Access bar** above the preview: one dropdown per condition, starting at each condition's default (or its
-  first value). It is a view, never saved with the page, and its note says so: anyone with the source can read every
-  passage. Print, Pages, File → Export → HTML, File → Download this copy (.md), the status line, Tools → Count…, the
-  limit meter, and Find's **This copy** follow it. While a passage can't be read, the bar turns to a warning saying
-  where, the passage is left out of the preview, and Print, Export → HTML, and the download refuse. Saving keeps the
-  exact source. `editor.access` reads or sets the bar's values.
+- **Writing a passage** (Randal, 30 Dec 2026): the natural form works inside a paragraph and on lines of its own.
+  On one line, `{access audience:reviewer}this is reviewer text{access audience:bob}some stuff for bob{access
+  otherwise}for everyone else{access end}`; inside a sentence, `The study {access audience:reviewer}found{access
+  otherwise}we found{access end} a small effect.`; and as a block, each marker on a line of its own. A new
+  `{access …}` inside an open passage starts its next case (`case:` is still read). A passage that starts inside a
+  paragraph ends in it, or it is a located problem. The quoted form (`{access audience:reviewer:"…" | otherwise:"…"}`)
+  is still read, and kept as written; Insert → Access… and the one-click fixes write the natural form. A typo such as
+  `{access:otherwise}` is a problem: "Did you mean {access otherwise}?"
+- **The preview control** above the preview: one compact button, **Previewing: Public · Web page ▾** (the chosen
+  value of each condition, in the app's order). It opens a small panel with one labelled select per condition, in a
+  grid that grows a row per condition (labels and order from the app's declaration; a document's own values in a
+  group of their own, "Added by this document"), then the two disclosures below. The selects are the dialogs'
+  (Document settings, Compare), and the button is the editor's own. Escape, or a click elsewhere, closes the panel.
+  It is a view, never saved with the page and never printed. Print, Pages, File → Export → HTML, File → Download this
+  copy (.md), the status line, Tools → Count…, the limit meter, and Find's **This copy** follow it. While a passage
+  can't be read, the button turns to a warning, a line under it says so, the passage is left out of the preview, and
+  Print, Export → HTML, and the download refuse. Saving keeps the exact source. `editor.access` reads or sets its
+  values. The control shows only for a page with passages or problems (#197). In the panel, two disclosures, one
+  terse line per passage, each a button that puts the cursor on that line in the text: **Wording in this copy**
+  (`Line 3: “An earlier study” because audience is Reviewer`, `Line 14: nothing shown, because no case matched and
+  there is no otherwise`), its wording as a reader reads it (a citation as its chip's words, Markdown such as `##`,
+  emphasis, and link syntax taken out); and **Passages that can't be read** (`Line 9: …`, without the rewritings,
+  which could quote the other wording). Each list scrolls on its own and from the keyboard. Choosing a copy is not
+  access control: anyone with the source can read every passage, and the editor doesn't say otherwise in its own UI
+  (Randal, 30 Dec 2026, took the ⓘ note out).
+- **Document values** (`access.documentValues: true`; default false): a document may add values to the app's
+  conditions in its front matter, `access: { audience: [reviewer-2, bob] }` (or the same as a block map). They show in
+  the preview control, marked as this document's, and in its copies and exports. Values only: a condition the app
+  doesn't declare is a problem with the declaration, and every copy waits until it is fixed. A value the document
+  hasn't added yet (`{access audience:bob}`) is a problem chip whose fix, **Add bob as an audience in this document**,
+  writes the front matter (nothing is added silently). Without the option, such a value stays a problem and no fix
+  is offered. Document values only make copies; they never grant access on a host's server.
+- **The preview is exactly the copy** (Randal, 30 Dec 2026): no tint, underline, or tooltip marks the wording a
+  passage chose, in the preview or in Pages. The color is in the panel instead: in **Wording in this copy**, each
+  line's quoted wording is in a highlight (`di-access-words`, the look's accent mixed into the panel's background, so
+  the ink keeps at least 4.5:1 in light and dark; `Mark` in forced colors), so the list shows what each copy fills in.
+  (An earlier draft of #203 had `renderArticle` take an editor-only `accessMarks` option; it is gone, and
+  `resolveAccess` takes no options.)
 - **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
   **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
   comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
@@ -1034,16 +1067,39 @@ mountEditor(root, {
   (`{author}` in headers and footers), `front-matter`, and `field:<name>`. A reader with several values gets every
   concealment any of them asks for. Draft hides only what it holds; real concealment is the host's job where the copy
   is made (its server or its build).
-- **Tidy view:** an inline passage is one chip naming who reads what (“Access: Audience Reviewer “An earlier study” ·
-  otherwise “Our earlier study””); a block's marker lines are chips (“Access: Audience Reviewer or Editor · Medium
-  Print”, “Or …”, “Otherwise”, “End of access passage”), and its text stays text with its own chips. Each chip's
-  description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens the Access dialog.
+- **Tidy view:** every marker is a chip, inline ones included, and the wording between them is ordinary text,
+  editable in place, so spelling, Grammarly, and Proofread read it. In the natural form, `{access audience:reviewer}`
+  reads “Access: Audience Reviewer”, a later one “or Audience Bob”, then “otherwise” and “end”. A marker with a
+  problem of its own (a typo, a value the app doesn't declare, a stray end) is a problem chip, drawn in the error
+  color with a solid edge; a click opens its problem and its one-click fix where there is one (the marker a typo most
+  likely means, or Add bob as an audience in this document). In the quoted form, only the syntax around the wordings
+  is chips (#203): `{access audience:reviewer:"` reads “Access:
+  Audience Reviewer “”, `" | otherwise:"` reads “” or otherwise “”, and `"}` reads “””. Those chips can't be moved
+  (that would break the passage). An escape in a wording (`\"`, `\\`, `\{`, `\}`) is a small chip drawn as the
+  character it reads as, so a quote mark in the wording is never taken for its end, and a quote mark or backslash
+  typed in a wording is written escaped (`\"`, `\\`), so it reads back as typed. Nothing else is rewritten: the chips are
+  only how the source is drawn. A quoted passage that can't be read stays one chip. A block's marker lines are chips
+  (“Access: Audience Reviewer or Editor · Medium Print”, “Or …”, “Otherwise”, “End of access passage”), and its text
+  stays text with its own chips. Each chip's description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens
+  the Access dialog.
 - **Insert → Access…** (a command in `commands.js`, `needs: 'access'`, menu only; `insert: { access: false }` leaves it
-  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**; what everyone else
-  reads (otherwise); what it writes; a sentence per case; and which case the bar's copy gets (`explainMatch`). It
-  offers only the app's `forms` (inline or block; several cases; the bare spelling for the default condition).
+  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**. **Everyone else** is a
+  choice beside the main condition's values, and means `{access otherwise}`: it is alone in its case, in one case only,
+  written last, and there is no separate section for it. Each case is a disclosure: going to another case (Add a case,
+  or opening one) folds the others that have no problem to a line such as “Case 1 · Reviewer: An earlier study”, never
+  while typing. **What it writes** (with a sentence per case, and which case the bar's copy gets, `explainMatch`) is
+  folded until opened. It offers only the app's `forms` (inline or block; several cases; the bare spelling for the
+  default condition).
   Changing a passage keeps the bytes of everything it didn't change, and keeps terms the app doesn't declare as
-  written. **Take the passage out** leaves the otherwise wording as ordinary text.
+  written. **Take the passage out** leaves the otherwise wording as ordinary text. When it can't save, a red box is
+  round the choices or the wording to blame, with what to do in it (“Tick who reads this”), one thing at a time; those
+  controls are `aria-invalid` and described by the message, and a folded case says it in its header. Only a problem no
+  case is to blame for is said beside Save. Save stays pressable (`aria-disabled`) and takes focus to the message. What it checks: a case
+  with no value ticked (or a selector as written that can't be read); a case for the same readers as an earlier one,
+  or only readers an earlier one already takes (never shown); no wording anywhere; inline wording that is more
+  than a phrase; several cases where the app accepts none; and, last, that what it would
+  write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
+  that could be written, marked as such with the reason, or nothing and the reason.
 - **Tools → Check what this copy reveals…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
   lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
   `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by
@@ -1053,7 +1109,7 @@ mountEditor(root, {
   (`field:<name>`); and `{ref …}`s and footnotes the copy would leave pointing at nothing. The app's `findings(copy)`
   are asked for the same copy and listed under “Found by the app”. Every finding is bound to the text and the bar's
   values it was made for (`accessRevision`): one made for an older revision is dropped, and a fix on a changed text is
-  refused. Each is a suggestion: Go to it, a one-click fix (`{access audience:reviewer:"[Author]" | otherwise:"…"}`, a
+  refused. Each is a suggestion: Go to it, a one-click fix (`{access audience:reviewer}[Author]{access otherwise}…{access end}`, a
   section as a block that copy leaves out, or a rewritten spelling), or Dismiss.
 - **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
   out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
@@ -2066,9 +2122,14 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
 - **Nothing guessed.** If a kept piece is deleted, copied, moved, or changed, that box is marked at once and is not
   written back; **Restore this paragraph** puts it back as it was. Done asks once more before leaving with marked
   boxes, then writes the rest. **Discard changes** leaves without writing.
+- **Access passages** (#195): with the app's access conditions, Proofread shows the copy the preview control shows. An
+  inline passage's wording for that copy is prose in its sentence, its markers and other wordings non-editable
+  marks kept exactly; what is typed there is written quoted (`"`, `\`, and braces escaped). A block's parts that
+  copy doesn't read aren't shown, so a reviewer copy has no author branch. Choose another copy in the bar to proofread
+  its wording. Without access conditions, a passage is one kept piece, as before.
 - Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
   into a page (no data-contract change).
-- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`).
 
 ## Importing a Word file
 

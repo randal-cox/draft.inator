@@ -216,10 +216,12 @@ const header = headerBox || hostBox || note;
 // window.draftEditor: the editor's API for hosts, to try in the console, for example
 //   draftEditor.on('change', e => console.log(e.source, e.text.length)); draftEditor.on('provenance', console.log)
 // The demo's access conditions. Nothing about them is draft's own: a real app passes its own, from its own data.
+// documentValues: a document may add its own values in its front matter (access: { audience: [bob] }), as docs.inator
+// is expected to allow; they make copies only, never access on a server.
 const demoAccess = sample === 'members'
-  ? { defaultCondition: 'groups', forms: ['block', 'bare'],
+  ? { defaultCondition: 'groups', forms: ['block', 'bare'], documentValues: true,
       conditions: [{ id: 'groups', label: 'Group', default: 'everyone', values: [{ id: 'everyone', label: 'Everyone' }, { id: 'members', label: 'Members' }] }] }
-  : { defaultCondition: 'audience',
+  : { defaultCondition: 'audience', documentValues: true,
       conditions: [
         { id: 'audience', label: 'Audience', default: 'public', values: [{ id: 'public', label: 'Public' },
           { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] }, { id: 'editor', label: 'Editor' }] },

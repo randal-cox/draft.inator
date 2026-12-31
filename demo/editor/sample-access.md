@@ -1,6 +1,6 @@
 # Masks and the speaking voice: a small study
 
-{access audience:reviewer:"An earlier study [withheld]" | otherwise:"Our earlier study (Lovelace and Hopper 2024)"} found that a mask changes how a line is said. This paper asks {comment id:a1b2}whether the change lasts{comment end | id:a1b2} once the mask comes off.
+{access audience:reviewer}An earlier study [withheld]{access otherwise}Our earlier study (Lovelace and Hopper 2024){access end} found that a mask changes how a line is said. This paper asks {comment id:a1b2}whether the change lasts{comment end | id:a1b2} once the mask comes off.
 
 Ada Lovelace ran the sessions with twelve volunteers. In our previous work we counted the lines; here we time them.
 

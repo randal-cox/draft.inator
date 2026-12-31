@@ -47,8 +47,13 @@ const isTagLine = line => { const t = line.trim(); return t[0] === '{' && tagEnd
 /**
  * The blocks of prose in an article, each with its pieces: prose (shown as written) and kept (shown as a word).
  * @param {string} text  The article's Markdown (front matter, if any, is left out).
- * @param {{ chips?: Array<{ from: number, to: number, kind?: string, text?: string }> }} [options]
+ * @param {{ chips?: Array<{ from: number, to: number, kind?: string, text?: string }>,
+ *   access?: { hide?: Array<[number, number]>, inline?: Array<{ start: number, end: number, value: [number, number]|null }> } }} [options]
  *   chips: what the editor's Tidy view shows for each marker ("(Bell 1992)", "Eq. 2"), used as the kept words.
+ *   access: one reader's copy (#195). `hide`: stretches that copy leaves out (the parts of a block it doesn't read),
+ *   left out of the view. `inline`: each inline passage, with the wording that copy reads ([start, end) of the value
+ *   inside its quotes) or null: that wording is prose, edited in its sentence; the rest of the passage (its markers
+ *   and the other wordings) is kept exactly. What is typed there is written quoted (`"`, `\`, and braces escaped).
  * @returns {Array<Block>}
  *
  * A Block is { kind: 'paragraph'|'heading'|'item'|'note', level, quote, start, end, prose, kept }, where prose has one
@@ -56,7 +61,9 @@ const isTagLine = line => { const t = line.trim(); return t[0] === '{' && tagEnd
  * { from, to, text, map } (map[i] is the source position of shown character i; map[text.length] === to). A kept piece
  * is { from, to, source, show, mark, what }: show is the word it reads as ('' for a mark, which Grammarly doesn't read).
  */
-export function proseBlocks(text, { chips = [] } = {}) {
+export function proseBlocks(text, { chips = [], access = null } = {}) {
+  const hide = access?.hide || [];
+  const hidden = (a, z) => hide.some(([x, y]) => a < y && z > x);
   const offset = splitFrontMatter(text).frontMatter.length;
   const inCode = codeFinder(text);
   const math = findMath(text, inCode);
@@ -73,6 +80,7 @@ export function proseBlocks(text, { chips = [] } = {}) {
   const fenced = fenceMarks(lines.map(l => l.text));
   for (const [i, line] of lines.entries()) {
     if (line.start < skipTo) continue;
+    if (hide.length && hidden(line.start, Math.max(line.end, line.start + 1))) { close(); continue; }
     const L = line.text;
     if (fenced[i] === 'open') { close(); continue; }
     if (fenced[i]) continue;
@@ -111,14 +119,14 @@ export function proseBlocks(text, { chips = [] } = {}) {
   close();
   const out = [];
   for (const b of blocks) {
-    const built = buildBlock(text, b, chips, math);
+    const built = buildBlock(text, b, chips, math, access?.inline || []);
     if (built && built.prose.some(p => /[\p{L}\p{N}]/u.test(p.text))) out.push(built);
   }
   return out;
 }
 
 // The kept pieces of one block, then its prose between them. Returns null if a kept piece runs outside the block.
-function buildBlock(text, b, chips, math) {
+function buildBlock(text, b, chips, math, inline = []) {
   const { start, end } = b, s = text.slice(start, end);
   const taken = new Uint8Array(s.length), kept = [];
   const free = (a, z) => { for (let i = a; i < z; i++) if (taken[i]) return false; return a < z; };
@@ -129,13 +137,25 @@ function buildBlock(text, b, chips, math) {
     return true;
   };
   let outside = false;
+  // An inline access passage: the wording this copy reads is prose; its markers and other wordings are marks.
+  const quoted = [], natural = [];
+  for (const a of inline) {
+    if (a.end <= start || a.start >= end) continue;
+    if (a.start < start || a.end > end) { outside = true; break; }
+    if (a.value) {
+      keep(a.start - start, a.value[0] - start, '', 'access', true);
+      keep(a.value[1] - start, a.end - start, '', 'access', true);
+      (a.natural ? natural : quoted).push(a.value);
+    } else keep(a.start - start, a.end - start, '', 'access', true);
+  }
   for (const c of chips) {
     if (c.to <= start || c.from >= end) continue;
     if (c.kind === 'link' || c.kind === 'link-open') continue;   // a link's marks are found below, its words prose
     if (c.from < start || c.to > end) { outside = true; break; }
     const what = c.kind || 'marker';
     const show = c.text ? String(c.text) : what === 'display' ? '(equation)' : what === 'math' ? mathWord(text.slice(c.from, c.to)) : '(…)';
-    keep(c.from - start, c.to - start, show, what === 'display' ? 'math' : what);
+    // An inline access passage's syntax chips are marks: its wordings, between them, are prose (#203).
+    keep(c.from - start, c.to - start, show, what === 'display' ? 'math' : what, what === 'access-syntax');
   }
   for (const m of math) {
     if (m.end <= start || m.start >= end) continue;
@@ -200,7 +220,27 @@ function buildBlock(text, b, chips, math) {
     prose.push({ from: at, to: k.from, text: shown, map });
     at = k.to;
   }
-  return { kind: b.kind, level: b.level, quote: b.quote, start, end, prose, kept };
+  return { kind: b.kind, level: b.level, quote: b.quote, start, end, prose, kept, quoted, natural };
+}
+
+/**
+ * One reader's copy, as proseBlocks' `access` option, from resolveAccess's result (src/editor/access.js) for that
+ * reader: the wording each inline passage reads, and the stretches the copy leaves out (block parts it doesn't read,
+ * passages with a problem, and what a problem outside any passage leaves out). Pure.
+ */
+export function accessForProofread(resolved) {
+  const hide = [], inline = [];
+  for (const { item, choice } of resolved?.matches || []) {
+    if (item.kind === 'inline') {
+      const o = choice?.option;
+      inline.push({ start: item.start, end: item.end, value: o ? [o.valueStart, o.valueEnd] : null, natural: !!item.natural });
+      continue;
+    }
+    const parts = [...item.cases.map(c => c.part), item.otherwise?.part].filter(Boolean);
+    for (const p of parts) if (p !== choice?.part && p.end > p.start) hide.push([p.start, p.end]);
+  }
+  for (const p of resolved?.problems || []) if (p.omit) hide.push([p.omit.start, p.omit.end]);
+  return { hide, inline };
 }
 
 // Inline math reads as itself when it's a short plain name ($n$), else as "(math)".
@@ -256,7 +296,14 @@ export function blockEdits(block, got) {
   block.prose.forEach((p, k) => {
     const now = norm(got.gaps[k].replace(/[\u200b\ufeff]/g, ''));
     if (now === norm(p.text)) return;
-    for (const h of diff(p.text, now)) edits.push({ start: p.map[h.a0], end: p.map[h.a1], text: now.slice(h.b0, h.b1) });
+    for (const h of diff(p.text, now)) {
+      const e = { start: p.map[h.a0], end: p.map[h.a1], text: now.slice(h.b0, h.b1) };
+      // Typed inside an access passage's quoted wording: written so it reads back as typed.
+      if ((block.quoted || []).some(([a, z]) => e.start >= a && e.end <= z)) e.text = e.text.replace(/[\\"{}]/g, '\\$&');
+      // In a natural passage's wording (between markers), only a brace: it could start a marker.
+      else if ((block.natural || []).some(([a, z]) => e.start >= a && e.end <= z)) e.text = e.text.replace(/[{}]/g, '\\$&');
+      edits.push(e);
+    }
   });
   return { edits };
 }
@@ -293,7 +340,7 @@ const KIND_NAMES = { heading: 'Heading', item: 'List item', note: 'Footnote', pa
  */
 export function openProofread(o) {
   const { root, el } = o, text = o.text;
-  const blocks = proseBlocks(text, { chips: o.chips || [] });
+  const blocks = proseBlocks(text, { chips: o.chips || [], access: o.access || null });
   const done = el('button', { type: 'button', class: 'di-primary', text: 'Done (Esc)' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Discard changes' });
   const summary = el('p', { class: 'di-pf-summary', role: 'status' });
@@ -302,7 +349,8 @@ export function openProofread(o) {
     el('div', { class: 'di-pf-head' }, [
       el('div', { class: 'di-pf-intro' }, [
         el('h2', { id: 'di-pf-title', text: 'Proofread: just the prose' }),
-        el('p', { class: 'di-pf-help', text: 'Paragraphs, headings, and list items, for Grammarly or the browser\'s spelling check. Gray words stand for citations, math, references, and code: they can\'t be changed. Nothing is sent anywhere; Done writes your changes into the article, as one step Undo can take back.' })
+        el('p', { class: 'di-pf-help', text: 'Paragraphs, headings, and list items, for Grammarly or the browser\'s spelling check. Gray words stand for citations, math, references, and code: they can\'t be changed. Nothing is sent anywhere; Done writes your changes into the article, as one step Undo can take back.' }),
+        o.copyLabel ? el('p', { class: 'di-pf-help di-pf-copy', text: `Access passages read as in the copy for ${o.copyLabel} (the preview control over the preview): its wording is here to change; other copies’ wording is kept as it is. Choose another copy there to proofread its wording.` }) : null
       ]),
       el('div', { class: 'di-pf-actions' }, [cancel, done])
     ]),

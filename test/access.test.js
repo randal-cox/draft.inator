@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeInline, writeBlock, writeAlternative, quoteValue,
+import { findAccess, parseAccess, resolveAccess, accessText, AccessError, writeInline, writeNatural, naturalValue, writeBlock, writeAlternative, quoteValue,
   accessZones, accessChips, describePassage, hasAccess, accessCatalog, accessCopy, accessCopyText, readerContext, concealFor,
-  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords } from '../src/editor/access.js';
+  explainMatch, parseSelector, selectorText, sourceOffset, selectorWords, accessChoice } from '../src/editor/access.js';
 import { resolveDocument } from '../src/editor/document.js';
 import { checkReveals, hostFindings, applyFix, personNames, namesFromFrontMatter, accessRevision, concealingSelector } from '../src/editor/reveals.js';
 import { merge3 } from '../src/editor/merge.js';
@@ -58,6 +58,14 @@ Reviewers on paper read this.
 Everyone else reads this.
 {access end}
 
+{access audience:reviewer}reviewer text, "quoted" {cite bell-1992-ritual | cue:"Bell 1992"}{access audience:editor}for editors{access otherwise}for everyone else{access end}
+
+{access audience:editor}
+Editors.
+{access audience:reviewer}
+Reviewers.
+{access end}
+
 \`{access audience:reviewer:"x"}\` in code, and:
 
 \`\`\`
@@ -68,6 +76,8 @@ not a passage
 
 {figure /uploads/a.png | alt:"A mask" | caption:"A mask {cite bell-1992-ritual | cue:"Bell 1992"}"}
 `;
+// The same page with no option on a block line, so every copy can be made.
+const READABLE = PAGE.replace(' | color:"green"', '');
 
 test('a page with passages comes back byte for byte through the Cite and Figure blocks; a second pass changes nothing', () => {
   for (const id of ['citation', 'figure']) {
@@ -76,8 +86,10 @@ test('a page with passages comes back byte for byte through the Cite and Figure 
     assert.equal(once, PAGE, `${id}: unchanged`);
     assert.equal(roundtripMarkdown(block, once), once, `${id}: a second pass changes nothing`);
   }
+  // The one option on a block line (color:"green") is kept as written, and reported: draft reads none yet.
   const found = findAccess(PAGE, HOST);
-  assert.deepEqual(found.problems, []);
+  assert.deepEqual(found.problems.map(p => [p.code, p.line, p.column]), [['unknown-option', 16, 33]]);
+  assert.deepEqual(findAccess(READABLE, HOST).problems, []);
   // The editor's own writer, given what it read and nothing changed, writes each inline passage as it was.
   for (const it of found.items.filter(x => x.kind === 'inline')) assert.equal(writeInline(Object.fromEntries(it.options.map(o => [o.key, o.value])), it), it.raw);
 });
@@ -95,7 +107,11 @@ test('selectors: qualified and bare terms, AND across conditions, OR within one'
 
 test('the grammar: inline options, blocks, cases, otherwise, and options kept as written', () => {
   const { items } = findAccess(PAGE, HOST);
-  assert.deepEqual(items.map(i => i.kind), ['inline', 'inline', 'inline', 'block', 'block']);
+  assert.deepEqual(items.map(i => i.kind), ['inline', 'inline', 'inline', 'block', 'block', 'inline', 'block']);
+  // The natural form (Randal, 30 Dec 2026): a new {access …} starts the next case, inline and on lines of their own.
+  assert.deepEqual(items[5].options.map(o => [o.key, o.value]), [['audience:reviewer', 'reviewer text, "quoted" {cite bell-1992-ritual | cue:"Bell 1992"}'], ['audience:editor', 'for editors'], ['otherwise', 'for everyone else']]);
+  assert.deepEqual(items[6].cases.map(c => c.key), ['audience:editor', 'audience:reviewer']);
+  assert.equal(accessText(READABLE, { audience: 'editor' }, HOST).includes('for editors\n\nEditors.\n'), true);
   assert.deepEqual(items[0].options.map(o => [o.key, o.value]), [['audience:reviewer', 'An earlier study'], ['otherwise', 'Our earlier study']]);
   assert.deepEqual(items[1].options[0].bound, [{ condition: 'audience', values: ['reviewer'], bare: true }]);
   assert.equal(items[2].options[1].value, 'as we showed {cite turner-1969-ritual | cue:"Turner 1969"}');
@@ -161,15 +177,23 @@ test('malformed, nested, misplaced, and near-miss passages are problems, located
     ['{access audience:reviewer:"a}', /closing brace .* no opening one/],
     ['x {access audience:reviewer:"a {access audience:editor:"q"}" | otherwise:"b"} y', /can't be nested/],
     ['{access audience:reviewer}\n{access audience:reviewer:"a" | otherwise:"b"}\n{access end}', /can't be nested/],
-    ['{access audience:public}\n{access audience:editor}\n{access end}', /can't be nested/],
+    // A second opener starts the next case (Randal, 30 Dec 2026), so a stray end after it leaves that block out too.
+    ['{access audience:public}\nS\n{access audience:editor}\nS\n{access end}\nS\n{access end}', /no \{access …\} line before it\. The passage before it is left out too/],
     ['{figure /a.png | caption:"{access audience:reviewer:"x" | otherwise:"y"}"}', /inside another marker/],
     ['Maths $x {access audience:reviewer:"b"}$ here', /inside math/],
     ['<!-- {access audience:reviewer:"b"} -->', /inside math or an HTML comment/],
     ['{access audience:reviewer}\nx', /never closed/],
     ['{access otherwise}', /no \{access …\} line before it/],
     ['{access end}', /no \{access …\} line before it/],
-    ['a {access end} b', /must be on a line of its own/],
-    ['a {access audience:reviewer} b', /must be on a line of its own/],
+    ['a {access end} b', /no \{access …\} before it in this paragraph/],
+    ['a {access audience:reviewer} S', /must end there/],
+    ['a {access audience:reviewer}S{access otherwise}o{access otherwise}p{access end}', /second \{access otherwise\}/],
+    ['a {access audience:reviewer}S{access audience:reviewer}p{access end}', /given twice/],
+    ['a {access audience:reviewer}S{access:otherwise}p{access end}', /Did you mean \{access otherwise\}\?/],
+    ['{access-end}', /Did you mean \{access end\}\?/],
+    // One paragraph (Randal, 30 Dec 2026): the opener on its own line and the inline end are one inline passage, so the
+    // second end is an orphan, and the passage before it is left out with it.
+    ['{access audience:reviewer}\nS {access end}\n{access end}', /with no \{access …\} line before it/],
     ['{access audience:reviewer:"a" | audience:reviewer:"b"}', /given twice/],
     ['{access audience:reviewer:a}', /second colon|Quote the wording/],
     ['{access audience:reviewer:"a\n\nb"}', /runs past the end of its paragraph/],
@@ -205,14 +229,14 @@ test('code is never read: spans and fences stay as written, for every reader', (
 });
 
 test('accessText: each reader gets their own wording; omitted text takes its space; blocks keep one blank line', () => {
-  const pub = accessText(PAGE, P, HOST), rev = accessText(PAGE, R, HOST), ed = accessText(PAGE, { audience: 'editor' }, HOST);
+  const pub = accessText(READABLE, P, HOST), rev = accessText(READABLE, R, HOST), ed = accessText(READABLE, { audience: 'editor' }, HOST);
   assert.match(pub, /^Our earlier study found a small effect/m);
   assert.match(pub, /Code is available on \[GitHub\]\(https:\/\/example\.org\/tool\)\./);
   assert.match(pub, /## Acknowledgements\n\nWe thank the Example Foundation \(grant 0000\)\.\n\nEveryone else reads this\./);
   assert.match(rev, /^An earlier study found a small effect/m);
   assert.match(rev, /Code is available\.\n/);
   assert.match(rev, /as reported, the effect holds\.\n\nAcknowledgements are withheld for review\.\n\nEveryone else reads this\.\n/);
-  assert.match(accessText(PAGE, { audience: 'reviewer', medium: 'print' }, HOST), /Reviewers on paper read this\./);
+  assert.match(accessText(READABLE, { audience: 'reviewer', medium: 'print' }, HOST), /Reviewers on paper read this\./);
   assert.ok(!/Acknowledgements\n|Example Foundation|GitHub|Our earlier/.test(rev));
   assert.match(ed, /Editors read this\./);
   for (const t of [pub, rev, ed]) assert.equal(accessText(t, R, HOST), t, 'a resolved copy has no passages left');
@@ -273,7 +297,7 @@ See {ref fig:results} and {ref fig:lab}.
 test('earlier spellings are problems with their {access …} rewriting, and what they hold is left out', () => {
   const t = '{anonymous public:"Our \\"own\\" study" | review:"A study"} found.\n\n{only members, editors}\nM\n{otherwise}\nO\n{end only}\n';
   const { problems } = findAccess(t, HOST);
-  assert.deepEqual(problems.map(p => p.rewrite?.replace), ['{access audience:reviewer:"A study" | otherwise:"Our \\"own\\" study"}', '{access members, editors}', '{access otherwise}', '{access end}']);
+  assert.deepEqual(problems.map(p => p.rewrite?.replace), ['{access audience:reviewer}A study{access otherwise}Our "own" study{access end}', '{access members, editors}', '{access otherwise}', '{access end}']);
   assert.ok(problems.every(p => p.code === 'earlier-spelling'));
   assert.equal(resolveAccess(t, P, HOST).text, 'found.\n');
   let fixed = t;
@@ -283,13 +307,25 @@ test('earlier spellings are problems with their {access …} rewriting, and what
   assert.equal(accessText(fixed, { audience: 'public' }, groups), 'Our "own" study found.\n\nO\n');
   assert.equal(accessText(fixed, { audience: 'members' }, groups), 'Our "own" study found.\n\nM\n');
   // Without a reviewer value in the catalog, the rewriting names audience:reviewer, which the writer then fixes.
-  assert.match(findAccess(t, { conditions: [{ id: 'tier', values: [{ id: 'gold' }] }] }).problems[0].rewrite.replace, /^\{access audience:reviewer:/);
+  assert.match(findAccess(t, { conditions: [{ id: 'tier', values: [{ id: 'gold' }] }] }).problems[0].rewrite.replace, /^\{access audience:reviewer\}/);
   const hit = checkReveals(t, { context: R, host: HOST }).findings.find(h => h.rule === 'spelling');
-  assert.ok(applyFix(t, hit).text.startsWith('{access audience:reviewer:"A study"'));
+  assert.ok(applyFix(t, hit).text.startsWith('{access audience:reviewer}A study'));
 });
 
 test('writing: a phrase inline, more than a phrase as a block; the selector as written', () => {
-  assert.equal(writeAlternative('audience:reviewer', 'Our study', 'A study'), '{access audience:reviewer:"A study" | otherwise:"Our study"}');
+  assert.equal(writeAlternative('audience:reviewer', 'Our study', 'A study'), '{access audience:reviewer}A study{access otherwise}Our study{access end}');
+  // The natural form (Randal, 30 Dec 2026): a lone brace and a backslash at the end are escaped, so the wording never
+  // reads as a marker; whole markers are kept; an edit keeps the markers as written.
+  for (const v of ['plain', 'say "hi" | x', 'see {cite a | cue:"B 1"} now', 'lone { brace', 'and } too', 'end\\', '']) {
+    const w = writeNatural({ 'audience:reviewer': v, otherwise: 'o' });
+    const it = findAccess(w, HOST).items[0];
+    assert.ok(it && !it.bad && it.natural, w);
+    assert.equal(it.options[0].value, naturalValue(v), w);
+    assert.equal(resolveAccess(w, { audience: 'public' }, HOST).text, 'o');
+  }
+  const nat = findAccess('A {access  audience:reviewer}One{access otherwise}Our{access end} z', HOST).items[0];
+  assert.equal(writeInline({ 'audience:reviewer': 'Two', otherwise: 'Our' }, nat), '{access  audience:reviewer}Two{access otherwise}Our{access end}');
+  assert.equal(writeInline({ 'audience:editor': 'E' }, nat), '{access  audience:reviewer}One{access audience:editor}E{access otherwise}Our{access end}');
   assert.equal(writeAlternative('audience:reviewer', '## Acknowledgements\n\nWe thank X.', ''), '{access audience:reviewer}\n{access otherwise}\n## Acknowledgements\n\nWe thank X.\n{access end}');
   assert.equal(writeBlock({ cases: [{ selector: 'audience:editor', text: 'E' }, { selector: 'audience:reviewer medium:print', text: 'R' }], otherwise: 'O' }),
     '{access case: audience:editor}\nE\n{access case: audience:reviewer medium:print}\nR\n{access otherwise}\nO\n{access end}');
@@ -303,18 +339,75 @@ test('writing: a phrase inline, more than a phrase as a block; the selector as w
 
 test('chips name the condition and values, and say what they do; merge zones follow the syntax alone', () => {
   const chips = accessChips(PAGE, findAccess(PAGE, HOST));
-  assert.equal(chips[0].text, 'Access: Audience Reviewer “An earlier study” · otherwise “Our earlier study”');
-  assert.equal(chips[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
-  const block = chips.filter(c => c.from >= PAGE.indexOf('{access case: audience:editor'));
+  // An inline passage: only its syntax is chips; its wordings stay text, between them (#203).
+  const inl = findAccess(PAGE, HOST).items[0];
+  const inline = chips.filter(c => c.from >= inl.start && c.to <= inl.end);
+  assert.deepEqual(inline.map(c => c.text), ['Access: Audience Reviewer “', '” or otherwise “', '”']);
+  assert.deepEqual(inline.map(c => PAGE.slice(c.from, c.to)), ['{access audience:reviewer:"', '" | otherwise:"', '"}']);
+  assert.equal(inline[0].from, inl.start); assert.equal(inline[2].to, inl.end);
+  assert.equal(PAGE.slice(inline[0].to, inline[1].from), 'An earlier study');
+  assert.equal(PAGE.slice(inline[1].to, inline[2].from), 'Our earlier study');
+  assert.ok(inline.every(c => c.fixed && c.kind === 'access-syntax'), 'the syntax chips can\'t be moved apart');
+  assert.equal(inline[0].explain, 'Readers whose audience is Reviewer read “An earlier study”; everyone else reads “Our earlier study”.');
+  const natStart = PAGE.indexOf('{access audience:reviewer}reviewer text');
+  const block = chips.filter(c => c.from >= PAGE.indexOf('{access case: audience:editor') && c.from < natStart);
+  // A natural inline passage: every marker a chip, each wording text between them (Randal, 30 Dec 2026).
+  const nat = findAccess(PAGE, HOST).items[5];
+  const natChips = chips.filter(c => c.from >= nat.start && c.to <= nat.end && c.kind === 'access-syntax');
+  assert.deepEqual(natChips.map(c => c.text), ['Access: Audience Reviewer', 'or Audience Editor', 'otherwise', 'end']);
+  assert.deepEqual(natChips.map(c => PAGE.slice(c.from, c.to)), ['{access audience:reviewer}', '{access audience:editor}', '{access otherwise}', '{access end}']);
+  assert.equal(PAGE.slice(natChips[1].to, natChips[2].from), 'for editors');
+  assert.ok(natChips.every(c => c.fixed && !c.bad));
+  // A typo is a problem chip with its fix; an unknown value, with document values allowed, offers to add it.
+  const typo = 'A {access audience:editor}e{access:otherwise}o{access end}.';
+  const tc = accessChips(typo, findAccess(typo, HOST)).find(c => c.fix);
+  assert.deepEqual([typo.slice(tc.from, tc.to), tc.fix.replace, tc.bad], ['{access:otherwise}', '{access otherwise}', true]);
+  const bob = 'A {access audience:bob}b{access end}.';
+  assert.equal(accessChips(bob, findAccess(bob, { ...HOST, documentValues: true }))[0].fix.label, 'Add bob as an audience in this document');
+  assert.equal(accessChips(bob, findAccess(bob, HOST))[0].fix, null, 'no fix where the app doesn\'t allow document values');
+  assert.ok(accessChips(bob, findAccess(bob, HOST))[0].bad);
   assert.deepEqual(block.map(c => c.text), ['Access: Audience Editor', 'Or Audience Reviewer · Medium Print', 'Otherwise', 'End of access passage']);
   assert.equal(block[1].explain, 'Otherwise, readers whose audience is Reviewer and whose medium is Print see this passage.');
-  assert.ok(chips.every(c => c.kind === 'access' && /Click/.test(c.title)));
+  assert.ok(chips.every(c => /^access/.test(c.kind) && /Click/.test(c.title)));
   assert.ok(accessChips('{access region:x}\ny\n{access end}\n', findAccess('{access region:x}\ny\n{access end}\n', HOST))[0].bad);
   const base = 'A.\n\n{access members}\n\nG.\n\n{access end}\n\nZ.\n', mine = base.replace('G.', 'G. S.'), theirs = 'A.\n\nG.\n\nZ.\n';
   assert.deepEqual(accessZones(base).filter(e => e.zone).map(e => e.zone), ['access:members']);
   assert.deepEqual(merge3(base, mine, theirs).conflicts, []);
   assert.deepEqual(merge3(base, mine, theirs, { zones: accessZones }).conflicts.map(c => c.kind), ['audience']);
   assert.deepEqual(parseAccess('{access region:x}\ny\n{access end}\n').problems, [], 'zones never depend on the host');
+});
+
+test('an inline passage\'s wordings are text between its syntax chips: escapes are small chips, and the text is untouched', () => {
+  const t = 'The {access audience:reviewer:"An \\"earlier\\" study {cite x | cue:"X"}" | otherwise:"Our \\\\ study"} found it.\n';
+  const it = findAccess(t, HOST).items[0];
+  const chips = accessChips(t, findAccess(t, HOST));
+  // The chips and the text between them are the passage, byte for byte (Tidy view only draws; nothing is rewritten).
+  let at = it.start, rebuilt = '';
+  for (const c of chips) { assert.ok(c.from >= at); rebuilt += t.slice(at, c.from) + t.slice(c.from, c.to); at = c.to; }
+  assert.equal(at, it.end); assert.equal(rebuilt, it.raw);
+  assert.deepEqual(chips.filter(c => c.kind === 'access-escape').map(c => [t.slice(c.from, c.to), c.text]), [['\\"', '"'], ['\\"', '"'], ['\\\\', '\\']]);
+  // A citation in a wording is left to its own chip (none of these covers it).
+  const cite = t.indexOf('{cite');
+  assert.ok(!chips.some(c => c.from <= cite && c.to > cite));
+  // A passage that can't be read stays one chip.
+  const bad = 'A {access audience:nobody:"x" | otherwise:"y"} b.\n';
+  const one = accessChips(bad, findAccess(bad, HOST));
+  assert.equal(one.length, 1); assert.ok(one[0].bad);
+});
+
+test('the preview is exactly the copy: no marks, whatever the options (Randal, 30 Dec 2026)', () => {
+  const ctx = { audience: ['reviewer'] };
+  const plain = resolveAccess(PAGE, ctx, HOST);
+  assert.equal(plain.shown, undefined);
+  // An old caller's `marks` option is ignored: the same copy.
+  assert.deepEqual(resolveAccess(PAGE, ctx, HOST, { marks: true }).text, plain.text);
+  const opts = { access: ctx, conditions: HOST };
+  const html = renderArticle(PAGE, opts).html;
+  assert.doesNotMatch(html, /di-access-anchor|di-access-shown|\u2045/);
+  assert.equal(renderArticle(PAGE, { ...opts, accessMarks: true }).html, html);
+  // A case nobody matches, and the reason in a few words.
+  const none = findAccess('{access audience:editor:"E"} x.\n', HOST).items[0];
+  assert.equal(accessChoice(none, readerContext(ctx, accessCatalog(HOST)), accessCatalog(HOST)).because, 'no wording matched and there is no otherwise');
 });
 
 test('Check what this copy reveals: names, self-citations (flagged, not removed), phrases, sections, sites, fields', () => {
@@ -440,4 +533,301 @@ test('renderArticle and printDocument: a copy that conceals authors names nobody
   assert.doesNotMatch(printDocument(NAMED, settings, { render: md, author: 'Ada Quinn', access: R, conditions: HOST }), NAMES);
   assert.throws(() => printDocument('{access audience:reviewer}\nWithheld.\n', settings, { render: md, access: R, conditions: HOST }), AccessError);
   assert.doesNotThrow(() => printDocument('Plain.\n', settings, { render: md }));
+});
+
+test('leaks cms.inator found (shared cases too): folded braces, stray closers, unknown options, CR endings, earlier spellings in any case', () => {
+  const codes = (t, ctx = P) => resolveAccess(t, ctx, HOST).problems.map(p => p.code);
+  const leaks = (t, secret, ctx = P) => assert.ok(!resolveAccess(t, ctx, HOST).text.includes(secret), `${JSON.stringify(t)} shows ${secret}`);
+  // Braces written another way: full-width and small forms fold (NFKC) to a marker; the source keeps its bytes.
+  for (const [open, close] of [['\uff5b', '\uff5d'], ['\ufe5b', '\ufe5c'], ['{', '\uff5d'], ['\uff5b', '}']]) {
+    const t = `A.\n\n${open}access audience:reviewer${close}\nSecret.\n\nMore secret.\n${open}access end${close}\n\nB.\n`;
+    assert.deepEqual(codes(t), ['near-miss'], JSON.stringify(t));
+    leaks(t, 'Secret'); leaks(t, 'More secret');
+    assert.equal(resolveAccess(t, P, HOST).text, 'A.\n\nB.\n');
+  }
+  assert.deepEqual(codes('Say \uff5baccess audience:reviewer:"x"\uff5d here.'), ['near-miss']);
+  assert.equal(resolveAccess('Braces \uff5bwritten\uff5d wide are text.', P, HOST).text, 'Braces \uff5bwritten\uff5d wide are text.');
+  assert.ok(hasAccess('\uff5baccess end\uff5d') && hasAccess('{/access}') && hasAccess('{End only}'));
+  // Stray closers: problems wherever they are; one after an opener leaves the block unclosed.
+  for (const closer of ['{end access}', '{/access}', '{/access studio}', '{ /access }', '{End Access}']) {
+    assert.deepEqual(codes(`A.\n\n${closer}\n\nB.\n`), ['near-miss'], closer);
+    assert.deepEqual(codes(`A.\n\n{access audience:reviewer}\nSecret.\n${closer}\n\nTail.\n`), ['unclosed', 'near-miss'], closer);
+    leaks(`A.\n\n{access audience:reviewer}\nSecret.\n${closer}\n\nTail.\n`, 'Tail');
+  }
+  // Options after | on any block line: none are read, so each is reported; the bytes stay.
+  for (const t of ['{access audience:reviewer | x:1}\nS\n{access end}\n', '{access audience:reviewer}\nS\n{access otherwise | x:1}\nO\n{access end}\n',
+    '{access audience:reviewer}\nS\n{access end | x:1}\n', '{access case: audience:editor}\nE\n{access case: audience:reviewer | tone:"dry"}\nS\n{access end}\n']) {
+    assert.deepEqual(codes(t), ['unknown-option'], t);
+    leaks(t, 'O'); leaks(t, 'S', R);
+  }
+  // CR and CRLF: read as LF; offsets, raw, and values in the text as written; the copy keeps its endings.
+  const crlf = 'A.\r\n\r\n{access audience:reviewer:"one\r\ntwo" | otherwise:"three\r\nfour"} five.\r\n\r\n{access audience:reviewer}\r\nS\r\n{access end}\r\n';
+  const found = findAccess(crlf, HOST);
+  assert.deepEqual(found.problems, []);
+  for (const it of found.items) assert.equal(crlf.slice(it.start, it.end), it.raw);
+  assert.equal(found.items[0].options[1].value, 'three\r\nfour');
+  assert.equal(found.items[0].options[1].raw, 'otherwise:"three\r\nfour"');
+  assert.equal(accessText(crlf, P, HOST), 'A.\r\n\r\nthree\r\nfour five.\r\n');
+  assert.equal(accessText(crlf, R, HOST), 'A.\r\n\r\none\r\ntwo five.\r\n\r\nS\r\n');
+  assert.equal(accessText('Plain\r\ntext\r', P, HOST), 'Plain\r\ntext\r', 'text with no passages is byte for byte');
+  const lone = 'A.\r{access audience:reviewer}\rSecret.\r{access end}\r\rB.\r';
+  assert.equal(accessText(lone, P, HOST), 'A.\r\rB.\r', 'a lone CR ends a line, so the marker line is one');
+  const p = resolveAccess('A.\r\n\r\n{Access audience:reviewer}\r\nS\r\n{access end}\r\n', P, HOST).problems[0];
+  assert.deepEqual([p.code, p.line, p.column, p.start], ['near-miss', 3, 1, 6]);
+  assert.equal(accessZones(crlf).find(z => z.zone === 'access:audience:reviewer').start, crlf.indexOf('one'));
+  // Earlier spellings in any case: problems, and what they hold is left out.
+  for (const t of ['{Only members}\nM\n{End only}\n', '{ONLY members}\nM\n{end Only}\n', '{only members}\nM\n{Otherwise}\nO\n{END ONLY}\n']) {
+    assert.ok(codes(t).length && codes(t).every(c => c === 'earlier-spelling'), t);
+    leaks(t, 'M'); leaks(t, 'O');
+  }
+  // An escaped brace is literal text, never a passage (Markdown shows "{access …}" to readers).
+  assert.equal(accessText('Type \\{access audience:reviewer} to start.', P, HOST), 'Type \\{access audience:reviewer} to start.');
+});
+
+test('the check lists a footnote used inside a passage whose note is defined outside it', () => {
+  const t = 'A.\n\n{access audience:reviewer}\nReviewers read a remark.[^r]\n{access end}\n\n[^r]: A remark for reviewers only.\n';
+  for (const context of [P, R]) {
+    const f = checkReveals(t, { context, host: HOST }).findings.filter(h => h.rule === 'footnote' || h.rule === 'numbering');
+    assert.deepEqual(f.map(h => [h.rule, h.text]), [['footnote', '[^r]']], JSON.stringify(context));
+    assert.match(f[0].message, /line 3/);
+  }
+  const inline = 'Text{access audience:reviewer:"" | otherwise:"[^1]"}.\n\n[^1]: Funded by the Example Trust.\n';
+  assert.match(checkReveals(inline, { context: R, host: HOST }).findings.find(h => h.rule === 'footnote').message, /as a block/);
+  // A note inside the passage, or one also used outside it, is not listed.
+  assert.ok(!checkReveals('{access audience:reviewer}\nR.[^r]\n\n[^r]: In.\n{access end}\n', { context: R, host: HOST }).findings.some(h => h.rule === 'footnote'));
+  assert.ok(!checkReveals('Out.[^r]\n\n{access audience:reviewer}\nR.[^r]\n{access end}\n\n[^r]: Shared.\n', { context: R, host: HOST }).findings.some(h => h.rule === 'footnote'));
+});
+
+test('document values (documentValues: true): read from the front matter, values only, written in one click, never without the option', async () => {
+  const { documentValuesIn, withDocumentValues, addDocumentValue, accessCopy, accessCatalog: cat } = await import('../src/editor/access.js');
+  const APP = { ...HOST, documentValues: true };
+  const flow = '---\ntitle: T\naccess: { audience: [reviewer-2, bob] }\n---\n';
+  assert.deepEqual(documentValuesIn(flow).values, { audience: ['reviewer-2', 'bob'] });
+  assert.deepEqual(documentValuesIn('---\naccess:\n  audience:\n    - bob\n---\n').values, { audience: ['bob'] });
+  const merged = cat(withDocumentValues(APP, flow));
+  assert.deepEqual([...merged.conditions.get('audience').values.values()].filter(v => v.document).map(v => v.id), ['reviewer-2', 'bob']);
+  assert.deepEqual(merged.problems, []);
+  // Without the option the front matter isn't read; a new condition is a problem with the declaration.
+  assert.equal(withDocumentValues(HOST, flow), HOST);
+  assert.match(cat(withDocumentValues(APP, '---\naccess: { region: [north] }\n---\n')).problems[0].message, /add values, not conditions/);
+  // The page: bob reads his wording in a copy, through accessCopy and renderArticle alike.
+  const page = flow + 'A {access audience:bob}for bob{access otherwise}for all{access end}.\n';
+  assert.equal(accessCopy(page, { audience: 'bob' }, APP).text, 'A for bob.\n');
+  assert.equal(accessCopy(page, { audience: 'bob' }, HOST).problems[0]?.code, 'context', 'without the option, bob is no reader');
+  assert.match(renderArticle(page, { render: md, access: { audience: ['bob'] }, conditions: APP }).html, /for bob/);
+  assert.ok(renderArticle(page, { render: md, access: { audience: ['public'] }, conditions: HOST }).access.some(p => p.code === 'unknown-value'));
+  // The fix: one value more, the rest of the front matter as written; a one-line access: stays one line.
+  assert.equal(addDocumentValue(flow, 'audience', 'carol'), '---\ntitle: T\naccess: { audience: [reviewer-2, bob, carol] }\n---\n');
+  assert.equal(addDocumentValue('---\ntitle: T\n---\n', 'audience', 'bob'), '---\ntitle: T\naccess:\n  audience: [bob]\n---\n');
+  assert.equal(addDocumentValue('', 'audience', 'bob'), '---\naccess:\n  audience: [bob]\n---\n');
+  const fix = findAccess('A {access audience:bob}b{access end}.', APP).problems[0].fix;
+  assert.deepEqual(fix, { label: 'Add bob as an audience in this document', addValues: [{ condition: 'audience', value: 'bob' }] });
+  assert.equal(findAccess('A {access audience:bob}b{access end}.', HOST).problems[0].fix, undefined);
+});
+
+// One rule for the form (Randal, 30 Dec 2026): markers inside one paragraph are inline, markers each on a line of their
+// own are a block, and anything else is `mixed`: left out of every copy, its opener a problem chip, with a fix that
+// puts each marker on a line of its own (and, where it can, one that joins the paragraphs). Every in-between state of
+// turning an inline passage into a block is one of the three.
+test('in-between states of an access passage: inline, block, or mixed with a fix, never unread', () => {
+  const states = {
+    'all inline': ['A {access audience:reviewer}r{access otherwise}o{access end} z.', 'inline'],
+    'opener on its own line, the rest inline in its paragraph': ['A.\n{access audience:reviewer}\nr {access otherwise}o{access end} z.', 'inline'],
+    'end on its own line in the paragraph': ['A {access audience:reviewer}r{access otherwise}o\n{access end}\nZ.', 'inline'],
+    'middle marker on its own line in the paragraph': ['A {access audience:reviewer}r\n{access otherwise}\no{access end} z.', 'inline'],
+    'every marker on its own line, one paragraph': ['A.\n{access audience:reviewer}\nr\n{access otherwise}\no\n{access end}\nZ.', 'block'],
+    'every marker on its own line, across paragraphs': ['A.\n\n{access audience:reviewer}\nr\n\nr2\n{access otherwise}\no\n{access end}\n\nZ.', 'block'],
+    'open inline, close on its own line in a later paragraph': ['A {access audience:reviewer}r\n\nr2\n{access end}\n\nZ.', 'mixed'],
+    'open on its own line, close inline in a later paragraph': ['A.\n\n{access audience:reviewer}\nr\n\nr2 {access end} z.', 'mixed'],
+    'open inline, middle on its own line in a later paragraph': ['A {access audience:reviewer}r\n\n{access otherwise}\no{access end} z.', 'mixed'],
+    'open on its own line, middle inline in a later paragraph': ['A.\n\n{access audience:reviewer}\nr\n\nso {access otherwise}o\n{access end}\n\nZ.', 'mixed'],
+    'open inline, a case on its own line in a later paragraph': ['A {access audience:reviewer}r\n\n{access audience:editor}\ne {access end} z.', 'mixed'],
+    'all inline, the end in a later paragraph': ['A {access audience:reviewer}r\n\nr2 {access end} z.', 'mixed'],
+    'open inline, every later marker on its own line in later paragraphs': ['A {access audience:reviewer}r\n\n{access otherwise}\no\n\n{access end}\n\nZ.', 'mixed']
+  };
+  for (const [name, [src, want]] of Object.entries(states)) {
+    const found = findAccess(src, HOST);
+    assert.equal(found.items.length, 1, `${name}: one passage`);
+    const it = found.items[0];
+    const form = it.mixed ? 'mixed' : it.kind;
+    assert.equal(form, want, name);
+    if (want !== 'mixed') {
+      assert.deepEqual(found.problems, [], `${name}: no problem`);
+      assert.doesNotMatch(accessText(src, P, HOST), /\{access|\br\b/, `${name}: the public copy has neither markers nor the reviewer's words`);
+      continue;
+    }
+    // Mixed: one located problem at the opener, the passage left out of every copy, never read as text.
+    assert.deepEqual(found.problems.map(p => p.code), ['mixed'], name);
+    const p = found.problems[0];
+    assert.equal(p.start, src.indexOf('{access'), `${name}: located at the opener`);
+    assert.match(p.message, /is (on a line of its own|inside a line), but .* A passage is inline \(every marker inside one paragraph\) or a block/, name);
+    assert.ok(it.bad, `${name}: bad`);
+    for (const ctx of [P, R, { audience: ['editor'] }]) {
+      const copy = resolveAccess(src, ctx, HOST);
+      assert.doesNotMatch(copy.text, /\{access|\br2?\b|\bo\b|\be\b/, `${name}: nothing of the passage in the copy`);
+      assert.throws(() => accessText(src, ctx, HOST), AccessError);
+    }
+    // The chips: the opener is a problem chip with the fix; every other marker is a chip too, marked bad.
+    const chips = accessChips(src, found);
+    const opener = chips.find(c => c.from <= p.start && c.to > p.start);
+    assert.ok(opener?.problem && opener.fix, `${name}: the opener is a problem chip with its fix`);
+    assert.equal(opener.fix.label, 'Put each marker on a line of its own');
+    assert.equal(chips.filter(c => /^access/.test(c.kind)).length, (src.match(/\{access/g) || []).length, `${name}: a chip per marker`);
+    assert.ok(chips.every(c => c.bad), `${name}: every chip is marked`);
+    // Each fix reads back as one passage of its form, with no problem, keeps every wording, and a second pass changes
+    // nothing (no fix is offered on what it wrote).
+    for (const fx of p.fixes) {
+      assert.equal(src.slice(fx.start, fx.end), fx.was);
+      const fixed = src.slice(0, fx.start) + fx.replace + src.slice(fx.end);
+      const back = findAccess(fixed, HOST);
+      if (fx.form === 'close') {
+        // The passage ends after its paragraph; what the later marker opens is a passage of its own.
+        assert.equal(fx.label, 'End it after this paragraph');
+        assert.ok(!back.items[0].mixed && back.items[0].raw.endsWith('r{access end}'), name);
+        assert.equal(fixed.replace('r{access end}', 'r'), src, `${name}: nothing else changes`);
+        continue;
+      }
+      assert.deepEqual(back.problems, [], `${name}: ${fx.label} reads back clean: ${JSON.stringify(fixed)}`);
+      assert.equal(back.items.length, 1);
+      assert.equal(back.items[0].kind, fx.form === 'block' ? 'block' : 'inline', `${name}: ${fx.label}`);
+      const words = s => s.replace(/\{access[^}]*\}/g, ' ').split(/\s+/).filter(Boolean);
+      assert.deepEqual(words(fixed), words(src), `${name}: ${fx.label} keeps every word, in order`);
+      if (fx.form === 'block') for (const l of fixed.split('\n')) if (/\{access/.test(l)) assert.match(l, /^\{access [^}]*\}$/, `${name}: each marker on a line of its own`);
+      if (fx.form !== 'block') assert.doesNotMatch(fixed.slice(back.items[0].start, back.items[0].end), /\n[ \t]*\n/, `${name}: one paragraph`);
+    }
+    assert.equal(p.fixes[0].form, 'block', `${name}: the block fix comes first`);
+  }
+  // The join is offered only where the paragraphs between can be joined (no heading, list, or fence between).
+  const listed = findAccess('A {access audience:reviewer}r\n\n- item\n{access end}\n\nZ.', HOST).problems[0];
+  assert.equal(listed.code, 'mixed');
+  assert.deepEqual(listed.fixes.map(f => f.form), ['block']);
+  // Offsets in a CRLF text are in its own bytes.
+  const crlf = 'A {access audience:reviewer}r\r\n\r\nr2\r\n{access end}\r\n\r\nZ.';
+  const cp = findAccess(crlf, HOST).problems[0];
+  assert.equal(cp.code, 'mixed');
+  assert.equal(crlf.slice(cp.start, cp.end), '{access audience:reviewer}');
+});
+
+// Randal, 31 Dec 2026: text copied from a terminal arrives wrapped, and "we should be allowed any whitespace we want".
+test('a marker may be broken across lines: read as if it were on one, and never rewritten', () => {
+  const one = '{access audience:reviewer}for reviewers{access audience:editor}for the editor{access otherwise}for everyone else{access end}';
+  const broken = '{access\n      audience:reviewer}for reviewers{access\taudience:editor\n}for the editor{access\n  otherwise}for everyone else{access\nend}';
+  for (const src of [`A ${broken} z.`, `${broken}\n`, `A ${broken} z.`.replace(/\n/g, '\r\n')]) {
+    const found = findAccess(src, HOST);
+    assert.deepEqual(found.problems, [], JSON.stringify(src));
+    assert.equal(found.items.length, 1);
+    assert.equal(found.items[0].kind, 'inline');
+    for (const [who, words] of [['reviewer', 'for reviewers'], ['editor', 'for the editor'], ['public', 'for everyone else']]) {
+      assert.equal(accessText(src, { audience: [who] }, HOST), src.startsWith('A') ? `A ${words} z.` : `${words}\n`);
+    }
+    assert.equal(accessChips(src, found).length, 4, 'a chip per marker, over all its lines');
+    assert.ok(accessChips(src, found).every(c => !c.bad && !/\n/.test(c.text)));
+  }
+  assert.equal(accessText(`A ${one} z.`, P, HOST), 'A for everyone else z.');
+  // Lines of its own: a block, though its opener takes two lines.
+  const block = 'A.\n\n{access audience:reviewer\n  medium:web}\nr\n\nr2\n{access\notherwise}\no\n{access end}\n\nZ.\n';
+  const b = findAccess(block, HOST);
+  assert.deepEqual([b.problems, b.items.length, b.items[0].kind], [[], 1, 'block']);
+  assert.equal(accessText(block, R, HOST), 'A.\n\nr\n\nr2\n\nZ.\n');
+  assert.equal(accessText(block, P, HOST), 'A.\n\no\n\nZ.\n');
+  // A blank line ends a paragraph, so it can't be inside a marker; and nothing of the passage is shown as chosen.
+  const blank = findAccess('A {access\n\naudience:reviewer}r{access end} z.', HOST);
+  assert.ok(blank.problems.length > 0);
+  assert.throws(() => accessText('A {access\n\naudience:reviewer}r{access end} z.', P, HOST), AccessError);
+});
+
+test('a marker that can’t be read never shows the wording after it', () => {
+  const src = 'A {access audience:reviewer | x}secret{access end} z.';
+  for (const ctx of [P, R]) assert.doesNotMatch(resolveAccess(src, ctx, HOST).text, /secret|\{access/);
+  assert.throws(() => accessText(src, P, HOST), AccessError);
+});
+
+test('a passage never closed: its marker says so and offers to end it, and later markers are never bare text', () => {
+  const block = 'A.\n\n{access audience:reviewer}\nthem.\n\nThe study {access audience:reviewer}found{access otherwise}we found{access end} an effect.\n';
+  const found = findAccess(block, HOST), chips = accessChips(block, found);
+  const p = found.problems.find(x => x.code === 'unclosed');
+  assert.match(p.message, /never closed, so everything after it is left out/);
+  assert.equal(chips.length, 4, 'every marker is a chip');
+  assert.ok(chips.every(c => c.problem));
+  assert.equal(chips[0].fix.label, 'End it after this paragraph');
+  const apply = (src, f) => { assert.equal(src.slice(f.start, f.end), f.was); return src.slice(0, f.start) + f.replace + src.slice(f.end); };
+  const fixed = apply(block, chips[0].fix);
+  assert.equal(fixed, block.replace('them.', 'them.\n{access end}'), 'only {access end} is added');
+  assert.deepEqual(findAccess(fixed, HOST).problems, []);
+  assert.equal(accessText(fixed, P, HOST), 'A.\n\nThe study we found an effect.\n');
+  const inline = 'A {access audience:reviewer}r. \n\nB.\n';
+  const q = findAccess(inline, HOST).problems[0];
+  assert.equal(apply(inline, q.fix), 'A {access audience:reviewer}r.{access end} \n\nB.\n');
+  // Nothing under the marker yet (or only the comments' store, which never goes in a passage): it can end right there,
+  // with an empty line for its wording, where the cursor goes.
+  for (const tail of ['', '\n', '\n\n', '\n\n{comment threads}\n{"a":{"notes":[]}}\n{comment end}\n']) {
+    const last = `A.\n\n{access audience:reviewer}${tail}`, f = findAccess(last, HOST).problems[0].fix;
+    assert.equal(f.label, 'End it here');
+    assert.equal(apply(last, f), `A.\n\n{access audience:reviewer}\n\n{access end}${tail}`);
+    assert.equal(f.replace.slice(0, f.caret), '{access audience:reviewer}\n');
+    assert.deepEqual(findAccess(apply(last, f), HOST).problems, []);
+  }
+});
+
+// Randal, 31 Dec 2026: a second {access otherwise} stayed bare text, with nothing on it saying what was wrong.
+test('a marker after {access otherwise} is a problem chip with its fixes, in a block, inline, or mixed', () => {
+  const A = '{access audience:reviewer}', O = '{access otherwise}', E = '{access end}', next = '\n\n## Method\n\n{access audience:editor}\nFor the editor.\n{access end}\n';
+  const fix = (src, f) => { assert.equal(src.slice(f.start, f.end), f.was); return src.slice(0, f.start) + f.replace + src.slice(f.end); };
+  const markers = s => (s.match(/\{access/g) || []).length;
+  for (const [name, src, want] of [
+    ['block', `X.\n\n${A}\nr\n${O}\no\n${O}${next}`, `X.\n\n${A}\nr\n${O}\no\n${E}${next}`],
+    ['mixed', `X.\n\n${A}r${O} o\n${O}${next}`, `X.\n\n${A}r${O} o\n${E}${next}`],
+    ['never closed', `X.\n\n${A}\nr\n${O}\no\n${O}\n`, `X.\n\n${A}\nr\n${O}\no\n${E}\n`],
+    ['inline', `X ${A}r${O}o${O} z.\n`, `X ${A}r${O}o${E} z.\n`]]) {
+    const found = findAccess(src, HOST), chips = accessChips(src, found), at = src.lastIndexOf(O);
+    assert.equal(chips.length, markers(src), `${name}: a chip per marker, none bare text`);
+    const second = chips.find(c => c.from === at);
+    assert.match(second.problem, /A second \{access otherwise\}/, name);
+    assert.deepEqual(second.fixes.map(f => f.label), ['Change it to {access end}', 'Take this marker out'], name);
+    assert.equal(fix(src, second.fix), want, name);
+    assert.deepEqual(findAccess(want, HOST).problems, [], `${name}: fixed`);
+    for (const ctx of [P, R]) assert.throws(() => accessText(src, ctx, HOST), AccessError, `${name}: no copy until it is fixed`);
+  }
+  // Its passage is closed already: the second one is one too many.
+  const closed = `X.\n\n${A}\nr\n${O}\no\n${O}\no2\n${E}\n`, extra = accessChips(closed, findAccess(closed, HOST)).find(c => c.problem);
+  assert.deepEqual(extra.fixes.map(f => f.label), ['Take this marker out']);
+  assert.equal(fix(closed, extra.fix), `X.\n\n${A}\nr\n${O}\no\no2\n${E}\n`);
+  // An opener after otherwise: the passage before it was never ended.
+  const ran = `X.\n\n${A}\nr\n${O}\no\n\n{access audience:editor}\ne\n${E}\n`, opener = accessChips(ran, findAccess(ran, HOST)).find(c => c.problem);
+  assert.equal(opener.fix.label, 'End the passage before it');
+  assert.deepEqual(findAccess(fix(ran, opener.fix), HOST).problems, []);
+  assert.equal(accessText(fix(ran, opener.fix), P, HOST).includes('e\n'), false);
+});
+
+// Randal, 31 Dec 2026: a step printed in the terminal as "{access, then Enter" was typed as printed, comma and all.
+test('a stray comma or semicolon after {access is a typo with its fix, over a line break too, and shows no wording', () => {
+  for (const [typo, meant] of [['{access,\naudience:reviewer}', '{access audience:reviewer}'], ['{access; audience:reviewer}', '{access audience:reviewer}'], ['{access, audience:reviewer}', '{access audience:reviewer}']]) {
+    const src = `A ${typo}one{access otherwise}two{access end} z.\n`, chips = accessChips(src, findAccess(src, HOST));
+    assert.match(chips[0].problem, /Did you mean \{access audience:reviewer\}\?/, typo);
+    assert.equal(chips.length, 3, `${typo}: a chip per marker`);
+    for (const ctx of [P, R]) assert.doesNotMatch(resolveAccess(src, ctx, HOST).text, /one|two|\{access/, typo);
+    const f = chips[0].fix, fixed = src.slice(0, f.start) + f.replace + src.slice(f.end);
+    assert.equal(f.replace, meant);
+    assert.deepEqual(findAccess(fixed, HOST).problems, []);
+    assert.equal(accessText(fixed, P, HOST), 'A two z.\n');
+  }
+});
+
+test('no chip over a marker still being typed, at any letter: it would take in the words after it', () => {
+  for (const whole of ['{access,\naudience:reviewer}', '{access:otherwise}', '{Access audience:reviewer}', '{access\naudience:reviewer}']) {
+    for (let k = 1; k < whole.length; k++) {
+      const src = `Before ${whole.slice(0, k)} the rest of the line.\nMore.\n`;
+      assert.deepEqual(accessChips(src, findAccess(src, HOST)), [], JSON.stringify(whole.slice(0, k)));
+    }
+  }
+});
+
+test('a block of several cases, described and written again, is the same bytes: each marker keeps its form', () => {
+  for (const [a, b] of [['', ''], ['case: ', 'case: '], ['', 'case: '], ['case: ', '']]) {
+    const src = `{access ${a}audience:reviewer}\nR.\n{access ${b}audience:editor}\nE.\n{access otherwise}\nP.\n{access end}`;
+    const it = findAccess(src, HOST).items[0], d = describePassage(it, src);
+    assert.equal(writeBlock({ cases: d.cases, otherwise: d.otherwise, form: d.form }), src);
+  }
+  // Without a form of its own, as before.
+  assert.equal(writeBlock({ cases: [{ selector: 'audience:reviewer', text: 'R.' }, { selector: 'audience:editor', text: 'E.' }] }), '{access case: audience:reviewer}\nR.\n{access case: audience:editor}\nE.\n{access end}');
 });

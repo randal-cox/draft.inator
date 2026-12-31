@@ -30,7 +30,7 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 
 The audience and grammar decisions that hosts are waiting on.
 
-- [ ] Access conditions: `{access …}` for app-defined conditions, the Access bar, and Check what this copy reveals (#134).
+- [ ] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check what this copy reveals (#134).
 - [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
@@ -378,7 +378,7 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
 - [x] **Access variants**, chosen before rendering: `{access …}` (Randal, 24 Dec 2026: one family, tag word first;
       26 Dec: the app declares the conditions), inline, as a block, and in cases, for any number of app-defined
-      conditions at once; the Access bar, Insert → Access…, Tools → Check what this copy reveals…, File → Download
+      conditions at once; the preview control, Insert → Access…, Tools → Check what this copy reveals…, File → Download
       this copy, and `conceal` (data contract, "Access conditions"). Contamination's `{anonymous …}` and cms.inator's
       `{only …}` map onto it. Later, each Randal's call: time-based values computed by the host, a frozen-copy record
       (`onCopy`), and access-aware claim and material records.

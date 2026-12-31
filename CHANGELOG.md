@@ -140,6 +140,70 @@
   paragraph at the caret, status resolution), with `test/view-modes.test.js` and `test/browser/view-modes.check.cjs`
   (now with the view row's Zoom, Focus mode, Arrangement, Pages, and `toolbarRows`); the toolbar, toolbar-names, and
   palette checks cover the view row too.
+- **Access conditions: follow-ups** (**changes what a block reads; data contract, additive; Randal's to merge**).
+  Leaks cms.inator found running the shared cases, each now a located problem that fails closed: markers that read as
+  `{access …}` only after NFKC folding (full-width `｛access …｝`, a full-width closing brace) and stray closers
+  (`{end access}`, `{/access}`, `{/access studio}`) are `near-miss`; an option after `|` on a block line is
+  `unknown-option` (it was kept and ignored); earlier spellings are found in any case (`{Only …}`, `{End only}`); a
+  block nested in an open one keeps its own lines, so the outer one is left out to its own end. CR and CRLF line
+  endings are read as LF, with offsets, values, and the copy in the text's own bytes. The data contract says
+  `\{access …}` is literal text. Check what this copy reveals lists a footnote used only inside a passage whose note
+  is defined outside it (rule `footnote`). New shared cases, with bare-form twins of the block cases and a note that
+  hosts may differ in blank lines. The Access dialog keeps focus on a value ticked from the keyboard. Tidy view: a
+  press on a chip let go elsewhere no longer turns the next click on the line before it into opening its dialog
+  (#196). The Access bar shows only with passages or problems, with **Wording in this copy** and **Passages that
+  can't be read** disclosures (#197). Proofread shows the Access bar's copy: its inline wording is prose in its
+  sentence, other copies' parts are kept or absent (#195). Tests: `test/access.test.js`, `test/access-cases.test.js`,
+  `test/proofread.test.js`, `test/browser/access.check.cjs`, and the new `test/browser/proofread.check.cjs`.
+  Then Randal's review of the Access bar (#203): its selects are the dialogs' (same height, font, radius, edge, and
+  chevron), "Access" is an ordinary label, and each label sits on one baseline with its select; the "a view, not
+  access control" note moved into the tooltip of an ⓘ button at the bar's end (pressed, it shows under the bar); the
+  two disclosures list one terse line per passage (`Line 3: “An earlier study” because audience is Reviewer`), each
+  a button that goes to that line. Tidy view shows an inline passage's wordings as ordinary editable text, so
+  spelling, Grammarly, and Proofread read them, with only its syntax as (fixed) chips and an escape as a small chip;
+  the source is untouched. The preview and Pages tint the wording a passage chose for this copy (a soft accent tint
+  and a dotted underline, titled "Shown because audience is Reviewer"), through `renderArticle`'s new editor-only
+  `accessMarks` option; export, print, the download, and a host's `renderArticle` never carry it. New
+  `choice.because`, `resolveAccess(…, { marks })`, `ACCESS_MARK_TOKEN`, and `accessMarkHTML`.
+  Then Randal's decisions (30 Dec 2026). **The natural form:** `{access audience:reviewer}this is reviewer
+  text{access audience:bob}some stuff for bob{access otherwise}for everyone else{access end}` works inside a
+  paragraph and as lines of their own; a new `{access …}` inside an open passage starts its next case (`case:` still
+  read); a passage that starts inside a paragraph must end there (`unclosed`); a stray `{access end}` also leaves out
+  the passage before it; typos such as `{access:otherwise}` are `near-miss` ("Did you mean {access otherwise}?").
+  The quoted form is still read and kept; Insert → Access… and the one-click fixes write the natural form (new
+  `writeNatural`, `naturalValue`). Tidy view: every marker is a chip, inline ones included, the wording between them
+  text; a marker with a problem of its own is a problem chip whose click shows the problem and its fix (new
+  `openAccessFix`). **Document values:** `access.documentValues: true` (default false) lets a document add values to
+  the app's conditions in its front matter (`access: { audience: [bob] }`), shown as the document's in the preview
+  control and its copies; `{access audience:bob}` offers "Add bob as an audience in this document", which writes the
+  front matter. They make copies only, never access on a server (data contract). New `documentValuesIn`,
+  `withDocumentValues`, `addDocumentValue`; the demo enables it. **The preview control** replaces the Access bar: one
+  button, "Previewing: Public · Web page ▾", opening a panel with one labelled select per condition and the two
+  disclosures. The ⓘ note is gone from the UI (a sentence stays in the docs). The chosen wording's tint is a clear
+  one (22% accent on the page's background, a thin edge, a 2px dotted underline; text at least 4.5:1 in light and
+  dark), still never in export, print, or a host's `renderArticle`. "Wording in this copy" reads as a reader would (a
+  citation as its chip's words, no Markdown). Shared cases: host `people` and thirteen new cases.
+  Then Randal's second review (30 Dec 2026). **The color goes in the disclosure, not the document:** the preview and
+  Pages are exactly the copy again (no tint, underline, or tooltip); `renderArticle`'s `accessMarks`, `resolveAccess`'s
+  `marks`, `ACCESS_MARK_TOKEN`, and `accessMarkHTML` are gone. In **Wording in this copy**, each line's quoted wording
+  is in a highlight of the look's accent, readable in light and dark. **The Access dialog says why it can't save:**
+  beside Save, naming the case ("Case 2 needs at least one value ticked"), as a link to the case's own focusable
+  message; the case is marked (an error edge, its controls `aria-invalid`). It checks a case with no value, a case
+  for the same readers as an earlier one or only readers it already takes, no wording, inline wording that is more
+  than a phrase, several cases where the app accepts none, and that what it writes reads back. **What it writes** no
+  longer shows a broken `{access }`: the last form that could be written, or nothing, with the reason.
+  Then Randal's try (31 Dec 2026). **A marker may be broken across lines** (data contract): `{access` and
+  `audience:reviewer}` on two lines are one marker, as when text is copied from a terminal; a marker that can't be
+  read no longer lets the preview show the wording after it. **A passage never closed** says so on its marker and
+  offers "End it after this paragraph"; the markers it ran into are problem chips, not bare text, and so is a second
+  `{access otherwise}`, with the fix "Change it to {access end}".
+  `{access, …}` is a typo with its fix, as `{access: …}` is. With nothing under the marker the fix is "End it here",
+  with the cursor between the two markers (before, none was offered, or it took the comments' store into the passage).
+  The preview menu closes on a click anywhere outside it, the empty strip beside its button included. **The Access
+  dialog is shorter:** a case folds to one line ("Case 1 · Reviewer: …") when you go on to another; "Everyone else" is
+  a choice beside the audience's values, with no section of its own; What it writes is folded; and what stops a save
+  is said in a red box round the choices or the wording to blame, in place of the message beside Save. Changing a
+  passage of several cases keeps its markers' form (it was rewritten as `{access case: …}`).
 
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
   well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone
