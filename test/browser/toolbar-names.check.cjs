@@ -58,7 +58,7 @@ const ring = loc => loc.evaluate(el => { const s = getComputedStyle(el); return 
     });
     await check(`${engine}: the view row's buttons are named for their command; toggles say pressed, menu buttons their state`, async () => {
       const { page, context } = await open(browser);
-      const b = cmd => page.locator(`.di-row-view [data-cmd="${cmd}"]`);
+      const b = cmd => page.locator(`:is(.di-row-view, .di-row-preview) [data-cmd="${cmd}"]`).first();
       assert.equal(await b('focus-mode').getAttribute('aria-label'), 'Focus mode');
       const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform));
       assert.equal(await b('focus-mode').getAttribute('title'), `Focus mode: the paragraph you are in bright, the rest dimmed (${mac ? '⇧⌘F' : 'Ctrl+Shift+F'})`);

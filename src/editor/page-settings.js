@@ -11,6 +11,7 @@
 // JavaScript, no inline handlers; the small page's proportions are custom properties set through the CSSOM (allowed
 // under a strict style-src), never a style attribute.
 
+import { automaticPaper } from './print.js';
 import { SLOTS, TOKENS, slotTexts, pageNumbers } from './pages.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -194,6 +195,8 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     try { setup = setupFor(settings); own = setupFor(settings, { ownMargins: true }); } catch { return; }
     const w = lengthMM(setup.width), h = lengthMM(setup.height);
     if (!w || !h) return;
+    const auto = [...(control('page.size')?.options || [])].find(x => x.value === 'auto'), words = automaticPaper(setupFor);
+    if (auto && auto.textContent !== words) auto.textContent = words;
     mini.style.setProperty('--di-mini-ratio', `${w} / ${h}`);
     for (const side of SIDES) {
       const mm = lengthMM(setup.margin[side]) ?? 0, of = side === 'top' || side === 'bottom' ? h : w;

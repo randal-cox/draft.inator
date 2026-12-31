@@ -144,8 +144,8 @@ const sentence = n => Array.from({ length: n }, (_, i) => 'word' + (i % 7)).join
     await page.mouse.move(5, 700);
     await page.waitForTimeout(200);
     assert.equal(await tip.isVisible(), false);
-    // Focus it by keyboard: Tab from the last toolbar button (the last row's: the insert row, under View and Format).
-    await page.locator('.di-toolbars .di-row:last-child button:not([disabled])').last().focus();
+    // Focus it by keyboard: Tab from the menus (the rows of buttons come after it, over the text).
+    await page.locator('.di-menubar .di-menu-button[tabindex="0"]').focus();
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'di-meter di-meter-opens');
     await page.waitForTimeout(200);
