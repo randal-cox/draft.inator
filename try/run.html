@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Where Try it runs a visitor's own page. Looser than the rest of the site, since the page's script is written in
+       it; nothing in it can reach another site. It takes a page only from Try it itself (try-run.js), never from an address. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Your page</title>
+  <script src="try-run.js"></script>
+</head>
+<body></body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- Written by site/kit/build.mjs from site/. Change it there. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>Draft.inator: write the article, see the page</title>
+  <meta name="description" content="An article editor for the web, with citations, figures, equations, comments, versions, and printed pages.">
+  <link rel="icon" href="site/icon.svg">
+  <link rel="stylesheet" href="site/kit/kit.css">
+  <script src="site/kit/kit.js" defer></script>
+</head>
+<body class="home">
+  <header class="mast">
+    <a class="skip" href="#main">Skip to content</a>
+    <a class="brand" href="./">
+      <img src="site/mark.svg" alt="" width="50" height="50">
+      <span><strong>Draft.inator</strong><small>Write it, cite it, publish it.</small></span>
+    </a>
+    <nav aria-label="Site">
+      <a href="demo/">Gallery</a>
+      <a href="try/">Try it</a>
+      <details class="menu">
+        <summary>Docs</summary>
+        <ul>
+          <li><a href="docs/writers.html"><strong>For writers</strong><small>Every menu, block, and shortcut</small></a></li>
+          <li><a href="docs/integration.html"><strong>Embed the editor</strong><small>Put it in your own app, step by step</small></a></li>
+          <li><a href="docs/getting-started.html"><strong>Add it to Sveltia</strong><small>The blocks, on a Sveltia site</small></a></li>
+          <li><a href="docs/api.html"><strong>Reference</strong><small>Every option, export, and event</small></a></li>
+          <li><a href="docs/"><strong>All the docs</strong><small>Each document, and what it’s for</small></a></li>
+        </ul>
+      </details>
+      <a class="cite-link" href="site/cite.html"><img src="site/kit/cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <h1>Write the article. See the page.</h1>
+          <p class="lede">Draft.inator is an editor for articles with citations, figures, and footnotes. You write on
+            one side, and the finished page appears on the other, ready for the web or for paper.</p>
+          <p class="go"><a class="button" href="demo/example.html?show=article">Try the editor</a> <a class="button quiet" href="demo/">See the gallery</a></p>
+          <p class="small">It runs in your browser. In the demos, nothing you type is sent anywhere.</p>
+        </div>
+        <a class="shot" href="demo/example.html?show=article"><img src="site/shots/article.jpg" width="1280" height="800" alt="The editor: menus and buttons above, an article about cholera in 1854 as text on the left, and the finished page on the right."></a>
+      </div>
+    </section>
+    <section class="wrap tldr" aria-labelledby="why">
+      <h2 id="why">Why use it</h2>
+      <p class="lede">Scholarly writing usually passes through three programs: one to write in, one to manage the
+        citations, and one to publish. Something breaks at every step. Here it is one text, from first draft to
+        published page.</p>
+      <ul>
+        <li><strong>Citations take care of themselves.</strong> Pick a work once. Its citation and its endnote are written
+          for you, and change together when you change the style.</li>
+        <li><strong>Numbers keep up.</strong> Move a figure, a table, or an equation, and every “see Figure 2” follows.</li>
+        <li><strong>One text, several copies.</strong> Reviewers read it without your name. The editor sees a note no one
+          else does. The public reads the rest.</li>
+        <li><strong>The web page and the printed page.</strong> Flowing on a screen, or numbered pages with headers, footers,
+          and columns.</li>
+        <li><strong>Nothing gets lost.</strong> Keep versions, compare them, see who wrote which words, and bring two people’s
+          changes together.</li>
+        <li><strong>Your words stay yours.</strong> Underneath is Markdown, plain text that opens in any program, now and in
+          twenty years.</li>
+      </ul>
+    </section>
+    <section class="feature">
+      <div class="wrap">
+        <div>
+          <h2>Send it to reviewers without your name on it</h2>
+          <p>Check anonymity finds what could give you away: your name, your lab’s site, “our previous work”, the people
+            you thank. Press Enter to fix one and go on to the next. Everyone else still reads your own words.</p>
+          <p><a href="demo/example.html?show=review">Try it on Sherlock Holmes</a></p>
+        </div>
+        <a class="shot" href="demo/example.html?show=review"><img loading="lazy" src="site/shots/review.jpg" width="1280" height="800" alt="Check anonymity: Sherlock Holmes’s name highlighted in his own paper, what reviewers will read instead, and the places left in red boxes."></a>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="wrap">
+        <div>
+          <h2>Bring a paper in, typed citations and all</h2>
+          <p>Open a Word file or paste an article whose citations were typed by hand. Draft.inator matches each to its
+            work and shows you the ones it isn’t sure of. Nothing is guessed silently.</p>
+          <p><a href="demo/example.html?show=typed">Import some citations</a></p>
+        </div>
+        <a class="shot" href="demo/example.html?show=typed"><img loading="lazy" src="site/shots/typed.jpg" width="1280" height="800" alt="An essay with a yellow notice saying its citations are typed by hand, and a button, Import citations."></a>
+      </div>
+    </section>
+    <section class="feature">
+      <div class="wrap">
+        <div>
+          <h2>See the printed pages while you write</h2>
+          <p>Switch the preview to pages, and set the paper, the margins, the columns, and what each header and footer
+            says. What you see is what prints.</p>
+          <p><a href="demo/example.html?show=paper">See the cholera article on paper</a></p>
+        </div>
+        <a class="shot" href="demo/example.html?show=paper"><img loading="lazy" src="site/shots/paper.jpg" width="1280" height="800" alt="The same article beside its first printed page, in two columns, with a heading and a page number."></a>
+      </div>
+    </section>
+    <section class="wrap fit" aria-labelledby="fit">
+      <h2 id="fit">Is it for you?</h2>
+      <div class="three">
+        <div><h3>You write</h3><p>Papers, essays, reports, or game modules, with sources to cite and figures to number. You
+          don’t need to know any code. <a href="docs/writers.html">The writer’s guide</a></p></div>
+        <div><h3>You run a site or a journal</h3><p>Your writers need more than a plain text box, and your readers deserve
+          real citations. Your site keeps the articles and decides who may read them. <a href="docs/integration.html">Embed
+          the editor</a></p></div>
+        <div><h3>It may not be, yet</h3><p>Two people can’t type in one article at the same moment, as they can in Google Docs;
+          draft.inator brings their changes together afterward. It is also young, and still changing with each
+          release. <a href="docs/roadmap.html">What’s next</a></p></div>
+      </div>
+    </section>
+    <section class="wrap own" aria-labelledby="own">
+      <div>
+        <h2 id="own">Put it in your own site</h2>
+        <p>It is plain files: nothing to build and nothing to install. Your site decides where articles are kept and who
+          may read them.</p>
+        <p><a href="docs/integration.html">Embed the editor, step by step</a></p>
+        <p><a href="try/">Change one and watch it run</a></p>
+      </div>
+      <pre tabindex="0" aria-label="Example code"><code>const editor = mountEditor(element, {
+  text: article,
+  render: markdown =&gt; marked.parse(markdown),
+  save: async text =&gt; {
+    await keep(text);
+    return 'Saved';
+  }
+});</code></pre>
+    </section>
+  </main>
+  <footer class="foot">
+    <nav aria-label="About Draft.inator"><a href="CHANGELOG.html">What’s new</a> <a href="docs/roadmap.html">Roadmap</a> <a href="site/built-with.html">Built with</a> <a href="site/license.html">License</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a></nav>
+  </footer>
+</body>
+</html>

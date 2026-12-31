@@ -350,6 +350,7 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 | `boxValueCSS(html)` | The boxes' custom values (`data-di-box-*`) as checked stylesheet rules, so they reach paper with no style attribute or script |
 | `paperArticle(html, { notesHeading })` | An article's HTML made ready for paper, as text: break markers emptied, citation buttons made text, a box's style attribute dropped (its `data-di-box-*` values stay), footnotes headed "Notes" and put before the references |
 | `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`: from `settings.page` (where it says more than `auto` and the paper's own margins), then `page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
+| `automaticPaper(setupFor)` | The Paper size setting's first choice in words, with the paper it gives: `Automatic (Letter)`. `setupFor(settings)` gives a page as `pageSetup` does |
 | `PAPER` | The paper sizes by name (`a4`, `letter`, `legal`, `a5`): `{ name, width, height, margin }` |
 | `SERIF` | The serif font stack (system fonts only) |
 | `paperClass(options)` | The paper article's classes (`di-article di-paper`, then `di-refs-numbered`, `di-ragged`, and `articleClass`) |
@@ -892,7 +893,7 @@ The editor's commands, defined once, and the one layout the View, Format, and In
 and the context menu's Format ▸ and Insert ▸ are drawn from ([editor.md](editor.md#commands-and-the-toolbar)), pure:
 `COMMAND_DEFS` (each `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, view?, check?, radio?, menuButton?, toggle? }`;
 `view`: a View command, whose key is never read as a letter in the text; `check`: a menu checkbox; `menuButton`: a row
-button that opens a menu of choices (Align, Zoom, Arrangement); `toggle`: a row button that is on or off,
+button that opens a menu of choices (Align, Zoom, Arrangement); `preview`: a row button that acts on the preview alone, drawn in the preview's bar; `toggle`: a row button that is on or off,
 `aria-pressed`), `LAYOUT`
 (`{ format, insert, view }`: each family's groups in order, `{ id, items: [{ id, on, context?, submenu?, label?, icon? }] }`,
 `on` the surfaces of `SURFACES`: `row`, `menu`, `context`), `ROWS` (`view`, `format`, `insert`: the rows of buttons,

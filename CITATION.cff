@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use draft.inator, please cite this software."
+title: "draft.inator"
+type: software
+authors:
+  - family-names: Cox
+    given-names: Randal
+    orcid: "https://orcid.org/0009-0002-3427-7190"
+version: 0.6.0
+date-released: "2026-12-26"
+repository-code: "https://github.com/randal-cox/draft.inator"
+url: "https://randal-cox.github.io/draft.inator/"
+license: MIT

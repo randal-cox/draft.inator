@@ -9,7 +9,7 @@ Start with whichever describes you; every document is listed below with what it'
 | **Adding the blocks to a Sveltia site** | [Getting started](getting-started.md), then [the build tools](tools.md) |
 | **An AI agent** | [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md) |
 | **Reviewing a pull request** | [Try it on your own computer](try-a-pull-request.md) |
-| **Trying it out** | The [live demos](https://randal-cox.github.io/draft.inator/demo/) |
+| **Trying it out** | The [website](https://randal-cox.github.io/draft.inator/) and its [gallery](https://randal-cox.github.io/draft.inator/demo/) |
 
 ## Current
 

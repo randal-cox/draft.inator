@@ -58,6 +58,14 @@ export function pageSetup({ page, settings, locale } = {}) {
   return { size: paper.name, width: paper.width, height: paper.height, margin };
 }
 
+/**
+ * The Paper size setting's first choice in words, with the paper it gives here: "Automatic (Letter)". The same in the
+ * preview's bar and in Document settings.
+ * @param {(settings: object) => { size: string }} setupFor  The page some settings give (pageSetup, with the host's
+ *   page and the locale).
+ */
+export const automaticPaper = setupFor => `Automatic (${setupFor({ page: { size: 'auto' } }).size})`;
+
 /** The serif text face, from fonts already on the reader's system: nothing is fetched. */
 export const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", "DejaVu Serif", Georgia, serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
