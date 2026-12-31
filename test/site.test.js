@@ -17,7 +17,7 @@ test('the site is up to date, and every link and picture on it is there', async 
 
 test('the same masthead and footer on every page', async () => {
   const part = (html, tag) => new RegExp(`<${tag} class="(?:mast|foot)">[\\s\\S]*?</${tag}>`).exec(html)[0].replace(/(href|src)="(?!https?:|#)(?:\.\.\/|\.\/|\{\{.*?\}\})?/g, '$1="');
-  const pages = Object.values(await build(ROOT));
+  const pages = Object.entries(await build(ROOT)).filter(([f]) => f.endsWith('.html')).map(([, html]) => html);
   for (const tag of ['header', 'footer']) assert.equal(new Set(pages.map(p => part(p, tag))).size, 1, tag);
 });
 
@@ -59,4 +59,15 @@ test('CITATION.cff names the released version and its date; every citation form 
   for (const [name, text] of citations(c)) { assert.ok(text.includes('0009-0002-3427-7190'), name); assert.ok(text.includes(v), name); }
   const two = Object.fromEntries(citations({ ...c, authors: [{ family: 'Cox', given: 'Randal' }, { family: 'Quinn', given: 'Ada Mae' }] }));
   assert.match(two.APA, /^Cox, R\., & Quinn, A\. M\. \(/); assert.match(two.BibTeX, /Cox, Randal and Quinn, Ada Mae/);
+});
+
+test('every project shipped is on Built with, and its notices are in the one file an app can keep', () => {
+  const text = read('site/notices.txt'), built = read('site/built-with.html');
+  for (const dir of ['vendor', 'demo/vendor']) for (const d of fs.readdirSync(path.join(ROOT, dir))) {
+    const files = fs.readdirSync(path.join(ROOT, dir, d)).filter(f => /LICEN[SC]E/i.test(f));
+    assert.ok(files.length, `${dir}/${d} has no license file`);
+    for (const f of files) assert.ok(text.includes(read(`${dir}/${d}/${f}`).trim()), `${dir}/${d}/${f} isn't in site/notices.txt`);
+  }
+  assert.ok(text.includes(read('LICENSE').trim()));
+  assert.ok(built.includes('notices.txt'));
 });

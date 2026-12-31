@@ -7,7 +7,9 @@
   (`demo/example.html?show=…`), with new texts and pictures: a cholera article on the web and on paper, Sherlock
   Holmes's paper for anonymous review, comments on the Mad Tea-Party, and more (`site/examples/`; the passages of
   Carroll and Wells are in the public domain). **Try it** (`try/`) is a page's HTML, CSS, and JavaScript to change and
-  run. The logo of #166 is `site/mark.svg`. **`site/kit/`** is everything another project can share (the look, the
+  run. **Built with** credits every project draft.inator ships or loads, with its license in full, and **License** has
+  draft.inator's own, after a plain table of what a commercial product may do. `site/notices.txt` has every notice in one
+  file for an app to keep; the notices missing for CodeMirror's packages and KaTeX's arrow shapes are added. The logo of #166 is `site/mark.svg`. **`site/kit/`** is everything another project can share (the look, the
   menus, How to cite, and a builder with checks), with nothing of draft.inator's in it; the site's settings are
   `site/site.config.mjs`. `CITATION.cff` gives GitHub its "Cite this repository" button, and How to cite is written from
   it: a release changes the version there and runs `node site/kit/build.mjs`, and `test/site.test.js` says so if it's

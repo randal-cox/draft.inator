@@ -53,6 +53,28 @@ ${site.cite.more || ''}
     </div>`;
 }
 
+// Every license and notice of what is shipped, in one text file: what an app that includes the project has to keep.
+const notices = (site, read) => [[site.name, site.license.text], ...site.uses.projects.filter(u => u.text).flatMap(u => [[`${u.name} (${u.version})`, u.text], ...(u.more || [])])]
+  .map(([name, f]) => `${'='.repeat(78)}\n${name}\n${'='.repeat(78)}\n\n${read(f).trim()}\n`).join('\n');
+// A license, or another plain text, as it is in its file.
+const plainText = (label, text) => `<pre class="license" tabindex="0" aria-label="${esc(label)}">${esc(text.trim())}</pre>`;
+const licenseBody = (site, text, read) => `    <div class="wrap top narrow">
+      <h1>License</h1>
+${site.license.say ? `      <p class="lede">${site.license.say}</p>\n` : ''}${site.license.summary ? read('site/pages/' + site.license.summary).trimEnd() + '\n' : ''}      <h2 id="full">The license in full</h2>
+      ${plainText('License', text)}
+    </div>`;
+// The projects this one is built with, each with who made it, what it does here, and its license in full.
+const usesBody = (site, read) => `    <div class="wrap top narrow">
+      <h1>Built with</h1>
+      <p class="lede">${site.uses.say}</p>
+${site.uses.notices ? `      <p><a href="@${site.uses.notices}">Every notice in one file</a>, to put in your own app.</p>\n` : ''}${site.uses.projects.map(u => `      <section class="use">
+        <h2><a href="${esc(u.href)}">${esc(u.name)}</a></h2>
+        <p>${u.what}</p>
+        <p class="small">${esc(u.by)}. ${esc(u.version)}. ${esc(u.license)} license.</p>
+${[[`The ${u.name} license`, u.text], ...(u.more || [])].filter(([, f]) => f).map(([t, f]) => `        <details><summary>${esc(t)}</summary>${plainText(t, read(f))}</details>`).join('\n')}
+      </section>`).join('\n')}
+    </div>`;
+
 const link = (l, extra = '') => `<a${extra} href="${OUT.test(l.href) ? l.href : '@' + l.href}">${l.html || esc(l.label)}</a>`;
 function shell(site, page) {
   const menu = m => (m.items ? `      <details class="menu">
@@ -106,6 +128,9 @@ export async function build(root) {
   const out = {}, put = (file, page) => { out[file] = rooted(shell(site, page), '../'.repeat(file.split('/').length - 1)); };
   for (const p of site.pages) put(p.path, { ...p, title: p.home ? p.title : `${p.title} · ${site.name}`, body: (typeof p.body === 'function' ? p.body() : read('site/pages/' + p.body)).trimEnd() });
   put(site.cite.page, { title: `How to cite · ${site.name}`, description: `How to cite ${c.title}, in APA, Chicago, MLA, and BibTeX.`, body: citeBody(site, c) });
+  if (site.license) put(site.license.page, { title: `License · ${site.name}`, description: `The license of ${site.name}.`, body: licenseBody(site, read(site.license.text), read) });
+  if (site.uses) put(site.uses.page, { title: `Built with · ${site.name}`, description: `The projects ${site.name} is built with, and their licenses.`, body: usesBody(site, read) });
+  if (site.uses?.notices) out[site.uses.notices] = notices(site, read);
   if (site.docs) out['_layouts/default.html'] = rooted(shell(site, { kind: 'docs', csp: false,
     title: `{% if page.title %}{{ page.title | strip_html | escape }} · {% endif %}${site.name}`, description: '{{ site.description | escape }}',
     body: '    <article class="wrap doc">\n{{ content }}\n    </article>' }), "{{ '/' | relative_url }}");
@@ -118,6 +143,7 @@ export async function checkSite(root) {
   for (const [f, html] of Object.entries(pages)) {
     const at = path.join(root, f);
     if (!fs.existsSync(at) || fs.readFileSync(at, 'utf8') !== html) wrong.push(`${f} is out of date: run node site/kit/build.mjs`);
+    if (!/\.html$/.test(f)) continue;
     if (/\son[a-z]+=|\sstyle=|<style|<script(?![^>]*\ssrc=)/i.test(html)) wrong.push(`${f}: something inline, which its Content Security Policy refuses`);
     for (const [img] of html.matchAll(/<img\b[^>]*>/g)) if (!/\salt="/.test(img)) wrong.push(`${f}: no alt: ${img}`);
     for (const [, u] of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {

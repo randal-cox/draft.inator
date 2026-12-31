@@ -25,9 +25,10 @@ MIT license.
 
 ## Try it
 
-- **[Live demos](https://randal-cox.github.io/draft.inator/demo/)**: the editor filling a window, the editor inside a
-  made-up site's page, the blocks in real Sveltia CMS, and the build tools. Nothing is sent anywhere.
-- **On your computer:** `npm run demo` (Node 22) opens the same demos at `http://localhost:4321/demo/`, and the
+- **[The website](https://randal-cox.github.io/draft.inator/)**: [a gallery](https://randal-cox.github.io/draft.inator/demo/)
+  of examples in the real editor, and [a page of your own](https://randal-cox.github.io/draft.inator/try/) to change and
+  run. Nothing is sent anywhere.
+- **On your computer:** `npm run demo` (Node 22) opens the same site at `http://localhost:4321/demo/`, and the
   embedding example at `/examples/embed/`. To try a pull request before it's merged, see
   [try a pull request](docs/try-a-pull-request.md).
 - **Tests:** `npm test` (Node 22 alone, nothing to install).
