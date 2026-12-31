@@ -273,15 +273,20 @@ export function openAnonymity(editor, run) {
     if (had) editor.announce(missed ? `Taken back, except ${count(missed, 'place')} changed since.` : 'Everything done in the check was taken back.');
   });
   save.addEventListener('click', keep);
-  // Escape never throws work away, or keeps it, unasked.
-  dialog.addEventListener('cancel', e => {
-    e.preventDefault();
+  // Escape never throws work away, or keeps it, unasked: the first says what a second does, and the second cancels.
+  function escape() {
     if (!changed()) { keep(); return; }
-    save.focus(); keepNote.textContent = 'Save keeps what you did here. Cancel undoes all of it.';
-  });
+    if (keepNote.textContent) { cancel.click(); return; }
+    save.focus(); keepNote.textContent = 'Press Escape again to undo everything done here, or Save to keep it.';
+  }
+  dialog.addEventListener('cancel', e => { if (e.target !== dialog) return; e.preventDefault(); escape(); });
+  // The key itself is taken below, since a browser may close a dialog on a second Escape without asking. Closed so by
+  // anything else, it is Cancel.
+  dialog.addEventListener('close', () => { if (dialog.isConnected) cancel.click(); });
   pick?.addEventListener('change', () => { copy = run.copies.find(c => c.id === pick.value); Object.assign(st, { at: null }); st.skipped.clear(); draw(); });
   // One key each, wherever the focus is in the dialog except in a box being typed in; held down, a key counts once.
   dialog.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); if (!e.repeat) escape(); return; }
     const typing = e.target.matches?.('input, select, textarea');
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
       if (typing && e.target.value !== (now && suggested(now))) return;   // the box's own Undo

@@ -458,6 +458,20 @@ export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
   return count;
 }
 
+/**
+ * The highlights in Pages layout, on the screen only (print takes the marks out). Nothing here takes any room, so the
+ * lines and pages break just where they print. The paper is white in a dark theme too, so the colors are fixed.
+ */
+export const PAGE_COMMENT_CSS = `
+.di-sheet mark.di-comment-mark:not(.di-comment-quiet) { background: rgb(234 179 8 / .22); box-shadow: inset 0 -1.5px #b7791f; cursor: pointer; position: relative; }
+.di-sheet mark.di-comment-mark.di-comment-resolved:not(.di-comment-quiet) { background: none; }
+.di-sheet .di-comment-point { position: relative; }
+.di-sheet .di-comment-point:not(.di-comment-quiet)::before { content: ""; position: absolute; left: -.35em; top: -.5em; width: .7em; height: .7em; border-radius: 50% 50% 50% 0; background: #b7791f; cursor: pointer; }
+.di-sheet .di-comment-urgent::after { content: "⚑"; position: absolute; left: -.3em; top: -.9em; color: #b3261e; font-size: .75em; line-height: 1; text-indent: 0; }
+.di-sheet .di-comment-mark:focus-visible, .di-sheet .di-comment-point:focus-visible { outline: 2px solid #1a56c4; outline-offset: 1px; }
+@media print { .di-sheet .di-comment-mark { background: none !important; box-shadow: none !important; } .di-sheet .di-comment-point::before, .di-sheet .di-comment-urgent::after { content: none !important; } }
+`;
+
 /** The preview without the editor's comment highlights: marks unwrapped, anchor and point spans removed. */
 export function unmarkComments(root) {
   for (const m of root.querySelectorAll('mark.di-comment-mark')) m.replaceWith(...m.childNodes);
