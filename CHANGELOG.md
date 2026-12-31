@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
+  shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
+  An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red
+  boxes, each with what is wrong and its one-click fix where there is one. Clicking a passage goes to it, and **Back to
+  the summary** returns to the same place in the list. **Copy report** gives text and a table, and says it holds every
+  reader's words. The item is grayed out, with its reason, on a page with no passages, and absent where the app
+  declares no access conditions. Opening it changes nothing; a fix is one Undo step. Nothing a block reads or writes
+  changes. New pure `src/editor/access-summary.js`, and `access-summary-dialog.js`; a report's section may be lined up
+  on the left (`align: 'left'`, additive); tests: `test/access-summary.test.js` and
+  `test/browser/access-summary.check.cjs`.
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
   says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says

@@ -259,6 +259,7 @@ customized before the view row existed keeps your Format and Insert rows and sho
 | **Compare versions…** | Two versions side by side or inline. See [Compare versions and who wrote what](#compare-versions-and-who-wrote-what) |
 | **Who wrote what** | Your text underlined by who brought each stretch in |
 | **Check cues…** | Citations whose cue the site would word differently, with Use and Keep mine. See [Citations](#citations) |
+| **Access summary…** | Who reads which words, passage by passage. Only where the site uses access conditions. See [Passages for some readers](#passages-for-some-readers) |
 
 Compare and Who wrote what are there where the site keeps versions; a site may add tools of its own after these.
 
@@ -647,6 +648,11 @@ this appears.
   `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
   and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
   still works, so you can fix it later.
+- **See who reads what:** Tools → Access summary… lists every passage on the page, in order, with who reads which
+  words. Any that can't be read come first, in red boxes, with a button that fixes it where there is one. Click a
+  passage to go to it; **Back to the summary**, above the text, brings you back to the same place in the list. **Copy
+  report** copies the list for an email. It holds every reader's words, so mind who you send it to. The menu item is
+  grayed out while the page has no passages.
 - **Check that a copy hides who wrote it:** Tools → Check anonymity…, or the mark beside Audience under **Previewing**
   (“⚠ 5 to check”, or “✓ Nothing left to check”). It looks for your names (from the page's authors, or as the site
   knows them), citations of your own work, phrases like “our previous work”, acknowledgement and funding sections, links
