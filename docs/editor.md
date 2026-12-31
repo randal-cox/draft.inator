@@ -1082,20 +1082,23 @@ mountEditor(root, {
   stays text with its own chips. Each chip's description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens
   the Access dialog.
 - **Insert → Access…** (a command in `commands.js`, `needs: 'access'`, menu only; `insert: { access: false }` leaves it
-  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**; what everyone else
-  reads (otherwise); what it writes; a sentence per case; and which case the bar's copy gets (`explainMatch`). It
-  offers only the app's `forms` (inline or block; several cases; the bare spelling for the default condition).
+  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**. **Everyone else** is a
+  choice beside the main condition's values, and means `{access otherwise}`: it is alone in its case, in one case only,
+  written last, and there is no separate section for it. Each case is a disclosure: going to another case (Add a case,
+  or opening one) folds the others that have no problem to a line such as “Case 1 · Reviewer: An earlier study”, never
+  while typing. **What it writes** (with a sentence per case, and which case the bar's copy gets, `explainMatch`) is
+  folded until opened. It offers only the app's `forms` (inline or block; several cases; the bare spelling for the
+  default condition).
   Changing a passage keeps the bytes of everything it didn't change, and keeps terms the app doesn't declare as
-  written. **Take the passage out** leaves the otherwise wording as ordinary text. When it can't save, it says why
-  beside Save, in plain words naming the case (“Case 2 needs at least one value ticked”), as a link that takes focus
-  to that case's own message; the case has an error edge, and its checkboxes or wording box are `aria-invalid` and
-  described by the message. Save stays pressable (`aria-disabled`) and takes focus there too. What it checks: a case
+  written. **Take the passage out** leaves the otherwise wording as ordinary text. When it can't save, a red box is
+  round the choices or the wording to blame, with what to do in it (“Tick who reads this”), one thing at a time; those
+  controls are `aria-invalid` and described by the message, and a folded case says it in its header. Only a problem no
+  case is to blame for is said beside Save. Save stays pressable (`aria-disabled`) and takes focus to the message. What it checks: a case
   with no value ticked (or a selector as written that can't be read); a case for the same readers as an earlier one,
-  or only readers an earlier one already takes (never shown); no wording anywhere; inline wording (a case's or the
-  otherwise's) that is more than a phrase; several cases where the app accepts none; and, last, that what it would
+  or only readers an earlier one already takes (never shown); no wording anywhere; inline wording that is more
+  than a phrase; several cases where the app accepts none; and, last, that what it would
   write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
-  that could be written, marked as such with the reason, or nothing and the reason. A fresh Insert dialog states the
-  reason but marks no case until something is done in it.
+  that could be written, marked as such with the reason, or nothing and the reason.
 - **Tools → Check what this copy reveals…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
   lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
   `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by

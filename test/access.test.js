@@ -758,8 +758,15 @@ test('a passage never closed: its marker says so and offers to end it, and later
   const inline = 'A {access audience:reviewer}r. \n\nB.\n';
   const q = findAccess(inline, HOST).problems[0];
   assert.equal(apply(inline, q.fix), 'A {access audience:reviewer}r.{access end} \n\nB.\n');
-  // Nothing after the marker yet: nothing to end, so no fix.
-  assert.equal(findAccess('A.\n\n{access audience:reviewer}\n', HOST).problems[0].fix, null);
+  // Nothing under the marker yet (or only the comments' store, which never goes in a passage): it can end right there,
+  // with an empty line for its wording, where the cursor goes.
+  for (const tail of ['', '\n', '\n\n', '\n\n{comment threads}\n{"a":{"notes":[]}}\n{comment end}\n']) {
+    const last = `A.\n\n{access audience:reviewer}${tail}`, f = findAccess(last, HOST).problems[0].fix;
+    assert.equal(f.label, 'End it here');
+    assert.equal(apply(last, f), `A.\n\n{access audience:reviewer}\n\n{access end}${tail}`);
+    assert.equal(f.replace.slice(0, f.caret), '{access audience:reviewer}\n');
+    assert.deepEqual(findAccess(apply(last, f), HOST).problems, []);
+  }
 });
 
 // Randal, 31 Dec 2026: a second {access otherwise} stayed bare text, with nothing on it saying what was wrong.
@@ -813,4 +820,14 @@ test('no chip over a marker still being typed, at any letter: it would take in t
       assert.deepEqual(accessChips(src, findAccess(src, HOST)), [], JSON.stringify(whole.slice(0, k)));
     }
   }
+});
+
+test('a block of several cases, described and written again, is the same bytes: each marker keeps its form', () => {
+  for (const [a, b] of [['', ''], ['case: ', 'case: '], ['', 'case: '], ['case: ', '']]) {
+    const src = `{access ${a}audience:reviewer}\nR.\n{access ${b}audience:editor}\nE.\n{access otherwise}\nP.\n{access end}`;
+    const it = findAccess(src, HOST).items[0], d = describePassage(it, src);
+    assert.equal(writeBlock({ cases: d.cases, otherwise: d.otherwise, form: d.form }), src);
+  }
+  // Without a form of its own, as before.
+  assert.equal(writeBlock({ cases: [{ selector: 'audience:reviewer', text: 'R.' }, { selector: 'audience:editor', text: 'E.' }] }), '{access case: audience:reviewer}\nR.\n{access case: audience:editor}\nE.\n{access end}');
 });

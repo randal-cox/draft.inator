@@ -134,8 +134,11 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     for (const v of ['Public', 'Reviewer', 'Editor', 'Web page', 'Print']) assert.equal(await dialog.getByLabel(v, { exact: true }).count(), 1, v);
     await dialog.getByLabel('Editor', { exact: true }).check();
     await dialog.getByLabel('Print', { exact: true }).check();
-    await dialog.getByLabel('Something for everyone else (otherwise)').check();
-    await dialog.getByLabel('Everyone else reads').fill('Many lines');
+    await dialog.getByRole('button', { name: 'Add a case' }).click();
+    const second = dialog.locator('.di-access-case').nth(1);
+    await second.getByLabel('Everyone else', { exact: true }).check();
+    await second.getByLabel('They read').fill('Many lines');
+    await dialog.locator('summary', { hasText: 'What it writes' }).click();
     assert.equal(await dialog.locator('output').innerText(), '{access audience:editor medium:print}Most lines{access otherwise}Many lines{access end}');
     assert.match(await dialog.locator('.di-access-explain').innerText(), /Only readers whose audience is Editor and whose medium is Print see this passage/);
     await dialog.getByRole('button', { name: 'Insert' }).click();
@@ -290,97 +293,119 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     assert.deepEqual(await deepActive(p), { id: next.id, checked: true });
     await p.keyboard.press('Space');
     assert.deepEqual(await deepActive(p), { id: next.id, checked: false }, 'and unticking it too');
-    assert.equal(await dialog.locator('output').innerText(), '{access audience:reviewer}Most lines{access end}');
+    assert.equal(await dialog.locator('output').textContent(), '{access audience:reviewer}Most lines{access end}');
     await p.keyboard.press('Escape');
     await p.close();
   });
 
-  await check('#203: the Access dialog says why it can\'t save, beside Save, naming the case; marks the case; and never shows broken output', async () => {
+  await check('#203: the Access dialog puts a red box round what stops a save, folds the cases that are done, and lists Everyone else as a choice', async () => {
     const p = await fresh('Most lines were louder.\n');
     await p.evaluate(() => { const v = document.querySelector('.di-tidy-host').tidyView; v.dispatch({ selection: { anchor: 0, head: 'Most lines'.length } }); });
     await choose(p, 'Insert', 'Access…');
     const dialog = p.locator('dialog.di-access-dialog');
     await dialog.waitFor();
-    const out = dialog.locator('output'), note = dialog.locator('.di-access-out-note'), why = dialog.locator('.di-access-why');
-    const save = dialog.locator('button[type=submit]');
-    const cases = dialog.locator('fieldset.di-access-case');
-    const state = async () => ({ out: await out.isVisible() ? await out.innerText() : null, why: await why.innerText(), saveOff: await save.getAttribute('aria-disabled') === 'true' });
-    // Fresh: nothing ticked. Said beside Save; the case isn't marked wrong before anything is done.
-    let s = await state();
-    assert.deepEqual(s, { out: null, why: 'The passage needs at least one value ticked.', saveOff: true });
-    assert.equal(await save.getAttribute('aria-describedby'), await why.getAttribute('id'));
-    assert.equal(await dialog.locator('[aria-invalid=true]').count(), 0);
-    await cases.nth(0).getByLabel('Reviewer', { exact: true }).check();
-    s = await state();
-    assert.deepEqual(s, { out: '{access audience:reviewer}Most lines{access end}', why: '', saveOff: false });
-    // Randal's case: two cases, case 2 with no value ticked. Never `{access }`: the last valid form, and why.
-    await dialog.getByRole('button', { name: 'Add a case' }).click();
-    s = await state();
-    assert.equal(s.out, '{access audience:reviewer}Most lines{access end}');
-    assert.doesNotMatch(s.out, /\{access \}/);
-    assert.equal(s.why, 'Case 2 needs at least one value ticked.');
-    assert.equal(s.saveOff, true);
-    assert.match(await note.innerText(), /^The last form that could be written\. Not yet: Case 2 needs at least one value ticked\.$/);
-    // Case 2 is marked: its message in it, its values aria-invalid and described by the message; case 1 isn't.
-    const err = cases.nth(1).locator('.di-access-case-error');
-    assert.equal(await err.innerText(), 'Case 2 needs at least one value ticked.');
-    assert.equal(await cases.nth(1).evaluate(f => f.classList.contains('di-access-invalid')), true);
-    const boxes = cases.nth(1).locator('input[type=checkbox]');
-    assert.ok(await boxes.count() >= 3);
-    assert.deepEqual([...new Set(await boxes.evaluateAll(bs => bs.map(b => `${b.getAttribute('aria-invalid')} ${b.getAttribute('aria-describedby')}`)))], [`true ${await err.getAttribute('id')}`]);
-    assert.equal(await cases.nth(0).locator('[aria-invalid=true]').count(), 0);
-    // Save (still pressable) takes focus to the case's message; so does the reason beside Save, from the keyboard.
-    await save.click({ force: true });
-    assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-access-case-error') && document.activeElement.textContent), 'Case 2 needs at least one value ticked.');
-    assert.equal(await dialog.isVisible(), true, 'nothing written, the dialog stays');
-    await why.locator('button').focus();
-    await p.keyboard.press('Enter');
-    assert.equal(await p.evaluate(() => document.activeElement.id), await err.getAttribute('id'));
-    // The same readers as case 1: never shown.
-    await cases.nth(1).getByLabel('Reviewer', { exact: true }).check();
-    assert.equal(await why.innerText(), 'Case 2 is for the same readers as case 1, so it would never be shown: tick other values, or remove it.');
-    // Fewer readers than case 1 takes (case 1: Reviewer or Editor; case 2: Reviewer): never shown either.
-    await cases.nth(0).getByLabel('Editor', { exact: true }).check();
-    assert.equal(await why.innerText(), 'Case 2 would never be shown: every reader it is for already reads case 1. Tick other values, or remove it.');
-    await cases.nth(0).getByLabel('Editor', { exact: true }).uncheck();
-    await cases.nth(1).getByLabel('Reviewer', { exact: true }).uncheck();
-    await cases.nth(1).getByLabel('Editor', { exact: true }).check();
-    s = await state();
-    assert.deepEqual(s, { out: '{access audience:reviewer}Most lines{access audience:editor}{access end}', why: '', saveOff: false });
-    assert.equal(await dialog.locator('[aria-invalid=true]').count(), 0, 'nothing marked once it can save');
-    // Inline wording that is more than a phrase.
-    await cases.nth(1).locator('textarea').fill('One.\n\nTwo.');
-    assert.equal(await why.innerText(), 'Case 2’s wording is more than a phrase (paragraphs, a heading, or a list): choose Block.');
-    assert.equal(await cases.nth(1).locator('textarea').getAttribute('aria-invalid'), 'true');
-    assert.equal(await out.innerText(), '{access audience:reviewer}Most lines{access audience:editor}{access end}');
-    await cases.nth(1).locator('textarea').fill('');
-    // No wording anywhere.
-    await cases.nth(0).locator('textarea').fill('');
-    assert.equal(await why.innerText(), 'The passage has no wording: type what case 1’s readers read.');
-    await cases.nth(0).locator('textarea').fill('Most lines');
-    // An otherwise wording that is more than a phrase: the otherwise box is marked, the reason goes to it.
-    await dialog.getByLabel('Something for everyone else (otherwise)').check();
-    await dialog.getByLabel('Everyone else reads').fill('A.\n\nB.');
-    assert.equal(await why.innerText(), 'The otherwise wording is more than a phrase (paragraphs, a heading, or a list): choose Block.');
-    assert.equal(await dialog.getByLabel('Everyone else reads').getAttribute('aria-invalid'), 'true');
-    await why.locator('button').click();
-    assert.equal(await p.evaluate(() => document.activeElement.tagName), 'TEXTAREA');
-    // Block takes it; and a typed marker in a wording is escaped, so what it writes reads back as one passage.
-    await dialog.getByLabel('Block: lines of their own').check();
+    const out = dialog.locator('output'), why = dialog.locator('.di-access-why'), save = dialog.locator('button[type=submit]');
+    const cases = dialog.locator('.di-access-case'), red = dialog.locator('.di-access-invalid'), err = dialog.locator('.di-access-case-error:visible');
+    const open = () => cases.evaluateAll(cs => cs.map(c => c.open));
+    const saveOff = async () => await save.getAttribute('aria-disabled') === 'true';
+    const values = i => cases.nth(i).locator('.di-access-values');
+    // One case, nothing ticked: its choices are in the red box, with what to do, and nothing far away beside Save.
+    assert.deepEqual(await open(), [true]);
+    assert.equal(await red.count(), 1);
+    assert.equal(await err.innerText(), 'Tick who reads this.');
+    assert.equal(await values(0).evaluate(v => { const s = getComputedStyle(v), [r, g, b] = s.borderTopColor.match(/\d+/g).map(Number); return s.borderTopWidth === '2px' && r > 150 && r > 2 * g && r > 2 * b; }), true, 'the box is red');
     assert.equal(await why.innerText(), '');
-    await cases.nth(1).locator('textarea').fill('{access end}');
-    s = await state();
-    assert.doesNotMatch(s.out, /\{access \}/);
-    if (s.why) assert.match(s.why, /can’t be read back|doesn’t read back/);
+    assert.equal(await saveOff(), true);
+    assert.equal(await save.getAttribute('aria-describedby'), await err.getAttribute('id'));
+    assert.equal(await dialog.getByText(/Everyone else reads|Something for everyone else/).count(), 0, 'no section of its own for everyone else');
+    assert.equal(await out.isVisible(), false, 'What it writes starts folded');
+    assert.doesNotMatch(await dialog.innerText(), /first case that matches/i);
+    // Everyone else, with no other case: it says so.
+    await cases.nth(0).getByLabel('Everyone else', { exact: true }).check();
+    assert.match(await err.innerText(), /^“Everyone else” needs another case beside it/);
+    // A value ticked unticks it: they never go together.
+    await cases.nth(0).getByLabel('Reviewer', { exact: true }).check();
+    assert.equal(await cases.nth(0).getByLabel('Everyone else', { exact: true }).isChecked(), false);
+    assert.equal(await red.count(), 0); assert.equal(await saveOff(), false);
+    assert.equal(await out.textContent(), '{access audience:reviewer}Most lines{access end}');
+    // Another case: the one that is done folds to a line saying who reads what; the new one is marked.
+    await dialog.getByRole('button', { name: 'Add a case' }).click();
+    assert.deepEqual(await open(), [false, true]);
+    assert.match((await cases.nth(0).innerText()).replace(/\s+/g, ' '), /^Case 1 · Reviewer Most lines$/);
+    assert.equal(await out.textContent(), '{access audience:reviewer}Most lines{access end}', 'never broken output');
+    const boxes = values(1).locator('input');
+    assert.deepEqual([...new Set(await boxes.evaluateAll(bs => bs.map(b => `${b.getAttribute('aria-invalid')} ${b.getAttribute('aria-describedby')}`)))], [`true ${await err.getAttribute('id')}`]);
+    // Insert (still pressable) takes focus to the message.
+    await save.click({ force: true });
+    assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Tick who reads this.');
+    assert.equal(await dialog.isVisible(), true, 'nothing written, the dialog stays');
+    // Opening another case leaves one with a problem open; folded by hand, its header says the problem, in red.
+    await cases.nth(0).locator('summary').click();
+    assert.deepEqual(await open(), [true, true]);
+    await cases.nth(1).locator('summary').click();
+    assert.deepEqual(await open(), [true, false]);
+    assert.match(await cases.nth(1).locator('summary').innerText(), /Tick who reads this\./);
+    // From the keyboard: focus stays on the header; Insert opens the case again.
+    await cases.nth(1).locator('summary').focus(); await p.keyboard.press('Enter');
+    assert.deepEqual(await open(), [false, true], 'case 1 has no problem, so it folds');
+    assert.equal(await p.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    await p.keyboard.press('Enter'); await save.click({ force: true });
+    assert.deepEqual(await open(), [false, true]);
+    // The same readers as case 1, or fewer: never shown.
+    await cases.nth(1).getByLabel('Reviewer', { exact: true }).check();
+    assert.equal(await err.innerText(), 'Case 2 is for the same readers as case 1, so it would never be shown: tick other values, or remove it.');
+    await cases.nth(1).getByLabel('Reviewer', { exact: true }).uncheck();
+    await cases.nth(1).getByLabel('Everyone else', { exact: true }).check();
+    assert.equal(await red.count(), 0); assert.equal(await saveOff(), false);
+    // Wording that is more than a phrase: the wording is in the red box, not the choices.
+    await cases.nth(1).locator('textarea').fill('A.\n\nB.');
+    assert.equal(await err.innerText(), 'Case 2’s wording is more than a phrase (paragraphs, a heading, or a list): choose Block.');
+    assert.equal(await cases.nth(1).locator('.di-access-field').evaluate(f => f.classList.contains('di-access-invalid')), true);
+    assert.equal(await cases.nth(1).locator('textarea').getAttribute('aria-invalid'), 'true');
+    assert.equal(await values(1).evaluate(f => f.classList.contains('di-access-invalid')), false);
+    await cases.nth(1).locator('textarea').fill('Many lines');
+    // A case after Everyone else's: Everyone else is taken there, and is still written last.
+    await dialog.getByRole('button', { name: 'Add a case' }).click();
+    assert.equal(await cases.nth(2).getByLabel('Everyone else (in case 2)').isDisabled(), true);
+    await cases.nth(2).getByLabel('Editor', { exact: true }).check();
+    await cases.nth(2).locator('textarea').fill('Few lines');
+    assert.equal(await out.textContent(), '{access audience:reviewer}Most lines{access audience:editor}Few lines{access otherwise}Many lines{access end}');
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-dialog.png') });
-    // Removing case 2 leaves one valid case; Insert writes it.
-    await dialog.getByRole('button', { name: 'Remove case 2' }).click();
-    await dialog.getByLabel('Something for everyone else (otherwise)').uncheck();
-    await dialog.getByLabel('Inline: a phrase inside a paragraph').check();
-    s = await state();
-    assert.deepEqual(s, { out: '{access audience:reviewer}Most lines{access end}', why: '', saveOff: false });
+    await dialog.getByRole('button', { name: 'Remove case 3' }).click();
     await save.click();
-    assert.equal(await p.evaluate(() => window.draftEditor.text), '{access audience:reviewer}Most lines{access end} were louder.\n');
+    assert.equal(await p.evaluate(() => window.draftEditor.text), '{access audience:reviewer}Most lines{access otherwise}Many lines{access end} were louder.\n');
+    await p.close();
+  });
+
+  await check('the Access dialog on a passage: everyone else is its last case, the document\'s own values are choices, nothing changes unless changed, and taking Everyone else out works', async () => {
+    const src = '---\naccess: { audience: [bob] }\n---\nA.\n\n{access audience:reviewer}\nFor reviewers.\n{access audience:bob}\nFor Bob.\n{access otherwise}\nFor the rest.\n{access end}\n';
+    const p = await fresh(src);
+    await p.locator('.di-tidy-host [data-words^="Access"]').first().click();
+    const dialog = p.locator('dialog.di-access-dialog'), cases = dialog.locator('.di-access-case');
+    await dialog.waitFor();
+    const heads = await cases.evaluateAll(cs => cs.map(c => `${c.open} ${c.querySelector('.di-disclosure-label').textContent} | ${c.querySelector('.di-disclosure-sum').textContent}`));
+    assert.deepEqual(heads.map(h => h.toLowerCase()), ['true case 1 · reviewer | for reviewers.', 'false case 2 · bob | for bob.', 'false case 3 · everyone else | for the rest.']);
+    assert.equal(await cases.nth(0).getByLabel(/^bob$/i).count(), 1, 'Bob is a choice in every case');
+    assert.equal(await dialog.locator('.di-access-why').innerText(), 'Nothing changed yet.');
+    assert.equal(await dialog.locator('output').textContent(), src.slice(src.indexOf('{access audience:reviewer'), -1));
+    await cases.nth(2).locator('summary').click();
+    assert.deepEqual(await cases.evaluateAll(cs => cs.map(c => c.open)), [false, false, true]);
+    await dialog.getByRole('button', { name: 'Remove case 3' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    assert.equal(await p.evaluate(() => window.draftEditor.text), src.replace('{access otherwise}\nFor the rest.\n', ''));
+    await p.close();
+  });
+
+  await check('a marker typed last in the text, with nothing under it: "End it here" adds {access end} and puts the cursor between', async () => {
+    const p = await fresh('Before.\n');
+    await p.locator('.di-tidy-host .cm-line', { hasText: 'Before.' }).click();
+    await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
+    await p.keyboard.type('{access audience:reviewer}'); await p.keyboard.press('Enter');
+    await p.locator('.di-tidy-host .di-tidy-problem').first().click();
+    await p.locator('dialog.di-access-fix').getByRole('button', { name: 'End it here' }).click();
+    await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
+    await p.keyboard.type('For reviewers.');
+    assert.match(await p.evaluate(() => window.draftEditor.text), /^Before\.\n\n\{access audience:reviewer\}\nFor reviewers\.\n\{access end\}\s*$/);
     await p.close();
   });
 

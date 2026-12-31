@@ -2405,7 +2405,7 @@ export function mountEditor(root, options = {}) {
   // passage is still as it was read. The cursor goes to its first marker. One Undo step.
   function applyPassageFix(fix) {
     if (source.value.slice(fix.start, fix.end) !== fix.was) throw new Error('the text there changed');
-    const lead = fix.replace.length - fix.replace.trimStart().length;
+    const lead = fix.caret ?? fix.replace.length - fix.replace.trimStart().length;
     replaceAs('block', fix.start, fix.end, fix.replace, [lead, lead], { block: 'access' });
     if (fix.said) return fix.said;
     if (fix.form === 'close') return 'Added {access end}: the passage ends after this paragraph.';

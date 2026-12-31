@@ -185,8 +185,13 @@
   read no longer lets the preview show the wording after it. **A passage never closed** says so on its marker and
   offers "End it after this paragraph"; the markers it ran into are problem chips, not bare text, and so is a second
   `{access otherwise}`, with the fix "Change it to {access end}".
-  `{access, …}` is a typo with its fix, as `{access: …}` is. The preview menu
-  closes on a click anywhere outside it, the empty strip beside its button included.
+  `{access, …}` is a typo with its fix, as `{access: …}` is. With nothing under the marker the fix is "End it here",
+  with the cursor between the two markers (before, none was offered, or it took the comments' store into the passage).
+  The preview menu closes on a click anywhere outside it, the empty strip beside its button included. **The Access
+  dialog is shorter:** a case folds to one line ("Case 1 · Reviewer: …") when you go on to another; "Everyone else" is
+  a choice beside the audience's values, with no section of its own; What it writes is folded; and what stops a save
+  is said in a red box round the choices or the wording to blame, in place of the message beside Save. Changing a
+  passage of several cases keeps its markers' form (it was rewritten as `{access case: …}`).
 
 - **The Figure dialog's image upload is a drag well** (Randal, 27 Dec 2026: "the upload image should also be a drag
   well"). Upload an image is now a real button (it was a label for a hidden file input) inside a dashed drop zone

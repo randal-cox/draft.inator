@@ -280,9 +280,9 @@ const MOUSE_PATHS = {
     // the dialog puts focus on its first checkbox by script: no ring there.
     let r = await ring();
     assert.equal(r.type, 'checkbox', 'the first checkbox has the focus'); assert.equal(r.style, 'none', 'opened with the mouse: no ring');
-    const other = dialog.getByLabel('Something for everyone else (otherwise)');
+    const other = dialog.getByLabel('Everyone else', { exact: true });
     for (const how of ['the box', 'its label']) {
-      if (how === 'the box') await other.click(); else await dialog.locator('label', { hasText: 'Something for everyone else' }).click();
+      if (how === 'the box') await other.click(); else await dialog.locator('label', { hasText: 'Everyone else' }).click();
       r = await ring();
       assert.equal(r.type, 'checkbox', `a click on ${how} focuses the checkbox`);
       assert.equal(r.style, 'none', `a click on ${how}: no ring on the checkbox`);

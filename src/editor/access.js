@@ -518,7 +518,13 @@ function closeAt(text, start, end) {
 }
 function closeAfter(text, line) {
   const gap = /^\s*/.exec(text.slice(line.end))[0].length, from = line.end + gap;
-  if (from >= text.length) return null;
+  // Nothing under the marker (the text ends there, or only the comments' store follows): it ends here, with an empty
+  // line between for its wording, where the cursor goes (`caret`).
+  if (from >= text.length || /^\{comment threads\b/.test(text.slice(from, from + 40))) {
+    const was = text.slice(line.start, line.end);
+    return { label: 'End it here', start: line.start, end: line.end, was, replace: `${was}\n\n{${TAG} end}`, form: 'close', caret: was.length + 1,
+      said: `Added {${TAG} end}. Type the wording between the two markers.` };
+  }
   const end = paragraphEnd(text, from), was = text.slice(line.start, end);
   return { label: CLOSE_LABEL, start: line.start, end, was, replace: `${was.trimEnd()}\n{${TAG} end}`, form: 'close' };
 }
@@ -1388,11 +1394,12 @@ export function writeNatural(values, was = null) {
 /**
  * Write a block. `cases`: [{ selector (as written, `audience:reviewer`), text, options? }]; `otherwise`: a string, or
  * null for none. The first case is written `{access X}` (or `{access case: X}` with `form: 'case'`, as a case block
- * reads better with several), each later one `{access case: X}`. A part's text is trimmed of blank lines at its ends.
+ * reads better with several), each later one `{access case: X}`; a case with a `form` of its own ('plain' or 'case', as
+ * describePassage gives it) keeps that. A part's text is trimmed of blank lines at its ends.
  */
 export function writeBlock({ cases, otherwise = null, form = cases.length > 1 ? 'case' : 'plain' }) {
   const trim = s => String(s ?? '').replace(/^\n+|\n+$/g, '');
-  const head = (c, i) => `{${TAG} ${i || form === 'case' ? 'case: ' : ''}${c.selector}${c.options?.length ? ' | ' + c.options.join(' | ') : ''}}`;
+  const head = (c, i) => `{${TAG} ${(c.form || (i ? 'case' : form)) === 'case' ? 'case: ' : ''}${c.selector}${c.options?.length ? ' | ' + c.options.join(' | ') : ''}}`;
   const out = [];
   cases.forEach((c, i) => { out.push(head(c, i)); if (trim(c.text)) out.push(trim(c.text)); });
   if (otherwise != null) { out.push(`{${TAG} otherwise}`); if (trim(otherwise)) out.push(trim(otherwise)); }
@@ -1423,7 +1430,7 @@ export function describePassage(it, text = '') {
     return { kind: 'inline', form: 'inline', cases: it.options.filter(o => !o.otherwise).map(o => ({ selector: o.key, terms: o.terms, text: o.value, options: [] })), otherwise: other ? other.value : null };
   }
   const part = p => (p ? text.slice(p.start, p.end).replace(/\n$/, '') : '');
-  return { kind: 'block', form: it.cases[0].form, cases: it.cases.map(c => ({ selector: c.key, terms: c.terms, text: part(c.part), options: c.options })), otherwise: it.otherwise ? part(it.otherwise.part) : null };
+  return { kind: 'block', form: it.cases[0].form, cases: it.cases.map(c => ({ selector: c.key, terms: c.terms, text: part(c.part), options: c.options, form: c.form })), otherwise: it.otherwise ? part(it.otherwise.part) : null };
 }
 
 /** Words for a selector, with the host's labels: "audience reviewer or editor · medium print". */

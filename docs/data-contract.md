@@ -1359,8 +1359,10 @@ problems.
   and has no quoted wording is left out with everything to its `{access end}` in the paragraph. `unclosed` problems
   carry a fix, `{ label, start, end, replace, was, form: 'close' }`, and a `mixed` one may too; an `order` problem carries
   `fixes` of form `order` (end the passage there, or take the marker out). A comma or semicolon after `{access` is a
-  `near-miss`, as a colon is, and a typo's wording is left out to its `{access end}` in the paragraph. Four new shared
-  cases.
+  `near-miss`, as a colon is, and a typo's wording is left out to its `{access end}` in the paragraph. With nothing
+  under an unclosed marker, the fix is "End it here", and `caret` says where in `replace` the wording goes; it never
+  takes the comments' store into the passage. Changing a block of several cases in the dialog keeps each marker's form
+  (`describePassage` gives each case its `form`, and `writeBlock` keeps it). Four new shared cases.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store
