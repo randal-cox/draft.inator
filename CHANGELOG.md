@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A website** (Randal, 31 Dec 2026), served by GitHub Pages: a front page, the gallery (`demo/`, with a picture of
+  each example), How to cite, and every document, all under one masthead that follows docs.inator's. New:
+  `index.html`, `site/` (the logo of #166 as `mark.svg` and `icon.svg`, the How to cite mark, styles, and pictures),
+  `_layouts/default.html` for the documents, and `CITATION.cff`, which gives GitHub its "Cite this repository" button.
+  `npm run demo` opens the front page and shows the documents as pages too (`scripts/site-page.js`);
+  `scripts/site-shots.cjs` takes the gallery's pictures again. A release also changes the version in `CITATION.cff`
+  and `site/cite.html`; `test/site.test.js` says so if it's forgotten. Nothing in the editor or the blocks changed.
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
   says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says
