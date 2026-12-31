@@ -53,7 +53,7 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
   and the rows' order; see [Customize the toolbar](#customize-the-toolbar). A site may leave a row out.
 - **The preview has a bar of its own** over it, for what changes only the preview: **Previewing**, which copy you're
   looking at (if your site writes for more than one kind of reader), with a mark beside it when there is something to
-  check (“⚠ 12 to check”: click it); in Pages, the paper (**Letter ▾**), **Margins…**, and **Headers and footers…**; and buttons for Pages, the preview's own Zoom,
+  check (“⚠ 12 to check”: click it); in Pages, the paper (**Automatic (Letter) ▾**), **Margins…**, and **Headers and footers…**; and buttons for Pages, the preview's own Zoom,
   and comments in the preview. It goes away when the preview does. With only the preview showing, the text's buttons go
   away instead, and **Arrangement** moves into the preview's bar so you can get back.
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
@@ -583,7 +583,8 @@ View → Layout → **Pages** shows your text as it will print: pages of the pap
 columns, and a header and footer on each page. It catches up a moment after you stop typing. Print (⌘P) prints those
 pages as you see them.
 
-To change the paper, click its name (**Letter ▾** or **A4 ▾**) in the bar over the pages and choose another. **Margins…**,
+To change the paper, click its name (**Automatic (Letter) ▾**) in the bar over the pages and choose another.
+Automatic is your site's own paper, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries. **Margins…**,
 beside it, opens the margins in Document settings. Both are saved with the page.
 
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in

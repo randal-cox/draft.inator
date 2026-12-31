@@ -5,17 +5,17 @@
 - **The preview has a bar of its own** (Randal, 31 Dec 2026). The rows of buttons now sit over the text alone, wrapping
   as they need to, and the menus stay over both panes. The bar over the preview is outside the page, so it never covers
   it: **Previewing: …**, with the "12 to check" mark now beside it instead of inside its panel; in Pages, the paper as a
-  menu (the same setting as Document settings' Paper size), **Margins…**, and **Headers and footers…**; and the view
-  row's buttons that act on the preview alone (Pages, Show comments in preview). **Zoom** is now a button over each
-  pane, each for its own pane. Side by side, the bar and the rows are always the same height. Pages has a new icon, one
-  page with its header, footer, and margins, since two sheets read as Copy. The bar goes when the preview does; with
-  only the preview showing, the rows go instead, and Arrangement moves into the bar. Hosts: no option or name changed.
-  Customize toolbar…, saved layouts, `toolbarRows`, and Show toolbar rule those buttons as before; a host's own buttons
-  stay over the text. The rows moved inside the text's side of the page, and the bar and rows have their own elements
-  (`.di-preview-bar`, `.di-edit-bar`), which matters only to a host that styles the editor's insides. Also: a second,
-  doubled divider at the start of a wrapped insert row is gone, and Plain fills the window from Stacked. Changes nothing
-  a block reads or writes; the paper menu writes `page.size`, as the dialog does. New
-  `test/browser/preview-bar.check.cjs`.
+  menu (the same setting as Document settings' Paper size, whose first choice now reads "Automatic (Letter)", with the
+  paper it gives, in both), **Margins…**, and **Headers and footers…**; and the view row's buttons that act on the
+  preview alone (Pages, Show comments in preview). **Zoom** is now a button over each pane, each for its own pane. Side
+  by side, the bar and the rows are always the same height. Pages has a new icon, one page with its header, footer, and
+  margins, since two sheets read as Copy. The bar goes when the preview does; with only the preview showing, the rows go
+  instead, and Arrangement moves into the bar. Hosts: no option or name changed. Customize toolbar…, saved layouts,
+  `toolbarRows`, and Show toolbar rule those buttons as before; a host's own buttons stay over the text. The rows moved
+  inside the text's side of the page, and the bar and rows have their own elements (`.di-preview-bar`, `.di-edit-bar`),
+  which matters only to a host that styles the editor's insides. Also: a second, doubled divider at the start of a
+  wrapped insert row is gone, and Plain fills the window from Stacked. Changes nothing a block reads or writes; the
+  paper menu writes `page.size`, as the dialog does. New `test/browser/preview-bar.check.cjs`.
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
   says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says

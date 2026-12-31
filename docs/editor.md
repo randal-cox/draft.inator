@@ -648,7 +648,7 @@ page and stays put as the page scrolls. In order, it holds:
   it, and beside it the marks about the copies ("⚠ 12 to check"), seen without opening it (`.di-access-marks`, where any
   later mark goes);
 - in Pages, the page's own controls (`.di-pages-tools`), for a host whose Document settings are the editor's: the paper
-  (**Letter ▾**), a menu of that dialog's own choices for Paper size, where choosing one is the dialog's Save with only
+  (**Automatic (Letter) ▾**, or **A5 ▾** once chosen), a menu of that dialog's own choices for Paper size, where choosing one is the dialog's Save with only
   `page.size` changed; and **Margins…** and **Headers and footers…**, which open the dialog at those places on its small
   page. Side by side they have a line of their own, so turning Pages on moves no button;
 - at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Pages and Show

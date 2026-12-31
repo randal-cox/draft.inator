@@ -68,7 +68,7 @@ import { openNewComment, openThread, openCommentsList, openCommentWalk, drawComm
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
-import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
+import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, automaticPaper, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
 import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -1249,8 +1249,8 @@ export function mountEditor(root, options = {}) {
   // that open those settings where a page is needed to choose on: Margins… and Headers and footers….
   const paperName = el('span', { class: 'di-tb-label' });
   const paperButton = el('button', { type: 'button', class: 'di-menu-tb di-paper-button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [paperName, el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
-  const pagesMargins = el('button', { type: 'button', class: 'di-link-button', text: 'Margins…' });
-  const pagesEdit = el('button', { type: 'button', class: 'di-link-button', text: 'Headers and footers…' });
+  const pagesMargins = el('button', { type: 'button', title: 'Margins, in Document settings' }, [el('span', { class: 'di-tb-label', text: 'Margins…' })]);
+  const pagesEdit = el('button', { type: 'button', title: 'Headers and footers, in Document settings' }, [el('span', { class: 'di-tb-label', text: 'Headers and footers…' })]);
   const pagesTools = FILE.settings === true ? el('div', { class: 'di-pages-tools', role: 'group', 'aria-label': 'Page layout', hidden: true }, [paperButton, pagesMargins, pagesEdit]) : null;
   const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount]);
   const pagesHost = el('div', { class: 'di-pages', hidden: true, role: 'region', 'aria-label': 'Pages' });
@@ -3263,7 +3263,7 @@ export function mountEditor(root, options = {}) {
   // ---------- The view row's menu buttons: Zoom and Arrangement ----------
   // Each opens a menu below it, as Align's does (the WAI-ARIA menu button pattern): Up, Down, Home, End, and a letter
   // move; Enter, Space, or a click chooses; Escape goes back to the button; Tab leaves. `entries`: `{ label, run,
-  // checked? }` (checked: a radio, drawn checked or not) or `'separator'`.
+  // checked?, about? }` (checked: a radio, drawn checked or not; about: its tooltip) or `'separator'`.
   let rowPop = null;
   const outsideRowMenu = e => { if (rowPop && !rowPop.menu.contains(e.target) && !rowPop.button.contains(e.target)) closeRowMenu(false); };
   const dropRowMenu = () => closeRowMenu(false);
@@ -3281,7 +3281,7 @@ export function mountEditor(root, options = {}) {
     const runs = [];
     const menu = el('div', { class: 'di-menu di-context-menu di-row-menu', role: 'menu', tabindex: '-1', 'aria-label': label },
       entries.map(x => (x === 'separator' ? sep() : el('button', { type: 'button', tabindex: '-1', 'data-i': String(runs.push(x.run) - 1),
-        role: x.checked == null ? 'menuitem' : 'menuitemradio', ...(x.checked != null && { 'aria-checked': String(!!x.checked) }) },
+        role: x.checked == null ? 'menuitem' : 'menuitemradio', ...(x.checked != null && { 'aria-checked': String(!!x.checked) }), ...(x.about && { title: x.about }) },
       [el('span', { text: x.label }), x.key && el('kbd', { class: 'di-key', text: x.key, 'aria-hidden': 'true' })].filter(Boolean)))));
     root.append(menu);
     rowPop = { menu, button };
@@ -4606,8 +4606,10 @@ export function mountEditor(root, options = {}) {
   // The paper in the preview's bar: its name now, and a menu of Document settings' own choices for Paper size. Choosing
   // one is Save in that dialog with only the paper changed (saveDocument), so the same key, events, and layers.
   const PAPER_SIZE = SETTINGS.find(s => s.path === 'page.size');
+  // Automatic says so, with the paper it gives here ("Automatic (Letter)"), so it never looks the same as choosing Letter.
+  const paperAuto = () => automaticPaper(settings => pageSetup({ ...printSettings(), settings }));
   function showPaper() {
-    const st = docState(), { size } = pageSetup(printSettings()), fixed = !!fields && !st.article.readable;
+    const st = docState(), size = st.settings.page.size === 'auto' ? paperAuto() : pageSetup(printSettings()).size, fixed = !!fields && !st.article.readable;
     paperName.textContent = size;
     paperButton.setAttribute('aria-label', `${PAPER_SIZE.label}: ${size}`);
     paperButton.disabled = fixed;
@@ -4615,7 +4617,7 @@ export function mountEditor(root, options = {}) {
   }
   function openPaperMenu(last) {
     const now = docSettings().page.size;
-    openRowMenu(paperButton, PAPER_SIZE.label, PAPER_SIZE.choices.map(c => ({ label: c.label, checked: c.value === now, run: () => setPaper(c.value) })), last);
+    openRowMenu(paperButton, PAPER_SIZE.label, PAPER_SIZE.choices.map(c => ({ label: c.value === 'auto' ? paperAuto() : c.label, about: c.value === 'auto' ? PAPER_SIZE.hint : '', checked: c.value === now, run: () => setPaper(c.value) })), last);
   }
   function setPaper(value) {
     if (docDraft || value === docSettings().page.size) return;

@@ -98,16 +98,29 @@ const results = [];
     assert.deepEqual(await tools.locator('button').evaluateAll(l => l.map(b => b.textContent.replace('▾', ''))), [await paper.locator('.di-tb-label').innerText(), 'Margins…', 'Headers and footers…']);
     await p.evaluate(() => { window.seen = []; window.draftEditor.on('document', e => window.seen.push(e.paths)); });
     const before = await fm();
+    // Automatic says so on the button and in the menu, with the paper it gives, and what it means on hover.
+    assert.match(await paper.innerText(), /^Automatic \((Letter|A4)\)/); const auto = await paper.locator('.di-tb-label').innerText();
+    // Three buttons alike: height, face, border, corners, and text; the same ring from the keyboard.
+    const looks = await tools.locator('button').evaluateAll(l => l.map(b => { const s = getComputedStyle(b), t = getComputedStyle(b.querySelector('.di-tb-label')); return [b.offsetHeight, Math.round(b.getBoundingClientRect().top), s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.borderRadius, s.color, s.textDecorationLine, t.fontSize, t.fontWeight].join(); }));
+    assert.equal(new Set(looks).size, 1, looks.join(' | '));
+    const rings = [], tab = KIND === 'webkit' ? 'Alt+Tab' : 'Tab'; await paper.focus();
+    for (const key of [tab, tab, 'Shift+' + tab, 'Shift+' + tab]) { await p.keyboard.press(key); rings.push(await p.evaluate(() => { const b = document.activeElement, s = getComputedStyle(b); return [!!b.closest('.di-pages-tools'), s.outlineStyle, s.outlineWidth, s.outlineColor, s.outlineOffset].join(); })); }
+    assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-paper-button')), true);
+    assert.equal(new Set(rings).size, 1, rings.join(' | ')); assert.match(rings[0], /^true,(solid|auto)/);
     // The keyboard: Down opens the menu on the choice in force; the choices are the dialog's own.
     await paper.focus(); await p.keyboard.press('ArrowDown');
     const menu = p.locator('.di-row-menu'); assert.equal(await menu.getAttribute('aria-label'), 'Paper size');
     const labels = await menu.locator('[role=menuitemradio]').allInnerTexts();
-    assert.equal(labels.length, 5); assert.equal(await menu.locator('[aria-checked=true]').count(), 1);
+    assert.equal(labels.length, 5); assert.equal(labels[0], auto); assert.match(await menu.locator('[role=menuitemradio]').first().getAttribute('title'), /Letter in the US and Canada/); assert.equal(await menu.locator('[aria-checked=true]').count(), 1);
     await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click();
     assert.equal(await paper.getAttribute('aria-label'), 'Paper size: A5'); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-paper-button')), true);
     await p.waitForFunction(() => /A5/.test(document.querySelector('.di-pages-count').textContent));
     assert.deepEqual(await p.evaluate(() => window.seen), [['page.size']]);
     const byBar = await fm(); assert.notEqual(byBar, before); assert.match(byBar, /size: a5/);
+    // Letter chosen, and Automatic, read differently even where Automatic gives Letter; Automatic is saved as before.
+    const pick = async t => { await paper.click(); await menu.locator('[role=menuitemradio]', { hasText: t }).click(); return paper.getAttribute('aria-label'); };
+    assert.equal(await pick(/^Letter/), 'Paper size: Letter'); assert.equal(await pick(/^Automatic/), `Paper size: ${auto}`); assert.match(await fm(), /size: auto/);
+    await pick(/^A5/); await p.evaluate(() => { window.seen.length = 1; });
     // The one already in force changes nothing.
     await paper.click(); await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click(); assert.equal(await p.evaluate(() => window.seen.length), 1);
     // The dialog shows it, and its own Save writes the same.
