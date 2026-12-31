@@ -84,7 +84,7 @@ export function openAccessDialog(editor, passage, host, view = null) {
       dialog.close(); dialog.remove();
       const lead = f.replace.length - f.replace.trimStart().length;
       editor.replace(f.start, f.end, f.replace, [lead, lead]);
-      editor.announce(f.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.');
+      editor.announce(f.form === 'close' ? 'Added {access end}: the passage ends after this paragraph.' : f.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.');
     });
     return b;
   });

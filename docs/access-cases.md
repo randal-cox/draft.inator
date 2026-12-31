@@ -62,7 +62,8 @@ sentence; empty wording; an end on a line of its own closing an inline passage; 
 starting a block's next case; an inline passage that runs past its paragraph; a case after otherwise; an orphan end
 that leaves the passage before it out; a typo, `{access:otherwise}`; an inline passage inside a block; and the
 in-between states of turning an inline passage into a block: markers inside one paragraph, however its lines are
-broken, are inline, markers each on a line of their own a block, and anything else is `mixed`).
+broken, are inline, markers each on a line of their own a block, and anything else is `mixed`); and markers
+broken across lines (host `people`).
 
 **Blank lines may differ between hosts.** The cases give draft's layout byte for byte: a block's marker lines go
 with their line endings, and a block that shows nothing takes one of the blank lines around it. A host that renders

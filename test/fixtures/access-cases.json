@@ -1503,6 +1503,52 @@
           "column": 30
         }
       ]
+    },
+    {
+      "name": "white space: an inline marker broken across lines reads as one, for its reader",
+      "host": "people",
+      "source": "A {access\n      audience:reviewer}for reviewers{access\n  otherwise}for everyone{access\nend} z.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A for reviewers z.\n",
+      "problems": []
+    },
+    {
+      "name": "white space: an inline marker broken across lines reads as one, for everyone else",
+      "host": "people",
+      "source": "A {access\n      audience:reviewer}for reviewers{access\n  otherwise}for everyone{access\nend} z.\n",
+      "context": {
+        "audience": "bob"
+      },
+      "text": "A for everyone z.\n",
+      "problems": []
+    },
+    {
+      "name": "white space: a block marker broken across lines",
+      "host": "people",
+      "source": "A.\n\n{access\n  audience:reviewer}\nFor reviewers.\n{access otherwise}\nFor everyone.\n{access end}\n\nB.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A.\n\nFor reviewers.\n\nB.\n",
+      "problems": []
+    },
+    {
+      "name": "a marker that can’t be read hides its wording to the end marker",
+      "host": "people",
+      "source": "A {access audience:reviewer | x}secret{access end} z.\n",
+      "context": {
+        "audience": "reviewer"
+      },
+      "text": "A z.\n",
+      "problems": [
+        {
+          "code": "syntax",
+          "line": 1,
+          "column": 29
+        }
+      ]
     }
   ]
 }

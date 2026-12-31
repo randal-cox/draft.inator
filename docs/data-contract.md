@@ -1158,6 +1158,10 @@ Everyone else reads this.
 {access end}
 ```
 
+**White space inside a marker** may be spaces, tabs, or line breaks, as much as you like, but never a blank line:
+`{access` at the end of one line and `audience:reviewer}` on the next are one marker. It is kept as written. A marker
+broken across lines is on a line of its own when nothing else is on those lines.
+
 **One rule for the form** (Randal, 30 Dec 2026). A passage runs from its first marker to its `{access end}`.
 - Markers inside **one paragraph** (no blank line between the first and the last), however its lines are broken,
   are an **inline** passage, even where some of them are lines of their own.
@@ -1167,6 +1171,8 @@ Everyone else reads this.
   `mixed`: never read as text, left out of every copy. The editor offers a fix that puts each marker on a line of its
   own (a block), and, where no heading, list, quote, fence, or table lies between, one that joins its paragraphs
   into one (inline).
+
+The editor offers to end a passage that was never closed after its paragraph (a fix of form `close`).
 
 A passage that starts inside a paragraph and has no `{access end}` is a problem (`unclosed`), left out to the
 paragraph's end; after an opener inside a line, an opener inside a line of a later paragraph starts a new passage.
@@ -1347,6 +1353,11 @@ problems.
   end is an orphan" (`orphan`, the same text), and its across-paragraphs twin keeps `nested`. Eleven new shared
   cases cover the in-between states. A stray `{access end}` on a line of its own also leaves out the inline passage
   before it in its paragraph.
+- Next version (Randal, 31 Dec 2026, on #203; unreleased): **a marker may be broken across lines** (above; a blank line
+  still ends it). Before, a line break inside a marker was a `syntax` problem, and the wording after that marker could
+  be shown in the preview to every reader (copies, print, and export were refused). Now a marker that can't be read
+  and has no quoted wording is left out with everything to its `{access end}` in the paragraph. `unclosed` problems
+  carry a fix, `{ label, start, end, replace, was, form: 'close' }`, and a `mixed` one may too. Four new shared cases.
 
 - 0.6.0 (additive, PR #106): a versions store may offer Recently deleted: `trash(id)`, `untrash(id)`, and
   `deleted()`, with `deletedAt` on what they return ([versions and save](versions-and-save.md), section 4). A store

@@ -680,6 +680,13 @@ test('in-between states of an access passage: inline, block, or mixed with a fix
       assert.equal(src.slice(fx.start, fx.end), fx.was);
       const fixed = src.slice(0, fx.start) + fx.replace + src.slice(fx.end);
       const back = findAccess(fixed, HOST);
+      if (fx.form === 'close') {
+        // The passage ends after its paragraph; what the later marker opens is a passage of its own.
+        assert.equal(fx.label, 'End it after this paragraph');
+        assert.ok(!back.items[0].mixed && back.items[0].raw.endsWith('r{access end}'), name);
+        assert.equal(fixed.replace('r{access end}', 'r'), src, `${name}: nothing else changes`);
+        continue;
+      }
       assert.deepEqual(back.problems, [], `${name}: ${fx.label} reads back clean: ${JSON.stringify(fixed)}`);
       assert.equal(back.items.length, 1);
       assert.equal(back.items[0].kind, fx.form === 'block' ? 'block' : 'inline', `${name}: ${fx.label}`);
@@ -699,4 +706,58 @@ test('in-between states of an access passage: inline, block, or mixed with a fix
   const cp = findAccess(crlf, HOST).problems[0];
   assert.equal(cp.code, 'mixed');
   assert.equal(crlf.slice(cp.start, cp.end), '{access audience:reviewer}');
+});
+
+// Randal, 31 Dec 2026: text copied from a terminal arrives wrapped, and "we should be allowed any whitespace we want".
+test('a marker may be broken across lines: read as if it were on one, and never rewritten', () => {
+  const one = '{access audience:reviewer}for reviewers{access audience:editor}for the editor{access otherwise}for everyone else{access end}';
+  const broken = '{access\n      audience:reviewer}for reviewers{access\taudience:editor\n}for the editor{access\n  otherwise}for everyone else{access\nend}';
+  for (const src of [`A ${broken} z.`, `${broken}\n`, `A ${broken} z.`.replace(/\n/g, '\r\n')]) {
+    const found = findAccess(src, HOST);
+    assert.deepEqual(found.problems, [], JSON.stringify(src));
+    assert.equal(found.items.length, 1);
+    assert.equal(found.items[0].kind, 'inline');
+    for (const [who, words] of [['reviewer', 'for reviewers'], ['editor', 'for the editor'], ['public', 'for everyone else']]) {
+      assert.equal(accessText(src, { audience: [who] }, HOST), src.startsWith('A') ? `A ${words} z.` : `${words}\n`);
+    }
+    assert.equal(accessChips(src, found).length, 4, 'a chip per marker, over all its lines');
+    assert.ok(accessChips(src, found).every(c => !c.bad && !/\n/.test(c.text)));
+  }
+  assert.equal(accessText(`A ${one} z.`, P, HOST), 'A for everyone else z.');
+  // Lines of its own: a block, though its opener takes two lines.
+  const block = 'A.\n\n{access audience:reviewer\n  medium:web}\nr\n\nr2\n{access\notherwise}\no\n{access end}\n\nZ.\n';
+  const b = findAccess(block, HOST);
+  assert.deepEqual([b.problems, b.items.length, b.items[0].kind], [[], 1, 'block']);
+  assert.equal(accessText(block, R, HOST), 'A.\n\nr\n\nr2\n\nZ.\n');
+  assert.equal(accessText(block, P, HOST), 'A.\n\no\n\nZ.\n');
+  // A blank line ends a paragraph, so it can't be inside a marker; and nothing of the passage is shown as chosen.
+  const blank = findAccess('A {access\n\naudience:reviewer}r{access end} z.', HOST);
+  assert.ok(blank.problems.length > 0);
+  assert.throws(() => accessText('A {access\n\naudience:reviewer}r{access end} z.', P, HOST), AccessError);
+});
+
+test('a marker that can’t be read never shows the wording after it', () => {
+  const src = 'A {access audience:reviewer | x}secret{access end} z.';
+  for (const ctx of [P, R]) assert.doesNotMatch(resolveAccess(src, ctx, HOST).text, /secret|\{access/);
+  assert.throws(() => accessText(src, P, HOST), AccessError);
+});
+
+test('a passage never closed: its marker says so and offers to end it, and later markers are never bare text', () => {
+  const block = 'A.\n\n{access audience:reviewer}\nthem.\n\nThe study {access audience:reviewer}found{access otherwise}we found{access end} an effect.\n';
+  const found = findAccess(block, HOST), chips = accessChips(block, found);
+  const p = found.problems.find(x => x.code === 'unclosed');
+  assert.match(p.message, /never closed, so everything after it is left out/);
+  assert.equal(chips.length, 4, 'every marker is a chip');
+  assert.ok(chips.every(c => c.problem));
+  assert.equal(chips[0].fix.label, 'End it after this paragraph');
+  const apply = (src, f) => { assert.equal(src.slice(f.start, f.end), f.was); return src.slice(0, f.start) + f.replace + src.slice(f.end); };
+  const fixed = apply(block, chips[0].fix);
+  assert.equal(fixed, block.replace('them.', 'them.\n{access end}'), 'only {access end} is added');
+  assert.deepEqual(findAccess(fixed, HOST).problems, []);
+  assert.equal(accessText(fixed, P, HOST), 'A.\n\nThe study we found an effect.\n');
+  const inline = 'A {access audience:reviewer}r. \n\nB.\n';
+  const q = findAccess(inline, HOST).problems[0];
+  assert.equal(apply(inline, q.fix), 'A {access audience:reviewer}r.{access end} \n\nB.\n');
+  // Nothing after the marker yet: nothing to end, so no fix.
+  assert.equal(findAccess('A.\n\n{access audience:reviewer}\n', HOST).problems[0].fix, null);
 });

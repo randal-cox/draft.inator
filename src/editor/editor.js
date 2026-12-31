@@ -1184,9 +1184,9 @@ export function mountEditor(root, options = {}) {
   if (accessBar) {
     drawAccessPicks();
     accessToggle.addEventListener('click', () => openAccessPanel(accessPanel.hidden));
-    // Escape closes it, back on the button; a click elsewhere closes it too.
+    // Escape closes it, back on the button; a click elsewhere closes it too, the empty strip beside the button included.
     accessBar.addEventListener('keydown', e => { if (e.key === 'Escape' && !accessPanel.hidden) { e.preventDefault(); e.stopPropagation(); openAccessPanel(false); accessToggle.focus(); } });
-    listen(document, 'pointerdown', e => { if (!accessPanel.hidden && !accessBar.contains(e.target)) openAccessPanel(false); }, true);
+    listen(document, 'pointerdown', e => { if (!accessPanel.hidden && !accessPanel.contains(e.target) && !accessToggle.contains(e.target)) openAccessPanel(false); }, true);
   }
   // Focusable by a click (not in the Tab order), so the zoom keys know the preview is the pane meant.
   const readPane = el('div', { class: 'di-pane di-read', tabindex: '-1' }, [accessBar, preview].filter(Boolean));
@@ -2395,7 +2395,7 @@ export function mountEditor(root, options = {}) {
         if (fix.addValues) return addDocumentValues(fix.addValues);
         if (fix.was != null) return applyPassageFix(fix);
         // Only while the marker is still as it was when the chip was drawn.
-        if (`⚠ ${source.value.slice(fix.start, fix.end).trim()}` !== chip.text) throw new Error('the text there changed');
+        if (`⚠ ${source.value.slice(fix.start, fix.end).replace(/\s*\n\s*/g, ' ').trim()}` !== chip.text) throw new Error('the text there changed');
         replace(fix.start, fix.end, fix.replace, [fix.replace.length, fix.replace.length]);
         return `Changed to ${fix.replace}.`;
       }
@@ -2407,6 +2407,7 @@ export function mountEditor(root, options = {}) {
     if (source.value.slice(fix.start, fix.end) !== fix.was) throw new Error('the text there changed');
     const lead = fix.replace.length - fix.replace.trimStart().length;
     replaceAs('block', fix.start, fix.end, fix.replace, [lead, lead], { block: 'access' });
+    if (fix.form === 'close') return 'Added {access end}: the passage ends after this paragraph.';
     return fix.form === 'block' ? 'Each marker is now on a line of its own: the passage is a block.' : 'The passage is now one paragraph: it is inline.';
   }
   // The one-click fix "Add bob as an audience in this document" (with `documentValues`): the values go in the
@@ -2529,13 +2530,14 @@ export function mountEditor(root, options = {}) {
     accessWordingSum.textContent = `Wording in this copy (${res.matches.length} ${res.matches.length === 1 ? 'passage' : 'passages'})`;
     accessWording.hidden = !res.matches.length;
     // Fixes of form are found in the text as it is (the preview's problems are read from the copy's own text).
-    const mixedHere = problems.some(p => p.code === 'mixed') ? findAccess(source.value, ACCESS).problems.filter(q => q.code === 'mixed') : [];
+    const fixable = p => p.code === 'mixed' || p.code === 'unclosed';
+    const fixesHere = problems.some(fixable) ? findAccess(source.value, ACCESS).problems.filter(fixable) : [];
     accessProblemList.replaceChildren(...problems.map(p => {
       const msg = String(p.message).replace(/\s*Rewrite it as [\s\S]*$/, '').replace(/\.$/, '');
       if (!Number.isInteger(p.start)) return el('li', { text: msg });
       const li = goLine(p.start, `${p.line ? `Line ${p.line}: ` : ''}${msg}`);
-      // A passage of mixed form: its fix, here as on its chip and in the Access dialog.
-      const fix = p.code === 'mixed' && (mixedHere.find(q => q.message === p.message && q.line === p.line) || mixedHere.find(q => q.message === p.message))?.fix;
+      // A passage of mixed form, or never closed: its fix, here as on its chip and in the Access dialog.
+      const fix = fixable(p) && (fixesHere.find(q => q.message === p.message && q.line === p.line) || fixesHere.find(q => q.message === p.message))?.fix;
       if (fix?.was != null) {
         const b = el('button', { type: 'button', class: 'di-access-fix-go', text: fix.label });
         b.addEventListener('click', () => { openAccessPanel(false); try { announce(applyPassageFix(fix)); } catch (e) { announce(`Not changed: ${e?.message || e}`); } source.focus(); });

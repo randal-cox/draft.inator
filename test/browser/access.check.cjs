@@ -21,7 +21,7 @@
 // never shows broken output (Randal, 30 Dec 2026). An inline passage walked step by step into a block is, at each
 // step, a passage that works or a problem chip whose fix (from the chip, the Access dialog, the preview control's
 // list, or the context menu) makes it one. Synthetic text only.
-const { chromium } = require('playwright');
+const playwright = require('playwright');   // BROWSER=webkit runs it there instead
 const assert = require('node:assert/strict');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8921/demo/editor/';
@@ -61,7 +61,7 @@ const openPanel = async page => { const bar = page.locator('.di-access-bar'); if
 const pick = async (page, cond, value) => { const panel = await openPanel(page); await panel.locator(`select[data-condition="${cond}"]`).selectOption(value); };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
@@ -709,6 +709,52 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
     assert.equal(await p.evaluate(() => window.draftEditor.text), wrap(`The study\n${A}\nfound\n${O}we found${E} an effect.`));
     assert.match(await article(), /we found an effect/);
+    await p.close();
+  });
+
+  // Randal's try of #203 (31 Dec 2026).
+  await check('a snippet pasted with line breaks inside its markers: every marker a chip, and each copy reads right', async () => {
+    const p = await fresh('Before.\n\n{access\n      audience:reviewer}this is reviewer text{access audience:editor}\n      some stuff for the editor{access otherwise}for everyone else{access end}\n');
+    assert.equal(await p.locator('.di-tidy-host .di-tidy-access-syntax').count(), 4);
+    assert.match(await p.locator('.di-article').innerText(), /for everyone else/);
+    assert.doesNotMatch(await p.locator('.di-article').innerText(), /reviewer text|\{access/);
+    await pick(p, 'audience', 'reviewer');
+    assert.match(await p.locator('.di-article').innerText(), /this is reviewer text/);
+    await p.close();
+  });
+  await check('an opener typed with no end: it says so, later markers are chips, and its fix (or a typed end) closes it', async () => {
+    const study = 'The study {access audience:reviewer}found{access otherwise}we found{access end} an effect.';
+    const start = `First.\n\nthem.\n\n${study}\n`;
+    const type = async (p, words) => { await p.locator('.di-tidy-host .cm-line', { hasText: 'them.' }).click(); await p.keyboard.press('Home'); await p.keyboard.type(words); };
+    for (const how of ['fix', 'typed']) {
+      const p = await fresh(start);
+      await type(p, '{access audience:reviewer}');
+      await p.keyboard.press('Enter');
+      await p.waitForTimeout(250);
+      const bad = p.locator('.di-tidy-host .di-tidy-problem');
+      assert.equal(await bad.count(), 4, 'the opener and the three later markers');
+      assert.doesNotMatch(await p.locator('.di-tidy-host .cm-content').innerText(), /\{access/, 'no marker shows as bare text');
+      if (how === 'fix') { await bad.first().click(); await p.locator('dialog.di-access-fix').getByRole('button', { name: 'End it after this paragraph' }).click(); }
+      else { await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.type('{access end}'); }
+      await p.waitForFunction(() => !document.querySelector('.di-tidy-host .di-tidy-problem'));
+      assert.equal(await p.evaluate(() => window.draftEditor.text), `First.\n\n{access audience:reviewer}\nthem.\n{access end}\n\n${study}\n`, how);
+      assert.match(await p.locator('.di-article').innerText(), /The study we found an effect/);
+      await p.close();
+    }
+  });
+  await check('the preview menu closes on a click anywhere outside it, the strip beside its button included', async () => {
+    const p = await fresh('A {access audience:reviewer}r{access otherwise}o{access end} z.\n');
+    for (const where of ['.di-access-bar', '.di-article', '.di-tidy-host .cm-content', '.di-menubar']) {
+      const panel = await openPanel(p);
+      assert.equal(await panel.isVisible(), true);
+      const b = await p.locator(where).first().boundingBox();
+      await p.mouse.click(b.x + b.width - 12, b.y + (where === '.di-access-bar' ? b.height / 2 : 6));
+      assert.equal(await panel.isHidden(), true, where);
+    }
+    const panel = await openPanel(p);
+    await panel.locator('select').first().focus();
+    await panel.click({ position: { x: 3, y: 3 } });
+    assert.equal(await panel.isVisible(), true, 'a click inside keeps it open');
     await p.close();
   });
 
