@@ -64,7 +64,7 @@ import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
 import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks, putOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
-import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments } from './comments-dialog.js';
+import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments, PAGE_COMMENT_CSS } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
@@ -3851,7 +3851,8 @@ export function mountEditor(root, options = {}) {
       if (!r) { announce('Not printed: the pages were being laid out again. Try again.'); return; }
       if (pageView === 'pages') drawPages();
     }
-    const pages = r.pages.map(p => p.sheet.cloneNode(true));
+    // Comments are never printed: not their marks, nor the words in a mark's label.
+    const pages = r.pages.map(p => unmarkComments(p.sheet.cloneNode(true)));
     if (printFrame) printFrame.remove();
     const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
     root.append(frame);
@@ -4489,7 +4490,7 @@ export function mountEditor(root, options = {}) {
   async function layPages(into) {
     const run = ++pagesRun;
     const ps = printSettings(), setup = pageSetup(ps), article = pagesArticle();
-    if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article));
+    if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article) + '\n' + PAGE_COMMENT_CSS);
     into.replaceChildren();
     try {
       const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
@@ -4507,6 +4508,8 @@ export function mountEditor(root, options = {}) {
     if (!r || pageView !== 'pages') return pagesDrawn;
     const keep = readPane.scrollTop;
     sheetsEl.replaceChildren(...stageEl.children);
+    // Comments open from the pages too (paperArticle took the marks' button role out).
+    for (const m of sheetsEl.querySelectorAll('.di-comment-mark[aria-label], .di-comment-point[aria-label]')) { m.tabIndex = 0; m.setAttribute('role', 'button'); }
     pagesDrawn = r;
     fitPages();
     readPane.scrollTop = keep;
@@ -4539,7 +4542,11 @@ export function mountEditor(root, options = {}) {
   }
   for (const v of PAGE_VIEW.offer) COMMANDS['view-' + v] = () => setPageView(v);
   // A header or footer clicked opens Document settings at that slot; a link inside the pages goes to its place there.
+  const pageComment = e => e.target.closest?.('.di-comment-mark:not(.di-comment-quiet), .di-comment-point:not(.di-comment-quiet)')?.dataset.diComment;
+  pagesRoot.addEventListener('keydown', e => { const id = (e.key === 'Enter' || e.key === ' ') && pageComment(e); if (id) { e.preventDefault(); openComment(id); } });
   pagesRoot.addEventListener('click', e => {
+    const comment = pageComment(e);
+    if (comment) { e.preventDefault(); openComment(comment); return; }
     const slot = e.target.closest?.('.di-slot');
     if (slot && FILE.settings === true) {
       const n = parseInt(slot.closest('.di-sheet')?.dataset.page, 10), sheet = pagesDrawn?.pages?.[n - 1];

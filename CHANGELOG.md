@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Check anonymity offers only fixes that work, and comments show in Pages** (Randal, 31 Dec 2026). In a table's caption,
+  a figure's details, a box's title, an equation, or a hidden note, Fix it wrote access tags that nothing reads: the
+  name stayed, and each click nested another. Each fix is now read back before it is offered, and where none works the
+  card says why. Escape says that a second Escape undoes everything done, and it does. **Pages layout shows comments**,
+  which open there by click or Enter and take no room, so the pages break where they print. **Printing from Pages no
+  longer carries comments**: their marks held each comment's first words in a label for screen readers, unseen on paper
+  but in the printed document. Tests: `test/anonymity.test.js`, `anonymity.check.cjs`, and `comments.check.cjs`.
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
   says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says
