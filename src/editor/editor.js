@@ -1622,9 +1622,10 @@ export function mountEditor(root, options = {}) {
   function openChip(at) {
     const ca = COMMENTS_ON && findComments(full()).anchors.find(a => a.open.start === at || a.close?.start === at);
     if (ca) { source.setSelectionRange(at, at); openComment(ca.id); return; }
-    if (COMMENT_ONLY) return;
-    const ln = linksIn(source.value).find(l => l.close.start === at || l.start === at);
+    // A link's chip, before the passage it may be in: only the link's own chips start where its parts do.
+    const ln = !COMMENT_ONLY && linksIn(source.value).find(l => l.close.start === at || l.start === at);
     if (ln) { source.setSelectionRange(at, at); openLink(ln); return; }
+    if (COMMENT_ONLY) return;
     const pass = passageAt(at);
     if (pass) { source.setSelectionRange(at, at); openAccessDlg(pass); return; }
     const bx = findBoxes(source.value, { presets: BOX_PRESETS }).boxes.find(b => at >= b.open.start && at <= b.open.end || at >= b.close.start && at <= b.close.end);
