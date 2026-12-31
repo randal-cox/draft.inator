@@ -20,7 +20,9 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  *   The stretches to show as chips, found in the whole text (non-overlapping, sorted). With `block`, a stretch of whole
  *   lines is shown as a card on lines of its own (a table, a figure) instead of a chip in the line; its `html` is the
  *   card's insides, hidden from screen readers, who hear its `title`. A `fixed` chip opens but can't be moved (a
- *   footnote's "[^1]:", whose note would be left behind).
+ *   footnote's "[^1]:", whose note would be left behind). A link's two chips each name the other's stretch as `pair`:
+ *   the words between are underlined, neither is deleted without the other, and neither shows while the cursor is
+ *   inside one being typed. A `quiet` chip (a link's "[") isn't opened, and Enter, Backspace, and Delete pass over it.
  * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
  * @param {(text: string, tidy: boolean) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
@@ -93,11 +95,28 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   const setTidy = StateEffect.define();
   const tidyOn = StateField.define({ create: () => tidy, update: (v, tr) => tr.effects.reduce((x, e) => (e.is(setTidy) ? e.value : x), v) });
+  // The chips of the text as it is now, found once for each version of it (and again on refresh()).
+  let memo = null;
+  const chipsNow = doc => (memo?.doc === doc ? memo : (memo = { doc, list: chips(doc.toString()) })).list;
+  // A link whose address is being typed: `[words](https://ex|)` is already a whole link, but a chip over it now would
+  // take the cursor in with it. So it stays as written while the cursor is inside, and becomes chips once it leaves.
+  const inside = (c, sel) => !!c.pair && [sel.anchor, sel.head].some(p => p > c.from && p < c.to);
+  const typing = StateField.define({
+    create: () => null,
+    update: (was, tr) => {
+      if (tr.effects.some(e => e.is(setTidy))) memo = null;
+      if (!tr.state.field(tidyOn)) return null;
+      const sel = tr.state.selection.main;
+      if (tr.docChanged) return chipsNow(tr.state.doc).find(c => inside(c, sel)) || null;
+      return was && inside(was, sel) ? was : null;
+    }
+  });
   const decorate = state => {
     if (!state.field(tidyOn)) return Decoration.none;
-    const text = state.doc.toString(), ranges = [];
-    for (const c of chips(text)) {
+    const ranges = [], open = state.field(typing);
+    for (const c of chipsNow(state.doc)) {
       if (!(c.to > c.from)) continue;
+      if (open && (c.from === open.from || c.from === open.pair.from)) continue;
       // A card needs whole lines (CodeMirror draws a block widget in place of them); otherwise it's a chip.
       const whole = c.block && state.doc.lineAt(c.from).from === c.from && state.doc.lineAt(c.to).to === c.to;
       const chip = whole ? c : { ...c, block: false, html: c.block ? null : c.html, text: c.block ? (c.text || c.title.split('. Click')[0]) : c.text };
@@ -107,14 +126,18 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   };
   const chipField = StateField.define({
     create: decorate,
-    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? decorate(tr.state) : deco),
+    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) || tr.state.field(typing) !== tr.startState.field(typing) ? decorate(tr.state) : deco),
     provide: f => [EditorView.decorations.from(f), EditorView.atomicRanges.of(view => view.state.field(f))]
   });
   // Marks: stretches drawn with a class (commented words), recomputed when the text changes or on refresh().
   const markDeco = state => {
-    if (typeof marks !== 'function') return Decoration.none;
     const ranges = [];
-    for (const m of marks(state.doc.toString(), state.field(tidyOn)) || []) {
+    // A link's words, between its two chips.
+    state.field(chipField).between(0, state.doc.length, (from, to, d) => {
+      const { pair, quiet } = d.spec.widget.c;
+      if (pair && !quiet && from > pair.to) ranges.push(Decoration.mark({ class: 'di-tidy-link-words' }).range(pair.to, from));
+    });
+    if (typeof marks === 'function') for (const m of marks(state.doc.toString(), state.field(tidyOn)) || []) {
       if (!(m.to > m.from) || m.to > state.doc.length) continue;
       ranges.push(Decoration.mark({ class: m.class, attributes: m.title ? { title: m.title } : {} }).range(m.from, m.to));
     }
@@ -122,7 +145,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   };
   const markField = StateField.define({
     create: markDeco,
-    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? markDeco(tr.state) : deco),
+    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) || tr.state.field(chipField) !== tr.startState.field(chipField) ? markDeco(tr.state) : deco),
     provide: f => EditorView.decorations.from(f)
   });
   // Read only (a host's comment-only mode): the writer can select and move about, not type; the editor's own
@@ -131,8 +154,37 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   // The chip that starts exactly at the cursor (the cursor is in front of it), for Enter.
   const chipBefore = (state, pos) => {
     let hit = null;
-    state.field(chipField).between(pos, pos, (from, to) => { if (from === pos) hit = { from, to }; });
+    state.field(chipField).between(pos, pos, (from, to, d) => { if (from === pos && !d.spec.widget.c.quiet) hit = { from, to }; });
     return hit;
+  };
+  // Taking away one of a link's two chips (Backspace after it, a cut or a selection typed over that ends inside the
+  // link) takes the other too, in the same step, so half a link is never left in the text: its words stay.
+  const unlinked = StateEffect.define();
+  const wholeLinks = EditorState.transactionFilter.of(tr => {
+    if (!tr.docChanged || !['delete', 'input.type', 'input.paste', 'input.drop'].some(e => tr.isUserEvent(e))) return tr;
+    const gone = [];
+    let link = false;
+    tr.changes.iterChanges((from, to, a, b, put) => { if (to > from) gone.push([from, to]); if (put.toString().includes('](')) link = true; });
+    if (!gone.length || link) return tr;
+    const hit = c => gone.some(([a, z]) => a < c.to && z > c.from), more = [];
+    for (const [a, z] of gone) tr.startState.field(chipField).between(a, z, (from, to, d) => {
+      const { pair } = d.spec.widget.c;
+      if (pair && hit({ from, to }) && !hit(pair) && !more.some(m => m.from === pair.from)) more.push({ from: pair.from, to: pair.to });
+    });
+    return more.length ? [tr, { changes: more, effects: unlinked.of(true) }] : tr;
+  });
+  // Backspace at the start of a link's words deletes what is before the link, and Delete just before a link its first
+  // letter: the cursor passes over the "[" first, and the key then does what it does.
+  const passQuiet = (e, v) => {
+    const back = e.key === 'Backspace', sel = v.state.selection.main;
+    if ((!back && e.key !== 'Delete') || !sel.empty || v.state.readOnly) return false;
+    let to = null;
+    v.state.field(chipField).between(sel.head, sel.head, (a, z, d) => {
+      const { quiet, pair } = d.spec.widget.c;
+      if (quiet && pair.from > z && sel.head === (back ? z : a)) to = back ? a : z;
+    });
+    if (to != null) v.dispatch({ selection: { anchor: to } });
+    return false;
   };
 
   // The card (a block chip) that starts at `pos`, or ends at `pos`, if any.
@@ -243,7 +295,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       extensions: [
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, focusOn, focusDecorations, readOnly.of([]),
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, typing, chipField, markField, wholeLinks, findField, focusOn, focusDecorations, readOnly.of([]),
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
         EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
@@ -266,10 +318,12 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
           cm.redo(v);
           return true;
         } })),
+        Prec.highest(EditorView.domEventHandlers({ keydown: passQuiet })),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
+          if (u.transactions.some(tr => tr.effects.some(e => e.is(unlinked)))) announce('Link removed; its words stay. Undo puts it back.');
           if ((u.selectionSet || u.docChanged) && u.state.field(focusOn) && u.view.hasFocus && !tidyPointerDown) typewriter(u.view);
           if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
           if (u.selectionSet || u.docChanged || u.focusChanged) tipFromCursor(u.view);

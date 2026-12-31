@@ -2098,6 +2098,11 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 :is(.di-space-dialog, .di-line-break-dialog) .di-space-amount { display: flex; gap: .5rem; align-items: center; }
 :is(.di-space-dialog, .di-line-break-dialog) .di-space-amount input { width: 7rem; }
 .di-space-dialog .di-space-keep { margin: .8rem 0 .2rem; }
+/* The Link dialog (link-dialog.js): the address and the title, each the width of the dialog. */
+.di-link-dialog .di-link-field { display: grid; gap: .25rem; margin: .7rem 0; }
+.di-link-dialog .di-link-field input { width: 100%; box-sizing: border-box; }
+.di-link-dialog .di-link-field .hint { margin: 0; }
+.di-link-dialog output.di-code { overflow-wrap: anywhere; }
 /* The Access bar over the preview (access.js): one dropdown per condition the app declares, and a note that a view
    isn't access control; never printed. Then the Access dialog and Tools → Check what this copy reveals. */
 .di-access-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem;

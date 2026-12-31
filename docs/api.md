@@ -210,7 +210,7 @@ itself without a key or click (Go to it in the Cross-reference dialog) aren't re
 | `drop` | `{ types }` |
 | `open-file` | `{ name, how: 'insert' \| 'replace' }` |
 | `import` | `{ citations: 'converted' \| 'unresolved' }` |
-| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' }`; cues changed in Check cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
+| `block` | `{ block: 'citation' \| 'figure' \| 'equation' \| 'reference' \| 'table' \| 'break' \| 'link' }`; cues changed in Check cues add `cues: 'used'`, and by `updateWorks()` `cues: 'refreshed'` |
 | `proofread`, `insert` | `{}` |
 
 **`'version'`** VersionInfo: `id`, `at`, `kind` (`VERSION_KINDS`: `auto`, `saved`, `restored`, `set-aside`), `reason`
@@ -512,7 +512,21 @@ The Space, Line break, and Hyphen dialogs (internal): `openSpaceDialog(editor, {
 or thin spaces, and Keep words together), `openLineBreakDialog(editor, { found })` (Single, 1.5, Double, or a custom
 amount in lines, points, or em), and `openHyphenDialog(editor, { found })` (soft or non-breaking); with no `found`, the
 first two insert a new one. Each has Delete for a chip. `shown(text)` names the invisible characters in What it
-writes; `SPACE_UNITS`, `LINE_UNITS`, and `HYPHENS` are their choices.
+writes; `SPACE_UNITS`, `LINE_UNITS`, and `HYPHENS` are their choices. `frame(editor, options)`
+(`{ name, title, found, body, removeLabel }`) is what they, and the Link dialog, are built in: the heading, What it writes, the problem line, and the
+buttons.
+
+### links.js and link-dialog.js
+
+Markdown's inline links as chips ([editor.md](editor.md#tidy-view)), pure. `findLinks(text, { skip })` →
+`[{ start, end, open, words, close, dest, titleAt, address, title, raw }]`: every `[words](address "title")` with an
+address, by CommonMark's rules, each part a `{ start, end }`; `skip` is stretches read as something else (`{ start, end }`:
+citations, figures, math, tables), and code, HTML, and `{…}` markers are found here. `linkAt(links, a, z)`: the one a
+selection is in. `linkChips(text, links)`: Tidy view's two chips for each (`link-open` for `[`, `link` for the rest), each
+naming the other's stretch as `pair`. `isAddress(a)`: not empty, and more than `https://`. `writeAddress(address, angle)`:
+an address as Markdown writes it. `writeLinkEnd(link, { address, title })`: the `](address "title")` with only what
+changed written again. Imports `code.js` and `explain.js`: copy all three. `openLinkDialog(editor, link)` (internal) is
+the dialog.
 
 ### access.js
 
@@ -889,7 +903,7 @@ the parsed tag, pure. `explainCitation(items, { shown })` (the Cite block's item
 (an align block's lines; "Centers the text down to its end line."),
 `explainAccess({ terms, next, otherwise, end, options })` (an `{access …}` passage's chips: "Only readers whose audience is Reviewer see this passage."),
 `explainComment({ thread, point, unclosed, end, id })`, `explainFootnote({ n, label, note, definition, first, uses })`,
-`explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainTable({ name, title, columns, rows, headings })`,
+`explainSlot({ row, col, used, end })` (a header or footer block's lines), `explainEquation({ tex, display, label, number })`, `explainRef({ label, words })`, `explainLink({ words, address, title })` (the whole address, never cut), `explainTable({ name, title, columns, rows, headings })`,
 `explainFigure({ name, src, caption, live, settings })` ("Figure 2 (live: Wave), frequency 2, amplitude .60."),
 `explainTypographic({ kind, count, em, keep, lines, pt, alone, width, problem, form })` (spaces.js's chips: "A
 non-breaking space: the words either side stay on one line.", "Starts a new line without starting a new paragraph,

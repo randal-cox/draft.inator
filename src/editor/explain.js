@@ -180,6 +180,16 @@ export function explainRef({ label = '', words = '' } = {}) {
 }
 
 /**
+ * A link (links.js, findLinks): its `words`, its whole `address`, and its `title`. The address comes first and is
+ * never cut, so no full stop can be taken for part of it.
+ * "https://example.org/masks is where “the lab site” goes, titled “Masks”."
+ */
+export function explainLink({ words = '', address = '', title = '' } = {}) {
+  const said = cut(String(words).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\{[^{}]*\}/g, '…').replace(/[*_`~]+/g, ''), 60);
+  return `${flat(address)} is where ${said ? quoted(said) : 'this link, which has no words yet,'} goes${flat(title) ? `, titled ${quoted(title)}` : ''}.`;
+}
+
+/**
  * A table (tables.js, tableSummary): `{ name, title, size }` and its `headings`.
  * "Table 2, “Themes by sample”, 3 columns by 5 rows, headed Theme, Count, and Share."
  */

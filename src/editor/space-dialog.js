@@ -28,13 +28,14 @@ export const HYPHENS = Object.freeze([
   { id: 'nb-hyphen', label: 'Non-breaking hyphen', hint: 'the words either side stay on one line', text: '\u2011' }
 ]);
 
-// The parts every one of these dialogs has: its frame, What it writes, the problem line, and the buttons.
-function frame(editor, { name, title, found, body }) {
+/** The parts every one of these dialogs (and the Link dialog) has: its frame, What it writes, the problem line, and the
+ * buttons (`removeLabel`: what Delete is called). */
+export function frame(editor, { name, title, found, body, removeLabel = 'Delete' }) {
   const { el } = editor, n = ++ids, titleId = `di-${name}-${n}-title`;
   const out = el('output', { class: 'di-code' });
   const problem = el('p', { class: 'di-error', role: 'alert' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
-  const remove = found ? el('button', { type: 'button', class: 'di-quiet di-danger', text: 'Delete' }) : null;
+  const remove = found ? el('button', { type: 'button', class: 'di-quiet di-danger', text: removeLabel }) : null;
   const save = el('button', { type: 'submit', class: 'di-primary', text: found ? 'Save' : 'Insert' });
   const form = el('form', { method: 'dialog' }, [el('h2', { id: titleId, text: title }), ...body(n),
     el('h3', { text: 'What it writes' }), out, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
