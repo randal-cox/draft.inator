@@ -137,3 +137,21 @@ test('Cancel’s undo: the changes taken back, last first; typing before, betwee
   assert.equal(A.undoLog(e, log), 1); assert.match(e.t, /\[A\]<Bea>/);
   assert.equal(A.span('same', 'same'), null);
 });
+
+test('a fix is offered only where it works: inside a table’s caption, a figure, a box, math, or a hidden note there is none', () => {
+  const inside = ['{table label:tab:a | caption:"By Ada Lovelace."}\n| a |\n| - |\n| b |\n{/table}', '{figure /a.jpg | alt:"Ada Lovelace" | caption:"x"}', '{box title:"Ada Lovelace"}\nx\n{/box}',
+    '{figure /a.jpg | caption:"In our previous work"}', '$$ Lovelace $$', '<!-- Ada Lovelace -->'];
+  for (const t of inside) {
+    const text = `Ada Lovelace wrote this.\n\n${t}\n\nSo did Ada Lovelace.\n`, list = find(text), stuck = list.filter(f => !f.fix);
+    assert.equal(stuck.length, 1, t); assert.equal(list.length, 3, t);
+    assert.match(stuck[0].message, /can’t read differently/, t);
+    // The others are still fixed together, once, and the tag is left as it was.
+    const out = put(text, A.fixAll(text, list.filter(f => f.fix))), left = find(out);
+    assert.ok(out.includes(t), t);
+    assert.deepEqual(left.map(f => [f.rule, !!f.fix]), [[stuck[0].rule, false]], t);
+    assert.deepEqual(findAccess(out, HOST).problems, [], t);
+  }
+  assert.match(find(inside[0])[0].message, /a table’s title or caption/);
+  for (const t of ['| a | b |\n| - | - |\n| Ada Lovelace | c |', '[Ada Lovelace](https://example.org/a)', '# By Ada Lovelace', '- Ada Lovelace'])
+    assert.equal(find(put(t, A.fixAll(t, find(t)))).length, 0, t);
+});

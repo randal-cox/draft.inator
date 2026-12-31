@@ -25,6 +25,16 @@ async function check(name, fn) {
   const start = async p => { await mark(p).click(); await dlg(p).waitFor(); };
   const button = (p, name) => dlg(p).getByRole('button', { name });
 
+  await check('Escape after words were changed for everyone: the first asks, and the second puts them back', async () => {
+    const was = 'Jun Park sat. Jun Park stood.\n', p = await open(was);
+    await start(p); await p.keyboard.press('Shift+Enter'); assert.equal(await text(p), 'Tomas sat. Tomas stood.\n');
+    await p.keyboard.press('Escape');
+    assert.equal(await dlg(p).count(), 1); assert.match(await dlg(p).locator('.di-anon-keep').innerText(), /Press Escape again to undo/);
+    await p.keyboard.press('Escape');
+    assert.equal(await dlg(p).count(), 0); assert.equal(await text(p), was); assert.equal(await mark(p).innerText(), '⚠ 2 private words');
+    await p.close();
+  });
+
   for (const [query, where] of [['', 'with access conditions'], ['&access=off', 'with none']]) await check(`${where}: the mark counts them, the check shows them first, and one press changes the words for everyone`, async () => {
     const p = await open('Jun Park sat. Jun Park stood.\n\nJuno left the clinic.\n', query);
     assert.equal(await p.locator('.di-access-toggle').count(), query ? 0 : 1);

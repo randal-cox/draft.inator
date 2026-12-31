@@ -12,6 +12,13 @@
   one is kept in `anonymity-ok` with no words. Take back, Cancel, and ⌘Z work for these too. Where a finding has no place
   in the text to show, Enter now skips it rather than marking it OK. New pure `src/editor/sensitive.js`; demo
   `?sample=private`; tests: `test/sensitive.test.js` and `test/browser/sensitive.check.cjs`.
+- **Check anonymity offers only fixes that work, and comments show in Pages** (Randal, 31 Dec 2026). In a table's caption,
+  a figure's details, a box's title, an equation, or a hidden note, Fix it wrote access tags that nothing reads: the
+  name stayed, and each click nested another. Each fix is now read back before it is offered, and where none works the
+  card says why. Escape says that a second Escape undoes everything done, and it does. **Pages layout shows comments**,
+  which open there by click or Enter and take no room, so the pages break where they print. **Printing from Pages no
+  longer carries comments**: their marks held each comment's first words in a label for screen readers, unseen on paper
+  but in the printed document. Tests: `test/anonymity.test.js`, `anonymity.check.cjs`, and `comments.check.cjs`.
 - **A website** (Randal, 31 Dec 2026), served by GitHub Pages: a front page, a gallery, Try it, How to cite, and every
   document, under one masthead that follows docs.inator's. **The gallery** (`demo/`) opens each example inside the site
   (`demo/example.html?show=…`), with new texts and pictures: a cholera article on the web and on paper, Sherlock

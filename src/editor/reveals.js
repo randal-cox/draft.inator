@@ -260,9 +260,41 @@ export function checkReveals(text, o = {}) {
     out.push({ rule: 'footnote', start: def.at, end: def.end, text: text.slice(def.at, def.end), message: `Footnote ${def.id} is used only inside the access passage at line ${line}, but its note is defined outside it, so copies that leave that wording out still carry the note. ${it.kind === 'inline' ? 'Write the passage as a block, with the note inside the part that uses it.' : 'Move the note inside the passage, into the part that uses it.'}`, fix: null });
   }
 
+  onlyFixesThatWork(text, out, cat);
   const order = Object.keys(REVEAL_RULES);
   const findings = out.map(h => ({ ...h, revision })).sort((x, y) => order.indexOf(x.rule) - order.indexOf(y.rule) || x.start - y.start);
   return { revision, conceal: [...conceal], findings, copy: copy.text };
+}
+
+// Where a place is that can't hold an access passage, said for the writer; null when it isn't one of these.
+const HOLDERS = { table: 'a table’s title or caption', figure: 'a figure’s own details', box: 'a box’s title or settings' };
+function holderAt(text, at) {
+  const from = text.lastIndexOf('\n\n', at) + 1, open = [...text.slice(from, at).matchAll(/\{\s*([a-z][\w-]*)/gi)].filter(m => HOLDERS[m[1].toLowerCase()]).pop();
+  return open ? HOLDERS[open[1].toLowerCase()] : 'an equation, a tag, or a hidden note';
+}
+/**
+ * Keep a one-click wrap only where a passage can be read: inside a table's caption, a figure's details, an equation,
+ * or a hidden comment the tags would be plain words, the name would still be there, and each try would nest another.
+ * Read with the passages in place, all at once; any not read then is tried alone, so one bad place spoils no other.
+ */
+function onlyFixesThatWork(text, out, cat) {
+  const wraps = out.filter(h => h.fix?.kind === 'wrap').sort((a, b) => a.start - b.start);
+  if (!wraps.length) return;
+  const works = list => {
+    let t = '', at = 0;
+    const starts = new Map();
+    for (const h of list) {
+      if (h.fix.start < at) continue;   // overlaps the one before: tried alone
+      t += text.slice(at, h.fix.start); starts.set(t.length, h); t += h.fix.replace; at = h.fix.end;
+    }
+    return new Set(findAccess(t + text.slice(at), cat).items.map(it => starts.get(it.start)).filter(Boolean));
+  };
+  const good = works(wraps);
+  for (const h of wraps) {
+    if (good.has(h) || works([h]).has(h)) continue;
+    h.fix = null;
+    h.message += ` It is in ${holderAt(text, h.start)}, where one copy can’t read differently from the others: reword it there for everyone, or mark it OK.`;
+  }
 }
 
 /**

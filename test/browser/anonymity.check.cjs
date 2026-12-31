@@ -113,7 +113,7 @@ async function check(name, fn) {
     await p.close();
   });
 
-  await check('Cancel puts back everything done since it opened, text and OKs, in one Undo step; Save keeps it; Escape does neither unasked; a new run’s Cancel goes back only to the last Save', async () => {
+  await check('Cancel puts back everything done since it opened, text and OKs, in one Undo step; Save keeps it; Escape asks, and a second Escape cancels; a new run’s Cancel goes back only to the last Save', async () => {
     const p = await open(), was = await text(p), rows = dlg(p).locator('.di-anon-row');
     const press = async (...ks) => { for (const k of ks) await p.keyboard.press(k); };
     await tools(p);
@@ -121,7 +121,12 @@ async function check(name, fn) {
     const done = await text(p);
     assert.notEqual(done, was); assert.match(done, /anonymity-ok/);
     await press('Escape');
-    assert.equal(await dlg(p).count(), 1); assert.match(await dlg(p).locator('.di-anon-keep').innerText(), /Save keeps what you did here\. Cancel undoes all of it\./);
+    assert.equal(await dlg(p).count(), 1); assert.match(await dlg(p).locator('.di-anon-keep').innerText(), /Press Escape again to undo everything done here, or Save to keep it\./);
+    await press('Escape');
+    assert.equal(await dlg(p).count(), 0); assert.equal(await text(p), was);
+    // Anything done after the first Escape: the next one asks again.
+    await tools(p); await press('Shift+Enter', 'Escape'); await card(p).locator('.di-primary').focus(); await press('Enter', 'Escape');
+    assert.equal(await dlg(p).count(), 1);
     await dlg(p).getByRole('button', { name: 'Cancel' }).click();
     assert.equal(await dlg(p).count(), 0); assert.equal(await text(p), was);
     await tools(p); await press('Shift+Enter', 'o'); await dlg(p).getByRole('button', { name: 'Save' }).click();
@@ -140,6 +145,20 @@ async function check(name, fn) {
     await p.getByRole('button', { name: 'Back to the check' }).click(); await dlg(p).waitFor();
     await dlg(p).getByRole('button', { name: 'Cancel' }).click();
     assert.equal(await text(p), 'Typed. ' + kept);
+    await p.close();
+  });
+
+  await check('a name in a table’s caption has no fix that can’t work: the others are fixed once, it says why, and the text stays readable', async () => {
+    const table = '{table label:tab:a | caption:"Ada Lovelace kept count."}\n| a |\n| - |\n| b |\n{/table}', p = await open(`Ada Lovelace began.\n\n${table}\n\nThen Ada Lovelace stopped.\n`);
+    await tools(p);
+    assert.match(await card(p).innerText(), /Fix all 2/);
+    await p.keyboard.press('Shift+Enter');
+    const after = await text(p);
+    assert.ok(after.includes(table)); assert.equal(after.match(/\{access audience/g).length, 2);
+    assert.match(await card(p).innerText(), /a table’s title or caption/); assert.equal(await card(p).getByRole('button', { name: /^Fix/ }).count(), 0);
+    assert.match(await dlg(p).locator('.di-anon-count').innerText(), /^2 of 3 done/);
+    await p.keyboard.press('o');
+    assert.match(await card(p).innerText(), /Nothing left to check/);
     await p.close();
   });
 
