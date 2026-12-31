@@ -323,14 +323,15 @@ follows it to the line that holds it, so to the right column and, for a paragrap
 right part, which is marked briefly; when that line is already in view (a whole page can be), it is marked without
 scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
-A line above the pages says how many there are, the paper, and the sections. **Headers and footers…**, in the
-[preview's bar](#the-previews-bar), opens Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
-section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
-editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
-than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
-small line under it). Insert → Header or footer writes a block at the cursor. A section break's `first_page:`
-(`same`, `no_header`, or `blank`) and the document's "Section first pages" say what each section's first page carries.
-See [document settings, "Page"](document-settings.md#page).
+A line above the pages says how many there are, the paper, and the sections. In the [preview's bar](#the-previews-bar),
+a menu sets the paper, and **Margins…** and **Headers and footers…** open Document settings at the Page tab; clicking a
+header or footer on a page opens the tab at that slot, for that page's section. The Page tab chooses headers, footers,
+and margins on a small page, to scale, and reveals the chosen one's editor beside it; **Edit for this section in the
+text** goes to (or writes) the section's block, for anything richer than text and tokens: a block whose first line
+starts with an image lays out as a masthead (an icon, a title, and a small line under it). Insert → Header or footer
+writes a block at the cursor. A section break's `first_page:` (`same`, `no_header`, or `blank`) and the document's
+"Section first pages" say what each section's first page carries. See [document settings,
+"Page"](document-settings.md#page).
 
 **Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
 are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
@@ -646,18 +647,23 @@ page and stays put as the page scrolls. In order, it holds:
 - the [preview control](#access-conditions-and-the-preview-control) (**Previewing: …**), when the page has something for
   it, and beside it the marks about the copies ("⚠ 12 to check"), seen without opening it (`.di-access-marks`, where any
   later mark goes);
-- **Headers and footers…**, in Pages;
+- in Pages, the page's own controls (`.di-pages-tools`), for a host whose Document settings are the editor's: the paper
+  (**Letter ▾**), a menu of that dialog's own choices for Paper size, where choosing one is the dialog's Save with only
+  `page.size` changed; and **Margins…** and **Headers and footers…**, which open the dialog at those places on its small
+  page. Side by side they have a line of their own, so turning Pages on moves no button;
 - at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Pages and Show
   comments in preview, with a Zoom for the preview. The text's Zoom stays over the text.
   In Pages, which always fit the preview's width, the preview's Zoom is grayed out.
 
 Those buttons are still the view row's: Customize toolbar… chooses and orders them there, `toolbarRows: { view: false }`
-leaves them out, and Show toolbar hides them (the preview control and **Headers and footers…** stay). The bar goes when
+leaves them out, and Show toolbar hides them (the preview control and the page's controls stay). Side by side, the bar and
+the rows are one grid row (a subgrid), so they end on the same line however many lines the buttons wrap to; in Web what is
+left over is empty, on purpose. The bar goes when
 it has nothing in it, and with the preview: in Write only and Plain, and while Versions, Compare versions, Who wrote
 what, or a merge is in the preview's place. In Preview only, the rows go with the text, the menus stay, and
 Arrangement moves to the preview's bar, keeping focus, so there is a button to go back with. Stacked, or narrow, the
 order is rows, text, bar, preview, the two panes sharing equally what the bars leave. In a short window the rows scroll,
-so the text keeps some room. The preview control's panel hangs below the bar, or above it where there is more room, and
+so the text keeps some room. The preview control's panel hangs below its button, or above the bar where there is more room, and
 stays inside the editor. Focus mode fades the bar with the rows, unless a passage can't be read. It is never printed.
 To a screen reader it is a group, "Preview controls", with a toolbar, "Preview", in it; Tab goes from the text to the
 bar to the preview. Test: `test/browser/preview-bar.check.cjs`.

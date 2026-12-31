@@ -128,7 +128,10 @@
 .di-preview-bar { position: relative; z-index: 3; flex: none; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem;
   padding: .3rem .9rem; border-bottom: 1px solid var(--di-line); background: var(--di-bg); font: 400 15px/1.5 var(--di-sans); }
 .di-preview-bar[hidden], .di-preview-bar > [hidden] { display: none; }
-.di-preview-bar > .di-link-button { font-size: .85rem; min-height: 1.75rem; }
+.di-pages-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; min-width: 0; }
+.di-pages-tools > .di-link-button { font-size: .85rem; min-height: 1.75rem; }
+.di-editor .di-pages-tools > .di-paper-button { display: inline-flex; align-items: center; gap: .25rem; padding: .25rem .3rem .25rem .5rem; }
+.di-editor .di-pages-tools > .di-paper-button[aria-expanded="true"] { border-color: var(--di-accent); }
 .di-preview-bar > .di-preview-tools { flex: 0 1 auto; min-width: 0; margin: 0 0 0 auto; padding: 0; }
 @media print { .di-preview-bar { display: none !important; } }
 .di-row { overflow: hidden; margin-left: .5rem; padding: .2rem .9rem .2rem 0; }
@@ -200,6 +203,25 @@
   .di-editor[data-layout="split"] .di-side { display: contents; }
   .di-editor[data-layout="split"] .di-write { min-height: 0; border-bottom: 1px solid var(--di-line); }
   .di-editor[data-layout="split"] .di-panes > :not(.di-side) { grid-row: 3 / 5; }
+}
+
+.di-editor[data-layout="split"] .di-pages-tools { flex: 1 0 100%; }
+/* Side by side: the two bars are one row, as tall as the taller of them, so they end on the same line however many lines
+   the buttons wrap to, and the two panes are the row below. The rows' own height counts only as far as the text keeps its
+   room (they scroll); the preview's bar always shows whole. Without its bar, a pane takes both rows. */
+@supports (grid-template-rows: subgrid) {
+  @media (width > 760px) {
+    @container di-editor (width > 700px) {
+      .di-editor[data-layout="split"] .di-panes { grid-template-rows: auto minmax(min(10rem, 50%), 1fr); }
+      .di-editor[data-layout="split"] .di-panes > * { grid-row: 1 / 3; }
+      .di-editor[data-layout="split"] .di-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; }
+      .di-editor[data-layout="split"] .di-preview-bar { grid-row: 1; align-content: flex-start; }
+      .di-editor[data-layout="split"] .di-read { grid-row: 2; }
+      .di-editor[data-layout="split"] .di-side > .di-write { min-height: 0; }
+      .di-editor[data-layout="split"] .di-preview-bar[hidden] + .di-read,
+      .di-editor[data-layout="split"] .di-edit-bar[hidden] + .di-write, .di-editor.di-no-toolbar[data-layout="split"] .di-write { grid-row: 1 / 3; }
+    }
+  }
 }
 
 /* Plain: nothing but the text, filling the window wherever the editor sits. */
@@ -2139,7 +2161,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-access-bar .di-access-status { flex: 1 1 100%; margin: 0; font-size: .8rem; color: var(--di-warn-ink); }
 .di-access-bar .di-access-status[hidden] { display: none; }
 .di-access-bar.di-access-trouble .di-access-toggle { border: 2px solid var(--di-warn-line); background: var(--di-warn-bg); color: var(--di-warn-ink); }
-.di-access-panel { position: absolute; top: calc(100% + .3rem); left: .9rem; z-index: 4; box-sizing: border-box; width: max-content;
+.di-access-panel { position: absolute; top: calc(var(--di-access-top, 100%) + .3rem); left: .9rem; z-index: 4; box-sizing: border-box; width: max-content;
   min-width: min(18rem, 100% - 1.8rem); max-width: min(34rem, 100% - 1.8rem); max-height: min(32rem, var(--di-access-room, 70vh)); overflow: auto; padding: .7rem .85rem;
   border: 1px solid var(--di-line); border-radius: 8px; background: var(--di-bg); color: var(--di-ink); box-shadow: 0 6px 22px rgb(0 0 0 / .18); }
 .di-access-panel.di-access-up { top: auto; bottom: calc(100% + .3rem); }

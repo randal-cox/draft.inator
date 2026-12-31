@@ -53,6 +53,93 @@ const results = [];
     await p.close();
   });
 
+  check('side by side the two bars end on the same line, at every width, in a short window, in Pages, and with rows hidden, customized, or left out', async () => {
+    const same = async (p, why) => {
+      const [e, b, w, r] = await Promise.all([edit(p), bar(p), p.locator('.di-write'), p.locator('.di-read')].map(box));
+      near(e.t, b.t, `${why}: tops`); near(e.b, b.b, `${why}: bottoms`); near(w.t, r.t, `${why}: panes start`); near(w.b, r.b, `${why}: panes end`);
+      const inside = await bar(p).evaluate(n => { const a = n.getBoundingClientRect(); return [...n.querySelectorAll('button')].filter(x => x.offsetWidth).every(x => { const r = x.getBoundingClientRect(); return r.bottom <= a.bottom + 1 && r.right <= a.right + 1; }); });
+      assert.ok(inside, `${why}: nothing past the bar`);
+      return e.h;
+    };
+    const p = await open(), heights = new Set();
+    for (const pages of [false, true]) {
+      if (pages) { await bar(p).locator('[data-cmd=pages]').click(); await p.locator('.di-sheet').first().waitFor(); }
+      for (const width of [800, 960, 1100, 1300, 1600, 2000, 2560]) {
+        await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(60);
+        heights.add(Math.round(await same(p, `${width}${pages ? ' in Pages' : ''}`)));
+      }
+      for (const [width, height] of [[1100, 420], [800, 500]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(60); await same(p, `${width} × ${height}`); assert.ok((await box(p.locator('.di-write'))).h >= 78, 'the text keeps its room'); }
+    }
+    assert.ok(heights.size > 2, 'the rows wrapped to different heights');
+    // Stacked and back, the bars are one row again.
+    await p.setViewportSize({ width: 1300, height: 900 }); await layout(p, 'stacked'); await layout(p, 'split'); await same(p, 'back from Stacked');
+    // Show toolbar off: the text starts at the top, beside the preview's bar; on again, as before.
+    const show = async () => { await p.locator('.di-menubar .di-menu-button', { hasText: 'View' }).click(); await p.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Show toolbar' }).click(); };
+    await show(); near((await box(p.locator('.di-write'))).t, (await box(bar(p))).t, 'no rows: the text from the top'); near((await box(p.locator('.di-write'))).b, (await box(p.locator('.di-read'))).b, 'both to the foot');
+    await show(); await same(p, 'shown again');
+    await p.close();
+    for (const [why, options] of [['one row', () => ({ toolbarRows: { format: false, insert: false } })], ['no insert row', () => ({ toolbarRows: { insert: false } })],
+      ['a writer’s own layout', () => ({ toolbarStore: { get: () => ({ view: ['arrangement', 'pages'], format: ['bold'] }), set() {} } })]]) {
+      const q = await mount(options); await same(q, why); await q.close();
+    }
+    // Without the preview's bar, the preview starts at the top.
+    const q = await mount(() => ({ toolbarRows: { view: false } }));
+    near((await box(q.locator('.di-read'))).t, (await box(edit(q))).t, 'no bar: the preview from the top'); near((await box(q.locator('.di-read'))).b, (await box(q.locator('.di-write'))).b, 'both to the foot');
+    await q.close();
+  });
+
+  check('Pages: the paper, Margins…, and Headers and footers… in the bar change what Document settings changes, once each; the Pages button stays put', async () => {
+    const p = await open('?sample=details');
+    const tools = p.locator('.di-pages-tools'), paper = p.locator('.di-paper-button'), fm = () => p.evaluate(() => window.draftEditor.text.split('\n---')[0]);
+    assert.equal(await tools.isVisible(), false, 'not in Web');
+    const at = await box(bar(p).locator('[data-cmd=pages]'));
+    await bar(p).locator('[data-cmd=pages]').click(); await p.locator('.di-sheet').first().waitFor();
+    const now = await box(bar(p).locator('[data-cmd=pages]')); near(at.l, now.l, 'the button across'); near(at.t, now.t, 'the button down');
+    assert.deepEqual(await tools.locator('button').evaluateAll(l => l.map(b => b.textContent.replace('▾', ''))), [await paper.locator('.di-tb-label').innerText(), 'Margins…', 'Headers and footers…']);
+    await p.evaluate(() => { window.seen = []; window.draftEditor.on('document', e => window.seen.push(e.paths)); });
+    const before = await fm();
+    // The keyboard: Down opens the menu on the choice in force; the choices are the dialog's own.
+    await paper.focus(); await p.keyboard.press('ArrowDown');
+    const menu = p.locator('.di-row-menu'); assert.equal(await menu.getAttribute('aria-label'), 'Paper size');
+    const labels = await menu.locator('[role=menuitemradio]').allInnerTexts();
+    assert.equal(labels.length, 5); assert.equal(await menu.locator('[aria-checked=true]').count(), 1);
+    await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click();
+    assert.equal(await paper.getAttribute('aria-label'), 'Paper size: A5'); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-paper-button')), true);
+    await p.waitForFunction(() => /A5/.test(document.querySelector('.di-pages-count').textContent));
+    assert.deepEqual(await p.evaluate(() => window.seen), [['page.size']]);
+    const byBar = await fm(); assert.notEqual(byBar, before); assert.match(byBar, /size: a5/);
+    // The one already in force changes nothing.
+    await paper.click(); await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click(); assert.equal(await p.evaluate(() => window.seen.length), 1);
+    // The dialog shows it, and its own Save writes the same.
+    await bar(p).getByRole('button', { name: 'Margins…' }).click();
+    const dialog = p.locator('dialog.di-doc-dialog'); await dialog.waitFor();
+    assert.equal(await p.evaluate(() => document.activeElement.closest('[data-path]').dataset.path), 'page.margin.top');
+    assert.deepEqual(await dialog.locator('[data-path="page.size"] option').allInnerTexts(), labels);
+    assert.equal(await dialog.locator('[data-path="page.size"] select').inputValue(), 'a5');
+    await dialog.locator('[data-path="page.margin.top"] input').fill('30mm'); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.match(await fm(), /margin:[\s\S]*top: 30mm/); assert.equal(await p.evaluate(() => window.seen.length), 2);
+    await p.close();
+    const q = await open('?sample=details'); await q.evaluate(() => window.draftEditor.openDocumentSettings()); const d = q.locator('dialog.di-doc-dialog');
+    await d.getByRole('tab', { name: 'Page' }).click(); await d.locator('[data-path="page.size"] select').selectOption('a5'); await d.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.equal(await q.evaluate(() => window.draftEditor.text.split('\n---')[0]), byBar, 'the same front matter as the dialog');
+    await q.close();
+    // Settings a host turned off, or handles itself, are not offered here either.
+    const h = await mount(() => ({ file: { settings: false }, pageView: 'pages' })); assert.equal(await h.locator('.di-pages-tools').count(), 0); await h.close();
+  });
+
+  check('the Pages icon is one page, not two sheets: the same on its button, in View, and in Customize toolbar, and not Copy’s', async () => {
+    const p = await open(), d = l => l.locator('svg path').first().getAttribute('d');
+    const mine = await d(bar(p).locator('[data-cmd=pages]'));
+    assert.match(mine, /^M4 2\.5h16v19H4z/);
+    assert.notEqual(mine, await d(p.locator('.di-menu [data-cmd=copy]').first()));
+    assert.equal(await bar(p).locator('[data-cmd=pages]').getAttribute('aria-label'), 'Pages view');
+    await p.locator('.di-menubar .di-menu-button', { hasText: 'View' }).click(); await p.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Customize toolbar' }).click();
+    const dialog = p.locator('dialog[open]'); await dialog.waitFor();
+    assert.ok(await dialog.locator('svg path').evaluateAll((l, m) => l.some(x => x.getAttribute('d') === m), mine), 'in Customize toolbar');
+    assert.equal(await p.locator('svg path').evaluateAll(l => l.filter(x => x.getAttribute('d').startsWith('M7 3h9l3 3')).length), 0, 'the old one is gone');
+    await p.close();
+  });
+
   check('what is in the bar: the mark without opening anything, Pages, the preview’s zoom, and comments; none of them over the text', async () => {
     const p = await open();
     assert.match(await bar(p).locator('.di-anon-mark:visible').innerText(), /^⚠ 12 to check$/);
@@ -63,7 +150,7 @@ const results = [];
     assert.equal(await edit(p).locator('[data-cmd=arrangement]').count(), 1);
     await bar(p).locator('[data-cmd=pages]').click();
     assert.equal(await bar(p).locator('[data-cmd=pages]').getAttribute('aria-pressed'), 'true');
-    assert.equal(await p.locator('.di-pages').isVisible(), true);
+    await p.locator('.di-sheet').first().waitFor();
     assert.equal(await bar(p).locator('[data-cmd=zoom]').isDisabled(), true, 'Pages fit the width: nothing to zoom');
     assert.equal(await bar(p).getByRole('button', { name: 'Headers and footers…' }).isVisible(), true);
     await bar(p).locator('[data-cmd=pages]').click(); assert.equal(await bar(p).locator('[data-cmd=zoom]').isDisabled(), false);
@@ -127,6 +214,7 @@ const results = [];
   check('the panel closes on Escape (back on its button), on a click in the bar, the page, or the text, and when the preview goes', async () => {
     const p = await open(), panel = p.locator('.di-access-panel'), toggle = p.locator('.di-access-toggle');
     await toggle.focus(); await p.keyboard.press('Enter'); assert.equal(await panel.isVisible(), true);
+    const gap = (await box(panel)).t - (await box(toggle)).b; assert.ok(gap >= 0 && gap < 12, `right under its button: ${gap}`);
     await p.locator('.di-access-panel select').first().focus(); await p.keyboard.press('Escape');
     assert.equal(await panel.isVisible(), false); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-access-toggle')), true);
     for (const at of [async () => { const b = await box(bar(p)); await p.mouse.click(b.l + 3, b.t + 3); }, () => p.locator('.di-read').click({ position: { x: 500, y: 500 } }), () => p.locator('.di-write').click({ position: { x: 200, y: 60 } })]) {

@@ -50,7 +50,7 @@ import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
-import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions, getPath } from './document.js';
+import { SETTINGS, withSetting, asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions, getPath } from './document.js';
 import { newPageHTML, placeholderHTML, thumbnailHTML, placeFootnotesHTML } from './placement.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
@@ -746,12 +746,13 @@ export function mountEditor(root, options = {}) {
     insert: 'M12 5v14M5 12h14',
     format: 'M5 7V4h14v3M12 4v16M9 20h6',
     move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
-    // The view row and the View menu: two panes (Arrangement), two sheets (Pages), a lens with a plus (Zoom), a
+    // The view row and the View menu: two panes (Arrangement), a page with its header and footer lines
+    // and dotted margins (Pages; never two sheets, which read as Copy), a lens with a plus (Zoom), a
     // viewfinder round a line (Focus mode), a chip (Tidy), a bubble with a tick (resolved comments), an eye (comments
     // in the preview), a page of lines (Plain), lines and a tick (Proofread), a box with a slash (the palette, ⌘/), and
     // three sliders (Customize toolbar…).
     arrangement: 'M3 5h18v14H3zM12 5v14',
-    pages: 'M7 3h9l3 3v12H7zM16 3v3h3M4 7v14h11',
+    pages: 'M4 2.5h16v19H4zM8 6.3h8M8 17.7h8M8 10v.01M8 14v.01M16 10v.01M16 14v.01',
     zoom: 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM10.5 8v5M8 10.5h5',
     'focus-mode': 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8',
     tidy: 'M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM8.5 12h5',
@@ -1220,9 +1221,12 @@ export function mountEditor(root, options = {}) {
   function placeAccessPanel() {
     if (!accessBar || accessPanel.hidden) return;
     const bar = previewBar.getBoundingClientRect(), box = root.getBoundingClientRect();
-    const below = Math.min(box.bottom, window.innerHeight) - bar.bottom - 10, above = bar.top - Math.max(box.top, 0) - 10;
+    // Side by side the bar is as tall as the rows beside it, so the panel hangs from its button, not from the bar's foot.
+    const from = root.dataset.layout === 'split' ? accessToggle.getBoundingClientRect().bottom : bar.bottom;
+    const below = Math.min(box.bottom, window.innerHeight) - from - 10, above = bar.top - Math.max(box.top, 0) - 10;
     const up = below < 220 && above > below;
     accessPanel.classList.toggle('di-access-up', up);
+    accessPanel.style.setProperty('--di-access-top', Math.round(from - bar.top) + 'px');
     accessPanel.style.setProperty('--di-access-room', Math.max(120, Math.floor(up ? above : below)) + 'px');
   }
   if (accessBar) {
@@ -1241,7 +1245,13 @@ export function mountEditor(root, options = {}) {
   // Pages layout (paginate.js): the pages in a shadow root, so the print stylesheet styles them and nothing of the
   // editor's or the site's reaches them (adopted stylesheets: allowed under a strict CSP). A bar above says how many.
   const pagesCount = el('span', { class: 'di-pages-count', role: 'status', 'aria-live': 'polite' });
-  const pagesEdit = FILE.settings === true ? el('button', { type: 'button', class: 'di-link-button', text: 'Headers and footers…' }) : null;
+  // Pages' own controls, in the preview's bar: the paper, as a menu that sets Document settings' Paper size, and the two
+  // that open those settings where a page is needed to choose on: Margins… and Headers and footers….
+  const paperName = el('span', { class: 'di-tb-label' });
+  const paperButton = el('button', { type: 'button', class: 'di-menu-tb di-paper-button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [paperName, el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
+  const pagesMargins = el('button', { type: 'button', class: 'di-link-button', text: 'Margins…' });
+  const pagesEdit = el('button', { type: 'button', class: 'di-link-button', text: 'Headers and footers…' });
+  const pagesTools = FILE.settings === true ? el('div', { class: 'di-pages-tools', role: 'group', 'aria-label': 'Page layout', hidden: true }, [paperButton, pagesMargins, pagesEdit]) : null;
   const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount]);
   const pagesHost = el('div', { class: 'di-pages', hidden: true, role: 'region', 'aria-label': 'Pages' });
   const pagesRoot = pagesHost.attachShadow({ mode: 'open' });
@@ -1250,10 +1260,15 @@ export function mountEditor(root, options = {}) {
   pagesRoot.append(sheetsEl, stageEl);
   readPane.append(pagesBar, pagesHost);
   // The preview's own bar, over its pane and outside it, so it never covers the page: the preview control and its marks,
-  // then "Headers and footers…" (Pages only), then the preview's buttons. Gone with the preview, or with nothing in it.
-  if (pagesEdit) pagesEdit.hidden = true;
-  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, pagesEdit, previewTools].filter(Boolean));
+  // then the page's controls (Pages only), then the preview's buttons. Gone with the preview, or with nothing in it.
+  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, pagesTools, previewTools].filter(Boolean));
   function showPreviewBar() {
+    // Side by side, the page's controls have a line of their own under the preview's buttons, so turning Pages on moves
+    // nothing; elsewhere, where the bar is wide, they come before those buttons. The one without focus is moved.
+    if (pagesTools) {
+      const [a, b] = root.dataset.layout === 'split' ? [previewTools, pagesTools] : [pagesTools, previewTools];
+      if (a.nextElementSibling !== b) { if (a.contains(document.activeElement)) a.after(b); else b.before(a); }
+    }
     previewTools.hidden = COMMENT_ONLY || !previewRow.childElementCount || root.classList.contains('di-no-toolbar');
     previewBar.hidden = [...previewBar.children].every(x => x.hidden);
   }
@@ -4572,6 +4587,7 @@ export function mountEditor(root, options = {}) {
     sheetsEl.replaceChildren(...stageEl.children);
     pagesDrawn = r;
     fitPages();
+    showPaper();
     readPane.scrollTop = keep;
     const n = r.pages.length;
     pagesCount.textContent = `${n} page${n === 1 ? '' : 's'} · ${r.setup.size}${r.sections.length > 1 ? ` · ${r.sections.length} sections` : ''}`;
@@ -4587,6 +4603,26 @@ export function mountEditor(root, options = {}) {
     pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';
   }
   if (window.ResizeObserver) { const fit = new ResizeObserver(() => { if (pageView === 'pages') fitPages(); }); fit.observe(readPane); cleanups.push(() => fit.disconnect()); }
+  // The paper in the preview's bar: its name now, and a menu of Document settings' own choices for Paper size. Choosing
+  // one is Save in that dialog with only the paper changed (saveDocument), so the same key, events, and layers.
+  const PAPER_SIZE = SETTINGS.find(s => s.path === 'page.size');
+  function showPaper() {
+    const st = docState(), { size } = pageSetup(printSettings()), fixed = !!fields && !st.article.readable;
+    paperName.textContent = size;
+    paperButton.setAttribute('aria-label', `${PAPER_SIZE.label}: ${size}`);
+    paperButton.disabled = fixed;
+    paperButton.title = fixed ? 'This page’s settings are written in a form the editor keeps as it is' : PAPER_SIZE.label;
+  }
+  function openPaperMenu(last) {
+    const now = docSettings().page.size;
+    openRowMenu(paperButton, PAPER_SIZE.label, PAPER_SIZE.choices.map(c => ({ label: c.label, checked: c.value === now, run: () => setPaper(c.value) })), last);
+  }
+  function setPaper(value) {
+    if (docDraft || value === docSettings().page.size) return;
+    saveDocument(withSetting(fields ? docState().article.value : hostDoc, 'page.size', value));
+    showPaper();
+    announce(`${PAPER_SIZE.label}: ${paperName.textContent}.`);
+  }
   function setPageView(v, quiet) {
     v = PAGE_VIEW.offer.includes(v) ? v : PAGE_VIEW.offer[0];
     const was = pageView;
@@ -4597,7 +4633,7 @@ export function mountEditor(root, options = {}) {
     updateZoomButtons();
     const pages = v === 'pages';
     preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
-    if (pagesEdit) { pagesEdit.hidden = !pages; showPreviewBar(); }
+    if (pagesTools) { pagesTools.hidden = !pages; showPaper(); showPreviewBar(); }
     if (pages) { note.hidden = true; pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
     if (!quiet) announce(pages ? 'Layout: pages, as the article prints.' : 'Layout: web, flowing as a site shows it.');
   }
@@ -4613,7 +4649,10 @@ export function mountEditor(root, options = {}) {
     const a = e.target.closest?.('a[href^="#"]');
     if (a) { const t = pagesRoot.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))); if (t) { e.preventDefault(); t.scrollIntoView({ block: 'center' }); } }
   });
-  pagesEdit?.addEventListener('click', () => { openDocDialog({ focus: 'page.header.left' }); });
+  pagesEdit.addEventListener('click', () => { openDocDialog({ focus: 'page.header.left' }); });
+  pagesMargins.addEventListener('click', () => { openDocDialog({ focus: 'page.margin.top' }); });
+  paperButton.addEventListener('click', () => { if (rowPop?.button === paperButton) closeRowMenu(true); else openPaperMenu(); });
+  paperButton.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openPaperMenu(e.key === 'ArrowUp'); } });
   setPageView(PAGE_VIEW.start, true);
 
   // ---------- Keep the preview with the writing ----------
