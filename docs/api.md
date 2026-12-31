@@ -610,6 +610,21 @@ Pure; Node, a Worker, and the browser alike.
 | `ALIGN_CSS` | The aligned-text rules of `editor.css` (screen and paper), for a page, an export, print, or Pages layout that doesn't load it |
 | `alignLabel(a)`, `alignChips(a)` | What a block is called ("Align: center"); Tidy view's two chips (`align`, `align-end`) |
 
+### anonymity.js
+
+The anonymity check's list and its OKs, for the dialog and the mark in the preview control. Pure.
+
+| Export | |
+|---|---|
+| `anonymityCopies(host)` | The copies that hide the writers, or a field: `[{ id: 'audience:reviewer', condition, value, label }]` |
+| `checkCopy(text, copy, view, options)` | Every place to look at for a copy (`null`: the one previewed), for all the other conditions' values: `{ findings, unnamed, hides }`; each finding is `checkReveals`' with an `id`, and `here` when only the copy previewed has it |
+| `anonymityStatus(text, copy, view, options, oks)` | The mark's counts: `{ total, left, unnamed }` |
+| `findingId(text, finding, copyId)`, `around(text, finding, n)` | An id that holds through edits elsewhere; the words before and after a place, as everyone else reads them |
+| `readOks(text)`, `setOks(text, findings, on, { copy, by, at })`, `OK_KEY` | The places marked OK, from and to the comments' store: `{ text }` or `{ error }` |
+| `suggested(finding)`, `withWords(finding, words)` | What a fix gives the copy to read; the finding with other words (`''` leaves the place out) |
+| `fixAll(text, findings)`, `locateEdit(text, edit)` | Fixes as one change, `{ start, end, replace, edits }`, or `null` when the text changed; where a fix is now, to take it back |
+| `RULE_NAMES`, `mustFix(finding)` | Each rule in a word or two; whether it can't be marked OK |
+
 ### comments.js
 
 Comments, `{comment id:…}` … `{comment end | id:…}` in the text and `{comment threads}` … `{comment end}` at its end
@@ -626,6 +641,7 @@ alike.
 | `stripComments(text)`, `blankComments(text)` | The text with every comment taken out (an unclosed store to the end: fails closed); the same with comments made spaces, offsets kept |
 | `commentLeaks(output, source)`, `assertNoComments(output, source)`, `CommentLeakError` | What of the comments shows in an output (a tag, the store, the editor's marks, a message); throw if anything does |
 | `commentPlaceholders(text)`, `commentMarkHTML(html, marks)` | The editor preview's anchors: placeholders through the Markdown renderer, then empty marker spans |
+| `OK_KEY`, `isOkEntry(id, data)` | The store's one entry that isn't a thread (`anonymity-ok`), and whether an entry is it |
 | `newCommentId(text, random)`, `commentOpen(id)`, `commentClose(id)`, `commentPoint(id)`, `stamp(date)` | A new unique id (`k3x9`), the three anchor tags, and an instant as the store writes it |
 | `commentInsert(text, start, end, id)`, `applyEdits(text, edits)` | Where a new comment's anchors go (never inside a tag, code, or math, never before a heading's `#`) |
 | `addComment(text, { start, end, by, text, at?, id?, tags? })`, `replyTo(text, id, { by, text, at? })`, `setResolved(text, id, resolved, { by, at? })`, `deleteThread(text, id)` | The changes the dialogs make: `{ text }` (and `id`), or `{ error }`. `by` is a name or an actor (`{ id, name }`) |
@@ -955,7 +971,8 @@ Exported for tests; open them through the editor, not directly.
 | `wordcount-dialog.js` | `openCount(editor)`, `openWordCount(editor)` (its first name), `countColumns(count, selection)`, `thingText(thing, n)` ("3 (2 numbered)"), `ROW_ICONS`, `OPEN_KEY`; for this count: `countChoices(settings)`, `sameChoices(a, b)`, `forThisCount(settings, choices)` (the document's settings with what counts changed, never saved), `choicesForDocument(article, settings, choices)` (the article's settings with only the differing `word_count` keys set, for Save to document), `partNotes(result)`, `countNotes(result, { frontMatter })` (the notes that apply to this text), `limitNote(result, from)` ("No word limit." or "Word limit: 4,000 words, set by the site."), `limitRows(status)` (each limit's line and bar, fullest first), `countedLine(result, { changed })`, and `countReport(result, { title, date, changed, limits })` (the dialog as a report.js report) |
 | `equation.js` | `openEquation(editor, math)`, `PALETTE`, `insertSnippet(tex, start, end, snippet)`, `keyName(face, snippet, name)`, `writeEquation({ tex, display, name })` |
 | `table-dialog.js` | `openTable(editor)` |
-| `access-dialog.js` | `openAccessDialog(editor, passage, host, view)` (Insert → Access…: cases with the app's values, otherwise, only the app's `forms`), `openRevealCheck(editor, run)` (Tools → Check anonymity…), `openAccessFix(editor, chip, act)` (a problem chip: its problem and its one-click fix) |
+| `access-dialog.js` | `openAccessDialog(editor, passage, host, view)` (Insert → Access…: cases with the app's values, otherwise, only the app's `forms`), `openAccessFix(editor, chip, act)` (a problem chip: its problem and its one-click fix) |
+| `anonymity-dialog.js` | `openAnonymity(editor, run)` (Tools → Check anonymity…, one place at a time), `newRun()` (what a run remembers while its dialog is closed to look at the text) |
 | `js-figure-dialog.js` | `openJsFigure(editor, range, { kind })` (the one Figure dialog, for every figure: an image, or, once a renderer is registered, a live figure; `kind` `'image'` or `'live'` for a new one; the form on the left, How it looks and What it writes on the right, stacked when narrow), `disclosureStates({ editing, remembered, problems })` (whether Settings, Credit, Layout, and What it writes start open), `readDisclosures(store)`, `rememberDisclosure(store, which, open)` (for the session, under `DISCLOSURE_KEY`), `TOP_FIELDS` (alt text, caption, and label, always in view at the top), `GROUPS` (the Figure fields in each disclosure), `settingsSummary(renderer, extra)` ("amplitude .60, frequency 2, color blue"), `layoutSummary(data)` ("Center, full width"), `creditSummary(data)` ("Ann Cox, CC BY 4.0, archive.org"), `LICENSES` (the license menu's standard licenses), `licenseChoices(extra)` (those, then a host's `figures.licenses`, each once), `switchKind(data, target)` (Image ↔ Live figure, keeping `SHARED_FIELDS`), `LAYOUT_FIELDS`, `shortLabels(kind)` (the dialog's short field labels, each explanation a placeholder and hover title), `rendererChoice(renderers)` (one renderer: plain text, "Draws: Wave"; two or more: a select) |
 | `caption-review.js` | `openCaptionReview(editor)` (the import review: captions, and with `editor.boxes` and `editor.notes` boxes to confirm and notes to read, as "Review the import"; boxes and captions alike are shown a group at a time, one example and a count, decided once, with Choose one by one; `editor.presets` are the box presets offered, `editor.expanded` the groups opened out, `editor.useTitle(offer)` takes the file's Title), `groupCaptions(items)` (captions of the same shape, gathered), `proposeCaptions(text, options)`, `captionFor(item, choice)`, `attachCaption(text, item, choice, figure)`, `numberNote(item, choice)`, `suggestFigureLabel(text, n, figure)`, `seedFrom(probable)`, `paragraphs(text)`, `unwrap(s)`, `stripNumber(s)` |
 | `box-dialog.js` | `openBox(editor, found, { presets })` (the Box dialog, returning its `<dialog>`; `editor.store` is where its disclosures are remembered, default `sessionStorage`; the form on the left, Preview and What it writes on the right, stacked when narrow), `BOX_TOP_FIELDS` (Preset, Title, and Label, always in view), `BOX_GROUPS` (the fields in Border & fill and in Layout), `PADDINGS` (the padding sizes offered: `none`, `small`, `medium`, and `large`, shown as None, Tight, Normal, and Roomy), `boxBorderSummary(box)` ("thin solid sky, fill sky"), `boxLayoutSummary(box)` ("Floats right, 40% wide, normal padding"), each from `resolveBox`'s result |

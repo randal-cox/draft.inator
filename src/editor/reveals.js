@@ -39,6 +39,16 @@ const SECTION = /^(#{1,6})[ \t]+(?:\d+[.)]?\s+)?(acknowledge?ments?|funding(?:\s
 // Paragraphs that thank or fund, without a heading.
 const THANKS = /^(?:we|I)\s+(?:would\s+like\s+to\s+)?(?:thank|are\s+grateful|gratefully\s+acknowledge|acknowledge)\b[^\n]*|^(?:this\s+(?:work|research|study|project)\s+(?:was|is)\s+(?:supported|funded|made\s+possible)|funded\s+by|supported\s+by)\b[^\n]*/gim;
 
+// A phrase without the writers in it, where taking them out leaves good English: "our previous work" → "previous work",
+// "our lab" → "a lab". Else a stand-in the writer types over.
+function neutral(words) {
+  const m = /^((?:in|see)\s+)?(?:our|my)\s+(?:own\s+)?([\s\S]+)$/i.exec(words);
+  if (!m) return '[withheld]';
+  const rest = /^(?:lab|laboratory|group|research\s+group|team|institute|department|university)$/i.test(m[2]) ? (/^i/i.test(m[2]) ? 'an ' : 'a ') + m[2] : m[2];
+  const out = (m[1] || '') + rest;
+  return /^[A-Z]/.test(words) ? out[0].toUpperCase() + out.slice(1) : out;
+}
+
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -111,7 +121,8 @@ export function concealingSelector(context, host) {
  * @param {string} [o.keyword]  The citation keyword (default 'cite').
  * @param {Array} [o.findings]  The app's own findings for this copy (hostFindings' result).
  * @returns {{ revision, conceal: string[], findings: Array<{ rule, start, end, text, message, revision,
- *   fix: null | { kind: 'wrap'|'wrap-block'|'spelling', start, end, replace } }> }}
+ *   fix: null | { kind: 'wrap'|'wrap-block'|'spelling', start, end, replace, selector?, put? } }> }}   (`put`: what the
+ *   copy's readers get in its place, `selector`: who they are; anonymity.js rewrites the fix with other words)
  *   In the order of the rules, then of the text. `fix.replace` is what the one-click fix writes over [start, end).
  */
 export function checkReveals(text, o = {}) {
@@ -137,8 +148,8 @@ export function checkReveals(text, o = {}) {
   const where = (a, z) => { const r = shown.find(x => a >= x.start && z <= x.end); return r ? (r.inside ? 'passage' : 'text') : null; };
   const sel = concealingSelector(o.context, cat);
   const inlineOK = !cat.forms || cat.forms.has('inline'), blockOK = !cat.forms || cat.forms.has('block');
-  const wrapFix = (a, z, put) => (sel && inlineOK ? { kind: 'wrap', start: a, end: z, replace: writeNatural({ [sel]: put, otherwise: text.slice(a, z) }) } : null);
-  const blockFix = (a, z) => (sel && blockOK ? { kind: 'wrap-block', start: a, end: z, replace: writeBlock({ cases: [{ selector: sel, text: '' }], otherwise: text.slice(a, z) }) } : null);
+  const wrapFix = (a, z, put) => (sel && inlineOK ? { kind: 'wrap', selector: sel, put, start: a, end: z, replace: writeNatural({ [sel]: put, otherwise: text.slice(a, z) }) } : null);
+  const blockFix = (a, z) => (sel && blockOK ? { kind: 'wrap-block', selector: sel, put: '', start: a, end: z, replace: writeBlock({ cases: [{ selector: sel, text: '' }], otherwise: text.slice(a, z) }) } : null);
   const add = (rule, a, z, message, put = '[withheld]', fixable = true) => {
     const w = where(a, z);
     if (!w || out.some(h => h.rule === rule && a < h.end && z > h.start)) return;
@@ -179,7 +190,7 @@ export function checkReveals(text, o = {}) {
   for (const f of fieldTerms) lookFor('field', f.value, s => `“${s}” is the page’s ${f.field}, which this copy conceals.`, '[withheld]');
 
   if (hidesAuthors) {
-    for (const re of PHRASES) for (const m of text.matchAll(re)) if (!inCode(m.index)) add('phrase', m.index, m.index + m[0].length, `“${m[0]}” tells readers the writers wrote earlier work. Consider neutral wording.`);
+    for (const re of PHRASES) for (const m of text.matchAll(re)) if (!inCode(m.index)) add('phrase', m.index, m.index + m[0].length, `“${m[0]}” tells readers the writers wrote earlier work. Consider neutral wording.`, neutral(m[0]));
     // Sections, heading to the next heading of the same or a higher level: wrapped whole, as a block.
     for (const m of text.matchAll(SECTION)) {
       if (inCode(m.index)) continue;

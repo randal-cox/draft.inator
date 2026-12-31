@@ -323,8 +323,9 @@ follows it to the line that holds it, so to the right column and, for a paragrap
 right part, which is marked briefly; when that line is already in view (a whole page can be), it is marked without
 scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
-A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
-Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
+A bar above the pages says how many there are, the paper, and the sections. **Headers and footers…**, in the preview
+control's panel (**Previewing: …**; in the bar when the app has no access conditions), opens Document settings at the
+Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
 section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
 editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
 than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
@@ -1100,19 +1101,35 @@ mountEditor(root, {
   than a phrase; several cases where the app accepts none; and, last, that what it would
   write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
   that could be written, marked as such with the reason, or nothing and the reason.
-- **Tools → Check anonymity…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
-  lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
-  `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by
-  surname, and the app's other identity terms; citations of their own work (flagged, with no one-click fix: the writer
-  chooses neutral wording or keeps the citation); phrases such as “our previous work”; acknowledgement, funding, and
-  similar sections; addresses on their own sites (`identity().sites`); values of front-matter fields the copy conceals
-  (`field:<name>`); and `{ref …}`s and footnotes the copy would leave pointing at nothing. The app's `findings(copy)`
-  are asked for the same copy and listed under “Found by the app”. Every finding is bound to the text and the bar's
-  values it was made for (`accessRevision`): one made for an older revision is dropped, and a fix on a changed text is
-  refused. Each is a suggestion: Go to it, a one-click fix (`{access audience:reviewer}[Author]{access otherwise}…{access end}`, a
-  section as a block that copy leaves out, or a rewritten spelling), or Dismiss.
-  **It opens with one sentence**: which copy it checks, and what for. A copy that isn't meant to hide the writers, or a
-  page with no writer's name known, says that names weren't looked for, never "Nothing found".
+- **Tools → Check anonymity…** (`reveals.js`, `anonymity.js`, `anonymity-dialog.js`): rules, no language model, for the
+  copy that hides the writers, whichever copy is previewed (`anonymityCopies`: each value whose `conceal` has `authors`
+  or a `field:`; a choice of copy when there are several), in every combination of the other conditions' values. It
+  finds passages that can't be read and earlier spellings (each with its rewriting); the writers' names (the front
+  matter's `author`/`authors`, and `identity().names`), in full and by surname, and the app's other identity terms;
+  citations of their own work (flagged, with no one-key fix: the writer chooses neutral wording or keeps the citation);
+  phrases such as “our previous work”; acknowledgement, funding, and similar sections; addresses on their own sites
+  (`identity().sites`); values of front-matter fields the copy conceals (`field:<name>`); and `{ref …}`s and footnotes
+  the copy would leave pointing at nothing. The app's `findings(copy)` are asked for that copy and shown under “Found
+  by the app”. With no copy that hides the writers, it checks the one previewed, and says names weren't looked for.
+  **One place at a time**, in its sentence, with what that copy will read instead, filled in and changeable:
+  | Key | Button | |
+  |---|---|---|
+  | Enter | **Fix it** | Writes `{access audience:reviewer}[Author]{access otherwise}…{access end}` (a section as a block that copy leaves out; nothing typed leaves the words out) and goes on. Everyone else reads what was there. |
+  | O | **It's OK** | A false alarm, or a risk taken: remembered with the article, privately (below). |
+  | S | **Skip** | Goes on; nothing is remembered once the dialog closes. |
+  | T | **Show in the text** | Selects the place; **Back to the check**, above the text, goes on from there. |
+  | Shift+Enter, Shift+O | **Fix all**, **OK for all** | Every place with the same words. One Undo step. |
+  | ⌘Z or Ctrl+Z | | Takes back the last thing done here. |
+
+  Where there is no fix, Enter is Show in the text, never It's OK. What is done folds into **Fixed**, **Marked OK**, and
+  **Skipped**, each opened to take one back or look again. A fix on a changed text is refused, and the text checked
+  again. A passage that can't be read can't be marked OK.
+  **OKs** are kept in the comments' store ([the data contract](data-contract.md#comments-060)), so co-writers see them
+  and no copy has them. Each is tied to its words and the words just around it: edits elsewhere, a fix beside it, or a
+  comment on it keep it; rewriting the sentence asks again. With comments off, they last while the page is open.
+  **The mark beside the condition** in the preview control says how many are left (“⚠ 5 to check”), “✓ Nothing left to
+  check”, or that no writer's name is known; a click opens the check. It counts the app's findings once they have been
+  asked for this text. The control shows on a page with no passages too when there is something to check.
   **The item is grayed out when the page has nothing for it to check in any copy the app offers**, not only the one
   shown (`revealsToCheck`), with "Nothing on this page to check" as its tooltip and its reason in the command palette.
   It is on when the app has `findings` of its own (their answer isn't known until asked); when the text has an access
@@ -2137,7 +2154,7 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
   its wording. Without access conditions, a passage is one kept piece, as before.
 - Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
   into a page (no data-contract change).
-- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`, `?sample=anonymity`).
 
 ## Importing a Word file
 

@@ -148,19 +148,15 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
 
   await check('Tools → Check anonymity… lists suggestions for the bar\'s copy, and one click withholds a name', async () => {
     await choose(page, 'Tools', 'Check anonymity…');
-    const dialog = page.locator('dialog.di-reveal-check');
+    const dialog = page.locator('dialog.di-anon'), card = dialog.locator('.di-anon-card');
     await dialog.waitFor();
-    const text = await dialog.innerText();
-    for (const re of [/the copy you are previewing \(Reviewer · Web page\) for anything that could show who wrote it\./, /places to look at/, /Names/, /Ada Lovelace/, /our previous work/, /lovelace-lab/]) assert.match(text, re);
-    assert.ok(!/Example Foundation/.test(text), 'the acknowledgements are already left out of this copy');
-    const before = await dialog.locator('.di-reveal-hit').count();
-    if (process.env.SHOT) {
-      await dialog.evaluate(d => { d.style.margin = '0'; d.style.left = '16px'; d.style.top = '200px'; d.style.maxHeight = '660px'; d.style.width = '640px'; });
-      await page.screenshot({ path: process.env.SHOT });
-    }
-    await dialog.locator('.di-reveal-hit', { hasText: 'Ada Lovelace' }).getByRole('button', { name: 'Withhold in this copy' }).click();
-    assert.equal(await dialog.locator('.di-reveal-hit').count(), before - 1);
+    assert.match(await dialog.locator('.di-anon-head').innerText(), /^The Reviewer copy: anything that could show who wrote it\.$/);
+    assert.match(await card.innerText(), /^Name · 1 of 3/);
+    assert.ok(!/Example Foundation/.test(await dialog.innerText()), 'the acknowledgements are already left out of this copy');
+    assert.equal(await dialog.getByLabel('Reviewer reads').inputValue(), '[Author]');
+    await dialog.getByRole('button', { name: 'Fix it' }).click();
     assert.match(await page.evaluate(() => window.draftEditor.text), /\{access audience:reviewer\}\[Author\]\{access otherwise\}Ada Lovelace\{access end\} ran/);
+    assert.match(await card.innerText(), /^Phrase · 2 of 3[\s\S]*our previous work/);
     await dialog.getByRole('button', { name: 'Close' }).click();
   });
 
@@ -202,11 +198,10 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     assert.deepEqual(await tools(), on);
     // The opening: which copy, and what for; names not looked for is said, never "Nothing found".
     await choose(p3, 'Tools', 'Check anonymity…');
-    const d = p3.locator('dialog.di-reveal-check');
+    const d = p3.locator('dialog.di-anon');
     assert.equal(await d.locator('h2').innerText(), 'Check anonymity');
-    assert.equal(await d.locator('.di-reveal-head').innerText(), 'This checks the copy you are previewing (Everyone) for access passages that can’t be read, and references that lead nowhere.');
-    assert.equal(await d.locator('.di-reveal-summary').innerText(), 'This copy isn’t meant to hide the writers, so names weren’t looked for.');
-    assert.equal(await d.evaluate(x => x.getAttribute('aria-describedby').split(' ').every(i => document.getElementById(i))), true);
+    assert.equal(await d.locator('.di-anon-head').innerText(), 'The copy you are previewing (Everyone): access passages that can’t be read, and references that lead nowhere. It isn’t meant to hide the writers, so names aren’t looked for.');
+    assert.equal(await d.locator('.di-anon-card').innerText(), 'Nothing found.');
     await p3.close();
   });
 
@@ -262,11 +257,12 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     assert.ok(reviewerWords < publicWords, `reviewer ${reviewerWords} < public ${publicWords}`);
     // The check: the app's own finding (a link to its results page) for this copy, and names.
     await choose(p2, 'Tools', 'Check anonymity…');
-    const dialog = p2.locator('dialog.di-reveal-check');
+    const dialog = p2.locator('dialog.di-anon');
     await dialog.waitFor();
-    await p2.waitForFunction(() => /The app’s own check found/.test(document.querySelector('dialog.di-reveal-check')?.innerText || ''));
-    assert.match(await dialog.innerText(), /Found by the app[\s\S]*results page, which only signed-in members can open/);
     assert.match(await dialog.innerText(), /Ada Lovelace/);
+    await p2.waitForFunction(() => /1 of 5/.test(document.querySelector('dialog.di-anon')?.innerText || ''));
+    for (let k = 0; k < 4; k++) await p2.keyboard.press('s');
+    assert.match(await dialog.locator('.di-anon-card').innerText(), /Found by the app[\s\S]*results page, which only signed-in members can open/);
     await dialog.getByRole('button', { name: 'Close' }).click();
     // Export → HTML follows the bar, and names nobody.
     const [html] = await Promise.all([p2.waitForEvent('download'), choose(p2, 'File', 'Export', 'HTML (.html)')]);

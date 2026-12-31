@@ -60,7 +60,8 @@ import { resolveToolsMenu } from './tools-menu.js';
 import { resolveContextMenu, createContextItems, contextOf, contextMenuItems, removeChip, lineContext, lineFormat } from './context-menu.js';
 import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, withDocumentValues, addDocumentValue } from './access.js';
-import { checkReveals, revealsToCheck, writersOf, hostFindings, accessRevision } from './reveals.js';
+import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
+import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
 import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments } from './comments-dialog.js';
@@ -181,8 +182,9 @@ export function renderArticle(text, options = {}) {
   const conceal = accessOn ? concealFor(options.access || {}, options.conditions) : new Set();
   // Comments first, so nothing of them reaches anything below: stripped (the default), or, for the editor's
   // preview, anchors as placeholders that become empty marker spans (never in a copy that conceals comments).
-  let commentMarks = null, commentCount = 0;
+  let commentMarks = null, commentCount = 0, hadComments = false;
   if (hasComments(text)) {
+    hadComments = true;
     commentCount = findComments(text).threads.length;
     if (options.comments === 'mark' && !conceal.has('comments')) { const p = commentPlaceholders(text); text = p.text; commentMarks = p.marks; }
     else text = stripComments(text);
@@ -471,7 +473,7 @@ export function renderArticle(text, options = {}) {
     }
   }
   if (commentMarks) html = commentMarkHTML(html, commentMarks);
-  else if (commentCount) assertNoComments(html, original);
+  else if (hadComments) assertNoComments(html, original);
   const h1 = text.match(/^#\s+(.+)$/m);
   // Words and things by wordcount.js, as the editor's status line and Tools → Count… count them (without the works
   // cited list, which only the drawn page has). Citations include those in a figure's or a table's caption.
@@ -1172,7 +1174,9 @@ export function mountEditor(root, options = {}) {
       sel.value = view[c.id];
       sel.addEventListener('change', () => setView({ [c.id]: sel.value }));
       accessSelects.set(c.id, sel);
-      return el('div', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), sel]);
+      const mark = el('button', { type: 'button', class: 'di-anon-mark', 'data-condition': c.id, hidden: true });
+      mark.addEventListener('click', () => { openAccessPanel(false); openReveals(mark.dataset.copy); });
+      return el('div', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), el('span', { class: 'di-access-choose' }, [sel, mark])]);
     }));
   }
   function accessToggleLabel() {
@@ -1181,6 +1185,7 @@ export function mountEditor(root, options = {}) {
   }
   function openAccessPanel(open) {
     if (!accessBar || open === !accessPanel.hidden) return;
+    if (open) markAnonymity();
     accessPanel.hidden = !open;
     accessToggle.setAttribute('aria-expanded', String(open));
     accessBar.classList.toggle('di-access-open', open);
@@ -1201,7 +1206,9 @@ export function mountEditor(root, options = {}) {
   // editor's or the site's reaches them (adopted stylesheets: allowed under a strict CSP). A bar above says how many.
   const pagesCount = el('span', { class: 'di-pages-count', role: 'status', 'aria-live': 'polite' });
   const pagesEdit = FILE.settings === true ? el('button', { type: 'button', class: 'di-link-button', text: 'Headers and footers…' }) : null;
-  const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount, pagesEdit].filter(Boolean));
+  // Out of the way in the preview control's panel where there is one (Randal, 31 Dec 2026); else in the bar.
+  const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount, !accessBar && pagesEdit].filter(Boolean));
+  if (accessBar && pagesEdit) { pagesEdit.classList.add('di-access-pages'); pagesEdit.hidden = true; accessPanel.append(pagesEdit); }
   const pagesHost = el('div', { class: 'di-pages', hidden: true, role: 'region', 'aria-label': 'Pages' });
   const pagesRoot = pagesHost.attachShadow({ mode: 'open' });
   const sheetsEl = el('div', { class: 'di-sheets' + (FILE.settings === true ? ' di-editable' : '') });
@@ -2466,21 +2473,92 @@ export function mountEditor(root, options = {}) {
     revealsItem.disabled = !revealsToCheck(source.value, revealOptions());
     revealsItem.title = revealsItem.disabled ? 'Nothing on this page to check' : '';
   }
-  async function openReveals() {
+  // The copies that hide the writers (anonymity.js), read again as a document's own values change the declaration.
+  const hidingCopies = () => (ACCESS_ON ? anonymityCopies(ACCESS) : []);
+  // Where the comment threads aren't kept apart from the text (comments off), an OK lasts only while the page is open.
+  let okHere = {};
+  const oksNow = () => (COMMENTS_ON ? readOks(full()) : okHere);
+  let anonRun = null, anonBack = null;
+  async function openReveals(wanted) {
     if (!ACCESS_ON) return;
-    const { openRevealCheck } = await import('./access-dialog.js');
-    const revision = () => accessRevision(source.value, viewContext());
-    // The app's own findings (`access.findings(copy)`), for this copy: bound to the revision they were asked for.
-    const host = typeof ACCESS.findings === 'function' ? async rev => {
-      const ctx = viewContext(), copy = resolveAccess(source.value, ctx, ACCESS);
-      const got = await ACCESS.findings({ text: copy.text, context: ctx, revision: rev, conceal: [...copy.conceal] });
-      return hostFindings(got, { segments: copy.segments, source: source.value }, rev);
+    const { openAnonymity, newRun } = await import('./anonymity-dialog.js');
+    anonBack?.remove(); anonBack = null;
+    const copies = hidingCopies();
+    anonRun ||= newRun();
+    // The copy asked for (its mark in the preview control), else the one previewed, else where the last run was.
+    const previewed = copies.find(c => view[c.condition] === c.value);
+    const at = copies.find(c => c.id === wanted) || (anonRun.copy ? null : previewed);
+    if (at && at.id !== anonRun.copy) Object.assign(anonRun, { copy: at.id, at: null, done: 0 });
+    // A run that was finished starts its count again.
+    if (!anonBackTo) { anonRun.done = 0; anonRun.skipped.clear(); anonRun.at = null; }
+    anonBackTo = false;
+    // The app's own findings (`access.findings(copy)`): asked for the copy checked, bound to the text they were made for.
+    const host = typeof ACCESS.findings === 'function' ? async copy => {
+      const ctx = { ...viewContext(), ...(copy && { [copy.condition]: copy.value }) }, text = source.value, r = resolveAccess(text, ctx, ACCESS), rev = accessRevision(text, ctx);
+      const got = await ACCESS.findings({ text: r.text, context: ctx, revision: rev, conceal: [...r.conceal] });
+      const list = hostFindings(got, { segments: r.segments, source: text }, rev).map(f => ({ ...f, id: findingId(text, f, copy?.id) }));
+      anonHost.set(copy?.id, { text, list });
+      markAnonymitySoon();
+      return list;
     } : null;
-    openRevealCheck(accessBridge(), {
-      check: () => checkReveals(source.value, { context: viewContext(), ...revealOptions() }),
-      revision, host, copyLabel: viewValues,
-      names: writersOf(revealOptions()).length
+    openAnonymity(accessBridge(), {
+      copies, host, state: anonRun, viewLabel: viewValues, canFix: !COMMENT_ONLY,
+      check: copy => checkCopy(source.value, copy, viewContext(), revealOptions()),
+      oks: oksNow,
+      setOk: (list, on, copy) => {
+        let r;
+        if (COMMENTS_ON) r = commentEdit(t => setOks(t, list, on, { copy: copy?.id, by: normalizeActor(o.actor)?.name || '' }));
+        else { okHere = { ...okHere }; for (const f of list) if (on) okHere[f.id] = {}; else delete okHere[f.id]; }
+        markAnonymitySoon();
+        return r || {};
+      },
+      // Out of the dialog to a place in the text, with a bar over it that goes back to where the run was.
+      show: f => {
+        source.focus(); source.setSelectionRange(f.start, f.end);
+        const back = el('button', { type: 'button', class: 'di-primary', text: 'Back to the check' });
+        const done = el('button', { type: 'button', class: 'di-quiet', text: 'Stop checking' });
+        anonBack = el('div', { class: 'di-anon-back', role: 'region', 'aria-label': 'Checking anonymity' }, [el('span', { text: 'Checking anonymity. Change what you like here.' }), back, done]);
+        back.addEventListener('click', () => { anonBackTo = true; openReveals(); });
+        done.addEventListener('click', () => { anonBack?.remove(); anonBack = null; source.focus(); });
+        panes.before(anonBack);
+        announce('The words are selected in the text. Back to the check is above the text.');
+      }
     });
+  }
+  let anonBackTo = false;
+  // What the app's own check last found for each copy: counted by the mark while the text is still the one it was for.
+  const anonHost = new Map();
+  // The mark beside a condition in the preview control: whether its copy that hides the writers has anything left to
+  // look at, whichever copy is previewed. Worked out after a pause in typing, and as the panel opens.
+  let accessWanted = false, anonAny = false, anonTimer = 0;
+  // The control shows for a page with passages or problems, one whose writers show, and in Pages for its own link.
+  function showAccessBar() {
+    if (!accessBar) return;
+    const on = accessWanted || anonAny || !!(pagesEdit && !pagesEdit.hidden);
+    accessBar.hidden = !on;
+    if (!on) openAccessPanel(false);
+  }
+  function markAnonymitySoon() { clearTimeout(anonTimer); anonTimer = setTimeout(markAnonymity, 400); }
+  function markAnonymity() {
+    clearTimeout(anonTimer);
+    if (!accessBar || !root.isConnected) return;
+    const oks = oksNow(), opts = revealOptions(), copies = hidingCopies().map(c => {
+      const st = anonymityStatus(source.value, c, viewContext(), opts, oks), app = anonHost.get(c.id), more = app?.text === source.value ? app.list : [];
+      return { ...c, total: st.total + more.length, left: st.left + more.filter(f => !Object.hasOwn(oks, f.id)).length, unnamed: st.unnamed, asked: app?.text === source.value };
+    });
+    anonAny = copies.some(c => c.total > 0);
+    for (const m of accessPicks.querySelectorAll('.di-anon-mark')) {
+      const mine = copies.filter(c => c.condition === m.dataset.condition);
+      m.hidden = !mine.length || !source.value.trim();
+      if (m.hidden) continue;
+      const left = mine.reduce((s, c) => s + c.left, 0), worst = mine.find(c => c.left) || mine.find(c => c.unnamed) || mine[0], who = mine.map(c => c.label).join(' and ');
+      const state = left ? 'left' : worst.unnamed ? 'unnamed' : 'clear';
+      m.dataset.state = state; m.dataset.copy = worst.id;
+      m.textContent = left ? `⚠ ${left} to check` : state === 'unnamed' ? '⚠ No author name' : '✓ Nothing left to check';
+      const why = left ? `${left} place${left === 1 ? '' : 's'} could show ${who} readers who wrote this` : state === 'unnamed' ? `No writer’s name is known, so the ${who} copy wasn’t checked for names` : `Nothing left that could show ${who} readers who wrote this${typeof ACCESS.findings === 'function' && !mine.every(c => c.asked) ? ' (the app’s own check runs when you open it)' : ''}`;
+      m.title = `${why}. Click to open Check anonymity.`; m.setAttribute('aria-label', m.title);
+    }
+    showAccessBar();
   }
   // File → Download this copy (.md): the preview control's copy, the body only (front matter and comments left out).
   function downloadCopy() {
@@ -2538,8 +2616,7 @@ export function mountEditor(root, options = {}) {
     accessBar.classList.toggle('di-access-trouble', n > 0);
     // The control shows only for a page with passages or problems (#197); the copy it chose stays chosen meanwhile.
     const any = hasAccess(source.value) || n > 0 || CAT.problems.length > 0;
-    accessBar.hidden = !any;
-    if (!any) openAccessPanel(false);
+    accessWanted = any; showAccessBar(); markAnonymitySoon();
     const res = any && hasAccess(source.value) ? resolveAccess(source.value, viewContext(), ACCESS) : { matches: [] };
     const lineAt = at => source.value.slice(0, Math.max(0, at)).split('\n').length;
     // One line per passage, a button that goes to it in the text:
@@ -4452,6 +4529,7 @@ export function mountEditor(root, options = {}) {
     showPressed('pages', v === 'pages');
     const pages = v === 'pages';
     preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
+    if (accessBar && pagesEdit) { pagesEdit.hidden = !pages; showAccessBar(); }
     if (pages) { note.hidden = true; pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
     if (!quiet) announce(pages ? 'Layout: pages, as the article prints.' : 'Layout: web, flowing as a site shows it.');
   }
@@ -4467,7 +4545,7 @@ export function mountEditor(root, options = {}) {
     const a = e.target.closest?.('a[href^="#"]');
     if (a) { const t = pagesRoot.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))); if (t) { e.preventDefault(); t.scrollIntoView({ block: 'center' }); } }
   });
-  pagesEdit?.addEventListener('click', () => openDocDialog({ focus: 'page.header.left' }));
+  pagesEdit?.addEventListener('click', () => { openAccessPanel(false); openDocDialog({ focus: 'page.header.left' }); });
   setPageView(PAGE_VIEW.start, true);
 
   // ---------- Keep the preview with the writing ----------
@@ -5683,7 +5761,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false); closePaste(false); closeAlignMenu(false); closeRowMenu(false); closeContextMenu(false);
     for (const d of root.querySelectorAll('dialog')) if (d.open) d.close();
     if (mergeView?.isOpen) { const ctx = mergeCtx; mergeCtx = null; closeMergeView(); ctx?.done?.({ accepted: false, text: whole() }); }
-    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer]) clearTimeout(t);
+    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer]) clearTimeout(t);
     if (focusFrame) cancelAnimationFrame(focusFrame);
     for (const done of rendered.splice(0)) done();
     auto?.stop(); sender?.stop();

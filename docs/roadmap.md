@@ -30,7 +30,9 @@ Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
 
 The audience and grammar decisions that hosts are waiting on.
 
-- [ ] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134).
+- [ ] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
+      its OKs kept with the article. When draft.inator goes multilingual, its phrases, headings, and suggested words
+      need rules for each language (Randal, 31 Dec 2026): they are English only.
 - [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.

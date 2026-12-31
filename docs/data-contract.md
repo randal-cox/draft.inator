@@ -847,6 +847,22 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
   tag system. A thread with no tags has no `tags` key. A `tags` that isn't a list is kept as written, and the editor
   won't change it. Merging treats tags as a set: a tag either side added is on, one either side took off is off. Keys this doesn't know, in a thread or a message, are kept, in order. A store that isn't
   valid JSON is reported, kept as written, and not changed by the editor until someone fixes it.
+- **Places marked OK in the anonymity check** (unreleased, additive; Randal, 31 Dec 2026): the store may hold one entry
+  that isn't a thread, `"anonymity-ok"`, an object with no `messages`:
+
+  ```
+  "anonymity-ok": {
+    "name-1kmow7g": { "rule": "name", "text": "Ada Lovelace", "copy": "audience:reviewer", "by": "Mara Ellison", "at": "2026-12-31T12:00:00Z" }
+  }
+  ```
+
+  Each key is a rule and a hash of the copy, the words, and the words just around them; `text` is a short copy of them,
+  for people reading the file; `by` is there when the host named the writer. It has no anchor and isn't a comment: it is
+  not listed or counted as one. It is private as the rest of the store is, and leaves with it (`stripComments`, older
+  versions included). An older draft.inator keeps it as written but reports a thread with no anchor. A page with OKs and
+  no comments has a store with this entry alone; the last OK taken back takes it away. Merging keeps what either side
+  marked and drops what either side took back. Keys this doesn't know, in an OK, are kept. A comment whose id is
+  `anonymity-ok` stays a comment, and OKs then can't be kept in that page (the check says so).
 - **Not edited by hand in the editor.** The editor keeps the store out of the text box and Tidy view, and puts it
   back byte for byte wherever the whole text is read (Save, `editor.text`, versions, merges, a Markdown export).
   Only the comment dialogs change it, and they rewrite only the JSON (formatted one message per line).
