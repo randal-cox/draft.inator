@@ -57,6 +57,7 @@ const BROKEN = 'One.\n\nA {access audience:bob}for bob{access end} here.\n\n{acc
     await tools(p);
     await cards(p).nth(2).locator('dd').nth(1).click({ force: true });
     assert.equal(await dlg(p).count(), 0); assert.match(await selected(p), /^\{access case: audience:editor\}[\s\S]*on request\.\n\{access end\}$/);
+    await p.waitForTimeout(200);   // the text scrolls on the next frame
     const v = await p.locator('.di-tidy-host .cm-scroller').boundingBox(), words = await p.locator('.cm-line', { hasText: 'available on request' }).boundingBox();
     assert.ok(words.y + words.height <= v.y + v.height && words.y >= v.y, 'its words are in view');
     await shot(p, 'gone-to');
