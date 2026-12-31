@@ -647,13 +647,14 @@ this appears.
   `{Access …}`), the bar says where, the passage is left out of every copy (never replaced by the otherwise wording),
   and nothing is printed, exported, or downloaded until it's fixed, rather than risk sending the wrong words. Saving
   still works, so you can fix it later.
-- **Check a copy:** Tools → Check what this copy reveals… looks at the copy the bar shows. Where that copy conceals
+- **Check a copy:** Tools → Check anonymity… looks at the copy the bar shows. Where that copy conceals
   who wrote it (a reviewer copy, say), it lists your names (from the page's authors, or as the site knows them),
   citations of your own work (flagged, never removed: cite it in the third person, or keep it), phrases like “our
   previous work”, acknowledgement and funding sections, links to your own sites, and references or footnotes the copy
   would leave pointing at nothing; your site can add findings of its own. Each is only a suggestion: **Go to it**,
   **Withhold in this copy** (one click; that copy then reads “[Author]” or similar, which you change by clicking its
-  chip), or **Dismiss**. Rules can't see everything: read the copy yourself too.
+  chip), or **Dismiss**. Rules can't see everything: read the copy yourself too. The item is grayed out while
+  the page has nothing for it to check.
 - **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
   page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in
   headers and footers, and the version an HTML export came from. The editor can only leave out what it holds: the

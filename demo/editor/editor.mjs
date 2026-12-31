@@ -143,7 +143,7 @@ const SAMPLES = [
   { href: '?sample=import', label: 'An essay with citations typed by hand, for Import citations' },
   { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
-  { href: '?sample=access', label: 'A short paper with passages for some readers, by two conditions (audience and medium): the Access bar over the preview; Tools, then Check what this copy reveals…; File, then Download this copy' },
+  { href: '?sample=access', label: 'A short paper with passages for some readers, by two conditions (audience and medium): the Access bar over the preview; Tools, then Check anonymity…; File, then Download this copy' },
   { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
   { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
   { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' },
@@ -269,7 +269,7 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   zones: demoZones,
   // Access conditions (data contract, "Access conditions"): the app declares them; draft responds. The demo's own two
   // condition sets, audience and medium, so a page can use both at once; the members sample has a group instead,
-  // as cms.inator's groups are. `identity` is what Tools → Check what this copy reveals… looks for (synthetic names).
+  // as cms.inator's groups are. `identity` is what Tools → Check anonymity… looks for (synthetic names).
   access: demoAccess,
   zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each

@@ -1082,7 +1082,7 @@ access: {
   defaultCondition: 'audience',                      // optional: what the bare form {access members} means
   forms: ['block', 'inline', 'case', 'qualified', 'bare'],   // optional: the forms the app accepts (default: all)
   documentValues: false,                             // optional: true lets a document add values (below)
-  identity: () => ({ names: [...], sites: [...], terms: [...] }),   // optional: for "Check what this copy reveals"
+  identity: () => ({ names: [...], sites: [...], terms: [...] }),   // optional: for "Check anonymity"
   findings: copy => [...]                            // optional: the app's own findings for a copy
 }
 ```
@@ -1119,7 +1119,7 @@ access: {
   cancels a more restrictive one. An unknown kind is an error: every copy is refused until it is fixed.
 - **Concealing is the host's job where the copy is made.** Draft hides only what it holds: the passages, the front
   matter, comments, `{author}`, and version notes. Names typed in the body, file names, PDF metadata, image metadata,
-  and anything the host adds are outside it. `identity` and `findings` let "Check what this copy reveals" look for
+  and anything the host adds are outside it. `identity` and `findings` let "Check anonymity" look for
   more, but removing a name is not proof that a copy is anonymous.
 
 ### What the page says
@@ -1238,8 +1238,8 @@ Code is available{access audience:reviewer:"" | otherwise:" on [GitHub](https://
   or punctuation follows. Text with no passages is returned byte for byte, and a resolved copy has no passages left,
   so a second pass changes nothing.
 - **Numbering per copy.** Figures, tables, equations, and footnotes are numbered in each copy as if the other
-  passages weren't there. A `{ref …}` to a label the copy leaves out points at nothing; "Check what this copy
-  reveals" lists it, and a footnote whose marker and note are split across a passage boundary. It also lists, for
+  passages weren't there. A `{ref …}` to a label the copy leaves out points at nothing; "Check
+  anonymity" lists it, and a footnote whose marker and note are split across a passage boundary. It also lists, for
   every copy, a footnote used only inside a passage whose note is defined outside it: copies that leave the passage
   out still carry the note (rule `footnote`).
 - **A copy as a file** (`accessCopy`, the editor's File → Download this copy) is the body only: the front matter left

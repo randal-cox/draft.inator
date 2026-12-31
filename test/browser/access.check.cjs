@@ -6,7 +6,7 @@
 // public, reviewer, editor; medium: web, print, and documentValues). The preview control is one button,
 // "Previewing: Public · Web page ▾", opening a panel with one labelled select per condition (no ⓘ, no disclaimer
 // anywhere in the page); Tidy view shows passages as chips that name the condition and values; Insert → Access…
-// offers the app's values and writes the passage; Tools → Check what this copy reveals… lists suggestions (the app's
+// offers the app's values and writes the passage; Tools → Check anonymity… lists suggestions (the app's
 // identity terms and its own findings) and wraps one in one click; File → Download this copy and
 // editor.accessText() give the same text; Find's "This copy" searches the bar's copy. On ?sample=access: the
 // reviewer copy names nobody (no comment highlights, no comment authors, no other wording in the preview, Export →
@@ -146,12 +146,12 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     await page.keyboard.press('Control+z');
   });
 
-  await check('Tools → Check what this copy reveals… lists suggestions for the bar\'s copy, and one click withholds a name', async () => {
-    await choose(page, 'Tools', 'Check what this copy reveals…');
+  await check('Tools → Check anonymity… lists suggestions for the bar\'s copy, and one click withholds a name', async () => {
+    await choose(page, 'Tools', 'Check anonymity…');
     const dialog = page.locator('dialog.di-reveal-check');
     await dialog.waitFor();
     const text = await dialog.innerText();
-    for (const re of [/For Audience: Reviewer · Medium: Web page/, /Names/, /Ada Lovelace/, /our previous work/, /lovelace-lab/]) assert.match(text, re);
+    for (const re of [/the copy you are previewing \(Reviewer · Web page\) for anything that could show who wrote it\./, /places to look at/, /Names/, /Ada Lovelace/, /our previous work/, /lovelace-lab/]) assert.match(text, re);
     assert.ok(!/Example Foundation/.test(text), 'the acknowledgements are already left out of this copy');
     const before = await dialog.locator('.di-reveal-hit').count();
     if (process.env.SHOT) {
@@ -162,6 +162,52 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     assert.equal(await dialog.locator('.di-reveal-hit').count(), before - 1);
     assert.match(await page.evaluate(() => window.draftEditor.text), /\{access audience:reviewer\}\[Author\]\{access otherwise\}Ada Lovelace\{access end\} ran/);
     await dialog.getByRole('button', { name: 'Close' }).click();
+  });
+
+  await check('?sample=members: Check anonymity… is grayed out, with its reason, when there is nothing to check, in the menu and the palette', async () => {
+    const p3 = await context.newPage();
+    p3.on('pageerror', e => errors.push(e.message));
+    await p3.goto(BASE + '?sample=members&versions=off', { waitUntil: 'networkidle' });
+    await p3.waitForFunction(() => window.draftEditor);
+    await p3.evaluate(async () => { await window.draftEditor.ready; });
+    // The item as Tools opens from the keyboard, and the item Up from the first goes to (the last one that can run).
+    const tools = async () => {
+      await menu(p3, 'Tools').focus();
+      await p3.keyboard.press('ArrowDown');
+      const item = await p3.locator('.di-menu[aria-label="Tools"] [data-cmd="reveals"]').evaluate(x => ({ shown: getComputedStyle(x).display !== 'none', off: x.disabled, title: x.title, opacity: getComputedStyle(x).opacity }));
+      await p3.keyboard.press('ArrowUp');
+      const last = await p3.evaluate(() => document.activeElement.dataset.cmd);
+      await p3.keyboard.press('Escape');
+      assert.equal(await p3.evaluate(() => document.activeElement.textContent), 'Tools');
+      return { ...item, last };
+    };
+    const inPalette = async () => {
+      await choose(p3, 'View', 'Command palette…');   // its key differs by computer (⌘/ or Ctrl+/)
+      const d = p3.locator('.di-palette-dialog'); await d.waitFor();
+      await d.locator('input').fill('anonymity');
+      const o = d.locator('[role=option][data-cmd="reveals"]');
+      const got = { off: await o.getAttribute('aria-disabled'), text: await o.innerText() };
+      await p3.keyboard.press('Escape'); await d.waitFor({ state: 'detached' });
+      return got;
+    };
+    const full = await p3.evaluate(() => window.draftEditor.text);
+    const on = { shown: true, off: false, title: '', opacity: '1', last: 'reveals' };
+    assert.deepEqual(await tools(), on);
+    assert.equal((await inPalette()).off, null);
+    await p3.evaluate(() => { window.draftEditor.text = window.draftEditor.text.replace(/\{access (members|end)\}\n\n?/g, ''); });
+    assert.deepEqual(await tools(), { shown: true, off: true, title: 'Nothing on this page to check', opacity: '0.45', last: 'check-cues' });
+    const off = await inPalette();
+    assert.equal(off.off, 'true'); assert.match(off.text, /nothing on this page to check/);
+    await p3.evaluate(t => { window.draftEditor.text = t; }, full);
+    assert.deepEqual(await tools(), on);
+    // The opening: which copy, and what for; names not looked for is said, never "Nothing found".
+    await choose(p3, 'Tools', 'Check anonymity…');
+    const d = p3.locator('dialog.di-reveal-check');
+    assert.equal(await d.locator('h2').innerText(), 'Check anonymity');
+    assert.equal(await d.locator('.di-reveal-head').innerText(), 'This checks the copy you are previewing (Everyone) for access passages that can’t be read, and references that lead nowhere.');
+    assert.equal(await d.locator('.di-reveal-summary').innerText(), 'This copy isn’t meant to hide the writers, so names weren’t looked for.');
+    assert.equal(await d.evaluate(x => x.getAttribute('aria-describedby').split(' ').every(i => document.getElementById(i))), true);
+    await p3.close();
   });
 
   await check('File → Download this copy gives editor.accessText()', async () => {
@@ -215,7 +261,7 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     const reviewerWords = await p2.evaluate(() => window.draftEditor.wordCount().words);
     assert.ok(reviewerWords < publicWords, `reviewer ${reviewerWords} < public ${publicWords}`);
     // The check: the app's own finding (a link to its results page) for this copy, and names.
-    await choose(p2, 'Tools', 'Check what this copy reveals…');
+    await choose(p2, 'Tools', 'Check anonymity…');
     const dialog = p2.locator('dialog.di-reveal-check');
     await dialog.waitFor();
     await p2.waitForFunction(() => /The app’s own check found/.test(document.querySelector('dialog.di-reveal-check')?.innerText || ''));
@@ -236,9 +282,9 @@ const pick = async (page, cond, value) => { const panel = await openPanel(page);
     await p2.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Export' }).first().hover();
     assert.equal(await p2.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Markdown, the exact source (.md)' }).count(), 1);
     await p2.keyboard.press('Escape'); await p2.keyboard.press('Escape');
-    // No "anonymous" anywhere in the menus.
+    // No "anonymous" (the spelling {access …} replaced) in the menus; Check anonymity… is the check's own name.
     const menusText = await p2.evaluate(() => [...document.querySelectorAll('.di-menubar [role^=menuitem]')].map(n => n.textContent).join(' '));
-    assert.doesNotMatch(menusText, /anonym/i);
+    assert.doesNotMatch(menusText, /anonymous/i);
     await pick(p2, 'audience', 'public');
     assert.ok(await p2.locator('.di-article .di-comment-mark').count() > 0, 'back in the public copy, the highlight is back');
     await p2.close();

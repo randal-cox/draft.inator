@@ -33,7 +33,7 @@ for (const c of file.cases) {
       assert.equal(c.saved, c.source, 'saving keeps the exact source, problems and all');
       assert.equal(c.export, c.problems.length ? 'refused' : 'allowed');
     }
-    // Draft's own check (Check what this copy reveals), where the case names the rules it must find.
+    // Draft's own check (Check anonymity), where the case names the rules it must find.
     if (c.reveals) {
       const rules = new Set(checkReveals(c.source, { context: c.context, host }).findings.map(f => f.rule));
       for (const r of c.reveals) assert.ok(rules.has(r), `the check finds ${r}`);

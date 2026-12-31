@@ -1100,7 +1100,7 @@ mountEditor(root, {
   than a phrase; several cases where the app accepts none; and, last, that what it would
   write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
   that could be written, marked as such with the reason, or nothing and the reason.
-- **Tools → Check what this copy reveals…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
+- **Tools → Check anonymity…** (`reveals.js`): rules, no language model, for the copy the bar shows. It
   lists passages that can't be read and earlier spellings (each with its rewriting), and, for a copy that conceals
   `authors`: the writers' names (the front matter's `author`/`authors`, and `identity().names`), in full and by
   surname, and the app's other identity terms; citations of their own work (flagged, with no one-click fix: the writer
@@ -1111,6 +1111,14 @@ mountEditor(root, {
   values it was made for (`accessRevision`): one made for an older revision is dropped, and a fix on a changed text is
   refused. Each is a suggestion: Go to it, a one-click fix (`{access audience:reviewer}[Author]{access otherwise}…{access end}`, a
   section as a block that copy leaves out, or a rewritten spelling), or Dismiss.
+  **It opens with one sentence**: which copy it checks, and what for. A copy that isn't meant to hide the writers, or a
+  page with no writer's name known, says that names weren't looked for, never "Nothing found".
+  **The item is grayed out when the page has nothing for it to check in any copy the app offers**, not only the one
+  shown (`revealsToCheck`), with "Nothing on this page to check" as its tooltip and its reason in the command palette.
+  It is on when the app has `findings` of its own (their answer isn't known until asked); when the text has an access
+  passage, a near miss, or an earlier spelling; when some copy conceals `authors` and no name is known, since the check
+  then says so; and when any rule finds something. It is asked as Tools or the command palette opens, never while
+  typing. `editor.checkReveals()` opens the check either way.
 - **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
   out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
   `AccessError`). `renderArticle(text, { access, conditions })` and `printDocument` draw a copy without an editor.

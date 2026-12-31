@@ -35,7 +35,7 @@ catalog, then the copy that reader gets and the problems found.
 - **`conceal`** (when present): what the copy must conceal, sorted.
 - **`saved`** and **`export`** (when present): saving keeps the exact source, problems and all, and the export is
   `refused` while any problem remains.
-- **`reveals`** (when present): rules draft's "Check what this copy reveals" must find for that copy (`footnote`).
+- **`reveals`** (when present): rules draft's "Check anonymity" must find for that copy (`footnote`).
   It is draft's own check; another host may skip it.
 - **Line endings**: a source with CR or CRLF endings expects a copy with the same endings. Problems are located as
   in the same text with LF endings.

@@ -165,7 +165,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `spellcheck` | `false`: no spelling marks, autocorrect, or autocapitalize in the text (text box and Tidy view) | `true` |
 | `toolbar` | `{ items: [{ id, label, onClick, icon?, menu?, row?, group?, isEnabled?, … }] }`: buttons and menu items of yours (§13, "Your own buttons") | None |
 | `collection`, `fields`, `entries`, `slug` | The Details panel: front matter edited as a form (see [the editor in depth](editor.md#front-matter)) | Off |
-| `access` | `{ conditions, defaultCondition?, forms?, documentValues?, identity?, findings? }`: your app's access conditions, and with them the preview control, Insert → Access…, Download this copy, and Check what this copy reveals ([below](#access-conditions)) | None: a passage is a problem |
+| `access` | `{ conditions, defaultCondition?, forms?, documentValues?, identity?, findings? }`: your app's access conditions, and with them the preview control, Insert → Access…, Download this copy, and Check anonymity ([below](#access-conditions)) | None: a passage is a problem |
 | `insert` | `{ access: false }`: no Insert → Access… | On |
 
 ### What `mountEditor` returns
