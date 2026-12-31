@@ -2278,6 +2278,42 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-anon-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
 .di-anon-back { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .5rem .9rem; background: var(--di-warn-bg); color: var(--di-warn-ink); border-bottom: 1px solid var(--di-warn-line); }
 .di-anon-back span { flex: 1 1 14rem; }
+/* Tools → Access summary…: a card per passage, its line a button that covers the card; red boxes for what can't be read. */
+.di-editor dialog.di-dialog.di-asum { width: min(47rem, calc(100vw - 32px)); max-width: none; }
+.di-asum-head { margin: 0 0 .6rem; color: var(--di-muted); }
+.di-asum-lists { max-height: min(60vh, 38rem); overflow: auto; margin: 0 -.4rem; padding: 0 .4rem .3rem; }
+.di-asum-lists h3 { margin: .7rem 0 .4rem; font: 600 .86rem/1.3 var(--di-sans); color: var(--di-muted); }
+.di-asum-lists h3:first-child { margin-top: .2rem; }
+.di-asum-lists ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.di-asum-card { position: relative; display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); gap: .2rem .8rem; padding: .55rem .8rem; border: 1px solid var(--di-line); border-radius: 8px; background: var(--di-surface); }
+.di-asum-card.di-asum-broken { border: 2px solid var(--di-error); }
+.di-asum-card:has(> .di-asum-go):hover { border-color: var(--di-accent); }
+.di-asum-card.di-asum-broken:has(> .di-asum-go):hover { border-color: var(--di-error); background: var(--di-bg); }
+.di-editor dialog.di-dialog .di-asum-go { align-self: start; min-height: 0; margin: 0; padding: 0; border: 0; background: none; text-align: left; font: 600 .86rem/1.5 var(--di-sans); color: var(--di-ink); font-variant-numeric: tabular-nums; }
+.di-editor dialog.di-dialog .di-asum-card:hover > .di-asum-go { text-decoration: underline; }
+.di-asum-go::after { content: ""; position: absolute; inset: 0; border-radius: 7px; }
+.di-editor dialog.di-dialog .di-asum-go:focus, .di-editor dialog.di-dialog .di-asum-go:focus-visible { outline: none; }
+.di-asum-go:focus-visible::after { outline: 3px solid var(--di-focus); outline-offset: 1px; }
+.di-asum-what { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.di-asum-what p { margin: 0; }
+.di-asum-what dl { margin: 0; display: grid; gap: .25rem; }
+.di-asum-what dl > div { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: .1rem .8rem; }
+.di-asum-what dt { font-weight: 600; }
+.di-asum-what dd { margin: 0; }
+.di-asum-none dd { color: var(--di-muted); font-style: italic; }
+.di-asum-what .hint { margin-top: .3rem; }
+.di-asum-raw { display: block; margin-top: .4rem; font: .8rem/1.45 var(--di-mono); color: var(--di-muted); }
+.di-asum-problem + .di-asum-fixes, .di-asum-fixes + .di-asum-problem { margin-top: .4rem; }
+.di-asum-fixes { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; width: fit-content; }
+.di-asum-more { position: relative; z-index: 1; margin-top: .4rem; }
+.di-asum-more > summary { cursor: pointer; width: fit-content; font-size: .88rem; color: var(--di-muted); }
+.di-asum-more > .di-asum-problem { margin-top: .4rem; }
+.di-asum-said { margin: .5rem 0 0; font-weight: 600; min-height: 1.4em; }
+.di-editor .di-asum-manual { width: 100%; box-sizing: border-box; margin: .5rem 0 0; font: .8rem/1.4 var(--di-mono); }
+.di-editor .di-asum-manual[hidden] { display: none; }
+.di-asum .di-actions { align-items: center; margin-top: .3rem; }
+.di-asum .di-actions .hint { flex: 1 1 14rem; margin: 0; text-align: right; }
+@media (max-width: 40rem) { .di-asum-card { grid-template-columns: 1fr; } .di-asum-what { grid-column: 1; } .di-asum-what dl > div { grid-template-columns: 1fr; } }
 /* The mark beside the preview control, one for each condition with a copy that hides the writers, and one for
    the names and topics the app asks to keep private (alone in the bar where the app has no access conditions). */
 .di-access-marks { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; min-width: 0; }

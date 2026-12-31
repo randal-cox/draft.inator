@@ -12,6 +12,16 @@
   one is kept in `anonymity-ok` with no words. Take back, Cancel, and ⌘Z work for these too. Where a finding has no place
   in the text to show, Enter now skips it rather than marking it OK. New pure `src/editor/sensitive.js`; demo
   `?sample=private`; tests: `test/sensitive.test.js` and `test/browser/sensitive.check.cjs`.
+- **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
+  shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
+  An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red
+  boxes, each with what is wrong and its one-click fix where there is one. Clicking a passage goes to it, and **Back to
+  the summary** returns to the same place in the list. **Copy report** gives text and a table, and says it holds every
+  reader's words. The item is grayed out, with its reason, on a page with no passages, and absent where the app
+  declares no access conditions. Opening it changes nothing; a fix is one Undo step. Nothing a block reads or writes
+  changes. New pure `src/editor/access-summary.js`, and `access-summary-dialog.js`; a report's section may be lined up
+  on the left (`align: 'left'`, additive); tests: `test/access-summary.test.js` and
+  `test/browser/access-summary.check.cjs`.
 - **Check anonymity offers only fixes that work, and comments show in Pages** (Randal, 31 Dec 2026). In a table's caption,
   a figure's details, a box's title, an equation, or a hidden note, Fix it wrote access tags that nothing reads: the
   name stayed, and each click nested another. Each fix is now read back before it is offered, and where none works the
