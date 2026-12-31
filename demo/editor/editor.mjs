@@ -144,7 +144,7 @@ const SAMPLES = [
   { href: '?sample=history', label: 'The sample essay with a history by several (made-up) people, for Tools: Compare versions and Who wrote what' },
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
   { href: '?sample=access', label: 'A short paper with passages for some readers, by two conditions (audience and medium): the Access bar over the preview; Tools, then Check anonymity…; File, then Download this copy' },
-  { href: '?sample=anonymity', label: 'A page full of clues to who wrote it, for Tools, then Check anonymity… (and the mark beside Audience, in Previewing)' },
+  { href: '?sample=anonymity', label: 'A page full of clues to who wrote it, for Tools, then Check anonymity… (and the mark beside Previewing, over the preview)' },
   { href: '?sample=private', label: 'Notes that name someone the app asks to keep private, for Tools, then Check anonymity… (&access=off: the same in an app with no access conditions)' },
   { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
   { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },

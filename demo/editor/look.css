@@ -78,3 +78,4 @@ body > #editor.di-editor { flex: 1 1 auto; height: auto; min-height: 0; }
 .demo-look label:has(input:focus-visible) { outline: 2px solid Highlight; outline-offset: 2px; }
 .demo-look .demo-look-note { color: GrayText; }
 @media print { .demo-look { display: none; } }
+html[data-framed] .demo-look { display: none; }

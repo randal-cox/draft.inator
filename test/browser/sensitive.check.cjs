@@ -29,6 +29,7 @@ async function check(name, fn) {
     const p = await open('Jun Park sat. Jun Park stood.\n\nJuno left the clinic.\n', query);
     assert.equal(await p.locator('.di-access-toggle').count(), query ? 0 : 1);
     assert.equal(await mark(p).innerText(), '⚠ 4 private words'); assert.ok(await mark(p).isVisible());
+    assert.equal(await p.locator('.di-preview-bar .di-access-marks > .di-private-mark').count(), 1);   // in the preview's bar, outside the page
     assert.ok(await (await item(p)).isEnabled()); await p.keyboard.press('Escape');
     await start(p);
     assert.match(await card(p).innerText(), /^Name to keep private · 2 places with these words/);

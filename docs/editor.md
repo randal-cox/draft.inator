@@ -323,15 +323,15 @@ follows it to the line that holds it, so to the right column and, for a paragrap
 right part, which is marked briefly; when that line is already in view (a whole page can be), it is marked without
 scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
-A bar above the pages says how many there are, the paper, and the sections. **Headers and footers…**, in the preview
-control's panel (**Previewing: …**; in the bar when the app has no access conditions), opens Document settings at the
-Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
-section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
-editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
-than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
-small line under it). Insert → Header or footer writes a block at the cursor. A section break's `first_page:`
-(`same`, `no_header`, or `blank`) and the document's "Section first pages" say what each section's first page carries.
-See [document settings, "Page"](document-settings.md#page).
+A line above the pages says how many there are, the paper, and the sections. In the [preview's bar](#the-previews-bar),
+a menu sets the paper, and **Margins…** and **Headers and footers…** open Document settings at the Page tab; clicking a
+header or footer on a page opens the tab at that slot, for that page's section. The Page tab chooses headers, footers,
+and margins on a small page, to scale, and reveals the chosen one's editor beside it; **Edit for this section in the
+text** goes to (or writes) the section's block, for anything richer than text and tokens: a block whose first line
+starts with an image lays out as a masthead (an icon, a title, and a small line under it). Insert → Header or footer
+writes a block at the cursor. A section break's `first_page:` (`same`, `no_header`, or `blank`) and the document's
+"Section first pages" say what each section's first page carries. See [document settings,
+"Page"](document-settings.md#page).
 
 **Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
 are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
@@ -637,19 +637,51 @@ status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, lev
 meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
 ```
 
+## The preview's bar
+
+The menus sit over both panes, since they concern both. The rows of buttons sit over the text alone, wrapping onto more
+lines as they need to, and the preview has a bar of its own (Randal, 31 Dec 2026: "The toolbar spans both the editor and
+the preview, implying it applies to both. It doesn't."). The bar is outside the preview's pane, so it never covers the
+page and stays put as the page scrolls. In order, it holds:
+
+- the [preview control](#access-conditions-and-the-preview-control) (**Previewing: …**), when the page has something for
+  it, and beside it the marks about the copies ("⚠ 12 to check", "⚠ 3 private words"), seen without opening it
+  (`.di-access-marks`, where any later mark goes). With no access conditions, the private words mark is there by itself;
+- in Pages, the page's own controls (`.di-pages-tools`), for a host whose Document settings are the editor's: the paper
+  (**Automatic (Letter) ▾**, or **A5 ▾** once chosen), a menu of that dialog's own choices for Paper size, where choosing one is the dialog's Save with only
+  `page.size` changed; and **Margins…** and **Headers and footers…**, which open the dialog at those places on its small
+  page. Side by side they have a line of their own, so turning Pages on moves no button;
+- at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Pages and Show
+  comments in preview, with a Zoom for the preview. The text's Zoom stays over the text.
+  In Pages, which always fit the preview's width, the preview's Zoom is grayed out.
+
+Those buttons are still the view row's: Customize toolbar… chooses and orders them there, `toolbarRows: { view: false }`
+leaves them out, and Show toolbar hides them (the preview control and the page's controls stay). Side by side, the bar and
+the rows are one grid row (a subgrid), so they end on the same line however many lines the buttons wrap to; in Web what is
+left over is empty, on purpose. The bar goes when
+it has nothing in it, and with the preview: in Write only and Plain, and while Versions, Compare versions, Who wrote
+what, or a merge is in the preview's place. In Preview only, the rows go with the text, the menus stay, and
+Arrangement moves to the preview's bar, keeping focus, so there is a button to go back with. Stacked, or narrow, the
+order is rows, text, bar, preview, the two panes sharing equally what the bars leave. In a short window the rows scroll,
+so the text keeps some room. The preview control's panel hangs below its button, or above the bar where there is more room, and
+stays inside the editor. Focus mode fades the bar with the rows, unless a passage can't be read. It is never printed.
+To a screen reader it is a group, "Preview controls", with a toolbar, "Preview", in it; Tab goes from the text to the
+bar to the preview. Test: `test/browser/preview-bar.check.cjs`.
+
 ## Commands and the toolbar
 
 The View, Format, and Insert menus, the three rows of buttons under the menubar, and the context menu's Format ▸ and
 Insert ▸ are all drawn from one place, `src/editor/commands.js` (Randal, 26 Dec 2026: "Can we make this happen automatically
 without you constantly having to repair it?"). Each command is defined once, and one layout says where it goes:
 
-- **`COMMAND_DEFS`**: `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, check?, radio?, menuButton?, toggle?, view? }`. `label` is its
+- **`COMMAND_DEFS`**: `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, check?, radio?, menuButton?, toggle?, view?, preview? }`. `label` is its
   name in a menu, `button` a shorter one for its button ("Cross-ref"), `glyph` what a button shows instead of its icon
   (B, x²), `key` its shortcut (a letter with ⌘ or Ctrl: the menus show it, the tooltips say it, and the text box
   listens for it), `needs` what must be loaded for it to be there at all (`math`, `figure`, `cite`, and for View
 `tidy`, `comments`, `arrangement` (more than one offered), `pageViews` (Web and Pages both offered), `palette`),
 `toggle` a button that is on or off (`aria-pressed`, its menu item a checkbox kept the same), and `view` a View
-command (its key is read where the editor reads it, never as a letter in the text). Its icon is
+command (its key is read where the editor reads it, never as a letter in the text), and `preview` a button that acts on
+the preview alone, drawn in [the preview's bar](#the-previews-bar). Its icon is
   `ICONS[id]` in editor.js. In the editor each also has `run`, `isEnabled`, and `isChecked`
   (`createCommandRegistry`; `run` is `COMMANDS[id]` unless bound otherwise).
 - **`LAYOUT`**: for each family (`format`, `insert`, `view`) its groups in order, and in each group its commands in order, each
@@ -682,9 +714,9 @@ Customize…, and the palette at once.
 **Zoom in the row** is one menu button, as Align is (#186), rather than −/+ buttons with the percent between them: a
 row item is one control everywhere else (one tab stop, one line in Customize…, one `menuButton` entry), a menu button
 keeps the row as compact while offering every size (80% to 200%) and Reset to 100% as well as a step, and its face
-still shows the percent ("120%"), so the size is visible without opening it. It acts on the pane that last had focus
-(by the time the button is pressed, focus is on the button), never the one the pointer crossed on its way; with one
-pane shown, that one. Its name says which: "Zoom the preview, 120%". `openRowMenu` draws both the view row's menus
+still shows the percent ("120%"), so the size is visible without opening it. It is one line in the layout and two
+buttons, one over each pane, each acting on the pane it is over (until 31 Dec 2026 one button followed the pane last
+used). Its name says which: "Zoom the preview, 120%". `openRowMenu` draws both the view row's menus
 (the WAI-ARIA menu button pattern, as Align's: Down or Up opens it, arrows, Home, End, a letter, Escape back to the
 button).
 
@@ -1028,7 +1060,7 @@ mountEditor(root, {
   paragraph ends in it, or it is a located problem. The quoted form (`{access audience:reviewer:"…" | otherwise:"…"}`)
   is still read, and kept as written; Insert → Access… and the one-click fixes write the natural form. A typo such as
   `{access:otherwise}` is a problem: "Did you mean {access otherwise}?"
-- **The preview control** above the preview: one compact button, **Previewing: Public · Web page ▾** (the chosen
+- **The preview control** in [the preview's bar](#the-previews-bar): one compact button, **Previewing: Public · Web page ▾** (the chosen
   value of each condition, in the app's order). It opens a small panel with one labelled select per condition, in a
   grid that grows a row per condition (labels and order from the app's declaration; a document's own values in a
   group of their own, "Added by this document"), then the two disclosures below. The selects are the dialogs'
@@ -1131,7 +1163,7 @@ mountEditor(root, {
   **OKs** are kept in the comments' store ([the data contract](data-contract.md#comments-060)), so co-writers see them
   and no copy has them. Each is tied to its words and the words just around it: edits elsewhere, a fix beside it, or a
   comment on it keep it; rewriting the sentence asks again. With comments off, they last while the page is open.
-  **The mark beside the condition** in the preview control says how many are left (“⚠ 5 to check”), “✓ Nothing left to
+  **The mark beside the preview control**, in the preview's bar, says how many are left (“⚠ 5 to check”), “✓ Nothing left to
   check”, or that no writer's name is known; a click opens the check. It counts the app's findings once they have been
   asked for this text. The control shows on a page with no passages too when there is something to check.
   **The item is grayed out when the page has nothing for it to check in any copy the app offers**, not only the one
@@ -1148,7 +1180,7 @@ mountEditor(root, {
   OK many at once. In a tag, an address, a file name, math, code, a link or footnote label, an HTML comment, or the front
   matter, it is flagged with no one-key fix. Its OK is kept with none of its words. Once something is changed for
   everyone, the dialog says that earlier versions may still hold the old words. Comments are not looked at: they are in
-  no copy. **A mark of its own** ("⚠ 3 private words") is beside the preview control, or alone over the preview in an
+  no copy. **A mark of its own** ("⚠ 3 private words") is in the preview's bar, beside the preview control, or without it in an
   app with no access conditions, and shows only while the page has one. The menu item is on when the page has one, or
   when the app's list couldn't be read, which the check then says.
 - **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
@@ -2347,7 +2379,7 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
   - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Access… (with the app's
     access conditions; menu only) | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
-- **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
+- **The buttons**, over the text (the preview's are in [its own bar](#the-previews-bar)): row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
   quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Line break, Box),
   with Edit when Tidy is off. Both are drawn from the menus' own layout, so they keep the menus' order and groups, and
   the menu items show the same icons (see Commands and the toolbar). On a narrow screen a row wraps at its dividers.

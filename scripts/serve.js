@@ -11,7 +11,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // DRAFT_ROOT: bin/serve runs a copy of this from outside the repository, on whichever branch is checked out.
 const root = path.resolve(process.env.DRAFT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
@@ -46,7 +46,8 @@ const server = http.createServer((req, res) => {
   }
   let rel;
   try { rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400).end(); return; }
-  if (rel === '/') { res.writeHead(302, { location: '/demo/' }).end(); return; }   // the demos are the front door
+  // The website's front page; a branch from before it has none, and the demos are its front door.
+  if (rel === '/' && !fs.existsSync(path.join(root, 'index.html'))) { res.writeHead(302, { location: '/demo/' }).end(); return; }
   let file = path.join(root, rel);
   if (!file.startsWith(root + path.sep) && file !== root) { res.writeHead(403).end(); return; }   // nothing outside the repository
   if (path.relative(root, file).split(path.sep).some(p => p.startsWith('.') && p.length > 1)) { res.writeHead(404).end(); return; }  // no .git
@@ -57,8 +58,19 @@ const server = http.createServer((req, res) => {
       file = path.join(file, 'index.html');
     }
   } catch { /* falls through to 404 */ }
-  fs.readFile(file, (error, body) => {
-    if (error) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found: ' + rel); return; }
+  fs.readFile(file, async (error, body) => {
+    if (error) {
+      // A document's page (docs/writers.html, or docs/ for its README), which GitHub Pages makes from the Markdown.
+      const md = file.endsWith(`${path.sep}index.html`) ? path.join(path.dirname(file), 'README.md') : file.replace(/\.html$/, '.md');
+      if (file.endsWith('.html') && fs.existsSync(md)) {
+        try {
+          const html = (await import(pathToFileURL(path.join(root, 'scripts/site-page.js')))).docPage(root, md);
+          if (html) { res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(html); return; }
+        } catch { /* a branch without the website: not found, as before */ }
+      }
+      res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found: ' + rel);
+      return;
+    }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
     res.end(body);
   });

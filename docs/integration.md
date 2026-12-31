@@ -889,7 +889,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Show toolbar, Customize toolbar… | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
-| The view row (View's commands as buttons: Arrangement, Pages, Zoom, Focus mode, Tidy, the comment settings, Plain, Proofread, Command palette, Customize toolbar), the first row, as View is the first of these menus | On, each button where its command is offered | `toolbarRows: { view: false }` leaves it out; a writer trims it, or moves it, in Customize toolbar |
+| The view row (View's commands as buttons: Arrangement, Pages, Zoom, Focus mode, Tidy, the comment settings, Plain, Proofread, Command palette, Customize toolbar), the first row, as View is the first of these menus; those that act on the preview alone (Pages, comments in the preview, and a Zoom of its own) are in the preview's bar | On, each button where its command is offered | `toolbarRows: { view: false }` leaves it out; a writer trims it, or moves it, in Customize toolbar |
 | The superscript, subscript, and strikethrough buttons | On | Not configurable yet (Format menu and buttons) |
 
 **Events instead of `.di-source`.** Prefer `editor.on('change', ({ text, source }) => …)`: it reports every change,

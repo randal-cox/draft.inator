@@ -1,0 +1,19 @@
+/* One example inside the site (demo/example.html): a line saying what it is, and the editor filling the window below. */
+.example-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.25rem; padding: .7rem 1.75rem; }
+.example-bar h1 { margin: 0; font-size: 1.45rem; line-height: 1.25; }
+.example-bar p { margin: 0; flex: 1 1 22rem; color: var(--muted); font-size: .97rem; line-height: 1.4; }
+.example-bar nav { display: flex; gap: .5rem; }
+.example-bar nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .85rem; border: 1px solid var(--line); border-radius: 7px; background: var(--card); font-weight: 600; font-size: .95rem; text-decoration: none; }
+.example-bar nav a:hover { border-color: var(--link); }
+#stage, #stage.di-editor { display: block; width: 100%; height: max(36rem, calc(100dvh - 9.5rem)); border: solid var(--line); border-width: 1px 0; }
+#stage.di-editor { display: flex; }
+iframe#stage { background: var(--bg); }
+.example #stage.di-editor {
+  --di-bg: #ffffff; --di-surface: #f7f9fc; --di-ink: #14253f; --di-muted: #4a5d78; --di-line: #c9d6e6;
+  --di-accent: #0a5bb5; --di-accent-ink: #ffffff; --di-focus: #0a5bb5; --di-mark: #d3e6fb; --di-radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  .example #stage.di-editor { --di-bg: #0f1c31; --di-surface: #14243e; --di-ink: #e6edf7; --di-muted: #a9b9d0; --di-line: #2b4061;
+    --di-accent: #8cc4ff; --di-accent-ink: #0a1424; --di-focus: #8cc4ff; --di-mark: #2a4a75; }
+}
+@media (max-width: 34rem) { .example-bar { padding-inline: 1.25rem; } }

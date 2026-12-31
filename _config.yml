@@ -1,4 +1,5 @@
-# GitHub Pages: serves the demos (demo/) and renders the docs. Plain files are copied as they are.
+# GitHub Pages: serves the site (index.html, site/, demo/) and renders the Markdown docs in _layouts/default.html, so
+# they have the site's masthead too. Plain files are copied as they are.
 title: draft.inator
-description: Blocks for Sveltia CMS, citations first, built around citation.inator.
-exclude: [test, package.json]
+description: An article editor for the web, with citations, figures, equations, comments, versions, and printed pages.
+exclude: [test, package.json, scripts, bin]

@@ -23,10 +23,11 @@ async function check(name, fn) {
   const text = p => p.evaluate(() => window.draftEditor.text);
   const dlg = p => p.locator('dialog.di-anon'), card = p => dlg(p).locator('.di-anon-card');
   const tools = async p => { await p.locator('.di-menubar > .di-view > .di-menu-button', { hasText: 'Tools' }).click(); await p.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Check anonymity…' }).first().click(); await dlg(p).waitFor(); };
-  const panel = async p => { if (await p.locator('.di-access-panel').isHidden()) await p.locator('.di-access-toggle').click(); return p.locator('.di-anon-mark:visible'); };
+  // The mark is in the preview's bar, seen without opening the preview control.
+  const panel = async p => { await p.waitForTimeout(600); return p.locator('.di-preview-bar .di-anon-mark:visible'); };
   const focused = p => p.evaluate(() => (document.activeElement.innerText || document.activeElement.tagName).replace(/\s+/g, ' ').trim());
 
-  await check('the mark beside Audience says how many are left while Public is previewed, and opens the check on Reviewer; a page with no passages shows it too', async () => {
+  await check('the mark in the preview’s bar says how many are left while Public is previewed, and opens the check on Reviewer; a page with no passages shows it too', async () => {
     const p = await open();
     const m = await panel(p);
     assert.equal(await m.count(), 1); assert.match(await m.innerText(), /^⚠ \d+ to check$/);
@@ -161,11 +162,13 @@ async function check(name, fn) {
     await p.close();
   });
 
-  await check('Headers and footers… is in the preview control’s panel in Pages, not above the pages, and opens its settings', async () => {
+  await check('Headers and footers… is in the preview’s bar in Pages, and not in a web page’s; it opens its settings', async () => {
     const p = await open(null, '?sample=pages');
     assert.equal(await p.locator('.di-pages-bar').getByText('Headers and footers…').count(), 0);
-    await panel(p);
-    await p.locator('.di-access-panel').getByRole('button', { name: 'Headers and footers…' }).click();
+    const link = p.locator('.di-preview-bar').getByRole('button', { name: 'Headers and footers…' });
+    assert.equal(await link.isVisible(), true);
+    await p.locator('.di-preview-bar [data-cmd="pages"]').click(); assert.equal(await link.isVisible(), false);
+    await p.locator('.di-preview-bar [data-cmd="pages"]').click(); await link.click();
     await p.locator('dialog[open]').waitFor();
     await p.close();
   });

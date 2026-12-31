@@ -8,10 +8,37 @@
   themselves for everyone, never with an access passage. It finds a name in full, by either part, and by its other
   names, through accents, possessives, and line breaks, and a topic by its words (`diagnos*`: any ending). Places where a
   change could break something, such as an address, a tag, or the title, are flagged for the writer to change by hand. A
-  small mark by the preview control says how many are left. The list and what it matches are written nowhere: an OK for
+  small mark in the preview's bar, beside Previewing, says how many are left. The list and what it matches are written nowhere: an OK for
   one is kept in `anonymity-ok` with no words. Take back, Cancel, and ⌘Z work for these too. Where a finding has no place
   in the text to show, Enter now skips it rather than marking it OK. New pure `src/editor/sensitive.js`; demo
   `?sample=private`; tests: `test/sensitive.test.js` and `test/browser/sensitive.check.cjs`.
+- **A website** (Randal, 31 Dec 2026), served by GitHub Pages: a front page, a gallery, Try it, How to cite, and every
+  document, under one masthead that follows docs.inator's. **The gallery** (`demo/`) opens each example inside the site
+  (`demo/example.html?show=…`), with new texts and pictures: a cholera article on the web and on paper, Sherlock
+  Holmes's paper for anonymous review, comments on the Mad Tea-Party, and more (`site/examples/`; the passages of
+  Carroll and Wells are in the public domain). **Try it** (`try/`) is a page's HTML, CSS, and JavaScript to change and
+  run. **Built with** credits every project draft.inator ships or loads, with its license in full, and **License** has
+  draft.inator's own, after a plain table of what a commercial product may do. `site/notices.txt` has every notice in one
+  file for an app to keep; the notices missing for CodeMirror's packages and KaTeX's arrow shapes are added. The logo of #166 is `site/mark.svg`. **`site/kit/`** is everything another project can share (the look, the
+  menus, How to cite, and a builder with checks), with nothing of draft.inator's in it; the site's settings are
+  `site/site.config.mjs`. `CITATION.cff` gives GitHub its "Cite this repository" button, and How to cite is written from
+  it: a release changes the version there and runs `node site/kit/build.mjs`, and `test/site.test.js` says so if it's
+  forgotten. `npm run demo` serves the site, documents included. The two sample masks are drawn again
+  (`scripts/example-pictures.cjs`). Nothing in the editor or the blocks changed.
+- **The preview has a bar of its own** (Randal, 31 Dec 2026). The rows of buttons now sit over the text alone, wrapping
+  as they need to, and the menus stay over both panes. The bar over the preview is outside the page, so it never covers
+  it: **Previewing: …**, with the "12 to check" mark now beside it instead of inside its panel; in Pages, the paper as a
+  menu (the same setting as Document settings' Paper size, whose first choice now reads "Automatic (Letter)", with the
+  paper it gives, in both), **Margins…**, and **Headers and footers…**; and the view row's buttons that act on the
+  preview alone (Pages, Show comments in preview). **Zoom** is now a button over each pane, each for its own pane. Side
+  by side, the bar and the rows are always the same height. Pages has a new icon, one page with its header, footer, and
+  margins, since two sheets read as Copy. The bar goes when the preview does; with only the preview showing, the rows go
+  instead, and Arrangement moves into the bar. Hosts: no option or name changed. Customize toolbar…, saved layouts,
+  `toolbarRows`, and Show toolbar rule those buttons as before; a host's own buttons stay over the text. The rows moved
+  inside the text's side of the page, and the bar and rows have their own elements (`.di-preview-bar`, `.di-edit-bar`),
+  which matters only to a host that styles the editor's insides. Also: a second, doubled divider at the start of a
+  wrapped insert row is gone, and Plain fills the window from Stacked. Changes nothing a block reads or writes; the
+  paper menu writes `page.size`, as the dialog does. New `test/browser/preview-bar.check.cjs`.
 - **Check anonymity, one place at a time** (Randal, 31 Dec 2026). Tools → Check anonymity… shows each place that could
   say who wrote the page in its sentence, with what the reviewer copy will read instead: Enter fixes it and goes on, O
   says it's OK, S skips it, and Shift+Enter fixes the same words everywhere, in one Undo step. A bar says

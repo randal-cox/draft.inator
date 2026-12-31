@@ -50,7 +50,7 @@ import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
 import { versionNote, markdownWithVersion, persistentOutbox, tabId, tabDraftName, keptDraftNames, draftsToOffer, tabPresence, otherTabText } from './versions-extras.js';
 import { createMergeModel, createMergeView, MERGE_WORDS } from './merge-view.js';
-import { asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions, getPath } from './document.js';
+import { SETTINGS, withSetting, asSettings, describeDocument, siteLayers, readDocumentSettings, writeDocumentSettings, documentChanges, documentNames, captionSeparator, citationOptions, getPath } from './document.js';
 import { newPageHTML, placeholderHTML, thumbnailHTML, placeFootnotesHTML } from './placement.js';
 import { openDocumentSettings } from './document-dialog.js';
 import { wordCount, wordCountLine, formatCount } from './wordcount.js';
@@ -69,7 +69,7 @@ import { openNewComment, openThread, openCommentsList, openCommentWalk, drawComm
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
-import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
+import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, automaticPaper, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
 import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -747,12 +747,13 @@ export function mountEditor(root, options = {}) {
     insert: 'M12 5v14M5 12h14',
     format: 'M5 7V4h14v3M12 4v16M9 20h6',
     move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
-    // The view row and the View menu: two panes (Arrangement), two sheets (Pages), a lens with a plus (Zoom), a
+    // The view row and the View menu: two panes (Arrangement), a page with its header and footer lines
+    // and dotted margins (Pages; never two sheets, which read as Copy), a lens with a plus (Zoom), a
     // viewfinder round a line (Focus mode), a chip (Tidy), a bubble with a tick (resolved comments), an eye (comments
     // in the preview), a page of lines (Plain), lines and a tick (Proofread), a box with a slash (the palette, ⌘/), and
     // three sliders (Customize toolbar…).
     arrangement: 'M3 5h18v14H3zM12 5v14',
-    pages: 'M7 3h9l3 3v12H7zM16 3v3h3M4 7v14h11',
+    pages: 'M4 2.5h16v19H4zM8 6.3h8M8 17.7h8M8 10v.01M8 14v.01M16 10v.01M16 14v.01',
     zoom: 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM10.5 8v5M8 10.5h5',
     'focus-mode': 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8',
     tidy: 'M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM8.5 12h5',
@@ -1017,11 +1018,12 @@ export function mountEditor(root, options = {}) {
       'aria-label': REG.get(id).label, title: REG.get(id).title }, [...faceEls, el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
     b.addEventListener('keydown', e => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-      e.preventDefault(); COMMANDS[id]({ last: e.key === 'ArrowUp' });
+      e.preventDefault(); COMMANDS[id]({ last: e.key === 'ArrowUp', button: b });
     });
     return b;
   };
-  const zoomButton = menuButton('zoom', [icon('zoom'), el('span', { class: 'di-tb-label di-zoom-pct', text: '100%' })]);
+  // Zoom, once for each pane, over the pane it changes: the text's in the view row, the preview's in the preview's bar.
+  const zoomButtons = Object.fromEntries(['text', 'preview'].map(pane => [pane, menuButton('zoom', [icon('zoom'), el('span', { class: 'di-tb-label di-zoom-pct', text: '100%' })])]));
   const arrangeButton = menuButton('arrangement', [icon('arrangement')]);
   // A toggle (commands.js `toggle`: Focus mode, Tidy, Pages, the comments' settings) shows its state as pressed
   // (aria-pressed), kept here so a redrawn row shows it too; its menu item is checked the same (showPressed).
@@ -1029,12 +1031,12 @@ export function mountEditor(root, options = {}) {
   function showPressed(id, on) {
     pressedNow[id] = !!on;
     menuItems[id]?.setAttribute('aria-checked', String(!!on));
-    for (const b of toolbar.querySelectorAll(`.di-row [data-cmd="${id}"]`)) b.setAttribute('aria-pressed', String(!!on));
+    for (const bar of [editBar, previewTools]) for (const b of bar.querySelectorAll(`[data-cmd="${id}"]`)) b.setAttribute('aria-pressed', String(!!on));
   }
-  const rowButton = id => {
+  const rowButton = (id, pane = 'text') => {
     if (id === 'edit') return editButton;
     if (id === 'align') return alignButton;
-    if (id === 'zoom') return zoomButton;
+    if (id === 'zoom') return zoomButtons[pane];
     if (id === 'arrangement') return arrangeButton;
     const d = REG.get(id), f = face(id);
     // A host's button (toolbar.js): its own tooltip, and its key shown only (the host binds it).
@@ -1056,15 +1058,28 @@ export function mountEditor(root, options = {}) {
   // Opening a file and importing citations are in File only: things done now and then, not shortcuts. Each row sits
   // in a frame (di-row) that clips the divider of a group starting a line, so a row wraps at its dividers when narrow.
   const ROW_FRAMES = Object.fromEntries(SHOWN_ROWS.map(row => [row, el('div', { class: 'di-row', 'data-row': row }, [ROW_ELS[row]])]));
+  // The menus go over both panes, as they concern both; the rows of buttons over the text alone; and the preview has a
+  // bar of its own (Randal, 31 Dec 2026: one toolbar across both "implies it applies to both. It doesn't"). A bar
+  // shows only with its pane.
   const toolbar = el('div', { class: 'di-toolbars' }, [menubar]);
+  const editBar = el('div', { class: 'di-toolbars di-edit-bar', hidden: !SHOWN_ROWS.length || COMMENT_ONLY });
+  // The view row's buttons that act on the preview alone (commands.js, `preview`) are drawn in the preview's bar, with
+  // a Zoom of its own. They are the same layout: Customize toolbar…, `toolbarRows`, and Show toolbar rule them there too.
+  const previewRow = el('div', { class: 'di-toolbar di-row-preview', role: 'toolbar', 'aria-label': 'Preview' });
+  const previewTools = el('div', { class: 'di-row di-preview-tools' }, [previewRow]);
   // The rows in the menubar's order (view, format, insert: commands.js ROWS), or the writer's own (rowOrder).
   function drawRows() {
+    // With the preview alone, the way back (Arrangement) is in the preview's bar.
+    const overPreview = id => !!REG.get(id).preview || (id === 'arrangement' && root.dataset.layout === 'preview');
+    const group = (g, items, pane) => el('div', { class: 'di-group', 'data-group': g.group }, items.map(it => rowButton(it.id, pane)));
+    previewRow.replaceChildren();
     for (const row of SHOWN_ROWS) {
-      ROW_ELS[row].replaceChildren(...rowLayout(row, userToolbar, { has: offers, extra: REG.extra() })
-        .map(g => el('div', { class: 'di-group', 'data-group': g.group }, g.items.map(it => rowButton(it.id)))));
+      const groups = rowLayout(row, userToolbar, { has: offers, extra: REG.extra() });
+      ROW_ELS[row].replaceChildren(...groups.map(g => [g, g.items.filter(it => !overPreview(it.id))]).filter(([, items]) => items.length).map(([g, items]) => group(g, items, 'text')));
+      if (row === 'view') previewRow.append(...groups.map(g => [g, g.items.filter(it => it.id === 'zoom' || overPreview(it.id))]).filter(([, items]) => items.length).map(([g, items]) => group(g, items, 'preview')));
     }
     const order = rowOrder(userToolbar).filter(row => ROW_FRAMES[row]);
-    if (order.some((row, i) => toolbar.children[i + 1] !== ROW_FRAMES[row])) toolbar.append(...order.map(row => ROW_FRAMES[row]));
+    if (order.some((row, i) => editBar.children[i] !== ROW_FRAMES[row])) editBar.append(...order.map(row => ROW_FRAMES[row]));
   }
   drawRows();
   // Comment-only (mode: 'comment'): the formatting and insert buttons go; the text is read only (set once the text
@@ -1142,8 +1157,8 @@ export function mountEditor(root, options = {}) {
     if (dialogControl(e.target) && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.target.classList.add('di-ring');
   }, true);
   const preview = el('article', { class: ['di-article', o.previewClass].filter(Boolean).join(' '), 'aria-label': 'Preview' });
-  // The preview control (with the app's access conditions; Randal, 30 Dec 2026): one compact button above the
-  // preview, "Previewing: Public · Web page ▾", which opens a small panel with one labelled select per condition, in
+  // The preview control (with the app's access conditions; Randal, 30 Dec 2026): one compact button in the preview's
+  // bar, "Previewing: Public · Web page ▾", which opens a small panel with one labelled select per condition, in
   // the app's order and with its labels (a document's own values in a group of their own), then "Wording in this
   // copy" and the passages that can't be read. A view, never printed, never saved.
   const accessSelects = new Map();
@@ -1165,12 +1180,15 @@ export function mountEditor(root, options = {}) {
   const accessPicks = el('div', { class: 'di-access-picks' });
   const accessPanel = el('div', { class: 'di-access-panel', id: `di-access-panel-${accessRand}`, role: 'group', 'aria-label': 'Which copy the preview shows', hidden: true },
     [accessPicks, accessWording, accessProblemBox]);
-  // How many of the app's private names and topics are left in the page (`sensitive`): beside the control, or on its own
-  // where the app has no access conditions.
+  // How many of the app's private names and topics are left in the page (`sensitive`).
   const privateMark = SENSITIVE_ON ? el('button', { type: 'button', class: 'di-private-mark', hidden: true }) : null;
-  privateMark?.addEventListener('click', () => openReveals(undefined, true));
-  const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar' }, [accessToggle, privateMark, accessTrouble, accessPanel].filter(Boolean)) : null;
-  const privateBar = privateMark && !accessBar ? el('div', { class: 'di-private-bar', hidden: true }, [privateMark]) : null;
+  privateMark?.addEventListener('click', () => { openAccessPanel(false); openReveals(undefined, true); });
+  // The marks beside it, seen without opening the panel: one for each condition with a copy that hides the writers
+  // ("⚠ 12 to check"), and the private names and topics. Any other mark about the copies goes here too, as a button of
+  // its own. Where the app has no access conditions, the private mark is in the preview's bar by itself.
+  const accessMarks = el('div', { class: 'di-access-marks' }, ACCESS_ON && privateMark ? [privateMark] : []);
+  const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar' }, [accessToggle, accessMarks, accessTrouble, accessPanel]) : null;
+  const privateBar = privateMark && !accessBar ? el('div', { class: 'di-access-marks', hidden: true }, [privateMark]) : null;
   function drawAccessPicks() {
     if (!accessBar) return;
     accessSelects.clear();
@@ -1182,10 +1200,17 @@ export function mountEditor(root, options = {}) {
       sel.value = view[c.id];
       sel.addEventListener('change', () => setView({ [c.id]: sel.value }));
       accessSelects.set(c.id, sel);
+      return el('div', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), sel]);
+    }));
+    // A condition's mark is kept when the choices are drawn again, so it neither blinks nor loses focus.
+    const marks = [...accessMarks.querySelectorAll('.di-anon-mark')];
+    for (const m of marks) if (!CAT.conditions.has(m.dataset.condition)) m.remove();
+    for (const c of CAT.conditions.values()) {
+      if (marks.some(m => m.dataset.condition === c.id)) continue;
       const mark = el('button', { type: 'button', class: 'di-anon-mark', 'data-condition': c.id, hidden: true });
       mark.addEventListener('click', () => { openAccessPanel(false); openReveals(mark.dataset.copy); });
-      return el('div', { class: 'di-access-pick' }, [el('label', { for: id, text: c.label }), el('span', { class: 'di-access-choose' }, [sel, mark])]);
-    }));
+      accessMarks.append(mark);
+    }
   }
   function accessToggleLabel() {
     accessToggleText.textContent = `Previewing: ${viewValues()}`;
@@ -1195,34 +1220,67 @@ export function mountEditor(root, options = {}) {
     if (!accessBar || open === !accessPanel.hidden) return;
     if (open) markAnonymity();
     accessPanel.hidden = !open;
+    if (open) placeAccessPanel();
     accessToggle.setAttribute('aria-expanded', String(open));
     accessBar.classList.toggle('di-access-open', open);
   }
+  // The panel hangs below the bar, over the preview while it's open, and never past the editor's edge (which would cut
+  // it off): above the bar where there is more room there, as with the preview under the text in a short window.
+  function placeAccessPanel() {
+    if (!accessBar || accessPanel.hidden) return;
+    const bar = previewBar.getBoundingClientRect(), box = root.getBoundingClientRect();
+    // Side by side the bar is as tall as the rows beside it, so the panel hangs from its button, not from the bar's foot.
+    const from = root.dataset.layout === 'split' ? accessToggle.getBoundingClientRect().bottom : bar.bottom;
+    const below = Math.min(box.bottom, window.innerHeight) - from - 10, above = bar.top - Math.max(box.top, 0) - 10;
+    const up = below < 220 && above > below;
+    accessPanel.classList.toggle('di-access-up', up);
+    accessPanel.style.setProperty('--di-access-top', Math.round(from - bar.top) + 'px');
+    accessPanel.style.setProperty('--di-access-room', Math.max(120, Math.floor(up ? above : below)) + 'px');
+  }
   if (accessBar) {
     drawAccessPicks();
+    listen(window, 'resize', placeAccessPanel);
     accessToggle.addEventListener('click', () => openAccessPanel(accessPanel.hidden));
     // Escape closes it, back on the button; a click elsewhere closes it too, the empty strip beside the button included.
     accessBar.addEventListener('keydown', e => { if (e.key === 'Escape' && !accessPanel.hidden) { e.preventDefault(); e.stopPropagation(); openAccessPanel(false); accessToggle.focus(); } });
     listen(document, 'pointerdown', e => { if (!accessPanel.hidden && !accessPanel.contains(e.target) && !accessToggle.contains(e.target)) openAccessPanel(false); }, true);
   }
   // Focusable by a click (not in the Tab order), so the zoom keys know the preview is the pane meant.
-  const readPane = el('div', { class: 'di-pane di-read', tabindex: '-1' }, [accessBar, privateBar, preview].filter(Boolean));
+  const readPane = el('div', { class: 'di-pane di-read', tabindex: '-1' }, [preview]);
   // Setup guidance for the host, shown only where citations are on (shownBlocks) and not yet formatted (render).
   const note = el('p', { class: 'di-note', hidden: true, text: 'Citations here show each work\'s note. Give the editor the site\'s citation records (the citations option) to see them formatted, with endnotes.' });
   readPane.append(note);
   // Pages layout (paginate.js): the pages in a shadow root, so the print stylesheet styles them and nothing of the
   // editor's or the site's reaches them (adopted stylesheets: allowed under a strict CSP). A bar above says how many.
   const pagesCount = el('span', { class: 'di-pages-count', role: 'status', 'aria-live': 'polite' });
-  const pagesEdit = FILE.settings === true ? el('button', { type: 'button', class: 'di-link-button', text: 'Headers and footers…' }) : null;
-  // Out of the way in the preview control's panel where there is one (Randal, 31 Dec 2026); else in the bar.
-  const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount, !accessBar && pagesEdit].filter(Boolean));
-  if (accessBar && pagesEdit) { pagesEdit.classList.add('di-access-pages'); pagesEdit.hidden = true; accessPanel.append(pagesEdit); }
+  // Pages' own controls, in the preview's bar: the paper, as a menu that sets Document settings' Paper size, and the two
+  // that open those settings where a page is needed to choose on: Margins… and Headers and footers….
+  const paperName = el('span', { class: 'di-tb-label' });
+  const paperButton = el('button', { type: 'button', class: 'di-menu-tb di-paper-button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [paperName, el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
+  const pagesMargins = el('button', { type: 'button', title: 'Margins, in Document settings' }, [el('span', { class: 'di-tb-label', text: 'Margins…' })]);
+  const pagesEdit = el('button', { type: 'button', title: 'Headers and footers, in Document settings' }, [el('span', { class: 'di-tb-label', text: 'Headers and footers…' })]);
+  const pagesTools = FILE.settings === true ? el('div', { class: 'di-pages-tools', role: 'group', 'aria-label': 'Page layout', hidden: true }, [paperButton, pagesMargins, pagesEdit]) : null;
+  const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount]);
   const pagesHost = el('div', { class: 'di-pages', hidden: true, role: 'region', 'aria-label': 'Pages' });
   const pagesRoot = pagesHost.attachShadow({ mode: 'open' });
   const sheetsEl = el('div', { class: 'di-sheets' + (FILE.settings === true ? ' di-editable' : '') });
   const stageEl = el('div', { class: 'di-stage', 'aria-hidden': 'true' });
   pagesRoot.append(sheetsEl, stageEl);
   readPane.append(pagesBar, pagesHost);
+  // The preview's own bar, over its pane and outside it, so it never covers the page: the preview control and its marks,
+  // then the page's controls (Pages only), then the preview's buttons. Gone with the preview, or with nothing in it.
+  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, privateBar, pagesTools, previewTools].filter(Boolean));
+  function showPreviewBar() {
+    // Side by side, the page's controls have a line of their own under the preview's buttons, so turning Pages on moves
+    // nothing; elsewhere, where the bar is wide, they come before those buttons. The one without focus is moved.
+    if (pagesTools) {
+      const [a, b] = root.dataset.layout === 'split' ? [previewTools, pagesTools] : [pagesTools, previewTools];
+      if (a.nextElementSibling !== b) { if (a.contains(document.activeElement)) a.after(b); else b.before(a); }
+    }
+    previewTools.hidden = COMMENT_ONLY || !previewRow.childElementCount || root.classList.contains('di-no-toolbar');
+    previewBar.hidden = [...previewBar.children].every(x => x.hidden);
+  }
+  showPreviewBar();
   // Edit → Find… (⌘F): find and replace in the text, in a window you can move (find-dialog.js). Markers and
   // math are found but never broken by a replace; in Tidy view a match inside a chip says so.
   const findRanges = text => {
@@ -1247,7 +1305,10 @@ export function mountEditor(root, options = {}) {
     // Search in: This copy, the preview control's (access.js), found in the text where it holds the same words.
     copy: ACCESS_ON ? () => resolveAccess(source.value, viewContext(), ACCESS) : null,
     versions: EDIT.findInVersions === true ? async (query, compiled) => { await openVersions({ focus: false }); versionsPanel?.findIn(query, compiled); } : null }) : null;
-  const panes = el('div', { class: 'di-panes' }, [writePane, readPane]);
+  // Each pane with its bar over it.
+  const writeSide = el('div', { class: 'di-side di-side-write' }, [editBar, writePane]);
+  const readSide = el('div', { class: 'di-side di-side-read' }, [previewBar, readPane]);
+  const panes = el('div', { class: 'di-panes' }, [writeSide, readSide]);
   // Save a named version…, and Rename in the Versions panel: a small dialog for a name.
   const nTitle = el('h2', { text: 'Save a named version' }), nInput = el('input', { type: 'text', id: 'di-version-name-' + Math.random().toString(36).slice(2, 8), maxlength: '200', autocomplete: 'off' });
   const nHint = el('p', { class: 'di-hint', text: 'Such as “sent to Christopher” or “before the reviewers’ changes”. Pruning never removes a named version.' });
@@ -2380,7 +2441,10 @@ export function mountEditor(root, options = {}) {
     'zoom-out': () => zoomBy(-1),
     'zoom-reset': () => zoomBy(0),
     // The view row's menu buttons: a click (or Down, Up) opens the choice; a second click closes it.
-    zoom: ({ last = false } = {}) => (rowPop?.button === zoomButton ? closeRowMenu(true) : openZoomMenu(last)),
+    zoom: ({ last = false, button = null } = {}) => {
+      const pane = button === zoomButtons.preview ? 'preview' : button ? 'text' : rowZoomPane();
+      if (rowPop?.button === zoomButtons[pane]) closeRowMenu(true); else openZoomMenu(last, pane);
+    },
     arrangement: ({ last = false } = {}) => (rowPop?.button === arrangeButton ? closeRowMenu(true) : openArrangeMenu(last)),
     pages: () => setPageView(pageView === 'pages' ? 'web' : 'pages'),
     'focus-mode': () => setFocusMode(!focusMode),
@@ -2406,7 +2470,10 @@ export function mountEditor(root, options = {}) {
         addWorks: addImportedWorks }, o.importer);
     }
   };
-  toolbar.addEventListener('click', e => { if (e.target.closest('.di-menubar')) return; const b = e.target.closest('button[data-cmd]'); if (b && !b.disabled && COMMANDS[b.dataset.cmd]) COMMANDS[b.dataset.cmd](); });
+  for (const bar of [editBar, previewTools]) bar.addEventListener('click', e => {
+    const b = e.target.closest('button[data-cmd]'), id = b?.dataset.cmd;
+    if (b && !b.disabled && COMMANDS[id]) { if (id === 'zoom') COMMANDS.zoom({ button: b }); else COMMANDS[id](); }
+  });
   // The break on the cursor's line (outside code and other blocks): the Edit button and Ctrl+E open the Break dialog.
   function breakAt(at) {
     const v = source.value, found = blocks(v), inBlock = (a, z) => found.some(b => a < b.end && z > b.start);
@@ -2555,15 +2622,16 @@ export function mountEditor(root, options = {}) {
   let anonBackTo = false;
   // What the app's own check last found for each copy: counted by the mark while the text is still the one it was for.
   const anonHost = new Map();
-  // The mark beside a condition in the preview control: whether its copy that hides the writers has anything left to
+  // A condition's mark, beside the preview control: whether its copy that hides the writers has anything left to
   // look at, whichever copy is previewed. Worked out after a pause in typing, and as the panel opens.
   let accessWanted = false, anonAny = false, anonTimer = 0;
-  // The control shows for a page with passages or problems, one whose writers show, and in Pages for its own link.
+  // The control shows for a page with passages or problems, and one whose writers show.
   function showAccessBar() {
     if (!accessBar) return;
-    const on = accessWanted || anonAny || (privateMark && !privateMark.hidden) || !!(pagesEdit && !pagesEdit.hidden);
+    const on = accessWanted || anonAny || (privateMark && !privateMark.hidden);
     accessBar.hidden = !on;
     if (!on) openAccessPanel(false);
+    showPreviewBar();
   }
   function markAnonymitySoon() { clearTimeout(anonTimer); anonTimer = setTimeout(markAnonymity, 400); }
   function markPrivate() {
@@ -2574,7 +2642,7 @@ export function mountEditor(root, options = {}) {
     privateMark.textContent = failed ? '⚠ Private words not checked' : left ? `⚠ ${left} private word${left === 1 ? '' : 's'}` : '✓ Private words checked';
     privateMark.title = `${failed ? 'The app’s list of names and topics couldn’t be read' : left ? `${left} place${left === 1 ? ' has a name or topic' : 's have names or topics'} the app asks to keep private, whichever copy is previewed` : 'Every name or topic the app asks to keep private is marked OK'}. Click to open Check anonymity.`;
     privateMark.setAttribute('aria-label', privateMark.title);
-    if (privateBar) privateBar.hidden = privateMark.hidden;
+    if (privateBar) { privateBar.hidden = privateMark.hidden; showPreviewBar(); }
   }
   function markAnonymity() {
     clearTimeout(anonTimer);
@@ -2585,7 +2653,7 @@ export function mountEditor(root, options = {}) {
       return { ...c, total: st.total + more.length, left: st.left + more.filter(f => !Object.hasOwn(oks, f.id)).length, unnamed: st.unnamed, asked: app?.text === source.value };
     });
     anonAny = copies.some(c => c.total > 0);
-    for (const m of accessPicks.querySelectorAll('.di-anon-mark')) {
+    for (const m of accessMarks.querySelectorAll('.di-anon-mark')) {
       const mine = copies.filter(c => c.condition === m.dataset.condition);
       m.hidden = !mine.length || !source.value.trim();
       if (m.hidden) continue;
@@ -3092,11 +3160,17 @@ export function mountEditor(root, options = {}) {
   let layoutBack = 'split';
   function setLayout(id, quiet) {
     id = pickLayout(OFFERED_LAYOUTS, [id, root.dataset.layout]);   // only an arrangement the host offers
+    const at = document.activeElement, back = at === arrangeButton, moved = (root.dataset.layout === 'preview') !== (id === 'preview');
     root.dataset.layout = id;
+    // Arrangement is over the text, or over the preview when it's alone: moved, it keeps focus. Focus in the bar of a
+    // pane that goes (the preview's) goes to the text.
+    if (moved) { drawRows(); updateEditButton(); if (back) arrangeButton.focus(); }
+    if (id === 'write' && !back && readSide.contains(at)) source.focus();
+    if (id !== 'split' && id !== 'stacked' && id !== 'preview') openAccessPanel(false);
+    showPreviewBar();
     if (id === 'split' || id === 'stacked') layoutBack = id;
     for (const item of layoutItems) item.setAttribute('aria-checked', String(item.dataset.layout === id));
     updateArrangeButton();
-    queueMicrotask(updateZoomButton);   // the pane Zoom acts on may have changed (after the first build: zoom is set up below)
     store.set('layout', id);
     if (!quiet) announce(`${LAYOUTS.find(l => l.id === id).label}.`);
   }
@@ -3105,6 +3179,7 @@ export function mountEditor(root, options = {}) {
   function setToolbar(on, quiet) {
     root.classList.toggle('di-no-toolbar', !on);
     toolbarItem.setAttribute('aria-checked', String(on));
+    showPreviewBar();
     store.set('toolbar', on ? '1' : '0');
     if (!quiet) announce(on ? 'Toolbar buttons shown.' : 'Toolbar buttons hidden; the menus stay.');
   }
@@ -3164,26 +3239,30 @@ export function mountEditor(root, options = {}) {
   const ZOOM_KEPT = 'draft.inator:zoom' + (docName ? ':' + docName : '');
   let zoom = (() => { try { return readZoom(sessionStorage.getItem(ZOOM_KEPT)); } catch { return readZoom(null); } })();
   let pointerPane = null, zoomNoteTimer = null;
-  // The pane last focused, for the view row's Zoom: by the time its button is pressed, focus is on the button.
+  // The pane last focused, its bar counted with it, for the menus (focus is in the menu by then).
   let lastPane = null;
-  writePane.addEventListener('pointerenter', () => { pointerPane = 'text'; });
-  readPane.addEventListener('pointerenter', () => { pointerPane = 'preview'; });
-  for (const p of [writePane, readPane]) p.addEventListener('pointerleave', () => { pointerPane = null; });
-  writePane.addEventListener('focusin', () => { if (lastPane !== 'text') { lastPane = 'text'; updateZoomButton(); } });
-  readPane.addEventListener('focusin', () => { if (lastPane !== 'preview') { lastPane = 'preview'; updateZoomButton(); } });
+  writeSide.addEventListener('pointerenter', () => { pointerPane = 'text'; });
+  readSide.addEventListener('pointerenter', () => { pointerPane = 'preview'; });
+  for (const p of [writeSide, readSide]) p.addEventListener('pointerleave', () => { pointerPane = null; });
+  writeSide.addEventListener('focusin', () => { lastPane = 'text'; });
+  readSide.addEventListener('focusin', () => { lastPane = 'preview'; });
   function applyZoom() {
     root.style.setProperty('--di-text-zoom', String(zoomScale(zoom.text)));
     root.style.setProperty('--di-preview-zoom', String(zoomScale(zoom.preview)));
     root.dataset.textZoom = String(zoom.text);
     root.dataset.previewZoom = String(zoom.preview);
-    updateZoomButton();
+    updateZoomButtons();
   }
-  // The Zoom button says the size of the pane it would zoom now ("Zoom: text, 120%"), its face the percent.
-  function updateZoomButton() {
-    const pane = rowZoomPane(), pct = zoom[pane], where = pane === 'preview' ? 'the preview' : 'the text';
-    zoomButton.querySelector('.di-zoom-pct').textContent = pct + '%';
-    zoomButton.setAttribute('aria-label', `Zoom ${where}, ${pct}%`);
-    zoomButton.title = `Zoom ${where} (the pane you were last in), now ${pct}%`;
+  // Each Zoom button says its pane and size ("Zoom the text, 120%"), its face the percent.
+  function updateZoomButtons() {
+    for (const [pane, b] of Object.entries(zoomButtons)) {
+      const pct = zoom[pane], where = pane === 'preview' ? 'the preview' : 'the text';
+      b.querySelector('.di-zoom-pct').textContent = pct + '%';
+      b.setAttribute('aria-label', `Zoom ${where}, ${pct}%`);
+      // Pages always fit the preview's width, so there is nothing for its Zoom to do there.
+      b.disabled = pane === 'preview' && root.dataset.pageView === 'pages';
+      b.title = b.disabled ? 'Pages fit the width of the preview' : `Zoom ${where}, now ${pct}%`;
+    }
   }
   applyZoom();
   function zoomPane() {
@@ -3191,12 +3270,11 @@ export function mountEditor(root, options = {}) {
     if (layout === 'write') return 'text';
     if (layout === 'preview') return 'preview';
     const a = document.activeElement;
-    if (sourceFocused() || writePane.contains(a)) return 'text';
-    if (readPane.contains(a)) return 'preview';
+    if (sourceFocused() || writeSide.contains(a)) return 'text';
+    if (readSide.contains(a)) return 'preview';
     return pointerPane || lastPane || 'text';
   }
-  // The view row's Zoom acts on the pane that last had focus (focus is on the button by then), never the one the
-  // pointer passed over on its way to the button or its menu; a layout with one pane, that one.
+  // Zoom asked for without its button (the command palette): the pane that last had focus; a layout with one pane, that one.
   function rowZoomPane() {
     const layout = root.dataset.layout;
     return layout === 'write' ? 'text' : layout === 'preview' ? 'preview' : lastPane || 'text';
@@ -3219,7 +3297,7 @@ export function mountEditor(root, options = {}) {
   // ---------- The view row's menu buttons: Zoom and Arrangement ----------
   // Each opens a menu below it, as Align's does (the WAI-ARIA menu button pattern): Up, Down, Home, End, and a letter
   // move; Enter, Space, or a click chooses; Escape goes back to the button; Tab leaves. `entries`: `{ label, run,
-  // checked? }` (checked: a radio, drawn checked or not) or `'separator'`.
+  // checked?, about? }` (checked: a radio, drawn checked or not; about: its tooltip) or `'separator'`.
   let rowPop = null;
   const outsideRowMenu = e => { if (rowPop && !rowPop.menu.contains(e.target) && !rowPop.button.contains(e.target)) closeRowMenu(false); };
   const dropRowMenu = () => closeRowMenu(false);
@@ -3237,7 +3315,7 @@ export function mountEditor(root, options = {}) {
     const runs = [];
     const menu = el('div', { class: 'di-menu di-context-menu di-row-menu', role: 'menu', tabindex: '-1', 'aria-label': label },
       entries.map(x => (x === 'separator' ? sep() : el('button', { type: 'button', tabindex: '-1', 'data-i': String(runs.push(x.run) - 1),
-        role: x.checked == null ? 'menuitem' : 'menuitemradio', ...(x.checked != null && { 'aria-checked': String(!!x.checked) }) },
+        role: x.checked == null ? 'menuitem' : 'menuitemradio', ...(x.checked != null && { 'aria-checked': String(!!x.checked) }), ...(x.about && { title: x.about }) },
       [el('span', { text: x.label }), x.key && el('kbd', { class: 'di-key', text: x.key, 'aria-hidden': 'true' })].filter(Boolean)))));
     root.append(menu);
     rowPop = { menu, button };
@@ -3273,12 +3351,12 @@ export function mountEditor(root, options = {}) {
     hold(window, 'resize', dropRowMenu); hold(window, 'blur', dropRowMenu);
   }
   // Zoom: in and out a step, each size from 80% to 200% (the pane's own checked), and back to 100%. The pane is
-  // chosen when the menu opens (the one with focus before the button, or the last one), and stays that one.
-  function openZoomMenu(last) {
-    const pane = rowZoomPane(), now = zoom[pane];
+  // the button's own.
+  function openZoomMenu(last, pane = rowZoomPane()) {
+    const now = zoom[pane];
     const sizes = [];
     for (let p = ZOOM_MIN; p <= ZOOM_MAX; p += ZOOM_STEP) sizes.push({ label: p + '%', checked: p === now, run: () => zoomTo(p, pane) });
-    openRowMenu(zoomButton, pane === 'preview' ? 'Zoom the preview' : 'Zoom the text', [
+    openRowMenu(zoomButtons[pane], pane === 'preview' ? 'Zoom the preview' : 'Zoom the text', [
       { label: 'Zoom in', key: keyName('+'), run: () => zoomBy(1, pane) }, { label: 'Zoom out', key: keyName('−'), run: () => zoomBy(-1, pane) }, 'separator',
       ...sizes, 'separator', { label: 'Reset to 100%', key: keyName('0'), run: () => zoomBy(0, pane) }], last);
   }
@@ -4543,6 +4621,7 @@ export function mountEditor(root, options = {}) {
     sheetsEl.replaceChildren(...stageEl.children);
     pagesDrawn = r;
     fitPages();
+    showPaper();
     readPane.scrollTop = keep;
     const n = r.pages.length;
     pagesCount.textContent = `${n} page${n === 1 ? '' : 's'} · ${r.setup.size}${r.sections.length > 1 ? ` · ${r.sections.length} sections` : ''}`;
@@ -4558,6 +4637,28 @@ export function mountEditor(root, options = {}) {
     pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';
   }
   if (window.ResizeObserver) { const fit = new ResizeObserver(() => { if (pageView === 'pages') fitPages(); }); fit.observe(readPane); cleanups.push(() => fit.disconnect()); }
+  // The paper in the preview's bar: its name now, and a menu of Document settings' own choices for Paper size. Choosing
+  // one is Save in that dialog with only the paper changed (saveDocument), so the same key, events, and layers.
+  const PAPER_SIZE = SETTINGS.find(s => s.path === 'page.size');
+  // Automatic says so, with the paper it gives here ("Automatic (Letter)"), so it never looks the same as choosing Letter.
+  const paperAuto = () => automaticPaper(settings => pageSetup({ ...printSettings(), settings }));
+  function showPaper() {
+    const st = docState(), size = st.settings.page.size === 'auto' ? paperAuto() : pageSetup(printSettings()).size, fixed = !!fields && !st.article.readable;
+    paperName.textContent = size;
+    paperButton.setAttribute('aria-label', `${PAPER_SIZE.label}: ${size}`);
+    paperButton.disabled = fixed;
+    paperButton.title = fixed ? 'This page’s settings are written in a form the editor keeps as it is' : PAPER_SIZE.label;
+  }
+  function openPaperMenu(last) {
+    const now = docSettings().page.size;
+    openRowMenu(paperButton, PAPER_SIZE.label, PAPER_SIZE.choices.map(c => ({ label: c.value === 'auto' ? paperAuto() : c.label, about: c.value === 'auto' ? PAPER_SIZE.hint : '', checked: c.value === now, run: () => setPaper(c.value) })), last);
+  }
+  function setPaper(value) {
+    if (docDraft || value === docSettings().page.size) return;
+    saveDocument(withSetting(fields ? docState().article.value : hostDoc, 'page.size', value));
+    showPaper();
+    announce(`${PAPER_SIZE.label}: ${paperName.textContent}.`);
+  }
   function setPageView(v, quiet) {
     v = PAGE_VIEW.offer.includes(v) ? v : PAGE_VIEW.offer[0];
     const was = pageView;
@@ -4565,9 +4666,10 @@ export function mountEditor(root, options = {}) {
     root.dataset.pageView = v;
     for (const item of viewItems) item.setAttribute('aria-checked', String(item.dataset.view === v));
     showPressed('pages', v === 'pages');
+    updateZoomButtons();
     const pages = v === 'pages';
     preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
-    if (accessBar && pagesEdit) { pagesEdit.hidden = !pages; showAccessBar(); }
+    if (pagesTools) { pagesTools.hidden = !pages; showPaper(); showPreviewBar(); }
     if (pages) { note.hidden = true; pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
     if (!quiet) announce(pages ? 'Layout: pages, as the article prints.' : 'Layout: web, flowing as a site shows it.');
   }
@@ -4583,7 +4685,10 @@ export function mountEditor(root, options = {}) {
     const a = e.target.closest?.('a[href^="#"]');
     if (a) { const t = pagesRoot.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))); if (t) { e.preventDefault(); t.scrollIntoView({ block: 'center' }); } }
   });
-  pagesEdit?.addEventListener('click', () => { openAccessPanel(false); openDocDialog({ focus: 'page.header.left' }); });
+  pagesEdit.addEventListener('click', () => { openDocDialog({ focus: 'page.header.left' }); });
+  pagesMargins.addEventListener('click', () => { openDocDialog({ focus: 'page.margin.top' }); });
+  paperButton.addEventListener('click', () => { if (rowPop?.button === paperButton) closeRowMenu(true); else openPaperMenu(); });
+  paperButton.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openPaperMenu(e.key === 'ArrowUp'); } });
   setPageView(PAGE_VIEW.start, true);
 
   // ---------- Keep the preview with the writing ----------
@@ -5766,7 +5871,7 @@ export function mountEditor(root, options = {}) {
     restoreUploads(given);
     setLayout(pickLayout(OFFERED_LAYOUTS, [store.get('layout'), o.layout, 'split']), true);
     setToolbar(store.get('toolbar') !== '0', true);
-    toolbarStore.get().then(layout => { if (layout) { userToolbar = layout; drawRows(); updateEditButton(); } });
+    toolbarStore.get().then(layout => { if (layout) { userToolbar = layout; drawRows(); showPreviewBar(); updateEditButton(); } });
     if (source.tidy) setTidy(store.get('tidy') !== '0', true);
     setGrammarly(store.get('grammarly') === '1', true);
     if (COMMENTS_ON) { setShowResolved(showResolved, true); setPreviewComments(previewComments, true); }

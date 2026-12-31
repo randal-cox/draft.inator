@@ -164,7 +164,9 @@ export const SETTINGS = [
   // Layout → Pages. The defaults are what printing did before these settings: the paper by the reader's country, the
   // paper's own margins, the title at the upper right from the second page, and the page number at the foot.
   { path: 'page.size', group: 'page', type: 'choice', default: 'auto', label: 'Paper size',
-    choices: [{ value: 'auto', label: 'By country: Letter in the US and Canada, A4 elsewhere' }, { value: 'a4', label: 'A4 (210 × 297 mm)' },
+    // Shown with the paper it gives here, "Automatic (Letter)" (print.js, automaticPaper).
+    hint: 'Automatic is the site’s own paper, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries.',
+    choices: [{ value: 'auto', label: 'Automatic' }, { value: 'a4', label: 'A4 (210 × 297 mm)' },
       { value: 'letter', label: 'Letter (8.5 × 11 in)' }, { value: 'legal', label: 'Legal (8.5 × 14 in)' }, { value: 'a5', label: 'A5 (148 × 210 mm)' }] },
   ...['top', 'right', 'bottom', 'left'].map(side => ({ path: `page.margin.${side}`, group: 'page', type: 'length', default: '', max: 12,
     label: `${side[0].toUpperCase()}${side.slice(1)} margin`, placeholder: 'Paper’s own' })),

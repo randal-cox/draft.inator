@@ -34,7 +34,7 @@ export const ROW_LABELS = Object.freeze({ format: 'Format row', insert: 'Insert 
  * `menuOnly`: never offered as a button (Customize… leaves it out: the header and footer places); `view`: a View
  * command, whose key is read by view-modes.js rather than as a letter in the text; `check`: a menu checkbox; `radio`: a
  * choice among its submenu's, drawn checked or not; `menuButton`: a row button that opens a menu of choices (Align, Zoom,
- * Arrangement); `toggle`: a row button that is on or off (aria-pressed), as its menu item is checked or not.
+ * Arrangement); `preview`: a row button that acts on the preview alone, drawn in the preview's bar; `toggle`: a row button that is on or off (aria-pressed), as its menu item is checked or not.
  * Icons are the editor's, by the command's id (ICONS in editor.js).
  */
 export const COMMAND_DEFS = Object.freeze([
@@ -100,10 +100,10 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'arrangement', label: 'Arrangement', menuButton: true, needs: 'arrangement', view: true, title: 'Arrangement: the text and the preview side by side, stacked, or one alone' },
   // Layout ▸ (Web, Pages) in the menu; in the row, Pages, on or off.
   { id: 'page-layout', label: 'Layout', menuOnly: true, needs: 'pageViews', view: true },
-  { id: 'pages', label: 'Pages view', toggle: true, needs: 'pageViews', view: true, title: 'Pages: the preview as it prints (off: as a web page)' },
-  // Zoom: one control in the row, a menu button showing the size of the pane it acts on (the one with focus, or the
-  // last one that had it), its menu Zoom in, Zoom out, 80% to 200%, and Actual size. In the menu, Zoom ▸.
-  { id: 'zoom', label: 'Zoom', menuButton: true, view: true, title: 'Zoom the text or the preview (the pane you were last in)' },
+  { id: 'pages', label: 'Pages view', toggle: true, needs: 'pageViews', view: true, preview: true, title: 'Pages: the preview as it prints (off: as a web page)' },
+  // Zoom: one choice in the row's layout, drawn as two menu buttons, one over each pane, showing its size; the menu is
+  // Zoom in, Zoom out, 80% to 200%, and Actual size. In the menu, Zoom ▸.
+  { id: 'zoom', label: 'Zoom', menuButton: true, view: true, title: 'Zoom the text, and the preview: a button over each' },
   { id: 'zoom-in', label: 'Zoom in', key: '+', view: true, menuOnly: true },
   { id: 'zoom-out', label: 'Zoom out', key: '−', view: true, menuOnly: true },
   { id: 'zoom-reset', label: 'Actual size', key: '0', view: true, menuOnly: true },
@@ -119,7 +119,7 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'grammarly', label: 'Grammarly', check: true, menuOnly: true, view: true },
   { id: 'show-resolved', label: 'Show resolved comments', check: true, toggle: true, needs: 'comments', view: true,
     title: 'Show resolved comments' },
-  { id: 'preview-comments', label: 'Show comments in preview', check: true, toggle: true, needs: 'comments', view: true,
+  { id: 'preview-comments', label: 'Show comments in preview', check: true, toggle: true, needs: 'comments', view: true, preview: true,
     title: 'Show comments in the preview (off: the preview reads clean)' },
   { id: 'plain', label: 'Plain: just the text', view: true, title: 'Plain: just the text (Escape leaves)' },
   { id: 'proofread', label: 'Proofread: just the prose', view: true, title: 'Proofread: just the prose, for a grammar checker' },
