@@ -2,7 +2,7 @@
 // program's port is left alone, and the branch is never left switched. Each test makes its own small repository.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -95,4 +95,19 @@ test('only a request with the header, to this computer by name, can stop a serve
   assert.equal(await body(port), 'main');
   await send({ 'x-draft-serve': 'stop' });
   assert.equal(await s.ended, 0);
+});
+
+test('text to paste, in what to look for, is on a line of its own and never wrapped; short code is never broken', { skip }, () => {
+  const sh = fs.readFileSync(path.join(here, 'bin/serve'), 'utf8'), fn = /^pr_notes\(\) \{[\s\S]*?^\}$/m.exec(sh)[0];
+  const paste = '{access audience:reviewer}this is reviewer text{access audience:bob}some *stuff* for bob_x_y{access end}';
+  const body = `## Try it\n\n1. In the text, type Randal's example: \`${paste}\`. Then look for **four** chips, and press \`{access end}\` (or \`{access audience:reviewer}\`), as many times as it takes to see \`a b\`.\n2. \`${paste}\`\n\n## Next\n`;
+  const r = spawnSync('bash', ['-c', `${fn}\ncols=60; pr_notes 7`], { input: JSON.stringify({ body }), encoding: 'utf8' });
+  const lines = r.stdout.split('\n');
+  assert.deepEqual(lines.filter(l => l.includes('reviewer text')), [paste, paste], r.stdout + r.stderr);
+  assert.match(lines[1], /^ {2}1\. In the text, type Randal's example:$/);
+  assert.match(lines[3], /^ {5}Then look for four chips/);
+  assert.ok(lines.some(l => l.includes('{access end}') && !l.includes('reviewer text')));
+  assert.ok(lines.some(l => l.includes('{access audience:reviewer}),')), r.stdout);
+  assert.ok(lines.filter(l => l !== paste).every(l => l.length <= 60), r.stdout);
+  assert.doesNotMatch(r.stdout.replace(/\x1b\[\d*m/g, ''), /[\x00-\x09\x0b-\x1f]/, 'nothing hidden is left in');
 });

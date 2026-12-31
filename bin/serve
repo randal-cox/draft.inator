@@ -79,7 +79,9 @@ pr_page() {
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=(JSON.parse(s).body||"").match(/^\s*\**Try page:?\**:?\s*`?(\/[^\s`]*)`?/mi);if(m)process.stdout.write(m[1])}catch(e){}})' 2>/dev/null || true
 }
 # What it says to look for: the bullets under "## Try it" (or "## What to look for"), numbered 1., 2., …, wrapped to
-# the terminal, with Markdown emphasis, backticks, and link addresses taken out. Printed just before the server starts.
+# the terminal, with Markdown emphasis, backticks, and link addresses taken out. Text to paste (a long code span, or one
+# with a brace in it) goes on a line of its own, from the first column and never wrapped, so a copy of it is exactly that
+# text; a shorter code span is never broken across lines. Printed just before the server starts.
 pr_notes() {
   COLUMNS="$cols" PR="$1" node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
@@ -87,10 +89,16 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
   const n=process.env.PR, width=Math.max(40,Math.min(Number(process.env.COLUMNS)||80,100));
   const plain=t=>t.replace(/`([^`]*)`/g,"$1").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/__([^_]+)__/g,"$1")
     .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g,"$1$2").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1");
-  const wrap=(t,first,rest)=>{const out=[];let line=first,empty=true;
+  // Code spans are set aside while the words around them are cleaned and wrapped: a long one as a word of its own
+  // (\x05 and its number), a short one with its spaces and Markdown characters hidden.
+  const hidden=" *_[]`", hide=c=>c.replace(/[ *_[\]]/g,x=>String.fromCharCode(14+hidden.indexOf(x)));
+  const show=l=>l.replace(/[\x0e-\x13]/g,x=>hidden[x.charCodeAt(0)-14]);
+  const wrap=(t,first,rest)=>{const out=[],keep=[];let line=first,empty=true;
+    t=plain(t.replace(/`([^`]+)`(\s*[.,;:](?=\s|$))?/g,(m,c,end,at)=>(c.length>40||(c.length>30&&/[{}]/.test(c)))&&(t[at-1]!=="("||c.length>width-20)?" \x05"+(keep.push(c)-1)+" ":hide(c)+(end||"")));
     for(const w of t.split(/\s+/).filter(Boolean)){
+      if(w[0]==="\x05"){if(!empty||!out.length)out.push(line.trimEnd());out.push(keep[w.slice(1)]);line=rest;empty=true;continue}
       if(!empty&&line.length+1+w.length>width){out.push(line);line=rest+w}else line+=(empty?"":" ")+w;empty=false}
-    out.push(line);return out.join("\n")};
+    if(!empty)out.push(line);return out.map(show).join("\n")};
   const lines=(pr.body||"").replace(/\r/g,"").split("\n");
   const at=lines.findIndex(l=>/^#{2,3}\s*(Try it|What to look for)\b/i.test(l));
   const items=[];
@@ -104,7 +112,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
   // Numbered, so a bullet can be named in chat ("3 looks wrong"); numbers right-aligned, and a wrapped line indented
   // to the text, so 10. and later keep the same column as 1.
   const w=String(items.length).length;
-  items.forEach((i,k)=>{const head="  "+String(k+1).padStart(w)+". ";process.stdout.write(wrap(plain(i),head," ".repeat(head.length))+"\n")});
+  items.forEach((i,k)=>{const head="  "+String(k+1).padStart(w)+". ";process.stdout.write(wrap(i,head," ".repeat(head.length))+"\n")});
 })' 2>/dev/null || true
 }
 notes=""; title=""
