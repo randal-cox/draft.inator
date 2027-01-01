@@ -148,6 +148,31 @@ async function check(name, fn) {
     await p.close();
   });
 
+  await check('Save from the keyboard: ⌘S midway keeps what is done and leaves the page’s own Save alone; with nothing left, Enter saves', async () => {
+    const p = await open(), was = await text(p), mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await tools(p); assert.equal(await dlg(p).locator('.di-anon-midway').isVisible(), false, 'nothing to save yet');
+    await p.keyboard.press('Shift+Enter'); assert.equal(await dlg(p).locator('.di-anon-midway').isVisible(), true);
+    await p.keyboard.press(`${mod}+s`); assert.equal(await dlg(p).count(), 0);
+    const mid = await text(p); assert.notEqual(mid, was); assert.equal(await p.locator('.di-editor').getByRole('button', { name: 'Save', exact: true }).first().isEnabled(), true, 'the page itself is not saved'); assert.equal(await p.locator('dialog[open]').count(), 0);
+    await tools(p); assert.match(await dlg(p).locator('.di-anon-count').innerText(), /^4 of \d+ done/, 'the rest is found again');
+    await p.locator('.di-anon-field input').focus(); await p.keyboard.press(`${mod}+s`); assert.equal(await dlg(p).count(), 0, 'from the words’ box too'); assert.equal(await text(p), mid);
+    await tools(p);
+    for (let i = 0; i < 20 && await card(p).locator('.di-anon-pos').count(); i++) await p.keyboard.press(/Fix all/.test(await card(p).innerText()) ? 'Shift+Enter' : 'Enter');
+    assert.match(await focused(p), /^Save/); assert.equal(await dlg(p).locator('.di-anon-save').evaluate(b => document.getElementById(b.getAttribute('aria-describedby')).textContent), '✓ Nothing left to check.');
+    assert.match(await focused(p), /(Return|Enter)$/);
+    const done = await text(p); await p.keyboard.press('Enter'); assert.equal(await dlg(p).count(), 0); assert.equal(await text(p), done);
+    await p.close();
+  });
+
+  await check('Fix all is there for one place too, so Shift+Enter alone goes through every fix, and the last press saves', async () => {
+    const p = await open('Ada Lovelace ran it, and Ada Lovelace wrote it up with Grace Hopper.\n'), all = () => card(p).getByRole('button', { name: /^Fix all/ });
+    await tools(p); assert.match(await all().innerText(), /^Fix all 2/);
+    await p.keyboard.press('Shift+Enter'); assert.match(await all().innerText(), /^Fix all 1/); assert.equal(await all().getAttribute('aria-keyshortcuts'), 'Shift+Enter');
+    await p.keyboard.press('Shift+Enter'); assert.equal(await card(p).locator('.di-anon-pos').count(), 0);
+    const done = await text(p); await p.keyboard.press('Shift+Enter'); assert.equal(await dlg(p).count(), 0, 'saved'); assert.equal(await text(p), done); assert.doesNotMatch(done.replace(/\{access otherwise\}.*?\{access end\}/g, ''), /Lovelace|Hopper/);
+    await p.close();
+  });
+
   await check('a name in a table’s caption has no fix that can’t work: the others are fixed once, it says why, and the text stays readable', async () => {
     const table = '{table label:tab:a | caption:"Ada Lovelace kept count."}\n| a |\n| - |\n| b |\n{/table}', p = await open(`Ada Lovelace began.\n\n${table}\n\nThen Ada Lovelace stopped.\n`);
     await tools(p);

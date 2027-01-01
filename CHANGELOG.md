@@ -13,6 +13,22 @@
   (`BROWSER=webkit` for WebKit). After Randal tried it: the small page is drawn to one scale, so landscape is wider and
   shorter, with no words under or beside it; and **landscape prints right from Safari**, which ignores a page's paper
   size: drawn pages turn to fill upright paper, and a note says what to choose in the print window where they can't.
+- **Check anonymity: save from the keyboard** (Randal, 1 Jan 2027). ⌘S (Ctrl+S) saves at any time, midway too. When nothing
+  is left, Enter saves; it used to do nothing. Each button's key is now large enough to read, in the words on the
+  writer's own keyboard (⇧ Return, or Shift+Enter). **Fix all** and **OK all** are always there, for one place too, so
+  Shift+Enter alone goes through the whole check, and the last press saves.
+- **Names and topics to keep private** (Randal, 31 Dec 2026). The app can give the editor a list of names and topics that
+  shouldn't be in a page: `mountEditor`'s new `sensitive` (additive; see the data contract), with or without access
+  conditions. Tools → Check anonymity… shows each place first, whichever copy is chosen, and a fix changes the words
+  themselves for everyone, never with an access passage. It finds a name in full, by either part, and by its other
+  names, through accents, possessives, and line breaks, and a topic by its words (`diagnos*`: any ending). A web
+  address with one in it is one finding, the whole address, and **Remove the link** takes a link out and keeps its
+  words. Places where a change could break something, such as a bare address, a tag, or the title, are flagged for the
+  writer to change by hand. A
+  small mark in the preview's bar, beside Previewing, says how many are left. The list and what it matches are written nowhere: an OK for
+  one is kept in `anonymity-ok` with no words. Take back, Cancel, and ⌘Z work for these too. Where a finding has no place
+  in the text to show, Enter now skips it rather than marking it OK. New pure `src/editor/sensitive.js`; demo
+  `?sample=private`; tests: `test/sensitive.test.js` and `test/browser/sensitive.check.cjs`.
 - **Three ways to see the page: Web, Print, and Annotated** (Randal, 1 Jan 2027: "So are we converging on these views?
   Print, Web, Annotated"), in View → Layout and as three buttons over the preview. **Web** flows as before, and a comment
   now shows while its words are pointed at or focused; a click opens it. **Print** is what Pages was, and now as clean as

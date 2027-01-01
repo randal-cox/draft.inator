@@ -665,8 +665,8 @@ the preview, implying it applies to both. It doesn't."). The bar is outside the 
 page and stays put as the page scrolls. In order, it holds:
 
 - the [preview control](#access-conditions-and-the-preview-control) (**Previewing: …**), when the page has something for
-  it, and beside it the marks about the copies ("⚠ 12 to check"), seen without opening it (`.di-access-marks`, where any
-  later mark goes);
+  it, and beside it the marks about the copies ("⚠ 12 to check", "⚠ 3 private words"), seen without opening it
+  (`.di-access-marks`, where any later mark goes). With no access conditions, the private words mark is there by itself;
 - at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Web, Print, and
   Annotated; Page…; Show comments in preview; and a Zoom for the preview. Every one has an icon. The text's Zoom stays over the text.
   Print and Annotated always fit the preview's width, so there the preview's Zoom is grayed out; so is Show comments in
@@ -1182,13 +1182,15 @@ mountEditor(root, {
   | O | **It's OK** | A false alarm, or a risk taken: remembered with the article, privately (below). |
   | S | **Skip** | Goes on; it stays in the list, in red, as skipped. Nothing is remembered once the dialog closes. |
   | T | **Show in text** | Selects the place; **Back to the check**, above the text, goes on from there. |
-  | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. |
+  | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. Always there, for one place too (“Fix all 1”), so Shift+Enter can go all the way. |
   | ⌘Z or Ctrl+Z | | Takes back the last thing done here. |
+  | ⌘S or Ctrl+S | **Save** | At any time, midway too: what is left is found again next time. Not the page's own Save. |
+  | Enter, with nothing left | **Save** | The focus is on it, so the key that fixed the last place finishes. |
 
   Where there is no fix, Enter is Show in text, never It's OK. What is done folds into **Fixed** and **Marked OK**, each
   opened to take one back or look again. **Save** keeps it all; **Cancel** takes back everything done since the check
   opened, fixes and OKs, in one Undo step, and leaves what was typed in the text meanwhile. Escape closes when nothing
-  was done, and otherwise asks for one or the other. Save here is not the page's own Save. A fix on a changed text is refused, and the text checked
+  was done; otherwise the first press asks, and a second is Cancel. A fix on a changed text is refused, and the text checked
   again. A passage that can't be read can't be marked OK.
   **OKs** are kept in the comments' store ([the data contract](data-contract.md#comments-060)), so co-writers see them
   and no copy has them. Each is tied to its words and the words just around it: edits elsewhere, a fix beside it, or a
@@ -1202,6 +1204,22 @@ mountEditor(root, {
   passage, a near miss, or an earlier spelling; when some copy conceals `authors` and no name is known, since the check
   then says so; and when any rule finds something. It is asked as Tools or the command palette opens, never while
   typing. `editor.checkReveals()` opens the check either way.
+  **Names and topics the app asks to keep private** (`sensitive.js`, the
+  [`sensitive`](data-contract.md#names-and-topics-to-keep-private-next-version) option) come first, with or without
+  access conditions. The text is read once as written, every passage included, whichever copy is chosen. **Fix it
+  changes the words themselves, for everyone** (the box says "Everyone reads"), with the app's words or `[withheld]`
+  filled in; it never writes an access passage. A name that is an ordinary word too ("Will") is never fixed or marked
+  OK many at once. In a tag, a file name, math, code, a link's title, a link or footnote label, an HTML
+  comment, or the front matter, it is flagged with no one-key fix. **A web address with one in it is one finding, the
+  whole address**, highlighted and counted once however many it has, with the words that set it off named; part of an
+  address is never changed. Where it is a Markdown link's, **Remove the link** takes the address (and the link's title)
+  out for everyone and keeps the link's words, in one Undo step. It is offered only where the text, read again without
+  the link, has everything else as it was; a bare address, an image's, or one in a tag is changed by hand. A name in the
+  link's words is a finding of its own. Its OK is kept with none of its words. Once something is changed for
+  everyone, the dialog says that earlier versions may still hold the old words. Comments are not looked at: they are in
+  no copy. **A mark of its own** ("⚠ 3 private words") is in the preview's bar, beside the preview control, or without it in an
+  app with no access conditions, and shows only while the page has one. The menu item is on when the page has one, or
+  when the app's list couldn't be read, which the check then says.
 - **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
   out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
   `AccessError`). `renderArticle(text, { access, conditions })` and `printDocument` draw a copy without an editor.
@@ -2220,7 +2238,7 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
   its wording. Without access conditions, a passage is one kept piece, as before.
 - Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
   into a page (no data-contract change).
-- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`, `?sample=anonymity`).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`, `?sample=anonymity`, `?sample=private`).
 
 ## Importing a Word file
 

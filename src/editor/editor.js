@@ -62,6 +62,7 @@ import { codeFinder, codeRanges, numberDocument } from './numbering.js';
 import { findAccess, resolveAccess, hasAccess, accessChips, accessCatalog, accessCopy, accessCopyText, AccessError, concealFor, readerContext, withDocumentValues, addDocumentValue } from './access.js';
 import { accessSummary, hasSummary, readableWording } from './access-summary.js';
 import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
+import { readSensitive, sensitiveFindings, holdsSensitive } from './sensitive.js';
 import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks, putOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
@@ -926,7 +927,9 @@ export function mountEditor(root, options = {}) {
   const cuesItem = TOOLS.cues && cite ? mi('check-cues', 'Check cues…') : null;
   // Access summary… and Check anonymity…, grayed out while the page has nothing for them (refreshReveals).
   const summaryItem = ACCESS_ON && mi('access-summary', 'Access summary…');
-  const revealsItem = ACCESS_ON && mi('reveals', 'Check anonymity…');
+  // Check anonymity… works with no access conditions too, when the app gives names and topics to keep private (`sensitive`).
+  const SENSITIVE_ON = Array.isArray(o.sensitive) || typeof o.sensitive === 'function';
+  const revealsItem = (ACCESS_ON || SENSITIVE_ON) && mi('reveals', 'Check anonymity…');
   // File → Discard changes…: dimmed, like the head's, until something differs from the text as it was opened.
   const discardItem = CLOSE.discard ? mi('discard', REG.get('discard').label, { extra: { disabled: true } }) : null;
   // File → Print with comments…: the drawn pages with their notes, so only where the editor prints those itself.
@@ -1190,10 +1193,15 @@ export function mountEditor(root, options = {}) {
   const accessPicks = el('div', { class: 'di-access-picks' });
   const accessPanel = el('div', { class: 'di-access-panel', id: `di-access-panel-${accessRand}`, role: 'group', 'aria-label': 'Which copy the preview shows', hidden: true },
     [accessPicks, accessWording, accessProblemBox]);
+  // How many of the app's private names and topics are left in the page (`sensitive`).
+  const privateMark = SENSITIVE_ON ? el('button', { type: 'button', class: 'di-private-mark', hidden: true }) : null;
+  privateMark?.addEventListener('click', () => { openAccessPanel(false); openReveals(undefined, true); });
   // The marks beside it, seen without opening the panel: one for each condition with a copy that hides the writers
-  // ("⚠ 12 to check"). Any other mark about the copies goes here too, as a button of its own.
-  const accessMarks = el('div', { class: 'di-access-marks' });
+  // ("⚠ 12 to check"), and the private names and topics. Any other mark about the copies goes here too, as a button of
+  // its own. Where the app has no access conditions, the private mark is in the preview's bar by itself.
+  const accessMarks = el('div', { class: 'di-access-marks' }, ACCESS_ON && privateMark ? [privateMark] : []);
   const accessBar = ACCESS_ON ? el('div', { class: 'di-access-bar' }, [accessToggle, accessMarks, accessTrouble, accessPanel]) : null;
+  const privateBar = privateMark && !accessBar ? el('div', { class: 'di-access-marks', hidden: true }, [privateMark]) : null;
   function drawAccessPicks() {
     if (!accessBar) return;
     accessSelects.clear();
@@ -1267,7 +1275,7 @@ export function mountEditor(root, options = {}) {
   readPane.append(pagesBar, pagesHost);
   // The preview's own bar, over its pane and outside it, so it never covers the page: the preview control and its marks,
   // then the preview's buttons. Gone with the preview, or with nothing in it.
-  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, previewTools].filter(Boolean));
+  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, privateBar, previewTools].filter(Boolean));
   function showPreviewBar() {
     previewTools.hidden = COMMENT_ONLY || !previewRow.childElementCount || root.classList.contains('di-no-toolbar');
     previewBar.hidden = [...previewBar.children].every(x => x.hidden);
@@ -2564,20 +2572,32 @@ export function mountEditor(root, options = {}) {
   // Asked when Tools or the command palette opens, never while typing.
   function refreshReveals() {
     if (!revealsItem) return;
-    syncAccess();
-    summaryItem.disabled = !hasSummary(source.value, ACCESS);
-    summaryItem.title = summaryItem.disabled ? 'No passages for some readers on this page' : '';
-    revealsItem.disabled = !revealsToCheck(source.value, revealOptions());
+    if (summaryItem) {
+      syncAccess();
+      summaryItem.disabled = !hasSummary(source.value, ACCESS);
+      summaryItem.title = summaryItem.disabled ? 'No passages for some readers on this page' : '';
+    }
+    revealsItem.disabled = !(ACCESS_ON && revealsToCheck(source.value, revealOptions())) && !(SENSITIVE_ON && (privateNow().length || sensitiveNow().failed));
     revealsItem.title = revealsItem.disabled ? 'Nothing on this page to check' : '';
   }
+  // The app's names and topics to keep private (`sensitive`), read each time and kept nowhere: not in the page, the
+  // store, a version, or the console. `failed`: the app's function threw, or gave something else; the check says so.
+  function sensitiveNow() {
+    if (!SENSITIVE_ON) return { entries: [], failed: false };
+    try {
+      const list = typeof o.sensitive === 'function' ? o.sensitive() : o.sensitive;
+      return { entries: readSensitive(list), failed: list != null && !Array.isArray(list) };
+    } catch { return { entries: [], failed: true }; }
+  }
+  const privateNow = () => sensitiveFindings(source.value, sensitiveNow().entries, { frontMatter: fields ? frontMatter : '' });
   // The copies that hide the writers (anonymity.js), read again as a document's own values change the declaration.
   const hidingCopies = () => (ACCESS_ON ? anonymityCopies(ACCESS) : []);
   // Where the comment threads aren't kept apart from the text (comments off), an OK lasts only while the page is open.
   let okHere = {};
   const oksNow = () => (COMMENTS_ON ? readOks(full()) : okHere);
   let anonRun = null, anonBack = null;
-  async function openReveals(wanted) {
-    if (!ACCESS_ON) return;
+  async function openReveals(wanted, first = false) {
+    if (!ACCESS_ON && !SENSITIVE_ON) return;
     const { openAnonymity, newRun } = await import('./anonymity-dialog.js');
     anonBack?.remove(); anonBack = null;
     const copies = hidingCopies();
@@ -2587,10 +2607,10 @@ export function mountEditor(root, options = {}) {
     const at = copies.find(c => c.id === wanted) || (anonRun.copy ? null : previewed);
     if (at && at.id !== anonRun.copy) Object.assign(anonRun, { copy: at.id, at: null });
     // Opened afresh, not by Back to the check: a new run, and Cancel goes back only to here.
-    if (!anonBackTo) { anonRun.skipped.clear(); anonRun.at = null; anonRun.start = null; }
+    if (!anonBackTo || first) { anonRun.skipped.clear(); anonRun.at = null; anonRun.start = null; }
     anonBackTo = false;
     // The app's own findings (`access.findings(copy)`): asked for the copy checked, bound to the text they were made for.
-    const host = typeof ACCESS.findings === 'function' ? async copy => {
+    const host = typeof ACCESS?.findings === 'function' ? async copy => {
       const ctx = { ...viewContext(), ...(copy && { [copy.condition]: copy.value }) }, text = source.value, r = resolveAccess(text, ctx, ACCESS), rev = accessRevision(text, ctx);
       const got = await ACCESS.findings({ text: r.text, context: ctx, revision: rev, conceal: [...r.conceal] });
       const list = hostFindings(got, { segments: r.segments, source: text }, rev).map(f => ({ ...f, id: findingId(text, f, copy?.id) }));
@@ -2600,11 +2620,16 @@ export function mountEditor(root, options = {}) {
     } : null;
     openAnonymity(accessBridge(), {
       copies, host, state: anonRun, viewLabel: viewValues, canFix: !COMMENT_ONLY,
-      check: copy => checkCopy(source.value, copy, viewContext(), revealOptions()),
+      check: copy => {
+        const r = ACCESS_ON ? checkCopy(source.value, copy, viewContext(), revealOptions()) : { findings: [], unnamed: false, hides: false };
+        return { ...r, findings: [...privateNow(), ...r.findings] };
+      },
+      conditions: ACCESS_ON, sensitive: SENSITIVE_ON, listFailed: () => sensitiveNow().failed,
       oks: oksNow,
       setOk: (list, on, copy) => {
         let r;
-        if (COMMENTS_ON) r = commentEdit(t => setOks(t, list, on, { copy: copy?.id, by: normalizeActor(o.actor)?.name || '' }));
+        const { entries, failed } = sensitiveNow();
+        if (COMMENTS_ON) r = commentEdit(t => setOks(t, list, on, { copy: copy?.id, by: normalizeActor(o.actor)?.name || '', hide: words => failed || holdsSensitive(words, entries) }));
         else { okHere = { ...okHere }; for (const f of list) if (on) okHere[f.id] = {}; else delete okHere[f.id]; }
         markAnonymitySoon();
         return r || {};
@@ -2635,14 +2660,25 @@ export function mountEditor(root, options = {}) {
   // The control shows for a page with passages or problems, and one whose writers show.
   function showAccessBar() {
     if (!accessBar) return;
-    const on = accessWanted || anonAny;
+    const on = accessWanted || anonAny || (privateMark && !privateMark.hidden);
     accessBar.hidden = !on;
     if (!on) openAccessPanel(false);
     showPreviewBar();
   }
   function markAnonymitySoon() { clearTimeout(anonTimer); anonTimer = setTimeout(markAnonymity, 400); }
+  function markPrivate() {
+    if (!privateMark) return;
+    const { failed } = sensitiveNow(), oks = oksNow(), list = failed ? [] : privateNow(), left = list.filter(f => !Object.hasOwn(oks, f.id)).length;
+    privateMark.hidden = !failed && !list.length;
+    privateMark.dataset.state = failed || left ? 'left' : 'clear';
+    privateMark.textContent = failed ? '⚠ Private words not checked' : left ? `⚠ ${left} private word${left === 1 ? '' : 's'}` : '✓ Private words checked';
+    privateMark.title = `${failed ? 'The app’s list of names and topics couldn’t be read' : left ? `${left} place${left === 1 ? ' has a name or topic' : 's have names or topics'} the app asks to keep private, whichever copy is previewed` : 'Every name or topic the app asks to keep private is marked OK'}. Click to open Check anonymity.`;
+    privateMark.setAttribute('aria-label', privateMark.title);
+    if (privateBar) { privateBar.hidden = privateMark.hidden; showPreviewBar(); }
+  }
   function markAnonymity() {
     clearTimeout(anonTimer);
+    if (root.isConnected) markPrivate();
     if (!accessBar || !root.isConnected) return;
     const oks = oksNow(), opts = revealOptions(), copies = hidingCopies().map(c => {
       const st = anonymityStatus(source.value, c, viewContext(), opts, oks), app = anonHost.get(c.id), more = app?.text === source.value ? app.list : [];
@@ -2697,7 +2733,7 @@ export function mountEditor(root, options = {}) {
     if (!quiet) announce(`Preview: ${viewLabel()}.`);
   }
   function showAccess(r) {
-    if (!accessBar) return;
+    if (!accessBar) { if (privateMark) markAnonymitySoon(); return; }
     syncAccess();
     accessToggleLabel();
     const problems = r.access || [];
@@ -6100,7 +6136,7 @@ export function mountEditor(root, options = {}) {
      * some or all of them changes the preview; a condition or value the app doesn't declare throws a RangeError. */
     get access() { return ACCESS_ON ? { ...view } : null; },
     set access(v) { if (!ACCESS_ON) throw new RangeError('This editor has no access conditions (the access option).'); setView(v || {}, true); },
-    /** Open Tools → Check anonymity… (with access conditions). */
+    /** Open Tools → Check anonymity… (with access conditions, or names and topics to keep private). */
     checkReveals() { return openReveals(); },
     /**
      * The article on paper, as one HTML document with its print stylesheet inlined (what File → Print… prints): for
