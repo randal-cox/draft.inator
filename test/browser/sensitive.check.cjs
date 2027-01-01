@@ -91,7 +91,7 @@ async function check(name, fn) {
   await check('a word that can be ordinary is done one at a time; a bare address has no one-key fix, and Enter shows the whole of it in the text', async () => {
     const p = await open('Will it hold? Will Sato says Will knows.\n\nSee https://example.org/jun-park/kiln now.\n', '&access=off');
     await start(p);
-    assert.match(await card(p).innerText(), /ordinary word/); assert.equal(await button(p, /Fix all|OK all/).count(), 0);
+    assert.match(await card(p).innerText(), /ordinary word/); assert.match(await card(p).innerText(), /Fix all 1/, 'only this place, though there are three');
     await p.keyboard.press('s'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
     assert.match(await text(p), /^Will it hold\? a friend says a friend knows\./);
     assert.match(await card(p).innerText(), /change or remove it there by hand/); assert.equal(await button(p, /Fix it/).count(), 0);

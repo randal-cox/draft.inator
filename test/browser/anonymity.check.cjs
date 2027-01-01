@@ -164,6 +164,15 @@ async function check(name, fn) {
     await p.close();
   });
 
+  await check('Fix all is there for one place too, so Shift+Enter alone goes through every fix, and the last press saves', async () => {
+    const p = await open('Ada Lovelace ran it, and Ada Lovelace wrote it up with Grace Hopper.\n'), all = () => card(p).getByRole('button', { name: /^Fix all/ });
+    await tools(p); assert.match(await all().innerText(), /^Fix all 2/);
+    await p.keyboard.press('Shift+Enter'); assert.match(await all().innerText(), /^Fix all 1/); assert.equal(await all().getAttribute('aria-keyshortcuts'), 'Shift+Enter');
+    await p.keyboard.press('Shift+Enter'); assert.equal(await card(p).locator('.di-anon-pos').count(), 0);
+    const done = await text(p); await p.keyboard.press('Shift+Enter'); assert.equal(await dlg(p).count(), 0, 'saved'); assert.equal(await text(p), done); assert.doesNotMatch(done.replace(/\{access otherwise\}.*?\{access end\}/g, ''), /Lovelace|Hopper/);
+    await p.close();
+  });
+
   await check('a name in a table’s caption has no fix that can’t work: the others are fixed once, it says why, and the text stays readable', async () => {
     const table = '{table label:tab:a | caption:"Ada Lovelace kept count."}\n| a |\n| - |\n| b |\n{/table}', p = await open(`Ada Lovelace began.\n\n${table}\n\nThen Ada Lovelace stopped.\n`);
     await tools(p);

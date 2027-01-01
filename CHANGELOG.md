@@ -4,7 +4,8 @@
 
 - **Check anonymity: save from the keyboard** (Randal, 1 Jan 2027). ⌘S (Ctrl+S) saves at any time, midway too. When nothing
   is left, Enter saves; it used to do nothing. Each button's key is now large enough to read, in the words on the
-  writer's own keyboard (⇧ Return, or Shift+Enter).
+  writer's own keyboard (⇧ Return, or Shift+Enter). **Fix all** and **OK all** are always there, for one place too, so
+  Shift+Enter alone goes through the whole check, and the last press saves.
 - **Names and topics to keep private** (Randal, 31 Dec 2026). The app can give the editor a list of names and topics that
   shouldn't be in a page: `mountEditor`'s new `sensitive` (additive; see the data contract), with or without access
   conditions. Tools → Check anonymity… shows each place first, whichever copy is chosen, and a fix changes the words

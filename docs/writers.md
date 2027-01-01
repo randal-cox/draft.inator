@@ -677,7 +677,7 @@ this appears.
   to your own sites, and references or footnotes the copy would leave pointing at nothing; your site can add findings of
   its own. It shows one at a time, with what those readers will read instead: **Enter** fixes it and goes on (change the
   words first if you like; everyone else still reads yours), **O** says it's OK, and **S** skips it. **Shift+Enter**
-  fixes the same name everywhere. A bar shows how far along you are, what's left stays
+  fixes the same name everywhere, and works when there is only one place too. A bar shows how far along you are, what's left stays
   in red boxes, and what you've done folds away below, where you can take it back or look again. **Save**, or **⌘S**
   at any time, keeps what you've done, and what's left is found again next time. When nothing is left, **Enter** saves.
   **Cancel**, or Escape twice, undoes everything since you opened it. A name in a table's caption, a figure's details,

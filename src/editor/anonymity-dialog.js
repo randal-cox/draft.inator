@@ -195,12 +195,13 @@ export function openAnonymity(editor, run) {
     const btn = (text, cls, k, keys, act) => { const b = key(el('button', { type: 'button', class: cls }, [text + ' ']), k, keys); b.addEventListener('click', act); return b; };
     const words = () => (input ? input.value : null);
     const fix = canFix && btn(kind === 'spelling' ? 'Rewrite it' : kind === 'unlink' ? 'Remove the link' : 'Fix it', 'di-primary', ENTER, 'Enter', () => doFix([f], words()));
-    const fixMany = canFix && many > 1 && btn(kind === 'unlink' ? `Remove all ${many} links` : `Fix all ${many}`, 'di-quiet', SHIFT + ENTER, 'Shift+Enter', () => doFix(group, words()));
+    // Always there, for one place too: the buttons keep their places, and Shift+Enter goes all the way (Randal, 1 Jan 2027).
+    const fixMany = canFix && btn(kind === 'unlink' ? `Remove all ${many} link${many > 1 ? 's' : ''}` : `Fix all ${many}`, 'di-quiet', SHIFT + ENTER, 'Shift+Enter', () => doFix(group, words()));
     const ok = !mustFix(f) && btn('It’s OK', 'di-quiet', 'O', 'O', () => doOk([f]));
-    const okMany = !mustFix(f) && many > 1 && btn(`OK all ${many}`, 'di-quiet', SHIFT + 'O', 'Shift+O', () => doOk(group));
+    const okMany = !mustFix(f) && btn(`OK all ${many}`, 'di-quiet', SHIFT + 'O', 'Shift+O', () => doOk(group));
     const skip = btn('Skip', 'di-quiet', 'S', 'S', () => { st.skipped.add(f.id); last = { undo: () => { st.skipped.delete(f.id); st.at = f; }, said: 'Back to the one skipped.' }; draw({ focus: true }); say('Skipped.'); });
     const go = f.start >= 0 && btn('Show in text', canFix ? 'di-quiet' : 'di-primary', 'T', 'T', () => { shut(); run.show(f); });
-    input?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) (e.shiftKey && fixMany ? fixMany : fix).click(); } });
+    input?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) (e.shiftKey ? fixMany : fix).click(); } });
     card.replaceChildren(...[el('p', { class: 'di-anon-pos', id: id('pos') }, position(g)), quote, why, field,
       el('div', { class: 'di-anon-actions', role: 'group', 'aria-describedby': `${id('pos')} ${id('why')}` },
         [[fix, fixMany], [ok, okMany], [skip, go]].map(x => x.filter(Boolean)).filter(x => x.length).map(x => el('div', { class: 'di-anon-set' }, x)))].filter(Boolean));

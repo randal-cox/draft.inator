@@ -1175,7 +1175,7 @@ mountEditor(root, {
   | O | **It's OK** | A false alarm, or a risk taken: remembered with the article, privately (below). |
   | S | **Skip** | Goes on; it stays in the list, in red, as skipped. Nothing is remembered once the dialog closes. |
   | T | **Show in text** | Selects the place; **Back to the check**, above the text, goes on from there. |
-  | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. |
+  | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. Always there, for one place too (“Fix all 1”), so Shift+Enter can go all the way. |
   | ⌘Z or Ctrl+Z | | Takes back the last thing done here. |
   | ⌘S or Ctrl+S | **Save** | At any time, midway too: what is left is found again next time. Not the page's own Save. |
   | Enter, with nothing left | **Save** | The focus is on it, so the key that fixed the last place finishes. |
