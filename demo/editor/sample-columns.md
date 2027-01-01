@@ -1,6 +1,6 @@
 # Two columns and a long box
 
-This short note is written to show how Pages layout (View, then Layout, then Pages) fills a section in two columns. The section below starts part way down this page, in two columns, and holds a box too tall for what is left of its first column. The box should go on in the next column, beside where it starts, and only go on to the next page from the last column. Click in the text of the box, or anywhere in the section, and the page preview follows you to the column that holds it.
+This short note shows how Print fills a section in two columns. The section below starts part way down this page, and holds a box too tall for what is left of its first column. The box goes on in the next column, and only then on the next page. Click in its text, and the preview follows you there.
 
 {break section | start:continuous | columns:2}
 
