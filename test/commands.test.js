@@ -227,9 +227,9 @@ test('the view row: the View menu\'s commands, each that can be a button, in the
   assert.deepEqual(FAMILIES, ['view', 'format', 'insert']);
   // Customize toolbar… at the View menu's top level (not in a submenu), and a button at the view row's end.
   assert.equal(show(layoutFor('view', 'menu')),
-    'arrangement page-layout | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy grammarly | show-resolved preview-comments | plain proofread | palette | toolbar toolbar-customize');
-  assert.equal(show(layoutFor('view', 'row')), 'arrangement pages | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy | show-resolved preview-comments | plain proofread | palette | toolbar-customize');
-  assert.deepEqual(defaultToolbarLayout().view, ['arrangement', 'pages', '|', 'zoom', '|', 'focus-mode', '|', 'tidy', '|', 'show-resolved', 'preview-comments', '|', 'plain', 'proofread', '|', 'palette', '|', 'toolbar-customize']);
+    'arrangement page-layout | page-settings | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy grammarly | show-resolved preview-comments | plain proofread | palette | toolbar toolbar-customize');
+  assert.equal(show(layoutFor('view', 'row')), 'arrangement web pages annotated | page-settings | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy | show-resolved preview-comments | plain proofread | palette | toolbar-customize');
+  assert.deepEqual(defaultToolbarLayout().view, ['arrangement', 'web', 'pages', 'annotated', '|', 'page-settings', '|', 'zoom', '|', 'focus-mode', '|', 'tidy', '|', 'show-resolved', 'preview-comments', '|', 'plain', 'proofread', '|', 'palette', '|', 'toolbar-customize']);
   assert.equal(commandDef('toolbar-customize').label, 'Customize toolbar…');
   assert.ok(!commandDef('toolbar-customize').menuOnly, 'Customize toolbar… can be a button (default on), and hidden in Customize toolbar');
   // Zoom is one control (a menu button), its steps never buttons of their own; Focus mode a toggle with its key.
@@ -240,7 +240,7 @@ test('the view row: the View menu\'s commands, each that can be a button, in the
   // Every View command is `view`: its key is never read as a letter in the text.
   for (const x of familyCommands('view')) assert.ok(commandDef(x.id).view, x.id);
   // What the editor doesn't offer is left out of both (no Tidy view, no comments, one arrangement, one page view).
-  const has = id => !['tidy', 'show-resolved', 'preview-comments', 'arrangement', 'page-layout', 'pages'].includes(id);
+  const has = id => !['tidy', 'show-resolved', 'preview-comments', 'arrangement', 'page-layout', 'web', 'pages', 'annotated', 'page-settings'].includes(id);
   assert.equal(show(layoutFor('view', 'row', { has })), 'zoom[zoom-in zoom-out zoom-reset] | focus-mode | plain proofread | palette | toolbar-customize');
   // Editable like the other rows, and a layout stored before the view row existed shows its defaults.
   assert.deepEqual(normalizeToolbarLayout({ view: ['palette', '|', 'focus-mode', 'zoom-in', 'toolbar', 'nope'] }).view, ['palette', '|', 'focus-mode']);
@@ -265,9 +265,9 @@ test('guard: every View command that can be a button is in the view row and in C
     assert.ok(shown.has(x.id), `${x.id} in the view row by default`);
     assert.ok(choices.some(c => c.id === x.id && c.shown), `${x.id} in Customize…`);
   }
-  // Every View menu command is on the menu, and each button-able one on the row, except Pages (the menu's Layout ▸).
+  // Every View menu command is on the menu, and each button-able one on the row, except the three views (the menu's Layout ▸).
   const inMenu = new Set(layoutFor('view', 'menu').flatMap(g => g.items.flatMap(i => [i.id, ...(i.submenu || [])])));
-  for (const x of familyCommands('view')) if (x.id !== 'pages') assert.ok(inMenu.has(x.id), `${x.id} in the View menu`);
+  for (const x of familyCommands('view')) if (!['web', 'pages', 'annotated'].includes(x.id)) assert.ok(inMenu.has(x.id), `${x.id} in the View menu`);
   assert.deepEqual(compareSurfaces(layoutFor('view', 'menu'), layoutFor('view', 'row')), [], 'the row in the menu\'s order and groups');
   // editor.js has no View item of the registry's written by hand (the arrangements and page views are drawn from the host's).
   const src = fs.readFileSync(new URL('../src/editor/editor.js', import.meta.url), 'utf8');

@@ -9,28 +9,29 @@ The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a t
 Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
 the toolbar (#163) and Revert (#168) merged before 0.6.0 and are in it. The older sections further down hold the detail and history.
 
-### 0.6.1 · "Smoothing"
+### 0.6.1 · "Smoothing" (goes out with 0.7)
 
-Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
+Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed. There is no 0.6.1 release: this is
+part of 0.7 (Randal, 31 Dec 2026).
 
 - [x] Revert to last save and to a named version (#168).
 - [x] Toolbar and menus from one definition, with Customize toolbar (#163).
-- [ ] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
-- [ ] Status line options, with "kept in this browser" off where hosts save.
-- [ ] The logo, `{✒}` (#166).
-- [ ] Zoom and focus mode.
+- [x] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
+- [x] Status line options (#176), with "kept in this browser" off where hosts save.
+- [x] The logo, `{✒}` (#166), on the website (#223).
+- [x] Zoom and focus mode (#176).
 - [ ] Page orientation per section.
 - [ ] Column gap, divider line, and balancing.
 - [ ] The `{heading}` running-head token.
 - [x] "Explain this chip" on hover.
 - [x] The command palette.
-- [ ] Google Docs import, round two, if it merges soon; it is also the seed of 0.8 (#162, #167).
+- [x] Google Docs import, round two; it is also the seed of 0.8 (#162, #167).
 
 ### 0.7 · "Who sees what"
 
 The audience and grammar decisions that hosts are waiting on.
 
-- [ ] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
+- [x] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
       its OKs kept with the article. When draft.inator goes multilingual, its phrases, headings, and suggested words
       need rules for each language (Randal, 31 Dec 2026): they are English only.
 - [x] Access summary: Tools → Access summary… shows who reads which words, passage by passage, with what can't be read
@@ -39,12 +40,19 @@ The audience and grammar decisions that hosts are waiting on.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
+- [ ] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). Today: Letter, A4, Legal, and
+      A5, upright only. It adds to the data contract.
+- [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
+      page in Print and on paper, as Google Docs has.
 
 ### 0.8 · "In and out"
 
 Import and export.
 
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
+- [ ] A Google Doc's comments and version history (Randal, 1 Jan 2027: "powerful for proving who contributed"; #194).
+      Comments come with who said what and when. Google gives other apps only some of the versions it keeps, each with the last
+      person to change it, so the gaps are shown and nobody is credited by guessing.
 - [ ] DOCX import.
 - [ ] PDF import.
 - [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
@@ -92,6 +100,10 @@ Stable promises and help, so other apps can rely on draft.
 - [ ] The compact editor for small text boxes: "draft everywhere" (#165).
 - [ ] The test matrix: Safari, Firefox, a real screen reader, and a 60-page document.
 - [ ] Theming tokens and the shared inator look.
+- [ ] Toolbar sets for different writers (Randal, 1 Jan 2027), from a few buttons to all of them. The app picks the one a
+      writer starts with; the writer can pick another in Customize toolbar. Every command stays in the menus.
+- [ ] An interface review (Randal, 1 Jan 2027): critics go through every screen for things that are hidden, unclear, or in
+      the wrong place, then a few people do the same by hand.
 
 ### Next phase (after 1.0)
 
