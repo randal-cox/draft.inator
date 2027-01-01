@@ -2265,7 +2265,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-access-dialog .di-access-out-note { margin: .3rem 0 0; }
 .di-access-dialog output[hidden] { display: none; }
 /* Check anonymity (anonymity-dialog.js): one place at a time, what is done folded under it. */
-.di-editor dialog.di-dialog.di-anon { width: min(47rem, calc(100vw - 32px)); max-width: none; }
+.di-editor dialog.di-dialog.di-anon { width: min(53rem, calc(100vw - 32px)); max-width: none; }
 .di-anon-head { margin: 0 0 .7rem; color: var(--di-muted); }
 .di-anon-pick { display: flex; align-items: center; gap: .6rem; margin: 0 0 .5rem; }
 .di-anon-card { border: 1px solid var(--di-line); border-radius: 10px; padding: .8rem 1rem 1rem; }
@@ -2299,9 +2299,9 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-anon-set { display: flex; flex-wrap: wrap; gap: .5rem; }
 .di-anon-set + .di-anon-set { border-left: 1px solid var(--di-line); padding-left: 1rem; }
 @media (max-width: 48rem) { .di-anon-set + .di-anon-set { border-left: 0; padding-left: 0; } }
-.di-anon-actions kbd { font: 600 .75em/1 var(--di-sans, system-ui, sans-serif); opacity: .75; margin-left: .25em; }
+.di-anon kbd { display: inline-block; margin-left: .35em; padding: .2em .4em; border: 1px solid currentColor; border-radius: 4px; font: 600 .8125rem/1 var(--di-sans, system-ui, sans-serif); white-space: nowrap; }
+.di-anon .di-anon-midway { flex: 1 1 14rem; margin: 0; align-self: center; }
 .di-anon-done { font-size: 1.15rem; font-weight: 600; }
-.di-anon-done:focus { outline: none; }
 .di-anon-clear, .di-editor :is(.di-anon-mark, .di-private-mark)[data-state=clear] { color: var(--di-ok-ink); }
 .di-anon-alert { color: var(--di-warn-ink); font-weight: 600; }
 .di-anon-card .di-anon-done + .hint, .di-anon-alert + .di-anon-done { margin-top: .4rem; }

@@ -1177,11 +1177,13 @@ mountEditor(root, {
   | T | **Show in text** | Selects the place; **Back to the check**, above the text, goes on from there. |
   | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. |
   | ⌘Z or Ctrl+Z | | Takes back the last thing done here. |
+  | ⌘S or Ctrl+S | **Save** | At any time, midway too: what is left is found again next time. Not the page's own Save. |
+  | Enter, with nothing left | **Save** | The focus is on it, so the key that fixed the last place finishes. |
 
   Where there is no fix, Enter is Show in text, never It's OK. What is done folds into **Fixed** and **Marked OK**, each
   opened to take one back or look again. **Save** keeps it all; **Cancel** takes back everything done since the check
   opened, fixes and OKs, in one Undo step, and leaves what was typed in the text meanwhile. Escape closes when nothing
-  was done; otherwise the first press asks, and a second is Cancel. Save here is not the page's own Save. A fix on a changed text is refused, and the text checked
+  was done; otherwise the first press asks, and a second is Cancel. A fix on a changed text is refused, and the text checked
   again. A passage that can't be read can't be marked OK.
   **OKs** are kept in the comments' store ([the data contract](data-contract.md#comments-060)), so co-writers see them
   and no copy has them. Each is tied to its words and the words just around it: edits elsewhere, a fix beside it, or a

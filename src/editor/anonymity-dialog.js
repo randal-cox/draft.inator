@@ -2,12 +2,15 @@
 // CRANKING through this stuff"). Each place is shown in its sentence with what the copy's readers will read instead,
 // filled in: Enter fixes it and goes on, O marks it OK, S skips it, and a name found many times can be done in one
 // press. What is left stays in red boxes, with how far along it is; what is done folds away, where each can be taken
-// back or looked at again. Save keeps it all, Cancel puts everything back as it was. Nothing changes until the writer chooses (CLAUDE.md: nothing guessed silently). What is found, and what a fix writes, is anonymity.js.
+// back or looked at again. Save (⌘S, at any time) keeps it all, and once nothing is left Enter is Save; Cancel puts everything back as it was. Nothing changes until the writer chooses (CLAUDE.md: nothing guessed silently). What is found, and what a fix writes, is anonymity.js.
 // A <dialog class="di-dialog"> like the editor's others, so it can be moved; no inline handlers.
 import { isSensitive } from './sensitive.js';
 import { RULE_NAMES, mustFix, around, suggested, withWords, fixAll, follow, locateEdit, span, undoLog } from './anonymity.js';
 
 let ids = 0;
+// The keys as the writer's own keyboard has them.
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
+const ENTER = MAC ? 'Return' : 'Enter', SHIFT = MAC ? '⇧ ' : 'Shift+', SAVE_KEY = MAC ? '⌘S' : 'Ctrl+S';
 const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const short = (t, n = 70) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 // A place's words for a list: a heading without its #, a link's words alone.
@@ -48,7 +51,8 @@ export function openAnonymity(editor, run) {
   const hostNote = el('p', { class: 'hint', 'aria-live': 'polite' });
   const folds = el('div', { class: 'di-anon-folds' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel', title: 'Undo everything done here since it opened' });
-  const save = el('button', { type: 'button', class: 'di-quiet di-anon-save', text: 'Save', title: 'Keep what was done here' });
+  const save = key(el('button', { type: 'button', class: 'di-quiet di-anon-save', title: 'Keep what was done here' }, ['Save ']), SAVE_KEY, MAC ? 'Meta+S' : 'Control+S');
+  const midway = el('p', { class: 'hint di-anon-midway', text: 'You can save now. What’s left is found again next time.', hidden: true });
   const keepNote = el('p', { class: 'di-anon-keep', role: 'status' });
   // Said for as long as a private name or topic replaced here stands: this page's older versions are not this page.
   const oldNote = el('p', { class: 'hint di-anon-old', role: 'status' });
@@ -59,7 +63,7 @@ export function openAnonymity(editor, run) {
   const dialog = el('dialog', { class: 'di-dialog di-anon', 'aria-labelledby': id('title'), 'aria-describedby': id('head') }, [
     el('h2', { id: id('title'), text: 'Check anonymity' }),
     pick && el('p', { class: 'di-anon-pick' }, [el('label', { for: pick.id, text: 'Copy' }), pick]),
-    head, progress, card, said, hostNote, todo, folds, oldNote, keepNote, el('div', { class: 'di-actions' }, [cancel, save])].filter(Boolean));
+    head, progress, card, said, hostNote, todo, folds, oldNote, keepNote, el('div', { class: 'di-actions' }, [midway, cancel, save])].filter(Boolean));
   editor.root.append(dialog);
 
   let copy = run.copies.find(c => c.id === st.copy) || run.copies[0] || null;
@@ -144,6 +148,8 @@ export function openAnonymity(editor, run) {
     barLabel.textContent = left ? `${done} of ${done + left} done · ${left} left` : `All ${done} done`;
     bar.max = done + left || 1; bar.value = done;
     card.classList.toggle('di-anon-open', !!now);
+    midway.hidden = !(left && done);
+    save.querySelector('kbd').textContent = left ? SAVE_KEY : ENTER;   // with nothing left, the focus is on it
     for (const [c, on] of [['di-primary', !left && done > 0], ['di-quiet', left || !done]]) save.classList.toggle(c, !!on);
   }
   // What else is left, each its own red box, the same words together: click one to do it now. Skipped ones stay here.
@@ -168,7 +174,7 @@ export function openAnonymity(editor, run) {
       const parts = [];
       if (g.unnamed) parts.push(el('p', { class: 'di-anon-alert', text: 'No writer’s name is known, so names weren’t looked for. Fill in the page’s author, then check again.' }));
       const doneText = g.skipped.length ? `${count(g.skipped.length, 'place')} skipped.` : g.unnamed ? 'Nothing else to check.' : run.listFailed?.() ? 'Nothing else found.' : copy || run.sensitive ? 'Nothing left to check.' : 'Nothing found.';
-      parts.push(el('p', { class: 'di-anon-done' + (g.skipped.length || g.unnamed ? '' : ' di-anon-clear'), tabindex: '-1' }, [g.skipped.length || g.unnamed || run.listFailed?.() ? null : copy || run.sensitive ? el('span', { 'aria-hidden': 'true', text: '✓ ' }) : null, doneText].filter(Boolean)));
+      parts.push(el('p', { class: 'di-anon-done' + (g.skipped.length || g.unnamed ? '' : ' di-anon-clear'), id: id('done') }, [g.skipped.length || g.unnamed || run.listFailed?.() ? null : copy || run.sensitive ? el('span', { 'aria-hidden': 'true', text: '✓ ' }) : null, doneText].filter(Boolean)));
       if (g.skipped.length) {
         const again = el('button', { type: 'button', class: 'di-primary', text: 'Go through them' });
         again.addEventListener('click', () => { st.skipped.clear(); st.at = null; draw({ focus: true }); });
@@ -188,10 +194,10 @@ export function openAnonymity(editor, run) {
       el('span', { class: 'hint', text: forAll ? 'This changes the words themselves, for everyone, in every copy.' : 'Everyone else reads what’s there now.' })]);
     const btn = (text, cls, k, keys, act) => { const b = key(el('button', { type: 'button', class: cls }, [text + ' ']), k, keys); b.addEventListener('click', act); return b; };
     const words = () => (input ? input.value : null);
-    const fix = canFix && btn(kind === 'spelling' ? 'Rewrite it' : kind === 'unlink' ? 'Remove the link' : 'Fix it', 'di-primary', '⏎', 'Enter', () => doFix([f], words()));
-    const fixMany = canFix && many > 1 && btn(kind === 'unlink' ? `Remove all ${many} links` : `Fix all ${many}`, 'di-quiet', '⇧⏎', 'Shift+Enter', () => doFix(group, words()));
+    const fix = canFix && btn(kind === 'spelling' ? 'Rewrite it' : kind === 'unlink' ? 'Remove the link' : 'Fix it', 'di-primary', ENTER, 'Enter', () => doFix([f], words()));
+    const fixMany = canFix && many > 1 && btn(kind === 'unlink' ? `Remove all ${many} links` : `Fix all ${many}`, 'di-quiet', SHIFT + ENTER, 'Shift+Enter', () => doFix(group, words()));
     const ok = !mustFix(f) && btn('It’s OK', 'di-quiet', 'O', 'O', () => doOk([f]));
-    const okMany = !mustFix(f) && many > 1 && btn(`OK all ${many}`, 'di-quiet', '⇧O', 'Shift+O', () => doOk(group));
+    const okMany = !mustFix(f) && many > 1 && btn(`OK all ${many}`, 'di-quiet', SHIFT + 'O', 'Shift+O', () => doOk(group));
     const skip = btn('Skip', 'di-quiet', 'S', 'S', () => { st.skipped.add(f.id); last = { undo: () => { st.skipped.delete(f.id); st.at = f; }, said: 'Back to the one skipped.' }; draw({ focus: true }); say('Skipped.'); });
     const go = f.start >= 0 && btn('Show in text', canFix ? 'di-quiet' : 'di-primary', 'T', 'T', () => { shut(); run.show(f); });
     input?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) (e.shiftKey && fixMany ? fixMany : fix).click(); } });
@@ -200,8 +206,11 @@ export function openAnonymity(editor, run) {
         [[fix, fixMany], [ok, okMany], [skip, go]].map(x => x.filter(Boolean)).filter(x => x.length).map(x => el('div', { class: 'di-anon-set' }, x)))].filter(Boolean));
   }
   // Enter goes on: on Fix it, or, where there is no fix, on Show in text (never on It's OK, so a run of Enters can
-  // not wave through something unread).
-  function focusCard() { (card.querySelector('.di-primary') || card.querySelector('.di-anon-actions [aria-keyshortcuts=S]') || card.querySelector('.di-anon-actions button') || card.querySelector('.di-anon-done') || save).focus(); }
+  // not wave through something unread). With nothing left, on Save: the same key finishes (Randal, 1 Jan 2027).
+  function focusCard() {
+    if (now) save.removeAttribute('aria-describedby'); else save.setAttribute('aria-describedby', id('done'));
+    (card.querySelector('.di-primary') || card.querySelector('.di-anon-actions [aria-keyshortcuts=S]') || card.querySelector('.di-anon-actions button') || save).focus();
+  }
 
   function doFix(list, words) {
     sync();
@@ -311,6 +320,8 @@ export function openAnonymity(editor, run) {
       const l = last; last = null; l.undo(); draw({ focus: true }); say(l.said);
       return;
     }
+    // Save, midway too. The page's own ⌘S never hears it.
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) save.click(); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.repeat) { if (e.key === 'Enter') e.preventDefault(); return; }
     const want = e.key === 'Enter' ? (e.shiftKey ? 'Shift+Enter' : null) : /^[ost]$/i.test(e.key) ? (e.shiftKey ? 'Shift+' : '') + e.key.toUpperCase() : null;
