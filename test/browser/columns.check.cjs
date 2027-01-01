@@ -77,6 +77,32 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
     assert.match(s[0], /^(min\(|calc\()?1cm|^37\.79|^min\(37\.79/); assert.deepEqual(s.slice(1), ['solid', 0]);
     await q.close();
   });
+  await check('Return saves after a click on the line’s checkbox or beside it, never while held down; no ring round the dialog', async () => {
+    for (const where of ['label', 'beside']) {
+      await set(TEXT, 'pages');
+      const d = await openBreak(), line = () => page.evaluate(() => /\{break section[^}]*divider:yes/.test(window.draftEditor.text));
+      await d.getByText('A line between the columns').click();
+      if (where === 'beside') await d.locator('.di-actions').click({ position: { x: 200, y: 5 } });
+      assert.notEqual(await d.evaluate(x => { x.focus(); return getComputedStyle(x).outlineStyle; }), 'auto');
+      await d.evaluate(x => x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })));
+      assert.ok(await d.isVisible(), 'held down: still open');
+      await page.keyboard.press('Enter'); await d.waitFor({ state: 'detached' }); assert.ok(await line(), where);
+    }
+  });
+  await check('the line is drawn on a high-resolution screen with the page shown small, in Print and Annotated', async () => {
+    const sharp = await (await browser.newContext({ viewport: { width: 1100, height: 1000 }, deviceScaleFactor: 2 })).newPage();
+    await sharp.goto(BASE + '?sample=columns'); await sharp.waitForFunction(() => window.draftEditor); await sharp.evaluate(() => window.draftEditor.ready);
+    for (const view of ['pages', 'annotated']) {
+      const at = await sharp.evaluate(async v => {
+        const e = window.draftEditor; e.text = e.text.replace(/columns:2[^}]*/, 'columns:2 | gap:8mm | divider:yes'); e.pageView = v; await new Promise(r => setTimeout(r, 1200));
+        const d = document.querySelector('.di-pages').shadowRoot.querySelector('.di-columns'); d.scrollIntoView(); const r = d.getBoundingClientRect(); return { x: r.x + r.width / 2 - 3, y: Math.max(r.y + 20, 300) };
+      }, view);
+      const png = (await sharp.screenshot({ clip: { ...at, width: 6, height: 10 } })).toString('base64');
+      const contrast = await sharp.evaluate(async u => { const i = new Image(); i.src = 'data:image/png;base64,' + u; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const k = c.getContext('2d'); k.drawImage(i, 0, 0); const a = [...k.getImageData(0, 8, i.width, 1).data].filter((_, n) => n % 4 === 0); return Math.max(...a) - Math.min(...a); }, png);
+      assert.ok(contrast > 40, `${view}: contrast ${contrast}`);
+    }
+    await sharp.close();
+  });
   await check('no errors, and nothing refused by the Content Security Policy', async () => assert.deepEqual(errors, []));
   await browser.close();
   console.log(`\n${failed ? failed + ' failed' : 'all passed'}`); process.exit(failed ? 1 : 0);

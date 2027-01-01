@@ -51,13 +51,15 @@ export function applyColumnGaps(root) {
   return n;
 }
 
+// The line is a whole pixel: Safari draws none at all for half a one on a page shown smaller than life. On paper,
+// print-columns.js draws its own, half a point.
 /** Rules for the gaps and dividers an article uses, under `scope`; '' when it uses none. */
 export function columnStyleCSS(html, scope = '.di-paper') {
   const rules = new Set(), s = String(html ?? '');
   for (const [tag, n] of s.matchAll(/<div class="di-columns di-columns-([2-6])\b[^>]*>/g)) {
     const gap = /\sdata-di-column-gap="([^"]*)"/.exec(tag)?.[1];
     if (validGap(gap)) rules.add(`${scope} .di-columns-${n}[data-di-column-gap="${gap}"] { column-gap: ${gapValue(gap, +n)}; }`);
-    if (/^[^>]*class="[^"]*\bdi-columns-divider\b/.test(tag)) rules.add(`${scope} .di-columns-divider { column-rule: .5pt solid #777; }`);
+    if (/^[^>]*class="[^"]*\bdi-columns-divider\b/.test(tag)) rules.add(`${scope} .di-columns-divider { column-rule: 1px solid #777; }`);
   }
   return [...rules].join('\n');
 }

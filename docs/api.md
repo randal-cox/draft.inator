@@ -1045,6 +1045,7 @@ Exported for tests; open them through the editor, not directly.
 | `edit-menu.js` | `EDIT_ITEMS`, `resolveEditMenu`, `riskyPattern`, `compileFind`, `findRegExp`, `searchText`, `findAll`, `expandReplacement`, `RANGE_NAMES`, `placeMatches`, `nextMatch`, `findStatus`, `matchLines`, `replaceMatches`, `replaceSummary`, `findShortcut` |
 | `find-dialog.js` | `createFindDialog` |
 | `find-highlight.js` | `textareaHighlighter`, `previewHighlighter` |
+| `dialog-return.js` | `returnButton`, `watchReturn`: Return presses a dialog's main button from anywhere in it that has no other use for Return (Safari leaves the focus on the dialog after a click) |
 | `floating.js` | `NUDGE`, `clampPosition`, `nudgePosition`, `movable`, `RESIZE`, `clampSize`, `nudgeSize`, `edgeAt`, `sizeKey`, `readSize`, `writeSize`, `resizable`, `dialogKey`, `makeDialogMovable`, `watchDialogs` (returns a function that stops watching), `releaseFloating(root)` (takes away the window resize listeners `movable` and `resizable` left for panels inside `root`, for `editor.destroy()`) |
 | `inline-wrap.js` | `inlineWrap(value, start, end, before, after, placeholder)` (where Bold, Italic, Strikethrough, Underline, Superscript, and Subscript put their markers: `{ start, end, text, select }`, one replacement around the words chosen, leaving spaces at the selection's ends and a heading's `# ` outside) |
 | `list-select.js` | `headerState`, `cycleSelectAll`, `rangeSelect`, `listFooter`, `PAGE_SIZES`, `DEFAULT_PAGE_SIZE`, `pageOf`, `pageWith` |

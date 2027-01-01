@@ -190,7 +190,7 @@ test('gap: and divider: on a section with columns: read, drawn, written back as 
   assert.doesNotMatch(both, /style=/);
   assert.match(html('{break section | columns:2 | gap:wide}'), /<div class="di-columns di-columns-2">/);
   assert.doesNotMatch(html('{break section | gap:1cm | divider:yes}'), /di-columns|1cm|line between/, 'no columns, nothing to set apart');
-  assert.equal(columnStyleCSS(both), '.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }\n.di-paper .di-columns-divider { column-rule: .5pt solid #777; }');
+  assert.equal(columnStyleCSS(both), '.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }\n.di-paper .di-columns-divider { column-rule: 1px solid #777; }');
   assert.equal(columnStyleCSS(html('{break section | columns:3 | gap:0}')), '.di-paper .di-columns-3[data-di-column-gap="0"] { column-gap: min(0px, 16.67%); }');
   assert.equal(columnStyleCSS('<div class="di-columns di-columns-2" data-di-column-gap="1cm; } body { color: red">'), '', 'checked again');
   const plain = html('{break section | columns:2}');
@@ -200,7 +200,7 @@ test('gap: and divider: on a section with columns: read, drawn, written back as 
   const live = both.replace('data-di-column-gap="1cm"', 'data-di-column-gap="1cm" style="column-gap: min(1cm, 25%);"');
   assert.equal(paperArticle(live), paperArticle(both));
   assert.ok(printHTML({ article: live }).includes('.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }'));
-  assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: .5pt solid #777; }'));
+  assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: 1px solid #777; }'));
 });
 
 test('readGap: a number alone gets the unit its writer expects, and the unit is always written', () => {

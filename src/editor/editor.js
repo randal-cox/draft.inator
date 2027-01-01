@@ -47,6 +47,7 @@ import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQue
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs, releaseFloating } from './floating.js';
+import { watchReturn } from './dialog-return.js';
 import { resolveVersions, readOnlyStore, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
@@ -1427,6 +1428,7 @@ export function mountEditor(root, options = {}) {
   root.append(...[!HEAD_IN_MENUS && head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, closeDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   cleanups.push(watchDialogs(root, { announce: msg => announce(msg) }));
+  cleanups.push(watchReturn(root));   // Return presses a dialog's main button from anywhere in it
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 

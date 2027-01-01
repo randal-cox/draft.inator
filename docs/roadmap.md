@@ -46,6 +46,7 @@ A small release about the printed page (Randal, 1 Jan 2027).
 - [ ] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). Today: Letter, A4, Legal, and
       A5, upright only. It adds to the data contract.
 - [x] Column gap and divider line (Randal, 1 Jan 2027).
+- [ ] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
 - [ ] Column balancing.
 - [ ] Page orientation per section.
 - [ ] The `{heading}` running-head token.

@@ -1514,6 +1514,8 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor .di-v-notice button { padding: .2rem .6rem; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; font-weight: 600; }
 .di-editor .di-v-notice .di-v-notice-close { border-color: transparent; font-size: 1.1rem; line-height: 1; }
 .di-editor .di-v-notice button:focus-visible { outline: 3px solid var(--di-focus); outline-offset: 2px; }
+/* Safari focuses the dialog itself when a checkbox or the space beside it is clicked: no ring round the whole window. */
+.di-editor dialog:focus { outline: none; }
 /* Every dialog can be moved (floating.js): its title bar is dragged, or arrowed when focused. */
 .di-editor .di-dlg-handle { cursor: move; touch-action: none; user-select: none; }
 .di-editor .di-dlg-handle:focus { outline: none; }
