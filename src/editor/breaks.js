@@ -307,7 +307,7 @@ export function openBreak(editor, found) {
   divBox.addEventListener('change', () => { state.divider = divBox.checked; draw(); });
   const divField = el('div', { class: 'di-break-divider' }, [divBox, el('label', { for: divId, text: 'A line between the columns' })]);
   const first = select('first', 'Headers and footers on it', [{ id: '', label: 'As the section before' }, ...FIRST_PAGE_CHOICES], state.firstPage || '', v => { state.firstPage = v || null; },
-    'For this section’s first page only. The section’s own headers and footers are set in Document settings, Page. “As the section before” goes back to what is set there.');
+    'For this section’s first page only. To give the section a header or footer of its own, use Insert, Header or footer, in the section.');
   const firstBox = makeDisclosure(el, { key: 'break-first-page', label: 'First page', kids: [first.node] });
   const extras = found.options.filter(o => !o.known);
   const kept = extras.length ? el('p', { class: 'hint', text: `Also kept as written: ${extras.map(o => o.raw).join(' | ')}` }) : null;
