@@ -418,20 +418,30 @@ const pastNote = async page => { if (KIND === 'webkit') await page.locator('dial
     assert.match(a5.said, KIND === 'webkit' ? /^Choose A5 paper in the print window/ : /^$/); assert.equal((await print()).said, '', 'once');
     assert.deepEqual(page.errors, []);
     await context.close();
-    // From Web, where the text flows onto the paper.
+    // From Web: WebKit prints the drawn pages, turned and whole; Chromium the flowing text, on paper it is told of.
     const web = await open(browser, '?sample=comments&versions=off');
-    await web.page.evaluate(() => { window.draftEditor.pageView = 'web'; window.draftEditor.openDocumentSettings(); });
+    await web.page.evaluate(() => { const e = window.draftEditor; e.pageView = 'web'; e.text = '# A long walk\n\n' + 'The path went on over the hill and down again to the water.\n\n'.repeat(90) + 'The very end.\n'; e.openDocumentSettings(); });
     const d = web.page.locator('.di-doc-dialog[open]'); await d.getByRole('tab', { name: 'Page' }).click(); await d.getByRole('radio', { name: 'Landscape', exact: true }).check(); await d.locator('button[type=submit]').click();
-    await web.page.evaluate(() => { window.__printed = 0; new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) n.contentWindow.print = () => { window.__printed++; }; }).observe(document.body, { childList: true, subtree: true }); });
+    await web.page.evaluate(() => { new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) n.contentWindow.print = () => { const c = n.contentDocument; window.__p = { sheets: c.querySelectorAll('.di-sheet').length, end: /The very end/.test(c.body.textContent), turns: [...c.adoptedStyleSheets[0].cssRules].some(r => /rotate\(90deg\)/.test(r.cssText)) }; }; }).observe(document.body, { childList: true, subtree: true }); });
+    await web.page.waitForTimeout(700);
     await web.page.evaluate(() => document.querySelector('.di-menubar [data-cmd="print"]').click());
+    await web.page.waitForFunction(() => window.__p, null, { timeout: 8000 });
+    const p = await web.page.evaluate(() => window.__p);
+    assert.ok(p.end, 'the whole article'); assert.deepEqual([p.sheets > 1, p.turns], KIND === 'webkit' ? [true, true] : [false, false]);
+    assert.equal(await web.page.locator('dialog.di-print-paper').count(), 0, 'nothing to say');
+    // A site that prints no drawn pages: the words flow, so Safari's writer is asked for Landscape. Cancel prints nothing.
     if (KIND === 'webkit') {
-      const note = web.page.locator('dialog.di-print-paper'); await note.waitFor();
-      assert.match(await note.locator('h2').textContent(), /^Choose Landscape in the print window$/);
-      if (SHOTS) await web.page.screenshot({ path: path.join(SHOTS, 'print-note.png') });
-      await note.getByRole('button', { name: 'Cancel' }).click(); await web.page.waitForTimeout(400); assert.equal(await web.page.evaluate(() => window.__printed), 0, 'Cancel prints nothing');
+      await web.page.evaluate(async () => {
+        const { mountEditor } = await import(new URL('../../src/editor/editor.js', location.href)); document.body.replaceChildren();
+        window.__p = null; await mountEditor(document.body.appendChild(document.createElement('div')), { text: 'A short synthetic page.\n', document: { page: { orientation: 'landscape' } }, storageKey: null, versions: false, file: { print: { pages: false } } }).ready;
+        document.querySelector('.di-menubar [data-cmd="print"]').click();
+      });
+      const note = web.page.locator('dialog.di-print-paper'); await note.waitFor({ timeout: 8000 });
+      assert.equal(await note.locator('h2').textContent(), 'Choose Landscape in the print window');
+      await note.getByRole('button', { name: 'Cancel' }).click(); await web.page.waitForTimeout(400); assert.equal(await web.page.evaluate(() => window.__p), null);
       await web.page.evaluate(() => document.querySelector('.di-menubar [data-cmd="print"]').click()); await note.getByRole('button', { name: 'Print…' }).click();
+      await web.page.waitForFunction(() => window.__p, null, { timeout: 8000 });
     }
-    await web.page.waitForFunction(() => window.__printed === 1, null, { timeout: 8000 });
     await web.context.close();
   });
 

@@ -20,28 +20,29 @@ part of 0.7 (Randal, 31 Dec 2026).
 - [x] Status line options (#176), with "kept in this browser" off where hosts save.
 - [x] The logo, `{✒}` (#166), on the website (#223).
 - [x] Zoom and focus mode (#176).
-- [ ] Page orientation per section.
-- [ ] Column gap, divider line, and balancing.
-- [ ] The `{heading}` running-head token.
 - [x] "Explain this chip" on hover.
 - [x] The command palette.
 - [x] Google Docs import, round two; it is also the seed of 0.8 (#162, #167).
 
 ### 0.7 · "Who sees what"
 
-The audience and grammar decisions that hosts are waiting on.
+Who can see which words, and checking it. This is what is already built (Randal, 1 Jan 2027).
 
 - [x] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
       its OKs kept with the article. When draft.inator goes multilingual, its phrases, headings, and suggested words
       need rules for each language (Randal, 31 Dec 2026): they are English only.
 - [x] Access summary: Tools → Access summary… shows who reads which words, passage by passage, with what can't be read
       first (Randal, 31 Dec 2026).
-- [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
-- [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
-- [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
-- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
+
+### 0.7.5 · "On paper"
+
+A small release about the printed page (Randal, 1 Jan 2027).
+
 - [x] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). It adds to the data contract.
 - [ ] One large page printed across several sheets, to be joined (tiling; Randal, 1 Jan 2027).
+- [ ] Column gap, divider line, and balancing.
+- [ ] Page orientation per section.
+- [ ] The `{heading}` running-head token.
 - [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
       page in Print and on paper, as Google Docs has.
 - [ ] A header and footer for Annotated's outer page (Randal, 1 Jan 2027; for later), optional, saying what the copy is and
@@ -49,8 +50,10 @@ The audience and grammar decisions that hosts are waiting on.
 
 ### 0.8 · "In and out"
 
-Import and export.
+Import and export, and other people's changes.
 
+- [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
+- [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
 - [ ] A Google Doc's comments and version history (Randal, 1 Jan 2027: "powerful for proving who contributed"; #194).
       Comments come with who said what and when. Google gives other apps only some of the versions it keeps, each with the last
@@ -97,6 +100,7 @@ One resource seam for everything a host owns, and what it unlocks; all before 1.
 
 Stable promises and help, so other apps can rely on draft.
 
+- [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] A stable data contract and tag spec, with an upgrade policy.
 - [ ] Single-source help: in-UI help, the writers' guide from it, and a tutorial apps can brand.
 - [ ] The compact editor for small text boxes: "draft everywhere" (#165).
@@ -109,6 +113,7 @@ Stable promises and help, so other apps can rely on draft.
 
 ### Next phase (after 1.0)
 
+- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
 - [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional. In order: an abbreviation ledger, numbers that agree across abstract, results, tables, and captions, claims that changed strength between versions, impossible statistics, and units; then optional extras (small retext rules, readability, Harper) behind a switch, with draft working the same without them ([prose-tools-from-book.md](prose-tools-from-book.md)).
 - [ ] LLM-assisted checks behind rules, optional, including accountable citation checking (with cite.inator).
 

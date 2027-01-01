@@ -606,9 +606,7 @@ document has one paper and one orientation.
 
 Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
 
-- from **Print** or **Annotated**, a landscape page is turned to fill upright paper, so you needn't choose Landscape (if
-  you do, it prints straight);
-- from **Web**, a note asks you to choose **Landscape** in the print window;
+- a landscape page is turned to fill upright paper, so you needn't choose Landscape (if you do, it prints straight);
 - for paper other than your usual Letter or A4, a note says which size to choose in the print window.
 
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in

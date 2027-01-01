@@ -37,6 +37,7 @@ import { ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, clampZoom, readZoom, zoomStep, zoomScale
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
+import { setPrintColumns, PRINT_COLUMNS_CSS } from './print-columns.js';
 import { readFrontMatter, writeFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
 import { resolveFileMenu, exportName, standaloneHTML } from './file-menu.js';
@@ -4093,11 +4094,17 @@ export function mountEditor(root, options = {}) {
   let printFrame = null;
   // Whether Print prints the drawn pages: in Pages layout (what you see), and whenever the document's headers, footers,
   // or numbering are its own, or a section sets its own (pages.js, customPages), since CSS can't restart page numbers
-  // or count a section's pages, and Firefox and Safari draw no CSS headers at all.
-  const printsPages = () => pageView === 'pages' || customPages(docSettings(), htmlSections(pagesArticle()));
+  // or count a section's pages, and Firefox and Safari draw no CSS headers at all. And whenever a section has columns,
+  // which Safari doesn't print from CSS (print-columns.js). And in WebKit, a landscape page: only drawn pages can be turned
+  // to fill its upright paper (print.js, turnedPrintCSS).
+  const printsPages = () => {
+    if (pageView === 'pages' || (WEBKIT && turnedPrintCSS(pageSetup(printSettings())))) return true;
+    const article = pagesArticle();
+    return /<div class="di-columns\b/.test(article) || customPages(docSettings(), htmlSections(article));
+  };
   // WebKit's print window isn't told the page's paper, so a page on any but the everyday one says which to choose there,
-  // once for each size. Drawn pages turn to fill upright paper by themselves (print.js, turnedPrintCSS); text that flows
-  // onto the paper (printed from Web) can't, so there a landscape page says to choose Landscape. Resolves to whether to go on.
+  // once for each size. Drawn pages turn to fill upright paper by themselves; text that flows onto the paper can't (a host's
+  // print.render, or print.pages: false), so there a landscape page says to choose Landscape. Resolves to whether to go on.
   const WEBKIT = /^Apple/.test(navigator.vendor || ''), paperSaid = new Set();
   function askPaper(drawn) {
     if (!WEBKIT) return Promise.resolve(true);
@@ -4105,7 +4112,7 @@ export function mountEditor(root, options = {}) {
     const key = `${paper}${lying ? ', landscape' : ''}`;
     if (!key || paperSaid.has(key)) return Promise.resolve(true);
     const choose = [paper && `${paper} paper`, lying && 'Landscape'].filter(Boolean).join(' and ');
-    const why = ['Safari can’t choose this for you.', lying && 'In the print window, choose Landscape. Or print from the Print view, which turns the pages to fit.',
+    const why = ['Safari can’t choose this for you.', lying && 'In the print window, choose Landscape.',
       paper && `In the print window, set Paper Size to ${paper}; if it isn’t listed, add it with Manage Custom Sizes…. On other paper, pages may be cut or print small.`].filter(Boolean).join(' ');
     return new Promise(resolve => {
       const go = el('button', { type: 'button', class: 'di-primary di-print-go', text: 'Print…' }), cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
@@ -4122,10 +4129,14 @@ export function mountEditor(root, options = {}) {
   async function printDrawnPages(opener, { notes = false } = {}) {
     let r = notes ? null : pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.access === viewKey() && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
     if (!r) {
-      const into = el('div', { class: 'di-sheets' });
-      stageEl.after(into);
-      r = await layPages(into);
-      into.remove();
+      // Measured in a place of its own: outside Pages layout the pages' own pane is hidden, where nothing has a size,
+      // so nothing seemed too long and a section went on one page, cut off at its foot.
+      const into = el('div', { class: 'di-sheets' }), host = el('div', { class: 'di-print-stage', 'aria-hidden': 'true', 'data-di-theme': 'light' });
+      const shadow = host.attachShadow({ mode: 'open' });
+      if (pagesSheet) shadow.adoptedStyleSheets = [pagesSheet];
+      shadow.append(into);
+      root.append(host);
+      try { r = await layPages(into); } finally { host.remove(); }
       if (!r) { announce('Not printed: the pages were being laid out again. Try again.'); return; }
       if (pageView === 'pages') drawPages();
     }
@@ -4140,12 +4151,13 @@ export function mountEditor(root, options = {}) {
     try {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(pagesCSS(r.setup, r.article) +
-        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + (notes ? notePrintCSS(r.setup) : '') + turnedPrintCSS(r.setup));
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + turnedPrintCSS(r.setup));
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
     await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
       img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); setTimeout(ok, 4000); })));
     await doc.fonts?.ready;
+    setPrintColumns(doc.querySelector('.di-sheets'));
     const noted = notes ? notePages(doc.querySelector('.di-sheets'), commentBridge(), id => threadsNow().find(t => t.id === id && (t.open || showResolved)) || null) : 0;
     const done = () => {
       if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
