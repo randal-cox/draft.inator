@@ -85,9 +85,13 @@ async function check(name, fn) {
     const { page, context } = await open('?host=compact');
     const chips = await page.evaluate(async () => {
       const ed = window.draftEditor; ed.text = '{figure js:saved-wave | label:fig:saved | alt:"A wave." | caption:"Kept."}\n\n' + '{figure js:wave | label:fig:wave | alt:"A wave." | caption:"Live."}\n';
-      await new Promise(r => setTimeout(r, 900)); return [...document.querySelector('.di-tidy-host').shadowRoot.querySelectorAll('.di-card-live')].map(e => [e.textContent, e.parentElement.querySelector('.di-card-path').textContent]);
+      await new Promise(r => setTimeout(r, 900)); return [...document.querySelector('.di-tidy-host').shadowRoot.querySelectorAll('.di-tidy-figure')].map(e => {
+        const box = e.querySelector('.di-card-thumb').getBoundingClientRect(), svg = e.querySelector('.di-card-thumb svg'), r = svg?.getBoundingClientRect();
+        return [e.querySelector('.di-card-kind').textContent, e.querySelector('.di-card-path').textContent, /^(Saved|Live)$/.test(e.querySelector('.di-card-thumb').textContent),
+          !!svg && r.width > 30 && r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom && !!svg.getAttribute('viewBox')];
+      });
     });
-    assert.deepEqual(chips, [['Saved', 'Wave, as saved on 3 March'], ['Live', 'js:wave']]);
+    assert.deepEqual(chips, [['Saved', 'Wave, as saved on 3 March', false, true], ['Live', 'js:wave', false, true]], 'each box shows its own figure, whole, with the word beside the number');
     assert.equal(await page.locator('.di-tidy-figure').first().getAttribute('data-explain'), 'Figure 1 (saved: Wave, as saved on 3 March).');
     await page.locator('.di-tidy-figure').first().click();
     const d = page.locator('dialog.di-jsfig-dialog[open]'); await d.waitFor();
@@ -109,6 +113,22 @@ async function check(name, fn) {
     assert.deepEqual(await pick.locator('option').allTextContents(), ['Wave (js:wave)', 'Wave, as saved on 3 March (saved)']);
     await pick.selectOption('saved-wave'); assert.equal(await d.locator('.di-jsfig-settings').isVisible(), false);
     await pick.selectOption('wave'); assert.equal(await d.locator('.di-jsfig-settings').isVisible(), true);
+    await context.close();
+  });
+  await check('the small picture follows the settings, says why when there is none, and typing is not disturbed', async () => {
+    const { page, context } = await open('?host=compact');
+    const set = text => page.evaluate(async text => { window.draftEditor.text = text; await new Promise(r => setTimeout(r, 900)); }, text);
+    const thumb = () => page.evaluate(() => document.querySelector('.di-tidy-host').shadowRoot.querySelector('.di-tidy-figure .di-card-thumb').innerHTML);
+    await set('{figure js:wave | alt:"A wave." | frequency:2}\n\nWords.\n'); const two = await thumb();
+    await set('{figure js:wave | alt:"A wave." | frequency:5}\n\nWords.\n'); const five = await thumb();
+    assert.match(two, /<svg/); assert.match(five, /<svg/); assert.notEqual(two, five);
+    await set('{figure js:wave | alt:"A wave." | frequency:99}\n\nWords.\n'); assert.equal(await thumb(), 'Needs a fix');
+    await set('{figure js:nobody | alt:"A wave."}\n\nWords.\n'); assert.equal(await thumb(), 'Not on this page');
+    await set('{figure js:wave | alt:"A wave." | frequency:3}\n\nWords.\n');
+    await page.locator('.di-tidy-host .cm-line', { hasText: 'Words.' }).click(); await page.keyboard.press('End'); await page.keyboard.type(' More words, typed at once.', { delay: 15 });
+    await page.waitForTimeout(500);
+    assert.ok((await page.evaluate(() => window.draftEditor.text)).includes('Words. More words, typed at once.'));
+    assert.match(await thumb(), /<svg/); assert.deepEqual(page.errors, []);
     await context.close();
   });
   await browser.close();

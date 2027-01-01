@@ -5,7 +5,8 @@
 - **Three small things for an app around the editor** (docs.inator's 0017 and 0019; **data contract, additive**: "A
   compact editor, and saved figures"). `head: 'menus'` puts Save at the right of the menus and takes away the strip that
   repeats the title. `detailsTitle: false` leaves the title out of the closed Details line. A renderer with `saved: true`
-  is called Saved, not Live, by its own name, with no empty Settings. Demo: `?sample=details&host=compact`. Tests:
+  is called Saved, not Live, by its own name, with no empty Settings. In Tidy view, a live or saved figure's box now
+  shows the figure itself, as an image's does, with the word beside its number (Randal, 1 Jan 2027). Demo: `?sample=details&host=compact`. Tests:
   `test/figure-dialog.test.js`, `test/explain.test.js`, `test/browser/compact.check.cjs`.
 - **Words typed just before accepting a merge are kept** (docs.inator's 0021). Typing in the text and then choosing
   Accept within about half a second put in the merge as it was before those words, so they were lost, and Save kept the

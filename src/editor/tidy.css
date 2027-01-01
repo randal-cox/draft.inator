@@ -127,10 +127,13 @@
 .di-tidy-figure .di-tidy-card-body { display: flex; align-items: center; gap: .75rem; min-width: 0; }
 .di-card-thumb { flex: none; width: 5.5rem; height: 4.1rem; object-fit: cover; border-radius: 6px; background: var(--di-surface); border: 1px solid var(--di-line); }
 .di-card-nothumb { display: grid; place-items: center; padding: .25rem; box-sizing: border-box; text-align: center; font-size: .72rem; color: var(--di-muted); }
+.di-card-drawing { display: grid; place-items: center; box-sizing: border-box; padding: .2rem; overflow: hidden; background: var(--di-bg); color: var(--di-ink); }
+.di-card-drawing svg { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .di-card-text { min-width: 0; }
 .di-card-figcap { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .1rem; }
 .di-card-path { margin-top: .2rem; font-family: var(--di-mono, ui-monospace, monospace); font-size: .74rem; }
 .di-card-head small::before { content: none; }
+.di-card-head small.di-card-kind { margin-left: .1rem; padding: .05rem .45rem; border: 1px solid var(--di-line); border-radius: 999px; font: 500 .7rem/1.4 var(--di-sans); align-self: center; }
 .di-tidy-break { border-style: dashed; color: var(--di-muted); }
 
 /* What Find found (find-dialog.js): every match, and the current one more strongly (the --di-hit-* colors, light

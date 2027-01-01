@@ -1700,7 +1700,7 @@ export function mountEditor(root, options = {}) {
       if (js) { try { settings = parseFigure(b.match[0]).options.filter(x => x.key && !SHARED_OPTIONS.includes(x.key)).map(x => [x.key, x.raw]); } catch { settings = []; } }
       const explain = explainFigure({ name, src: d.src || '', caption: plain(d.caption), settings,
         live: js ? (figureRenderers().get(js[1])?.label || true) : null, saved: !!js && figureRenderers().get(js[1])?.saved === true });
-      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what), explain,
+      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what, b.match[0]), explain,
         title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
     }
     for (const m of math) {
@@ -1762,9 +1762,32 @@ export function mountEditor(root, options = {}) {
       + (more > 0 ? `<div class="di-card-rows">+ ${more} more row${more === 1 ? '' : 's'}</div>` : '')
       + (caption ? `<div class="di-card-caption">${esc(caption)}</div>` : '');
   }
-  function figureCard(d, name, what) {
+  // A drawn figure's small picture on its chip: the same drawing as the preview's, once it is made (fillFigure draws the
+  // chips again then), or the host's saved SVG where the renderer isn't here. Words only where there is no picture.
+  function figureThumb(name, r, tag, label) {
+    const words = text => `<span class="di-card-thumb di-card-nothumb">${esc(text)}</span>`;
+    let markup = null;
+    if (!r) { try { markup = FIGS.staticSVG?.({ name, label: label || null, tag }); } catch { markup = null; } if (!markup) return words('Not on this page'); }
+    else {
+      let p; try { p = readParams(parseFigure(tag), r); } catch { return words('Not drawn'); }
+      if (p.errors.length) return words('Needs a fix');
+      const hit = drawings.get(drawingKey(name, r, p.values, figureTheme().mode));
+      if (!hit) return words('Drawing…');
+      if (hit.error) return words('Not drawn');
+      markup = hit.markup;
+    }
+    const svg = typeof markup === 'string' && /<svg\b[\s\S]*<\/svg>/i.exec(markup);
+    // One with a size but no viewBox would be cropped, not made small: its size becomes its viewBox.
+    const small = svg && svg[0].replace(/^<svg\b[^>]*>/i, open => {
+      const size = k => +(new RegExp(`\\s${k}=["']?([\\d.]+)(?:px)?["'\\s>]`, 'i').exec(open)?.[1] || 0);
+      return /\sviewBox=/i.test(open) || !size('width') || !size('height') ? open : open.replace(/>$/, ` viewBox="0 0 ${size('width')} ${size('height')}">`);
+    });
+    return svg ? `<span class="di-card-thumb di-card-drawing">${small}</span>` : words('In the preview');
+  }
+  function figureCard(d, name, what, tag = '') {
     const live = /^js:([a-z][a-z0-9_-]*)$/.exec(d.src || ''), r = live && figureRenderers().get(live[1]);
-    if (live) return `<span class="di-card-thumb di-card-nothumb di-card-live">${r?.saved === true ? 'Saved' : 'Live'}</span><div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
+    // The picture is always the figure itself; whether it is Live or Saved is said beside its number.
+    if (live) return `${figureThumb(live[1], r, tag, d.label)}<div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}<small class="di-card-kind">${r?.saved === true ? 'Saved' : 'Live'}</small></div>`
       + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(r?.saved === true && r.label || d.src)}</div></div>`;
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
@@ -1924,6 +1947,7 @@ export function mountEditor(root, options = {}) {
   // drawing at once once it has been made; a renderer still working when its figure leaves the text is canceled.
   const FIGS = { timeout: DEFAULT_TIMEOUT, width: 640, ...(o.figures || {}) };
   const drawings = new Map(), drawing = new Map(), warnedRenderers = new Set();
+  let thumbTimer = null;   // the chips' small pictures, drawn again once for the figures finished together
   function figureRenderers() {
     const all = resolveRenderers(FIGS.renderers, window.DraftFigures?.renderers);
     for (const p of all.problems) if (!warnedRenderers.has(p.name)) { warnedRenderers.add(p.name); console.warn(`draft.inator: the renderer js:${p.name} is left out: ${p.problems.join('; ')}.`); }
@@ -1939,6 +1963,7 @@ export function mountEditor(root, options = {}) {
   const keep = (key, value) => { drawings.set(key, value); if (drawings.size > 60) drawings.delete(drawings.keys().next().value); };
   function fillFigure(key) {
     const hit = drawings.get(key);
+    if (source.tidy) { clearTimeout(thumbTimer); thumbTimer = setTimeout(() => { if (source.tidy) source.refresh?.(); }, 0); }
     for (const slot of preview.querySelectorAll('.di-jsfig-pending')) {
       if (slot.dataset.diJsfigKey !== key) continue;
       slot.classList.remove('di-jsfig-pending'); slot.removeAttribute('aria-busy');
@@ -6099,7 +6124,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false); closePaste(false); closeAlignMenu(false); closeRowMenu(false); closeContextMenu(false);
     for (const d of root.querySelectorAll('dialog')) if (d.open) d.close();
     if (mergeView?.isOpen) { const ctx = mergeCtx; mergeCtx = null; closeMergeView(); ctx?.done?.({ accepted: false, text: whole() }); }
-    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer, hoverTimer]) clearTimeout(t);
+    for (const t of [thumbTimer, renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer, hoverTimer]) clearTimeout(t);
     if (focusFrame) cancelAnimationFrame(focusFrame);
     for (const done of rendered.splice(0)) done();
     auto?.stop(); sender?.stop();

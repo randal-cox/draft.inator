@@ -869,7 +869,6 @@
 .di-editor dialog.di-dialog .di-license-menu > button:hover, .di-editor dialog.di-dialog .di-license-menu > button:focus { background: var(--di-surface); outline: none; }
 .di-editor dialog.di-dialog .di-license-menu > button:focus-visible { box-shadow: inset 0 0 0 2px var(--di-focus); }
 .di-editor dialog.di-dialog .di-license-menu > button[aria-checked=true]::before { content: "✓"; position: absolute; left: .5rem; color: var(--di-accent); }
-.di-card-live { font: 600 .75rem/1 var(--di-sans); letter-spacing: .04em; text-transform: uppercase; }
 
 /* Import citations: the review dialog. */
 .di-editor .di-import { width: min(48rem, calc(100vw - 32px)); }
