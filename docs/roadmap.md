@@ -21,7 +21,8 @@ part of 0.7 (Randal, 31 Dec 2026).
 - [x] The logo, `{✒}` (#166), on the website (#223).
 - [x] Zoom and focus mode (#176).
 - [ ] Page orientation per section.
-- [ ] Column gap, divider line, and balancing.
+- [x] Column gap and divider line (Randal, 1 Jan 2027).
+- [ ] Column balancing.
 - [ ] The `{heading}` running-head token.
 - [x] "Explain this chip" on hover.
 - [x] The command palette.

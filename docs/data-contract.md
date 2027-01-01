@@ -471,6 +471,8 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
+| `{break section \| columns:2 \| gap:…}` (unreleased) | the space between those columns: a CSS length with its unit (`1cm`, `8mm`, `0.5in`, `18pt`), up to 100 mm, or `0`; not given, the host's own (2rem on screen, 7 mm on paper here) |
+| `{break section \| columns:2 \| divider:…}` (unreleased) | `yes`: a thin line between those columns; `no` (the default): none |
 | `{break section \| first_page:…}` (0.6.0) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
 | `{break wrap}` (0.6.0) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
@@ -479,12 +481,13 @@ One column again, on a new page.
 - Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
   outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (0.6.0) likewise, with
-  its three values; its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
+  its three values, and `gap:` and `divider:` with theirs (they do nothing without `columns:` of 2 or more); its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
   are kept as written too, for later (docs.inator may want more). One kind is not a page-level break (0.6.1):
   `{break line …}`, a line break, below.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
-  end; `start:`, `columns:`, and `first_page:` go when the kind is no longer a section.
+  end; `start:`, `columns:`, `gap:`, `divider:`, and `first_page:` go when the kind is no longer a section, and `gap:` and
+  `divider:` also when a writer takes the columns away.
 - A host renders each as its own block, between paragraphs, a labeled marker:
   ```html
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
@@ -502,10 +505,16 @@ One column again, on a new page.
   before it, so wrappers never nest. A class, not a `style` attribute, so a strict Content Security Policy is no
   obstacle. (Why a wrapper rather than a class on each following block: CSS columns flow one box's contents, so the
   blocks have to share a parent; and a host that ignores the class still shows everything, in one column.)
+  With `divider:yes` the wrapper also has the class `di-columns-divider`, and with a `gap:` the attribute
+  `data-di-column-gap` (`<div class="di-columns di-columns-2 di-columns-divider" data-di-column-gap="1cm">`); with neither,
+  it is exactly as above. A host checks the value and writes a rule for it, or sets it through the CSSOM. draft.inator
+  holds each gap to at most half the width divided by the number of columns, so the words keep their room:
+  `column-gap: min(1cm, 25%)` for two.
 - The print rules (and, on screen, the columns) a host adds:
   ```css
   .di-columns { column-gap: 2rem; }
   .di-columns-2 { column-count: 2; } /* … through .di-columns-6 */
+  .di-columns-divider { column-rule: 1px solid #999; }
   @media print {
     .di-break { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
     .di-break-page, .di-break-start-new-page { break-after: page; page-break-after: always; }
@@ -1481,6 +1490,9 @@ problems.
 
 - Next version (additive, test.inator's #202, Randal's to approve): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
+- Unreleased (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
+  break with neither is drawn byte for byte as before. An earlier reader still reads a break that has them as a section
+  break, since an option it doesn't know is kept and ignored: it draws the columns with its own gap and no line.
 - 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
   U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
   `nobreak`; and `{break line}`, `{break line N}`, `{break line Npt}`, and `{break line Nem}`, with `spacesToText`,

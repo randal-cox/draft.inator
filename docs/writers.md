@@ -529,7 +529,9 @@ on that one tag, with no replies. It is kept as written and never shown.
 - **Superscript and subscript:** `1^st^` gives 1ˢᵗ, `H~2~O` gives H₂O (or use Format).
 - **Breaks**, for a page that will be printed or saved as a PDF: Insert → Break puts one on a line of its own.
   `{break page}` starts a new page; `{break section}` a new section, on a new page, or on the same page
-  (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break;
+  (`start:continuous`), or the next odd or even page, and with columns (`columns:2`) until the next section break.
+  Columns can have a gap of your own and a line between them (`gap:1cm`, `divider:yes`; in the Break dialog, "Gap between
+  columns" and "A line between the columns");
   `{break column}` starts the next column. A section break can also leave the header off its first page, or leave that
   page blank (`first_page:no_header`, `first_page:blank`; in the Break dialog, "The section’s first page"). On screen each is a
   labeled line; in print the break happens and the line

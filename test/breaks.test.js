@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findBreaks, breakInsert, breakDeletion, breakHTML, breakLabel, breakChip, writeBreak, parseBreak } from '../src/editor/breaks.js';
+import { validGap, columnStyleCSS } from '../src/editor/column-style.js';
+import { printCSS, printHTML, paperArticle } from '../src/editor/print.js';
+import { standaloneHTML } from '../src/editor/file-menu.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -157,4 +160,45 @@ test('first_page: a section option, read, drawn as data-di-first-page, written b
   assert.equal(findBreaks('{break page | first_page:blank}')[0].firstPage, null, 'only a section has it');
   assert.match(breakHTML(b), / aria-label="Section break, odd page, no header on its first page" data-di-first-page="no_header"><span>/);
   assert.doesNotMatch(breakHTML(findBreaks('{break section}')[0]), /data-di-first-page/);
+});
+
+test('gap: and divider: on a section with columns: read, drawn, written back as written, and nothing without them', () => {
+  for (const v of ['0', '1cm', '8mm', '0.5in', '18pt', '100mm']) assert.ok(validGap(v), v);
+  for (const v of ['', '1', '1 cm', '-1mm', '101mm', '9in', '2rem', '1cm; color: red', '10%', undefined]) assert.ok(!validGap(v), String(v));
+  const line = '{break section | columns:2 | gap:"1cm" | keep:"me" | divider:yes}';
+  const b = findBreaks(line)[0], w = (change, was = b) => writeBreak({ ...was, ...change }, was);
+  assert.deepEqual([b.gap, b.divider], ['1cm', true]);
+  assert.equal(w({}), line, 'byte for byte');
+  assert.equal(w({}, findBreaks(w({}))[0]), line, 'a second pass changes nothing');
+  assert.equal(w({ gap: '8mm' }), '{break section | columns:2 | gap:8mm | keep:"me" | divider:yes}');
+  assert.equal(w({ gap: null, divider: false }), '{break section | columns:2 | keep:"me"}');
+  assert.equal(w({ columns: 1 }), '{break section | keep:"me"}', 'they go with the columns');
+  assert.equal(w({ type: 'page' }), '{break page | keep:"me"}');
+  assert.equal(writeBreak({ type: 'section', begins: 'odd', columns: 2 }, b), '{break section | columns:2 | gap:"1cm" | keep:"me" | divider:yes | start:odd}', 'a caller that doesn\'t know them drops neither');
+  assert.equal(writeBreak({ type: 'section', columns: 3, gap: '0', divider: true }), '{break section | columns:3 | gap:0 | divider:yes}');
+  for (const odd of ['{break section | columns:2 | gap:wide | divider:dotted}', '{break section | gap:1cm | divider:yes}', '{break section | columns:2 | divider:no}']) {
+    const o = findBreaks(odd)[0];
+    assert.equal(writeBreak(o, o), odd);
+    assert.match(writeBreak({ ...o, begins: 'even' }, o), new RegExp('^' + odd.slice(0, -1).replace(/\|/g, '\\|')), 'kept when something else changes');
+  }
+  assert.match(breakLabel(b), /· 2 columns · 1cm gap · line between$/);
+  assert.match(breakChip(b).explain, /in two columns 1cm apart with a line between them/);
+  // Drawn: a class and an attribute, never a style attribute; only valid values; and nothing for a break without them.
+  const html = l => renderArticle(`A.\n\n${l}\n\nB.`, { render: md }).html;
+  const both = html(line);
+  assert.match(both, /<div class="di-columns di-columns-2 di-columns-divider" data-di-column-gap="1cm">/);
+  assert.doesNotMatch(both, /style=/);
+  assert.match(html('{break section | columns:2 | gap:wide}'), /<div class="di-columns di-columns-2">/);
+  assert.doesNotMatch(html('{break section | gap:1cm | divider:yes}'), /di-columns|1cm|line between/, 'no columns, nothing to set apart');
+  assert.equal(columnStyleCSS(both), '.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }\n.di-paper .di-columns-divider { column-rule: .5pt solid #777; }');
+  assert.equal(columnStyleCSS(html('{break section | columns:3 | gap:0}')), '.di-paper .di-columns-3[data-di-column-gap="0"] { column-gap: min(0px, 16.67%); }');
+  assert.equal(columnStyleCSS('<div class="di-columns di-columns-2" data-di-column-gap="1cm; } body { color: red">'), '', 'checked again');
+  const plain = html('{break section | columns:2}');
+  assert.equal(columnStyleCSS(plain), '');
+  assert.doesNotMatch(printCSS({ article: plain }), /column-rule|data-di-column-gap/);
+  // On paper and in a downloaded page; the preview's own style is left off the paper copy.
+  const live = both.replace('data-di-column-gap="1cm"', 'data-di-column-gap="1cm" style="column-gap: min(1cm, 25%);"');
+  assert.equal(paperArticle(live), paperArticle(both));
+  assert.ok(printHTML({ article: live }).includes('.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }'));
+  assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: .5pt solid #777; }'));
 });

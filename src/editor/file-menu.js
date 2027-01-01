@@ -6,6 +6,7 @@
 // configuration to take care of deciding what is on the table." See docs/editor.md, "The File menu".
 
 import { figureWidthCSS } from './figure-width.js';
+import { columnStyleCSS } from './column-style.js';
 import { BOX_CSS } from './box.js';
 import { LINE_BREAK_CSS } from './spaces.js';
 import { ALIGN_CSS } from './align.js';
@@ -181,7 +182,7 @@ export function standaloneHTML({ title = '', article = '', lang = 'en', at = new
 <meta name="dcterms.modified" content="${esc(iso)}">
 ${version?.label ? `<meta name="draft-inator-version" content="${esc(version.label)}">\n` : ''}${version?.id ? `<meta name="draft-inator-version-id" content="${esc(version.id)}">\n` : ''}<title>${esc(title || 'Article')}</title>
 <style>
-${EXPORT_CSS}${figureWidthCSS(article).replace(/\.di-paper /g, '.di-article ')}
+${EXPORT_CSS}${[figureWidthCSS(article).replace(/\.di-paper /g, '.di-article '), columnStyleCSS(article, '.di-article')].filter(Boolean).join('\n')}
 ${BOX_CSS}
 ${LINE_BREAK_CSS}
 ${ALIGN_CSS}

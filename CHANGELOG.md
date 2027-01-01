@@ -4,6 +4,12 @@
 
 - **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
   `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
+- **Column gaps and dividers** (Randal, 1 Jan 2027: "might as well do column gaps and dividers"). A section break with
+  columns can set the space between them and a line: in the Break dialog, **Gap between columns** (`1cm`, `8mm`,
+  `0.5in`) and **A line between the columns**; in the text, `{break section | columns:2 | gap:1cm | divider:yes}`. Web,
+  Pages, print, and a downloaded page draw them. Wide gaps are held back so the words keep at least half the width. Additive:
+  a break with neither is read, written, and drawn as before. New pure `src/editor/column-style.js`; tests:
+  `test/breaks.test.js` and `test/browser/columns.check.cjs`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
   shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
   An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red

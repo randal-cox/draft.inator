@@ -4,15 +4,17 @@
 //   {break column}                                the next column starts here (inside columns)
 //   {break section}                               a new section, on a new page
 //   {break section | start:continuous | columns:2}   a new section on the same page, in two columns
+//   {break section | columns:2 | gap:1cm | divider:yes}   the columns 1 cm apart, with a line between them
 //   {break wrap}                                  stop wrapping: what follows starts below a floated figure or box
 //
 // On screen each is a labeled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
 // break is left. Options after a `|`, as in {cite …} and {figure …}; ones this doesn't know, and kinds it doesn't know,
 // are kept as written. Text that only mentions {break page} inside a line, and any in code, stays text.
-// Plain browser JavaScript, no dependencies but code.js (where fenced code is); the dialog builds its elements with the editor's el() (no inline handlers).
+// Plain browser JavaScript, no dependencies but code.js (where fenced code is), explain.js, and column-style.js; the dialog builds its elements with the editor's el() (no inline handlers).
 
 import { fenceMarks, containerMarks } from './code.js';
 import { explainBreak } from './explain.js';
+import { validGap } from './column-style.js';
 
 /** The line: up to three spaces, `{break kind}` or `{break kind | options}`, then only spaces. */
 export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}[ \t]*$/;
@@ -54,12 +56,15 @@ const unquote = v => (/^"(.*)"$/.test(v) ? v.slice(1, -1) : v);
 const valid = {
   start: v => STARTS.some(s => s.id === v),
   columns: v => /^[1-9]\d*$/.test(v) && +v <= MAX_COLUMNS,
-  first_page: v => FIRST_PAGE_CHOICES.some(f => f.id === v)
+  first_page: v => FIRST_PAGE_CHOICES.some(f => f.id === v),
+  gap: validGap,
+  divider: v => v === 'yes' || v === 'no'
 };
 
 /**
- * Read a break's options: `start:` and `columns:` (for a section) when their values are ones this knows; everything
- * else, in place and as written, in `options` too, so it's written back.
+ * Read a break's options: `start:`, `columns:`, and the rest of a section's when their values are ones this knows;
+ * everything else, in place and as written, in `options` too, so it's written back. `gap` and `divider` say how the
+ * columns are set apart, and do nothing in a section without columns.
  * @param {string} kind
  * @param {string} text  What follows the kind: '' or '| start:odd | columns:2'.
  */
@@ -70,7 +75,8 @@ export function parseBreak(kind, text = '') {
     return { raw, key, value, known: kind === 'section' && !!key && !!valid[key] && valid[key](value) };
   }).filter(o => o.raw);
   const get = k => options.find(o => o.known && o.key === k)?.value;
-  return { kind, options, start: get('start') || 'new-page', columns: get('columns') ? +get('columns') : null, firstPage: get('first_page') || null };
+  return { kind, options, start: get('start') || 'new-page', columns: get('columns') ? +get('columns') : null, firstPage: get('first_page') || null,
+    gap: get('gap') ?? null, divider: get('divider') === 'yes' };
 }
 
 /**
@@ -79,9 +85,9 @@ export function parseBreak(kind, text = '') {
  * @param {string} text
  * @param {(at: number) => boolean} [inCode]  Another test for code (the editor's), checked as well.
  * @returns {Array<{ kind: 'break', type: string, start: number, end: number, raw: string, options: Array,
- *   begins: string, columns: number|null, firstPage: string|null }>}  `type` is the break's kind (page, column,
+ *   begins: string, columns: number|null, firstPage: string|null, gap: string|null, divider: boolean }>}  `type` is the break's kind (page, column,
  *   section, or one not known); `begins`, `columns`, and `firstPage` are a section's start:, columns:, and first_page:
- *   (new-page, null, and null when not given).
+ *   (new-page, null, and null when not given); `gap` and `divider` its gap: and divider: (null and false).
  */
 export function findBreaks(text, inCode = () => false) {
   const found = [];
@@ -93,7 +99,7 @@ export function findBreaks(text, inCode = () => false) {
       // {break line} is spaces.js's: a line break, not a page, column, or section break.
       if (m && !inCode(at) && m[1] !== 'line') {
         const b = parseBreak(m[1], m[2] || '');
-        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage });
+        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage, gap: b.gap, divider: b.divider });
       }
     }
     at += line.length + 1;
@@ -115,7 +121,8 @@ export function breakLabel(b, joiner = ' · ') {
   if (!kind) return `Break: ${b.type}`;
   if (b.type !== 'section') return kind.label;
   const start = STARTS.find(s => s.id === (b.begins || 'new-page'));
-  return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`, FIRST_PAGE_CHOICES.find(f => f.id === b.firstPage)?.words].filter(Boolean).join(joiner);
+  return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`, b.columns > 1 && b.gap && `${b.gap} gap`, b.columns > 1 && b.divider && 'line between',
+    FIRST_PAGE_CHOICES.find(f => f.id === b.firstPage)?.words].filter(Boolean).join(joiner);
 }
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -136,7 +143,8 @@ export function breakHTML(b) {
 }
 
 /** The wrapper a section with columns puts around what follows it, up to the next section break or the end. */
-export const columnsOpen = n => `<div class="di-columns di-columns-${n}">`;
+export const columnsOpen = (n, { gap = null, divider = false } = {}) =>
+  `<div class="di-columns di-columns-${n}${divider ? ' di-columns-divider' : ''}"${validGap(gap) ? ` data-di-column-gap="${gap}"` : ''}>`;
 export const COLUMNS_CLOSE = '</div>';
 
 /**
@@ -178,26 +186,32 @@ export function breakChip(b) {
  * The line a break is written as. With `was` (the break as it was found), its options stay where they were and as
  * they were written: ones this doesn't know always, `start:`, `columns:`, and `first_page:` while their values don't
  * change. A value changed to the default (start:new-page, columns:1, first_page: none, the section before's) is taken
- * out; a new one goes at the end. Section options go when the kind is no longer a section.
- * @param {{ type: string, begins?: string, columns?: number|null, firstPage?: string|null }} b
+ * out; a new one goes at the end. Section options go when the kind is no longer a section, and `gap:` and `divider:`
+ * when its columns do. `gap` and `divider` left undefined stay as they were.
+ * @param {{ type: string, begins?: string, columns?: number|null, firstPage?: string|null, gap?: string|null, divider?: boolean }} b
  * @param {{ options: Array }} [was]
  */
 export function writeBreak(b, was = null) {
   const section = b.type === 'section';
-  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null };
+  const had = k => was?.options?.find(o => o.known && o.key === k)?.value;
+  const gap = b.gap === undefined ? had('gap') ?? null : b.gap, divider = b.divider === undefined ? had('divider') === 'yes' : b.divider === true;
+  const many = section && b.columns > 1, hadMany = +had('columns') > 1;
+  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null, gap, divider: divider ? 'yes' : 'no' };
   const want = { start: section && now.start !== 'new-page' ? now.start : null, columns: section && b.columns > 1 ? String(b.columns) : null,
-    first_page: section && valid.first_page(b.firstPage) ? b.firstPage : null };
+    first_page: section && valid.first_page(b.firstPage) ? b.firstPage : null,
+    gap: many && validGap(gap) ? gap : null, divider: many && divider ? 'yes' : null };
   const out = [], done = {};
   for (const o of was?.options || []) {
     if (o.known) {
       if (!section || done[o.key]) continue;
       done[o.key] = true;
+      if ((o.key === 'gap' || o.key === 'divider') && !many) { if (!hadMany) out.push(o.raw); continue; }   // never read there, so not this change's to drop
       if (now[o.key] === o.value) out.push(o.raw);
       else if (want[o.key]) out.push(`${o.key}:${want[o.key]}`);
     } else if (section && o.key in want && want[o.key] && !done[o.key]) { done[o.key] = true; out.push(`${o.key}:${want[o.key]}`); }
     else out.push(o.raw);
   }
-  for (const k of ['start', 'columns', 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
+  for (const k of ['start', 'columns', 'gap', 'divider', 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
   return `{break ${b.type}${out.length ? ' | ' + out.join(' | ') : ''}}`;
 }
 
@@ -251,7 +265,7 @@ let ids = 0;
  */
 export function openBreak(editor, found) {
   const { el } = editor, n = ++ids;
-  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null };
+  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null, gap: found.gap ?? null, divider: found.divider === true };
   const opened = writeBreak(found, found);
   const opener = document.activeElement;
   const radios = (name, legend, list, value, change) => el('fieldset', { class: 'di-import-item' }, [el('legend', { text: legend }),
@@ -271,6 +285,24 @@ export function openBreak(editor, found) {
     Array.from({ length: MAX_COLUMNS }, (_, i) => el('option', { value: String(i + 1), text: i ? `${i + 1} columns` : '1 column' })));
   colSelect.value = String(state.columns || 1);
   colSelect.addEventListener('change', () => { state.columns = +colSelect.value; draw(); });
+  // How the columns are set apart: shown once there are two or more.
+  const gapId = `di-break-${n}-gap`, divId = `di-break-${n}-divider`;
+  let badGap = false;
+  const gapInput = el('input', { type: 'text', id: gapId, class: 'di-short', autocomplete: 'off', spellcheck: 'false', maxlength: '12', placeholder: 'Such as 1cm', 'aria-describedby': gapId + '-hint' });
+  gapInput.value = state.gap ?? '';
+  gapInput.addEventListener('input', () => {
+    const v = gapInput.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1');
+    badGap = v !== '' && !validGap(v);
+    if (badGap) gapInput.setAttribute('aria-invalid', 'true'); else { gapInput.removeAttribute('aria-invalid'); state.gap = v || null; }
+    draw();
+  });
+  const divBox = el('input', { type: 'checkbox', id: divId });
+  divBox.checked = state.divider;
+  divBox.addEventListener('change', () => { state.divider = divBox.checked; draw(); });
+  const apart = el('div', { class: 'di-break-apart' }, [
+    el('div', { class: 'di-break-columns' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput,
+      el('p', { class: 'hint', id: gapId + '-hint', text: 'With its unit: 1cm, 8mm, or 0.5in. Empty for the usual gap.' })]),
+    el('div', { class: 'di-break-divider' }, [divBox, el('label', { for: divId, text: 'A line between the columns' })])]);
   const firstId = `di-break-${n}-first`;
   const firstSelect = el('select', { id: firstId, 'aria-describedby': firstId + '-hint' },
     [el('option', { value: '', text: 'As the section before' }), ...FIRST_PAGE_CHOICES.map(f => el('option', { value: f.id, text: f.label }))]);
@@ -279,6 +311,7 @@ export function openBreak(editor, found) {
   const sectionBox = el('div', { class: 'di-break-section-options' }, [startSet,
     el('div', { class: 'di-break-columns' }, [el('label', { for: colId, text: 'Columns in this section' }), colSelect,
       el('p', { class: 'hint', id: colId + '-hint', text: 'Until the next section break. In print and in the preview.' })]),
+    apart,
     el('div', { class: 'di-break-columns' }, [el('label', { for: firstId, text: 'The section’s first page' }), firstSelect,
       el('p', { class: 'hint', id: firstId + '-hint', text: 'Its headers and footers in Pages layout and print. “As the section before” goes back to Document settings, Page.' })])]);
   const extras = found.options.filter(o => !o.known);
@@ -296,10 +329,13 @@ export function openBreak(editor, found) {
 
   function draw() {
     sectionBox.hidden = state.type !== 'section';
+    apart.hidden = !(state.columns > 1);
     out.textContent = writeBreak(state, found);
-    problem.textContent = '';
+    const wrong = badGap && state.type === 'section' && state.columns > 1;
+    problem.textContent = wrong ? 'The gap needs a number and a unit, up to 10cm (4in): 1cm, 8mm, or 0.5in.' : '';
     // Save stays unavailable until the break would be written differently.
-    if (out.textContent === opened) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
+    if (wrong) { save.setAttribute('aria-disabled', 'true'); save.title = 'The gap isn’t a length'; }
+    else if (out.textContent === opened) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
     else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
   }
   const close = () => { dialog.close(); dialog.remove(); if (opener?.isConnected) opener.focus(); else editor.focus(); };
@@ -316,6 +352,7 @@ export function openBreak(editor, found) {
   });
   form.addEventListener('submit', e => {
     e.preventDefault();
+    if (problem.textContent && badGap && !apart.hidden && !sectionBox.hidden) { gapInput.focus(); return; }
     if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = 'Nothing changed yet.'; return; }
     if (!still()) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
     const line = writeBreak(state, found);
