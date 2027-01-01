@@ -44,6 +44,8 @@ The audience and grammar decisions that hosts are waiting on.
       A5, upright only. It adds to the data contract.
 - [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
       page in Print and on paper, as Google Docs has.
+- [ ] A header and footer for Annotated's outer page (Randal, 1 Jan 2027; for later), optional, saying what the copy is and
+      which app it came from. The article's own headers and footers stay inside the smaller page.
 
 ### 0.8 · "In and out"
 
