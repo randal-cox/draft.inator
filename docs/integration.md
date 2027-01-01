@@ -646,7 +646,7 @@ editor, except Save, Find, and the arrangement keys, which also work with nothin
 | ⌘E | Edit the block at the cursor | The text pane | Not configurable |
 | ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits math already there) |
 | ⌘⌥M | Comment… on the selection | The editor, outside its dialogs; AltGr is left alone | `comments: false` |
-| ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
+| ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs, or with nothing focused when it is the page's only editor; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
 | Shift+F10, the menu key | The context menu at the caret (a right-click opens it at the pointer; Alt or Option with a right-click gives the browser's) | The text pane | `contextMenu: false` |
 | Alt+Shift+Arrow | Move the chip after the caret | Tidy view | Not configurable |

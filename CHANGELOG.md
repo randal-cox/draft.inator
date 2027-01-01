@@ -12,6 +12,9 @@
   `editor.pageView` may be `'annotated'`.
 - **One Page… button** in the preview's bar (and in View) opens Document settings at Page, in place of the paper's menu,
   Margins…, and Headers and footers…. Every button over the text and the preview now has an icon or is its own letters.
+- **Fixed:** blank pages from ⌘P in Print (Randal, 1 Jan 2027). Safari doesn't focus a button you click, so the key went
+  to the browser, which printed the hidden preview. ⌘P is now the editor's when nothing is focused and it is the page's
+  only editor, and the browser's own Print prints the article in every view.
 - **Fixed:** a shaded box was dark on the white page in Print with a dark theme, so its words couldn't be read; and
   closing a comment's dialog goes back to where it was opened from (it always went to the text). Nothing a block reads or
   writes changes. New `src/editor/comment-notes.js`; tests: `test/comment-notes.test.js`, `comments.check.cjs`, and

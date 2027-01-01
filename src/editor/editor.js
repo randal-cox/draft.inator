@@ -4469,12 +4469,15 @@ export function mountEditor(root, options = {}) {
   }
   markPrintPath();
   if (FILE.print === true) listen(window, 'beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
-  // ⌘P (Ctrl+P) in the editor, or in one of its dialogs: the editor's Print (the article on paper). Elsewhere on the
-  // page the key stays the browser's, whose print the stylesheet above limits to the preview.
+  // ⌘P (Ctrl+P) in the editor, in one of its dialogs, or with nothing focused when it is the page's only editor (Safari
+  // doesn't focus a button that is clicked, so that is where the key goes after Annotated is pressed): the editor's Print
+  // (the article on paper). Elsewhere on the page the key stays the browser's, whose print the stylesheet above limits
+  // to the preview.
   if (FILE.print) listen(document, 'keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
     const path = e.composedPath ? e.composedPath() : [];
-    if (!path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
+    const nobody = (e.target === document.body || e.target === document.documentElement) && document.querySelectorAll('.di-editor').length === 1 && root.getClientRects().length > 0;
+    if (!nobody && !path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
     e.preventDefault();
     printArticle();
   });
@@ -4782,7 +4785,8 @@ export function mountEditor(root, options = {}) {
     const pages = v === 'pages';
     preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
     if (was !== 'web' && v !== 'web') unframeSheets(sheetsEl);
-    if (pages) { note.hidden = true; if (marked !== marksShown()) drawComments(); pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
+    if (pages) { note.hidden = true; if (marked !== marksShown()) render(); pagesSoon(0); }   // render, not drawComments: a preview without its marks has lost their places too
+    else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
     notesEl.hidden = true; linesEl.classList.add('di-lines-off');   // drawn with the pages
     if (!quiet) announce({ web: 'Web: flowing, as a site shows it.', pages: 'Print: the pages as they print.', annotated: 'Annotated: the pages with their comments beside them.' }[now]);
   }

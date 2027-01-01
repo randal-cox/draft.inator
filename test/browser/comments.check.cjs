@@ -342,8 +342,33 @@ const SECRET = 'This sentence is for the referee';
     await page.setViewportSize({ width: 1400, height: 900 });
     // Annotated prints as it looks.
     const p = await printing(page, 'print'); assert.equal(p.pages, 1); assert.equal(p.notes.length, 4); assert.equal(p.lines, 4);
+    // To Print and back, twice, and with Show comments in preview off: the notes are there every time.
+    for (const off of [false, true]) {
+      if (off) { await page.locator('.di-preview-bar [data-cmd=web]').click(); await pressMenu(page, 'preview-comments'); await page.locator('.di-preview-bar [data-cmd=annotated]').click(); assert.equal((await settled(page, l => l.length === 4)).length, 4, 'with the preview clean'); }
+      for (let i = 0; i < 2; i++) {
+        await page.locator('.di-preview-bar [data-cmd=pages]').click(); await page.waitForTimeout(600); assert.equal((await beside(page)).length, 0, 'none in Print');
+        await page.locator('.di-preview-bar [data-cmd=annotated]').click(); assert.equal((await settled(page, l => l.length === 4 && l.every(n => n.joined))).length, 4, 'back from Print');
+      }
+      if (off) await pressMenu(page, 'preview-comments');
+    }
     for (const [cmd, view] of [['annotated', 'web'], ['annotated', 'annotated'], ['pages', 'pages'], ['web', 'web']]) { await page.locator(`.di-preview-bar [data-cmd=${cmd}]`).click(); assert.equal(await page.evaluate(() => window.draftEditor.pageView), view); }
     assert.equal((await beside(page)).length, 0); assert.equal(await page.evaluate(() => window.draftEditor.text), before);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('⌘P with nothing focused (as after a click in Safari) prints the view shown; the browser’s own Print has the article in every view', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    for (const [view, noted] of [['annotated', 1], ['pages', 0]]) {
+      await page.locator(`.di-preview-bar [data-cmd=${view}]`).click(); await page.waitForTimeout(900);
+      await page.evaluate(() => { document.activeElement.blur(); window.printed = new Promise(done => { new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) { o.disconnect(); n.contentWindow.print = () => done({ sheets: n.contentDocument.querySelectorAll('.di-sheet').length, noted: n.contentDocument.querySelectorAll('.di-noted').length }); } }).observe(document.querySelector('.di-editor'), { childList: true }); }); });
+      assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+      await page.keyboard.press('ControlOrMeta+p');
+      assert.deepEqual(await page.evaluate(() => Promise.race([window.printed, new Promise(r => setTimeout(r, 6000, 'left to the browser'))])), { sheets: 1, noted }, view);
+      await page.emulateMedia({ media: 'print' });
+      assert.deepEqual(await page.evaluate(() => { const p = document.querySelector('.di-print-target'), r = p.getBoundingClientRect(); return { article: r.height > 100 && /flooded nave/.test(p.innerText), pages: document.querySelector('.di-pages').getClientRects().length, notes: document.querySelector('.di-margin-notes').getClientRects().length }; }), { article: true, pages: 0, notes: 0 }, `${view}, the browser’s Print`);
+      await page.emulateMedia({ media: null });
+    }
     assert.deepEqual(page.errors, []);
     await context.close();
   });

@@ -195,9 +195,9 @@ that wants PDFs without a dialog uses `printDocument` with headless Chrome (see 
 
 Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
 
-**Print** (File, or ⌘P in the editor) prints the article on paper, as a paper (see Printing and PDF, below). The
-browser's own Print (its menu, or ⌘P with focus outside the editor) still prints the article alone, as the preview
-draws it, even in Write only: the editor's menus, text, and status line, and everything else on your page, are left
+**Print** (File, or ⌘P in the editor, or with nothing focused when it is the page's only editor) prints the article on paper, as a paper (see Printing and PDF, below). The
+browser's own Print (its menu, or ⌘P with focus elsewhere on your page) still prints the article alone, as the preview
+draws it, even in Write only, Print, and Annotated: the editor's menus, text, and status line, and everything else on your page, are left
 out, and breaks are honored. That fallback works by marking the elements from `<html>` down to the preview
 (`di-print-path`) and hiding everything beside them in print (`editor.css`, "Print"). While the editor is hidden (the
 `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose own layout
@@ -445,7 +445,7 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | Keys | Does | Notes |
 |---|---|---|
 | ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
-| ⌘P | Print… (the article on paper) | Only when File has Print, and only inside the editor (the text, Tidy view, its dialogs); elsewhere the browser's, whose print the stylesheet limits to the preview |
+| ⌘P | Print… (the article on paper) | Only when File has Print, and only inside the editor (the text, Tidy view, its dialogs), or with nothing focused when it is the page's only editor; elsewhere the browser's, whose print the stylesheet limits to the preview |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
 | ⌘M | Equation | With math on |

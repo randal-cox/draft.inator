@@ -604,6 +604,8 @@
    a site that hides it (the hidden attribute) prints its own page. Light colors on paper. */
 @media print {
   html:has(.di-editor.di-print-path:not([hidden])) .di-print-path > :not(.di-print-path):not(.di-print-target) { display: none !important; }
+  /* In Print and Annotated the preview is hidden, and it is still what the browser's own Print prints: never a blank page. */
+  .di-editor.di-print-path:not([hidden]) .di-print-target[hidden] { display: block !important; }
   .di-editor.di-print-path:not([hidden]), .di-editor:not([hidden]) .di-print-path {
     display: block !important; position: static !important; height: auto !important; min-height: 0 !important; max-height: none !important;
     overflow: visible !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important;
