@@ -27,6 +27,7 @@ import { findSpaces, spaceHTML, findBreakLines, lineBreakHTML, LINE_BREAK_CSS, f
 import { findFootnotes, footnoteChips } from './markdown-extras.js';
 import { findLinks, linkAt, linkChips } from './links.js';
 import { figureWidth, applyFigureWidths, figureWidthCSS } from './figure-width.js';
+import { applyColumnGaps, columnStyleCSS } from './column-style.js';
 import { createEmitter, changeFeed, inputSource, insertedRange, provenance, detailsFields, selectionInfo, HOST_EVENTS } from './host.js';
 import { resolveInsert, hiddenCommands, resolveLayouts, pickLayout, layoutShortcut, layoutKeyNames, toggleLayout, toggleLabel, shownBlocks } from './offered.js';
 import { findTables, tableAt, TABLE_LABEL, pastedTable, tableSummary } from './tables.js';
@@ -46,6 +47,7 @@ import { revertTargets, revertState, planRevert, revertWhen, revertAt, revertQue
 import { resolveEditMenu, findShortcut } from './edit-menu.js';
 import { createFindDialog } from './find-dialog.js';
 import { watchDialogs, releaseFloating } from './floating.js';
+import { watchReturn } from './dialog-return.js';
 import { resolveVersions, readOnlyStore, createBrowserVersions, normalizeActor, autoVersions, versionSender, setAsideKept, troubleText, inWhere, planRestore, whenLabel, timeLabel, countWords } from './versions.js';
 import { createVersionsPanel } from './versions-panel.js';
 import { createComparePanel, createAuthorshipPanel } from './history-panels.js';
@@ -421,7 +423,7 @@ export function renderArticle(text, options = {}) {
       // Each piece its own paragraph. A section break ends the columns of the section before it; one with columns:N
       // puts what follows, up to the next section break or the end, in a wrapper with N columns.
       const section = b.type === 'section', ends = section && columns, starts = section && b.columns > 1;
-      emit('\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns)) + '\n\n' : ''));
+      emit('\n\n' + (ends ? hold(COLUMNS_CLOSE) + '\n\n' : '') + hold(breakHTML(b)) + '\n\n' + (starts ? hold(columnsOpen(b.columns, b)) + '\n\n' : ''));
       if (section) columns = starts;
       if (b.type === 'wrap') floating = false;
     } else if (b.kind === 'break-gap') {
@@ -1426,6 +1428,7 @@ export function mountEditor(root, options = {}) {
   root.append(...[!HEAD_IN_MENUS && head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, closeDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   cleanups.push(watchDialogs(root, { announce: msg => announce(msg) }));
+  cleanups.push(watchReturn(root));   // Return presses a dialog's main button from anywhere in it
 
   const announce = msg => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
 
@@ -2047,6 +2050,7 @@ export function mountEditor(root, options = {}) {
     // Boxes' own colors and sizes (checked values, set through the CSSOM: allowed under a strict security policy).
     applyBoxStyles(preview);
     applyFigureWidths(preview);
+    applyColumnGaps(preview);
     // Comments: the commented words highlighted (in the editor only), and their count in the status line.
     drawComments();
     // Citations, figures, and equations as Tools → Count… counts them (a citation in a caption counts too); citations
@@ -4851,7 +4855,7 @@ export function mountEditor(root, options = {}) {
   // The stylesheet for pages: the print stylesheet's text rules (no @page: the sheets are the pages) and sheetCSS, with
   // the article's own values as rules, as print has them: boxes' and figures' (a figure's width:17% would otherwise be
   // lost in the copy, and the picture drawn at its own size: Randal, round 3, "resized the images").
-  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, LINE_BREAK_CSS, boxValueCSS(article), figureWidthCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
+  const pagesCSS = (setup, article) => [PRINT_CSS, BOX_CSS.trim(), PRINT_BOX_CSS, LINE_BREAK_CSS, boxValueCSS(article), figureWidthCSS(article), columnStyleCSS(article), sheetCSS(setup), ALIGN_CSS.trim()].filter(Boolean).join('\n');
   /** Lay the article out as pages into `into`; resolves to paginate's result, or null when a newer run started. */
   async function layPages(into) {
     const run = ++pagesRun;
