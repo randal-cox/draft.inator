@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Words typed just before accepting a merge are kept** (docs.inator's 0021). Typing in the text and then choosing
+  Accept within about half a second put in the merge as it was before those words, so they were lost, and Save kept the
+  loss. Accept now merges again with them in it, says so, and waits for the writer to look and accept. Decisions already made stay
+  where nothing changed.
+- **Menus stay inside a narrow window or frame** (docs.inator's 0020). Format, Insert, and Tools ran off the right edge.
+  Each now moves left as far as it needs to, also while the window narrows, and a submenu opens to the left where there is room.
+  Tests for both: `test/browser/narrow-and-late.check.cjs`.
 - **Columns print in Safari** (Randal, 1 Jan 2027: "I am not able to print the two columns"). Safari prints CSS columns as
   one, so the words ran off the page. Print now sets each section's columns as real ones, where they break on screen
   (new `src/editor/print-columns.js`), and prints the drawn pages for any article with columns. Tests:

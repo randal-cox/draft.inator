@@ -3591,6 +3591,12 @@ export function mountEditor(root, options = {}) {
   // Up and Down move inside, Escape closes and returns to its name, Tab leaves.
   let openIndex = -1;
   const itemsOf = m => [...m.panel.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  // Kept inside the window (or the frame the editor is in): moved left where it would run off the right edge.
+  function placeMenu(m) {
+    m.panel.style.left = '';
+    const r = m.panel.getBoundingClientRect(), over = r.right - (document.documentElement.clientWidth - 4);
+    if (over > 0) m.panel.style.left = -Math.ceil(Math.min(over, Math.max(0, r.left - 4))) + 'px';
+  }
   function openMenu(k, focusLast) {
     closeMenu(false);
     refreshHostItems();
@@ -3599,6 +3605,7 @@ export function mountEditor(root, options = {}) {
     if (revealsItem && m.panel.contains(revealsItem)) refreshReveals();
     if (menuItems['align-left'] && m.panel.contains(menuItems['align-left'])) updateAlign();
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
+    placeMenu(m);
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
   }
@@ -3643,14 +3650,22 @@ export function mountEditor(root, options = {}) {
     });
   }
   menus.forEach(wireMenu);
+  listen(window, 'resize', () => { if (openIndex >= 0) placeMenu(menus[openIndex]); });
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
   // `group`: the submenus it's among (the menubar's, or a context menu's), so opening one closes the others, but not
   // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
   const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  // A menubar submenu opens to the left where the window ends on its right and there is room on its left.
+  function flipSub(sub) {
+    sub.menu.classList.remove('di-sub-left');
+    const r = sub.menu.getBoundingClientRect(), item = sub.item.getBoundingClientRect();
+    if (r.right > document.documentElement.clientWidth - 4 && item.left - r.width >= 0) sub.menu.classList.add('di-sub-left');
+  }
   function openSub(sub, focus, group = subs) {
     if (sub.item.disabled) return;   // Revert to a named version ▸ with none yet
     for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
+    if (group === subs) flipSub(sub);
     const list = subItemsOf(sub.menu);
     if (focus) (list.find(x => x.getAttribute('aria-checked') === 'true') || list[0])?.focus();
   }
@@ -5875,6 +5890,13 @@ export function mountEditor(root, options = {}) {
   }
   async function acceptMerge(text) {
     const ctx = mergeCtx, model = mergeView.model, before = whole();
+    // Words typed since the last merge (merging again waits for a pause) aren't in the merged text, so accepting it
+    // would lose them: merged again now, and the writer looks before accepting.
+    if (before !== model.mine) {
+      clearTimeout(remergeTimer);
+      remerge('Not accepted yet: your text changed just now, so it was merged again, keeping your decisions where nothing changed. Look it over, then accept.');
+      return;
+    }
     // A host checks the final text too (docs/merging.md, section 3a); the view's gate already did, with confirmations.
     if (text !== before) replaceAs('merge', 0, source.value.length, load(text));
     closeMergeView(); mergeCtx = null;
