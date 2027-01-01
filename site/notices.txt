@@ -204,7 +204,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-cite.inator (Version 0.6.2)
+cite.inator (Version 0.6.3)
 ==============================================================================
 
 MIT License

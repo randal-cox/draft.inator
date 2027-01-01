@@ -219,6 +219,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   // From outside, the focused element is this host, which can't hold the focus itself. Whoever puts the focus back where
   // it was (cite.inator's panel, opened by resting the pointer on a citation in the preview) calls focus() on it, and
   // typing then went nowhere (Randal, 30 Dec 2026): it goes to the text.
+  // cite.inator 0.6.3 finds the text itself; this stays for a site whose panel is older.
   host.focus = () => view.focus();
   // CodeMirror adds its own stylesheet to the root it's in; tidy.css already carries everything this pane needs, and
   // Safari refuses the added one under a strict policy (with a console error). So this root accepts none.

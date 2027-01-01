@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **cite.inator 0.6.3.** One fix, asked for in #214: opening the citation panel by resting the pointer on a citation leaves
+  the keyboard in the text, also when that text is inside a shadow root. The editor keeps its own help for sites with an
+  older panel. Nothing read or written changes. Test: `edit-states.check.cjs`.
 - **A box's title stays in one column** (Randal's picture, 1 Jan 2027: "FROM THE" at the foot of one column, "FERRYMAN'S
   BOOK" at the top of the next). In Print and Annotated, a box split between columns keeps its top edge, its title, and its
   first lines together; where they don't fit, the whole box starts in the next column. Tests: `columns.check.cjs`.

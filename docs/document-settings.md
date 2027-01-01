@@ -10,7 +10,7 @@ Count…, and the status line's count by the same rules (`src/editor/wordcount.j
 meter"): limits in characters, paragraphs, and pages besides words, and the limit meter above the text (see
 [Limits](#limits)). **Built next** (pull request "Document settings: placement, citations, and bundles"): placement of
 figures, tables, and footnotes (inline, at the end of the section, or at the end), the end order with appendices, a
-new page before each part, the Citations group (style and the list's heading, through citation.inator 0.6.2), the
+new page before each part, the Citations group (style and the list's heading, through citation.inator 0.6.3), the
 bundles "APA 7" and "Chicago (author–date)", and the dialog as tabs on the left with the settings on the right (see
 [The dialog](#the-dialog)), and footnotes at the foot of each page (`page_foot`, for a typesetter; a browser draws
 them at the end of their section). Not yet: previews on hover, captions above or below, `figure_per_page`,
@@ -169,7 +169,7 @@ tables at the end, no placeholder) is right as a starting point, and the first v
 
 | Setting | Values | Default |
 |---|---|---|
-| `citations.style` | `site` (whatever the site gives citation.inator's compiler), or one of citation.inator 0.6.2's styles: `apa`, `chicago-author-date`, `harvard`, `mla`, `vancouver`, `default` | `site` |
+| `citations.style` | `site` (whatever the site gives citation.inator's compiler), or one of citation.inator 0.6.3's styles: `apa`, `chicago-author-date`, `harvard`, `mla`, `vancouver`, `default` | `site` |
 | `citations.heading` | What the list of works is called ("References"); empty for citation.inator's own heading | empty |
 
 The in-text form (author–date, author–page, or numeric) and the list's sort order come with the style (Vancouver is
