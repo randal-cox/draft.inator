@@ -202,15 +202,16 @@ export function explainTable({ name = 'Table', title = '', columns = 0, rows = 0
 /**
  * A figure: `{ name, src, caption, live, settings }`; `live` the renderer's label for a `js:` figure ("Wave"), or
  * true when this page hasn't registered it; `settings` its written options, `[[key, value]]`, in the tag's order.
- * "Figure 2 (live: Wave), frequency 2, amplitude .60."
+ * `saved`: the renderer draws a kept result, and never works it out again.
+ * "Figure 2 (live: Wave), frequency 2, amplitude .60." "Figure 3 (saved: Contrast at 20%)."
  */
-export function explainFigure({ name = '', src = '', caption = '', live = null, settings = [] } = {}) {
+export function explainFigure({ name = '', src = '', caption = '', live = null, saved = false, settings = [] } = {}) {
   const head = name || 'A figure';
   if (live) {
     const what = typeof live === 'string' ? live : `${src.replace(/^js:/, '')}, not drawn on this page`;
     const shown = settings.slice(0, 3).map(([k, v]) => `${k} ${flat(v)}`);
     if (settings.length > 3) shown.push(`${plural(settings.length - 3, 'more setting')}`);
-    return sentence([`${head} (live: ${what})`, ...shown].join(', '));
+    return sentence([`${head} (${saved ? 'saved' : 'live'}: ${what})`, ...shown].join(', '));
   }
   const file = String(src || '').split('/').pop();
   return sentence([`${head}${file ? ` (image: ${file})` : ', with no image yet'}`, caption && `captioned ${quoted(cut(caption, 70))}`].filter(Boolean).join(', '));

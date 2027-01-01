@@ -56,7 +56,7 @@ Ctrl+U), the toolbar's U, and the context menu's Format ▸ Underline write it.
 ## Alignment
 
 Markdown can't center a paragraph, so centered and right-aligned paragraphs (a title page's lines, a date set flush
-right) come in as align blocks ([the data contract](data-contract.md#aligned-text-next-version); Randal, 26 Dec 2026).
+right) come in as align blocks ([the data contract](data-contract.md#aligned-text-070); Randal, 26 Dec 2026).
 Consecutive paragraphs with the same alignment are one block; a heading among them goes in too:
 
 ```

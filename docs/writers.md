@@ -9,7 +9,7 @@ A site chooses what its editor offers, so some items below may be missing from y
 prints its own way leaves those out of File, and Equation appears only where math is on). ⌘ means Ctrl on Windows
 and Linux.
 
-Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the-editor-at-a-glance) · [File](#file) ·
+Contents: [What's new in 0.7](#whats-new-in-07) · [The editor at a glance](#the-editor-at-a-glance) · [File](#file) ·
 [Edit](#edit) · [View](#view) · [Format](#format) · [Insert](#insert) · [Tools](#tools) · [Customize the toolbar](#customize-the-toolbar) · [Citations](#citations) ·
 [Figures](#figures) · [Equations and cross-references](#equations-and-cross-references) · [Tables](#tables) ·
 [Count](#count) · [Compare versions and who wrote what](#compare-versions-and-who-wrote-what) · [Boxes](#boxes) ·
@@ -19,23 +19,19 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 [Importing typed citations](#importing-typed-citations) · [The context menu](#the-context-menu) · [Keys](#keys) ·
 [In Sveltia CMS](#in-sveltia-cms) · [If something looks wrong](#if-something-looks-wrong)
 
-## What's new in 0.6
+## What's new in 0.7
 
-- **Writing with others:** [comments](#comments) on a stretch of text, with replies, urgent flags, and pictures;
-  [Compare versions and Who wrote what](#compare-versions-and-who-wrote-what); a
-  [Versions list](#saving-and-versions) with Recently deleted.
-- **Counting:** [Tools → Count…](#count), word and other limits, and a live limit meter above the text.
-- **Finding:** an [Edit menu](#edit) and a Find window you can move, with every match marked.
-- **Pages:** View → Layout → [Print](#pages-headers-and-footers), with headers, footers, and page numbers, and the
-  Page tab in [Document settings](#file); [Print](#file) prints the article as a paper.
-- **Boxes and wrapping:** [boxes](#boxes) around text, with Padding, and [Stop wrapping](#stopping-the-wrap).
-- **Figures:** one [Figure dialog](#figures) that shows what it writes, with a license menu, and
-  [live figures](#live-figures) drawn by the site.
-- **Moving things:** drag chips, or Alt+Shift+Arrow, and footnotes as chips, in [Tidy view](#view); a
-  [right-click menu](#the-context-menu) in the text.
-- **Citations:** a [Cue field](#citations), and suggestions that never replace your own cue.
-- **Dialogs** can all be [moved and resized](#the-editor-at-a-glance), and [keys](#keys) switch the arrangement
-  (⌘\, ⌥⌘1 to ⌥⌘4).
+- **Who sees what:** passages for some readers and not others, [Previewing](#the-editor-at-a-glance) to read the article as
+  each of them will, and [Access summary](#tools), which says who reads which words. Your site decides whether it has these.
+- **[Check anonymity](#tools)** finds what could give you away in the reviewers' copy, and fixes it one place at a time.
+- **The page, three ways:** [Web, Print, and Annotated](#pages-headers-and-footers). Annotated has the comments in the
+  margin, with a line from each to its words, and prints that way too.
+- **Bringing papers in** from Google Docs as well as Word.
+- **Typing:** [aligned text, spaces, and line breaks](#footnotes-breaks-and-other-marks), underlining, and links as chips
+  that show their words.
+- **Seeing:** [zoom](#view) for each side, and focus mode, which fades all but the paragraph you're in.
+- **Finding a command:** the command palette (⌘/), and a chip explains itself when you rest the pointer on it.
+- **Done, Save, and Discard,** where your site can take you back to where you came from.
 
 ## The editor at a glance
 

@@ -170,7 +170,7 @@ mountEditor(el, {
 | `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)`, or versions are on | Does exactly what the Save button does: your `save`, then (with versions) a saved version once yours succeeds; with versions and no `save`, a saved version only. `false` takes it out of File, takes the head's Save button away too, and leaves ⌘S to your page and the browser (for a host with its own Save that also covers its fields: call `editor.saveVersion()` after yours succeeds). `true` can't add it without one of them |
 | `saveVersion` | Save a named version… | On with versions | Asks for a name, then makes a saved version with it (it doesn't call your `save`). `false` takes it out; a function of yours replaces it |
 | `revert` | Revert to last save, Revert to a named version ▸, and the head's Revert button | On with versions | Goes back to the last saved version, or to one of the five newest named ones (More… opens Versions…), asked first; what you had is kept as a version (`before-revert`) and the target restored as Restore does. With `save: false` and your own store, it goes back to the versions you saved (`editor.saveVersion()`). Absent without versions; `false` takes the items and the button out; a function of yours shows File → Revert… and the button, and replaces it. See [Revert](versions-and-save.md#revert) |
-| `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes…, in File and the head | Absent; your function shows them | Next version. Done saves through Save's path, then calls your `close({ reason: 'done', text })`; Discard changes… asks, keeps a `before-discard` version, puts back the opening text, and calls `close({ reason: 'discard', text })`. Save stays, secondary. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard) |
+| `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes…, in File and the head | Absent; your function shows them | 0.7.0. Done saves through Save's path, then calls your `close({ reason: 'done', text })`; Discard changes… asks, keeps a `before-discard` version, puts back the opening text, and calls `close({ reason: 'discard', text })`. Save stays, secondary. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard) |
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
@@ -1205,7 +1205,7 @@ mountEditor(root, {
   then says so; and when any rule finds something. It is asked as Tools or the command palette opens, never while
   typing. `editor.checkReveals()` opens the check either way.
   **Names and topics the app asks to keep private** (`sensitive.js`, the
-  [`sensitive`](data-contract.md#names-and-topics-to-keep-private-next-version) option) come first, with or without
+  [`sensitive`](data-contract.md#names-and-topics-to-keep-private-070) option) come first, with or without
   access conditions. The text is read once as written, every passage included, whichever copy is chosen. **Fix it
   changes the words themselves, for everyone** (the box says "Everyone reads"), with the app's words or `[withheld]`
   filled in; it never writes an access passage. A name that is an ordinary word too ("Will") is never fixed or marked
@@ -1741,6 +1741,7 @@ A renderer is an object:
 | `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
 | `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
 | `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
+| `saved` | Optional (0.7.0): `true` when it draws a result the app kept and never works it out again. The Figure dialog and the figure's chip then say Saved, not Live, by its `label`, and a dialog with no `params` shows no Settings |
 | `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
 
 `theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colors, for a renderer that

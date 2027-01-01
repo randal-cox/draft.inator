@@ -1,4 +1,4 @@
-# The data contract (0.6)
+# The data contract (0.7)
 
 draft.inator's blocks run in the browser and know nothing about the host site's build. The host gives them data as
 globals, written by its build into one script loaded after Sveltia and before the blocks.
@@ -198,7 +198,7 @@ One line of its own (a block, not inline):
 | `caption` | Shown under the image |
 | `credit`, `licence`, `source` | The image's provenance: who made it, on what terms (the license), and where it came from. `licence` keeps its British spelling for now: a host uses it (below, "Changes to this contract") |
 | `align` | `left`, `right`, `center`, `wide`, or `full`. None: the site's default |
-| `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default. Unreleased (additive): also a percentage of the text column, `1%` to `100%` (`width:17%`), as an import from Word or Google Docs writes a picture's size in the file. The Figure form doesn't offer it: it keeps it as written, among the other settings |
+| `width` | `third`, `half`, `two-thirds`, or `full`. None: the site's default. 0.7.0 (additive): also a percentage of the text column, `1%` to `100%` (`width:17%`), as an import from Word or Google Docs writes a picture's size in the file. The Figure form doesn't offer it: it keeps it as written, among the other settings |
 | `wrap` | `yes`: text wraps around the image. `no` or none: it doesn't |
 
 - The same notation as citation markers: options separated by `|`, values quoted when they hold `;|"{}\:` or edge
@@ -660,7 +660,7 @@ Part two: {section}
   block as its plain text; the editor prints the drawn pages for any page with blocks, where it is laid out.
 - One implementation: `findSlotBlocks(text)`, `slotMarkup(lines)`, and `htmlSections(html)` in `src/editor/pages.js`
   (pure).
-- **Where they appear** (confirmed, next version): Pages layout, File → Print, and `printHTML` / `printDocument`
+- **Where they appear** (confirmed, 0.7.0): Pages layout, File → Print, and `printHTML` / `printDocument`
   carry the six slots and the section blocks. File → Export ▸ HTML (`standaloneHTML`) is the Web layout's article and
   carries no running headers or footers, by design: a web page has no pages to run them on. A host that wants them in
   a file exports Print's document (`editor.printHTML()`), not Web HTML. `{author}` there reads the front matter, else
@@ -749,7 +749,7 @@ The bell tolls once, and the water stills.
   0.6.0, `h1` to `h3` did, by CSS); below 36rem a floated box is full width; in print
   a box doesn't split (`break-inside: avoid`), floats still float (at most half the column), and fills are light.
 
-### Aligned text (next version)
+### Aligned text (0.7.0)
 
 Lines set centered, flush right, or flush left: a title page, a dedication, an address, a signature (Randal, 26 Dec
 2026). Markdown has no way to say it, so it is a block in the shape of the other paired blocks (`{box …}` …
@@ -839,7 +839,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
   around a JSON object keyed by id. Each thread holds `messages` (each `{ by, at, text }`, plus `actor: { id, kind? }`
   when the host named the writer), and `resolved: { by, at }` when resolved, or `reopened: { by, at }` when reopened.
   A thread brought in from a file that says it is done but not who or when (Word's and Google's) is
-  `resolved: { by: "Unknown", at: "", actor: { kind: "system" }, imported: true }` (unreleased, additive): nobody is
+  `resolved: { by: "Unknown", at: "", actor: { kind: "system" }, imported: true }` (0.7.0, additive): nobody is
   guessed at, and an empty `at` means the time isn't known.
   `at` is ISO 8601 in UTC; `text` is Markdown and never holds a tag (the editor writes braces as `\u007b` and
   `\u007d`). The editor shows a safe subset of the Markdown: `*emphasis*`, `**strong**`, `` `code` ``,
@@ -850,7 +850,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
   tag system. A thread with no tags has no `tags` key. A `tags` that isn't a list is kept as written, and the editor
   won't change it. Merging treats tags as a set: a tag either side added is on, one either side took off is off. Keys this doesn't know, in a thread or a message, are kept, in order. A store that isn't
   valid JSON is reported, kept as written, and not changed by the editor until someone fixes it.
-- **Places marked OK in the anonymity check** (unreleased, additive; Randal, 31 Dec 2026): the store may hold one entry
+- **Places marked OK in the anonymity check** (0.7.0, additive; Randal, 31 Dec 2026): the store may hold one entry
   that isn't a thread, `"anonymity-ok"`, an object with no `messages`:
 
   ```
@@ -861,7 +861,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 
   Each key is a rule and a hash of the copy, the words, and the words just around them; `text` is a short copy of them,
   for people reading the file; `by` is there when the host named the writer. It has no anchor and isn't a comment: it is
-  not listed or counted as one. **One of the app's private names or topics marked OK** ([below](#names-and-topics-to-keep-private-next-version);
+  not listed or counted as one. **One of the app's private names or topics marked OK** ([below](#names-and-topics-to-keep-private-070);
   its rule is `sensitive-name` or `sensitive-topic`) has neither `text` nor `copy`: only its rule, `by`, and `at`, since
   the words must not be kept here and it holds for every copy. Its key is still a hash of the words and those around
   them, which could confirm a guess but doesn't say them. Another kind of finding whose words hold a private name or
@@ -924,7 +924,7 @@ must also understand, so the preview and the site agree:
 | `[^1]` in the text, and `[^1]: The note.` on a line of its own | a footnote (the label can be any word; notes are numbered in the order the text uses them; a note's later paragraphs are indented four spaces) | a raised number, and the notes listed at the end |
 | `1^st^`, `x^a\ b^` | superscript (no unescaped space inside: `\ ` is a space) | 1<sup>st</sup> |
 | `H~2~O` | subscript (one tilde; two is strikethrough) | H<sub>2</sub>O |
-| `++words++` | underlining (unreleased, additive): not after a letter or digit (`C++`), no space just inside, not `+++`; `\+\+` is two plus signs | <u>words</u> |
+| `++words++` | underlining (0.7.0, additive): not after a letter or digit (`C++`), no space just inside, not `+++`; `\+\+` is two plus signs | <u>words</u> |
 
 Underlining is markdown-it's convention (markdown-it-ins, which draws `<ins>`); Python-Markdown has no rule for it, so a
 Python site adds a small inline pattern (or shows the plus signs). `_x_` couldn't be underlining: CommonMark already
@@ -936,7 +936,7 @@ Python site renders them with `markdown.markdown(text, extensions=["tables", "fo
 to skip code) into the same folder (the header of `markdown-extras.js` says the same). Math (`$…$`) and markers are
 not Markdown: they're held before it is read.
 
-**A bracket left as typed** (unreleased, additive): `\[6]` and `\(May 2025)` are ordinary Markdown escapes, drawn as
+**A bracket left as typed** (0.7.0, additive): `\[6]` and `\(May 2025)` are ordinary Markdown escapes, drawn as
 `[6]` and `(May 2025)`; draft writes them when a writer chooses Leave as typed in Import citations, and its citation
 finder skips a bracket or parenthesis escaped that way, so the words aren't offered as a citation again. A host
 renders them as any CommonMark renderer does. (draft's Word import writes a bare `[` and an escaped `]`, `[6\]`, which
@@ -979,9 +979,9 @@ A table is an ordinary Markdown table. To give it a number, a title, a caption, 
   there is none), and `</figure>`. The `id` is there only when the table is numbered and has a label (the label
   is the `id`).
 
-## Host images (next version)
+## Host images (0.7.0)
 
-Additive (docs.inator's 0014 and 0015; proposed, Randal's to approve). The `images` option of `mountEditor` (and of
+Additive (docs.inator's 0014 and 0015; proposed). The `images` option of `mountEditor` (and of
 `renderArticle` and `printDocument`) may be an object instead of the list it was:
 
 ```js
@@ -1018,33 +1018,46 @@ images: {
   `asset:<id>@<revision>`, bare or quoted, with `from:` and `fingerprint:` options for a frozen figure's recipe
   (draft-0007), is the proposal, and the asset picker and resolver of roadmap 0.10 is where it settles.
 
-## Byline context (next version)
+## Byline context (0.7.0)
 
-Additive (docs.inator's 0015; proposed, Randal's to approve). `mountEditor`'s `context: { author }` (a name, a list,
+Additive (docs.inator's 0015; proposed). `mountEditor`'s `context: { author }` (a name, a list,
 or a function returning either; `context` may itself be a function) is what `{author}` in headers and footers reads
 when the front matter names no one (no `author` or `authors`, or an empty one). The front matter always wins, the
 value is read each time (a host's roster may change), and nothing is written into the YAML. It is not `actor` (who is
 editing now, kept on versions and comment messages) and not `people` (avatars for comments). On a server, pass
 `author` to `printDocument` or `printHTML` as before.
 
-## The text pane's name (next version)
+## A compact editor, and saved figures (0.7.0)
 
-Additive (test.inator's #202; proposed, Randal's to approve). `mountEditor`'s `textLabel` (a string) is the accessible
+Additive (docs.inator's 0017 and 0019; proposed). None of these changes what is written in a page,
+and without them everything is as before.
+
+- `mountEditor`'s `head: 'menus'`, for an app that shows the title itself: no strip with "Editing" and the title. Save,
+  and Done, Discard changes…, Revert, and Close where the app has them, go at the right of the menus. They are the same
+  buttons, with the same keys and states, and a failed save is said under them. The default is `'bar'`.
+- `detailsTitle: false`: the closed Details line leaves out the title. The Title field, and the front matter, stay.
+- A figure renderer's `saved: true`: it draws a result the app kept, and never works it out again. The editor calls it
+  Saved, by its `label`, where it would say Live. The tag is the same `{figure js:<name> | …}`. The app keeps the
+  promise: draft doesn't check that the drawing is the one that was kept.
+
+## The text pane's name (0.7.0)
+
+Additive (test.inator's #202; proposed). `mountEditor`'s `textLabel` (a string) is the accessible
 name of the control a writer types in: the plain text box, or Tidy view's editing area, which keeps it when Tidy is
 turned off and on. A host that embeds the editor for something other than an article names it for its context
 ("Notes"). It is apart from `label` (the badge) and from the preview's name ("Preview"), and nothing is written into
 the page. Without it, or with a string of only spaces, the name is "The article, in Markdown", as before.
 
-## Read-only history (next version)
+## Read-only history (0.7.0)
 
-Additive (docs.inator's 0015; proposed, Randal's to approve): `versions: { store, readOnly: true }`. The Versions
+Additive (docs.inator's 0015; proposed): `versions: { store, readOnly: true }`. The Versions
 panel, Compare versions…, and Who wrote what read the host's store; the editor never calls its `add`, so the host's
 revisions stay the one history. Restore calls the store's `restore(id, { text })` when it has one, else replaces the
-text as one Undo step for the host's Save to keep. See [versions and Save](versions-and-save.md#read-only-history-next-version).
+text as one Undo step for the host's Save to keep. See [versions and Save](versions-and-save.md#read-only-history-070).
 
-## Closing the editor (next version)
+## Closing the editor (0.7.0)
 
-Additive (Randal, 30 Dec 2026; Randal's to approve). A host that can take the writer back passes, in mountEditor's
+Additive (Randal, 30 Dec 2026). A host that can take the writer back passes, in mountEditor's
 `file` option:
 
 | Key | Value | Default |
@@ -1079,7 +1092,7 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
 Guarantee (to be tested with the combined import fixture, `docs/import-fixture.md`): Cancel and a stale Apply stage
 nothing; Undo after Apply, then Save, saves none of the import's staged items; Redo, then Save, saves them.
 
-## Names and topics to keep private (next version)
+## Names and topics to keep private (0.7.0)
 
 An app can give the editor names and topics that must not be in a page: `mountEditor`'s `sensitive`, a list, or a
 function that returns one, read each time the check runs. It needs no access conditions.
@@ -1109,7 +1122,7 @@ sensitive: () => [
 - **What isn't looked at:** comments (they are private, and in no copy), pictures, and a title or other detail the host
   keeps itself. This finds words, not hints: it is no proof that a page gives nobody away.
 
-## Access conditions (next version)
+## Access conditions (0.7.0)
 
 Text for some readers only, in the article's own Markdown, chosen **before** rendering so words a reader shouldn't
 see never reach the renderer. **The app declares the conditions and their values; draft responds** (Randal, 26 Dec
@@ -1366,7 +1379,7 @@ problems.
 - 0.6.0 (#122; no new syntax): a cue a marker already has is kept on save instead of refreshed from
   `DRAFT_WORKS[].note`; the editor suggests the note when it differs, and refreshes cues equal to the old note when the
   host calls `editor.updateWorks()`. A host that wants every cue to follow the note runs `draft-inator cues --write`.
-- Next version (additive; Randal, 26 Dec 2026, replacing the unreleased #134 text, which no released page used):
+- 0.7.0 (additive; Randal, 26 Dec 2026, replacing the unreleased #134 text, which no released page used):
   access conditions. The app declares named conditions and their values (mountEditor's `access`, renderArticle's
   `conditions`); a page names values with `{access condition:value,… …}` (block, inline, and `case:`), AND across
   conditions and OR within one, first match wins; the bare form binds only to an explicit `defaultCondition`. A reader
@@ -1377,14 +1390,14 @@ problems.
   rewriting. #134's unreleased `access.groups`, `access.acceptEarlier`, `audiences`, `anonymity`, and
   `insert.anonymous` are gone (now `access.conditions`, the Access bar (since the preview control), `access.identity`, and `insert.access`). The
   shared cases are `test/fixtures/access-cases.json`.
-- Next version (follow-ups to the above, from cms.inator running the shared cases; each fails closed): markers that
+- 0.7.0 (follow-ups to the above, from cms.inator running the shared cases; each fails closed): markers that
   read as `{access …}` only after NFKC folding (full-width braces) and stray closers (`{end access}`, `{/access}`,
   `{/access studio}`) are `near-miss`; an option on a block line is `unknown-option` (before, kept and ignored); CR
   and CRLF endings are read as LF with the text's own bytes kept; earlier spellings are found in any case; a nested
   block's own lines stay with it, so the outer block is left out to its own end; `\{access …}` is documented as
   literal text; and the reveals check's `footnote` rule. New shared cases, including bare-form twins of the block
   cases.
-- Next version (Randal, 30 Dec 2026, on #203; unreleased, so no released page is affected): **the natural form.**
+- 0.7.0 (Randal, 30 Dec 2026, on #203): **the natural form.**
   `{access audience:reviewer}…{access audience:bob}…{access otherwise}…{access end}` works inside a paragraph and as
   lines of their own; a new `{access …}` inside an open passage starts its next case (`case:` still read). Before,
   an opener inside an open block was `nested` and kept its own lines; now it is the next case, and a stray
@@ -1396,7 +1409,7 @@ problems.
   the app's conditions in its front matter (`access: { audience: [bob] }`); they only make copies, never grant access
   on a host's server. New shared cases (host `people`); the bare-twin nested case now expects `form` and `orphan`, with
   the same text.
-- Next version (Randal, 30 Dec 2026, on #203; unreleased): **one rule for inline, block, or neither** (above). Before,
+- 0.7.0 (Randal, 30 Dec 2026, on #203): **one rule for inline, block, or neither** (above). Before,
   an opener on a line of its own made a block even when the rest of its markers were inside its paragraph (they were
   then problems), and an inline opener's passage stopped at its paragraph's end while its `{access end}` in a later
   paragraph was an orphan. Now markers inside one paragraph are inline, markers each on a line of their own a block,
@@ -1406,7 +1419,7 @@ problems.
   end is an orphan" (`orphan`, the same text), and its across-paragraphs twin keeps `nested`. Eleven new shared
   cases cover the in-between states. A stray `{access end}` on a line of its own also leaves out the inline passage
   before it in its paragraph.
-- Next version (Randal, 31 Dec 2026, on #203; unreleased): **a marker may be broken across lines** (above; a blank line
+- 0.7.0 (Randal, 31 Dec 2026, on #203): **a marker may be broken across lines** (above; a blank line
   still ends it). Before, a line break inside a marker was a `syntax` problem, and the wording after that marker could
   be shown in the preview to every reader (copies, print, and export were refused). Now a marker that can't be read
   and has no quoted wording is left out with everything to its `{access end}` in the paragraph. `unclosed` problems
@@ -1428,7 +1441,7 @@ problems.
   `stripComments` before rendering, as `renderArticle` does. A page with no comments is drawn as before. (The tag-language
   proposal, #132, reserved `comment:` as an option and proposed no comment tag; this adds the tag, with id-paired
   anchors, for Randal's decision.)
-- Unreleased (additive, Google Docs import, #162): `++underline++` in the Markdown; a figure's `width:` may be a
+- 0.7.0 (additive, Google Docs import, #162): `++underline++` in the Markdown; a figure's `width:` may be a
   percentage (`width:17%`); an imported thread's resolver may be unknown (`by: "Unknown"`, `at: ""`, a system
   `actor`, `imported: true`); an import writes `[text](#slug)` for a link to a heading (the host's renderer gives
   headings those ids, as Python-Markdown's `toc` and GitHub do). A page without them is drawn as before.
@@ -1455,12 +1468,12 @@ problems.
   option (before, the option won over a `page` group that wasn't yet a setting); `auto` and empty margins still leave
   it to the option.
 
-- Unreleased (additive, Google Docs import round 3): a box style named in the import review becomes a preset, in
+- 0.7.0 (additive, Google Docs import round 3): a box style named in the import review becomes a preset, in
   `window.DRAFT_BOXES`'s shape, handed to the host by the `boxes` option's new `save(name, preset)`; with it, those
   boxes are written `{box name}`. `\[` and `\(` (Markdown escapes) mark a bracket a writer left as typed, which the
   citation finder skips. An import writes the file's headers and footers as header and footer blocks (no new syntax),
   and offers its paper and margins as `page` settings. Nothing an existing page holds reads differently.
-- Next version (additive, Randal, 26 Dec 2026): aligned text, `{align left|center|right}` … `{align end}` (above,
+- 0.7.0 (additive, Randal, 26 Dec 2026): aligned text, `{align left|center|right}` … `{align end}` (above,
   "Aligned text"), drawn as `<div class="di-align di-align-<side>">` … `</div>`, with `ALIGN_CSS`. A page without them
   is drawn as before; a host that doesn't know them should take the two lines out.
 
@@ -1470,18 +1483,18 @@ problems.
   opening line, and the delimiter row run in linear time; they match exactly what they did.
 - 0.6.0 (a fix, approved by Randal): footnote ids are unique. Two labels that make the same id (`[^a.b]` and
   `[^a-b]`) no longer share it: the note used first keeps it, later ones add `-2`, `-3`, … (above, "The Markdown").
-- Unreleased (a fix, for Randal to approve): the Cite block reads a quoted value whole, as citation.inator's
+- 0.7.0 (a fix): the Cite block reads a quoted value whole, as citation.inator's
   `markerKind` does. A marker with braces inside a quoted value now opens; one with a quote left open no longer
   does, so the block can't rewrite it (above, "Cite"). On text with no quote the pattern matches what it did.
-- Next version (additive): aligned text, `{align left|center|right}` … `{align end}` (above, "Aligned text"); a
+- 0.7.0 (additive): aligned text, `{align left|center|right}` … `{align end}` (above, "Aligned text"); a
   writer changes a block's side in place (only the head word) or takes the block away, keeping its text.
-- Next version (Randal, 26 Dec 2026: "No one except us is using centre. … Kill it."): `center` is the only spelling,
+- 0.7.0 (Randal, 26 Dec 2026: "No one except us is using centre. … Kill it."): `center` is the only spelling,
   in the align tag, a box's and a figure's `align:`, and header and footer blocks. `centre` was removed: draft's own
   docs, demos, and tests were its only users. A page that still says `centre` gets the usual handling of a value
   draft doesn't know: a box's `align:centre` is reported and not drawn, a figure keeps it as an option it doesn't
   know, `{align centre}` is a block with a side it doesn't know, and `{header centre}` is reported and kept as text.
   Nothing maps it to `center`. The classes are `di-box-align-center` and `fig align-center`.
-- Next version (Randal, 26 Dec 2026: "All US spellings… we just should be consistent."): US spelling throughout, as
+- 0.7.0 (Randal, 26 Dec 2026: "All US spellings… we just should be consistent."): US spelling throughout, as
   with `centre`, and with no compatibility: draft's own docs, demos, and tests were the only users of each old spelling.
   A page or host that still uses one gets the usual handling of something draft doesn't know (reported or kept as
   written, never mapped). Removed:
@@ -1504,7 +1517,7 @@ problems.
     `editor/app.js`, `editor/figures.mjs`, and its tests), so renaming it is Randal's cross-repository decision; until
     then the Figure dialog labels the field License and writes `licence:`.
 
-- Next version (additive, proposed in the host seams pull request, Randal's to approve): host images
+- 0.7.0 (additive, proposed in the host seams pull request): host images
   (`images: { items, import, resolve }`, `editor.imageProblems()`, retained references such as `asset:abc` drawn only
   from the host's address, missing ones failing closed), the byline context (`context: { author }` for `{author}`
   when the front matter names no one), and read-only history (`versions: { store, readOnly: true }`). Above, "Host
@@ -1512,13 +1525,13 @@ problems.
   stated as intended ("Headers and footers in the text"). Nothing a block reads or writes changes, and a host that
   passes none of them sees no change.
 
-- Next version (additive, Randal, 30 Dec 2026; Randal's to approve): closing the editor. `file.close({ reason, text,
+- 0.7.0 (additive, Randal, 30 Dec 2026): closing the editor. `file.close({ reason, text,
   savedSinceOpen })` with `file.context`, `file.doneLabel`, and `file.discard`; `editor.requestClose()`; the version
   reasons `before-discard` and `discard`. Above, "Closing the editor". A host that passes no `close` sees no change.
 
-- Next version (additive, test.inator's #202, Randal's to approve): `mountEditor`'s `textLabel`, the editable text's
+- 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
-- 0.6.1 (additive, not yet released): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
+- 0.7.0 (additive): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
   U+00AD, and U+2011, passed through untouched; `{space}`, `{space N}`, and `{space Nem}`, each optionally with
   `nobreak`; and `{break line}`, `{break line N}`, `{break line Npt}`, and `{break line Nem}`, with `spacesToText`,
   `stripSpaces`, `lineBreakHTML`, and `LINE_BREAK_CSS` for hosts. `{break line}` was before a kind of break no one
@@ -1530,8 +1543,8 @@ problems.
   keeps the new values as written and uses the automatic paper, upright. An import offers a file's landscape and other
   paper sizes, which it used to leave out.
 
-- Next version (additive, Randal, 31 Dec 2026; Randal's to approve): `mountEditor`'s `sensitive`, names and topics to
-  keep private ([above](#names-and-topics-to-keep-private-next-version)), and in the comments' store, `anonymity-ok`
+- 0.7.0 (additive, Randal, 31 Dec 2026): `mountEditor`'s `sensitive`, names and topics to
+  keep private ([above](#names-and-topics-to-keep-private-070)), and in the comments' store, `anonymity-ok`
   entries with no `text` or `copy`. A host that passes no list sees no change.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

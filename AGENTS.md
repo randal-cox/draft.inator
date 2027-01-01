@@ -35,8 +35,8 @@ another app. Humans are welcome too.
 - Copy a tagged release, record the commit, and keep the repository's layout so relative imports resolve. Don't edit
   the vendored files: anything you would change is a request (below).
 - **Comments are never published.** Pages may carry `{comment …}` tags and a `{comment threads}` block; a host that
-  renders pages without `renderArticle` runs `stripComments` first. The other changes since 0.5 are in
-  [Upgrading from 0.5](docs/integration.md#15-upgrading-from-05).
+  renders pages without `renderArticle` runs `stripComments` first. What changed since 0.6 is in
+  [Upgrading from 0.6](docs/integration.md#15-upgrading-from-06).
 - Use only the documented API. The editor's DOM (`.di-source`, `.di-toolbar`, `.di-head`, and so on) can change
   between versions; if you need to reach into it, that's a missing hook worth asking for.
 
