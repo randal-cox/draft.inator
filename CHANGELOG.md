@@ -37,11 +37,19 @@
   `preview-bar.check.cjs`.
 - **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
   `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
+- **Columns print in Safari** (Randal, 1 Jan 2027: "I am not able to print the two columns"). Safari prints CSS columns as
+  one, so the words ran off the page. Print now sets each section's columns as real ones, where they break on screen
+  (new `src/editor/print-columns.js`), and prints the drawn pages for any article with columns. Tests: `columns.check.cjs`.
+- **Printing from Web no longer cuts an article off.** With headers, footers, or page numbers of its own, an article
+  printed from Web was put on one page for each section, and what didn't fit was lost, in every browser: the pages were
+  measured in a hidden pane. They are now measured in a place of their own.
 - **Column gaps and dividers** (Randal, 1 Jan 2027: "might as well do column gaps and dividers"). A section break with
   columns can set the space between them and a line: in the Break dialog, **Gap between columns** (`1cm`, `8mm`,
   `0.5in`) and **A line between the columns**; in the text, `{break section | columns:2 | gap:1cm | divider:yes}`. Web,
   Pages, print, and a downloaded page draw them. Wide gaps are held back so the words keep at least half the width. Additive:
-  a break with neither is read, written, and drawn as before. New pure `src/editor/column-style.js`; tests:
+  a break with neither is read, written, and drawn as before. A number alone is read in the writer's own units (`1` is 1 cm,
+  or 1 in in the US; over 3, millimeters or points), says so, and is written with its unit. The Break dialog is shorter:
+  menus two to a row, and **First page** and **What it writes** fold away. New pure `src/editor/column-style.js`; tests:
   `test/breaks.test.js` and `test/browser/columns.check.cjs`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
   shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:

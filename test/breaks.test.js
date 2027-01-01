@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findBreaks, breakInsert, breakDeletion, breakHTML, breakLabel, breakChip, writeBreak, parseBreak } from '../src/editor/breaks.js';
-import { validGap, columnStyleCSS } from '../src/editor/column-style.js';
+import { validGap, readGap, columnStyleCSS } from '../src/editor/column-style.js';
 import { printCSS, printHTML, paperArticle } from '../src/editor/print.js';
 import { standaloneHTML } from '../src/editor/file-menu.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
@@ -201,4 +201,17 @@ test('gap: and divider: on a section with columns: read, drawn, written back as 
   assert.equal(paperArticle(live), paperArticle(both));
   assert.ok(printHTML({ article: live }).includes('.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }'));
   assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: .5pt solid #777; }'));
+});
+
+test('readGap: a number alone gets the unit its writer expects, and the unit is always written', () => {
+  const g = (v, l) => readGap(v, l).gap;
+  for (const l of ['en-GB', 'fr-CA', 'de-DE', 'fr', '', undefined]) assert.deepEqual(['1', '1.5', '3', '8', '12'].map(v => g(v, l)), ['1cm', '1.5cm', '3cm', '8mm', '12mm'], String(l));
+  assert.deepEqual(['1', '.5', '0,5', '18'].map(v => g(v, 'en-US')), ['1in', '0.5in', '0.5in', '18pt']);
+  assert.equal(g('1,5', 'de-DE'), '1.5cm');
+  for (const [v, want] of [['1 cm', '1cm'], ['8MM', '8mm'], ['0', '0'], ['0.0', '0'], ['.5in', '0.5in']]) assert.deepEqual(readGap(v, 'en-US'), { gap: want, guessed: false, ok: true }, v);
+  assert.deepEqual(readGap('  '), { gap: null, guessed: false, ok: true });
+  assert.equal(readGap('1', 'en-US').guessed, true);
+  for (const v of ['wide', '-1', '1rem', '400', '1cm; color: red', '1.2.3']) assert.equal(readGap(v, 'en-GB').ok, false, v);
+  // In the article itself a number alone is still no gap: it would mean something else on another reader's computer.
+  assert.equal(parseBreak('{break section | columns:2 | gap:1}').gap, null);
 });

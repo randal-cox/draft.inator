@@ -15,6 +15,25 @@ export function validGap(v) {
   return v === '0' || (!!m && m[1] * MM[m[2]] <= MAX_GAP);
 }
 
+// Where lengths are in inches; everywhere else, metric.
+const INCHES = new Set(['US', 'LR']);
+/**
+ * A gap as the writer typed it, as it is written: a space before the unit goes, a decimal comma is a point, and a
+ * number alone gets the unit its reader would expect from the locale: up to 3, centimeters (inches in the US); more,
+ * millimeters (points in the US). The unit is always written, so the text means the same for everyone who opens it.
+ * @param {string} typed
+ * @param {string} [locale]  The writer's (navigator.language); metric when it names no country.
+ * @returns {{ gap: string|null, guessed: boolean, ok: boolean }}  `gap` null for an empty box (the usual gap).
+ */
+export function readGap(typed, locale = '') {
+  const v = String(typed ?? '').trim().toLowerCase().replace(/^(\d*),(\d)/, '$1.$2').replace(/^\./, '0.').replace(/(\d)\s+(?=[a-z]+$)/, '$1');
+  if (!v) return { gap: null, guessed: false, ok: true };
+  const bare = /^\d+(?:\.\d+)?$/.test(v) && +v > 0;
+  const us = INCHES.has((/[-_]([a-z]{2})\b/i.exec(String(locale || ''))?.[1] || '').toUpperCase());
+  const gap = /^0+(?:\.0+)?$/.test(v) ? '0' : bare ? v + (+v <= 3 ? (us ? 'in' : 'cm') : us ? 'pt' : 'mm') : v;
+  return { gap, guessed: bare, ok: validGap(gap) };
+}
+
 /**
  * The CSS column-gap for a section of n columns: as written, but all its gaps together always less than half the
  * width, so a wide gap on a narrow page or screen leaves the columns room for words.

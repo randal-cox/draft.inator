@@ -20,8 +20,8 @@ export const PRINT_COLUMNS_CSS = `
 .di-col-cont.di-box { border-top: 0 !important; padding-top: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 .di-paper .di-col-cont { text-indent: 0 !important; margin-top: 0 !important; }
 .di-paper li.di-col-cont { list-style: none; }
-/* Set without a second look at the last lines, which could only make a part taller than it was measured. */
-.di-paper :is(.di-col-open, .di-col-cont) { text-wrap: wrap; }
+/* A split paragraph that came out a line longer than measured (text-wrap: pretty looks again at its last lines). */
+.di-paper .di-colset-plain :is(.di-col-open, .di-col-cont) { text-wrap: wrap; }
 .di-paper .di-col-top { margin-top: 0 !important; }
 `;
 
@@ -86,6 +86,10 @@ function setOne(d) {
   d.append(...[first, ...cells].map(part => { const c = doc.createElement('div'); c.className = 'di-col'; c.append(part); return c; }));
   d.classList.add('di-colset', `di-colset-${count}`);
   d.style.setProperty('--di-col-gap', `${gap}px`);
+  // By its words, not its box: space under the last paragraph is no reason to set it again.
+  const foot = box.top + (height + 1) * scale;
+  const low = [...d.children].some(c => { range.selectNodeContents(c); return [...range.getClientRects()].some(r => r.bottom > foot + 1 && r.height < 60 * scale); });
+  if (low) d.classList.add('di-colset-plain');
   d.style.setProperty('height', `${height}px`);   // what follows stays where it was measured
   return true;
 }

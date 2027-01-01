@@ -231,7 +231,7 @@ What prints, and how:
 | Links | As their words. `urls: true` adds each web address after it |
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
 | References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
-| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns, with its `gap:` and `divider:`. The on-screen markers are emptied, not drawn |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns, with its `gap:` and `divider:`. Safari ignores CSS columns on paper, so Print uses the drawn pages for an article with columns and sets them as a grid (`print-columns.js`); a downloaded page, or `pages: false`, printed from Safari has one column. The on-screen markers are emptied, not drawn |
 | Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom color); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
@@ -2419,7 +2419,7 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
   its own at the cursor. The preview shows a labeled rule for each (dashed, dotted, double), and a section with
   columns shows its columns; printing, or saving as a PDF, breaks there and leaves the marker out. In Tidy view each
   is a chip ("Section break · new page · 2 columns"); clicking it, or Enter just before it, opens the Break dialog:
-  the kind, a section's start (new page, continuous, odd, or even page) and columns (1 to 6), and with two or more, the gap between them and a line, what it writes, and
+  the kind, a section's start (new page, continuous, odd, or even page) and columns (1 to 6), and with two or more, the gap beside them (a number alone is read in the writer's units) and a line; its first page and what it writes, folded away; and
   Save (once something changes), Delete (takes out the line), or Cancel. With Tidy off, Edit (Ctrl+E) on the line
   opens it. Options the dialog doesn't know are kept. `src/editor/breaks.js` finds, draws, and writes them, for a
   JavaScript site; the HTML, the columns wrapper, and the print rules are in the data contract ("Breaks").

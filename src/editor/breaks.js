@@ -10,11 +10,12 @@
 // On screen each is a labeled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
 // break is left. Options after a `|`, as in {cite …} and {figure …}; ones this doesn't know, and kinds it doesn't know,
 // are kept as written. Text that only mentions {break page} inside a line, and any in code, stays text.
-// Plain browser JavaScript, no dependencies but code.js (where fenced code is), explain.js, and column-style.js; the dialog builds its elements with the editor's el() (no inline handlers).
+// Plain browser JavaScript, no dependencies but code.js (where fenced code is), explain.js, column-style.js, and disclosure.js; the dialog builds its elements with the editor's el() (no inline handlers).
 
 import { fenceMarks, containerMarks } from './code.js';
 import { explainBreak } from './explain.js';
-import { validGap } from './column-style.js';
+import { validGap, readGap } from './column-style.js';
+import { makeDisclosure } from './disclosure.js';
 
 /** The line: up to three spaces, `{break kind}` or `{break kind | options}`, then only spaces. */
 export const BREAK = /^ {0,3}\{break[ \t]+([a-z][a-z0-9-]*)[ \t]*(\|[^{}\n]*)?\}[ \t]*$/;
@@ -268,71 +269,70 @@ export function openBreak(editor, found) {
   const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null, gap: found.gap ?? null, divider: found.divider === true };
   const opened = writeBreak(found, found);
   const opener = document.activeElement;
-  const radios = (name, legend, list, value, change) => el('fieldset', { class: 'di-import-item' }, [el('legend', { text: legend }),
-    ...list.map(x => {
-      const id = `di-break-${n}-${name}-${x.id}`;
-      const r = el('input', { type: 'radio', name: `di-break-${n}-${name}`, id, value: x.id, 'aria-describedby': x.hint ? id + '-hint' : null });
-      r.checked = x.id === value;
-      r.addEventListener('change', () => { if (r.checked) change(x.id); });
-      return el('div', { class: 'di-import-choice' }, [r, el('label', { for: id }, [el('span', { text: x.label }), x.hint && el('small', { id: id + '-hint', text: ' ' + x.hint })])]);
-    })]);
+  // Short on purpose (Randal, 1 Jan 2027: "I am sensitive here to the length of this dialog"): choices as menus, two to
+  // a row, with the chosen one's hint, and what is rarely changed in disclosures that say what they hold.
+  const select = (name, label, list, value, change, hint = null) => {
+    const id = `di-break-${n}-${name}`;
+    const s = el('select', { id, 'aria-describedby': hint ? id + '-hint' : null }, list.map(x => el('option', { value: x.id, text: x.label })));
+    s.value = value;
+    s.addEventListener('change', () => { change(s.value); draw(); });
+    return { select: s, node: el('div', { class: 'di-break-field' }, [el('label', { for: id, text: label }), s, hint && el('p', { class: 'hint', id: id + '-hint', text: hint })]) };
+  };
   // A kind this doesn't know stays one of the choices, so it can be kept.
   const kinds = knownKind(found.type) ? KINDS : [...KINDS, { id: found.type, label: `Keep as written: ${found.type}`, hint: 'This editor doesn\'t know this kind.' }];
-  const kindSet = radios('kind', 'Kind', kinds, state.type, v => { state.type = v; draw(); });
-  const startSet = radios('start', 'The section starts', STARTS, state.begins, v => { state.begins = v; draw(); });
-  const colId = `di-break-${n}-columns`;
-  const colSelect = el('select', { id: colId, 'aria-describedby': colId + '-hint' },
-    Array.from({ length: MAX_COLUMNS }, (_, i) => el('option', { value: String(i + 1), text: i ? `${i + 1} columns` : '1 column' })));
-  colSelect.value = String(state.columns || 1);
-  colSelect.addEventListener('change', () => { state.columns = +colSelect.value; draw(); });
-  // How the columns are set apart: shown once there are two or more.
-  const gapId = `di-break-${n}-gap`, divId = `di-break-${n}-divider`;
+  const kind = select('kind', 'Kind', kinds, state.type, v => { state.type = v; });
+  const kindHint = el('p', { class: 'hint', id: `di-break-${n}-kind-hint` });
+  kind.select.setAttribute('aria-describedby', kindHint.id);
+  const begins = select('start', 'The section starts', STARTS, state.begins, v => { state.begins = v; });
+  const columns = select('columns', 'Columns', Array.from({ length: MAX_COLUMNS }, (_, i) => ({ id: String(i + 1), label: i ? `${i + 1} columns` : '1 column' })), String(state.columns || 1), v => { state.columns = +v; });
+  // How the columns are set apart, beside their number: shown once there are two or more.
+  const gapId = `di-break-${n}-gap`, divId = `di-break-${n}-divider`, locale = typeof navigator === 'undefined' ? '' : navigator.language;
+  const usual = 'Empty for the usual gap.';
   let badGap = false;
-  const gapInput = el('input', { type: 'text', id: gapId, class: 'di-short', autocomplete: 'off', spellcheck: 'false', maxlength: '12', placeholder: 'Such as 1cm', 'aria-describedby': gapId + '-hint' });
+  const gapInput = el('input', { type: 'text', id: gapId, autocomplete: 'off', spellcheck: 'false', maxlength: '12', placeholder: 'Such as 1cm', 'aria-describedby': gapId + '-hint' });
+  const gapHint = el('p', { class: 'hint', id: gapId + '-hint', 'aria-live': 'polite', text: usual });
   gapInput.value = state.gap ?? '';
   gapInput.addEventListener('input', () => {
-    const v = gapInput.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1');
-    badGap = v !== '' && !validGap(v);
-    if (badGap) gapInput.setAttribute('aria-invalid', 'true'); else { gapInput.removeAttribute('aria-invalid'); state.gap = v || null; }
+    const r = readGap(gapInput.value, locale);
+    badGap = !r.ok;
+    if (badGap) gapInput.setAttribute('aria-invalid', 'true'); else { gapInput.removeAttribute('aria-invalid'); state.gap = r.gap; }
+    gapHint.textContent = r.ok && r.guessed ? `Read as ${r.gap}.` : usual;
     draw();
   });
+  // Left, the box shows what is written.
+  gapInput.addEventListener('change', () => { if (!badGap) { gapInput.value = state.gap ?? ''; gapHint.textContent = usual; } });
+  const gapField = el('div', { class: 'di-break-field' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput, gapHint]);
   const divBox = el('input', { type: 'checkbox', id: divId });
   divBox.checked = state.divider;
   divBox.addEventListener('change', () => { state.divider = divBox.checked; draw(); });
-  const apart = el('div', { class: 'di-break-apart' }, [
-    el('div', { class: 'di-break-columns' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput,
-      el('p', { class: 'hint', id: gapId + '-hint', text: 'With its unit: 1cm, 8mm, or 0.5in. Empty for the usual gap.' })]),
-    el('div', { class: 'di-break-divider' }, [divBox, el('label', { for: divId, text: 'A line between the columns' })])]);
-  const firstId = `di-break-${n}-first`;
-  const firstSelect = el('select', { id: firstId, 'aria-describedby': firstId + '-hint' },
-    [el('option', { value: '', text: 'As the section before' }), ...FIRST_PAGE_CHOICES.map(f => el('option', { value: f.id, text: f.label }))]);
-  firstSelect.value = state.firstPage || '';
-  firstSelect.addEventListener('change', () => { state.firstPage = firstSelect.value || null; draw(); });
-  const sectionBox = el('div', { class: 'di-break-section-options' }, [startSet,
-    el('div', { class: 'di-break-columns' }, [el('label', { for: colId, text: 'Columns in this section' }), colSelect,
-      el('p', { class: 'hint', id: colId + '-hint', text: 'Until the next section break. In print and in the preview.' })]),
-    apart,
-    el('div', { class: 'di-break-columns' }, [el('label', { for: firstId, text: 'The section’s first page' }), firstSelect,
-      el('p', { class: 'hint', id: firstId + '-hint', text: 'Its headers and footers in Pages layout and print. “As the section before” goes back to Document settings, Page.' })])]);
+  const divField = el('div', { class: 'di-break-divider' }, [divBox, el('label', { for: divId, text: 'A line between the columns' })]);
+  const first = select('first', 'Headers and footers on it', [{ id: '', label: 'As the section before' }, ...FIRST_PAGE_CHOICES], state.firstPage || '', v => { state.firstPage = v || null; },
+    'For this section’s first page only. The section’s own headers and footers are set in Document settings, Page. “As the section before” goes back to what is set there.');
+  const firstBox = makeDisclosure(el, { key: 'break-first-page', label: 'First page', kids: [first.node] });
   const extras = found.options.filter(o => !o.known);
   const kept = extras.length ? el('p', { class: 'hint', text: `Also kept as written: ${extras.map(o => o.raw).join(' | ')}` }) : null;
   const out = el('output', { class: 'di-code' });
+  const outBox = makeDisclosure(el, { key: 'break-writes', label: 'What it writes', kids: [out] });
   const problem = el('p', { class: 'di-error', role: 'alert' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const remove = el('button', { type: 'button', class: 'di-quiet di-danger', text: 'Delete' });
   const save = el('button', { type: 'submit', class: 'di-primary', text: 'Save' });
   const titleId = `di-break-${n}-title`;
-  const form = el('form', { method: 'dialog' }, [el('h2', { id: titleId, text: 'Break' }), kindSet, sectionBox, kept,
-    el('h3', { text: 'What it writes' }), out, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
+  const form = el('form', { method: 'dialog' }, [el('h2', { id: titleId, text: 'Break' }),
+    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
   const dialog = el('dialog', { class: 'di-dialog di-ask di-break-dialog', 'aria-labelledby': titleId }, [form]);
   editor.root.append(dialog);
 
   function draw() {
-    sectionBox.hidden = state.type !== 'section';
-    apart.hidden = !(state.columns > 1);
+    const section = state.type === 'section', many = section && state.columns > 1;
+    for (const x of [begins.node, columns.node, firstBox]) x.hidden = !section;
+    gapField.hidden = divField.hidden = !many;
+    kindHint.textContent = kinds.find(k => k.id === state.type)?.hint || '';
+    firstBox.setSummary(first.select.selectedOptions[0]?.textContent || '');
     out.textContent = writeBreak(state, found);
-    const wrong = badGap && state.type === 'section' && state.columns > 1;
-    problem.textContent = wrong ? 'The gap needs a number and a unit, up to 10cm (4in): 1cm, 8mm, or 0.5in.' : '';
+    outBox.setSummary(out.textContent);
+    const wrong = badGap && many;
+    problem.textContent = wrong ? 'The gap needs a length up to 10cm (4in), such as 1cm, 8mm, or 0.5in.' : '';
     // Save stays unavailable until the break would be written differently.
     if (wrong) { save.setAttribute('aria-disabled', 'true'); save.title = 'The gap isn’t a length'; }
     else if (out.textContent === opened) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
@@ -352,7 +352,7 @@ export function openBreak(editor, found) {
   });
   form.addEventListener('submit', e => {
     e.preventDefault();
-    if (problem.textContent && badGap && !apart.hidden && !sectionBox.hidden) { gapInput.focus(); return; }
+    if (problem.textContent && badGap && !gapField.hidden) { gapInput.focus(); return; }
     if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = 'Nothing changed yet.'; return; }
     if (!still()) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
     const line = writeBreak(state, found);
@@ -362,5 +362,5 @@ export function openBreak(editor, found) {
   });
   draw();
   dialog.showModal();
-  (kindSet.querySelector('input:checked') || kindSet.querySelector('input')).focus();
+  kind.select.focus();
 }
