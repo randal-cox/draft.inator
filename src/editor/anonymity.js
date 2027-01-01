@@ -183,7 +183,7 @@ export function fixAll(text, list) {
     if (!r || f.fix.start < at) return null;
     const now = r.text.slice(r.start, r.end);
     out += text.slice(at, f.fix.start);
-    edits.push({ start: start + out.length, now, was: text.slice(f.fix.start, f.fix.end), ...(f.fix.kind === 'replace' && { plain: true }) });
+    edits.push({ start: start + out.length, now, was: text.slice(f.fix.start, f.fix.end), ...(isSensitive(f) && { plain: true }), ...(f.fix.kind === 'unlink' && { inner: -1 }) });
     out += now; at = f.fix.end;
   }
   return { start, end, replace: out, edits };
@@ -220,6 +220,19 @@ export function undoLog(editor, log) {
     for (const u of before) { u.a += by; u.end += by; }
   }
   return missed;
+}
+/**
+ * Keep an earlier fix's place ({ start, now, was }) right after one more change to the text, `n` ({ start, was, now },
+ * in the text as it was just before it). `inner`: a link whose words were kept (-1), or put back around them (1), so a
+ * fix in the words is still there, a character along; and the words of a link removed can be changed in their turn.
+ */
+export function follow(e, n) {
+  const z = n.start + n.was.length, i = n.start - e.start;
+  if (e.inner && i >= 0 && z <= e.start + e.now.length) {
+    const put = (s, k) => s.slice(0, k) + n.now + s.slice(k + n.was.length);
+    e.now = put(e.now, i); e.was = put(e.was, i + 1);
+  } else if (z <= e.start) e.start += n.now.length - n.was.length;
+  else if (n.inner && i <= 0 && e.start + e.now.length <= z) e.start += n.inner;
 }
 /** Where a fix is now, to take it back: at its place, or the only place its words are; else -1. `plain` words, put in
  * for everyone, could be anyone's: only at their place. */

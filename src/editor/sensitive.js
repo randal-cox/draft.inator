@@ -2,8 +2,9 @@
 // "Not just authors but special topics and names"). Tools → Check anonymity… lists them first. Unlike what shows who
 // wrote a page (reveals.js), these matter to every reader, so the text is read once, as written, every passage
 // included, and a fix changes the words themselves, for everyone: never an {access …} passage, which would keep the
-// real name for somebody. Words in a tag, an address, a file name, math, code, an HTML comment, or the front matter
-// are flagged, with no one-key fix, since changing them there can break something.
+// real name for somebody. Words in a tag, a file name, math, code, an HTML comment, or the front matter are flagged,
+// with no one-key fix, since changing them there can break something. An address with such words in it is one finding,
+// the whole of it, and is never changed in part: a link can be removed, keeping its words, and any other is flagged.
 //
 //   [{ name: 'Jun Park', also: ['Juno'], use: 'Tomas', note: 'A client' },
 //    { topic: 'The clinic', words: ['clinic', 'diagnos*'], use: 'the studio' }]
@@ -120,8 +121,8 @@ const SPACE = /^\.?(?: *\n[ >]*| +)$/;
 const gapOK = (want, got, loose) => (loose && /^[ ._+-]+$/.test(got)) || (/^\.? +$/.test(want) ? SPACE.test(got) : /^, +$/.test(want) ? /^,(?: *\n[ >]*| +)$/.test(got) : want === got);
 
 // Every match, the longest where two overlap: { start, end, entry, n }. `loose(at)`: is this place in an address or a
-// file name, where words run together and capitals are lost?
-function matches(text, ix, loose = () => false) {
+// file name, where words run together and capitals are lost? `cut(a, z)`: would a match run over an address's edge?
+function matches(text, ix, loose = () => false, cut = () => false) {
   const { s, at } = fold(text), ts = tokens(s), found = [];
   const add = (a, z, entry, n) => {
     let end = at[z - 1] + String.fromCodePoint(text.codePointAt(at[z - 1])).length;
@@ -138,7 +139,8 @@ function matches(text, ix, loose = () => false) {
       const last = ts[i + n.words.length - 1];
       if (!last) continue;
       if (n.words.every((w, k) => (k === n.words.length - 1 && n.star ? ts[i + k].w.startsWith(w) : ts[i + k].w === w)
-        && (!k || gapOK(n.gaps[k - 1], s.slice(ts[i + k - 1].z, ts[i + k].a), easy)))) add(t.a, last.z, entry, n);
+        && (!k || gapOK(n.gaps[k - 1], s.slice(ts[i + k - 1].z, ts[i + k].a), easy)))
+        && !cut(at[t.a], at[last.z - 1] + 1)) add(t.a, last.z, entry, n);
     }
   }
   for (const { entry, n } of ix.joined) for (let i = s.indexOf(n.joined); i >= 0; i = s.indexOf(n.joined, i + 1)) add(i, i + n.joined.length, entry, n);
@@ -151,7 +153,7 @@ function matches(text, ix, loose = () => false) {
 export const holdsSensitive = (text, entries) => entries.length > 0 && matches(String(text ?? ''), indexOf(entries)).length > 0;
 
 // ---------- Where a fix could break something ----------
-const WHERE = { tag: 'inside a tag', address: 'in an address', file: 'in a file name', math: 'in math', code: 'in code', comment: 'in a hidden HTML comment',
+const WHERE = { tag: 'inside a tag', address: 'in an address', title: 'in a link’s title', file: 'in a file name', math: 'in math', code: 'in code', comment: 'in a hidden HTML comment',
   html: 'inside an HTML tag', label: 'in a label that a link or footnote uses', details: 'in the page’s details' };
 // The end of a {…} marker, braces inside it and all; -1 where it isn't closed before a blank line.
 function braceEnd(t, i) {
@@ -178,7 +180,7 @@ function protectedRanges(text) {
     if (z > 0) add(i, z, 'tag');
     i = z > 0 ? z : i + 1;
   }
-  for (const l of findLinks(text)) add(l.close.start, l.close.end, 'address');
+  for (const l of findLinks(text)) { if (l.titleAt) add(l.titleAt.start, l.titleAt.end, 'title'); add(l.close.start, l.close.end, 'address'); }
   each(/!?\[[^\]\n]*\](\([^()\n]*\))/g, 'address', 1);
   each(/<[a-z][a-z0-9+.-]*:[^>\s]*>|\b(?:https?|ftp):\/\/[^\s<>)\]"]+|\bmailto:[^\s<>)\]"]+|\bwww\.[^\s<>)\]"]+|[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu, 'address');
   each(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi, 'html');
@@ -192,6 +194,66 @@ function protectedRanges(text) {
     if (defined.has(key(label))) { const a = m.index + m[0].lastIndexOf(label); add(a, a + label.length, 'label'); }
   }
   return out;
+}
+
+// ---------- Whole addresses ----------
+const URLS = /<[a-z][a-z0-9+.-]*:[^>\s]*>|\b(?:https?|ftp):\/\/[^\s<>){}|\]"]+|\bmailto:[^\s<>){}|\]"]+|\bwww\.[^\s<>){}|\]"]+|[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu;
+// Every address, each once and whole, in order: { a, z, link }. `link` is findLinks', for one that [words](address)
+// goes to; the others are bare, or an image's, a figure's, an HTML tag's, or a reference definition's.
+function addresses(text, links) {
+  const all = [], add = (a, z, link = null) => {
+    if (text[a] === '<' && text[z - 1] === '>') { a++; z--; }
+    if (z > a) all.push({ a, z, link });
+  };
+  for (const l of links) add(l.dest.start, l.dest.end, l);
+  const first = re => { for (const m of text.matchAll(re)) add(m.index + m[1].length, m.index + m[1].length + m[2].length); };
+  first(/(!?\[[^\]\n]*\]\([ \t]*)(<[^>\n]*>|[^\s()]+)/g);
+  first(/(^ {0,3}\[[^\]\n]+\]:[ \t]*)(<[^>\n]*>|\S+)/gm);
+  first(/(\{\s*figure\s+)([^\s|{}"]+)(?=[\s|}])/gi);
+  first(/(<[a-z][^<>]*?\s(?:src|href|poster|cite|action|data)\s*=\s*["'])([^"'<>\n]+)/gi);
+  for (const m of text.matchAll(URLS)) {
+    // A ")" that closes a "(" of the address's own is part of it.
+    let s = m[0], n;
+    while (s.split('(').length > s.split(')').length && (n = /^\)[^\s<>(){}|\]"]*/.exec(text.slice(m.index + s.length, m.index + s.length + 500)))) s += n[0];
+    add(m.index, m.index + s.replace(/[.,;:!?'*_’”]+$/, '').length);
+  }
+  all.sort((x, y) => x.a - y.a || y.z - x.z);
+  let z = 0;
+  return all.filter(x => x.a >= z && ((z = x.z), true));
+}
+// The address a place is in, or null.
+function finder(list) {
+  return i => {
+    let lo = 0, hi = list.length - 1;
+    while (lo <= hi) { const k = (lo + hi) >> 1; if (list[k].z <= i) lo = k + 1; else if (list[k].a > i) hi = k - 1; else return list[k]; }
+    return null;
+  };
+}
+
+/** Words at the start of a line that would become a heading, a list, a quote, a block of their own. */
+const STARTS = /^(?:#{1,6}(?:\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~|\||\{|:|[-=_*]{3,}\s*$|\[[^\]]*\]:|\s)/, LEAD = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/;
+/**
+ * The links that can be removed, keeping their words: only where the text, read again without them, has every other
+ * link, tag, label, piece of code, and formula as it was (as reveals.js does for its own fixes). Read with all of them
+ * removed at once; if that isn't so, each is tried alone, in its own paragraph.
+ */
+function removable(text, wanted) {
+  const words = l => text.slice(l.words.start, l.words.end);
+  const list = wanted.filter(l => words(l).trim() && !(STARTS.test(words(l)) && LEAD.test(text.slice(text.lastIndexOf('\n', l.start - 1) + 1, l.start))));
+  const read = (t, not = () => false) => JSON.stringify([findLinks(t).filter(l => !not(l)).map(l => l.raw),
+    protectedRanges(t).filter(r => !['address', 'title', 'file'].includes(r.kind)).map(r => r.kind + t.slice(r.a, r.z))]);
+  const works = (some, from, to) => {
+    const t = text.slice(from, to), starts = new Set(some.map(l => l.start - from));
+    if (findLinks(t).filter(l => starts.has(l.start)).length !== some.length) return null;   // not read here as it is in the page
+    let out = '', at = 0;
+    for (const l of some) { out += t.slice(at, l.start - from) + words(l); at = l.end - from; }
+    return read(t, l => starts.has(l.start)) === read(out + t.slice(at));
+  };
+  if (!list.length || works(list, 0, text.length)) return new Set(list);
+  return new Set(list.filter(l => {
+    const z = text.indexOf('\n\n', l.end), alone = works([l], Math.max(0, text.lastIndexOf('\n\n', l.start) + 1), z < 0 ? text.length : z);
+    return alone ?? works([l], 0, text.length);
+  }));
 }
 
 // ---------- The check ----------
@@ -224,16 +286,18 @@ export function sensitiveFindings(text, entries, { frontMatter = '' } = {}) {
   // The comment threads are private and in no copy: not looked at.
   const store = /\{\s*comment/.test(text) ? findComments(text).store : null, body = store ? text.slice(0, store.start) : text;
   const kept = protectedRanges(body), over = (a, z) => kept.find(r => a < r.z && z > r.a);
-  const loose = at => kept.some(x => at >= x.a && at < x.z && (x.kind === 'address' || x.kind === 'file'));
+  const links = findLinks(body), whole = finder(addresses(body, links));
+  const edge = near => (a, z) => near(a) !== near(z - 1);
+  const loose = at => !!whole(at) || kept.some(x => at >= x.a && at < x.z && (x.kind === 'address' || x.kind === 'file'));
   // A place's own id: its words and the few around it, never the copy. Other private words nearby, and what stands in
-  // for them, count for nothing, so fixing a neighbor doesn't undo an OK.
+  // for them, count for nothing, nor does a link's address, so fixing a neighbor doesn't undo an OK.
   const uses = [...new Set([WITHHELD, ...entries.map(e => e.use)])].sort((a, b) => b.length - a.length);
   const calm = s => {
     let r = '', at = 0;
     for (const m of matches(s, ix)) { r += s.slice(at, m.start); at = m.end; }
     r += s.slice(at);
     for (const u of uses) r = r.split(u).join('');
-    return r.replace(/\{access [^{}]*\}|\{comment [^{}]*\}/g, '').replace(/[\s\\]+/g, ' ');
+    return r.replace(/\{access [^{}]*\}|\{comment [^{}]*\}/g, '').replace(/\]\([^()\n]*\)|[[\]]/g, '').replace(/[\s\\]+/g, ' ');
   };
   const id = (rule, words, before, after) => `${rule}-${hash([rule, words.replace(/\s+/g, ' '), calm(before).trim().slice(-24), calm(after).trim().slice(0, 24)].join('\u0000'))}`;
   const say = (m, words, where) => {
@@ -246,7 +310,35 @@ export function sensitiveFindings(text, entries, { frontMatter = '' } = {}) {
   let small = null;
   const lower = w => (small ||= new Set([...body.matchAll(/[\p{L}\p{N}]+/gu)].filter(m => !startsUpper(m[0]) && !over(m.index, m.index + 1)).map(m => m[0]))).has(w);
   const isCareful = (m, words) => m.n.careful || (m.n.how !== 'topic' && m.n.cased && lower(words.toLowerCase()));
-  for (const m of matches(body, ix, loose)) {
+  // An address with any of the words in it, whole and once, whichever of them it has and however often.
+  const inside = new Map(), split = (list, near) => list.filter(m => {
+    const x = near(m.start);
+    if (!x) return true;
+    if (inside.has(x)) inside.get(x).push(m); else inside.set(x, [m]);
+    return false;
+  });
+  const sayAddress = (list, src, where, fix) => {
+    const said = new Map();
+    for (const m of list) {
+      const w = src.slice(m.start, m.end), k = w.toLowerCase(), e = m.entry;
+      if (!said.has(k)) said.set(k, e.kind === 'topic' ? `“${w}”, on the app’s list of topics to keep private${e.label && k !== e.label.toLowerCase() ? ` (${e.label})` : ''}`
+        : m.n.how === 'full' ? `“${w}”, a name the app asks to keep private` : `“${w}”, which may be ${e.label}, a name the app asks to keep private`);
+    }
+    const notes = [...new Set(list.map(m => m.entry.note).filter(Boolean))].map(n => (/[.!?]$/.test(n) ? n : n + '.'));
+    return [`This address has ${[...said.values()].join('; and ')}.`, ...notes, fix ? 'Remove the link takes the address out for everyone, and keeps the link’s words.'
+      : `${where ? `It is ${where}. ` : ''}Part of an address can’t be changed without breaking it, so change or remove it there by hand.`].join(' ');
+  };
+  const found = split(matches(body, ix, loose, edge(whole)), whole);
+  const free = removable(body, [...inside.keys()].filter(x => x.link && over(x.a, x.z)?.kind === 'address').map(x => x.link));
+  for (const [x, list] of inside) {
+    const words = body.slice(x.a, x.z), rule = `sensitive-${list[0].entry.kind}`, r = over(x.a, x.z), l = free.has(x.link) ? x.link : null;
+    const from = Math.max(0, body.lastIndexOf('\n\n', x.a - 1) + 1, x.a - 400), stop = body.indexOf('\n\n', x.z);
+    out.push({ rule, start: x.a, end: x.z, text: words, careful: list.every(m => isCareful(m, body.slice(m.start, m.end))), where: r?.kind === 'file' ? 'address' : r?.kind || 'address',
+      message: sayAddress(list, body, r && !['address', 'file'].includes(r.kind) ? WHERE[r.kind] : '', l),
+      fix: l && { kind: 'unlink', start: l.start, end: l.end, was: l.raw, replace: body.slice(l.words.start, l.words.end) },
+      id: id(rule, words, body.slice(from, x.a), body.slice(x.z, Math.min(x.z + 400, stop < 0 ? body.length : stop))) });
+  }
+  for (const m of found) {
     const words = body.slice(m.start, m.end), rule = `sensitive-${m.entry.kind}`, r = over(m.start, m.end), careful = isCareful(m, words);
     // "Clinic" at the start of a sentence: "Studio".
     const { use } = m.entry, put = m.entry.kind === 'topic' && startsUpper(words) ? use.replace(/^\p{Ll}/u, c => c.toUpperCase()) : use;
@@ -255,11 +347,20 @@ export function sensitiveFindings(text, entries, { frontMatter = '' } = {}) {
       fix: r ? null : sensitiveFix(body, m.start, m.end, put),
       id: id(rule, words, body.slice(from, m.start), body.slice(m.end, Math.min(m.end + 400, stop < 0 ? body.length : stop))) });
   }
-  for (const m of frontMatter ? matches(frontMatter, ix) : []) {
+  out.sort((a, b) => a.start - b.start);
+  const field = at => { const k = [...frontMatter.slice(0, at).matchAll(/^([^\s#:'"-][^:\n]*):/gm)].pop()?.[1].trim() || ''; return { k, where: `in the page’s details${k && !holdsSensitive(k, entries) ? ` (${k})` : ''}` }; };
+  const there = finder(frontMatter ? addresses(frontMatter, []) : []);
+  inside.clear();
+  const rest = frontMatter ? split(matches(frontMatter, ix, at => !!there(at), edge(there)), there) : [];
+  for (const [x, list] of inside) {
+    const words = frontMatter.slice(x.a, x.z), rule = `sensitive-${list[0].entry.kind}`, { k, where } = field(x.a);
+    out.push({ rule, start: -1, end: -1, text: words, careful: list.every(m => isCareful(m, frontMatter.slice(m.start, m.end))), where: 'details', message: sayAddress(list, frontMatter, where, null), fix: null, id: id(rule, words, `details:${k}`, '') });
+  }
+  for (const m of rest) {
     const words = frontMatter.slice(m.start, m.end), rule = `sensitive-${m.entry.kind}`, careful = isCareful(m, words);
-    const field = [...frontMatter.slice(0, m.end).matchAll(/^([^\s#:'"-][^:\n]*):/gm)].pop()?.[1].trim() || '';
-    out.push({ rule, start: -1, end: -1, text: words, careful, where: 'details', message: say({ ...m, careful }, words, `in the page’s details${field && !holdsSensitive(field, entries) ? ` (${field})` : ''}`), fix: null,
-      id: id(rule, words, `details:${field}`, '') });
+    const { k, where } = field(m.end);
+    out.push({ rule, start: -1, end: -1, text: words, careful, where: 'details', message: say({ ...m, careful }, words, where), fix: null,
+      id: id(rule, words, `details:${k}`, '') });
   }
   // The same words with the same words around them, twice: told apart by their order.
   const seen = new Map();

@@ -1098,7 +1098,9 @@ sensitive: () => [
   string alone is a name. A function must answer at once: a promise, or an error, is said in the check as a list that
   couldn't be read.
 - **What is written** when a writer accepts a fix is the words themselves, changed for everyone: never an `{access …}`
-  passage, which would keep the real name for some readers. Older versions of the page still hold the old words.
+  passage, which would keep the real name for some readers. **In a web address** nothing is replaced: the whole address
+  is the finding, and for a Markdown link the fix removes the link for everyone, so `[the page](https://example.org/jun-park "Title")`
+  becomes `the page`. Any other address is left for the writer to change. Older versions of the page still hold the old words.
 - **The list is written nowhere**: not in the page, the comments' store, a version, or the console. **It does reach the
   browser of whoever opens the editor**, so give only what that writer may know.
 - **What isn't looked at:** comments (they are private, and in no copy), pictures, and a title or other detail the host

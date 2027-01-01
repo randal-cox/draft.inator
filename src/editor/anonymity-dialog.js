@@ -5,7 +5,7 @@
 // back or looked at again. Save keeps it all, Cancel puts everything back as it was. Nothing changes until the writer chooses (CLAUDE.md: nothing guessed silently). What is found, and what a fix writes, is anonymity.js.
 // A <dialog class="di-dialog"> like the editor's others, so it can be moved; no inline handlers.
 import { isSensitive } from './sensitive.js';
-import { RULE_NAMES, mustFix, around, suggested, withWords, fixAll, locateEdit, span, undoLog } from './anonymity.js';
+import { RULE_NAMES, mustFix, around, suggested, withWords, fixAll, follow, locateEdit, span, undoLog } from './anonymity.js';
 
 let ids = 0;
 const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -116,7 +116,7 @@ export function openAnonymity(editor, run) {
 
   function draw({ keep = false, focus = false } = {}) {
     if (run.host && !fresh()) askHost();
-    const g = gather(), was = now;
+    const g = gather(), was = now, had = card.contains(document.activeElement);
     now = next(g.left);
     st.at = now || st.at; st.copy = copy?.id || null;
     const every = run.sensitive ? 'Names and topics the app asks to keep private come first, in every copy: fixing one changes the words for everyone. ' : '';
@@ -130,7 +130,8 @@ export function openAnonymity(editor, run) {
     drawProgress(g); drawTodo(g); drawFolds(g);
     oldNote.textContent = replaced() ? OLD : '';
     keepNote.textContent = '';
-    if (focus) focusCard();
+    // Drawn again under the focus (the app's findings came in): the keys go on working.
+    if (focus || (had && !card.contains(document.activeElement))) focusCard();
   }
   const position = g => { const n = alike(now, g.left).length; return [el('b', { text: RULE_NAMES[now.rule] || now.rule }), n > 1 ? ` · ${n} places with these words` : '']; };
   // Fixes still in the text: one the writer has since rewritten, or undone there, isn't counted.
@@ -187,8 +188,8 @@ export function openAnonymity(editor, run) {
       el('span', { class: 'hint', text: forAll ? 'This changes the words themselves, for everyone, in every copy.' : 'Everyone else reads what’s there now.' })]);
     const btn = (text, cls, k, keys, act) => { const b = key(el('button', { type: 'button', class: cls }, [text + ' ']), k, keys); b.addEventListener('click', act); return b; };
     const words = () => (input ? input.value : null);
-    const fix = canFix && btn(kind === 'spelling' ? 'Rewrite it' : 'Fix it', 'di-primary', '⏎', 'Enter', () => doFix([f], words()));
-    const fixMany = canFix && many > 1 && btn(`Fix all ${many}`, 'di-quiet', '⇧⏎', 'Shift+Enter', () => doFix(group, words()));
+    const fix = canFix && btn(kind === 'spelling' ? 'Rewrite it' : kind === 'unlink' ? 'Remove the link' : 'Fix it', 'di-primary', '⏎', 'Enter', () => doFix([f], words()));
+    const fixMany = canFix && many > 1 && btn(kind === 'unlink' ? `Remove all ${many} links` : `Fix all ${many}`, 'di-quiet', '⇧⏎', 'Shift+Enter', () => doFix(group, words()));
     const ok = !mustFix(f) && btn('It’s OK', 'di-quiet', 'O', 'O', () => doOk([f]));
     const okMany = !mustFix(f) && many > 1 && btn(`OK all ${many}`, 'di-quiet', '⇧O', 'Shift+O', () => doOk(group));
     const skip = btn('Skip', 'di-quiet', 'S', 'S', () => { st.skipped.add(f.id); last = { undo: () => { st.skipped.delete(f.id); st.at = f; }, said: 'Back to the one skipped.' }; draw({ focus: true }); say('Skipped.'); });
@@ -207,15 +208,15 @@ export function openAnonymity(editor, run) {
     const text = editor.getText();
     const r = fixAll(text, words == null ? list : list.map(f => withWords(f, words, text)));
     if (!r) { draw({ focus: true }); say('The text there changed. Checked again.'); return; }
-    // Earlier fixes after this one move with the text.
-    const moved = r.replace.length - (r.end - r.start);
-    const item = { label: label(list[0]), words: words == null ? null : String(words).trim(), edits: r.edits, rule: list[0].rule };
-    for (const x of st.fixed) for (const e of x.edits) if (e.start >= r.end) e.start += moved;
+    const unlink = list[0].fix.kind === 'unlink';
+    const item = { unlink, label: label(list[0]), words: words == null ? null : String(words).trim(), edits: r.edits, rule: list[0].rule };
+    // Earlier fixes move with the text.
+    for (const x of st.fixed) for (const e of x.edits) for (const n of r.edits) follow(e, n);
     write(r.start, r.end, r.replace, r.edits.map(e => ({ ...e })));
     st.fixed.push(item);
     last = { undo: () => takeBack(item), said: 'Taken back.' };
     draw({ focus: true });
-    say(`Fixed${list.length > 1 ? ` ${count(list.length, 'place')}` : ''}${isSensitive(item) ? ', for everyone' : ''}. ${leftText()}`);
+    say(`${unlink ? 'Link removed' : 'Fixed'}${list.length > 1 ? ` ${count(list.length, 'place')}` : ''}${isSensitive(item) ? ', for everyone' : ''}. ${leftText()}`);
   }
   const leftText = () => { const k = gather().left.length; return k ? `${k} left.` : 'Nothing left to check.'; };
   // Put a fix's words back as they were: each place where the fix still is. Says how many could not be.
@@ -226,7 +227,7 @@ export function openAnonymity(editor, run) {
       const at = locateEdit(editor.getText(), e);
       if (at < 0) { missed++; continue; }
       write(at, at + e.now.length, e.was, [{ start: at, now: e.was, was: e.now }]);
-      for (const x of st.fixed) if (x !== item) for (const y of x.edits) if (y.start > at) y.start -= e.now.length - e.was.length;
+      for (const x of st.fixed) if (x !== item) for (const y of x.edits) follow(y, { start: at, was: e.now, now: e.was, inner: e.inner ? 1 : 0 });
     }
     st.fixed.splice(st.fixed.indexOf(item), 1); st.at = null;
     return missed;
@@ -258,7 +259,7 @@ export function openAnonymity(editor, run) {
     const mark = (d, k) => { if (d) d.dataset.fold = k; return d; };
     const fixed = standing(), nFixed = fixed.reduce((s, x) => s + x.edits.length, 0);
     folds.replaceChildren(...[
-      mark(fold('fixed', `✓ Fixed (${nFixed})`, fixed.map(x => row(`“${x.label}”`, `${x.edits.length > 1 ? `×${x.edits.length} ` : ''}${x.words == null ? '' : x.words ? `→ ${x.words}` : '→ left out'}`, 'Take back', `Take back the fix of “${x.label}”`,
+      mark(fold('fixed', `✓ Fixed (${nFixed})`, fixed.map(x => row(`“${x.label}”`, `${x.edits.length > 1 ? `×${x.edits.length} ` : ''}${x.unlink ? '→ link removed' : x.words == null ? '' : x.words ? `→ ${x.words}` : '→ left out'}`, 'Take back', `Take back the fix of “${x.label}”`,
         () => { last = null; const m = takeBack(x); after('fixed', m ? `${count(m, 'place')} changed since, so ${m === 1 ? 'it was' : 'they were'} left as ${m === 1 ? 'it is' : 'they are'}.` : 'Taken back.'); }))), 'fixed'),
       mark(fold('ok', `✓ Marked OK (${g.ok.length})`, g.ok.map(f => row(`“${label(f)}”`, context(f), 'Check again', `Check “${label(f)}” again`,
         () => { last = null; const r = run.setOk([f], false, copy); st.at = f; after('ok', r?.error ? `Not changed: ${r.error}` : 'No longer marked OK.'); }))), 'ok')

@@ -6,8 +6,10 @@
   shouldn't be in a page: `mountEditor`'s new `sensitive` (additive; see the data contract), with or without access
   conditions. Tools → Check anonymity… shows each place first, whichever copy is chosen, and a fix changes the words
   themselves for everyone, never with an access passage. It finds a name in full, by either part, and by its other
-  names, through accents, possessives, and line breaks, and a topic by its words (`diagnos*`: any ending). Places where a
-  change could break something, such as an address, a tag, or the title, are flagged for the writer to change by hand. A
+  names, through accents, possessives, and line breaks, and a topic by its words (`diagnos*`: any ending). A web
+  address with one in it is one finding, the whole address, and **Remove the link** takes a link out and keeps its
+  words. Places where a change could break something, such as a bare address, a tag, or the title, are flagged for the
+  writer to change by hand. A
   small mark in the preview's bar, beside Previewing, says how many are left. The list and what it matches are written nowhere: an OK for
   one is kept in `anonymity-ok` with no words. Take back, Cancel, and ⌘Z work for these too. Where a finding has no place
   in the text to show, Enter now skips it rather than marking it OK. New pure `src/editor/sensitive.js`; demo

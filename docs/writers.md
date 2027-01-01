@@ -676,8 +676,9 @@ this appears.
 - **Keep a name or a topic out of the page:** your site may have a list of names and topics that shouldn't be in any
   copy. When the page has one, **⚠ 3 private words** shows over the preview; click it, or Tools → Check anonymity….
   These come first, and work the same way, with one difference: **a fix changes the words for everyone**, not only for
-  reviewers. Change the suggested words first if you like. Some places, such as a web address or the page's title, are
-  shown for you to change by hand. Earlier versions of the page may still hold the old words. The check finds only what
+  reviewers. Change the suggested words first if you like. A link whose address has
+  the name in it is shown whole, and **Remove the link** takes it out and keeps its words. Some places, such as an
+  address on its own or the page's title, are shown for you to change by hand. Earlier versions of the page may still hold the old words. The check finds only what
   is on the list, not a hint or a new nickname, so read the page yourself too.
 - **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
   page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in

@@ -88,25 +88,46 @@ async function check(name, fn) {
     await p.close();
   });
 
-  await check('a word that can be ordinary is done one at a time; an address has no one-key fix, and Enter shows it in the text', async () => {
-    const p = await open('Will it hold? Will Sato says Will knows.\n\nSee [the page](https://example.org/jun-park).\n', '&access=off');
+  await check('a word that can be ordinary is done one at a time; a bare address has no one-key fix, and Enter shows the whole of it in the text', async () => {
+    const p = await open('Will it hold? Will Sato says Will knows.\n\nSee https://example.org/jun-park/kiln now.\n', '&access=off');
     await start(p);
     assert.match(await card(p).innerText(), /ordinary word/); assert.equal(await button(p, /Fix all|OK all/).count(), 0);
     await p.keyboard.press('s'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
     assert.match(await text(p), /^Will it hold\? a friend says a friend knows\./);
-    assert.match(await card(p).innerText(), /in an address, so change it there by hand/); assert.equal(await button(p, /Fix it/).count(), 0);
+    assert.match(await card(p).innerText(), /change or remove it there by hand/); assert.equal(await button(p, /Fix it/).count(), 0);
+    assert.equal(await card(p).locator('mark').innerText(), 'https://example.org/jun-park/kiln'); assert.equal(await button(p, /Remove the link/).count(), 0);
     await p.keyboard.press('Enter');
     assert.equal(await dlg(p).count(), 0); assert.ok(await p.getByRole('button', { name: 'Back to the check' }).isVisible());
+    assert.equal(await p.evaluate(() => String(getSelection())), 'https://example.org/jun-park/kiln');
+    await p.close();
+  });
+
+  await check('a link whose address has a name: the whole address, once; Remove the link keeps its words, in one step; It’s OK, Take back, ⌘Z, and Undo', async () => {
+    const was = 'See [Juno\'s page](https://example.org/jun-park/juno).\n', p = await open(was), gone = 'See Tomas\'s page.\n';
+    assert.equal(await mark(p).innerText(), '⚠ 2 private words');
+    await start(p); await p.keyboard.press('Enter');
+    assert.equal(await card(p).locator('mark').innerText(), 'https://example.org/jun-park/juno');
+    assert.match(await card(p).innerText(), /This address has “jun-park”, a name the app asks to keep private/); assert.equal(await dlg(p).getByLabel('Everyone reads').count(), 0);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${KIND}-link-card.png` });
+    await p.keyboard.press('o'); assert.match(await card(p).innerText(), /Nothing left to check/); assert.doesNotMatch(await text(p), /anonymity-ok[\s\S]*(?:jun|example)/i); await p.keyboard.press(Z);
+    await button(p, /^Remove the link/).click(); assert.equal(await text(p), gone);
+    await p.keyboard.press(Z); assert.match(await text(p), /^See \[Tomas's page\]\(https/);
+    await p.keyboard.press('Enter'); assert.equal(await text(p), gone); assert.match(await dlg(p).locator('.di-anon-count').innerText(), /^All 2 done/);
+    await dlg(p).locator('summary', { hasText: 'Fixed (2)' }).click(); assert.match(await dlg(p).locator('.di-anon-list').innerText(), /→ link removed/);
+    await button(p, 'Take back the fix of “Juno”').click(); assert.equal(await text(p), 'See Juno\'s page.\n');
+    await button(p, /^Take back the fix of “https/).click(); assert.equal(await text(p), was);
+    await p.keyboard.press('s'); await button(p, /^Remove the link/).click(); await button(p, 'Save').click();
+    await p.locator('.di-tidy-host .cm-content').click(); await p.keyboard.press(Z); assert.equal(await text(p), was);
     await p.close();
   });
 
   await check('the demo page: passages for other readers too, whichever copy is previewed, and no access passage is written', async () => {
     const p = await open(), was = await text(p);
     await (await item(p)).click(); await dlg(p).waitFor();
-    for (let i = 0; i < 30 && /to keep private/.test(await card(p).innerText()); i++) await p.keyboard.press(await button(p, /Fix all/).count() ? 'Shift+Enter' : await button(p, /Fix it/).count() ? 'Enter' : 's');
+    for (let i = 0; i < 30 && /to keep private/.test(await card(p).innerText()); i++) await p.keyboard.press(await button(p, /Fix all/).count() ? 'Shift+Enter' : await button(p, /Fix it|Remove the link/).count() ? 'Enter' : 's');
     const now = await text(p);
     assert.match(now, /\{access audience:reviewer\}Tomas kept the kiln log\.\{access otherwise\}/);
-    assert.equal(now.split('{access').length, was.split('{access').length); assert.doesNotMatch(now, /\bJun\b|Juno|clinic|diagnosis/);
+    assert.equal(now.split('{access').length, was.split('{access').length); assert.doesNotMatch(now, /\bJun\b|Juno|clinic|diagnosis|jun-park/);
     await p.close();
   });
 

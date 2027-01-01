@@ -1190,8 +1190,13 @@ mountEditor(root, {
   access conditions. The text is read once as written, every passage included, whichever copy is chosen. **Fix it
   changes the words themselves, for everyone** (the box says "Everyone reads"), with the app's words or `[withheld]`
   filled in; it never writes an access passage. A name that is an ordinary word too ("Will") is never fixed or marked
-  OK many at once. In a tag, an address, a file name, math, code, a link or footnote label, an HTML comment, or the front
-  matter, it is flagged with no one-key fix. Its OK is kept with none of its words. Once something is changed for
+  OK many at once. In a tag, a file name, math, code, a link's title, a link or footnote label, an HTML
+  comment, or the front matter, it is flagged with no one-key fix. **A web address with one in it is one finding, the
+  whole address**, highlighted and counted once however many it has, with the words that set it off named; part of an
+  address is never changed. Where it is a Markdown link's, **Remove the link** takes the address (and the link's title)
+  out for everyone and keeps the link's words, in one Undo step. It is offered only where the text, read again without
+  the link, has everything else as it was; a bare address, an image's, or one in a tag is changed by hand. A name in the
+  link's words is a finding of its own. Its OK is kept with none of its words. Once something is changed for
   everyone, the dialog says that earlier versions may still hold the old words. Comments are not looked at: they are in
   no copy. **A mark of its own** ("⚠ 3 private words") is in the preview's bar, beside the preview control, or without it in an
   app with no access conditions, and shows only while the page has one. The menu item is on when the page has one, or
