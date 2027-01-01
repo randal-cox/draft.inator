@@ -126,7 +126,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `layout` | First arrangement: `'split'`, `'stacked'`, `'write'`, or `'preview'`. A choice remembered under `storageKey` wins | `'split'` |
 | `layouts` | The arrangements View → Arrangement offers, such as `['write']` for a host with its own preview; with one, Arrangement is left out | All four |
 | `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them | On |
-| `pageView` | `{ default, offer }`: View → Layout, Web (flowing) or Pages (printed pages with headers and footers) | `{ default: 'web', offer: ['web', 'pages'] }` |
+| `pageView` | `{ default, offer }`: View → Layout, Web (flowing), Print (printed pages with headers and footers), or Annotated (those pages with their comments beside them) | `{ default: 'web', offer: ['web', 'pages'] }` |
 | `insert` | Insert items to turn off: `{ equation, figure, table, footnote, citation, reference, rule, break, box }`, each `false` to remove its menu item, button, and key; `false` for all | All on |
 | `edit` | Which Edit items exist: `{ undo, redo, cut, copy, paste, selectAll, find, findInVersions }`; `find: false` leaves ⌘F to your page | All on |
 | `tools` | Which Tools items exist: `{ count, compare, authorship, cues, items: [{ id, label, run }] }`, or `false` | Count…, Comments…, and, with versions, Compare and Who wrote what |
@@ -176,7 +176,7 @@ Every option is optional except `text`. Defaults are what the editor does withou
 | `text` | Get or set the whole text (setting it is one `'change'` with `source: 'api'`) |
 | `focus()` | Put focus in the text |
 | `setLayout(id)` | `'split'`, `'stacked'`, `'write'`, or `'preview'` |
-| `pageView` | Get or set View → Layout: `'web'` or `'pages'` |
+| `pageView` | Get or set View → Layout: `'web'`, `'pages'`, or `'annotated'` |
 | `print()`, `printHTML()` | File → Print…; or the paper document it prints, as HTML, for your own PDFs |
 | `on(event, fn)` / `off(event, fn)` | Listen (§5). `on` returns a function that stops listening |
 | `insert(text, { at })` | Put text in at the cursor (or offset `at`) as one undoable step; returns `{ start, end }` |
@@ -646,7 +646,7 @@ editor, except Save, Find, and the arrangement keys, which also work with nothin
 | ⌘E | Edit the block at the cursor | The text pane | Not configurable |
 | ⌘M | Equation… | The text pane, with `math` | Leave out `math`, or `insert: { equation: false }` (⌘E still edits math already there) |
 | ⌘⌥M | Comment… on the selection | The editor, outside its dialogs; AltGr is left alone | `comments: false` |
-| ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
+| ⌘P | Print… (the article on paper, from a frame of its own) | The document: a press inside the editor or its dialogs, or with nothing focused when it is the page's only editor; elsewhere the browser's own (the editor's print stylesheet then prints the preview alone) | `file: { print: false }` (also removes the print stylesheet) |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane (and the merge view) | Native |
 | Shift+F10, the menu key | The context menu at the caret (a right-click opens it at the pointer; Alt or Option with a right-click gives the browser's) | The text pane | `contextMenu: false` |
 | Alt+Shift+Arrow | Move the chip after the caret | Tidy view | Not configurable |
@@ -797,7 +797,7 @@ know. In order of how likely they are to matter:
   ```css
   .di-break-wrap, .di-clear { clear: both; }
   ```
-- **Pages layout is offered by default** (View → Layout: Web or Pages). `pageView: { default, offer }` chooses which
+- **Pages are offered by default** (View → Layout: Web, Print, or Annotated). `pageView: { default, offer }` chooses which
   the editor starts with and offers; `{ offer: ['web'] }` leaves Layout out. Documents may now carry a `page` group of
   settings (paper size, margins, six header and footer slots, first pages, numbering) and `{header …}` …
   `{header end}` and `{footer …}` … `{footer end}` blocks, which `renderArticle` turns into
