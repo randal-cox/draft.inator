@@ -95,6 +95,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `slug` | `string` | The page's slug (left out of its collection's other entries; names exports) |
 | `spellcheck` | `boolean` | The browser's spelling marks, and on phones autocorrect and autocapitalise, in the text box and Tidy view. Default `true`; `editor.setSpellcheck()` changes it later |
 | `toolbar` | `{ items: ToolbarItem[] }` | Buttons and menu items of the host's own, drawn like the editor's ([toolbar items](#toolbar-items)) |
+| `sensitive` | `Array`, or `() => Array` | Names and topics to keep out of the page, in every copy, for Tools → Check anonymity… (data contract, "Names and topics to keep private"): `{ name, also?, use?, note? }` or `{ topic, words?, use?, note? }`. A function is read each time the check runs, and answers at once. Needs no `access`. A fix changes the words for everyone. The list reaches the browser of whoever opens the editor, and is written nowhere |
 | `insert` | `{ access?: false }`, or `false` | `access: false` (or `insert: false`) leaves out Insert → Access…. A passage already in the text still opens with Edit (⌘E) or its chip. Default: on, when the app declares access conditions. Other keys are other Insert items |
 | `access` | `{ conditions, defaultCondition?, forms?, documentValues?, identity?, findings? }` | The app's access conditions (data contract, "Access conditions"), read once when the editor opens; documents never declare a condition. `documentValues: true` (default false) lets a document add values to them in its front matter (`access: { audience: [bob] }`), shown in the preview control as this document's, with a one-click fix on a value it hasn't added yet; they make copies only, never access on a server. `conditions`: `[{ id, label?, values: [{ id, label?, conceal? }], default? }]`. `defaultCondition`: the condition the bare form (`{access members}`) binds to; without it the bare form is a problem. `forms`: the forms the app accepts (`block`, `inline`, `case`, `qualified`, `bare`; default all): Insert → Access… offers only these, and a passage in another form is a located problem. `identity()`: `{ names, sites, terms }` for Tools → Check anonymity…. `findings(copy)`: the app's own findings for a copy (`copy` is `{ text, context, revision, conceal }`; return `[{ message, start?, end?, text? }]` with offsets in `copy.text`, or a promise of them; findings for an older revision are dropped). With conditions come the preview control over the preview ("Previewing: Public · Web page ▾", opening one select per condition; never saved), File → Download this copy (.md), Insert → Access…, and Tools → Check anonymity…. Without them, a passage in the text is a problem and is left out of the preview |
 
@@ -126,7 +127,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `openDocumentSettings()` | Open the dialog (or your `file.settings` function) |
 | `accessText(context)` | The body (no front matter, no comments) as a copy for a reader: `context`, a value or values per condition (default, the preview control's). Throws an `AccessError` (`problems`, each with `code`, `line`, `column`, `message`) when an access passage can't be read |
 | `access` | Get the preview control's values (`{ audience: 'reviewer', medium: 'web' }`; `null` without access conditions), or set some or all of them (the preview follows). A condition or value the app doesn't declare throws a `RangeError` |
-| `checkReveals()` | Open Tools → Check anonymity… (with access conditions), even while the menu item is grayed out because the page has nothing to check |
+| `checkReveals()` | Open Tools → Check anonymity… (with access conditions, or a `sensitive` list), even while the menu item is grayed out because the page has nothing to check |
 | `comments()` | The comment threads: `[{ id, messages: [{ by, at, text, actor? }], resolved, reopened, open, tags, urgent, anchored, point }]` |
 | `openComments()` | Open the Comments list (Tools → Comments…) |
 | `figureSVG(label)` | A live figure's static SVG, stamped (renderer, label, fingerprint, tag, settings); `null` when no live figure has the label; rejects when it can't be drawn |
@@ -572,6 +573,19 @@ Tools → Check anonymity…: rules, no AI.
 | `applyFix(text, finding)` | A finding's one-click fix: `{ text, start, end }`, or `null` when the text there changed |
 | `personNames(list)`, `namesFromFrontMatter(values)` | Names as `{ full, family }` |
 
+### sensitive.js
+
+Names and topics the app asks to keep private (the `sensitive` option), for the same check. Pure.
+
+| Export | |
+|---|---|
+| `readSensitive(list)` | The app's list made safe, malformed entries left out: `[{ kind, label, use, note, needles }]` |
+| `sensitiveFindings(text, entries, { frontMatter })` | Every place in the text as written, every passage included, and in front matter kept beside it: `[{ rule, start, end, text, message, fix, id, careful, where }]`. `rule` is `sensitive-name` or `sensitive-topic`; an address with any of the words in it is one finding, the whole address, whose `fix` is `{ kind: 'unlink', start, end, was, replace }` (the link taken out, its words kept) for a Markdown link that can be removed safely; `fix` is null in any other address, a tag, file name, math, code, label, HTML comment, or front matter (`where`); `careful`: the word may be an ordinary one |
+| `sensitiveFix(text, start, end, words)` | A fix that puts `words` over the place, for everyone |
+| `holdsSensitive(text, entries)` | Whether a text has any of them: for what must not be kept elsewhere |
+| `isSensitive(finding)` | Whether a finding is one of these |
+| `WITHHELD` | What a match reads when the app gives no words: `[withheld]` |
+
 ### box.js
 
 Boxes, `{box …}` … `{box end}` ([the data contract](data-contract.md#boxes-060)). Pure; Node, a Worker, and
@@ -634,9 +648,10 @@ The anonymity check's list and its OKs, for the dialog and the mark in the previ
 | `checkCopy(text, copy, view, options)` | Every place to look at for a copy (`null`: the one previewed), for all the other conditions' values: `{ findings, unnamed, hides }`; each finding is `checkReveals`' with an `id`, and `here` when only the copy previewed has it |
 | `anonymityStatus(text, copy, view, options, oks)` | The mark's counts: `{ total, left, unnamed }` |
 | `findingId(text, finding, copyId)`, `around(text, finding, n)` | An id that holds through edits elsewhere; the words before and after a place, as everyone else reads them |
-| `readOks(text)`, `setOks(text, findings, on, { copy, by, at })`, `OK_KEY` | The places marked OK, from and to the comments' store: `{ text }` or `{ error }` |
-| `suggested(finding)`, `withWords(finding, words)` | What a fix gives the copy to read; the finding with other words (`''` leaves the place out) |
+| `readOks(text)`, `setOks(text, findings, on, { copy, by, at, hide })`, `OK_KEY` | The places marked OK, from and to the comments' store (`hide(words)`: words that must not be kept there): `{ text }` or `{ error }` |
+| `suggested(finding)`, `withWords(finding, words, text)` | What a fix gives the copy to read; the finding with other words (`''` leaves the place out) |
 | `fixAll(text, findings)`, `locateEdit(text, edit)` | Fixes as one change, `{ start, end, replace, edits }`, or `null` when the text changed; where a fix is now, to take it back |
+| `follow(edit, change)` | Keeps an earlier fix's place, in place, after one more change `{ start, was, now, inner? }`, inside a removed link's words too |
 | `span(was, now)`, `undoLog(editor, log)`, `putOks(text, oks)` | For Cancel: where two texts differ, as one stretch; a run's changes taken back, last first, with what was typed between them left; the OKs put back as they were |
 | `RULE_NAMES`, `mustFix(finding)` | Each rule in a word or two; whether it can't be marked OK |
 

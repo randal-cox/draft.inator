@@ -29,7 +29,7 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md', links: 'sample-links.md', anonymity: 'sample-anonymity.md' };
+const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', private: 'sample-private.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md', links: 'sample-links.md', anonymity: 'sample-anonymity.md' };
 // ?sample=links: links as chips, and the kinds left as text.
 // ?sample=spaces: typographic chips (spaces, no-break and thin spaces, line breaks with space after them, and hyphens).
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
@@ -145,6 +145,7 @@ const SAMPLES = [
   { href: '?sample=details', label: 'The sample essay with its page details (front matter in a Details panel, as KR\'s edit page has)' },
   { href: '?sample=access', label: 'A short paper with passages for some readers, by two conditions (audience and medium): the Access bar over the preview; Tools, then Access summary…; Tools, then Check anonymity…; File, then Download this copy' },
   { href: '?sample=anonymity', label: 'A page full of clues to who wrote it, for Tools, then Check anonymity… (and the mark beside Previewing, over the preview)' },
+  { href: '?sample=private', label: 'Notes that name someone the app asks to keep private, for Tools, then Check anonymity… (&access=off: the same in an app with no access conditions)' },
   { href: '?sample=members', label: 'Workshop notes with a part for members only (try File, then Simulate someone else’s save)' },
   { href: '?sample=limit', label: 'The sample essay with small limits (275 words, 1,500 characters, and 1 page), to watch the limit meter' },
   { href: '?sample=boxes', label: 'A game module’s room, with a read-aloud box that floats and a note (Insert → Box…)' },
@@ -271,7 +272,13 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   // Access conditions (data contract, "Access conditions"): the app declares them; draft responds. The demo's own two
   // condition sets, audience and medium, so a page can use both at once; the members sample has a group instead,
   // as cms.inator's groups are. `identity` is what Tools → Check anonymity… looks for (synthetic names).
-  access: demoAccess,
+  ...(!(sample === 'private' && new URLSearchParams(location.search).get('access') === 'off') && { access: demoAccess }),
+  // ?sample=private: names and topics the app asks to keep out of the page, in every copy (invented ones). A real app
+  // reads its own list, which then reaches the browser of whoever opens the editor.
+  ...(sample === 'private' && { sensitive: () => [
+    { name: 'Jun Park', also: ['Juno'], use: 'Tomas', note: 'A guest who asked not to be named.' },
+    { name: 'Will Sato', use: 'a friend' },
+    { topic: 'Health', words: ['clinic', 'diagnos*'] }] }),
   zoneLabel: demoZoneLabel,
   // Versions in this browser (IndexedDB): automatic ones as you write, a saved one on ⌘S, named ones from File. Each
   // sample has its own. ?versions=off for none (no IndexedDB database is made).
@@ -331,7 +338,7 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
   figures: { renderers: { wave }, licenses: ['Used with permission'] },
-  storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : sample === 'anonymity' ? 'draft-inator-editor-anonymity' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : sample === 'anonymity' ? 'draft-inator-editor-anonymity' : sample === 'private' ? 'draft-inator-editor-private' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX math as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

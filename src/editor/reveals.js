@@ -342,7 +342,7 @@ export function hostFindings(list, copy, revision) {
 /** Apply one finding's fix to the text: the new text, and where the change is ({ start, end } in the new text). */
 export function applyFix(text, hit) {
   const f = hit.fix;
-  if (!f || text.slice(f.start, f.end) !== hit.text) return null;
+  if (!f || text.slice(f.start, f.end) !== (f.was ?? hit.text)) return null;
   let replace = f.replace;
   if (f.kind === 'wrap-block') {
     if (f.start > 0 && text[f.start - 1] !== '\n') replace = '\n' + replace;
