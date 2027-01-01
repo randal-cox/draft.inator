@@ -1996,6 +1996,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 /* ---------- Pages layout (paginate.js) ----------
    The pages themselves are in a shadow root, styled by the print stylesheet; here only the pane around them. */
 .di-pages-bar { display: flex; gap: .75rem; align-items: baseline; justify-content: space-between; margin: 0 0 .5rem; font: .85rem/1.3 var(--di-sans); color: var(--di-muted); }
+.di-print-stage { position: absolute; left: -100000px; top: 0; width: 60rem; visibility: hidden; }
 .di-pages { overflow: hidden; background: color-mix(in srgb, var(--di-line) 35%, var(--di-bg)); border-radius: 6px; }
 .di-editor[data-page-view="pages"] .di-read { background: color-mix(in srgb, var(--di-line) 35%, var(--di-bg)); }
 
