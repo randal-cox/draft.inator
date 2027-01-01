@@ -26,7 +26,7 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
   [Versions list](#saving-and-versions) with Recently deleted.
 - **Counting:** [Tools → Count…](#count), word and other limits, and a live limit meter above the text.
 - **Finding:** an [Edit menu](#edit) and a Find window you can move, with every match marked.
-- **Pages:** View → Layout → [Pages](#pages-headers-and-footers), with headers, footers, and page numbers, and the
+- **Pages:** View → Layout → [Print](#pages-headers-and-footers), with headers, footers, and page numbers, and the
   Page tab in [Document settings](#file); [Print](#file) prints the article as a paper.
 - **Boxes and wrapping:** [boxes](#boxes) around text, with Padding, and [Stop wrapping](#stopping-the-wrap).
 - **Figures:** one [Figure dialog](#figures) that shows what it writes, with a license menu, and
@@ -46,14 +46,14 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
   comments | Plain, Proofread | Command palette | Customize toolbar); the second formats (Heading | Bold, Italic, Underline, Strikethrough, Superscript, Subscript | Link, Code |
   lists, Quote); the third inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule,
   Page break, Space, Line break, Box), with **Edit** for the block at the cursor. A button that
-  is on or off (Focus mode, Tidy, Pages, the two comment settings) looks pressed while it's on. **Zoom** shows the text's
+  is on or off (Focus mode, Tidy, the view you're in, the two comment settings) looks pressed while it's on. **Zoom** shows the text's
   size; click it (or press Down on it) for Zoom in, Zoom out, every size from 80% to 200%, and Reset to 100%.
   **Arrangement** opens the arrangements, the current one checked. A row wraps onto more lines as it needs to, between groups, so every button stays in view. **Customize toolbar…**
   (in the View menu, the command palette, and the last button of the view row) chooses which buttons each row shows,
   and the rows' order; see [Customize the toolbar](#customize-the-toolbar). A site may leave a row out.
 - **The preview has a bar of its own** over it, for what changes only the preview: **Previewing**, which copy you're
   looking at (if your site writes for more than one kind of reader), with a mark beside it when there is something to
-  check (“⚠ 12 to check”: click it); in Pages, the paper (**Automatic (Letter) ▾**), **Margins…**, and **Headers and footers…**; and buttons for Pages, the preview's own Zoom,
+  check (“⚠ 12 to check”: click it); and buttons for the three ways to see the page (**Web**, **Print**, and **Annotated**), **Page…** (the paper, margins, headers, and footers), the preview's own Zoom,
   and comments in the preview. It goes away when the preview does. With only the preview showing, the text's buttons go
   away instead, and **Arrangement** moves into the preview's bar so you can get back.
 - **The text** on the left is Markdown, the plain text the page is saved as. **The preview** on the right shows it as
@@ -89,7 +89,8 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 | **Export ▸ Markdown (.md)** | Downloads the text exactly as written |
 | **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and math as the preview shows them, and its pictures inside it |
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
-| **Print…** (⌘P) | Prints the article as a paper, without the editor around it: page, column, and section breaks honored, with page numbers. In Pages layout, or when the page has headers and footers of its own, it prints the pages as Pages shows them |
+| **Print…** (⌘P) | Prints the article as a paper, without the editor around it: page, column, and section breaks honored, with page numbers. In Print, or when the page has headers and footers of its own, it prints the pages as Pages shows them |
+| **Print with comments…** | Prints the pages a little smaller, with the comments in the right margin, each numbered as its words are. Shown when the page has comments. **Print…** never prints them |
 
 **Document settings…** says how this text is numbered, worded, placed, cited, and counted, without touching what you
 wrote. Its tabs run down the left (across the top in a narrow window; the arrow keys move between them), and it
@@ -142,13 +143,14 @@ form). **All versions** searches every version kept instead of your text. Escape
 | Item | What it does |
 |---|---|
 | **Arrangement ▸** | Side by side (⌥⌘1), stacked (⌥⌘2), write only (⌥⌘3), or preview only (⌥⌘4); **Show or hide the preview** (⌘\) goes to write only and back. On Windows and Linux: Ctrl+Alt+1 to 4, and Ctrl+\ |
-| **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Pages**: the preview as pages of the paper's size, with their headers and footers, as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). The site chooses which you start with |
-| **Zoom ▸** | **Zoom in** (⌘+ or ⌘=), **Zoom out** (⌘−), and **Actual size** (⌘0): makes the text, or the preview, bigger or smaller, from 80% to 200% in steps of 10%. Each has its own size: the keys zoom the pane you're in (click the preview to zoom it), and the menu the one you're in or were last pointing at. The **Zoom** button over each pane zooms that pane, and lists every size. The status line shows the new size for a moment ("Preview 120%"). Kept while the tab is open. The keys work this way only while you're in the editor; anywhere else on the page they zoom the whole page, as usual. Pages layout keeps its own fit, so the preview's **Zoom** is grayed out there |
+| **Layout ▸** | **Web**: the preview flowing, as the site shows it. **Print**: pages of the paper's size, with their headers and footers, just as they print (see [Pages, headers, and footers](#pages-headers-and-footers)). **Annotated**: those pages made a little smaller, with every comment beside its page and a line to its words. Each is a button over the preview too. The site chooses which you start with |
+| **Zoom ▸** | **Zoom in** (⌘+ or ⌘=), **Zoom out** (⌘−), and **Actual size** (⌘0): makes the text, or the preview, bigger or smaller, from 80% to 200% in steps of 10%. Each has its own size: the keys zoom the pane you're in (click the preview to zoom it), and the menu the one you're in or were last pointing at. The **Zoom** button over each pane zooms that pane, and lists every size. The status line shows the new size for a moment ("Preview 120%"). Kept while the tab is open. The keys work this way only while you're in the editor; anywhere else on the page they zoom the whole page, as usual. Print and Annotated keep their own fit, so the preview's **Zoom** is grayed out there |
 | **Focus mode** | ⇧⌘F (Ctrl+Shift+F). The paragraph you're writing stays bright and the rest of the text fades; the line you're on stays near the middle of the pane as you type; the toolbar fades until you move the pointer (or Tab into it). Escape, or ⇧⌘F again, leaves. Works with Tidy on or off, and in Plain |
 | **Tidy: markers as chips** | Shows each citation, piece of math, reference, and footnote as a small chip (a footnote as the raised number the reader will see; a note's own `[^1]:` as its number, its text left to edit), and each figure and table as a card, so the text reads easily. Click a chip (or press Enter just before it) to open its form (a footnote's chip goes to its note, with the cursor ready to change it; a note's chip goes back to where it's first used); arrows step over it; Backspace removes it whole, and Undo brings it back. Drag a chip to move it (a marker shows where it will land; Escape cancels; on a touch screen, press and hold first), or put the cursor just before it and press Alt+Shift+Arrow (Option+Shift on a Mac): Left and Right move a citation a word at a time, Up and Down move a break, figure, table, or a box’s line. Undo takes a move back. The text itself never changes. Rest the pointer on a chip, or put the cursor just before it, and a moment later a short sentence above it says what it does: “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”, “Starts a new section on the same page, in two columns.”, “Comment by Mara Ellison, two replies, urgent.” A screen reader hears the same sentence as the chip's description. Escape hides it. A link shows its words, underlined, as text you can edit, then a small ↗: rest the pointer on it to see the address, or click it to change the address or remove the link. Turn Tidy off to see the markers as written |
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and math as mistakes; turn it on to let it check the text |
 | **Show resolved comments** | Off by default: a resolved comment's words aren't highlighted in the preview, and its chips in Tidy view are faint. Turn it on to see resolved comments as well. The Comments list's **Show resolved** is the same switch. Remembered while the tab is open |
-| **Show comments in preview** | On by default. Turn it off to read the preview as clean text, with no comment highlights at all (the comments are still there, in the list and in Tidy view). Remembered while the tab is open |
+| **Show comments in preview** | On by default, and for **Web** alone: Print never shows comments, and Annotated always does. Turn it off to read the preview as clean text, with no comment highlights at all (the comments are still there, in the list and in Tidy view). Remembered while the tab is open |
+| **Page…** | The paper, its margins, and the headers and footers: [Document settings](#pages-headers-and-footers), at Page. Also a button over the preview |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
 | **Command palette…** (⌘/; Ctrl+/ on Windows and Linux) | Find any command by typing a few letters of it, and run it. See [The command palette](#the-command-palette) |
 | **Show toolbar** | Hides or shows the rows of buttons (the menus stay) |
@@ -233,7 +235,7 @@ row of buttons, in the order they're shown (the first open; open the others to c
 buttons it shows and hides. Tick the buttons you want and untick the ones you don't; you can also add ones that are
 only in the menus, such as Heading 1, Code block, or Column break. The view row starts with every View command that
 works as a button, Customize toolbar last; Show toolbar, Grammarly, and Zoom's own steps stay in the View menu (Zoom is
-one button over each pane, with its sizes in its menu). The buttons that change only the preview (Pages, Show comments in
+one button over each pane, with its sizes in its menu). The buttons that change only the preview (Web, Print, Annotated, Page, Show comments in
 preview, and its Zoom) are listed with the view row but show over the preview. If you hide the Customize toolbar button, the View menu still has it.
 
 - **Move a whole row** by its grip (⠿, left of its heading), or by dragging its heading, or with its **↑** and **↓**
@@ -507,7 +509,15 @@ not in the preview a reader sees, not in print, not in an HTML export.
 - **Right-click** (or Shift+F10) on selected words for **Comment…**, or inside highlighted words for **Open comment
   thread**.
 - **Resolved comments are hidden** unless View → **Show resolved comments** is on. To read the preview with no
-  highlights at all, turn off View → **Show comments in preview**.
+  highlights at all, turn off View → **Show comments in preview**, or choose **Print**.
+- **In Web,** rest the pointer on highlighted words, or move to them with Tab, and the comment shows. Click the words, or
+  press Enter, to open it and reply. Escape puts it away.
+- **To see them all at once,** choose View → Layout → **Annotated** (or its button over the preview). Each page is drawn
+  a little smaller, with its comments in the margin and a line from each to its words. Click a comment, or its
+  **Reply**, to open the thread. Long threads are shortened there.
+- **On paper:** print from **Annotated**, or choose **File → Print with comments…** from any view. They print in the right margin, with every word. Open comments print,
+  and resolved ones if you are showing them. Comments that don't fit beside a page follow on a page of their own. Comments
+  whose words were deleted aren't printed.
 - Comments may overlap: two people can comment on words that cross, or on exactly the same words, and a comment can
   run from one paragraph (or box) into another. Where they overlap, the highlight is deeper.
 - In the text, the commented words sit between two small tags, `{comment id:k3x9}` and `{comment end | id:k3x9}`
@@ -582,17 +592,17 @@ line. Click one to change it to the other.
 
 ## Pages, headers, and footers
 
-View → Layout → **Pages** shows your text as it will print: pages of the paper's size, with page breaks, sections,
+View → Layout → **Print** shows your text as it will print: pages of the paper's size, with page breaks, sections,
 columns, and a header and footer on each page. It catches up a moment after you stop typing. Print (⌘P) prints those
 pages as you see them.
 
-To change the paper, click its name (**Automatic (Letter) ▾**) in the bar over the pages and choose another.
-Automatic is your site's own paper, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries. **Margins…**,
-beside it, opens the margins in Document settings. Both are saved with the page.
+To change the paper, the margins, or the headers and footers, click **Page…** in the bar over the preview. The paper starts
+as Automatic: your site's own, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries. All
+of it is saved with the page.
 
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
-**File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** in
-the bar over the pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
+**File → Document settings… → Page** (or click a header or footer on a page, or **Page…** in
+the bar over the preview). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
 Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
 `{pages}` (how many), `{section}` (the section's title), `{section-page}` and `{section-pages}` (the page within its
 section, and how many the section has), `{title}`, `{date}`, and `{author}`. So "Page {page} of {pages}" reads "Page 3
