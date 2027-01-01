@@ -9,28 +9,29 @@ The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a t
 Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
 the toolbar (#163) and Revert (#168) merged before 0.6.0 and are in it. The older sections further down hold the detail and history.
 
-### 0.6.1 · "Smoothing"
+### 0.6.1 · "Smoothing" (goes out with 0.7)
 
-Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
+Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed. There is no 0.6.1 release: this is
+part of 0.7 (Randal, 31 Dec 2026).
 
 - [x] Revert to last save and to a named version (#168).
 - [x] Toolbar and menus from one definition, with Customize toolbar (#163).
-- [ ] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
-- [ ] Status line options, with "kept in this browser" off where hosts save.
-- [ ] The logo, `{✒}` (#166).
-- [ ] Zoom and focus mode.
+- [x] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
+- [x] Status line options (#176), with "kept in this browser" off where hosts save.
+- [x] The logo, `{✒}` (#166), on the website (#223).
+- [x] Zoom and focus mode (#176).
 - [ ] Page orientation per section.
 - [ ] Column gap, divider line, and balancing.
 - [ ] The `{heading}` running-head token.
 - [x] "Explain this chip" on hover.
 - [x] The command palette.
-- [ ] Google Docs import, round two, if it merges soon; it is also the seed of 0.8 (#162, #167).
+- [x] Google Docs import, round two; it is also the seed of 0.8 (#162, #167).
 
 ### 0.7 · "Who sees what"
 
 The audience and grammar decisions that hosts are waiting on.
 
-- [ ] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
+- [x] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
       its OKs kept with the article. When draft.inator goes multilingual, its phrases, headings, and suggested words
       need rules for each language (Randal, 31 Dec 2026): they are English only.
 - [x] Access summary: Tools → Access summary… shows who reads which words, passage by passage, with what can't be read
