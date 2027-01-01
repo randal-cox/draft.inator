@@ -13,6 +13,9 @@
   (`BROWSER=webkit` for WebKit). After Randal tried it: the small page is drawn to one scale, so landscape is wider and
   shorter, with no words under or beside it; and **landscape prints right from Safari**, which ignores a page's paper
   size: drawn pages turn to fill upright paper, and a note says what to choose in the print window where they can't.
+- **A box's title stays in one column** (Randal's picture, 1 Jan 2027: "FROM THE" at the foot of one column, "FERRYMAN'S
+  BOOK" at the top of the next). In Print and Annotated, a box split between columns keeps its top edge, its title, and its
+  first lines together; where they don't fit, the whole box starts in the next column. Tests: `columns.check.cjs`.
 - **Column gaps and dividers** (Randal, 1 Jan 2027: "might as well do column gaps and dividers"). A section break with
   columns can set the space between them and a line: in the Break dialog, **Gap between columns** (`1cm`, `8mm`,
   `0.5in`) and **A line between the columns**; in the text, `{break section | columns:2 | gap:1cm | divider:yes}`. Web,

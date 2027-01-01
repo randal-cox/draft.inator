@@ -103,6 +103,22 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
     }
     await sharp.close();
   });
+  await check('a box’s title stays in one column with its first lines, and leaves no empty top edge behind, wherever it falls', async () => {
+    for (let n = 1; n <= 40; n += 3) {
+      const r = await page.evaluate(async n => {
+        const W = 'The ferry crossed at dawn and came back at dusk with salt. ';
+        window.draftEditor.pageView = 'pages';
+        window.draftEditor.text = `# T\n\n{break section | start:continuous | columns:2}\n\n${W.repeat(7)}\n\n${'Words here. '.repeat(n)}\n\n{box note | title:"From the ferryman's long book of crossings"}\n${W.repeat(16)}\n\n${W.repeat(12)}\n{box end}\n\n${W.repeat(8)}\n`;
+        const sheets = () => document.querySelector('.di-pages').shadowRoot.querySelector('.di-sheets');
+        for (let w = 0; w < 80 && (sheets().textContent.match(/Words here/g) || []).length !== n; w++) await new Promise(r => setTimeout(r, 50));
+        await new Promise(r => setTimeout(r, 60));
+        const title = sheets().querySelector('.di-box-title'), d = title.closest('.di-columns').getBoundingClientRect(), g = document.createRange();
+        const lines = x => { g.selectNodeContents(x); return [...g.getClientRects()].filter(r => r.height); }, t = lines(title), next = lines(title.nextElementSibling)[0], second = t[0].left > d.left + d.width / 2;
+        return { one: new Set(t.map(r => Math.round(r.left / 20))).size === 1, below: next.top > t.at(-1).top, edge: !second || title.parentElement.classList.contains('di-next-column') || t[0].top - d.top > 60, ferries: (sheets().textContent.match(/ferry/g) || []).length };
+      }, n);
+      assert.deepEqual(r, { one: true, below: true, edge: true, ferries: 44 }, `${n} times`);
+    }
+  });
   await check('no errors, and nothing refused by the Content Security Policy', async () => assert.deepEqual(errors, []));
   await browser.close();
   console.log(`\n${failed ? failed + ' failed' : 'all passed'}`); process.exit(failed ? 1 : 0);
