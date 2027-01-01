@@ -1024,6 +1024,19 @@ value is read each time (a host's roster may change), and nothing is written int
 editing now, kept on versions and comment messages) and not `people` (avatars for comments). On a server, pass
 `author` to `printDocument` or `printHTML` as before.
 
+## A compact editor, and saved figures (next version)
+
+Additive (docs.inator's 0017 and 0019; proposed, Randal's to approve). None of these changes what is written in a page,
+and without them everything is as before.
+
+- `mountEditor`'s `head: 'menus'`, for an app that shows the title itself: no strip with "Editing" and the title. Save,
+  and Done, Discard changes…, Revert, and Close where the app has them, go at the right of the menus. They are the same
+  buttons, with the same keys and states, and a failed save is said under them. The default is `'bar'`.
+- `detailsTitle: false`: the closed Details line leaves out the title. The Title field, and the front matter, stay.
+- A figure renderer's `saved: true`: it draws a result the app kept, and never works it out again. The editor calls it
+  Saved, by its `label`, where it would say Live. The tag is the same `{figure js:<name> | …}`. The app keeps the
+  promise: draft doesn't check that the drawing is the one that was kept.
+
 ## The text pane's name (next version)
 
 Additive (test.inator's #202; proposed, Randal's to approve). `mountEditor`'s `textLabel` (a string) is the accessible

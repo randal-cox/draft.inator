@@ -1734,6 +1734,7 @@ A renderer is an object:
 | `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
 | `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
 | `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
+| `saved` | Optional (next version): `true` when it draws a result the app kept and never works it out again. The Figure dialog and the figure's chip then say Saved, not Live, by its `label`, and a dialog with no `params` shows no Settings |
 | `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
 
 `theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colors, for a renderer that
