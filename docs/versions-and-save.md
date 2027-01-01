@@ -394,9 +394,9 @@ out; a function shows File → Revert… and the button, and is called instead. 
 ## Done, Save, and Discard
 
 Randal (30 Dec 2026): "the big Save button usually means 'I'm done, take me back'. With continuous versions, 'save
-and keep editing' is rarer, and sometimes I want to throw away what I did since opening." **Built, next version**
+and keep editing' is rarer, and sometimes I want to throw away what I did since opening." **Built, 0.7.0**
 (pull request `feature/done-save-discard`; `src/editor/close.js`, pure, with `test/close.test.js` and
-`test/browser/close.check.cjs`). It adds to the data contract ([Closing the editor](data-contract.md#closing-the-editor-next-version)),
+`test/browser/close.check.cjs`). It adds to the data contract ([Closing the editor](data-contract.md#closing-the-editor-070)),
 so it is Randal's to merge.
 
 **The host decides.** Only a host that can take the writer back knows where "back" is, so the flow is on only when
@@ -462,7 +462,7 @@ the next save), `&context=page` (Done reads "Back"), and `&context=inline`.
 | **KR and other github.js sites** (`/admin/edit.html`) | This browser | A saved version in this browser, **and** a commit to the entry's draft pull request (as today) | This browser's versions, then the commits on the draft branch, then `main`'s commits for the file (as `admin/history.js` reads them) | Browser versions: yes. Commits: no (below) |
 | **Sveltia itself** | None | Sveltia's own | Nothing: the blocks live inside Sveltia's editor, which owns saving | Not draft.inator's |
 | **cms.inator** (corrected by cms.inator, 24 Dec) | This browser for automatic versions, for now. It stores no texts in D1 or R2; server-side automatic versions would be new stored data and an amendment to its PRD, Randal's call | A commit to the entry's draft branch, in one draft pull request, which other editors can see (as KR does) | Its own History page, which compares and restores whole files (front matter and body); `file.versions` opens it | Browser versions: yes. Git: no |
-| **docs.inator** | None: its revisions are the history (`versions: { store, readOnly: true }`, next version) | Its own revision-aware Save (`file: { save: false }`) | Its revisions, through the read-only store | Not through draft |
+| **docs.inator** | None: its revisions are the history (`versions: { store, readOnly: true }`, 0.7.0) | Its own revision-aware Save (`file: { save: false }`) | Its revisions, through the read-only store | Not through draft |
 
 **Why automatic versions are never commits.** On KR every push to a pull request builds a Cloudflare preview and
 updates the test site. A commit every five minutes would flood the pull request, the builds, and reviewers. So git
@@ -491,7 +491,7 @@ writers do today.
   that's for Randal. Until then, browser-only automatic versions fit it best. Question 3's answer (automatic versions
   visible only to the writer until Save) holds either way.
 
-### Read-only history (next version)
+### Read-only history (0.7.0)
 
 For a host whose own revisions are the history (docs.inator: one revision authority; 0015 asked for it). Before this,
 the safe seam was `versions: false` plus `file.versions`, `tools.compare`, and `tools.authorship` callbacks that mount

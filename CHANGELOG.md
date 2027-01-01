@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+- **Column gaps and dividers** (Randal, 1 Jan 2027: "might as well do column gaps and dividers"). A section break with
+  columns can set the space between them and a line: in the Break dialog, **Gap between columns** (`1cm`, `8mm`,
+  `0.5in`) and **A line between the columns**; in the text, `{break section | columns:2 | gap:1cm | divider:yes}`. Web,
+  Pages, print, and a downloaded page draw them. Wide gaps are held back so the words keep at least half the width. Additive:
+  a break with neither is read, written, and drawn as before. A number alone is read in the writer's own units (`1` is 1 cm,
+  or 1 in in the US; over 3, millimeters or points), says so, and is written with its unit. The Break dialog is shorter:
+  menus two to a row, and **First page** and **What it writes** fold away. New pure `src/editor/column-style.js`; tests:
+  `test/breaks.test.js` and `test/browser/columns.check.cjs`.
+
+## 0.7.0 · 2027-01-01 · Who sees what
+
+**Upgrading:** search your pages and settings for British spellings first. `align:centre`, a box's `colour:`, and
+`equations: labelled` are now values draft doesn't know, and are never changed for you: write `center`, `color:`, and
+`labeled`. Exports and CSS classes changed the same way. A host with its own renderer should know `{align …}`,
+`{space …}`, `{break line …}`, and `++underline++` before writers use them. A host that declares access conditions must
+publish only through `renderArticle` or `printDocument`. Everything else is additive, and the full list is in
+[Upgrading from 0.6](https://github.com/randal-cox/draft.inator/blob/main/docs/integration.md#15-upgrading-from-06).
+
+One article, and who reads which words of it: **passages for some readers** (`{access …}`), with **Previewing** to read
+each copy; **Access summary**; and **Check anonymity**, one place at a time, with names the app asks to keep private. The
+page **three ways**, Web, Print, and Annotated, with comments in the margin on screen and on paper, and columns that print
+in Safari. **Google Docs import**, **aligned text**, **spaces and line breaks**, **underlining**, and **links as chips**.
+**Zoom**, **focus mode**, the **command palette**, and chips that explain themselves. For apps: **Done, Save, and
+Discard**, images, byline, and history from the host, `destroy()`, and **Save beside the menus**. And
+[a website](https://randal-cox.github.io/draft.inator/), with a gallery and a page to try.
+
+- **Three small things for an app around the editor** (docs.inator's 0017 and 0019; **data contract, additive**: "A
+  compact editor, and saved figures"). `head: 'menus'` puts Save at the right of the menus and takes away the strip that
+  repeats the title. `detailsTitle: false` leaves the title out of the closed Details line. A renderer with `saved: true`
+  is called Saved, not Live, by its own name, with no empty Settings. In Tidy view, a live or saved figure's box now
+  shows the figure itself, as an image's does, with the word beside its number (Randal, 1 Jan 2027). Demo: `?sample=details&host=compact`. Tests:
+  `test/figure-dialog.test.js`, `test/explain.test.js`, `test/browser/compact.check.cjs`.
+- **Words typed just before accepting a merge are kept** (docs.inator's 0021). Typing in the text and then choosing
+  Accept within about half a second put in the merge as it was before those words, so they were lost, and Save kept the
+  loss. Accept now merges again with them in it, says so, and waits for the writer to look and accept. Decisions already made stay
+  where nothing changed.
+- **Menus stay inside a narrow window or frame** (docs.inator's 0020). Format, Insert, and Tools ran off the right edge.
+  Each now moves left as far as it needs to, also while the window narrows, and a submenu opens to the left where there is room.
+  Tests for both: `test/browser/narrow-and-late.check.cjs`.
 - **Columns print in Safari** (Randal, 1 Jan 2027: "I am not able to print the two columns"). Safari prints CSS columns as
   one, so the words ran off the page. Print now sets each section's columns as real ones, where they break on screen
   (new `src/editor/print-columns.js`), and prints the drawn pages for any article with columns. Tests:
@@ -44,14 +83,6 @@
   `preview-bar.check.cjs`.
 - **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
   `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
-- **Column gaps and dividers** (Randal, 1 Jan 2027: "might as well do column gaps and dividers"). A section break with
-  columns can set the space between them and a line: in the Break dialog, **Gap between columns** (`1cm`, `8mm`,
-  `0.5in`) and **A line between the columns**; in the text, `{break section | columns:2 | gap:1cm | divider:yes}`. Web,
-  Pages, print, and a downloaded page draw them. Wide gaps are held back so the words keep at least half the width. Additive:
-  a break with neither is read, written, and drawn as before. A number alone is read in the writer's own units (`1` is 1 cm,
-  or 1 in in the US; over 3, millimeters or points), says so, and is written with its unit. The Break dialog is shorter:
-  menus two to a row, and **First page** and **What it writes** fold away. New pure `src/editor/column-style.js`; tests:
-  `test/breaks.test.js` and `test/browser/columns.check.cjs`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
   shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
   An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red
@@ -178,7 +209,7 @@
   `textLabel` (such as `'Notes'`) is the accessible name of the control a writer types in, in the plain text box and
   in Tidy view alike, and kept when Tidy is turned off and on. It is apart from the badge (`label`) and the preview's
   name; without it the name is "The article, in Markdown", as before. Recorded, additively, in
-  [data-contract.md](docs/data-contract.md#the-text-panes-name-next-version) and [api.md](docs/api.md). Changes nothing
+  [data-contract.md](docs/data-contract.md#the-text-panes-name-070) and [api.md](docs/api.md). Changes nothing
   a block reads or writes. The notes demo (`demo/notes/`) uses it, with `?tidy=on` for Tidy view. Tests:
   `test/text-label.test.js` and `test/browser/notes.check.cjs`.
 
@@ -255,7 +286,7 @@
   paragraph at the caret, status resolution), with `test/view-modes.test.js` and `test/browser/view-modes.check.cjs`
   (now with the view row's Zoom, Focus mode, Arrangement, Pages, and `toolbarRows`); the toolbar, toolbar-names, and
   palette checks cover the view row too.
-- **Access conditions: follow-ups** (**changes what a block reads; data contract, additive; Randal's to merge**).
+- **Access conditions: follow-ups** (**changes what a block reads; data contract, additive**).
   Leaks cms.inator found running the shared cases, each now a located problem that fails closed: markers that read as
   `{access …}` only after NFKC folding (full-width `｛access …｝`, a full-width closing brace) and stray closers
   (`{end access}`, `{/access}`, `{/access studio}`) are `near-miss`; an option after `|` on a block line is
@@ -331,7 +362,7 @@
   choose images but don't upload them). Changes nothing a block reads or writes. Tests: `test/drop-well.test.js` and
   `test/browser/drop-well.check.cjs`.
 
-- **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive, Randal's to merge**: "Host
+- **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive**: "Host
   images", "Byline context", and "Read-only history (next version)"). New pure `src/editor/images.js`.
   - **Host images.** `images` may be `{ items, import, resolve }` (the list as before is `items`). With
     `import(file)` → `{ label, path, url? }`, every upload (the Figure dialog's, a Word file's pictures) is the

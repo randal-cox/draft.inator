@@ -3,7 +3,7 @@
 // fields. The dialog itself is checked in Chromium: test/browser/js-figures.check.cjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenseChoices, LICENSES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY, rendererChoice, shortLabels } from '../src/editor/js-figure-dialog.js';
+import { disclosureStates, readDisclosures, rememberDisclosure, settingsSummary, layoutSummary, creditSummary, licenseChoices, LICENSES, GROUPS, TOP_FIELDS, switchKind, SHARED_FIELDS, LAYOUT_FIELDS, DISCLOSURE_KEY, rendererChoice, drawnKind, shortLabels } from '../src/editor/js-figure-dialog.js';
 
 const wave = { params: {
   amplitude: { type: 'number', default: 0.8 }, frequency: { type: 'number', default: 2 },
@@ -112,6 +112,17 @@ test('the renderer: one is named in plain text ("Draws: Wave", its js: name besi
   assert.deepEqual(rendererChoice(new Map([['bare', {}]])), { select: false, text: 'Draws: bare', source: 'js:bare' });
   assert.deepEqual(rendererChoice(new Map([['wave', { label: 'Wave' }], ['bars', { label: 'Bars' }]])),
     { select: true, options: [{ value: 'wave', text: 'Wave (js:wave)' }, { value: 'bars', text: 'Bars (js:bars)' }] });
+});
+
+test('a saved figure (`saved: true`) is named by its label and called saved, with no js: name; only true counts', () => {
+  const kept = { label: 'Contrast at 20%', saved: true }, wave = { label: 'Wave' };
+  assert.deepEqual(rendererChoice(new Map([['saved-9f2', kept]])), { select: false, text: 'Saved: Contrast at 20%', source: null });
+  assert.deepEqual(rendererChoice(new Map([['wave', wave], ['saved-9f2', kept]])),
+    { select: true, options: [{ value: 'wave', text: 'Wave (js:wave)' }, { value: 'saved-9f2', text: 'Contrast at 20% (saved)' }] });
+  assert.equal(drawnKind(new Map([['wave', wave]])), 'Live figure');
+  assert.equal(drawnKind(new Map([['k', kept]])), 'Saved figure');
+  assert.equal(drawnKind(new Map([['wave', wave], ['k', kept]])), 'Live or saved figure');
+  assert.equal(drawnKind(new Map([['k', { ...kept, saved: 'yes' }]])), 'Live figure');
 });
 
 test('short labels: "Alt text", not a sentence; the explanation is the placeholder and hover title, for an image or a figure', () => {

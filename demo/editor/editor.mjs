@@ -78,8 +78,16 @@ const seamImages = {
   resolve: src => retained.get(src) || null
 };
 const seamFigures = '\n\n{figure asset:contrast@1 | alt:"A retained rendition" | caption:"Retained by the app (asset:contrast@1)."}\n\n{figure asset:gone | alt:"A missing rendition" | caption:"Not known to the app (asset:gone): Save refuses until it goes."}\n';
+// ?host=compact: an app that shows the title itself (data contract, "A compact editor"). Save is at the right of the
+// menus with no strip over them, the closed Details line leaves the title out, and js:saved-wave is a figure the app
+// kept: called Saved, with no settings. ?sample=details&host=compact has the Details line.
+const hostCompact = new URLSearchParams(location.search).get('host') === 'compact';
+const savedWave = { saved: true, label: 'Wave, as saved on 3 March', fingerprint: 'wave 1.0.0', render: () => savedWave.toSVG(),
+  toSVG: () => wave.toSVG({ amplitude: 0.6, frequency: 3, color: 'green', style: 'line', bars: 24 }) };
+const savedFigure = '\n\n{figure js:saved-wave | label:fig:saved | alt:"A green sine wave, three waves long." | caption:"A figure the app saved."}\n';
 const baseLoad = withDetails ? sampleArticle : historySample ? async () => history.text : fetchSample;
-const load = hostSeams && !historySample ? async () => (await baseLoad()).replace(/\n*$/, '') + seamFigures : baseLoad;
+const load = hostSeams && !historySample ? async () => (await baseLoad()).replace(/\n*$/, '') + seamFigures
+  : hostCompact ? async () => (await baseLoad()).replace(/\n*$/, '') + savedFigure : baseLoad;
 
 // Save here acts as a host's save would, sending nothing, and makes a saved version in this browser (File → Versions…
 // lists them). With ?save=host it says how much of the file a real save would change, against the sample.
@@ -328,6 +336,7 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   // ?layouts=split,write: only those arrangements, as a host's `layouts` would; ?layoutkeys=off: no arrangement keys.
   ...(new URLSearchParams(location.search).get('layouts') && { layouts: new URLSearchParams(location.search).get('layouts').split(',') }),
   ...(new URLSearchParams(location.search).get('layoutkeys') === 'off' && { layoutKeys: false }),
+  ...(hostCompact && { head: 'menus', detailsTitle: false }),
   images: hostSeams ? seamImages : SAMPLE_IMAGES,
   ...(hostSeams && {
     context: { author: 'Example Author (from the app)' },
@@ -337,7 +346,7 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   }),
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
-  figures: { renderers: { wave }, licenses: ['Used with permission'] },
+  figures: { renderers: { wave, ...(hostCompact && { 'saved-wave': savedWave }) }, licenses: ['Used with permission'] },
   storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : sample === 'anonymity' ? 'draft-inator-editor-anonymity' : sample === 'private' ? 'draft-inator-editor-private' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)

@@ -149,6 +149,7 @@ test('a figure: live, with its settings, and an image with its caption', () => {
   const fig = parseFigure('{figure js:wave | label:fig:wave | alt:"A wave" | frequency:2 | amplitude:.60}');
   const settings = fig.options.filter(o => o.key && !SHARED_OPTIONS.includes(o.key)).map(o => [o.key, o.raw]);
   check(explainFigure({ name: 'Figure 2', src: fig.src, live: 'Wave', settings }), 'Figure 2 (live: Wave), frequency 2, amplitude .60.');
+  check(explainFigure({ name: 'Figure 3', src: 'js:saved-9f2', live: 'Contrast at 20%', saved: true }), 'Figure 3 (saved: Contrast at 20%).');
   check(explainFigure({ name: 'Figure 1', src: 'js:chart', live: true, settings: [] }), 'Figure 1 (live: chart, not drawn on this page).');
   check(explainFigure({ name: 'Figure 1', src: '/uploads/mask.jpg', caption: 'A carved mask, 1910' }), 'Figure 1 (image: mask.jpg), captioned “A carved mask, 1910”.');
 });

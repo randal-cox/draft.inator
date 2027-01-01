@@ -557,6 +557,10 @@ export function recoveryChoice(given, kept) {
  * @param {() => void} [options.done]  Adds a Done button (to leave the editor).
  * @param {() => Promise<string>} [options.reset]  Adds a Reset button that loads this text.
  * @param {string} [options.label]  What the box says it is ("Editing").
+ * @param {'bar'|'menus'} [options.head]  Where Save (and Done, Discard, Revert, Close) are: in a strip over everything,
+ *   with `label` and the title ('bar', as before), or at the right of the menus with no strip ('menus'), for a host
+ *   that already shows the title.
+ * @param {boolean} [options.detailsTitle]  false: the closed Details line leaves out the title.
  * @param {string} [options.textLabel]  The text pane's accessible name, in the text box and Tidy view alike ("Notes");
  *   default "The article, in Markdown". Apart from `label`, the badge.
  * @param {string | null} [options.storageKey]  Keep the draft and settings in this browser under this name.
@@ -971,7 +975,11 @@ export function mountEditor(root, options = {}) {
   };
   const menus = MENUS.map(([name, list], k) => makeMenu(name, list, !k));
   menubar.append(...menus.map(m => m.wrap));
-  const head = el('div', { class: 'di-head' }, [
+  // `head: 'menus'`: a host that already shows the title has no strip of its own here; the head's buttons go at the right
+  // of the menus, the same ones with the same states. `title` is still kept up to date, for what reads it.
+  const HEAD_IN_MENUS = o.head === 'menus';
+  if (o.head != null && !['bar', 'menus'].includes(o.head)) console.warn(`draft.inator: \`head\` is 'bar' or 'menus', not ${JSON.stringify(o.head)}; 'bar' is used.`);
+  const head = el('div', { class: 'di-head' + (HEAD_IN_MENUS ? ' di-head-in-menus' : '') }, HEAD_IN_MENUS ? [] : [
     el('span', { class: 'di-label', text: o.label }), title, el('span', { class: 'di-spacer' })
   ]);
   // Reset (a host's "start again", such as the demo's sample) is in the File menu, not the head: the head keeps Save.
@@ -1000,7 +1008,8 @@ export function mountEditor(root, options = {}) {
   // kept, and that they can try again. role=alert, so it is spoken as it appears; empty (and not shown) otherwise, and
   // emptied by the next save that works.
   const saveError = (saveButton || closeDone) ? el('p', { class: 'di-save-error', role: 'alert' }) : null;
-  head.append(...[resetButton, doneButton, revertButton, discardButton2, saveButton, closeDone, closeX, saveError].filter(Boolean));
+  head.append(...[resetButton, doneButton, revertButton, discardButton2, saveButton, closeDone, closeX, !HEAD_IN_MENUS && saveError].filter(Boolean));
+  if (HEAD_IN_MENUS) head.hidden = !head.childElementCount;
   // A press in the head never takes the focus out of the text: after Save, or a click on the head's empty part, the
   // writer goes on typing. (It went to the button, to nobody, or to the host's dialog, which drew a ring round the whole
   // editor while typing went nowhere: Randal, 30 Dec 2026, Safari.) Tab still reaches every button.
@@ -1076,7 +1085,7 @@ export function mountEditor(root, options = {}) {
   // The menus go over both panes, as they concern both; the rows of buttons over the text alone; and the preview has a
   // bar of its own (Randal, 31 Dec 2026: one toolbar across both "implies it applies to both. It doesn't"). A bar
   // shows only with its pane.
-  const toolbar = el('div', { class: 'di-toolbars' }, [menubar]);
+  const toolbar = el('div', { class: 'di-toolbars' }, [HEAD_IN_MENUS ? el('div', { class: 'di-menu-row' }, [menubar, head, saveError].filter(Boolean)) : menubar]);
   const editBar = el('div', { class: 'di-toolbars di-edit-bar', hidden: !SHOWN_ROWS.length || COMMENT_ONLY });
   // The view row's buttons that act on the preview alone (commands.js, `preview`) are drawn in the preview's bar, with
   // a Zoom of its own. They are the same layout: Customize toolbar…, `toolbarRows`, and Show toolbar rule them there too.
@@ -1415,7 +1424,7 @@ export function mountEditor(root, options = {}) {
   const details = fields && el('details', { class: 'di-details' }, [el('summary', {}, [el('span', { text: 'Details' }), detailsPeek]), detailsHost]);
   // The host's own fields (options.header), where the Details panel goes, above it if both are given.
   const header = o.header && el('div', { class: 'di-host-header' }, [o.header]);
-  root.append(...[head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, closeDialog, findBar?.element].filter(Boolean));
+  root.append(...[!HEAD_IN_MENUS && head, recover, typedBar, cueBar, doneBar, offerBar, header, details, toolbar, meter, panes, status, exitPlain, dialog, nameDialog, revertDialog, closeDialog, findBar?.element].filter(Boolean));
   // Every dialog that opens in the editor can be moved (floating.js): its title bar dragged, or arrowed from the keyboard.
   cleanups.push(watchDialogs(root, { announce: msg => announce(msg) }));
 
@@ -1618,7 +1627,7 @@ export function mountEditor(root, options = {}) {
       focus: () => source.focus() });
   }
 
-  function peekDetails() { if (panel) detailsPeek.textContent = panel.peek(); }
+  function peekDetails() { if (panel) detailsPeek.textContent = panel.peek({ title: o.detailsTitle !== false }); }
 
   // ---------- Blocks in the text, and the preview ----------
   const blocks = text => findBlocks(text, cite, figure);
@@ -1691,8 +1700,8 @@ export function mountEditor(root, options = {}) {
       let settings = [];
       if (js) { try { settings = parseFigure(b.match[0]).options.filter(x => x.key && !SHARED_OPTIONS.includes(x.key)).map(x => [x.key, x.raw]); } catch { settings = []; } }
       const explain = explainFigure({ name, src: d.src || '', caption: plain(d.caption), settings,
-        live: js ? (figureRenderers().get(js[1])?.label || true) : null });
-      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what), explain,
+        live: js ? (figureRenderers().get(js[1])?.label || true) : null, saved: !!js && figureRenderers().get(js[1])?.saved === true });
+      out.push({ from: b.start, to: b.end, kind: 'figure', block: true, html: figureCard(d, name, what, b.match[0]), explain,
         title: `${name || 'Figure'}: ${what}${d.alt && plain(d.alt) !== what ? `; image: ${plain(d.alt)}` : ''}. Click, or press Enter just before it, to edit.` });
     }
     for (const m of math) {
@@ -1754,10 +1763,33 @@ export function mountEditor(root, options = {}) {
       + (more > 0 ? `<div class="di-card-rows">+ ${more} more row${more === 1 ? '' : 's'}</div>` : '')
       + (caption ? `<div class="di-card-caption">${esc(caption)}</div>` : '');
   }
-  function figureCard(d, name, what) {
-    const live = /^js:[a-z][a-z0-9_-]*$/.test(d.src || '');
-    if (live) return `<span class="di-card-thumb di-card-nothumb di-card-live">Live</span><div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}</div>`
-      + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(d.src)}</div></div>`;
+  // A drawn figure's small picture on its chip: the same drawing as the preview's, once it is made (fillFigure draws the
+  // chips again then), or the host's saved SVG where the renderer isn't here. Words only where there is no picture.
+  function figureThumb(name, r, tag, label) {
+    const words = text => `<span class="di-card-thumb di-card-nothumb">${esc(text)}</span>`;
+    let markup = null;
+    if (!r) { try { markup = FIGS.staticSVG?.({ name, label: label || null, tag }); } catch { markup = null; } if (!markup) return words('Not on this page'); }
+    else {
+      let p; try { p = readParams(parseFigure(tag), r); } catch { return words('Not drawn'); }
+      if (p.errors.length) return words('Needs a fix');
+      const hit = drawings.get(drawingKey(name, r, p.values, figureTheme().mode));
+      if (!hit) return words('Drawing…');
+      if (hit.error) return words('Not drawn');
+      markup = hit.markup;
+    }
+    const svg = typeof markup === 'string' && /<svg\b[\s\S]*<\/svg>/i.exec(markup);
+    // One with a size but no viewBox would be cropped, not made small: its size becomes its viewBox.
+    const small = svg && svg[0].replace(/^<svg\b[^>]*>/i, open => {
+      const size = k => +(new RegExp(`\\s${k}=["']?([\\d.]+)(?:px)?["'\\s>]`, 'i').exec(open)?.[1] || 0);
+      return /\sviewBox=/i.test(open) || !size('width') || !size('height') ? open : open.replace(/>$/, ` viewBox="0 0 ${size('width')} ${size('height')}">`);
+    });
+    return svg ? `<span class="di-card-thumb di-card-drawing">${small}</span>` : words('In the preview');
+  }
+  function figureCard(d, name, what, tag = '') {
+    const live = /^js:([a-z][a-z0-9_-]*)$/.exec(d.src || ''), r = live && figureRenderers().get(live[1]);
+    // The picture is always the figure itself; whether it is Live or Saved is said beside its number.
+    if (live) return `${figureThumb(live[1], r, tag, d.label)}<div class="di-card-text"><div class="di-card-head">${name ? `<b>${esc(name)}.</b> ` : '<b>Figure</b> '}<small class="di-card-kind">${r?.saved === true ? 'Saved' : 'Live'}</small></div>`
+      + `<div class="di-card-figcap">${esc(what)}</div><div class="di-card-path">${esc(r?.saved === true && r.label || d.src)}</div></div>`;
     const url = d.src ? imageURL(d.src) : null;
     const thumb = url ? `<img class="di-card-thumb" src="${esc(url)}" alt="">`
       : `<span class="di-card-thumb di-card-nothumb">${esc(!d.src ? 'No image' : hostImageURL(d.src, IMAGES) === null ? 'Not available' : notImageFile(d.src) ? 'Drawn by the site' : 'Not in this browser')}</span>`;
@@ -1916,6 +1948,7 @@ export function mountEditor(root, options = {}) {
   // drawing at once once it has been made; a renderer still working when its figure leaves the text is canceled.
   const FIGS = { timeout: DEFAULT_TIMEOUT, width: 640, ...(o.figures || {}) };
   const drawings = new Map(), drawing = new Map(), warnedRenderers = new Set();
+  let thumbTimer = null;   // the chips' small pictures, drawn again once for the figures finished together
   function figureRenderers() {
     const all = resolveRenderers(FIGS.renderers, window.DraftFigures?.renderers);
     for (const p of all.problems) if (!warnedRenderers.has(p.name)) { warnedRenderers.add(p.name); console.warn(`draft.inator: the renderer js:${p.name} is left out: ${p.problems.join('; ')}.`); }
@@ -1931,6 +1964,7 @@ export function mountEditor(root, options = {}) {
   const keep = (key, value) => { drawings.set(key, value); if (drawings.size > 60) drawings.delete(drawings.keys().next().value); };
   function fillFigure(key) {
     const hit = drawings.get(key);
+    if (source.tidy) { clearTimeout(thumbTimer); thumbTimer = setTimeout(() => { if (source.tidy) source.refresh?.(); }, 0); }
     for (const slot of preview.querySelectorAll('.di-jsfig-pending')) {
       if (slot.dataset.diJsfigKey !== key) continue;
       slot.classList.remove('di-jsfig-pending'); slot.removeAttribute('aria-busy');
@@ -3593,6 +3627,12 @@ export function mountEditor(root, options = {}) {
   // Up and Down move inside, Escape closes and returns to its name, Tab leaves.
   let openIndex = -1;
   const itemsOf = m => [...m.panel.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  // Kept inside the window (or the frame the editor is in): moved left where it would run off the right edge.
+  function placeMenu(m) {
+    m.panel.style.left = '';
+    const r = m.panel.getBoundingClientRect(), over = r.right - (document.documentElement.clientWidth - 4);
+    if (over > 0) m.panel.style.left = -Math.ceil(Math.min(over, Math.max(0, r.left - 4))) + 'px';
+  }
   function openMenu(k, focusLast) {
     closeMenu(false);
     refreshHostItems();
@@ -3601,6 +3641,7 @@ export function mountEditor(root, options = {}) {
     if (revealsItem && m.panel.contains(revealsItem)) refreshReveals();
     if (menuItems['align-left'] && m.panel.contains(menuItems['align-left'])) updateAlign();
     m.panel.hidden = false; m.button.setAttribute('aria-expanded', 'true');
+    placeMenu(m);
     const list = itemsOf(m), checked = list.find(x => x.getAttribute('aria-checked') === 'true' && x.dataset.layout);
     (focusLast ? list[list.length - 1] : checked || list[0])?.focus();
   }
@@ -3645,14 +3686,22 @@ export function mountEditor(root, options = {}) {
     });
   }
   menus.forEach(wireMenu);
+  listen(window, 'resize', () => { if (openIndex >= 0) placeMenu(menus[openIndex]); });
   // A submenu (Arrangement, Break): Right, Enter, or a click opens it; Up and Down move; Left or Escape goes back.
   // `group`: the submenus it's among (the menubar's, or a context menu's), so opening one closes the others, but not
   // the one it's inside (Insert ▸ Break ▸), and closing one closes those inside it.
   const subItemsOf = menu => [...menu.querySelectorAll(':scope > [role^=menuitem], :scope > .di-subwrap > [role^=menuitem]')].filter(x => !x.disabled && !x.hidden);
+  // A menubar submenu opens to the left where the window ends on its right and there is room on its left.
+  function flipSub(sub) {
+    sub.menu.classList.remove('di-sub-left');
+    const r = sub.menu.getBoundingClientRect(), item = sub.item.getBoundingClientRect();
+    if (r.right > document.documentElement.clientWidth - 4 && item.left - r.width >= 0) sub.menu.classList.add('di-sub-left');
+  }
   function openSub(sub, focus, group = subs) {
     if (sub.item.disabled) return;   // Revert to a named version ▸ with none yet
     for (const x of group) if (x !== sub && !x.menu.contains(sub.item)) closeSub(x, false, group);
     sub.menu.hidden = false; sub.item.setAttribute('aria-expanded', 'true');
+    if (group === subs) flipSub(sub);
     const list = subItemsOf(sub.menu);
     if (focus) (list.find(x => x.getAttribute('aria-checked') === 'true') || list[0])?.focus();
   }
@@ -5877,6 +5926,13 @@ export function mountEditor(root, options = {}) {
   }
   async function acceptMerge(text) {
     const ctx = mergeCtx, model = mergeView.model, before = whole();
+    // Words typed since the last merge (merging again waits for a pause) aren't in the merged text, so accepting it
+    // would lose them: merged again now, and the writer looks before accepting.
+    if (before !== model.mine) {
+      clearTimeout(remergeTimer);
+      remerge('Not accepted yet: your text changed just now, so it was merged again, keeping your decisions where nothing changed. Look it over, then accept.');
+      return;
+    }
     // A host checks the final text too (docs/merging.md, section 3a); the view's gate already did, with confirmations.
     if (text !== before) replaceAs('merge', 0, source.value.length, load(text));
     closeMergeView(); mergeCtx = null;
@@ -6070,7 +6126,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false); closePaste(false); closeAlignMenu(false); closeRowMenu(false); closeContextMenu(false);
     for (const d of root.querySelectorAll('dialog')) if (d.open) d.close();
     if (mergeView?.isOpen) { const ctx = mergeCtx; mergeCtx = null; closeMergeView(); ctx?.done?.({ accepted: false, text: whole() }); }
-    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer, hoverTimer]) clearTimeout(t);
+    for (const t of [thumbTimer, renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer, hoverTimer]) clearTimeout(t);
     if (focusFrame) cancelAnimationFrame(focusFrame);
     for (const done of rendered.splice(0)) done();
     auto?.stop(); sender?.stop();
