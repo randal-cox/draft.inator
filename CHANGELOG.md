@@ -5,12 +5,14 @@
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A
-  size under 2 or over 47 inches gets a message, as do margins that leave no room for text. Word and Google Docs imports
+  size under 2 inches or over 10 meters gets a message, as do margins that leave no room for text. Word and Google Docs imports
   offer a file's landscape and its odd paper sizes, which were left out before; a later section turned the other way is
   named in the review. On a page with little height, pictures are kept short enough to fit. New settings, additive:
   `page.orientation`, `page.width`, `page.height`, and `page.size: custom`; documents without them read, print, and are
   written as before. Tests: `test/pages.test.js`, `test/gdocs-round3.test.js`, `pages.check.cjs`, and `comments.check.cjs`
-  (`BROWSER=webkit` for WebKit).
+  (`BROWSER=webkit` for WebKit). After Randal tried it: the small page is drawn to one scale, so landscape is wider and
+  shorter, with no words under or beside it; and **landscape prints right from Safari**, which ignores a page's paper
+  size: drawn pages turn to fill upright paper, and a note says what to choose in the print window where they can't.
 - **Three ways to see the page: Web, Print, and Annotated** (Randal, 1 Jan 2027: "So are we converging on these views?
   Print, Web, Annotated"), in View → Layout and as three buttons over the preview. **Web** flows as before, and a comment
   now shows while its words are pointed at or focused; a click opens it. **Print** is what Pages was, and now as clean as

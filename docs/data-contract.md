@@ -336,7 +336,7 @@ document:
     words_per_page: 500         # for the page estimate (default 500; 1 or more)
   page:                         # print and Pages layout (0.6.0); every default is how printing was before
     size: auto                  # auto (Letter in the US and Canada, A4 elsewhere) | a4 | letter | legal | a5 | custom
-    width: ""                   # with size: custom, both sides: a CSS length from 50mm to 1200mm (11in); else not read
+    width: ""                   # with size: custom, both sides: a CSS length from 50mm to 10 meters, 1000cm (11in); else not read
     height: ""
     orientation: portrait       # portrait (a custom paper as written) | landscape (the longer side across)
     margin:                     # each a CSS length (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, 0); empty for the paper's own

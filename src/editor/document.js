@@ -25,8 +25,12 @@ export function lengthMM(v) {
   const m = /^(\d+(?:\.\d+)?|0)(mm|cm|in|pt|pc|px)?$/.exec(String(v ?? '').trim());
   return m ? +m[1] * (MM[m[2] || 'mm'] ?? 1) : null;
 }
-/** The smallest and largest width or height a custom paper can have, in millimeters (about 2 to 47 inches). */
-export const PAPER_RANGE = Object.freeze([50, 1200]);
+/**
+ * The smallest and largest width or height a custom paper can have, in millimeters (about 2 inches, and 10 meters: a
+ * long banner). It catches a slip such as 1100in, and stays where every browser still prints: Chrome's PDFs fail
+ * somewhere past 20 meters. The smallest keeps a long article from becoming thousands of pages.
+ */
+export const PAPER_RANGE = Object.freeze([50, 10000]);
 /** A paper's size in words, from its width and height: "11 × 13 in", or "11 in × 30 cm" in two units. */
 export function paperSizeName(width, height) {
   const [w, h] = [width, height].map(v => /^([\d.]+)([a-z]+)$/.exec(String(v)) || [v, v, '']);

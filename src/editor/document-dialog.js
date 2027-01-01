@@ -324,7 +324,7 @@ export function openDocumentSettings(bridge) {
       control.addEventListener('input', () => {
         const v = s.type === 'length' ? control.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1') : control.value;   // "11 in" is 11in
         if (!validValue(s, v)) {
-          note.textContent = s.range ? 'From 2in to 47in (50mm to 1200mm), with its unit: 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
+          note.textContent = s.range ? 'From 2in (50mm) to 393in (10 meters), with its unit: 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
           note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
         }
         control.removeAttribute('aria-invalid');

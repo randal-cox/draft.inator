@@ -290,7 +290,7 @@ article).
 | `documentNames(settings)` | `{ eq, fig, tab, box }`: number (or, for `box`, a box's title) → words |
 | `captionSeparator(settings)` | What follows a number in a caption |
 | `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
-| `PAPER_RANGE` | The smallest and largest side of a custom paper, in millimeters: `[50, 1200]` |
+| `PAPER_RANGE` | The smallest and largest side of a custom paper, in millimeters: `[50, 10000]` |
 | `lengthMM(value)` | A CSS length in millimeters; null for anything else |
 | `paperSizeName(width, height)` | A paper's size in words: `11 × 13 in` |
 | `LENGTH` | The CSS lengths a margin can be (`0`, or a number with `mm`, `cm`, `in`, `pt`, `pc`, or `px`) |
@@ -355,6 +355,8 @@ The article on paper: one HTML document with its own print stylesheet. See [Prin
 | `pageSetup({ page, settings, locale })` | `{ size, width, height, margin: { top, right, bottom, left } }`, `size` in words (`Letter`, `Letter, landscape`, `11 × 13 in`) and the sides as the page lies: from `settings.page` (its size, or a `custom` one's `width` and `height`; its `orientation`; where it says more than `auto` and the paper's own margins), then `page`, then the locale (Letter in the US and Canada, A4 elsewhere) |
 | `automaticPaper(setupFor)` | The Paper size setting's first choice in words, with the paper it gives: `Automatic (Letter)`. `setupFor(settings)` gives a page as `pageSetup` does |
 | `PAPER` | The paper sizes by name (`a4`, `letter`, `legal`, `a5`): `{ name, width, height, margin }` |
+| `turnedPrintCSS(setup)` | For a landscape page, the rules that turn its drawn sheets a quarter to fill upright paper, where a browser (WebKit) ignores `@page { size }`; `''` for any other |
+| `paperToChoose(setup, locale)` | The paper to choose in a print window that can't be told it, in words (`11 × 13 in`, `A5`); `''` when it is the locale's everyday paper |
 | `textRoom(setup)` | The room a page (`pageSetup`'s) leaves inside its margins, in millimeters: `{ width, height }` |
 | `shortPageCSS(setup)` | The rule that keeps pictures shorter than a short page; empty for a page with room |
 | `SERIF` | The serif font stack (system fonts only) |

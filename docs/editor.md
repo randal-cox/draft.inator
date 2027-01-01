@@ -217,6 +217,13 @@ is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyle
 pictures put in as `data:` addresses when only this page can see them), or, with `file: { print: { render } }`, the
 text rendered again through your renderer (for a host whose preview `render` draws nothing, `render: () => ''`).
 
+**WebKit ignores `@page { size }`** (Safari, 27.2): its print window's paper holds, upright unless the writer chooses
+otherwise. Drawn landscape pages are turned a quarter there to fill upright paper (`turnedPrintCSS`, print.js), by a
+container query on the paper's width, since `(orientation)` answers for the print frame. A browser that honors the size
+never turns them. What CSS can't mend is said before printing, in WebKit only and once for each size (`askPaper`,
+`paperToChoose`): a paper other than the locale's Letter or A4, and Landscape when the text flows onto the paper
+(printed from Web).
+
 What prints, and how:
 
 | | On paper |

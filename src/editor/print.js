@@ -88,6 +88,39 @@ export function shortPageCSS(setup) {
 }
 
 /**
+ * Landscape pages drawn as sheets (paginate.js, comment-notes.js), for a browser that prints them on upright paper:
+ * WebKit (Safari, 27.2) ignores `@page { size }` and prints on the print window's paper, upright unless the writer
+ * chooses Landscape there. Each sheet is turned a quarter, so it fills the upright paper. The body's width is the test,
+ * by a container query: `(orientation)` and `(width)` answer for the print frame there, not for the paper. WebKit gives
+ * a page 1.25 CSS pixels a point, then widens it to what it holds: for Letter, 765 px upright (816 once turned) and
+ * 990 px lying, so the line is just past the sheet's shorter side. A browser that honors the size never meets it.
+ * Nearly square paper is left as it is. The scale keeps rounding from running a sheet onto a page after it.
+ */
+export function turnedPrintCSS(setup) {
+  const w = lengthMM(setup.width), h = lengthMM(setup.height), mm = n => `${Math.round(n * 1000) / 1000}mm`;
+  if (!(w > h * 1.15)) return '';
+  return `
+@media print {
+  body { container-type: inline-size; }
+  @container (max-width: ${mm(h * 1.04)}) {
+    .di-sheets > :is(.di-sheet, .di-noted) { transform: translateX(${mm(h)}) rotate(90deg) scale(.995); transform-origin: 0 0; margin: 0 ${mm(h - w)} ${mm(w - h - 1)} 0; }
+    .di-sheets > .di-noted-more { width: ${mm(h)}; }
+  }
+}`;
+}
+
+/**
+ * The paper to choose in the print window, in words ("11 × 13 in", "A5"), where the browser can't say it itself and the
+ * page isn't on the locale's everyday paper; '' when it is. Upright, as print windows list paper.
+ */
+export function paperToChoose(setup, locale) {
+  const sides = s => [lengthMM(s.width), lengthMM(s.height)].sort((a, b) => a - b), own = sides(setup), usual = sides(pageSetup({ locale }));
+  if (own.every((v, i) => Math.abs(v - usual[i]) < 1)) return '';
+  const named = Object.values(PAPER).find(p => sides(p).every((v, i) => Math.abs(v - own[i]) < 0.5));
+  return named ? named.name : lengthMM(setup.width) > lengthMM(setup.height) ? paperSizeName(setup.height, setup.width) : paperSizeName(setup.width, setup.height);
+}
+
+/**
  * The Paper size setting's first choice in words, with the paper it gives here: "Automatic (Letter)". The same in the
  * preview's bar and in Document settings.
  * @param {(settings: object) => { size: string }} setupFor  The page some settings give (pageSetup, with the host's

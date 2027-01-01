@@ -214,9 +214,24 @@ test('landscape and custom paper: the longer side across, sides as written, and 
   assert.deepEqual(textRoom(setup({ size: 'a5', margin: { left: '100mm', right: '100mm' } })), { width: 0, height: 174 });
 });
 
+test('landscape on upright paper (WebKit ignores @page size): turned by the paper\u2019s width, and the paper to choose in words', async () => {
+  const { turnedPrintCSS, paperToChoose } = await import('../src/editor/print.js');
+  const setup = (page, locale = 'en-US') => pageSetup({ settings: { page }, locale });
+  const css = turnedPrintCSS(setup({ size: 'letter', orientation: 'landscape' }));
+  const line = +/max-width: ([\d.]+)mm/.exec(css)[1] / 25.4 * 96;
+  // WebKit's widths, in px: Letter upright 765 (816 once turned); lying, 990, and 900 with half-inch printer margins.
+  assert.ok(line > 816 && line < 900, String(line)); assert.match(css, /translateX\(215\.9mm\) rotate\(90deg\)/);
+  for (const page of [{ size: 'letter' }, { size: 'a4' }, { size: 'custom', width: '11in', height: '13in' }, { size: 'custom', width: '12in', height: '11in' }]) assert.equal(turnedPrintCSS(setup(page)), '', JSON.stringify(page));
+  assert.ok(turnedPrintCSS(setup({ size: 'custom', width: '13in', height: '11in' })));
+  const say = (page, locale = 'en-US') => paperToChoose(setup(page, locale), locale);
+  assert.equal(say({ size: 'auto' }), ''); assert.equal(say({ size: 'letter', orientation: 'landscape' }), ''); assert.equal(say({ size: 'a4' }, 'de-DE'), '');
+  assert.equal(say({ size: 'a4' }), 'A4'); assert.equal(say({ size: 'letter' }, 'de-DE'), 'Letter'); assert.equal(say({ size: 'a5', orientation: 'landscape' }), 'A5');
+  assert.equal(say({ size: 'custom', width: '13in', height: '11in' }), '11 × 13 in'); assert.equal(say({ size: 'custom', width: '8.5in', height: '11in' }), '');
+});
+
 test('landscape and custom paper in front matter: read and written back unchanged, and nothing unknown dropped', () => {
-  for (const v of ['50mm', '11in', '1200mm', '']) assert.ok(validValue('page.width', v), v);
-  for (const v of ['49mm', '48in', '0', '11', '11 in', 11]) assert.ok(!validValue('page.height', v), String(v));
+  for (const v of ['50mm', '11in', '60in', '5000mm', '1000cm', '']) assert.ok(validValue('page.width', v), v);
+  for (const v of ['49mm', '1001cm', '394in', '0', '11', '11 in', 11]) assert.ok(!validValue('page.height', v), String(v));
   assert.ok(validValue('page.margin.top', '0') && validValue('page.margin.top', '5mm'), 'a margin has no such range');
   const fm = '---\ntitle: A\ndocument:\n  page:\n    size: custom   # the press sheet\n    width: 11in\n    height: 900in\n    bleed: 3mm\n    orientation: sideways\n---\n';
   const value = readDocumentSettings(fm).value;

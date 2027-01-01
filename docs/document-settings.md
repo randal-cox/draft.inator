@@ -301,7 +301,7 @@ its own margins, the title at the upper right from the second page, and the page
 | Setting | Values | Default | Where |
 |---|---|---|---|
 | `page.size` | `auto` (Letter in the US and Canada, A4 elsewhere), `a4`, `letter`, `legal`, `a5`, or `custom` (the two below) | `auto` | print, Pages |
-| `page.width`, `page.height` | A custom paper's sides, read only when `page.size` is `custom`: each a CSS length from `50mm` to `1200mm` (about 2 to 47 in). Without both, the paper is `auto`'s | empty | print, Pages |
+| `page.width`, `page.height` | A custom paper's sides, read only when `page.size` is `custom`: each a CSS length from `50mm` to 10 meters, `1000cm` (about 2 to 393 in). Without both, the paper is `auto`'s | empty | print, Pages |
 | `page.orientation` | `portrait` (the paper as it is: a custom one as written), or `landscape` (the longer side across; margins stay on the sides they name) | `portrait` | print, Pages |
 | `page.margin.top`, `.right`, `.bottom`, `.left` | A CSS length (`20mm`, `2cm`, `0.75in`, `54pt`, `1pc`, `72px`, or `0`); empty for the paper's own (25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, and an inch or less, by its size, on a custom paper) | empty | print, Pages |
 | `page.header.left`, `.center`, `.right` | A template: one line, up to 200 characters, with tokens | `''`, `''`, `{title}` | print, Pages |
