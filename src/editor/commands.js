@@ -121,6 +121,8 @@ export const COMMAND_DEFS = Object.freeze([
     title: 'Show resolved comments' },
   { id: 'preview-comments', label: 'Show comments in preview', check: true, toggle: true, needs: 'comments', view: true, preview: true,
     title: 'Show comments in the preview (off: the preview reads clean)' },
+  // Comments beside the page (comment-notes.js): the menu's and the palette's only, so the rows stay as they were.
+  { id: 'comments-beside', label: 'Show comments beside the page', check: true, menuOnly: true, needs: 'comments', view: true, preview: true },
   { id: 'plain', label: 'Plain: just the text', view: true, title: 'Plain: just the text (Escape leaves)' },
   { id: 'proofread', label: 'Proofread: just the prose', view: true, title: 'Proofread: just the prose, for a grammar checker' },
   { id: 'palette', label: 'Command palette…', key: '/', needs: 'palette', view: true, title: 'Command palette: find any command' }
@@ -173,7 +175,7 @@ export const SYNONYMS = Object.freeze({
   print: ['pdf', 'paper'], undo: ['back'], redo: ['again'], 'select-all': ['everything'], find: ['search', 'replace'],
   'find-versions': ['search history'], tidy: ['chips', 'markers'], toolbar: ['buttons'], 'toolbar-customize': ['buttons', 'arrange toolbar'],
   plain: ['focus', 'distraction free', 'just text'], proofread: ['grammar', 'spelling', 'grammarly'],
-  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'],
+  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'], 'comments-beside': ['margin', 'sidebar', 'notes'], 'print-comments': ['pdf', 'paper', 'margin'],
   count: ['word', 'word count', 'words', 'characters', 'length', 'statistics'], comments: ['threads', 'discussion', 'review'],
   'compare-versions': ['diff', 'changes', 'compare'], 'who-wrote-what': ['authorship', 'blame', 'authors'],
   'check-cues': ['citations', 'cues'], 'layout-toggle': ['preview', 'side by side'], 'view-web': ['web page'], 'view-pages': ['print layout', 'pagination'],
@@ -224,7 +226,7 @@ export const LAYOUT = Object.freeze({
     Object.freeze({ id: 'zoom', items: Object.freeze([at('zoom', [R, M], { label: 'Zoom', icon: 'zoom', submenu: Object.freeze(['zoom-in', 'zoom-out', 'zoom-reset']) })]) }),
     Object.freeze({ id: 'focus', items: Object.freeze([at('focus-mode', [R, M])]) }),
     Object.freeze({ id: 'display', items: Object.freeze([at('tidy', [R, M]), at('grammarly', [M])]) }),
-    Object.freeze({ id: 'comments', items: Object.freeze([at('show-resolved', [R, M]), at('preview-comments', [R, M])]) }),
+    Object.freeze({ id: 'comments', items: Object.freeze([at('show-resolved', [R, M]), at('preview-comments', [R, M]), at('comments-beside', [M])]) }),
     Object.freeze({ id: 'modes', items: Object.freeze([at('plain', [R, M]), at('proofread', [R, M])]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
     Object.freeze({ id: 'palette', items: Object.freeze([at('palette', [R, M])]) }),

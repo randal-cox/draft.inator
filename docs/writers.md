@@ -90,6 +90,7 @@ Contents: [What's new in 0.6](#whats-new-in-06) · [The editor at a glance](#the
 | **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and math as the preview shows them, and its pictures inside it |
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
 | **Print…** (⌘P) | Prints the article as a paper, without the editor around it: page, column, and section breaks honored, with page numbers. In Pages layout, or when the page has headers and footers of its own, it prints the pages as Pages shows them |
+| **Print with comments…** | Prints the pages a little smaller, with the comments in the right margin, each numbered as its words are. Shown when the page has comments. **Print…** never prints them |
 
 **Document settings…** says how this text is numbered, worded, placed, cited, and counted, without touching what you
 wrote. Its tabs run down the left (across the top in a narrow window; the arrow keys move between them), and it
@@ -149,6 +150,7 @@ form). **All versions** searches every version kept instead of your text. Escape
 | **Grammarly** | Shown only when the Grammarly extension is installed. Off by default, because Grammarly reads citations and math as mistakes; turn it on to let it check the text |
 | **Show resolved comments** | Off by default: a resolved comment's words aren't highlighted in the preview, and its chips in Tidy view are faint. Turn it on to see resolved comments as well. The Comments list's **Show resolved** is the same switch. Remembered while the tab is open |
 | **Show comments in preview** | On by default. Turn it off to read the preview as clean text, with no comment highlights at all (the comments are still there, in the list and in Tidy view). Remembered while the tab is open |
+| **Show comments beside the page** | On by default. Each comment stands at the right of the preview, level with its words, in Web and Pages alike. Hidden where the preview is too narrow for both. Remembered while the tab is open |
 | **Plain: just the text** | Nothing but your text, filling the window. Escape (or Exit, at the top right) leaves it |
 | **Command palette…** (⌘/; Ctrl+/ on Windows and Linux) | Find any command by typing a few letters of it, and run it. See [The command palette](#the-command-palette) |
 | **Show toolbar** | Hides or shows the rows of buttons (the menus stay) |
@@ -508,6 +510,12 @@ not in the preview a reader sees, not in print, not in an HTML export.
   thread**.
 - **Resolved comments are hidden** unless View → **Show resolved comments** is on. To read the preview with no
   highlights at all, turn off View → **Show comments in preview**.
+- **Beside the page:** in a wide enough preview, each comment stands at the right, level with its words. Click one, or
+  its **Reply**, to open the thread. Long threads are shortened there. To hide the column, turn off View → **Show
+  comments beside the page**.
+- **On paper:** **File → Print with comments…** prints them in the right margin, with every word. Open comments print,
+  and resolved ones if you are showing them. Comments that don't fit beside a page follow on a page of their own. Comments
+  whose words were deleted aren't printed.
 - Comments may overlap: two people can comment on words that cross, or on exactly the same words, and a comment can
   run from one paragraph (or box) into another. Where they overlap, the highlight is deeper.
 - In the text, the commented words sit between two small tags, `{comment id:k3x9}` and `{comment end | id:k3x9}`

@@ -227,7 +227,7 @@ test('the view row: the View menu\'s commands, each that can be a button, in the
   assert.deepEqual(FAMILIES, ['view', 'format', 'insert']);
   // Customize toolbar… at the View menu's top level (not in a submenu), and a button at the view row's end.
   assert.equal(show(layoutFor('view', 'menu')),
-    'arrangement page-layout | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy grammarly | show-resolved preview-comments | plain proofread | palette | toolbar toolbar-customize');
+    'arrangement page-layout | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy grammarly | show-resolved preview-comments comments-beside | plain proofread | palette | toolbar toolbar-customize');
   assert.equal(show(layoutFor('view', 'row')), 'arrangement pages | zoom[zoom-in zoom-out zoom-reset] | focus-mode | tidy | show-resolved preview-comments | plain proofread | palette | toolbar-customize');
   assert.deepEqual(defaultToolbarLayout().view, ['arrangement', 'pages', '|', 'zoom', '|', 'focus-mode', '|', 'tidy', '|', 'show-resolved', 'preview-comments', '|', 'plain', 'proofread', '|', 'palette', '|', 'toolbar-customize']);
   assert.equal(commandDef('toolbar-customize').label, 'Customize toolbar…');
@@ -259,7 +259,7 @@ test('the view row: the View menu\'s commands, each that can be a button, in the
 // purpose; and the View menu as editor.js draws it holds every View command, from this one layout.
 test('guard: every View command that can be a button is in the view row and in Customize…', () => {
   const choices = rowChoices('view'), shown = new Set(layoutFor('view', 'row').flatMap(g => g.items.map(i => i.id)));
-  const menuOnly = new Set(['page-layout', 'zoom-in', 'zoom-out', 'zoom-reset', 'toolbar', 'grammarly']);
+  const menuOnly = new Set(['page-layout', 'zoom-in', 'zoom-out', 'zoom-reset', 'toolbar', 'grammarly', 'comments-beside']);
   for (const x of familyCommands('view')) {
     if (commandDef(x.id).menuOnly) { assert.ok(menuOnly.has(x.id), `${x.id} is menu-only on purpose`); continue; }
     assert.ok(shown.has(x.id), `${x.id} in the view row by default`);

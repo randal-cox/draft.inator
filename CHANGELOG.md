@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Comments beside the page, and on paper when asked** (Randal, 31 Dec 2026: "we don't have the comments ON the page at
+  the right", and "We would LIKE to print comments sometimes"). In a wide enough preview, Web or Pages, each comment
+  stands at the right, level with its words: who, when, what they said, and the replies, with **Reply** to open the
+  thread. A comment and its words light up together. Resolved comments join them where View shows those. **View → Show
+  comments beside the page** turns the column off. **File → Print with comments…** prints the pages a little smaller with
+  every comment in the right margin, numbered as its words are; **Print…** still prints none. A copy that hides a comment
+  or its passage never shows or prints it. Closing a comment's dialog goes back to where it was opened from; it always
+  went to the text. Nothing a block reads or writes changes. New `src/editor/comment-notes.js`;
+  tests: `test/comment-notes.test.js` and `comments.check.cjs`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
   shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
   An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red

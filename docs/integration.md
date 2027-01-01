@@ -714,7 +714,7 @@ the same page), the blocks register with it instead and the editor finds no bloc
 **Storage.** With `storageKey`, the editor writes `localStorage` keys starting with `<storageKey>:` (the recovery
 copy, uploads, layout, toolbar, tidy, grammarly). Whatever the options, `sessionStorage` keeps, for the session, each
 dialog's place and size, the Find window's options, which disclosures are open, Document settings' last tab, and View →
-Show resolved comments and Show comments in preview; and `localStorage` keeps cues a writer chose Keep mine for
+Show resolved comments, Show comments in preview, and Show comments beside the page; and `localStorage` keeps cues a writer chose Keep mine for
 (`draft-inator:cues-kept`; pass `cues: { kept }` to keep them yourself). With browser versions, an IndexedDB database
 `draft-inator-versions` and a `BroadcastChannel` per key (other tabs hear new versions, and two tabs of one document
 say so); with your own store, an IndexedDB outbox, `draft-inator-outbox`, for versions waiting to be sent

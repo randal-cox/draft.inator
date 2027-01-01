@@ -1997,6 +1997,29 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-pages { overflow: hidden; background: color-mix(in srgb, var(--di-line) 35%, var(--di-bg)); border-radius: 6px; }
 .di-editor[data-page-view="pages"] .di-read { background: color-mix(in srgb, var(--di-line) 35%, var(--di-bg)); }
 
+/* Comments beside the page (comment-notes.js): a column at the right of the preview, each note level with its words. */
+.di-read { position: relative; }
+.di-read.di-noted-pane { padding-right: calc(clamp(11rem, 27%, 17rem) + 1.75rem); }
+.di-margin-notes { position: absolute; top: 0; width: clamp(11rem, 27%, 17rem); font: .8125rem/1.45 var(--di-sans); color: var(--di-ink); }
+.di-margin-notes[hidden] { display: none; }
+.di-margin-note { position: absolute; left: 0; right: 0; box-sizing: border-box; padding: .55rem .7rem .4rem; background: var(--di-surface); border: 1px solid var(--di-line); border-left: 3px solid var(--di-comment-line);
+  border-radius: 6px; overflow-wrap: anywhere; cursor: pointer; }
+.di-margin-note.di-comment-on, .di-margin-note:hover { border-color: var(--di-comment-line); box-shadow: 0 2px 10px rgb(0 0 0 / .16); z-index: 1; }
+.di-margin-note p { margin: 0; }
+.di-margin-note .di-note-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; margin-bottom: .15rem; }
+.di-margin-note .di-note-who time, .di-margin-note .di-note-more { color: var(--di-muted); font-size: .75rem; }
+.di-margin-note .di-comment-who { display: inline-flex; align-items: center; gap: .4rem; }
+.di-margin-note .di-note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden; }
+.di-margin-note .di-note-text p + p { margin-top: .35rem; }
+.di-margin-note .di-note-text a { color: var(--di-accent); }
+.di-margin-note :is(.di-note-message, .di-note-more) + :is(.di-note-message, .di-note-more) { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--di-line); }
+.di-margin-note .di-note-state { font-weight: 600; font-size: .75rem; color: var(--di-muted); }
+.di-margin-note.di-note-urgent { border-left-color: var(--di-danger); }
+.di-margin-note.di-note-urgent .di-note-state { color: var(--di-danger); }
+.di-margin-note .di-note-reply { min-height: 1.75rem; padding: .1rem 0; font-size: .8125rem; }
+.di-article mark.di-comment-mark.di-comment-on:not(.di-comment-quiet) { background: color-mix(in srgb, var(--di-comment-line) 40%, transparent); }
+@media print { .di-margin-notes { display: none !important; } .di-read.di-noted-pane { padding-right: 0; } }
+
 /* ---------- Document settings: the Page tab (page-settings.js) ----------
    The headers and footers are chosen on a small page, six buttons where they print; the one chosen opens its editor
    beside the page (under it in a narrow dialog), with room for its text, the tokens, and how it reads. */

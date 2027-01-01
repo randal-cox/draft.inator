@@ -207,6 +207,9 @@ print styles.
 ## Printing and PDF
 
 File → Print… (and ⌘P inside the editor) prints the formatted document itself, set as a paper, never the editor.
+Comments are never in it. File → Print with comments… is a separate item, shown when the page has comments, that prints
+the drawn pages at three quarters of their size with the comments in the right margin. It is offered only where the
+editor prints its own pages: not with a host's `print` function, `print.render`, or `print: { pages: false }`.
 The editor builds one HTML document for paper (`src/editor/print.js`), writes it into a hidden `<iframe>` of its own,
 and prints that frame: the editor's chrome, your page, its styles, and dark mode never reach the paper, and your page
 is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyleSheets`), not inlined, so a strict
@@ -704,7 +707,7 @@ Insert (`menuFrom('view', …)`), so every View command is in `LAYOUT.view`, and
 `on` the row by default: Arrangement (a menu button: the host's arrangements, the current one checked, and the toggle)
 and Pages (a toggle, where Web and Pages are both offered; the menu's Layout ▸ holds Web and Pages) | Zoom | Focus mode |
 Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize toolbar. The
-menu's only, on purpose: Show toolbar (a button hiding the buttons would hide itself), Grammarly (shown only once its
+menu's only, on purpose: Show comments beside the page (the row is full enough), Show toolbar (a button hiding the buttons would hide itself), Grammarly (shown only once its
 extension is seen), and Zoom's own steps. Customize toolbar… is at the View menu's top level, not in a submenu (Randal
 looked for it in View and didn't see it under Toolbar ▸), so the palette finds it as "View › Customize toolbar…", and
 it is the view row's last button (on by default; a writer can hide it, and the menu still has it). Arrangement ▸ and Layout ▸ in the menu are drawn by editor.js

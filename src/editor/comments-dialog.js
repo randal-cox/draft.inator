@@ -75,7 +75,7 @@ export function avatarNode(p, doc = document) {
 
 // The author of a message (or a thread's first): an avatar and the name, as the host knows them. A model says so in
 // words too, for screen readers (the avatar's mark is decorative).
-function author(bridge, by, actor, nameTag = 'strong') {
+export function authorNode(bridge, by, actor, nameTag = 'strong') {
   const p = (bridge.person || (b => personOf(b, null, actor)))(by, actor);
   const name = bridge.el(nameTag, { class: 'di-comment-author', text: p.name });
   return bridge.el('span', { class: 'di-comment-who' }, [avatarNode(p), name, p.model && bridge.el('span', { class: 'di-sr', text: ' (model)' })].filter(Boolean));
@@ -95,13 +95,17 @@ function shell(bridge, cls, title) {
   const { el } = bridge, n = ++uid;
   const h2 = el('h2', { id: `di-cm-${n}-h`, text: title });
   const dialog = el('dialog', { class: 'di-dialog di-comment-dialog ' + cls, 'aria-labelledby': h2.id });
-  const opener = document.activeElement;
+  // Where the keyboard was, a mark on a page included (Pages is a shadow root): closing goes back there.
+  const active = r => { const a = r.activeElement; return a?.classList.contains('di-pages') && a.shadowRoot?.activeElement || a; };
+  const opener = active(document);
   let closed = false;
   const close = ({ focus = true } = {}) => {
     if (closed) return; closed = true;
     if (dialog.open) dialog.close();
     dialog.remove();
-    if (focus) (opener && opener.isConnected && opener !== document.body ? opener : null)?.focus?.() ?? bridge.focus();
+    if (!focus) return;
+    if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    if (active(document) !== opener || opener === document.body) bridge.focus();   // gone, or hidden since (a menu's item)
   };
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
   return { dialog, h2, n, close, show: (focusOn) => { bridge.root.append(dialog); dialog.showModal(); (focusOn || h2).focus(); } };   // watchDialogs (floating.js) makes it movable as it opens
@@ -206,7 +210,7 @@ export function openThread(bridge, id) {
       : `Resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ' (when isn\'t known)'}`;
     state.classList.toggle('di-comment-resolved', !t.open);
     list.replaceChildren(...t.messages.map(m => el('li', { class: 'di-comment-message' }, [
-      el('p', { class: 'di-comment-meta' }, [author(bridge, m.by || 'Someone', m.actor), document.createTextNode(' · '), el('time', { datetime: m.at, text: whenText(m.at) })]),
+      el('p', { class: 'di-comment-meta' }, [authorNode(bridge, m.by || 'Someone', m.actor), document.createTextNode(' · '), el('time', { datetime: m.at, text: whenText(m.at) })]),
       el('div', { class: 'di-comment-text' }, messageNodes(m.text))])));
     urgent.set(t.urgent);
     if (!t.messages.length) list.append(el('li', { class: 'di-hint', text: 'No messages yet.' }));
@@ -297,7 +301,7 @@ export function openCommentsList(bridge) {
       const b = el('button', { type: 'button', class: 'di-comment-row' + (t.open ? '' : ' di-comment-resolved') + (t.urgent ? ' di-comment-urgent' : ''), 'data-id': t.id }, [
         el('span', { class: 'di-comment-row-quote' }, [t.urgent && el('span', { class: 'di-comment-flag', title: 'Urgent' }, [bridge.icon?.('flag'), el('span', { class: 'di-sr', text: 'Urgent: ' })].filter(Boolean)),
           document.createTextNode(t.anchor ? (t.anchor.point ? 'At a point' : `“${q}”`) : 'Its words were deleted')].filter(Boolean)),
-        m0 ? el('span', { class: 'di-comment-row-first' }, [author(bridge, m0.by || 'Someone', m0.actor, 'span'),
+        m0 ? el('span', { class: 'di-comment-row-first' }, [authorNode(bridge, m0.by || 'Someone', m0.actor, 'span'),
           el('span', { class: 'di-comment-row-words', text: first.length > 90 ? first.slice(0, 89).trimEnd() + '…' : first })])
           : el('span', { class: 'di-comment-row-first', text: threadSummary(t, 90) }),
         el('span', { class: 'di-comment-row-meta', text: [replies > 0 && `${replies} repl${replies === 1 ? 'y' : 'ies'}`, !t.open && `resolved by ${t.resolved.by}`, t.messages.length && whenText(t.messages[t.messages.length - 1].at)].filter(Boolean).join(' · ') })]);
@@ -371,7 +375,7 @@ export function openCommentWalk(bridge, id, { only = null } = {}) {
     const q = bridge.quote(t), m0 = t.messages[0];
     pos.textContent = `Comment ${i + 1} of ${all.length} open${t.urgent ? ' (urgent)' : ''}${q ? ` · on “${q.length > 60 ? q.slice(0, 59) + '…' : q}”` : ''}`;
     const first = m0 ? messagePlain(m0.text) : '';
-    words.replaceChildren(...(m0 ? [author(bridge, m0.by || 'Someone', m0.actor), document.createTextNode(`: ${first.length > 160 ? first.slice(0, 159).trimEnd() + '…' : first}`),
+    words.replaceChildren(...(m0 ? [authorNode(bridge, m0.by || 'Someone', m0.actor), document.createTextNode(`: ${first.length > 160 ? first.slice(0, 159).trimEnd() + '…' : first}`),
       t.messages.length > 1 ? document.createTextNode(` (${t.messages.length - 1} repl${t.messages.length === 2 ? 'y' : 'ies'})`) : null].filter(Boolean) : []));
     prevB.disabled = i === 0; nextB.disabled = i === all.length - 1;
     bridge.goTo(t.id);
@@ -468,6 +472,7 @@ export const PAGE_COMMENT_CSS = `
 .di-sheet .di-comment-point { position: relative; }
 .di-sheet .di-comment-point:not(.di-comment-quiet)::before { content: ""; position: absolute; left: -.35em; top: -.5em; width: .7em; height: .7em; border-radius: 50% 50% 50% 0; background: #b7791f; cursor: pointer; }
 .di-sheet .di-comment-urgent::after { content: "⚑"; position: absolute; left: -.3em; top: -.9em; color: #b3261e; font-size: .75em; line-height: 1; text-indent: 0; }
+.di-sheet mark.di-comment-mark.di-comment-on:not(.di-comment-quiet) { background: rgb(234 179 8 / .5); }
 .di-sheet .di-comment-mark:focus-visible, .di-sheet .di-comment-point:focus-visible { outline: 2px solid #1a56c4; outline-offset: 1px; }
 @media print { .di-sheet .di-comment-mark { background: none !important; box-shadow: none !important; } .di-sheet .di-comment-point::before, .di-sheet .di-comment-urgent::after { content: none !important; } }
 `;
