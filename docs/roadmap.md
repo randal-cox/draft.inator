@@ -24,15 +24,20 @@ part of 0.7 (Randal, 31 Dec 2026).
 - [x] The command palette.
 - [x] Google Docs import, round two; it is also the seed of 0.8 (#162, #167).
 
-### 0.7 · "Who sees what"
+### 0.7.0 · "Who sees what" (1 Jan 2027)
 
 Who can see which words, and checking it. This is what is already built (Randal, 1 Jan 2027).
 
 - [x] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
       its OKs kept with the article. When draft.inator goes multilingual, its phrases, headings, and suggested words
       need rules for each language (Randal, 31 Dec 2026): they are English only.
+- [x] Names and topics to keep private, given by the app (#225).
 - [x] Access summary: Tools → Access summary… shows who reads which words, passage by passage, with what can't be read
       first (Randal, 31 Dec 2026).
+- [x] Done, Save, and Discard (#209, #211, #213), and host images, byline, and read-only history, for docs.inator.
+- [x] For an app around the editor: Save beside the menus, no repeated title, and saved figures called Saved (#238).
+- [x] The page three ways: Web, Print, and Annotated (#228), and columns that print in Safari (#236).
+- [x] A website: gallery, Try it, How to cite, and the documents (#223).
 
 ### 0.7.5 · "On paper"
 

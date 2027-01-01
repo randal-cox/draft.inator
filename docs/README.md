@@ -15,8 +15,8 @@ Start with whichever describes you; every document is listed below with what it'
 
 | Document | What it is |
 |---|---|
-| [writers.md](writers.md) | For writers: what's new in 0.6, every menu item, dialog, block, and shortcut in the editor, and the blocks in Sveltia |
-| [integration.md](integration.md) | For host developers: embedding the editor step by step, with collisions to avoid, and upgrading from 0.5 and from 0.4.0 |
+| [writers.md](writers.md) | For writers: what's new in 0.7, every menu item, dialog, block, and shortcut in the editor, and the blocks in Sveltia |
+| [integration.md](integration.md) | For host developers: embedding the editor step by step, with collisions to avoid, and upgrading from 0.6, 0.5, and 0.4.0 |
 | [api.md](api.md) | Reference: every export, `mountEditor` option, event, global, and CSS property (checked by `npm test`) |
 | [editor.md](editor.md) | The editor in depth: the design rules, and how each feature behaves and why (menus, printing, Pages layout, versions, merging, live figures, boxes, comments, import, Tidy, Proofread, document settings) |
 | [data-contract.md](data-contract.md) | What a host provides (`DRAFT_WORKS` and the other globals) and exactly what the blocks write; the only coupling to a host |
