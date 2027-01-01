@@ -1,4 +1,4 @@
-// The gallery's pictures (site/shots/), taken from the demos as they are now. With Playwright installed (as the browser
+// The gallery's pictures and the README's banner (site/shots/), taken from the demos as they are now. With Playwright installed (as the browser
 // checks need it) and the demos served (NO_OPEN=1 npm run demo -- 8921):
 //   DRAFT_URL=http://localhost:8921/ node scripts/site-shots.cjs [name …]
 const { chromium } = require('playwright');
@@ -32,5 +32,11 @@ const FIRST = {
     await p.close();
   };
   for (let i = 0; i < wanted.length; i += 4) await Promise.all(wanted.slice(i, i + 4).map(one));
+  // Last, the picture at the top of the README, which shows the article's.
+  if (!only.length || only.includes('banner') || only.includes('article')) {
+    const p = await (await browser.newContext({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 2 })).newPage();
+    await p.goto(require('node:url').pathToFileURL(path.join(__dirname, 'banner.html')).href);
+    await p.screenshot({ path: path.join(OUT, 'banner.jpg'), type: 'jpeg', quality: 86 }); console.log('banner');
+  }
   await browser.close();
 })().catch(e => { console.error(e.message); process.exit(1); });

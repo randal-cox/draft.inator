@@ -1,14 +1,16 @@
-# draft.inator
+<a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/banner.jpg" width="100%" alt="Draft.inator: a fountain pen's nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."></a>
 
-**Write the article. See the page.** Draft.inator is an editor for articles with citations, figures, and footnotes. You
-write on one side, and the finished page appears on the other, ready for the web or for paper.
+<h1 align="center">draft.inator</h1>
 
-**[See the website](https://randal-cox.github.io/draft.inator/)** ·
-[Gallery](https://randal-cox.github.io/draft.inator/demo/) ·
-[Try it in your own page](https://randal-cox.github.io/draft.inator/try/) ·
-[How to cite](https://randal-cox.github.io/draft.inator/site/cite.html)
+<p align="center">
+  <a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/button-site.svg" height="56" alt="See the website"></a>
+  <a href="https://randal-cox.github.io/draft.inator/demo/example.html?show=article"><img src="site/shots/button-try.svg" height="56" alt="Try the editor"></a>
+</p>
 
-[![The editor: menus and buttons above, an article about cholera in 1854 as text on the left, and the finished page on the right](site/shots/article.jpg)](https://randal-cox.github.io/draft.inator/demo/example.html?show=article)
+<p align="center"><a href="https://randal-cox.github.io/draft.inator/demo/">Gallery</a> · <a href="https://randal-cox.github.io/draft.inator/docs/writers.html">Writer’s guide</a> · <a href="https://randal-cox.github.io/draft.inator/docs/integration.html">Embed it in your app</a> · <a href="https://randal-cox.github.io/draft.inator/site/cite.html">How to cite</a></p>
+
+Draft.inator is an editor for articles with citations, figures, and footnotes. You write on one side, and the finished
+page appears on the other, ready for the web or for paper.
 
 ## Why use it
 
