@@ -11,6 +11,8 @@
   or its passage never shows or prints it. Closing a comment's dialog goes back to where it was opened from; it always
   went to the text. Nothing a block reads or writes changes. New `src/editor/comment-notes.js`;
   tests: `test/comment-notes.test.js` and `comments.check.cjs`.
+- **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
+  `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
   shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
   An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red
