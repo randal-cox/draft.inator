@@ -858,7 +858,11 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 
   Each key is a rule and a hash of the copy, the words, and the words just around them; `text` is a short copy of them,
   for people reading the file; `by` is there when the host named the writer. It has no anchor and isn't a comment: it is
-  not listed or counted as one. It is private as the rest of the store is, and leaves with it (`stripComments`, older
+  not listed or counted as one. **One of the app's private names or topics marked OK** ([below](#names-and-topics-to-keep-private-next-version);
+  its rule is `sensitive-name` or `sensitive-topic`) has neither `text` nor `copy`: only its rule, `by`, and `at`, since
+  the words must not be kept here and it holds for every copy. Its key is still a hash of the words and those around
+  them, which could confirm a guess but doesn't say them. Another kind of finding whose words hold a private name or
+  topic has no `text` either. It is private as the rest of the store is, and leaves with it (`stripComments`, older
   versions included). An older draft.inator keeps it as written but reports a thread with no anchor. A page with OKs and
   no comments has a store with this entry alone; the last OK taken back takes it away. Merging keeps what either side
   marked and drops what either side took back. Keys this doesn't know, in an OK, are kept. A comment whose id is
@@ -1071,6 +1075,36 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
 
 Guarantee (to be tested with the combined import fixture, `docs/import-fixture.md`): Cancel and a stale Apply stage
 nothing; Undo after Apply, then Save, saves none of the import's staged items; Redo, then Save, saves them.
+
+## Names and topics to keep private (next version)
+
+An app can give the editor names and topics that must not be in a page: `mountEditor`'s `sensitive`, a list, or a
+function that returns one, read each time the check runs. It needs no access conditions.
+
+```js
+sensitive: () => [
+  { name: 'Jun Park', also: ['Juno'], use: 'Tomas', note: 'Asked not to be named' },
+  { topic: 'The clinic', words: ['clinic', 'diagnos*'], use: 'the studio' }
+]
+```
+
+- **`name`** is looked for in full, by its first and last words alone, and as `also` has it. White space may be a line
+  break; accents, curly apostrophes, and possessives make no difference. A name of one word that is given with a capital
+  is found only with one ("Will", never "will"); one given in lower case, such as a handle, is found either way.
+- **`topic`** is a label, and `words` what to look for (without `words`, the label itself), in any capitals. A `*` at the
+  end of a word stands for any ending. Whole words only, for both: `clinic` doesn't find "clinics".
+- **`use`** is what the check offers in its place, `[withheld]` without it, or when it is on the list itself. **`note`**
+  is shown to the writer. An entry that is neither a name nor a topic, or has too little to look for, is ignored. A
+  string alone is a name. A function must answer at once: a promise, or an error, is said in the check as a list that
+  couldn't be read.
+- **What is written** when a writer accepts a fix is the words themselves, changed for everyone: never an `{access …}`
+  passage, which would keep the real name for some readers. **In a web address** nothing is replaced: the whole address
+  is the finding, and for a Markdown link the fix removes the link for everyone, so `[the page](https://example.org/jun-park "Title")`
+  becomes `the page`. Any other address is left for the writer to change. Older versions of the page still hold the old words.
+- **The list is written nowhere**: not in the page, the comments' store, a version, or the console. **It does reach the
+  browser of whoever opens the editor**, so give only what that writer may know.
+- **What isn't looked at:** comments (they are private, and in no copy), pictures, and a title or other detail the host
+  keeps itself. This finds words, not hints: it is no proof that a page gives nobody away.
 
 ## Access conditions (next version)
 
@@ -1487,5 +1521,9 @@ problems.
   `stripSpaces`, `lineBreakHTML`, and `LINE_BREAK_CSS` for hosts. `{break line}` was before a kind of break no one
   knew, drawn as a labeled marker ("Break: line"); no page used it. A page without these is drawn as before. (An
   unreleased draft had `{break space …}` for blank space; it is folded into `{break line …}`.)
+
+- Next version (additive, Randal, 31 Dec 2026; Randal's to approve): `mountEditor`'s `sensitive`, names and topics to
+  keep private ([above](#names-and-topics-to-keep-private-next-version)), and in the comments' store, `anonymity-ok`
+  entries with no `text` or `copy`. A host that passes no list sees no change.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.

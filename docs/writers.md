@@ -677,12 +677,20 @@ this appears.
   to your own sites, and references or footnotes the copy would leave pointing at nothing; your site can add findings of
   its own. It shows one at a time, with what those readers will read instead: **Enter** fixes it and goes on (change the
   words first if you like; everyone else still reads yours), **O** says it's OK, and **S** skips it. **Shift+Enter**
-  fixes the same name everywhere. A bar shows how far along you are, what's left stays
-  in red boxes, and what you've done folds away below, where you can take it back or look again. **Save** keeps it all;
+  fixes the same name everywhere, and works when there is only one place too. A bar shows how far along you are, what's left stays
+  in red boxes, and what you've done folds away below, where you can take it back or look again. **Save**, or **⌘S**
+  at any time, keeps what you've done, and what's left is found again next time. When nothing is left, **Enter** saves.
   **Cancel**, or Escape twice, undoes everything since you opened it. A name in a table's caption, a figure's details,
   or an equation has no Fix it: reword it there for everyone, or mark it OK. Your OKs
   are kept with the page, privately, for you and your co-writers. Rules can't see everything: read the copy yourself
   too. The menu item is grayed out while the page has nothing for it to check.
+- **Keep a name or a topic out of the page:** your site may have a list of names and topics that shouldn't be in any
+  copy. When the page has one, **⚠ 3 private words** shows over the preview; click it, or Tools → Check anonymity….
+  These come first, and work the same way, with one difference: **a fix changes the words for everyone**, not only for
+  reviewers. Change the suggested words first if you like. A link whose address has
+  the name in it is shown whole, and **Remove the link** takes it out and keeps its words. Some places, such as an
+  address on its own or the page's title, are shown for you to change by hand. Earlier versions of the page may still hold the old words. The check finds only what
+  is on the list, not a hint or a new nickname, so read the page yourself too.
 - **What a copy leaves out besides your wording** depends on the site: a reviewer copy usually leaves out the
   page's author details, every comment and who wrote it (no comment highlights in its preview), `{author}` in
   headers and footers, and the version an HTML export came from. The editor can only leave out what it holds: the
