@@ -19,7 +19,9 @@ const args = process.argv.slice(2);
 const verbose = Boolean(process.env.DRAFT_VERBOSE) || args.some(a => a === '-v' || a === '--verbose');
 const asked = Number(args.find(a => /^\d+$/.test(a))) || 0;   // a port named on the command line: that one or none
 const FIRST = 4321, TRIES = 10;
-const page = (process.env.DRAFT_PAGE || '/demo/').replace(/^(?!\/)/, '/');   // the page to open first
+// One slash where there are several, and none after a file's name; what follows ? or # is left as it is.
+const tidyPath = url => { const [, p, rest] = /^([^?#]*)(.*)$/s.exec(url); return ('/' + p).replace(/[\\/]+/g, '/').replace(/(\.(?:html|md|js|css|json|svg|png))\/$/i, '$1') + rest; };
+const page = tidyPath(process.env.DRAFT_PAGE || '/demo/');   // the page to open first
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.yml': 'application/yaml; charset=utf-8',
@@ -44,6 +46,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close' }).end(JSON.stringify({ app: 'draft.inator', root, owner }));
     return;
   }
+  // An address with a slash too many (//demo/editor/, /demo//editor/, page.html/), easily pasted by mistake: to the right one.
+  const tidy = tidyPath(req.url);
+  if (tidy !== req.url) { res.writeHead(302, { location: tidy, 'cache-control': 'no-store' }).end(); return; }
   let rel;
   try { rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400).end(); return; }
   // The website's front page; a branch from before it has none, and the demos are its front door.

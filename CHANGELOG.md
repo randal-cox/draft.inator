@@ -14,6 +14,8 @@
   one is kept in `anonymity-ok` with no words. Take back, Cancel, and ⌘Z work for these too. Where a finding has no place
   in the text to show, Enter now skips it rather than marking it OK. New pure `src/editor/sensitive.js`; demo
   `?sample=private`; tests: `test/sensitive.test.js` and `test/browser/sensitive.check.cjs`.
+- **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
+  `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
   shows who reads which words on the page: every passage in the order of the text, in the app's own labels ("Reviewer:
   An earlier study", "Everyone else: left out"), long wording cut short. Passages that can't be read come first, in red
