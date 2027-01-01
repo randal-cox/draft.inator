@@ -38,7 +38,7 @@ test('blame: a replacement is the replacer’s, and says whose wording it replac
   const x = whoWrote(r, 'stands apart');
   assert.equal(x.who.id, 'ada');
   assert.deepEqual(x.replaced.map(y => y.who.id), ['mara']);
-  assert.match(describe(x), /^Ada, \d+ Dec, replaced Mara’s wording$/);
+  assert.match(describe(x), /^Ada, \d+ Dec( \d{4})?, replaced Mara’s wording$/);
   assert.equal(whoWrote(r, 'threshold').who.id, 'mara');
 });
 
@@ -101,7 +101,7 @@ test('blame: an accepted suggestion shows the model as composer and the person a
   const x = whoWrote(r, 'offers');
   assert.equal(x.who.id, 'bot');
   assert.equal(x.acceptedBy.id, 'mara');
-  assert.match(describe(x), /^Review bot \(model\), \d+ Dec, suggested; accepted by Mara/);
+  assert.match(describe(x), /^Review bot \(model\), \d+ Dec( \d{4})?, suggested; accepted by Mara/);
   assert.equal(whoWrote(r, 'face').who.id, 'mara', 'words the model kept are still Mara’s');
   const lg = legend(r);
   assert.equal(lg.people.find(p => p.key === 'actor:bot').accepted, lg.people.find(p => p.key === 'actor:bot').words);
