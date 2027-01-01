@@ -19,8 +19,8 @@ Contents: [1 Files to serve](#1-files-to-serve) · [2 Load them](#2-load-them) �
 [4 Saving](#4-saving) · [5 Events](#5-events) · [6 Versions](#6-versions) · [7 Merging](#7-merging) ·
 [8 Optional features](#8-optional-features) · [9 Security policy](#9-content-security-policy) ·
 [10 Theming](#10-theming) · [11 Sizing](#11-sizing-in-a-host-layout) · [12 Keys](#12-keyboard-shortcuts) ·
-[13 Common collisions](#13-common-collisions) · [14 Checklist](#14-checklist) · [15 Upgrading from 0.5](#15-upgrading-from-05) ·
-[16 Upgrading from 0.4.0](#16-upgrading-from-040) · [Coming](#coming-open-pull-requests-not-on-main) ·
+[13 Common collisions](#13-common-collisions) · [14 Checklist](#14-checklist) · [15 Upgrading from 0.6](#15-upgrading-from-06) ·
+[16 Upgrading from 0.5](#16-upgrading-from-05) · [17 Upgrading from 0.4.0](#17-upgrading-from-040) ·
 [Who adapts to whom](#who-adapts-to-whom)
 
 ## 1. Files to serve
@@ -219,7 +219,7 @@ Saving is yours. draft.inator never decides where text goes.
   (300 ms, or `changeDelay`) before it reports. For a Save button that lights up at the first keystroke, listen for
   `'input'`, which comes at once.
 
-### Done and Discard: taking the writer back (next version)
+### Done and Discard: taking the writer back (0.7.0)
 
 When your app can take the writer back (close a dialog, go back to a list), pass `file.close`. The head's primary
 button becomes **Done**: it saves exactly as Save does, then calls your `close`. **Save** stays, secondary, for
@@ -281,7 +281,7 @@ mountEditor(el, { text, render, save,
 | `save` | Save | On with `save` or versions |
 | `saveVersion` | Save a named version… | On with versions |
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
-| `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes… | Next version; absent unless you pass `close` (above) |
+| `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes… | 0.7.0; absent unless you pass `close` (above) |
 | `settings` | Document settings… | On |
 | `export` | Export ▸ Markdown, HTML, PDF | `['markdown', 'html', 'pdf']` |
 | `print` | Print… (⌘P in the editor) | On: the article on paper. `false` also removes the editor's print stylesheet and ⌘P; your function replaces it; `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` sets it up ([Printing and PDF](editor.md#printing-and-pdf)) |
@@ -542,11 +542,11 @@ mountEditor(el, { text, render, save,
   server too, with `sensitiveFindings(text, readSensitive(list), { frontMatter })` from `src/editor/sensitive.js`.
 - Older versions, and the page's history in Git, still hold the old words after a fix.
 
-The rules are in [the data contract](data-contract.md#names-and-topics-to-keep-private-next-version).
+The rules are in [the data contract](data-contract.md#names-and-topics-to-keep-private-070).
 
-### A paper app's seams: images, byline, and history (next version)
+### A paper app's seams: images, byline, and history (0.7.0)
 
-Proposed, Randal's to approve ([the data contract](data-contract.md#host-images-next-version)). For a host that owns
+Since 0.7.0 ([the data contract](data-contract.md#host-images-070)). For a host that owns
 its files and revisions, as docs.inator does:
 
 ```js
@@ -804,7 +804,40 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 - [ ] `actor` and `people` passed if more than one person writes.
 - [ ] Load the page with the console open: no errors, no 404s.
 
-## 15. Upgrading from 0.5
+## 15. Upgrading from 0.6
+
+Most of 0.7 is additive. Check these, the likeliest to matter first:
+
+- **US spelling only, in pages and in code.** The British spellings 0.6 read are now values draft doesn't know: reported
+  or kept as written, never changed for you. Search your pages and settings for them before you upgrade:
+
+  | 0.6 | 0.7 | Where |
+  |---|---|---|
+  | `align:centre` | `align:center` | Figures and boxes |
+  | `colour:` | `color:` | Boxes, and `colour` in `DRAFT_BOXES` presets |
+  | `equations: labelled` | `equations: labeled` | `document: numbering:` |
+  | `colour` | `color` | `people` and `actor` |
+
+  Exports and CSS classes changed the same way (`COLORS`, `safeColor`, `LICENSES`, `figures.licenses`,
+  `.di-box-color-*`, `.align-center`, and so on; the whole list is in [the changelog](../CHANGELOG.md)). A figure's
+  `licence:` is unchanged.
+- **New markup in the text.** If you render pages yourself, without `renderArticle`, know these before writers use them,
+  or they show as text: `{align …}` … `{align end}`, `{space …}`, `{break line …}`, `++underline++`, and a figure's
+  `width:` as a percentage. Text that already had words between double plus signs is now underlined.
+- **`{access …}` passages** are on only when your app declares conditions (`access: { conditions }`). If it does, every
+  copy you publish must go through `renderArticle` or `printDocument` with the reader's context. A page rendered any other
+  way would show every reader every passage. See [Access conditions](#access-conditions).
+- **The page.** Layout is now Web, Print (Pages before), and Annotated. Print shows no comments; File → Print with
+  comments… does. `pageView: { annotated: false }` leaves Annotated out.
+- **Where things are.** The preview has its own bar, the rows of buttons sit over the text, and there is a third row of
+  buttons. Anything of yours that reached into `.di-toolbar` or `.di-head` should use `toolbar.items` instead.
+- **New keys**, inside the editor: ⌘+, ⌘−, and ⌘0 (zoom; `zoomKeys: false` leaves them to the browser), ⇧⌘F (focus
+  mode), and ⌘/ (command palette).
+- **New, and off until you ask:** `file.close` (Done and Discard), `sensitive`, `images.import` and `images.resolve`,
+  `context.author`, read-only history, `textLabel`, `head: 'menus'`, `detailsTitle: false`, and a renderer's `saved: true`.
+- **`await editor.destroy()`** takes an editor off the page cleanly.
+
+## 16. Upgrading from 0.5
 
 Everything in 0.6 is additive, but a few pages can look different, and a host with its own renderer has new tags to
 know. In order of how likely they are to matter:
@@ -857,7 +890,7 @@ know. In order of how likely they are to matter:
 The data contract's additions since 0.5.0 are labeled in [the data contract](data-contract.md), and every change is
 in [the changelog](../CHANGELOG.md).
 
-## 16. Upgrading from 0.4.0
+## 17. Upgrading from 0.4.0
 
 For a host that vendored the 0.4.0 release (commit `63aef93`), mounted it with something like
 `mountEditor(host, { text, layout: 'write', storageKey: null, blocks: ['citation'] })`, listened for `input` on
@@ -889,7 +922,7 @@ its bridge (`openEquation` is now internal, and its bridge changed).
 | Recovery copy, View choices (`localStorage`) | Off | Keep `storageKey: null`. With both off, the editor writes no browser storage at all |
 | Tidy view | Off | Leave `tidy` out to keep the plain `.di-source` text box |
 | Insert → Table, Footnote, Horizontal rule, Break, Box… (and their buttons) | On | `insert: { table: false, footnote: false, rule: false, break: false, box: false }` if your renderer doesn't draw them. They write `{table …}` tables, `[^n]` with its definition appended at the very end of the text (after any `{cite endnote}`), `---`, `{break page}` (`{break column}`, `{break section}`, `{break wrap}`), and `{box …}` … `{box end}` |
-| Align (the format row's Align button, Format → Align ▸, and the context menu's: Left, Center, Right, No alignment) | On | `insert: { align: false }` if your renderer doesn't draw `{align center}` … `{align end}` ([the data contract](data-contract.md#aligned-text-next-version)) |
+| Align (the format row's Align button, Format → Align ▸, and the context menu's: Left, Center, Right, No alignment) | On | `insert: { align: false }` if your renderer doesn't draw `{align center}` … `{align end}` ([the data contract](data-contract.md#aligned-text-070)) |
 | Insert → Equation…, Cross-reference… | With `math` | `insert: { equation: false }`, `insert: { reference: false }` |
 | View → Arrangement (Side by side, Stacked, Write only, Preview only) | All four | `layouts: ['write']`: Arrangement disappears, and `setLayout` keeps to it. With `render: () => ''`, the others show an empty preview |
 | View → Proofread, Plain, Show toolbar, Customize toolbar… | On | Not configurable yet; a writer's own toolbar layout is kept where `toolbarStore` says (default: this browser) |
@@ -970,16 +1003,6 @@ a shrink-to-fit box, give it a width (§11).
 write-only layout inside your page it can sit over your own content. Every dialog the editor opens is movable and
 resizable by a hook on the editor's root, which takes any open `<dialog>` inside the editor's element: keep dialogs of
 your own outside it.
-
-## Coming (open pull requests, not on main)
-
-- #129: `destroy()`, the editor as its own size container, a `spellcheck` option, and `toolbar.items` for a host's
-  own buttons and menu items (commands in the command registry).
-- #134: access conditions: `{access …}` passages for app-defined conditions, with an Access preview bar.
-- #162: Google Docs import (Google's `.docx`, paste, host sources, and the import review).
-- #132: a proposal, one tag language for the inator apps (for Randal's decisions).
-
-Check [the changelog](../CHANGELOG.md) before relying on any of these.
 
 ## Who adapts to whom
 

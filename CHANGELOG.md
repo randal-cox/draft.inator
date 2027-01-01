@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 · 2027-01-01 · Who sees what
+
+**Upgrading:** search your pages and settings for British spellings first. `align:centre`, a box's `colour:`, and
+`equations: labelled` are now values draft doesn't know, and are never changed for you: write `center`, `color:`, and
+`labeled`. Exports and CSS classes changed the same way. A host with its own renderer should know `{align …}`,
+`{space …}`, `{break line …}`, and `++underline++` before writers use them. A host that declares access conditions must
+publish only through `renderArticle` or `printDocument`. Everything else is additive, and the full list is in
+[Upgrading from 0.6](https://github.com/randal-cox/draft.inator/blob/main/docs/integration.md#15-upgrading-from-06).
+
+One article, and who reads which words of it: **passages for some readers** (`{access …}`), with **Previewing** to read
+each copy; **Access summary**; and **Check anonymity**, one place at a time, with names the app asks to keep private. The
+page **three ways**, Web, Print, and Annotated, with comments in the margin on screen and on paper, and columns that print
+in Safari. **Google Docs import**, **aligned text**, **spaces and line breaks**, **underlining**, and **links as chips**.
+**Zoom**, **focus mode**, the **command palette**, and chips that explain themselves. For apps: **Done, Save, and
+Discard**, images, byline, and history from the host, `destroy()`, and **Save beside the menus**. And
+[a website](https://randal-cox.github.io/draft.inator/), with a gallery and a page to try.
 
 - **Three small things for an app around the editor** (docs.inator's 0017 and 0019; **data contract, additive**: "A
   compact editor, and saved figures"). `head: 'menus'` puts Save at the right of the menus and takes away the strip that
@@ -183,7 +198,7 @@
   `textLabel` (such as `'Notes'`) is the accessible name of the control a writer types in, in the plain text box and
   in Tidy view alike, and kept when Tidy is turned off and on. It is apart from the badge (`label`) and the preview's
   name; without it the name is "The article, in Markdown", as before. Recorded, additively, in
-  [data-contract.md](docs/data-contract.md#the-text-panes-name-next-version) and [api.md](docs/api.md). Changes nothing
+  [data-contract.md](docs/data-contract.md#the-text-panes-name-070) and [api.md](docs/api.md). Changes nothing
   a block reads or writes. The notes demo (`demo/notes/`) uses it, with `?tidy=on` for Tidy view. Tests:
   `test/text-label.test.js` and `test/browser/notes.check.cjs`.
 
@@ -260,7 +275,7 @@
   paragraph at the caret, status resolution), with `test/view-modes.test.js` and `test/browser/view-modes.check.cjs`
   (now with the view row's Zoom, Focus mode, Arrangement, Pages, and `toolbarRows`); the toolbar, toolbar-names, and
   palette checks cover the view row too.
-- **Access conditions: follow-ups** (**changes what a block reads; data contract, additive; Randal's to merge**).
+- **Access conditions: follow-ups** (**changes what a block reads; data contract, additive**).
   Leaks cms.inator found running the shared cases, each now a located problem that fails closed: markers that read as
   `{access …}` only after NFKC folding (full-width `｛access …｝`, a full-width closing brace) and stray closers
   (`{end access}`, `{/access}`, `{/access studio}`) are `near-miss`; an option after `|` on a block line is
@@ -336,7 +351,7 @@
   choose images but don't upload them). Changes nothing a block reads or writes. Tests: `test/drop-well.test.js` and
   `test/browser/drop-well.check.cjs`.
 
-- **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive, Randal's to merge**: "Host
+- **Host seams for a paper app** (docs.inator's 0014 and 0015; **data contract, additive**: "Host
   images", "Byline context", and "Read-only history (next version)"). New pure `src/editor/images.js`.
   - **Host images.** `images` may be `{ items, import, resolve }` (the list as before is `items`). With
     `import(file)` → `{ label, path, url? }`, every upload (the Figure dialog's, a Word file's pictures) is the

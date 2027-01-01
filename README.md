@@ -35,7 +35,7 @@ Policy, embeds in any web app, and adds Cite and Figure blocks to
 
 > "Behold, my draft.inator! Now the entire Tri-State Area will have to address my reviewer comments!" (Theandra)
 
-**Status: 0.6.0, "Writing Together"** (26 Dec 2026); see [the changelog](CHANGELOG.md).
+**Status: 0.7.0, "Who sees what"** (1 Jan 2027); see [the changelog](CHANGELOG.md).
 MIT license: [what you can do with it](https://randal-cox.github.io/draft.inator/site/license.html), in a commercial
 product too, and [what it is built with](https://randal-cox.github.io/draft.inator/site/built-with.html).
 
