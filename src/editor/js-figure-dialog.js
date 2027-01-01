@@ -60,8 +60,18 @@ export function shortLabels(kind) {
 export function rendererChoice(renderers) {
   const list = [...(renderers || new Map())];
   if (!list.length) return null;
-  if (list.length === 1) { const [n, r] = list[0]; return { select: false, text: `Draws: ${r?.label || n}`, source: `js:${n}` }; }
-  return { select: true, options: list.map(([n, r]) => ({ value: n, text: `${r?.label || n} (js:${n})` })) };
+  if (list.length === 1) {
+    const [n, r] = list[0];
+    return isSaved(r) ? { select: false, text: `Saved: ${r.label || n}`, source: null } : { select: false, text: `Draws: ${r?.label || n}`, source: `js:${n}` };
+  }
+  return { select: true, options: list.map(([n, r]) => ({ value: n, text: isSaved(r) ? `${r.label || n} (saved)` : `${r?.label || n} (js:${n})` })) };
+}
+/** A renderer that draws a result the app kept, and never works it out again (`saved: true`). */
+export const isSaved = r => r?.saved === true;
+/** What the Figure dialog calls the figures an app draws: live, saved, or both, by the renderers it has. */
+export function drawnKind(renderers) {
+  const list = [...(renderers || new Map()).values()], saved = list.filter(isSaved).length;
+  return !saved ? 'Live figure' : saved === list.length ? 'Saved figure' : 'Live or saved figure';
 }
 
 /** The Figure fields always in view at the top of the form, in order, after the image chooser (or the renderer). */
@@ -203,15 +213,15 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   const kindImage = el('input', { type: 'radio', name: 'di-jsfig-kind', id: 'di-jsfig-kind-image', value: 'image', checked: kind === 'image' });
   const kindLive = el('input', { type: 'radio', name: 'di-jsfig-kind', id: 'di-jsfig-kind-live', value: 'live', checked: kind === 'live' });
   const kindRow = el('fieldset', { class: 'di-jsfig-kind' }, [el('legend', { class: 'di-sr', text: 'What kind of figure' }),
-    el('div', { class: 'di-seg' }, [kindImage, el('label', { for: kindImage.id, text: 'Image' }), kindLive, el('label', { for: kindLive.id, text: 'Live figure' })])]);
+    el('div', { class: 'di-seg' }, [kindImage, el('label', { for: kindImage.id, text: 'Image' }), kindLive, el('label', { for: kindLive.id, text: drawnKind(renderers) })])]);
   if (!renderers.size) kindRow.hidden = true;
   // The renderer: a select only when there are two or more to choose from; with one, its name as plain text.
   const choice = rendererChoice(renderers);
   const picker = el('select', { id: 'di-jsfig-renderer' },
-    [...renderers].map(([n, r]) => el('option', { value: n, text: `${r.label || n} (js:${n})`, selected: n === name })));
+    (choice?.options || []).map(c => el('option', { value: c.value, text: c.text, selected: c.value === name })));
   const pickRow = choice && !choice.select
     ? el('div', { class: 'di-jsfig-pick di-jsfig-pick-one' }, [el('span', { class: 'di-jsfig-draws', text: choice.text }),
-      el('code', { class: 'di-jsfig-key', text: choice.source, title: `Drawn by the site's code, ${choice.source}` })])
+      choice.source && el('code', { class: 'di-jsfig-key', text: choice.source, title: `Drawn by the site's code, ${choice.source}` })].filter(Boolean))
     : el('div', { class: 'di-jsfig-pick' }, [el('label', { for: picker.id, text: 'What it draws' }), picker]);
   const imageBox = el('div', { class: 'di-jsfig-image' });
   const describeBox = el('div', { class: 'di-jsfig-describe' });   // alt text and caption
@@ -387,12 +397,13 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
 
   // Which parts show, for the kind chosen.
   function showKind() {
-    const live = kind === 'live';
-    settings.hidden = !live; imageBox.hidden = live;
+    const live = kind === 'live', r = live ? renderers.get(name) : null;
+    // A saved figure with nothing to set has no Settings; anything written there by hand is still shown.
+    settings.hidden = !live || (isSaved(r) && !Object.keys(r.params || {}).length && !String(data.extra || '').trim()); imageBox.hidden = live;
     if (live) shown.setAttribute('role', 'img'); else shown.removeAttribute('role');
     pickRow.hidden = !live || editingLive;
     dialog.classList.toggle('di-jsfig-is-image', !live);
-    if (editingLive && live) title.textContent = `Edit live figure (js:${name})`;
+    if (editingLive && live) title.textContent = isSaved(r) ? `Edit saved figure: ${r.label || name}` : `Edit live figure (js:${name})`;
     else title.textContent = range ? 'Edit figure' : 'Insert a figure';
   }
 
@@ -462,7 +473,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     shown.setAttribute('aria-busy', 'true'); status.textContent = 'Drawing…';
     const target = el('div');
     renderFigure(r, p.values, { el: target, theme: editor.theme(), signal: c.signal, width: Math.round(shown.getBoundingClientRect().width) || 480, timeout: editor.timeout || DEFAULT_TIMEOUT })
-      .then(markup => { if (c !== controller) return; shown.innerHTML = markup; status.textContent = 'Drawn with these settings.'; },
+      .then(markup => { if (c !== controller) return; shown.innerHTML = markup; status.textContent = isSaved(r) ? 'Shown as it was saved.' : 'Drawn with these settings.'; },
         e => { if (e.name === 'AbortError' || c !== controller) return; shown.textContent = ''; shown.append(el('p', { class: 'di-jsfig-note', text: `It couldn't be drawn: ${e.message}.` })); status.textContent = 'Not drawn.'; })
       .finally(() => { if (c === controller) shown.removeAttribute('aria-busy'); });
   }
@@ -472,8 +483,8 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     name = picker.value;
     data = switchKind(data, fresh(name));
     if (auto) data.label = fresh(name).label;
-    drawShared(); drawParams(); update();
-    editor.announce(`${renderers.get(name).label || name}: its settings are shown.`);
+    showKind(); drawShared(); drawParams(); update();
+    editor.announce(isSaved(renderers.get(name)) ? `${renderers.get(name).label || name}: a saved figure.` : `${renderers.get(name).label || name}: its settings are shown.`);
   });
   function setKind(next) {
     if (next === kind) return;
@@ -486,7 +497,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     shownSrc = null; shown.textContent = ''; status.textContent = '';
     if (kind === 'live' && !stash.live) setOpen('settings', disclosureStates({ editing: false, remembered: readDisclosures(store) }).settings);
     showKind(); drawShared(); drawParams(); update();
-    editor.announce(kind === 'live' ? 'Live figure: drawn by the site\'s code from its settings. Alt text, caption, and layout are kept.' : 'Image: alt text, caption, and layout are kept.');
+    editor.announce(kind === 'live' && isSaved(renderers.get(name)) ? 'Saved figure: shown as it was saved. Alt text, caption, and layout are kept.' : kind === 'live' ? 'Live figure: drawn by the site\'s code from its settings. Alt text, caption, and layout are kept.' : 'Image: alt text, caption, and layout are kept.');
   }
   kindImage.addEventListener('change', () => { if (kindImage.checked) setKind('image'); });
   kindLive.addEventListener('change', () => { if (kindLive.checked) setKind('live'); });
@@ -533,7 +544,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
       close();
       editor.replace(a, b, text, null);
     }
-    editor.announce(`${kind === 'live' ? 'Live figure' : 'Figure'} ${range ? 'saved' : 'inserted'}${data.label ? `, labeled ${data.label}` : ''}.`);
+    editor.announce(`${kind !== 'live' ? 'Figure' : isSaved(renderers.get(name)) ? 'Saved figure' : 'Live figure'} ${range ? 'saved' : 'inserted'}${data.label ? `, labeled ${data.label}` : ''}.`);
   });
 
   showKind(); drawShared(); drawParams(); update();

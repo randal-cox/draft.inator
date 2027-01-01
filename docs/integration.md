@@ -573,6 +573,10 @@ async function save() {
   rejection stays open with the reason and writes nothing.
 - A figure whose source the host retains (`asset:abc`) is drawn only from `resolve`'s address; a saved rendition is
   never recomputed. One `resolve` doesn't know shows "not available from the app" and blocks the editor's own Save.
+- If your app already shows the title, `head: 'menus'` puts Save at the right of the menus and takes away the strip over
+  them, and `detailsTitle: false` keeps the title off the closed Details line. Don't use `file: { save: false }` for
+  this: it also takes away File → Save and its key.
+- A renderer that draws a result you kept says so with `saved: true` and a `label` people will know it by.
 - File → Export ▸ HTML is the Web article and carries no running headers or footers, by design; Pages and Print carry
   them. For a file with them, use `editor.printHTML()`.
 
