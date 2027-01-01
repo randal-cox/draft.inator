@@ -1,4 +1,4 @@
-/*! cite-inator v0.6.2 | MIT | See LICENSE */
+/*! cite-inator v0.6.3 | MIT | See LICENSE */
 
 // src/i18n.mjs
 var en = {
@@ -2621,7 +2621,8 @@ var CitationInspector = class extends HTMLElement {
       this.#dialog.showModal();
     } else {
       this.#dialog.setAttribute("popover", "manual");
-      const previousFocus = hover && doc.activeElement;
+      let previousFocus = hover && doc.activeElement;
+      while (previousFocus?.shadowRoot?.activeElement) previousFocus = previousFocus.shadowRoot.activeElement;
       this.#dialog.showPopover({ source: trigger });
       if (hover && this.shadowRoot.activeElement) {
         this.shadowRoot.activeElement.blur();

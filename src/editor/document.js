@@ -47,7 +47,7 @@ export const END_PARTS = Object.freeze([
 const PART_VALUES = END_PARTS.map(p => p.value);
 
 /**
- * The citation styles citation.inator 0.6.2 formats (its compiler's `citationStyle`), and how each cites in the text.
+ * The citation styles citation.inator 0.6.3 formats (its compiler's `citationStyle`), and how each cites in the text.
  * `site` is "whatever the site gives the compiler". draft.inator never formats a citation itself.
  */
 export const CITATION_STYLES = Object.freeze([

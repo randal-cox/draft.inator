@@ -1659,7 +1659,7 @@ the marker already has without the writer.
   `importer.onRecords` once its cue is used, like an import's new works. A lookup that fails says so in the bar.
 
 ```js
-import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.2
+import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.3
 import { lookupWith } from '/admin/draft-inator/cues.js';
 
 mountEditor(el, { ..., cues: { lookup: lookupWith(createBrowserEnrichment()) } });   // CSP: connect-src api.crossref.org

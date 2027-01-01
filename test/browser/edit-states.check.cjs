@@ -211,6 +211,20 @@ const closes = page => page.evaluate(() => (window.demoCloses || []).length);
       await context.close();
     });
 
+    await check(L('the citation panel itself gives the focus back to text in a shadow root (cite.inator 0.6.3, #214); a click opens it at its heading'), async () => {
+      const { page, context } = await open(browser);
+      await page.evaluate(() => { const h = document.querySelector('.di-tidy-host'); if (h) delete h.focus; });   // without the editor's own help
+      await line(page, 6).click();
+      await typesOn(page, 'at first');
+      await page.mouse.move(5, 5); await page.waitForTimeout(700);
+      const cite = page.locator('.di-read a.citation-cite').first(), open_ = () => page.waitForFunction(() => document.querySelector('.di-read citation-inspector')?.hasAttribute('open'));
+      await cite.hover(); await open_();
+      await typesOn(page, 'with the panel open under the pointer');
+      await cite.click(); await open_();
+      await page.waitForFunction(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return /^H\d$/.test(e?.tagName || '') || e?.getAttribute('role') === 'heading'; }, null, { timeout: 4000 });
+      await context.close();
+    });
+
     await check(L('a dimmed button pressed says nothing on the page; no ring round the whole editor'), async () => {
       const { page, context } = await open(browser);
       const was = await status(page);

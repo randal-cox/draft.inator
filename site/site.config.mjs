@@ -52,7 +52,7 @@ export default {
     { name: 'KaTeX', logo: 'site/logos/katex.svg', href: 'https://katex.org/', by: 'Khan Academy and others', version: 'Version 0.16.11', license: 'MIT', text: 'vendor/katex/LICENSE',
       more: [['The arrow shapes in KaTeX, and their license', 'vendor/katex/THIRD_PARTY_LICENSES.txt']],
       what: 'Equations, from the LaTeX you write to the math on the page.' },
-    { name: 'cite.inator', logo: 'site/kit/cite-mark.svg', href: 'https://randal-cox.github.io/cite.inator/', by: 'Randal Cox and others', version: 'Version 0.6.2', license: 'MIT', text: 'vendor/citation-inator/LICENSE',
+    { name: 'cite.inator', logo: 'site/kit/cite-mark.svg', href: 'https://randal-cox.github.io/cite.inator/', by: 'Randal Cox and others', version: 'Version 0.6.3', license: 'MIT', text: 'vendor/citation-inator/LICENSE',
       more: [['The projects cite.inator is built with, and their licenses', 'vendor/citation-inator/THIRD_PARTY_LICENSES.txt']],
       what: 'Citations: finding typed ones, formatting them in each style, and the panel a reader opens.' },
     { name: 'marked', logo: 'site/logos/marked.svg', href: 'https://marked.js.org/', by: 'Christopher Jeffrey, MarkedJS, and others', version: 'Version 16.4.2', license: 'MIT', text: 'demo/vendor/marked/LICENSE.md',
