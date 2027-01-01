@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
+  and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
+  page's sides, and typing a page wider than tall makes it landscape. The small page, Pages layout, and print follow. A
+  size under 2 or over 47 inches gets a message, as do margins that leave no room for text. Word and Google Docs imports
+  offer a file's landscape and its odd paper sizes, which were left out before; a later section turned the other way is
+  named in the review. On a page with little height, pictures are kept short enough to fit. New settings, additive:
+  `page.orientation`, `page.width`, `page.height`, and `page.size: custom`; documents without them read, print, and are
+  written as before. Tests: `test/pages.test.js`, `test/gdocs-round3.test.js`, and `test/browser/pages.check.cjs`
+  (`BROWSER=webkit` for WebKit).
 - **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
   `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…

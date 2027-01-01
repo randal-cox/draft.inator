@@ -219,7 +219,7 @@ What prints, and how:
 | | On paper |
 |---|---|
 | Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
-| Page | `@page` size and margins: the document's `page.size` and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Page | `@page` size and margins: the document's `page.size` (with `page.width` and `page.height` when it is `custom`), `page.orientation`, and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`, or `'custom'` with a `width` and a `height`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure; an inch on a custom paper, less on a small one. On a short page (A5 on its side), pictures are at most four fifths of the text's height |
 | Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centered at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
 | Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honors), never split |
 | Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centered, the title above and the caption below at the table's width; a long table repeats its header on each page |
@@ -340,7 +340,7 @@ footers, and restarts and section counts work. Otherwise it prints as before (ab
 } }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
 header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
 
-Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size, orientation, or margins; `{heading}`, the
 latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
 
 ## The Edit menu
@@ -649,7 +649,7 @@ page and stays put as the page scrolls. In order, it holds:
   later mark goes);
 - in Pages, the page's own controls (`.di-pages-tools`), for a host whose Document settings are the editor's: the paper
   (**Automatic (Letter) ▾**, or **A5 ▾** once chosen), a menu of that dialog's own choices for Paper size, where choosing one is the dialog's Save with only
-  `page.size` changed; and **Margins…** and **Headers and footers…**, which open the dialog at those places on its small
+  `page.size` changed (**Custom** opens the dialog, where its width and height are typed); and **Margins…** and **Headers and footers…**, which open the dialog at those places on its small
   page. Side by side they have a line of their own, so turning Pages on moves no button;
 - at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Pages and Show
   comments in preview, with a Zoom for the preview. The text's Zoom stays over the text.

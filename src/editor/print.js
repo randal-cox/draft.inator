@@ -20,6 +20,7 @@ import { BOX_CSS, checkBoxOption } from './box.js';
 import { LINE_BREAK_CSS } from './spaces.js';
 import { figureWidthCSS } from './figure-width.js';
 import { ALIGN_CSS } from './align.js';
+import { lengthMM, paperSizeName, validValue } from './document.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,20 +43,48 @@ const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:mm|cm|in|pt|pc|px))$/;
  * The page: its size and margins. From the document's settings (`page.size` and `page.margin.*`, docs/document-settings.md,
  * "Page"), where they say more than "auto" and "the paper's own"; then the given page (a host's print options); then
  * the locale: Letter in the US, Canada, and the other countries that use it, A4 everywhere else.
- * @param {{ page?: { size?: string, margin?: string | { top, right, bottom, left } }, settings?: object, locale?: string }} [given]
+ * A `custom` size takes its `width` and `height` as written; without both, in a size paper can have, it is left aside as
+ * "auto" is. Landscape (`page.orientation`) puts the longer side across; the margins stay on the sides they name.
+ * @param {{ page?: { size?: string, width?: string, height?: string, margin?: string | { top, right, bottom, left } }, settings?: object, locale?: string }} [given]
  * @returns {{ size: string, width: string, height: string, margin: { top: string, right: string, bottom: string, left: string } }}
+ *   `size` is the page in words: "Letter", "Letter, landscape", or "11 × 13 in".
  */
 export function pageSetup({ page, settings, locale } = {}) {
   const doc = settings && typeof settings.page === 'object' && settings.page ? settings.page : {};
   const host = page && typeof page === 'object' ? page : {};
   const region = (/[-_]([A-Za-z]{2})\b/.exec(String(locale || '')) || [])[1];
   const byLocale = region && LETTER_REGIONS.has(region.toUpperCase()) ? 'letter' : 'a4';
-  const paper = PAPER[String(doc.size || '').toLowerCase()] || PAPER[String(host.size || '').toLowerCase()] || PAPER[byLocale];
+  const paper = paperOf(doc) || paperOf(host) || PAPER[byLocale];
+  const turned = doc.orientation === 'landscape' && lengthMM(paper.width) < lengthMM(paper.height);
+  const [width, height] = turned ? [paper.height, paper.width] : [paper.width, paper.height];
   const sides = ['top', 'right', 'bottom', 'left'];
   const ok = v => typeof v === 'string' && LENGTH.test(v.trim()) ? v.trim() : null;
   const side = (m, s) => ok(typeof m === 'object' && m ? m[s] : m);
   const margin = Object.fromEntries(sides.map(s => [s, side(doc.margin, s) || side(host.margin, s) || (typeof paper.margin === 'object' ? paper.margin[s] : paper.margin)]));
-  return { size: paper.name, width: paper.width, height: paper.height, margin };
+  return { size: paper.name ? paper.name + (turned ? ', landscape' : '') : paperSizeName(width, height), width, height, margin };
+}
+
+// A page group's paper: one of PAPER, or a custom one (no name of its own); null when it names none. A custom paper's
+// own margins are an inch (25 mm), and less on a small one, in proportion (18 mm on one the size of A5).
+function paperOf(p) {
+  const size = String(p.size || '').toLowerCase();
+  if (size !== 'custom') return Object.hasOwn(PAPER, size) ? PAPER[size] : null;
+  const [width, height] = ['width', 'height'].map(k => (typeof p[k] === 'string' && p[k].trim() && validValue('page.' + k, p[k].trim()) ? p[k].trim() : null));
+  if (!width || !height) return null;
+  const short = Math.min(lengthMM(width), lengthMM(height));
+  return { width, height, margin: short < 180 ? `${Math.round(short * 0.12)}mm` : width.endsWith('in') ? '1in' : '25mm' };
+}
+
+/** The room a page leaves for its text inside the margins, in millimeters: { width, height } (0 when there is none). */
+export function textRoom({ width, height, margin: m }) {
+  const room = (all, a, b) => Math.max(0, lengthMM(all) - (lengthMM(a) ?? 0) - (lengthMM(b) ?? 0));
+  return { width: room(width, m.left, m.right), height: room(height, m.top, m.bottom) };
+}
+
+/** On a short page, pictures no taller than most of it, so one and its caption fit (elsewhere PRINT_CSS's 13 cm holds). */
+export function shortPageCSS(setup) {
+  const most = Math.floor(textRoom(setup).height * 0.8);
+  return most > 0 && most < 130 ? `.di-paper .fig img { max-height: ${most}mm; }` : '';
 }
 
 /**
@@ -258,6 +287,7 @@ ${BOX_CSS.trim()}
 ${PRINT_BOX_CSS}
 ${LINE_BREAK_CSS}
 ${ALIGN_CSS.trim()}${values ? '\n' + values : ''}${sectionRules}
+${shortPageCSS(p)}
 ${pages}
 @media screen {
   html { background: #e9e7e3; }
@@ -307,8 +337,8 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
  * @param {string} [o.title]  The document's title (its <title>, and the running head).
  * @param {string} [o.lang]  Its language (default 'en'); hyphenation follows it.
  * @param {object} [o.settings]  The document's settings (resolveDocument's result).
- * @param {{ size?: string, margin?: string|object }} [o.page]  Paper size ('A4', 'Letter', 'Legal', 'A5') and margins
- *   (one CSS length, or { top, right, bottom, left }). Default: by locale.
+ * @param {{ size?: string, width?: string, height?: string, margin?: string|object }} [o.page]  Paper size ('A4',
+ *   'Letter', 'Legal', 'A5', or 'custom' with a width and height, CSS lengths) and margins (one CSS length, or { top, right, bottom, left }). Default: by locale.
  * @param {string} [o.locale]  For the default paper size ('en-US' → Letter; default A4).
  * @param {boolean} [o.urls]  Print each web link's address after its words (default false: the words alone).
  * @param {boolean} [o.referencesNumbered]  The references as a numbered list (numeric citation styles); default a

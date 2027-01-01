@@ -19,6 +19,19 @@ import { readFrontMatter, writeFrontMatter } from './yaml.js';
 const WORD = { type: 'word', max: 30 };
 /** A CSS length a margin can be: 0, or a number with mm, cm, in, pt, pc, or px. */
 export const LENGTH = /^(?:0|\d{1,4}(?:\.\d{1,3})?(?:mm|cm|in|pt|pc|px))$/;
+const MM = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };
+/** A CSS length ("18mm", "1in", "54pt") in millimeters; null for anything else. */
+export function lengthMM(v) {
+  const m = /^(\d+(?:\.\d+)?|0)(mm|cm|in|pt|pc|px)?$/.exec(String(v ?? '').trim());
+  return m ? +m[1] * (MM[m[2] || 'mm'] ?? 1) : null;
+}
+/** The smallest and largest width or height a custom paper can have, in millimeters (about 2 to 47 inches). */
+export const PAPER_RANGE = Object.freeze([50, 1200]);
+/** A paper's size in words, from its width and height: "11 × 13 in", or "11 in × 30 cm" in two units. */
+export function paperSizeName(width, height) {
+  const [w, h] = [width, height].map(v => /^([\d.]+)([a-z]+)$/.exec(String(v)) || [v, v, '']);
+  return w[2] === h[2] ? `${w[1]} × ${h[1]} ${w[2]}`.trim() : `${w[1]} ${w[2]} × ${h[1]} ${h[2]}`;
+}
 
 /**
  * What can collect after the text, in a default order (`placement.end_order`). Appendices are the part of the text from
@@ -167,7 +180,14 @@ export const SETTINGS = [
     // Shown with the paper it gives here, "Automatic (Letter)" (print.js, automaticPaper).
     hint: 'Automatic is the site’s own paper, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries.',
     choices: [{ value: 'auto', label: 'Automatic' }, { value: 'a4', label: 'A4 (210 × 297 mm)' },
-      { value: 'letter', label: 'Letter (8.5 × 11 in)' }, { value: 'legal', label: 'Legal (8.5 × 14 in)' }, { value: 'a5', label: 'A5 (148 × 210 mm)' }] },
+      { value: 'letter', label: 'Letter (8.5 × 11 in)' }, { value: 'legal', label: 'Legal (8.5 × 14 in)' }, { value: 'a5', label: 'A5 (148 × 210 mm)' },
+      { value: 'custom', label: 'Custom' }] },
+  // A custom paper's two sides, read only when the size is `custom` (print.js, pageSetup); `range` is in millimeters.
+  ...['width', 'height'].map(side => ({ path: `page.${side}`, group: 'page', type: 'length', default: '', max: 12, range: PAPER_RANGE,
+    label: `Paper ${side}`, placeholder: side === 'width' ? 'Such as 11in' : 'Such as 13in' })),
+  // Landscape puts the longer side across, whatever the paper.
+  { path: 'page.orientation', group: 'page', type: 'choice', default: 'portrait', label: 'Orientation',
+    choices: [{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }] },
   ...['top', 'right', 'bottom', 'left'].map(side => ({ path: `page.margin.${side}`, group: 'page', type: 'length', default: '', max: 12,
     label: `${side[0].toUpperCase()}${side.slice(1)} margin`, placeholder: 'Paper’s own' })),
   ...['header', 'footer'].flatMap(row => ['left', 'center', 'right'].map(col => ({ path: `page.${row}.${col}`, group: 'page', type: 'template', max: 200,
@@ -244,8 +264,9 @@ export function validValue(setting, v) {
   }
   if (s.type === 'flag') return typeof v === 'boolean';
   if (s.type === 'count') return Number.isInteger(v) && v >= (s.min || 0) && v <= s.max;
-  // A length for a margin (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, or 0), or '' for the paper's own.
-  if (s.type === 'length') return typeof v === 'string' && (v === '' || LENGTH.test(v));
+  // A length for a margin (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, or 0), or '' for the paper's own; for a custom paper's
+  // side, one in its range, or '' for none given.
+  if (s.type === 'length') return typeof v === 'string' && (v === '' || (LENGTH.test(v) && (!s.range || (lengthMM(v) >= s.range[0] && lengthMM(v) <= s.range[1]))));
   // A header or footer slot: one line of text with {page}-style tokens (pages.js), or '' for nothing.
   if (s.type === 'template') return typeof v === 'string' && v.length <= s.max && !/[\u0000-\u001f\u007f]/.test(v);
   return false;

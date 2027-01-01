@@ -2002,10 +2002,13 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
    beside the page (under it in a narrow dialog), with room for its text, the tokens, and how it reads. */
 .di-doc-dialog .di-doc-panel[data-tab="page"] .di-doc-settings { max-width: none; }
 .di-doc-dialog .di-doc-page { display: grid; gap: 1.2rem; min-width: 0; }
+.di-doc-dialog .di-page-paper { display: grid; gap: .75rem; min-width: 0; }
+.di-doc-dialog .di-page-sides { max-width: 22rem; }
+.di-doc-dialog .di-page-sides[hidden] { display: none; }
 .di-editor .di-doc-dialog .di-page-subhead { margin: 0 0 -.4rem; font-size: .95rem; }
 .di-doc-dialog .di-page-slots { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .di-doc-dialog .di-mini-wrap { display: grid; gap: .35rem; justify-items: center; }
-.di-doc-dialog .di-mini-page { position: relative; box-sizing: border-box; width: 14rem; aspect-ratio: var(--di-mini-ratio, 210 / 297); background: #fff; color: #1d1b18;
+.di-doc-dialog .di-mini-page { position: relative; box-sizing: border-box; width: var(--di-mini-w, 14rem); aspect-ratio: var(--di-mini-ratio, 210 / 297); background: #fff; color: #1d1b18;
   border-radius: 3px; box-shadow: 0 1px 3px rgb(0 0 0 / .3), 0 4px 14px rgb(0 0 0 / .08); font: 8.5px/1.25 var(--di-serif, Georgia, serif); color-scheme: light;
   --di-mini-mt: 8.4%; --di-mini-mr: 14.3%; --di-mini-mb: 8.4%; --di-mini-ml: 14.3%; }
 /* The text's area, inside the margins, drawn to scale with dashed lines. */

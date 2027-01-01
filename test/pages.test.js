@@ -7,7 +7,7 @@ import { SLOTS, TOKENS, templateParts, tokensIn, fillTemplate, pageNumbers, page
   frontMatterValues, findSlotBlocks, slotHTML, htmlSections, inheritSlots, pageBoxCSS, usesSection, SLOT_OPEN, SLOT_CLOSE, slotsOff, slotMarkup } from '../src/editor/pages.js';
 import { resolveDocument, describeDocument, validValue, readDocumentSettings, writeDocumentSettings, withSetting, DEFAULTS, LENGTH, SETTINGS } from '../src/editor/document.js';
 const SETTINGS_BY = new Map(SETTINGS.map(s => [s.path, s]));
-import { printCSS, printHTML, pageSetup } from '../src/editor/print.js';
+import { printCSS, printHTML, pageSetup, shortPageCSS, textRoom } from '../src/editor/print.js';
 import { renderArticle } from '../src/editor/editor.js';
 import { wordCount } from '../src/editor/wordcount.js';
 
@@ -184,6 +184,52 @@ test('the page from the settings: paper size and margins in pageSetup', () => {
   const s = resolveDocument({ article: { page: { size: 'a5', margin: { left: '2cm' } } } });
   assert.deepEqual(pageSetup({ settings: s, locale: 'en-US' }), { size: 'A5', width: '148mm', height: '210mm', margin: { top: '18mm', right: '18mm', bottom: '18mm', left: '2cm' } });
   assert.equal(pageSetup({ settings: DEFAULTS, locale: 'en-US' }).size, 'Letter', '"auto": by the locale, as before');
+});
+
+test('landscape and custom paper: the longer side across, sides as written, and never half a size', async () => {
+  const setup = (page, o = {}) => pageSetup({ settings: resolveDocument({ article: { page } }), locale: 'en-US', ...o });
+  const own = { top: '1in', right: '1.25in', bottom: '1in', left: '1.25in' };
+  assert.deepEqual(setup({ orientation: 'landscape' }), { size: 'Letter, landscape', width: '11in', height: '8.5in', margin: own }, 'the automatic paper, turned; the margins stay on the sides they name');
+  assert.deepEqual([setup({ size: 'a4', orientation: 'landscape' })].map(s => [s.size, s.width, s.height]), [['A4, landscape', '297mm', '210mm']]);
+  assert.deepEqual(setup({ size: 'custom', width: '11in', height: '13in' }), { size: '11 × 13 in', width: '11in', height: '13in', margin: { top: '1in', right: '1in', bottom: '1in', left: '1in' } });
+  const shape = p => { const s = setup({ size: 'custom', ...p }); return [s.size, s.width, s.height]; };
+  assert.deepEqual(shape({ width: '11in', height: '13in', orientation: 'landscape' }), ['13 × 11 in', '13in', '11in']);
+  assert.deepEqual(shape({ width: '13in', height: '11in', orientation: 'landscape' }), ['13 × 11 in', '13in', '11in'], 'already across: not turned back');
+  assert.deepEqual(shape({ width: '13in', height: '11in' }), ['13 × 11 in', '13in', '11in'], 'as written');
+  assert.deepEqual(shape({ width: '11in', height: '30cm' }), ['11 in × 30 cm', '11in', '30cm']);
+  assert.equal(setup({ size: 'custom', width: '148mm', height: '210mm' }).margin.top, '18mm', 'a small paper, smaller margins');
+  // Half a size, or one no page can be, is left aside, and the paper is the automatic one.
+  for (const p of [{}, { width: '11in' }, { width: '11in', height: '900in' }, { width: '1in', height: '13in' }, { width: '11', height: '13in' }, { width: '0', height: '13in' }]) assert.deepEqual(shape(p), ['Letter', '8.5in', '11in'], JSON.stringify(p));
+  // A host's own page (the print option) can be a custom one, which a document's automatic paper takes.
+  assert.equal(setup({}, { page: { size: 'custom', width: '13in', height: '11in' } }).size, '13 × 11 in');
+  assert.equal(setup({ size: 'a5' }, { page: { size: 'custom', width: '13in', height: '11in' } }).size, 'A5');
+  assert.equal(pageSetup({ page: { size: 'constructor' } }).size, 'A4');
+  // What prints: the page's shape, and pictures no taller than a short page has room for.
+  const css = printCSS({ article: '<p>A</p>', settings: resolveDocument({ article: { page: { size: 'a5', orientation: 'landscape' } } }) });
+  assert.match(css, /@page \{ size: 210mm 148mm;/);
+  assert.match(css, /\.fig img \{ max-height: 89mm; \}/);
+  const { sheetCSS } = await import('../src/editor/paginate.js');
+  assert.match(sheetCSS(setup({ size: 'custom', width: '11in', height: '13in' })), /\.di-sheet \{[^}]*width: 11in; height: 13in;/);
+  for (const size of ['letter', 'a4', 'legal', 'a5']) assert.equal(shortPageCSS(setup({ size })), '', `${size}, upright: as before`);
+  assert.deepEqual(textRoom(setup({ size: 'a5', margin: { left: '100mm', right: '100mm' } })), { width: 0, height: 174 });
+});
+
+test('landscape and custom paper in front matter: read and written back unchanged, and nothing unknown dropped', () => {
+  for (const v of ['50mm', '11in', '1200mm', '']) assert.ok(validValue('page.width', v), v);
+  for (const v of ['49mm', '48in', '0', '11', '11 in', 11]) assert.ok(!validValue('page.height', v), String(v));
+  assert.ok(validValue('page.margin.top', '0') && validValue('page.margin.top', '5mm'), 'a margin has no such range');
+  const fm = '---\ntitle: A\ndocument:\n  page:\n    size: custom   # the press sheet\n    width: 11in\n    height: 900in\n    bleed: 3mm\n    orientation: sideways\n---\n';
+  const value = readDocumentSettings(fm).value;
+  assert.equal(writeDocumentSettings(fm, value, value), fm, 'nothing changed, nothing written');
+  const d = describeDocument({ article: value });
+  assert.deepEqual(d.notes.map(n => [n.path, n.problem]).sort(), [['page.bleed', 'unknown'], ['page.height', 'invalid'], ['page.orientation', 'invalid']]);
+  const out = writeDocumentSettings(fm, value, withSetting(value, 'page.width', '12in'));
+  assert.equal(out, fm.replace('11in', '12in'), 'only the width, the comment and the values it does not take kept');
+  const again = readDocumentSettings(out).value;
+  assert.equal(writeDocumentSettings(out, again, again), out, 'a second pass changes nothing');
+  const plain = '---\ntitle: A\n---\n';
+  const turned = writeDocumentSettings(plain, undefined, withSetting(undefined, 'page.orientation', 'landscape'));
+  assert.deepEqual(readDocumentSettings(turned).value, { page: { orientation: 'landscape' } });
 });
 
 test('CSS @page boxes: the built-in slots as before; tokens as counters and text; named pages for sections', () => {

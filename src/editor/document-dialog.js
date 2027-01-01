@@ -322,9 +322,9 @@ export function openDocumentSettings(bridge) {
       control = el('input', { type: 'text', id: rid, class: s.type === 'template' ? 'di-slot-input' : 'di-short', list: s.suggestions ? listId : null, maxlength: String(s.max), autocomplete: 'off',
         spellcheck: s.type === 'template' ? 'true' : 'false', placeholder: s.placeholder || null, 'aria-describedby': describedBy, disabled: !readable });
       control.addEventListener('input', () => {
-        const v = s.type === 'length' ? control.value.trim() : control.value;
+        const v = s.type === 'length' ? control.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1') : control.value;   // "11 in" is 11in
         if (!validValue(s, v)) {
-          note.textContent = s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
+          note.textContent = s.range ? 'From 2in to 47in (50mm to 1200mm), with its unit: 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
           note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
         }
         control.removeAttribute('aria-invalid');
@@ -407,7 +407,7 @@ export function openDocumentSettings(bridge) {
     if (t.id === 'page' && mine.length) {
       // Page: paper, the headers and footers chosen on a small page, first pages, then margins and numbering tucked
       // away (page-settings.js).
-      pageUI = pageSection({ el, rowEls: new Map(mine.map(s => [s.path, row(s)])), rows, id, readable, sample: bridge.pageSample, setupFor: bridge.pageSetup, announce: bridge.announce,
+      pageUI = pageSection({ el, rowEls: new Map(mine.map(s => [s.path, row(s)])), rows, id, readable, sample: bridge.pageSample, setupFor: bridge.pageSetup, announce: bridge.announce, change: changedAll,
         disclosure: o => makeDisclosure(el, { ...o, key: 'document-settings:' + o.key, store }),
         editInText: typeof bridge.editSlot === 'function' ? path => editSlot(path) : null });
       for (const d of pageUI.disclosures) disclosures.push(d);
@@ -458,6 +458,11 @@ export function openDocumentSettings(bridge) {
 
   function changed(s, v) {
     draft = withSetting(draft, s.path, v);
+    sync();
+  }
+  // Several settings in one step ({ path: value }): a custom paper's sides, turned.
+  function changedAll(values) {
+    for (const [path, v] of Object.entries(values)) draft = withSetting(draft, path, v);
     sync();
   }
 

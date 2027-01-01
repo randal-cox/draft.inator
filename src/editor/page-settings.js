@@ -1,4 +1,5 @@
-// draft.inator: the Page tab of File → Document settings… (document-dialog.js): paper size, the headers and footers,
+// draft.inator: the Page tab of File → Document settings… (document-dialog.js): paper size (or a custom width and
+// height), portrait or landscape, the headers and footers,
 // what first pages carry, and margins and page numbering. The headers and footers are chosen on a small page: six
 // buttons where they print (upper and lower; left, center, and right), each showing a hint of what it says, the one
 // being edited highlighted. Choosing one reveals its editor beside the page, with room to work: the slot's text (a
@@ -11,17 +12,11 @@
 // JavaScript, no inline handlers; the small page's proportions are custom properties set through the CSSOM (allowed
 // under a strict style-src), never a style attribute.
 
-import { automaticPaper } from './print.js';
+import { automaticPaper, textRoom } from './print.js';
+import { lengthMM, validValue } from './document.js';
 import { SLOTS, TOKENS, slotTexts, pageNumbers } from './pages.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
-const MM = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };
-/** A CSS length ("18mm", "1in", "54pt") in millimeters; null for anything else. */
-export function lengthMM(v) {
-  const m = /^(\d+(?:\.\d+)?|0)(mm|cm|in|pt|pc|px)?$/.exec(String(v ?? '').trim());
-  return m ? +m[1] * (MM[m[2] || 'mm'] ?? 1) : null;
-}
-
 const SHORT = { 'header.left': 'UL', 'header.center': 'UC', 'header.right': 'UR', 'footer.left': 'LL', 'footer.center': 'LC', 'footer.right': 'LR' };
 
 /**
@@ -41,13 +36,14 @@ const SHORT = { 'header.left': 'UL', 'header.center': 'UC', 'header.right': 'UR'
  * @param {(settings: object) => { width: string, height: string, margin: object }} [o.setupFor]  The page these
  *   settings give (print.js's pageSetup, with the host's page options and the locale), for the small page's shape and
  *   margins; with `{ ownMargins: true }`, the margins without the document's own (the placeholders: "Paper’s own: 18mm").
+ * @param {(values: Record<string, any>) => void} [o.change]  Set several settings at once, by path.
  * @param {(path: string) => void} [o.editInText]  Go to, or write, this section's block for a slot (the dialog closes).
  * @param {(message: string) => void} [o.announce]
  * @returns {{ element: HTMLElement, disclosures: HTMLDetailsElement[], update: (settings: object) => void,
  *   focusSlot: (path: string) => void, select: (path: string|null) => void, selected: () => string|null }}
  *   Paths are settings' paths ('page.header.right').
  */
-export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample = () => ({}), setupFor = null, editInText = null, announce = () => {} }) {
+export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample = () => ({}), setupFor = null, editInText = null, change = () => {}, announce = () => {} }) {
   const control = path => rows.get(path)?.control;
   let selected = null, lastSettings = null;
 
@@ -135,9 +131,44 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
   const numbering = disclosure({ key: 'page-numbers', label: 'Page numbers', kids: numberPaths.map(p => rowEls.get(p)).filter(Boolean) });
   numbering.paths = numberPaths;
 
+  // The paper: its size, a custom one's width and height (shown only then), and which way it lies. The fields say the
+  // page as it lies: turning a custom page swaps them, and typing a wider page than it is tall makes it landscape.
+  const sides = ['page.width', 'page.height'], valid = (s, p) => { const v = s?.page?.[p.slice(5)]; return !!v && validValue(p, v); };
+  const sized = s => s?.page?.size === 'custom' && sides.every(p => valid(s, p));
+  const sideRows = el('div', { class: 'di-page-margins di-page-sides' }, sides.map(p => rowEls.get(p)).filter(Boolean));
+  const paperNote = el('p', { class: 'di-doc-note di-paper-note', role: 'status', hidden: true });
+  let named = null;   // the page before Custom was chosen, which its width and height start from
+  control('page.size')?.addEventListener('change', () => {
+    if (lastSettings?.page?.size !== 'custom' || sized(lastSettings) || !named) return;
+    change({ 'page.width': named.width, 'page.height': named.height });
+  });
+  control('page.orientation')?.addEventListener('change', () => {
+    if (!sized(lastSettings)) return;
+    const { width, height, orientation } = lastSettings.page, w = lengthMM(width), h = lengthMM(height);
+    if (orientation === 'landscape' ? w < h : w > h) change({ 'page.width': height, 'page.height': width });
+  });
+  for (const p of sides) control(p)?.addEventListener('input', () => {
+    if (!sized(lastSettings)) return;
+    const w = lengthMM(lastSettings.page.width), h = lengthMM(lastSettings.page.height), lies = w > h ? 'landscape' : 'portrait';
+    if (w !== h && lies !== lastSettings.page.orientation) { change({ 'page.orientation': lies }); announce(`Orientation: ${lies}.`); }
+  });
+  function drawPaper(settings, setup) {
+    const custom = settings.page?.size === 'custom';
+    sideRows.hidden = !custom;
+    if (!custom) named = setup;
+    // A page written wider than tall with no orientation is landscape all the same: say so.
+    const w = lengthMM(setup.width), h = lengthMM(setup.height);
+    if (w !== h) for (const r of control('page.orientation')?.querySelectorAll?.('input') || []) r.checked = r.value === (w > h ? 'landscape' : 'portrait');
+    const room = textRoom(setup);
+    const said = custom && !sized(settings) ? `Give the paper a width and a height. Until then, pages are ${setup.size}.`
+      : Math.min(room.width, room.height) < 25 ? 'These margins leave too little room for text on this paper. Use smaller margins or a larger paper.' : '';
+    if (paperNote.textContent !== said) paperNote.textContent = said;
+    paperNote.hidden = !said;
+  }
+
   const element = el('div', { class: 'di-doc-page' }, [
     el('p', { class: 'di-hint', text: 'For Pages layout and printing: the paper, and what each page carries in its margins.' }),
-    rowEls.get('page.size'), el('h4', { class: 'di-page-subhead', text: 'Headers, footers, and margins' }), split,
+    el('div', { class: 'di-page-paper' }, [rowEls.get('page.size'), sideRows, rowEls.get('page.orientation'), paperNote].filter(Boolean)), el('h4', { class: 'di-page-subhead', text: 'Headers, footers, and margins' }), split,
     rowEls.get('page.first_page'), rowEls.get('page.section_first_page'), numbering].filter(Boolean));
 
   const labelOf = path => SLOTS.find(s => 'page.' + s.path === path)?.label || '';
@@ -197,7 +228,11 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     if (!w || !h) return;
     const auto = [...(control('page.size')?.options || [])].find(x => x.value === 'auto'), words = automaticPaper(setupFor);
     if (auto && auto.textContent !== words) auto.textContent = words;
-    mini.style.setProperty('--di-mini-ratio', `${w} / ${h}`);
+    drawPaper(settings, setup);
+    // To scale; a very long strip is drawn less long, so its six places can still be chosen, and a tall page narrower.
+    const ratio = Math.min(2.5, Math.max(0.25, w / h));
+    mini.style.setProperty('--di-mini-ratio', ratio === w / h ? `${w} / ${h}` : String(ratio));
+    mini.style.setProperty('--di-mini-w', `${Math.min(14, 24 * ratio).toFixed(2)}rem`);
     for (const side of SIDES) {
       const mm = lengthMM(setup.margin[side]) ?? 0, of = side === 'top' || side === 'bottom' ? h : w;
       mini.style.setProperty('--di-mini-m' + side[0], `${Math.min(45, (mm / of) * 100).toFixed(2)}%`);

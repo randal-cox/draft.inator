@@ -16,7 +16,7 @@
 // of an adopted stylesheet), no inline handlers. Plain browser JavaScript; the arithmetic is pages.js's, tested in Node.
 
 import { pageNumbers, slotTexts, slotsOff, inheritSlots, pageValues, fillTemplate, SLOTS } from './pages.js';
-import { SERIF } from './print.js';
+import { SERIF, shortPageCSS } from './print.js';
 
 /**
  * The stylesheet for the pages (with printCSS before it): each sheet the paper's size, its text inside the margins,
@@ -49,6 +49,7 @@ export function sheetCSS(setup) {
 .di-brand-title { display: block; font: 600 var(--di-brand-title)/1.1 ${face}; letter-spacing: .01em; white-space: nowrap; }
 .di-brand-sub { display: block; font: italic var(--di-brand-sub)/1.3 ${face}; color: #444; white-space: nowrap; }
 .di-brand-title strong { font-weight: inherit; }
+${shortPageCSS(setup)}
 .di-slot-left { text-align: left; } .di-slot-center { text-align: center; } .di-slot-right { text-align: right; }
 .di-sheets.di-editable .di-slot { cursor: pointer; }
 .di-sheets.di-editable .di-sheet-band:hover .di-slot { outline: 1px dashed #9a9a9a; outline-offset: 2px; }

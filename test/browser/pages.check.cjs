@@ -1,4 +1,5 @@
-// A browser check of Pages layout (src/editor/paginate.js, pages.js), in headless Chromium (not part of `npm test`,
+// A browser check of Pages layout (src/editor/paginate.js, pages.js), in headless Chromium, or
+// WebKit with BROWSER=webkit, which writes no PDF to count (not part of `npm test`,
 // which runs on Node alone). Serve the repository first, then run this:
 //   NO_OPEN=1 node scripts/serve.js 8861 &
 //   node test/browser/pages.check.cjs       (DRAFT_URL=… for another address)
@@ -11,7 +12,7 @@
 // the first with no header on its first page ({break section | first_page:no_header}), the last setting it back.
 // ?sample=columns opens a note whose two-column section holds a box too tall for its first column.
 // SHOTS=dir saves paged-brand.png (a page with the masthead) and page-grid-expanded.png (a slot opened out) there.
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -19,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8861/demo/editor/';
-const SHOTS = process.env.SHOTS || '';
+const SHOTS = process.env.SHOTS || '', KIND = process.env.BROWSER || 'chromium';
 const BRAND = 'Example Press Notes from the river towns';
 const results = [];
 async function check(name, fn) {
@@ -52,7 +53,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
 }, restarted, { timeout: 15000 });
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[KIND].launch();
 
   await check('Pages layout: N pages, "Page 1 of N" at the foot, the site\'s header from page 2, each section\'s own header', async () => {
     const { page, context } = await open(browser);
@@ -320,6 +321,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     assert.equal(p.adopted, 1);
     assert.equal(p.styles, 0);
     // The same document as a PDF: one PDF page a sheet, the footers on them.
+    if (KIND !== 'chromium') { await context.close(); return; }
     const paper = await context.newPage();
     await paper.setContent(p.html.replace('</head>', `<style>${p.css}</style></head>`), { waitUntil: 'load' });
     const file = path.join(os.tmpdir(), `draft-pages-${process.pid}.pdf`);
@@ -375,6 +377,65 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     const late = await marked('these he never charged');
     assert.equal(late.length, 1, 'one mark at a time');
     assert.equal(late[0].page, '2', 'the part on page 2: ' + JSON.stringify(late));
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Landscape and a custom paper: chosen in the Page tab; the small page, the pages, and print follow; a size no page can be is said', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    await page.locator('.di-pages').evaluate(h => h.shadowRoot.querySelectorAll('.di-sheet')[1].querySelector('[data-slot="header.right"]').click());
+    const dialog = page.locator('.di-doc-dialog[open]');
+    await dialog.waitFor();
+    const mini = dialog.locator('.di-mini-page'), ratio = () => mini.evaluate(m => { const r = m.getBoundingClientRect(); return r.width / r.height; });
+    const near = async (want, said) => { const r = await ratio(); assert.ok(Math.abs(r - want) < 0.02, `${said}: ${r}, not ${want}`); };
+    const size = dialog.locator('[data-path="page.size"] select'), field = side => dialog.locator(`[data-path="page.${side}"] input`);
+    const way = name => dialog.getByRole('radio', { name, exact: true });
+    assert.ok(await way('Portrait').isChecked());
+    assert.equal(await field('width').isVisible(), false, 'a width and a height only for Custom');
+    await way('Landscape').check();
+    await near(210 / 148, 'A5 on its side');
+    // Custom starts from the page as it is, then takes what is typed; a page wider than tall is landscape.
+    await size.selectOption('custom');
+    assert.deepEqual([await field('width').inputValue(), await field('height').inputValue()], ['210mm', '148mm']);
+    await field('width').fill('11 in');
+    await field('height').fill('13in');
+    await near(11 / 13, '11 × 13 in');
+    assert.ok(await way('Portrait').isChecked(), 'taller than wide: portrait');
+    await field('width').fill('900in');
+    assert.match(await dialog.locator('[data-path="page.width"] .di-doc-note').textContent(), /^From 2in to 47in/);
+    assert.equal(await field('width').getAttribute('aria-invalid'), 'true');
+    await near(11 / 13, 'the last good size is kept');
+    await field('width').fill('11in');
+    assert.equal(await dialog.locator('[data-path="page.width"] .di-doc-note').isVisible(), false);
+    await way('Landscape').check();
+    assert.deepEqual([await field('width').inputValue(), await field('height').inputValue()], ['13in', '11in'], 'turned: the fields say the page as it lies');
+    await near(13 / 11, '13 × 11 in');
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, 'page-custom.png') });
+    await dialog.locator('.di-mini-margin-left').click();
+    await dialog.locator('[data-path="page.margin.left"] input').fill('12.5in');
+    assert.match(await dialog.locator('.di-paper-note').textContent(), /^These margins leave too little room for text/);
+    await dialog.locator('[data-path="page.margin.left"] input').fill('');
+    assert.equal(await dialog.locator('.di-paper-note').isVisible(), false);
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await page.waitForFunction(() => /· 13 × 11 in ·/.test(document.querySelector('.di-pages-count').textContent), null, { timeout: 15000 });
+    const shape = await page.locator('.di-pages').evaluate(h => { const s = h.shadowRoot.querySelector('.di-sheet'); return [s.offsetWidth, s.offsetHeight]; });
+    assert.deepEqual(shape, [13 * 96, 11 * 96]);
+    assert.ok((await sheets(page)).every(s => s.over <= 1), 'nothing runs past a margin');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'pages-landscape.png') });
+    const doc = await page.evaluate(() => window.draftEditor.documentSettings.page);
+    assert.deepEqual([doc.size, doc.width, doc.height, doc.orientation], ['custom', '13in', '11in', 'landscape']);
+    // Print: the same sheets, on paper of that shape.
+    await page.evaluate(() => {
+      window.__rule = null;
+      new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame'))
+        n.contentWindow.print = () => { window.__rule = [...n.contentDocument.adoptedStyleSheets[0].cssRules].map(r => r.cssText).filter(t => t.startsWith('@page')).join(' '); }; }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.evaluate(() => window.draftEditor.printHTML()).then(html => assert.match(html, /@page \{ size: 13in 11in;/));
+    await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
+    await page.keyboard.press('ControlOrMeta+p');
+    await page.waitForFunction(() => window.__rule !== null, null, { timeout: 10000 });
+    if (KIND === 'chromium') assert.match(await page.evaluate(() => window.__rule), /size: 13in 11in/);
     assert.deepEqual(page.errors, []);
     await context.close();
   });

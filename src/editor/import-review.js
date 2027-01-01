@@ -17,6 +17,7 @@
 // gathers what the review lists without proposing anything (comments the editor can't hold, styles it doesn't know,
 // what wasn't carried over).
 import { findBoxes, writeBoxOpen, BOX_END } from './box.js';
+import { paperSizeName } from './document.js';
 
 const PRESET_NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -174,7 +175,9 @@ export function importNotes(result = {}, { commentsInText = false } = {}) {
  */
 export function describePage(page = {}) {
   const out = [];
-  if (page.size) out.push(`${{ letter: 'Letter', a4: 'A4', legal: 'Legal', a5: 'A5' }[page.size] || page.size} paper`);
+  const paper = page.size === 'custom' && page.width && page.height ? paperSizeName(page.width, page.height) : { letter: 'Letter', a4: 'A4', legal: 'Legal', a5: 'A5' }[page.size] || page.size;
+  if (paper) out.push(`${paper} paper`);
+  if (page.orientation) out.push(page.orientation);
   const m = page.margin;
   if (m) {
     const v = ['top', 'right', 'bottom', 'left'].map(k => m[k]);

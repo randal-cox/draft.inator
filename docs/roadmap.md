@@ -40,8 +40,7 @@ The audience and grammar decisions that hosts are waiting on.
 - [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
-- [ ] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). Today: Letter, A4, Legal, and
-      A5, upright only. It adds to the data contract.
+- [x] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). It adds to the data contract.
 
 ### 0.8 · "In and out"
 

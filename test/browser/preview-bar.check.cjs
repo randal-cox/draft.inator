@@ -111,7 +111,7 @@ const results = [];
     await paper.focus(); await p.keyboard.press('ArrowDown');
     const menu = p.locator('.di-row-menu'); assert.equal(await menu.getAttribute('aria-label'), 'Paper size');
     const labels = await menu.locator('[role=menuitemradio]').allInnerTexts();
-    assert.equal(labels.length, 5); assert.equal(labels[0], auto); assert.match(await menu.locator('[role=menuitemradio]').first().getAttribute('title'), /Letter in the US and Canada/); assert.equal(await menu.locator('[aria-checked=true]').count(), 1);
+    assert.equal(labels.length, 6); assert.equal(labels[5], 'Custom'); assert.equal(labels[0], auto); assert.match(await menu.locator('[role=menuitemradio]').first().getAttribute('title'), /Letter in the US and Canada/); assert.equal(await menu.locator('[aria-checked=true]').count(), 1);
     await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click();
     assert.equal(await paper.getAttribute('aria-label'), 'Paper size: A5'); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-paper-button')), true);
     await p.waitForFunction(() => /A5/.test(document.querySelector('.di-pages-count').textContent));

@@ -588,6 +588,12 @@ To change the paper, click its name (**Automatic (Letter) ▾**) in the bar over
 Automatic is your site's own paper, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries. **Margins…**,
 beside it, opens the margins in Document settings. Both are saved with the page.
 
+For a landscape page, or a paper of any size, go to **File → Document settings… → Page**. Choose **Portrait** or
+**Landscape**; the small page turns as you do. For your own size, choose **Custom** under **Paper size**, and type a width and
+a height with their units, such as `11in` and `13in`, or `28cm`. Each can be from 2 to 47 inches (50 to 1200 mm). If the
+width is more than the height, the page is landscape. The whole document has one paper and one orientation. When you
+print, choose the same paper in the print window if it doesn't follow by itself.
+
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
 **File → Document settings… → Page** (or click a header or footer on a page, or **Headers and footers…** in
 the bar over the pages). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
@@ -597,7 +603,7 @@ section, and how many the section has), `{title}`, `{date}`, and `{author}`. So 
 of 12"; the tab shows how it reads on page 2.
 
 The margins are the dashed lines on the small page: click one (the arrows show where) to set all four, with units
-(`20mm`, `0.75in`), or **Same on all sides**. Below the page: the paper size, **On the first page** (the same, no header,
+(`20mm`, `0.75in`), or **Same on all sides**. Below the page: **On the first page** (the same, no header,
 or blank), **Section first pages**, and, under **Page numbers**, the first number, the section numbering starts from,
 and whether it starts again at each section.
 

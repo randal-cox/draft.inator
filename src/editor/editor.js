@@ -4628,7 +4628,7 @@ export function mountEditor(root, options = {}) {
   // one is Save in that dialog with only the paper changed (saveDocument), so the same key, events, and layers.
   const PAPER_SIZE = SETTINGS.find(s => s.path === 'page.size');
   // Automatic says so, with the paper it gives here ("Automatic (Letter)"), so it never looks the same as choosing Letter.
-  const paperAuto = () => automaticPaper(settings => pageSetup({ ...printSettings(), settings }));
+  const paperAuto = () => automaticPaper(settings => pageSetup({ ...printSettings(), settings: { page: { ...settings.page, orientation: docSettings().page.orientation } } }));
   function showPaper() {
     const st = docState(), size = st.settings.page.size === 'auto' ? paperAuto() : pageSetup(printSettings()).size, fixed = !!fields && !st.article.readable;
     paperName.textContent = size;
@@ -4641,6 +4641,7 @@ export function mountEditor(root, options = {}) {
     openRowMenu(paperButton, PAPER_SIZE.label, PAPER_SIZE.choices.map(c => ({ label: c.value === 'auto' ? paperAuto() : c.label, about: c.value === 'auto' ? PAPER_SIZE.hint : '', checked: c.value === now, run: () => setPaper(c.value) })), last);
   }
   function setPaper(value) {
+    if (value === 'custom') { openDocDialog({ focus: 'page.size' }); return; }   // its width and height are typed there
     if (docDraft || value === docSettings().page.size) return;
     saveDocument(withSetting(fields ? docState().article.value : hostDoc, 'page.size', value));
     showPaper();
@@ -5038,7 +5039,9 @@ export function mountEditor(root, options = {}) {
         const before = fields ? readDocumentSettings(frontMatter).value : hostDoc;
         const next = structuredClone(before || {});
         const into = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === 'object' && !Array.isArray(v)) into(a[k] && typeof a[k] === 'object' ? a[k] : (a[k] = {}), v); else a[k] = v; } return a; };
-        into(next, { page });
+        // The file's paper is upright unless it says otherwise, also over a page that was landscape.
+        const upright = page.size && !page.orientation && docSettings().page.orientation === 'landscape' ? { orientation: 'portrait' } : {};
+        into(next, { page: { ...page, ...upright } });
         try { saveDocument(next); } catch { return ''; }
         captions.notes.page = null;
         return 'The file\'s page setup is now the page\'s: see Document settings, Page. Undo doesn\'t take settings back; change them there.';

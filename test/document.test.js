@@ -24,7 +24,7 @@ test('the built-in settings are today\'s behavior', () => {
     word_count: { body: true, headings: true, abstract: true, quotes: true, captions: false, tables: false, footnotes: false,
       references: false, citations: false, limit: 0, limits: { characters: 0, characters_no_spaces: 0, paragraphs: 0, pages: 0 },
       words_per_page: 500 },
-    page: { size: 'auto', margin: { top: '', right: '', bottom: '', left: '' }, header: { left: '', center: '', right: '{title}' },
+    page: { size: 'auto', width: '', height: '', orientation: 'portrait', margin: { top: '', right: '', bottom: '', left: '' }, header: { left: '', center: '', right: '{title}' },
       footer: { left: '', center: '{page}', right: '' }, first_page: 'no_header', section_first_page: 'same', numbering: { start: 1, from_section: 1, restart_at_sections: false } } });
   const names = documentNames(DEFAULTS);
   for (const k of ['eq', 'fig', 'tab']) assert.equal(names[k](3), REF_NAMES[k](3), `words.${k} reads as REF_NAMES did`);

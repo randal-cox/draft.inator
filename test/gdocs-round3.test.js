@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docxToMarkdown } from '../src/editor/docx.js';
 import { findSlotBlocks } from '../src/editor/pages.js';
+import { pageSetup } from '../src/editor/print.js';
 import { importNotes, describePage, presetFrom, proposeBoxes, applyBoxes, boxFor } from '../src/editor/import-review.js';
 import { maskEscaped, unmaskEscaped, leaveEdit, applyEdits, findHandTyped, planReplacement } from '../src/editor/importer.js';
 import { attributeComment } from '../src/editor/people.js';
@@ -68,6 +69,26 @@ test('a header drawn as a table of three cells, a first page without a header, a
   const plain = await one(p(r('Words.')));
   assert.deepEqual(plain.page, { size: 'letter', margin: { top: '1in', right: '1in', bottom: '1in', left: '1in' } });
   assert.equal(plain.markdown, 'Words.\n');
+});
+
+test('a landscape page and a paper of another size are kept; a section turned the other way is said', async () => {
+  const page = async (size, body = p(r('Words.'))) => { const res = await one(body, { last: sect({ size }) }); return { res, page: res.page }; };
+  const wide = await page([15840, 12240]);
+  assert.deepEqual([wide.page.size, wide.page.orientation, wide.page.width], ['letter', 'landscape', undefined]);
+  assert.match(describePage(wide.page), /^Letter paper; landscape; margins/);
+  assert.ok(!wide.res.notes.some(n => /landscape|portrait|paper size/.test(n)), wide.res.notes.join(' | '));
+  const odd = await page([15840, 18720]);
+  assert.deepEqual([odd.page.size, odd.page.width, odd.page.height, odd.page.orientation], ['custom', '11in', '13in', undefined]);
+  assert.match(describePage(odd.page), /^11 × 13 in paper; margins/);
+  const both = await page([18720, 15840]);
+  assert.deepEqual([both.page.width, both.page.height, both.page.orientation], ['13in', '11in', 'landscape']);
+  assert.equal(pageSetup({ settings: { page: both.page } }).size, '13 × 11 in');
+  const tiny = await page([1440, 1440]);
+  assert.equal(tiny.page.size, undefined);
+  assert.ok(tiny.res.notes.some(n => /^the paper size \(smaller or larger/.test(n)));
+  const mixed = await page([15840, 12240], p(r('One.'), { sect: sect({}) }) + p(r('Two.')));
+  assert.equal(mixed.page.orientation, undefined, 'the first section\'s page');
+  assert.ok(mixed.res.notes.some(n => /^the landscape pages of 1 section \(every page is portrait/.test(n)), mixed.res.notes.join(' | '));
 });
 
 test('centered and right-aligned paragraphs: align blocks, a run of the same side in one (Randal, 26 Dec 2026)', async () => {
