@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Column gaps and dividers** (Randal, 1 Jan 2027: "might as well do column gaps and dividers"). A section break with
+  columns can set the space between them and a line: in the Break dialog, **Gap between columns** (`1cm`, `8mm`,
+  `0.5in`) and **A line between the columns**; in the text, `{break section | columns:2 | gap:1cm | divider:yes}`. Web,
+  Pages, print, and a downloaded page draw them. Wide gaps are held back so the words keep at least half the width. Additive:
+  a break with neither is read, written, and drawn as before. A number alone is read in the writer's own units (`1` is 1 cm,
+  or 1 in in the US; over 3, millimeters or points), says so, and is written with its unit. The Break dialog is shorter:
+  menus two to a row, and **First page** and **What it writes** fold away. New pure `src/editor/column-style.js`; tests:
+  `test/breaks.test.js` and `test/browser/columns.check.cjs`. After Randal tried it: the line is a whole pixel on screen,
+  since Safari drew none on a page shown smaller than life on a high-resolution screen.
+- **Return works anywhere in a dialog** (Randal, 1 Jan 2027: "The save is highlighted but I cannot hit return"). It presses
+  the main button, Save here, also after a click on a checkbox or beside one, where Safari leaves the focus on the dialog.
+  Held down, or where the main button deletes, it does nothing. The ring round the whole dialog is gone. New
+  `src/editor/dialog-return.js`.
+
 ## 0.7.0 · 2027-01-01 · Who sees what
 
 **Upgrading:** search your pages and settings for British spellings first. `align:centre`, a box's `colour:`, and

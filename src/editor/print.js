@@ -19,6 +19,7 @@
 import { BOX_CSS, checkBoxOption } from './box.js';
 import { LINE_BREAK_CSS } from './spaces.js';
 import { figureWidthCSS } from './figure-width.js';
+import { columnStyleCSS } from './column-style.js';
 import { ALIGN_CSS } from './align.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
 
@@ -248,7 +249,7 @@ export function printCSS(o = {}) {
   const p = pageSetup(o);
   const m = p.margin;
   const face = SERIF.replace(/"/g, "'");
-  const values = [boxValueCSS(o.article), figureWidthCSS(o.article)].filter(Boolean).join('\n');
+  const values = [boxValueCSS(o.article), figureWidthCSS(o.article), columnStyleCSS(o.article)].filter(Boolean).join('\n');
   const { sections, named } = printSections(o);
   const pages = pageBoxCSS(o.settings, { setup: p, title: runningTitle(o), date: formatDate(o.date, o.locale), author: o.author || '',
     sections, named, pageNumbers: o.pageNumbers !== false, face });
@@ -286,6 +287,8 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
   out = out.replace(/<aside class="di-box\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
   // A figure's percentage width likewise (figure-width.js: data-di-fig-width stays, for figureWidthCSS).
   out = out.replace(/<figure\b[^>]*\sdata-di-fig-width="[^"]*"[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
+  // And a gap between columns (column-style.js: data-di-column-gap stays, for columnStyleCSS).
+  out = out.replace(/<div class="di-columns\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
   out = out.replace(/\s(?:role="button"|aria-haspopup="[^"]*"|aria-expanded="[^"]*"|tabindex="-?\d+")/g, '');
   // Footnotes (markdown-extras.js): <div class="footnote">\n<hr>\n<ol>…</ol>\n</div>, at the very end.
   const notes = /<div class="footnote">\s*<hr>\s*(<ol>[\s\S]*?<\/ol>)\s*<\/div>/.exec(out);

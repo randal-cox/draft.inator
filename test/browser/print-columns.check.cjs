@@ -19,7 +19,7 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
   const set = async (text, view) => { await page.evaluate(([t, v]) => { window.draftEditor.text = t; window.draftEditor.pageView = v; }, [text, view]); await page.waitForTimeout(1500); };
   // Safari prints CSS columns as one, so Print sets them as real ones (print-columns.js). Playwright can't print from
   // WebKit: what is checked is the print frame, and that every character is where the columns on screen had it.
-  const PRINTS = { paragraphs: 'columns:2}\n\n' + Array(4).fill(WORDS).join('\n\n'), three: 'columns:3}\n\n' + Array(5).fill(WORDS).join('\n\n'),
+  const PRINTS = { paragraphs: 'columns:2 | gap:1cm | divider:yes}\n\n' + Array(4).fill(WORDS).join('\n\n'), three: 'columns:3}\n\n' + Array(5).fill(WORDS).join('\n\n'),
     lists: 'columns:2}\n\n' + [1, 2, 3, 4, 5, 6].map(i => `${i}. ${WORDS.slice(0, 400)}`).join('\n'), box: `columns:2}\n\n${WORDS}\n\n{box note | title:"Kept"}\n${WORDS}\n\n${WORDS}\n{box end}\n\n${WORDS}`,
     breaks: `columns:2}\n\n${WORDS}\n\n{break column}\n\n## Next\n\n${WORDS}` };
   for (const view of ['web', 'pages']) await check(`Print from ${view}: real columns on as many pages as it takes, nothing cut off, every word where the columns had it`, async () => {

@@ -270,19 +270,6 @@ async function check(name, fn) {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'radio-keyboard.png') });
     await page.keyboard.press('Escape');
     await lineDlg.waitFor({ state: 'detached' });
-    // The Break dialog (the screenshot's): a page break's chip, a radio clicked.
-    await setText('One.\n\n{break page}\n\nTwo.');
-    await page.locator('.di-tidy-host .di-tidy-chip').first().click();
-    const brk = page.locator('dialog.di-break-dialog');
-    await brk.waitFor();
-    const col = brk.locator('input[type=radio][value=column]');
-    await page.mouse.click(...await col.boundingBox().then(b => [b.x + b.width / 2, b.y + b.height / 2]));
-    r = await ring(col);
-    assert.ok(!r.on && r.shadow === 'none', `Break dialog, mouse: ${JSON.stringify(r)}`);
-    await page.keyboard.press('ArrowDown');
-    r = await ring(brk.locator('input[type=radio][value=section]'));
-    assert.ok(r.on && r.radius === '50%', `Break dialog, keyboard: ${JSON.stringify(r)}`);
-    await page.keyboard.press('Escape');
   });
 
   await check('with the markers shown as written, the same stretches are marked', async () => {
