@@ -7,7 +7,10 @@
 //   noteNode(bridge, thread, options)  one thread as a note.
 //   shownIds(root)                     the threads whose words are highlighted in `root`, in order, each with its first
 //                                      mark: what a copy hides (comments, a passage) has no mark, so it has no note.
-//   notePages(doc, sheets, …)          printed pages with their notes: the page made smaller, its notes at the right,
+//   frameSheets(sheets, share)         drawn pages made smaller inside their own paper, with room for notes at the right
+//                                      (Randal, 1 Jan 2027: as Word does), and unframeSheets, which puts them back.
+//   linePath(…), linesNode(doc)        the line from a comment's words to its note.
+//   notePages(into, bridge, thread)    printed pages with their notes: the page made smaller, its notes at the right,
 //                                      and what doesn't fit on a page of its own after it.
 //
 // Nothing here changes the text. Plain browser JavaScript, no inline handlers, no style attributes (positions are set
@@ -45,10 +48,10 @@ export function shownIds(root) {
  * has every word and no button.
  */
 export function noteNode(bridge, t, { full = false, number = null } = {}) {
-  const { el } = bridge, all = t.messages, some = full || all.length < 4 ? all : [all[0], null, all.at(-1)];
+  const { el } = bridge, all = t.messages, some = full || all.length < 3 ? all : [all[0], null, all.at(-1)];
   const message = m => (m ? el('div', { class: 'di-note-message' }, [
     el('p', { class: 'di-note-who' }, [authorNode(bridge, m.by || 'Someone', m.actor), el('time', { datetime: m.at || '', text: whenText(m.at) })]),
-    el('div', { class: 'di-note-text' }, messageNodes(m.text))]) : el('p', { class: 'di-note-more', text: `${all.length - 2} more replies` }));
+    el('div', { class: 'di-note-text' }, messageNodes(m.text))]) : el('p', { class: 'di-note-more', text: `${all.length - 2} more ${all.length === 3 ? 'reply' : 'replies'}` }));
   const by = all[0]?.by || 'someone';
   const state = [t.urgent && t.open && 'Urgent', !t.open && `Resolved${t.resolved?.by ? ` by ${t.resolved.by}` : ''}`].filter(Boolean).join(' · ');
   return el('div', { class: 'di-margin-note' + (t.urgent && t.open ? ' di-note-urgent' : '') + (t.open ? '' : ' di-note-resolved'), role: 'group', 'aria-label': `Comment by ${by}`, 'data-di-comment': t.id }, [
@@ -59,16 +62,61 @@ export function noteNode(bridge, t, { full = false, number = null } = {}) {
   ].filter(Boolean));
 }
 
-// On paper the page is this much of its size, and its notes have the rest.
-const SCALE = 0.74;
+/** On paper, how much of the page's width its notes have. On the screen it may be more, so they stay readable. */
+export const NOTES_SHARE = 0.27;
+// Around the smaller page, as a part of the paper's width.
+const EDGE = 0.015;
+
+/** Put each .di-sheet in `into` inside paper of its own size (.di-noted), made smaller to leave `share` of the width. */
+export function frameSheets(into, share = NOTES_SHARE) {
+  const scale = 1 - share - EDGE;
+  for (const sheet of into.querySelectorAll('.di-sheet')) {
+    let paper = sheet.parentElement;
+    if (!paper.classList.contains('di-noted')) { paper = into.ownerDocument.createElement('div'); paper.className = 'di-noted'; sheet.replaceWith(paper); paper.append(sheet); }
+    paper.style.setProperty('--di-noted-scale', String(scale));
+  }
+  return scale;
+}
+/** The pages as they were before frameSheets. */
+export function unframeSheets(into) { for (const paper of into.querySelectorAll('.di-noted')) paper.replaceWith(paper.querySelector('.di-sheet')); }
+
+/** The framed pages' look, on the screen and on paper: `setup` is the page's (pageSetup). */
+export const notedCSS = setup => `
+.di-noted { position: relative; box-sizing: border-box; flex: none; width: ${setup.width}; height: ${setup.height}; background: #fff; color-scheme: light; box-shadow: 0 1px 3px rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.08); }
+.di-noted > .di-sheet { position: absolute; left: ${EDGE * 100}%; top: 14px; transform: scale(var(--di-noted-scale)); transform-origin: 0 0; box-shadow: none; outline: 2.5px solid #9a9a9a; }
+`;
+
+/**
+ * The line from a comment's words to its note: along under the words' line to the page's edge, then across to the note.
+ * @param {{ x: number, y: number }} from  Where the words end, at the foot of their line.
+ * @param {number} edge  The page's right edge.
+ * @param {{ x: number, y: number }} to  The note's left edge, level with its first line.
+ */
+export const linePath = (from, edge, to) => `M${[from.x, from.y, Math.max(from.x, edge), from.y, to.x, to.y].map(n => Math.round(n * 10) / 10).join(' ')}`;
+const SVG = 'http://www.w3.org/2000/svg';
+/** An empty drawing for the lines: decoration, since each note says whose comment it is. */
+export function linesNode(doc) {
+  const svg = doc.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'di-note-lines'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  return svg;
+}
+/** Draw `lines` ([{ id, d }]) in `svg`, one path each, keeping the paths already there. */
+export function drawLines(svg, lines) {
+  while (svg.childElementCount > lines.length) svg.lastElementChild.remove();
+  lines.forEach(({ id, d, urgent }, i) => {
+    const path = svg.children[i] || svg.appendChild(svg.ownerDocument.createElementNS(SVG, 'path'));
+    path.setAttribute('d', d); path.setAttribute('data-di-comment', id); path.classList.toggle('di-note-urgent', !!urgent);
+  });
+}
 
 /** The look on paper: `setup` is the page's (pageSetup). The colors are fixed: paper is white in a dark theme too. */
-export const notePrintCSS = setup => `
-.di-noted { position: relative; box-sizing: border-box; width: ${setup.width}; height: calc(${setup.height} - 1px); overflow: hidden; break-after: page; }
+export const notePrintCSS = setup => notedCSS(setup) + `
+.di-noted { height: calc(${setup.height} - 1px); overflow: hidden; break-after: page; box-shadow: none; }
 .di-noted:last-child, .di-noted-more:last-child { break-after: auto; }
-.di-noted .di-sheet { position: absolute; left: 0; top: 0; height: ${setup.height} !important; break-after: auto !important; box-shadow: none; transform: scale(${SCALE}); transform-origin: 0 0; }
-.di-noted-line { position: absolute; left: ${SCALE * 100}%; top: 8mm; bottom: 8mm; border-left: .3mm solid #bbb; }
-.di-noted-side { position: absolute; left: calc(${SCALE * 100}% + 3mm); right: 7mm; top: 0; height: 100%; }
+.di-noted .di-sheet { top: calc((1 - var(--di-noted-scale)) * 50%); height: ${setup.height} !important; break-after: auto !important; outline: .3mm solid #888; }
+.di-note-lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.di-note-lines path { fill: none; stroke: #8a6100; stroke-width: 1; stroke-dasharray: 3 2; }
+.di-noted-side { position: absolute; left: calc(${(1 - NOTES_SHARE) * 100}% + 4mm); right: 6mm; top: 0; height: 100%; }
 .di-noted-side > .di-margin-note { position: absolute; left: 0; right: 0; }
 .di-noted-more { box-sizing: border-box; width: ${setup.width}; padding: 18mm; break-after: page; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .di-noted-more h2 { margin: 0 0 5mm; font: 600 12pt/1.3 system-ui, sans-serif; color: #000; }
@@ -96,18 +144,19 @@ export function notePages(into, bridge, thread) {
   const doc = into.ownerDocument, done = new Set();
   const make = (tag, props = {}, kids = []) => doc.importNode(bridge.el(tag, props, kids), true);
   let number = 0;
+  frameSheets(into);
   for (const [i, sheet] of [...into.querySelectorAll('.di-sheet')].entries()) {
     for (const m of sheet.querySelectorAll('.di-comment-mark, .di-comment-point')) for (const a of ['tabindex', 'role', 'aria-label']) m.removeAttribute(a);
-    const page = make('div', { class: 'di-noted' }), side = make('div', { class: 'di-noted-side' });
-    sheet.replaceWith(page);
-    page.append(sheet, make('div', { class: 'di-noted-line' }), side);
+    const page = sheet.parentElement, side = make('div', { class: 'di-noted-side' }), lines = linesNode(doc);
+    page.append(lines, side);
     const here = shownIds(sheet).filter(({ id }) => !done.has(id) && thread(id)), box = page.getBoundingClientRect();
     const notes = here.map(({ id, mark }) => {
       done.add(id);
       mark.dataset.diNote = String(++number);
       const node = doc.importNode(noteNode(bridge, thread(id), { full: true, number }), true);
       side.append(node);
-      return { node, at: (mark.getClientRects()[0] || mark.getBoundingClientRect()).top - box.top, height: node.getBoundingClientRect().height };
+      const first = mark.getClientRects()[0] || mark.getBoundingClientRect();
+      return { id, node, at: first.top - box.top, from: { x: first.right - box.left, y: first.bottom - box.top }, height: node.getBoundingClientRect().height };
     });
     // As many as the page has room for, in order; the rest on a page of their own after it, whole.
     const top = 30, bottom = box.height - 30, gap = 10;
@@ -115,6 +164,8 @@ export function notePages(into, bridge, thread) {
     while (fit < notes.length && used + notes[fit].height <= bottom - top) used += notes[fit++].height + gap;
     const tops = stackNotes(notes.slice(0, fit), { gap, top, bottom });
     notes.slice(0, fit).forEach((n, k) => n.node.style.setProperty('top', `${tops[k]}px`));
+    const edge = sheet.getBoundingClientRect().right - box.left, left = side.getBoundingClientRect().left - box.left;
+    drawLines(lines, notes.slice(0, fit).map((n, k) => ({ id: n.id, d: linePath(n.from, edge, { x: left - 3, y: tops[k] + 7 }) })));
     if (fit < notes.length) page.after(make('div', { class: 'di-noted-more' }, [bridge.el('h2', { text: `Comments on page ${sheet.dataset.page || i + 1}, continued` })])), page.nextSibling.append(...notes.slice(fit).map(n => n.node));
   }
   return done.size;

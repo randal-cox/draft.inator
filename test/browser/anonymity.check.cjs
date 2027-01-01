@@ -181,12 +181,12 @@ async function check(name, fn) {
     await p.close();
   });
 
-  await check('Headers and footers… is in the preview’s bar in Pages, and not in a web page’s; it opens its settings', async () => {
+  await check('Page… is in the preview’s bar, in Print and in Web, where the rest of the bar stays put; it opens its settings', async () => {
     const p = await open(null, '?sample=pages');
     assert.equal(await p.locator('.di-pages-bar').getByText('Headers and footers…').count(), 0);
-    const link = p.locator('.di-preview-bar').getByRole('button', { name: 'Headers and footers…' });
+    const link = p.locator('.di-preview-bar').getByRole('button', { name: 'Page', exact: true });
     assert.equal(await link.isVisible(), true);
-    await p.locator('.di-preview-bar [data-cmd="pages"]').click(); assert.equal(await link.isVisible(), false);
+    await p.locator('.di-preview-bar [data-cmd="pages"]').click(); assert.equal(await link.isVisible(), true);
     await p.locator('.di-preview-bar [data-cmd="pages"]').click(); await link.click();
     await p.locator('dialog[open]').waitFor();
     await p.close();

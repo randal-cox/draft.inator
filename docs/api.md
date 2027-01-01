@@ -53,7 +53,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `previewClass` | `string` | Extra class on the preview (`di-article` is always there) |
 | `fullWindow` | `boolean` | No frame, `height: 100%` |
 | `layout` | `'split' \| 'stacked' \| 'write' \| 'preview'` | First arrangement; a choice remembered under `storageKey` wins |
-| `pageView` | `{ default?: 'web' \| 'pages', offer?: ['web', 'pages'] }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Pages; [Pages layout](editor.md#pages-layout)). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Pages); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
+| `pageView` | `{ default?: 'web' \| 'pages' \| 'annotated', offer?: ['web', 'pages'], annotated?: boolean }` | View → Layout: the preview flowing as a site shows it (Web), or as pages of the paper's size with headers and footers, as it prints (Print; [Pages layout](editor.md#pages-layout)), or those pages smaller with their comments beside them (Annotated, which comes with `'pages'` where comments are on; `annotated: false` leaves it out). The app decides which it starts with and which it offers (a CMS: Web; a paper app such as docs.inator: Print); the writer can switch while the page is open. Never saved in the page. One offered alone leaves Layout out of the View menu. Default `{ default: 'web', offer: ['web', 'pages'] }`. (Not `layout`, which is the first arrangement) |
 | `layouts` | `string[]` of those ids | The arrangements View → Arrangement offers (`resolveLayouts`); one alone leaves Arrangement out, and `setLayout` keeps to them, as do the arrangement keys. Default: all four |
 | `status` | `false` or `{ words?, citations?, figures?, comments?, problems?, grammarly?, kept? }` (each `true` or `false`) | The status line (`resolveStatus`): `false` hides it (its announcements still reach screen readers); an object turns items on or off, the rest at their defaults. All are on by default except `kept` ("Draft kept in this browser"), which is off where the host owns saving (`file: { save: false }`, or a versions store of the host's own): the draft is still kept under `storageKey`, only not said. Under about 500 px wide the line shows the word count, with the rest on hover or with its … button ([writers.md](writers.md#the-status-line)) |
 | `zoomKeys` | `boolean` | `false` leaves ⌘+ (⌘=), ⌘−, and ⌘0 (Ctrl elsewhere) to the browser's page zoom everywhere; View → Zoom ▸ still zooms the panes. By default the editor takes them only while focus is inside it, for the pane with focus (or under the pointer); anywhere else on the page they stay the browser's. Default `true` |
@@ -107,7 +107,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `handTyped` | `{ count, examples }`: author–date citations typed by hand |
 | `focus()` | Focus the text pane |
 | `requestClose()` | Next version, with `file.close`: close as Escape and the head's Close do in a dialog (at once when nothing is unsaved, else the question: Keep editing, Discard changes, Done), for a host's own close button or its dialog's `cancel` event. Without `file.close`, nothing |
-| `pageView` | Get or set View → Layout: `'web'` or `'pages'` (only one the `pageView` option offers) |
+| `pageView` | Get or set View → Layout: `'web'`, `'pages'`, or `'annotated'` (only one the `pageView` option offers) |
 | `setLayout(id)` | Change the arrangement (only to one `layouts` offers; another id keeps the current one) |
 | `print()` | File → Print…: the article on paper, printed from a frame of its own (or your `file.print` function). In Pages layout, or when the document has headers, footers, or numbering of its own, it prints the drawn pages ([Pages layout](editor.md#pages-layout)) |
 | `printHTML()` | Resolves to the paper document File → Print… prints, with its stylesheet inlined: for a host that makes PDFs |
@@ -669,7 +669,7 @@ alike.
 
 ### comment-notes.js
 
-Comments beside the page (View → Show comments beside the page), and File → Print with comments….
+Annotated (View → Layout): comments beside each page, with a line to their words; and the same on paper.
 
 | Export | What it does |
 |---|---|
@@ -677,7 +677,9 @@ Comments beside the page (View → Show comments beside the page), and File → 
 | `shownIds(root)` | The threads whose words are highlighted in `root`: `[{ id, mark }]`, in the order of the page. What a copy hides has no highlight, so it has no note |
 | `noteNode(bridge, thread, { full, number })` | A thread as a note. On the screen, a long thread is shortened and has a Reply button; `full` has every word and no button |
 | `notePages(into, bridge, thread)` | Puts notes beside printed pages, each numbered as its words are, with what doesn't fit on a page of its own after it. Returns how many threads are on the paper |
-| `notePrintCSS(setup)` | Their look on paper |
+| `frameSheets(into, share)`, `unframeSheets(into)`, `NOTES_SHARE` | Put each `.di-sheet` in `into` on paper of its own size (`.di-noted`), made smaller to leave `share` of the width for notes (`NOTES_SHARE` by default), and put them back |
+| `linePath(from, edge, to)`, `linesNode(doc)`, `drawLines(svg, lines)` | The line from a comment's words to its note (an SVG path: along under the words to the page's edge, then across); the drawing for them, hidden from screen readers; and the lines put in it, `[{ id, d, urgent }]` |
+| `notedCSS(setup)`, `notePrintCSS(setup)` | The framed pages' look, and the notes' look on paper |
 
 ### people.js
 

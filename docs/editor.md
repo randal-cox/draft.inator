@@ -303,12 +303,12 @@ PDF this way and checks its pages, captions, and equation numbers.
 
 ## Pages layout
 
-View → Layout → **Pages** shows the preview as pages of the paper's size, as they print: the print stylesheet, the
+View → Layout → **Print** (called Pages until 0.7, and still `'pages'` in code) shows the preview as pages of the paper's size, as they print: the print stylesheet, the
 document's paper and margins, and its six header and footer slots, with page and column breaks, sections (on a new
 page, continuous, or on an odd or even page, with a blank page between when needed), and sections in columns. **Web**
 is the preview as before, flowing as a site shows it. Which one the editor starts with, and which it offers, is the
-app's choice, not the document's: `pageView: { default: 'web' | 'pages', offer: ['web', 'pages'] }` (a CMS: Web; a
-paper app such as docs.inator: Pages). The writer can switch; it's never saved in the page. `editor.pageView` reads and
+app's choice, not the document's: `pageView: { default: 'web' | 'pages' | 'annotated', offer: ['web', 'pages'] }` (a CMS: Web; a
+paper app such as docs.inator: Print). The writer can switch; it's never saved in the page. `editor.pageView` reads and
 sets it.
 
 Browsers don't show CSS paged media on screen, so `src/editor/paginate.js` lays the paper article into page boxes
@@ -327,7 +327,7 @@ right part, which is marked briefly; when that line is already in view (a whole 
 scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
 A line above the pages says how many there are, the paper, and the sections. In the [preview's bar](#the-previews-bar),
-a menu sets the paper, and **Margins…** and **Headers and footers…** open Document settings at the Page tab; clicking a
+**Page…** opens Document settings at the Page tab; clicking a
 header or footer on a page opens the tab at that slot, for that page's section. The Page tab chooses headers, footers,
 and margins on a small page, to scale, and reveals the chosen one's editor beside it; **Edit for this section in the
 text** goes to (or writes) the section's block, for anything richer than text and tokens: a block whose first line
@@ -336,7 +336,17 @@ writes a block at the cursor. A section break's `first_page:` (`same`, `no_heade
 "Section first pages" say what each section's first page carries. See [document settings,
 "Page"](document-settings.md#page).
 
-**Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
+**Annotated** (Randal, 1 Jan 2027: "Print, Web, Annotated … mostly for printing or just getting a big picture view") is
+the same pages, each made smaller on paper of its own size (`frameSheets` in `comment-notes.js`), bordered, with its
+comments in the margin that leaves and a line from each to its words. The notes and lines stand over the preview's pane,
+so they are in no export. In a small preview the notes take more of the paper, so they can be read; a page with more
+notes than it holds has longer paper on the screen, and on paper what doesn't fit follows on a page of its own. It comes
+with Print wherever comments are on; `pageView: { annotated: false }` leaves it out. **Print shows no comments at all,**
+since it is the page as it prints, and **Web** highlights them (View → Show comments in preview) and shows one while its
+words are pointed at or focused (WCAG 1.4.13: it can be moved onto, and Escape puts it away). Printing from Annotated
+prints it as it looks; every other view prints without comments.
+
+**Print uses the drawn pages** when the layout is Print or Annotated, and whenever the document's headers, footers, or numbering
 are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
 of paper (`@page { margin: 0 }`), so Firefox and Safari, which draw no CSS margin boxes, print the same headers and
 footers, and restarts and section counts work. Otherwise it prints as before (above). `file: { print: { pages: false
@@ -650,13 +660,10 @@ page and stays put as the page scrolls. In order, it holds:
 - the [preview control](#access-conditions-and-the-preview-control) (**Previewing: …**), when the page has something for
   it, and beside it the marks about the copies ("⚠ 12 to check"), seen without opening it (`.di-access-marks`, where any
   later mark goes);
-- in Pages, the page's own controls (`.di-pages-tools`), for a host whose Document settings are the editor's: the paper
-  (**Automatic (Letter) ▾**, or **A5 ▾** once chosen), a menu of that dialog's own choices for Paper size, where choosing one is the dialog's Save with only
-  `page.size` changed; and **Margins…** and **Headers and footers…**, which open the dialog at those places on its small
-  page. Side by side they have a line of their own, so turning Pages on moves no button;
-- at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Pages and Show
-  comments in preview, with a Zoom for the preview. The text's Zoom stays over the text.
-  In Pages, which always fit the preview's width, the preview's Zoom is grayed out.
+- at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Web, Print, and
+  Annotated; Page…; Show comments in preview; and a Zoom for the preview. Every one has an icon. The text's Zoom stays over the text.
+  Print and Annotated always fit the preview's width, so there the preview's Zoom is grayed out; so is Show comments in
+  preview, which is Web's alone.
 
 Those buttons are still the view row's: Customize toolbar… chooses and orders them there, `toolbarRows: { view: false }`
 leaves them out, and Show toolbar hides them (the preview control and the page's controls stay). Side by side, the bar and
@@ -681,7 +688,7 @@ without you constantly having to repair it?"). Each command is defined once, and
   name in a menu, `button` a shorter one for its button ("Cross-ref"), `glyph` what a button shows instead of its icon
   (B, x²), `key` its shortcut (a letter with ⌘ or Ctrl: the menus show it, the tooltips say it, and the text box
   listens for it), `needs` what must be loaded for it to be there at all (`math`, `figure`, `cite`, and for View
-`tidy`, `comments`, `arrangement` (more than one offered), `pageViews` (Web and Pages both offered), `palette`),
+`tidy`, `comments`, `arrangement` (more than one offered), `pageViews` (Web and Print both offered), `annotated`, `pageSettings` (Print offered, and Document settings the editor's own), `palette`),
 `toggle` a button that is on or off (`aria-pressed`, its menu item a checkbox kept the same), and `view` a View
 command (its key is read where the editor reads it, never as a letter in the text), and `preview` a button that acts on
 the preview alone, drawn in [the preview's bar](#the-previews-bar). Its icon is
@@ -705,9 +712,9 @@ the preview alone, drawn in [the preview's bar](#the-previews-bar). Its icon is
 automatically. But allowing the user to edit this."). The View menu is drawn from the `view` family like Format and
 Insert (`menuFrom('view', …)`), so every View command is in `LAYOUT.view`, and each that makes sense as a button is
 `on` the row by default: Arrangement (a menu button: the host's arrangements, the current one checked, and the toggle)
-and Pages (a toggle, where Web and Pages are both offered; the menu's Layout ▸ holds Web and Pages) | Zoom | Focus mode |
+and Web, Print, and Annotated (one pressed, where more than one is offered; the menu's Layout ▸ holds them) | Page… | Zoom | Focus mode |
 Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize toolbar. The
-menu's only, on purpose: Show comments beside the page (the row is full enough), Show toolbar (a button hiding the buttons would hide itself), Grammarly (shown only once its
+menu's only, on purpose: Show toolbar (a button hiding the buttons would hide itself), Grammarly (shown only once its
 extension is seen), and Zoom's own steps. Customize toolbar… is at the View menu's top level, not in a submenu (Randal
 looked for it in View and didn't see it under Toolbar ▸), so the palette finds it as "View › Customize toolbar…", and
 it is the view row's last button (on by default; a writer can hide it, and the menu still has it). Arrangement ▸ and Layout ▸ in the menu are drawn by editor.js

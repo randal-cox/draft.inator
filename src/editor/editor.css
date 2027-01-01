@@ -128,10 +128,6 @@
 .di-preview-bar { position: relative; z-index: 3; flex: none; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem;
   padding: .3rem .9rem; border-bottom: 1px solid var(--di-line); background: var(--di-bg); font: 400 15px/1.5 var(--di-sans); }
 .di-preview-bar[hidden], .di-preview-bar > [hidden] { display: none; }
-.di-pages-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .25rem; min-width: 0; }
-.di-editor .di-pages-tools > button { display: inline-flex; align-items: center; gap: .25rem; padding: .25rem .5rem; }
-.di-editor .di-pages-tools > .di-paper-button { padding-right: .3rem; }
-.di-editor .di-pages-tools > .di-paper-button[aria-expanded="true"] { border-color: var(--di-accent); }
 .di-preview-bar > .di-preview-tools { flex: 0 1 auto; min-width: 0; margin: 0 0 0 auto; padding: 0; }
 @media print { .di-preview-bar { display: none !important; } }
 .di-row { overflow: hidden; margin-left: .5rem; padding: .2rem .9rem .2rem 0; }
@@ -205,7 +201,6 @@
   .di-editor[data-layout="split"] .di-panes > :not(.di-side) { grid-row: 3 / 5; }
 }
 
-.di-editor[data-layout="split"] .di-pages-tools { flex: 1 0 100%; }
 /* Side by side: the two bars are one row, as tall as the taller of them, so they end on the same line however many lines
    the buttons wrap to, and the two panes are the row below. The rows' own height counts only as far as the text keeps its
    room (they scroll); the preview's bar always shows whole. Without its bar, a pane takes both rows. */
@@ -1997,11 +1992,16 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-pages { overflow: hidden; background: color-mix(in srgb, var(--di-line) 35%, var(--di-bg)); border-radius: 6px; }
 .di-editor[data-page-view="pages"] .di-read { background: color-mix(in srgb, var(--di-line) 35%, var(--di-bg)); }
 
-/* Comments beside the page (comment-notes.js): a column at the right of the preview, each note level with its words. */
+/* Annotated (comment-notes.js): notes on the page's own paper, each level with its words; and, in Web, the comment pointed at. */
 .di-read { position: relative; }
-.di-read.di-noted-pane { padding-right: calc(clamp(11rem, 27%, 17rem) + 1.75rem); }
-.di-margin-notes { position: absolute; top: 0; width: clamp(11rem, 27%, 17rem); font: .8125rem/1.45 var(--di-sans); color: var(--di-ink); }
+.di-margin-notes { position: absolute; top: 0; font: .8125rem/1.45 var(--di-sans); color: var(--di-ink); }
 .di-margin-notes[hidden] { display: none; }
+/* The paper is white in a dark theme too, so what stands on it is colored for white. */
+.di-note-lines { position: absolute; left: 0; top: 0; width: 100%; height: 1px; overflow: visible; pointer-events: none; }
+.di-note-lines.di-lines-off { display: none; }
+.di-note-lines path { fill: none; stroke: #8a6100; stroke-width: 1; stroke-dasharray: 4 3; opacity: .7; }
+.di-note-lines path.di-note-urgent { stroke: #b3261e; }
+.di-note-lines path.di-comment-on { stroke-width: 2; stroke-dasharray: none; opacity: 1; }
 .di-margin-note { position: absolute; left: 0; right: 0; box-sizing: border-box; padding: .55rem .7rem .4rem; background: var(--di-surface); border: 1px solid var(--di-line); border-left: 3px solid var(--di-comment-line);
   border-radius: 6px; overflow-wrap: anywhere; cursor: pointer; }
 .di-margin-note.di-comment-on, .di-margin-note:hover { border-color: var(--di-comment-line); box-shadow: 0 2px 10px rgb(0 0 0 / .16); z-index: 1; }
@@ -2009,7 +2009,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-margin-note .di-note-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; margin-bottom: .15rem; }
 .di-margin-note .di-note-who time, .di-margin-note .di-note-more { color: var(--di-muted); font-size: .75rem; }
 .di-margin-note .di-comment-who { display: inline-flex; align-items: center; gap: .4rem; }
-.di-margin-note .di-note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden; }
+.di-margin-note .di-note-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .di-margin-note .di-note-text p + p { margin-top: .35rem; }
 .di-margin-note .di-note-text a { color: var(--di-accent); }
 .di-margin-note :is(.di-note-message, .di-note-more) + :is(.di-note-message, .di-note-more) { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--di-line); }
@@ -2018,7 +2018,16 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-margin-note.di-note-urgent .di-note-state { color: var(--di-danger); }
 .di-margin-note .di-note-reply { min-height: 1.75rem; padding: .1rem 0; font-size: .8125rem; }
 .di-article mark.di-comment-mark.di-comment-on:not(.di-comment-quiet) { background: color-mix(in srgb, var(--di-comment-line) 40%, transparent); }
-@media print { .di-margin-notes { display: none !important; } .di-read.di-noted-pane { padding-right: 0; } }
+.di-hover-note { left: 0; right: auto; z-index: 6; width: min(20rem, calc(100% - 1rem)); max-height: 16rem; overflow: auto; font: .8125rem/1.45 var(--di-sans); color: var(--di-ink); box-shadow: 0 4px 18px rgb(0 0 0 / .22); }
+.di-hover-note[hidden] { display: none; }
+.di-margin-notes { font-size: .75rem; line-height: 1.4; }
+.di-margin-notes .di-margin-note { padding: .35rem .5rem .2rem; }
+.di-margin-notes .di-avatar { width: 1.15rem; height: 1.15rem; font-size: .5rem; }
+.di-margin-notes .di-margin-note .di-note-who time, .di-margin-notes .di-margin-note .di-note-more, .di-margin-notes .di-margin-note .di-note-state { font-size: .6875rem; }
+.di-margin-notes .di-margin-note :is(.di-note-message, .di-note-more) + :is(.di-note-message, .di-note-more) { margin-top: .25rem; padding-top: .25rem; }
+.di-margin-notes .di-margin-note .di-note-reply { min-height: 1.5rem; font-size: .75rem; }
+.di-hover-note .di-note-text { -webkit-line-clamp: none; display: block; }
+@media print { .di-margin-notes, .di-note-lines, .di-hover-note { display: none !important; } }
 
 /* ---------- Document settings: the Page tab (page-settings.js) ----------
    The headers and footers are chosen on a small page, six buttons where they print; the one chosen opens its editor

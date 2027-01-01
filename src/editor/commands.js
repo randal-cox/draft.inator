@@ -98,9 +98,15 @@ export const COMMAND_DEFS = Object.freeze([
   // focusKey; the palette's ⌘/; the arrangements' ⌥⌘1…), never as letters in the text (`view`).
   // Arrangement: in the row a menu button with the host's arrangements and the toggle (⌘\); in the menu, Arrangement ▸.
   { id: 'arrangement', label: 'Arrangement', menuButton: true, needs: 'arrangement', view: true, title: 'Arrangement: the text and the preview side by side, stacked, or one alone' },
-  // Layout ▸ (Web, Pages) in the menu; in the row, Pages, on or off.
+  // Layout ▸ (Web, Print, Annotated) in the menu; in the row, one button each, the one in view pressed (Randal, 1 Jan
+  // 2027: "So are we converging on these views? Print, Web, Annotated"). `pages` keeps its id from when it was alone.
   { id: 'page-layout', label: 'Layout', menuOnly: true, needs: 'pageViews', view: true },
-  { id: 'pages', label: 'Pages view', toggle: true, needs: 'pageViews', view: true, preview: true, title: 'Pages: the preview as it prints (off: as a web page)' },
+  { id: 'web', label: 'Web view', toggle: true, needs: 'pageViews', view: true, preview: true, title: 'Web: the page flowing, as a site shows it' },
+  { id: 'pages', label: 'Print view', toggle: true, needs: 'pageViews', view: true, preview: true, title: 'Print: the pages as they print' },
+  { id: 'annotated', label: 'Annotated view', toggle: true, needs: 'annotated', view: true, preview: true, title: 'Annotated: the pages made smaller, with their comments beside them' },
+  // Page: the paper, margins, headers, and footers, in Document settings (Randal, 1 Jan 2027: one button, as the
+  // settings have one tab).
+  { id: 'page-settings', label: 'Page…', needs: 'pageSettings', view: true, preview: true, title: 'Page: the paper, margins, headers, and footers, in Document settings' },
   // Zoom: one choice in the row's layout, drawn as two menu buttons, one over each pane, showing its size; the menu is
   // Zoom in, Zoom out, 80% to 200%, and Actual size. In the menu, Zoom ▸.
   { id: 'zoom', label: 'Zoom', menuButton: true, view: true, title: 'Zoom the text, and the preview: a button over each' },
@@ -120,9 +126,7 @@ export const COMMAND_DEFS = Object.freeze([
   { id: 'show-resolved', label: 'Show resolved comments', check: true, toggle: true, needs: 'comments', view: true,
     title: 'Show resolved comments' },
   { id: 'preview-comments', label: 'Show comments in preview', check: true, toggle: true, needs: 'comments', view: true, preview: true,
-    title: 'Show comments in the preview (off: the preview reads clean)' },
-  // Comments beside the page (comment-notes.js): the menu's and the palette's only, so the rows stay as they were.
-  { id: 'comments-beside', label: 'Show comments beside the page', check: true, menuOnly: true, needs: 'comments', view: true, preview: true },
+    title: 'Show comments in the Web preview (off: it reads clean)' },
   { id: 'plain', label: 'Plain: just the text', view: true, title: 'Plain: just the text (Escape leaves)' },
   { id: 'proofread', label: 'Proofread: just the prose', view: true, title: 'Proofread: just the prose, for a grammar checker' },
   { id: 'palette', label: 'Command palette…', key: '/', needs: 'palette', view: true, title: 'Command palette: find any command' }
@@ -175,10 +179,10 @@ export const SYNONYMS = Object.freeze({
   print: ['pdf', 'paper'], undo: ['back'], redo: ['again'], 'select-all': ['everything'], find: ['search', 'replace'],
   'find-versions': ['search history'], tidy: ['chips', 'markers'], toolbar: ['buttons'], 'toolbar-customize': ['buttons', 'arrange toolbar'],
   plain: ['focus', 'distraction free', 'just text'], proofread: ['grammar', 'spelling', 'grammarly'],
-  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'], 'comments-beside': ['margin', 'sidebar', 'notes'], 'print-comments': ['pdf', 'paper', 'margin'],
+  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'], 'print-comments': ['pdf', 'paper', 'margin'],
   count: ['word', 'word count', 'words', 'characters', 'length', 'statistics'], comments: ['threads', 'discussion', 'review'],
   'compare-versions': ['diff', 'changes', 'compare'], 'who-wrote-what': ['authorship', 'blame', 'authors'],
-  'check-cues': ['citations', 'cues'], 'layout-toggle': ['preview', 'side by side'], 'view-web': ['web page'], 'view-pages': ['print layout', 'pagination'],
+  'check-cues': ['citations', 'cues'], 'layout-toggle': ['preview', 'side by side'], 'view-web': ['web page'], 'view-pages': ['pages', 'print layout', 'pagination'], 'view-annotated': ['comments', 'margin', 'sidebar', 'notes', 'review'], 'page-settings': ['paper size', 'margins', 'headers', 'footers', 'page setup'],
   palette: ['commands', 'search menus', 'actions'],
   done: ['close', 'finish', 'save and close', 'back', 'exit'], discard: ['throw away', 'cancel changes', 'abandon', 'revert all', 'close without saving']
 });
@@ -222,11 +226,12 @@ export const LAYOUT = Object.freeze({
   // View: the View menu, and the view row (each command here that isn't menu-only), in the menu's order. Arrangement
   // and Layout are drawn by the editor (the host's arrangements, the page views it offers).
   view: Object.freeze([
-    Object.freeze({ id: 'arrange', items: Object.freeze([at('arrangement', [R, M]), at('page-layout', [M]), at('pages', [R])]) }),
+    Object.freeze({ id: 'arrange', items: Object.freeze([at('arrangement', [R, M]), at('page-layout', [M]), at('web', [R]), at('pages', [R]), at('annotated', [R])]) }),
+    Object.freeze({ id: 'page', items: Object.freeze([at('page-settings', [R, M])]) }),
     Object.freeze({ id: 'zoom', items: Object.freeze([at('zoom', [R, M], { label: 'Zoom', icon: 'zoom', submenu: Object.freeze(['zoom-in', 'zoom-out', 'zoom-reset']) })]) }),
     Object.freeze({ id: 'focus', items: Object.freeze([at('focus-mode', [R, M])]) }),
     Object.freeze({ id: 'display', items: Object.freeze([at('tidy', [R, M]), at('grammarly', [M])]) }),
-    Object.freeze({ id: 'comments', items: Object.freeze([at('show-resolved', [R, M]), at('preview-comments', [R, M]), at('comments-beside', [M])]) }),
+    Object.freeze({ id: 'comments', items: Object.freeze([at('show-resolved', [R, M]), at('preview-comments', [R, M])]) }),
     Object.freeze({ id: 'modes', items: Object.freeze([at('plain', [R, M]), at('proofread', [R, M])]) }),
     Object.freeze({ id: 'host', items: Object.freeze([]) }),
     Object.freeze({ id: 'palette', items: Object.freeze([at('palette', [R, M])]) }),

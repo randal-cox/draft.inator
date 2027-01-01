@@ -107,10 +107,10 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     const { page, context } = await open(browser);
     await waitPages(page);
     const before = await sheets(page);
-    await page.click('.di-pages-tools >> text=Headers and footers…');
+    await page.click('.di-preview-bar [data-cmd="page-settings"]');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Upper left', 'the button opens the slots');
+    assert.equal(await page.evaluate(() => document.activeElement.labels?.[0]?.textContent), 'Paper size', 'the button opens the Page tab');
     await dialog.getByText('Page numbers', { exact: true }).click();
     await dialog.getByRole('checkbox', { name: /Restart page numbers/ }).check();
     await dialog.getByRole('button', { name: 'Apply' }).click();
@@ -169,14 +169,14 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
   await check('Page tab: six places on a small page; choosing one reveals its editor (text, tokens, how it reads), the place highlighted', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);
-    await page.click('.di-pages-tools >> text=Headers and footers…');
+    await page.click('.di-preview-bar [data-cmd="page-settings"]');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
     assert.equal(await dialog.getByRole('tab', { name: 'Page' }).getAttribute('aria-selected'), 'true', 'opens on the Page tab');
     const mini = dialog.locator('.di-mini-page');
     assert.equal(await mini.locator('.di-mini-slot').count(), 6);
     assert.match(await mini.locator('[data-slot="header.right"]').getAttribute('aria-label'), /^Upper right: “How the town crossed its river”$/, 'a hint of what each says');
-    assert.equal(await mini.locator('[data-slot="header.left"]').getAttribute('aria-pressed'), 'true', 'the slot opened at is highlighted');
+    assert.equal(await mini.locator('[aria-pressed="true"]').count(), 0, 'Page… opens at the paper: no place chosen yet');
     await mini.locator('[data-slot="footer.center"]').click();
     assert.equal(await mini.locator('[data-slot="footer.center"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await mini.locator('[aria-pressed="true"]').count(), 1);
@@ -205,7 +205,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
   await check('Margins on the small page: drawn to scale; a margin clicked reveals four sides with units, or one for all; the page follows live', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);
-    await page.click('.di-pages-tools >> text=Headers and footers…');
+    await page.click('.di-preview-bar [data-cmd="page-settings"]');
     const dialog = page.locator('.di-doc-dialog[open]');
     await dialog.waitFor();
     const mini = dialog.locator('.di-mini-page');

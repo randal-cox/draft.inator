@@ -2,15 +2,20 @@
 
 ## Unreleased
 
-- **Comments beside the page, and on paper when asked** (Randal, 31 Dec 2026: "we don't have the comments ON the page at
-  the right", and "We would LIKE to print comments sometimes"). In a wide enough preview, Web or Pages, each comment
-  stands at the right, level with its words: who, when, what they said, and the replies, with **Reply** to open the
-  thread. A comment and its words light up together. Resolved comments join them where View shows those. **View → Show
-  comments beside the page** turns the column off. **File → Print with comments…** prints the pages a little smaller with
-  every comment in the right margin, numbered as its words are; **Print…** still prints none. A copy that hides a comment
-  or its passage never shows or prints it. Closing a comment's dialog goes back to where it was opened from; it always
-  went to the text. Nothing a block reads or writes changes. New `src/editor/comment-notes.js`;
-  tests: `test/comment-notes.test.js` and `comments.check.cjs`.
+- **Three ways to see the page: Web, Print, and Annotated** (Randal, 1 Jan 2027: "So are we converging on these views?
+  Print, Web, Annotated"), in View → Layout and as three buttons over the preview. **Web** flows as before, and a comment
+  now shows while its words are pointed at or focused; a click opens it. **Print** is what Pages was, and now as clean as
+  what prints: no comment highlights. **Annotated** draws each page smaller on its own paper, with a border, its comments
+  in the margin, and a line from each to its words. Printing from Annotated, or **File → Print with comments…** from any
+  view, puts that on paper, numbered too; every other Print has no comments. A copy that hides a comment or its passage
+  never shows or prints it. For hosts: `pageView` also takes `default: 'annotated'` and `annotated: false`, and
+  `editor.pageView` may be `'annotated'`.
+- **One Page… button** in the preview's bar (and in View) opens Document settings at Page, in place of the paper's menu,
+  Margins…, and Headers and footers…. Every button over the text and the preview now has an icon or is its own letters.
+- **Fixed:** a shaded box was dark on the white page in Print with a dark theme, so its words couldn't be read; and
+  closing a comment's dialog goes back to where it was opened from (it always went to the text). Nothing a block reads or
+  writes changes. New `src/editor/comment-notes.js`; tests: `test/comment-notes.test.js`, `comments.check.cjs`, and
+  `preview-bar.check.cjs`.
 - **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
   `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…
