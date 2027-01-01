@@ -2042,7 +2042,7 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor .di-doc-dialog .di-page-subhead { margin: 0 0 -.4rem; font-size: .95rem; }
 .di-doc-dialog .di-page-slots { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 /* As wide as the page's longer side, whichever way it lies; the page's own width is a part of it. */
-.di-doc-dialog .di-mini-wrap { display: grid; justify-items: center; width: 100%; max-width: 18rem; }
+.di-doc-dialog .di-mini-wrap { display: grid; justify-items: start; width: 100%; max-width: 18rem; }
 .di-doc-dialog .di-mini-page { position: relative; box-sizing: border-box; width: var(--di-mini-w, 70.7%); aspect-ratio: var(--di-mini-ratio, 210 / 297); background: #fff; color: #1d1b18;
   border-radius: 3px; box-shadow: 0 1px 3px rgb(0 0 0 / .3), 0 4px 14px rgb(0 0 0 / .08); font: 8.5px/1.25 var(--di-serif, Georgia, serif); color-scheme: light;
   --di-mini-mt: 8.4%; --di-mini-mr: 14.3%; --di-mini-mb: 8.4%; --di-mini-ml: 14.3%; }

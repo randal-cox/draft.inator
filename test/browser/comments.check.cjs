@@ -319,6 +319,7 @@ const SECRET = 'This sentence is for the referee';
       done({ html: d.documentElement.outerHTML, pages: d.querySelectorAll('.di-noted').length, more: d.querySelectorAll('.di-noted-more').length, lines: d.querySelectorAll('.di-note-lines path').length,
         numbers: [...d.querySelectorAll('[data-di-note]')].map(x => x.dataset.diNote), notes: [...d.querySelectorAll('.di-margin-note')].map(x => { const r = x.getBoundingClientRect(), p = x.closest('.di-noted')?.getBoundingClientRect(); return { n: x.querySelector('.di-note-number').textContent, text: x.textContent, inside: !p || (r.top >= p.top && r.bottom <= p.bottom && r.right <= p.right) }; }) }); }; } }).observe(document.querySelector('.di-editor'), { childList: true });
     document.querySelector(`.di-menubar [data-cmd="${c}"]`).click();
+    setTimeout(() => document.querySelector('dialog.di-print-paper .di-print-go')?.click(), 200);   // WebKit's note about a custom paper
   }), cmd);
 
   await check('Annotated: each page smaller on its own paper, a note for each open comment joined to its words by a line, none overlapping; only there', async () => {

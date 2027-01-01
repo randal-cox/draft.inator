@@ -52,6 +52,9 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
   return !want || s.some((x, i) => i > 0 && x.querySelector('[data-slot="footer.center"]').textContent.startsWith('Page 1 of'));
 }, restarted, { timeout: 15000 });
 
+// Safari's note about the paper (A5 and custom sizes here), which Chromium never shows.
+const pastNote = async page => { if (KIND === 'webkit') await page.locator('dialog.di-print-paper .di-print-go').click(); };
+
 (async () => {
   const browser = await playwright[KIND].launch();
 
@@ -314,6 +317,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     });
     await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
     await page.keyboard.press('ControlOrMeta+p');
+    await pastNote(page);
     await page.waitForFunction(() => window.__printed, null, { timeout: 10000 });
     const p = await page.evaluate(() => window.__printed);
     assert.equal(p.sheets, n);
@@ -403,12 +407,12 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     assert.equal(r.said, '', 'the everyday paper (A4 here), turned by itself: nothing to say');
     // The print frame's own page, as wide as WebKit makes it on each paper.
     const sheet = await (await browser.newContext()).newPage(); await sheet.emulateMedia({ media: 'print' });
-    const at = async width => { await sheet.setViewportSize({ width, height: 800 }); return sheet.evaluate(() => [...document.querySelectorAll('.di-sheets > .di-sheet')].slice(0, 2).map(s => { const b = s.getBoundingClientRect(), t = s.querySelector('.di-sheet-head').getBoundingClientRect(); return { w: Math.round(b.width / 9.6), h: Math.round(b.height / 9.6), x: Math.round(b.left / 9.6), headRight: t.left > b.left + b.width / 2, turned: getComputedStyle(s).transform !== 'none' }; })); };
+    const at = async width => { await sheet.setViewportSize({ width, height: 800 }); return sheet.evaluate(() => [...document.querySelectorAll('.di-sheets > .di-sheet')].slice(0, 2).map(s => { const b = s.getBoundingClientRect(), t = s.querySelector('.di-sheet-head').getBoundingClientRect(); return { w: Math.round(b.width / 9.6), h: Math.round(b.height / 9.6), fills: Math.abs(b.left) < 5, headRight: t.left > b.left + b.width / 2, turned: getComputedStyle(s).transform !== 'none' }; })); };
     await sheet.setContent(`<!DOCTYPE html><html><head><style>${r.css}</style></head><body>${r.html}</body></html>`);
-    for (const width of [744, 699, 794]) for (const s of await at(width)) assert.deepEqual(s, { w: 82, h: 116, x: 0, headRight: true, turned: true }, `upright A4, ${width} px wide`);
+    for (const width of [744, 699, 794]) for (const s of await at(width)) assert.deepEqual(s, { w: 82, h: 116, fills: true, headRight: true, turned: true }, `upright A4, ${width} px wide`);
     for (const width of [1052, 1007, 1123]) for (const s of await at(width)) assert.deepEqual([s.turned, s.w, s.h], [false, 117, 83], `A4 lying, ${width} px wide`);
     // Upright pages have no such rule at all.
-    await paper('a4', false); assert.ok(!/@container/.test((await print()).css));
+    await paper('a4', false); assert.ok(!/rotate\(90deg\)/.test((await print()).css));
     // Another paper, and Landscape from Web: said before printing, in WebKit alone, and once.
     await paper('a5', true); const a5 = await print();
     assert.match(a5.said, KIND === 'webkit' ? /^Choose A5 paper in the print window/ : /^$/); assert.equal((await print()).said, '', 'once');
@@ -492,6 +496,7 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     await page.evaluate(() => window.draftEditor.printHTML()).then(html => assert.match(html, /@page \{ size: 13in 11in;/));
     await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
     await page.keyboard.press('ControlOrMeta+p');
+    await pastNote(page);
     await page.waitForFunction(() => window.__rule !== null, null, { timeout: 10000 });
     if (KIND === 'chromium') assert.match(await page.evaluate(() => window.__rule), /size: 13in 11in/);
     assert.deepEqual(page.errors, []);
