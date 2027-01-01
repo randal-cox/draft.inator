@@ -97,6 +97,16 @@ test('only a request with the header, to this computer by name, can stop a serve
   assert.equal(await s.ended, 0);
 });
 
+test('an address with a slash too many goes to the right page, on this server, with its query as it was', async t => {
+  const { repo } = repository(t), s = run(t, repo, process.execPath, ['scripts/serve.js'], { DRAFT_PAGE: '//demo//' }), port = await s.url;
+  assert.match(s.out, new RegExp(`:${port}/demo/ `));
+  const to = p => new Promise(done => http.get({ host: '127.0.0.1', port, path: p }, r => { r.resume(); done([r.statusCode, r.headers.location]); }));
+  assert.deepEqual(await to('//demo/?sample=a//b'), [302, '/demo/?sample=a//b']);
+  assert.deepEqual(await to('/demo///index.html/'), [302, '/demo/index.html']);
+  assert.deepEqual(await to('/\\example.org//demo'), [302, '/example.org/demo'], 'never to another site');
+  assert.deepEqual(await to('/demo/?next=//x'), [200, undefined]);
+});
+
 test('text to paste, in what to look for, is on a line of its own and never wrapped; short code is never broken', { skip }, () => {
   const sh = fs.readFileSync(path.join(here, 'bin/serve'), 'utf8'), fn = /^pr_notes\(\) \{[\s\S]*?^\}$/m.exec(sh)[0];
   const paste = '{access audience:reviewer}this is reviewer text{access audience:bob}some *stuff* for bob_x_y{access end}';
