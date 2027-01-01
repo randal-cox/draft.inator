@@ -1,6 +1,6 @@
 // Browser check for the preview's own bar (Randal, 31 Dec 2026): the buttons that edit sit over the text alone, and the
-// preview has a bar of its own over it and outside it, with the preview control, its marks, "Headers and footers…" in
-// Pages, and the preview's buttons. It goes with the preview, and holds up in every arrangement, narrow and short
+// preview has a bar of its own over it and outside it, with the preview control, its marks,
+// and the preview's buttons. It goes with the preview, and holds up in every arrangement, narrow and short
 // windows, focus mode, Plain, print, and with what a host turns off. Synthetic text only. Serve the repository
 // (NO_OPEN=1 npm run demo -- 8921), then:
 //   DRAFT_URL=http://localhost:8921/demo/editor/ node test/browser/preview-bar.check.cjs     (BROWSER=webkit for WebKit)
@@ -88,56 +88,25 @@ const results = [];
     await q.close();
   });
 
-  check('Pages: the paper, Margins…, and Headers and footers… in the bar change what Document settings changes, once each; the Pages button stays put', async () => {
-    const p = await open('?sample=details');
-    const tools = p.locator('.di-pages-tools'), paper = p.locator('.di-paper-button'), fm = () => p.evaluate(() => window.draftEditor.text.split('\n---')[0]);
-    assert.equal(await tools.isVisible(), false, 'not in Web');
+  check('Page…: one button with an icon, in Web and in Print, opening Document settings at Page; the view buttons stay put', async () => {
+    const p = await open('?sample=details'), page = bar(p).locator('[data-cmd=page-settings]'), fm = () => p.evaluate(() => window.draftEditor.text.split('\n---')[0]);
+    assert.equal(await page.isVisible(), true); assert.equal(await page.getAttribute('aria-label'), 'Page'); assert.equal(await bar(p).getByRole('button', { name: /Margins|Headers|Paper/ }).count(), 0);
     const at = await box(bar(p).locator('[data-cmd=pages]'));
     await bar(p).locator('[data-cmd=pages]').click(); await p.locator('.di-sheet').first().waitFor();
     const now = await box(bar(p).locator('[data-cmd=pages]')); near(at.l, now.l, 'the button across'); near(at.t, now.t, 'the button down');
-    assert.deepEqual(await tools.locator('button').evaluateAll(l => l.map(b => b.textContent.replace('▾', ''))), [await paper.locator('.di-tb-label').innerText(), 'Margins…', 'Headers and footers…']);
-    await p.evaluate(() => { window.seen = []; window.draftEditor.on('document', e => window.seen.push(e.paths)); });
-    const before = await fm();
-    // Automatic says so on the button and in the menu, with the paper it gives, and what it means on hover.
-    assert.match(await paper.innerText(), /^Automatic \((Letter|A4)\)/); const auto = await paper.locator('.di-tb-label').innerText();
-    // Three buttons alike: height, face, border, corners, and text; the same ring from the keyboard.
-    const looks = await tools.locator('button').evaluateAll(l => l.map(b => { const s = getComputedStyle(b), t = getComputedStyle(b.querySelector('.di-tb-label')); return [b.offsetHeight, Math.round(b.getBoundingClientRect().top), s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.borderRadius, s.color, s.textDecorationLine, t.fontSize, t.fontWeight].join(); }));
-    assert.equal(new Set(looks).size, 1, looks.join(' | '));
-    const rings = [], tab = KIND === 'webkit' ? 'Alt+Tab' : 'Tab'; await paper.focus();
-    for (const key of [tab, tab, 'Shift+' + tab, 'Shift+' + tab]) { await p.keyboard.press(key); rings.push(await p.evaluate(() => { const b = document.activeElement, s = getComputedStyle(b); return [!!b.closest('.di-pages-tools'), s.outlineStyle, s.outlineWidth, s.outlineColor, s.outlineOffset].join(); })); }
-    assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-paper-button')), true);
-    assert.equal(new Set(rings).size, 1, rings.join(' | ')); assert.match(rings[0], /^true,(solid|auto)/);
-    // The keyboard: Down opens the menu on the choice in force; the choices are the dialog's own.
-    await paper.focus(); await p.keyboard.press('ArrowDown');
-    const menu = p.locator('.di-row-menu'); assert.equal(await menu.getAttribute('aria-label'), 'Paper size');
-    const labels = await menu.locator('[role=menuitemradio]').allInnerTexts();
-    assert.equal(labels.length, 6); assert.equal(labels[5], 'Custom'); assert.equal(labels[0], auto); assert.match(await menu.locator('[role=menuitemradio]').first().getAttribute('title'), /Letter in the US and Canada/); assert.equal(await menu.locator('[aria-checked=true]').count(), 1);
-    await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click();
-    assert.equal(await paper.getAttribute('aria-label'), 'Paper size: A5'); assert.equal(await p.evaluate(() => document.activeElement.classList.contains('di-paper-button')), true);
-    await p.waitForFunction(() => /A5/.test(document.querySelector('.di-pages-count').textContent));
-    assert.deepEqual(await p.evaluate(() => window.seen), [['page.size']]);
-    const byBar = await fm(); assert.notEqual(byBar, before); assert.match(byBar, /size: a5/);
-    // Letter chosen, and Automatic, read differently even where Automatic gives Letter; Automatic is saved as before.
-    const pick = async t => { await paper.click(); await menu.locator('[role=menuitemradio]', { hasText: t }).click(); return paper.getAttribute('aria-label'); };
-    assert.equal(await pick(/^Letter/), 'Paper size: Letter'); assert.equal(await pick(/^Automatic/), `Paper size: ${auto}`); assert.match(await fm(), /size: auto/);
-    await pick(/^A5/); await p.evaluate(() => { window.seen.length = 1; });
-    // The one already in force changes nothing.
-    await paper.click(); await menu.locator('[role=menuitemradio]', { hasText: 'A5' }).click(); assert.equal(await p.evaluate(() => window.seen.length), 1);
-    // The dialog shows it, and its own Save writes the same.
-    await bar(p).getByRole('button', { name: 'Margins…' }).click();
+    await page.click();
     const dialog = p.locator('dialog.di-doc-dialog'); await dialog.waitFor();
-    assert.equal(await p.evaluate(() => document.activeElement.closest('[data-path]').dataset.path), 'page.margin.top');
-    assert.deepEqual(await dialog.locator('[data-path="page.size"] option').allInnerTexts(), labels);
-    assert.equal(await dialog.locator('[data-path="page.size"] select').inputValue(), 'a5');
-    await dialog.locator('[data-path="page.margin.top"] input').fill('30mm'); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    assert.match(await fm(), /margin:[\s\S]*top: 30mm/); assert.equal(await p.evaluate(() => window.seen.length), 2);
+    assert.equal(await p.evaluate(() => document.activeElement.closest('[data-path]').dataset.path), 'page.size');
+    await dialog.locator('[data-path="page.size"] select').selectOption('a5'); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await p.waitForFunction(() => /A5/.test(document.querySelector('.di-pages-count').textContent)); assert.match(await fm(), /size: a5/);
     await p.close();
-    const q = await open('?sample=details'); await q.evaluate(() => window.draftEditor.openDocumentSettings()); const d = q.locator('dialog.di-doc-dialog');
-    await d.getByRole('tab', { name: 'Page' }).click(); await d.locator('[data-path="page.size"] select').selectOption('a5'); await d.getByRole('button', { name: 'Save', exact: true }).click();
-    assert.equal(await q.evaluate(() => window.draftEditor.text.split('\n---')[0]), byBar, 'the same front matter as the dialog');
-    await q.close();
     // Settings a host turned off, or handles itself, are not offered here either.
-    const h = await mount(() => ({ file: { settings: false }, pageView: 'pages' })); assert.equal(await h.locator('.di-pages-tools').count(), 0); await h.close();
+    const h = await mount(() => ({ file: { settings: false } })); assert.equal(await h.locator('[data-cmd=page-settings]').count(), 0); await h.close();
+  });
+
+  check('every button over the text and the preview has an icon, or is its own letters', async () => {
+    const p = await open(), bare = await p.locator('.di-edit-bar button, .di-preview-tools button').evaluateAll(l => l.filter(b => !b.querySelector('svg, .di-glyph')).map(b => b.dataset.cmd || b.textContent));
+    assert.deepEqual(bare, []); await p.close();
   });
 
   check('the Pages icon is one page, not two sheets: the same on its button, in View, and in Customize toolbar, and not Copy’s', async () => {
@@ -145,7 +114,7 @@ const results = [];
     const mine = await d(bar(p).locator('[data-cmd=pages]'));
     assert.match(mine, /^M4 2\.5h16v19H4z/);
     assert.notEqual(mine, await d(p.locator('.di-menu [data-cmd=copy]').first()));
-    assert.equal(await bar(p).locator('[data-cmd=pages]').getAttribute('aria-label'), 'Pages view');
+    assert.equal(await bar(p).locator('[data-cmd=pages]').getAttribute('aria-label'), 'Print view');
     await p.locator('.di-menubar .di-menu-button', { hasText: 'View' }).click(); await p.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Customize toolbar' }).click();
     const dialog = p.locator('dialog[open]'); await dialog.waitFor();
     assert.ok(await dialog.locator('svg path').evaluateAll((l, m) => l.some(x => x.getAttribute('d') === m), mine), 'in Customize toolbar');
@@ -158,14 +127,14 @@ const results = [];
     assert.match(await bar(p).locator('.di-anon-mark:visible').innerText(), /^⚠ 12 to check$/);
     assert.equal(await p.locator('.di-access-panel').isHidden(), true);
     assert.equal(await p.locator('.di-access-panel .di-anon-mark').count(), 0);
-    assert.deepEqual(await bar(p).locator('[data-cmd]').evaluateAll(l => l.map(b => b.dataset.cmd)), ['pages', 'zoom', 'preview-comments']);
+    assert.deepEqual(await bar(p).locator('[data-cmd]').evaluateAll(l => l.map(b => b.dataset.cmd)), ['web', 'pages', 'annotated', 'page-settings', 'zoom', 'preview-comments']);
     assert.equal(await edit(p).locator('[data-cmd=pages], [data-cmd=preview-comments]').count(), 0);
     assert.equal(await edit(p).locator('[data-cmd=arrangement]').count(), 1);
     await bar(p).locator('[data-cmd=pages]').click();
     assert.equal(await bar(p).locator('[data-cmd=pages]').getAttribute('aria-pressed'), 'true');
     await p.locator('.di-sheet').first().waitFor();
     assert.equal(await bar(p).locator('[data-cmd=zoom]').isDisabled(), true, 'Pages fit the width: nothing to zoom');
-    assert.equal(await bar(p).getByRole('button', { name: 'Headers and footers…' }).isVisible(), true);
+    assert.equal(await bar(p).locator('[data-cmd=preview-comments]').isDisabled(), true, 'Print has no comments to show');
     await bar(p).locator('[data-cmd=pages]').click(); assert.equal(await bar(p).locator('[data-cmd=zoom]').isDisabled(), false);
     await p.close();
   });

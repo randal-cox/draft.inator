@@ -1,7 +1,7 @@
 // A browser check of comments ({comment id:…} … {comment end | id:…}, and the threads at the end; comments.js), in
 // headless Chromium (not part of `npm test`, which runs on Node alone). Serve the repository first, then run this:
 //   NO_OPEN=1 node scripts/serve.js 8842 &
-//   node test/browser/comments.check.cjs       (DRAFT_URL=… for another address)
+//   node test/browser/comments.check.cjs       (DRAFT_URL=… for another address; BROWSER=webkit for WebKit)
 // It needs Playwright (require('playwright')) with its Chromium. On the demo's ?sample=comments page, under its strict
 // Content Security Policy: the threads kept out of the text box and Tidy view but in the whole text; a comment added
 // on a selection (⌘⌥M / Ctrl+Alt+M); a reply; resolve and reopen; the Comments list with its filter and Show
@@ -12,7 +12,7 @@
 // and View → Show resolved comments (with the list's Show resolved, kept for the session); View → Show comments in
 // preview off; the context menu's Comment… and Open comment thread; and Compare versions and Who wrote what with the
 // threads said in words, never their JSON (SHOT_COMPARE=path saves a screenshot of Compare).
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
@@ -38,7 +38,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
 const SECRET = 'This sentence is for the referee';
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
 
   await check('the threads stay out of the text box, and in the whole text byte for byte; overlapping stretches are highlighted', async () => {
     const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
@@ -280,25 +280,170 @@ const SECRET = 'This sentence is for the referee';
     await context.close();
   });
 
-  await check('Pages layout: comments show and open, take no room, follow View → Show comments in preview, and are never in what prints', async () => {
+  await check('Annotated: comments show and open in the pages, move none of their words, and are never in what Print view shows or prints', async () => {
     const { page, context } = await open(browser, '?sample=comments&versions=off');
     const sheets = () => page.evaluate(() => { const r = document.querySelector('.di-pages').shadowRoot, ms = [...r.querySelectorAll('.di-sheets:not([aria-hidden]) mark.di-comment-mark:not(.di-comment-quiet)')];
-      return { n: ms.length, bg: ms[0] && getComputedStyle(ms[0]).backgroundColor, tab: ms[0]?.tabIndex, lines: [...r.querySelectorAll('.di-sheet')].map(s => s.innerText).join('|'), tops: [...r.querySelectorAll('.di-sheet p, .di-sheet h2')].map(e => Math.round(e.getBoundingClientRect().height * 10)).join() }; });
+      return { n: ms.length, bg: ms[0] && getComputedStyle(ms[0]).backgroundColor, tab: ms[0]?.tabIndex, lines: [...r.querySelectorAll('.di-sheet')].map(s => s.innerText).join('|'), tops: [...r.querySelectorAll('.di-sheet p, .di-sheet h2')].map(e => e.offsetHeight).join() }; });
     const settle = async want => { for (let i = 0; i < 40; i++) { const s = await sheets(); if (s.lines && want(s)) return s; await page.waitForTimeout(100); } return sheets(); };
-    await page.locator('.di-toolbar [data-cmd=pages], .di-toolbar button[aria-label^="Pages"]').first().click();
+    await page.locator('.di-toolbar [data-cmd=annotated]').first().click();
     const on = await settle(s => s.n > 0);
     assert.ok(on.n > 0); assert.notEqual(on.bg, 'rgba(0, 0, 0, 0)'); assert.equal(on.tab, 0);
     const mark = page.locator('.di-pages mark.di-comment-mark[role=button]').first();
     await mark.click(); await page.locator('dialog.di-comment-dialog[open]').waitFor(); await page.keyboard.press('Escape');
     await mark.focus(); await page.keyboard.press('Enter'); await page.locator('dialog.di-comment-dialog[open]').waitFor(); await page.keyboard.press('Escape');
+    // Print: the same pages, clean, on the screen and on paper.
+    await page.locator('.di-toolbar [data-cmd=pages]').first().click();
+    const off = await settle(s => s.n === 0);
+    assert.equal(off.n, 0); assert.equal(off.lines, on.lines); assert.equal(off.tops, on.tops);
     const printed = await page.evaluate(() => new Promise(done => {
       new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) { o.disconnect(); n.contentWindow.print = () => done(n.contentDocument.documentElement.outerHTML); } }).observe(document.querySelector('.di-editor'), { childList: true });
       document.querySelector('.di-menubar [data-cmd=print]').click();
     }));
-    assert.ok(printed.includes('di-sheet')); assert.ok(!/di-comment|data-di-comment|Press Enter to open it/.test(printed), 'nothing of a comment prints, in a label either');
-    await page.evaluate(() => document.querySelector('.di-menubar [data-cmd="preview-comments"]').click());
-    const off = await settle(s => s.n === 0);
-    assert.equal(off.n, 0); assert.equal(off.lines, on.lines); assert.equal(off.tops, on.tops);
+    assert.ok(printed.includes('di-sheet')); assert.ok(!/di-comment|data-di-comment|di-noted|Press Enter to open it/.test(printed), 'nothing of a comment prints, in a label either');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  const beside = page => page.evaluate(() => {
+    const root = document.querySelector('.di-pages').shadowRoot.querySelector('.di-sheets:not([aria-hidden])'), lines = [...document.querySelectorAll('.di-note-lines:not(.di-lines-off) path')];
+    return [...document.querySelectorAll('.di-margin-notes:not([hidden]) .di-margin-note')].map((n, i) => { const r = n.getBoundingClientRect(), m = root.querySelector(`:is(.di-comment-mark, .di-comment-point)[data-di-comment="${n.dataset.diComment}"]`), sheet = m.closest('.di-sheet').getBoundingClientRect(), paper = m.closest('.di-noted').getBoundingClientRect();
+      const line = lines[i]?.getBoundingClientRect(), w = m.getClientRects()[0];
+      return { id: n.dataset.diComment, top: r.top, bottom: r.bottom, words: w.top, clear: r.left >= sheet.right - 1, onPaper: r.right <= paper.right + 1 && r.top >= paper.top - 1 && r.bottom <= paper.bottom + 1,
+        joined: !!line && lines[i].dataset.diComment === n.dataset.diComment && Math.abs(line.left - w.right) < 3 && Math.abs(line.right - r.left) < 3, smaller: sheet.width < paper.width * .8, text: n.innerText }; });
+  });
+  const pressMenu = (page, cmd) => page.evaluate(c => document.querySelector(`.di-menubar [data-cmd="${c}"]`).click(), cmd);
+  const apart = list => list.every((n, i) => !i || n.top >= list[i - 1].bottom);
+  const settled = async (page, want) => { let s; for (let i = 0; i < 50; i++) { s = await beside(page); if (want(s)) { await page.waitForTimeout(250); return beside(page); } await page.waitForTimeout(100); } return s; };
+  const printing = (page, cmd) => page.evaluate(c => new Promise(done => {
+    new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) { o.disconnect(); n.contentWindow.print = () => { const d = n.contentDocument;
+      done({ html: d.documentElement.outerHTML, pages: d.querySelectorAll('.di-noted').length, more: d.querySelectorAll('.di-noted-more').length, lines: d.querySelectorAll('.di-note-lines path').length,
+        numbers: [...d.querySelectorAll('[data-di-note]')].map(x => x.dataset.diNote), notes: [...d.querySelectorAll('.di-margin-note')].map(x => { const r = x.getBoundingClientRect(), p = x.closest('.di-noted')?.getBoundingClientRect(); return { n: x.querySelector('.di-note-number').textContent, text: x.textContent, inside: !p || (r.top >= p.top && r.bottom <= p.bottom && r.right <= p.right) }; }) }); }; } }).observe(document.querySelector('.di-editor'), { childList: true });
+    document.querySelector(`.di-menubar [data-cmd="${c}"]`).click();
+  }), cmd);
+
+  await check('Annotated: each page smaller on its own paper, a note for each open comment joined to its words by a line, none overlapping; only there', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    const before = await page.evaluate(() => window.draftEditor.text);
+    assert.equal((await beside(page)).length, 0, 'not in Web');
+    await page.setViewportSize({ width: 1800, height: 1000 });   // room for every note to stand where its words are, or just below
+    await page.locator('.di-preview-bar [data-cmd=annotated]').click();
+    const s = await settled(page, l => l.length === 4 && l.every(n => n.joined));
+    assert.deepEqual(s.map(n => n.id), ['k3x9', 'm7q2', 'r2d5', 'w6h3']);
+    assert.ok(Math.abs(s[0].top - s[0].words) < 3, 'level with its words'); assert.ok(apart(s), 'none overlap');
+    for (const k of ['clear', 'onPaper', 'joined', 'smaller']) assert.ok(s.every(n => n[k]), `${k}: ${JSON.stringify(s)}`);
+    assert.match(s[1].text, /Urgent[\s\S]*Ada Quinn/); assert.ok(!/Fine as long as/.test(s.map(n => n.text).join()), 'resolved: not shown');
+    assert.equal(await page.evaluate(() => window.draftEditor.pageView), 'annotated'); assert.match(await page.locator('.di-pages-count').innerText(), /4 comments$/);
+    await pressMenu(page, 'show-resolved'); assert.equal((await settled(page, l => l.length === 5)).length, 5); await pressMenu(page, 'show-resolved'); await settled(page, l => l.length === 4);
+    await page.locator('.di-margin-note .di-note-reply').first().click(); await page.locator('dialog.di-comment-thread[open]').waitFor(); await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement.className.includes('di-note-reply')), true, 'focus comes back to Reply');
+    // Small, the notes keep room to read; a page with more notes than it holds has longer paper.
+    await page.setViewportSize({ width: 820, height: 900 }); const small = await settled(page, l => l.length === 4 && l.every(n => n.joined));
+    assert.ok(small.every(n => n.onPaper && n.clear) && apart(small)); assert.equal(await page.evaluate(() => document.querySelector('.di-read').scrollWidth <= document.querySelector('.di-read').clientWidth), true);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    // Annotated prints as it looks.
+    const p = await printing(page, 'print'); assert.equal(p.pages, 1); assert.equal(p.notes.length, 4); assert.equal(p.lines, 4);
+    // To Print and back, twice, and with Show comments in preview off: the notes are there every time.
+    for (const off of [false, true]) {
+      if (off) { await page.locator('.di-preview-bar [data-cmd=web]').click(); await pressMenu(page, 'preview-comments'); await page.locator('.di-preview-bar [data-cmd=annotated]').click(); assert.equal((await settled(page, l => l.length === 4)).length, 4, 'with the preview clean'); }
+      for (let i = 0; i < 2; i++) {
+        await page.locator('.di-preview-bar [data-cmd=pages]').click(); await page.waitForTimeout(600); assert.equal((await beside(page)).length, 0, 'none in Print');
+        await page.locator('.di-preview-bar [data-cmd=annotated]').click(); assert.equal((await settled(page, l => l.length === 4 && l.every(n => n.joined))).length, 4, 'back from Print');
+      }
+      if (off) await pressMenu(page, 'preview-comments');
+    }
+    for (const [cmd, view] of [['annotated', 'web'], ['annotated', 'annotated'], ['pages', 'pages'], ['web', 'web']]) { await page.locator(`.di-preview-bar [data-cmd=${cmd}]`).click(); assert.equal(await page.evaluate(() => window.draftEditor.pageView), view); }
+    assert.equal((await beside(page)).length, 0); assert.equal(await page.evaluate(() => window.draftEditor.text), before);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('⌘P with nothing focused (as after a click in Safari) prints the view shown; the browser’s own Print has the article in every view', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    for (const [view, noted] of [['annotated', 1], ['pages', 0]]) {
+      await page.locator(`.di-preview-bar [data-cmd=${view}]`).click(); await page.waitForTimeout(900);
+      await page.evaluate(() => { document.activeElement.blur(); window.printed = new Promise(done => { new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) { o.disconnect(); n.contentWindow.print = () => done({ sheets: n.contentDocument.querySelectorAll('.di-sheet').length, noted: n.contentDocument.querySelectorAll('.di-noted').length }); } }).observe(document.querySelector('.di-editor'), { childList: true }); }); });
+      assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+      await page.keyboard.press('ControlOrMeta+p');
+      assert.deepEqual(await page.evaluate(() => Promise.race([window.printed, new Promise(r => setTimeout(r, 6000, 'left to the browser'))])), { sheets: 1, noted }, view);
+      await page.emulateMedia({ media: 'print' });
+      assert.deepEqual(await page.evaluate(() => { const p = document.querySelector('.di-print-target'), r = p.getBoundingClientRect(); return { article: r.height > 100 && /flooded nave/.test(p.innerText), pages: document.querySelector('.di-pages').getClientRects().length, notes: document.querySelector('.di-margin-notes').getClientRects().length }; }), { article: true, pages: 0, notes: 0 }, `${view}, the browser’s Print`);
+      await page.emulateMedia({ media: null });
+    }
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Web: a comment shows while its words are pointed at or focused, can be moved onto, goes on Escape, and opens on a click', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    const card = page.locator('.di-hover-note'), mark = page.locator('.di-article mark.di-comment-mark[data-di-comment="w6h3"]').first();
+    assert.equal(await card.isVisible(), false);
+    await mark.hover(); await card.waitFor({ state: 'visible' }); assert.match(await card.innerText(), /Ada Quinn[\s\S]*second pull isn't covered/, 'every reply');
+    await card.hover(); await page.waitForTimeout(400); assert.equal(await card.isVisible(), true, 'stays while the pointer is on it');
+    await page.mouse.move(5, 5); await card.waitFor({ state: 'hidden' });
+    await mark.hover(); await card.waitFor({ state: 'visible' }); await page.keyboard.press('Escape'); assert.equal(await card.isVisible(), false);
+    await page.mouse.move(5, 5); await page.keyboard.press('Shift'); await mark.focus(); await card.waitFor({ state: 'visible' });
+    const at = await page.evaluate(() => { const c = document.querySelector('.di-hover-note').getBoundingClientRect(), r = document.querySelector('.di-read').getBoundingClientRect(); return c.left >= r.left && c.right <= r.right; }); assert.ok(at, 'inside the preview');
+    await page.keyboard.press('Enter'); await page.locator('dialog.di-comment-thread[open]').waitFor(); await page.keyboard.press('Escape');
+    await pressMenu(page, 'preview-comments'); assert.equal(await page.locator('.di-article mark.di-comment-mark').count(), 0); assert.equal(await card.isVisible(), false);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('beside the page, for a reader: a copy that hides comments has none, and a passage left out takes its comments with it', async () => {
+    const { page, context } = await open(browser, '?sample=anonymity&versions=off');
+    const message = (by, text) => ({ messages: [{ by, at: '2026-12-24T10:02:00Z', text }] });
+    await page.evaluate(t => { window.draftEditor.text = t; }, '# T\n\nOne {comment id:aaaa}open words{comment end | id:aaaa}.\n\n{access audience:public}\nAnd {comment id:bbbb}private words{comment end | id:bbbb}.\n{access end}\n\n{comment threads}\n'
+      + JSON.stringify({ aaaa: message('Ada', 'first'), bbbb: message('Jun', 'second') }) + '\n{comment end}\n');
+    await page.evaluate(() => { window.draftEditor.pageView = 'annotated'; });
+    for (const [audience, want] of [['public', ['aaaa', 'bbbb']], ['reviewer', []], ['editor', ['aaaa']]]) {
+      await page.evaluate(a => { window.draftEditor.access = { audience: a }; }, audience);
+      assert.deepEqual((await settled(page, l => l.length === want.length)).map(n => n.id), want, audience);
+      assert.equal(await page.evaluate(() => /second/.test(document.querySelector('.di-margin-notes').textContent)), want.includes('bbbb'), `${audience}: nothing left behind in the column`);
+    }
+    await context.close();
+  });
+
+  await check('Print with comments…: every comment numbered as its words, inside the paper or on a page after it; Print… still has none; absent without comments', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    await pressMenu(page, 'preview-comments');   // even with the preview reading clean, asked for is asked for
+    const p = await printing(page, 'print-comments');
+    assert.equal(p.pages, 1); assert.equal(p.more, 0); assert.deepEqual(p.numbers.sort(), ['1', '2', '3', '4']); assert.deepEqual(p.notes.map(n => n.n), ['1', '2', '3', '4']);
+    assert.ok(p.notes.every(n => n.inside)); assert.match(p.notes[3].text, /second pull isn't covered/); assert.ok(!/Fine as long as/.test(p.html), 'resolved: not printed');
+    assert.equal(await page.locator('.di-article mark.di-comment-mark').count(), 0, 'and the preview reads clean again');
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { const e = window.draftEditor; e.text = e.text.replace('Add the three stories here, or in an appendix?', 'A long remark on the three stories. '.repeat(160)); });
+    const long = await printing(page, 'print-comments');
+    assert.equal(long.more, 1); assert.equal(long.notes.length, 4); assert.ok(long.notes.every(n => n.inside)); assert.match(long.html, /Comments on page 1, continued/);
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { window.draftEditor.text = '# No comments\n\nJust words.\n'; });
+    await page.waitForFunction(() => document.querySelector('.di-menubar [data-cmd="print-comments"]').hidden);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Annotated on a landscape page and a custom paper: the paper and the page in it keep their shape, every note beside them, on the screen and printed', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    for (const [paper, w, h] of [[{ size: 'letter', orientation: 'landscape' }, 11, 8.5], [{ size: 'custom', width: '11in', height: '13in' }, 11, 13], [{ size: 'custom', width: '20in', height: '8in', orientation: 'landscape' }, 20, 8]]) {
+      const said = `${w} × ${h} in`;
+      await page.evaluate(() => { window.draftEditor.pageView = 'annotated'; window.draftEditor.openDocumentSettings(); });
+      const d = page.locator('.di-doc-dialog[open]'); await d.waitFor(); await d.getByRole('tab', { name: 'Page' }).click();
+      await d.locator('[data-path="page.size"] select').selectOption(paper.size);
+      if (paper.width) { await d.locator('[data-path="page.width"] input').fill(paper.width); await d.locator('[data-path="page.height"] input').fill(paper.height); }
+      else await d.getByRole('radio', { name: 'Landscape', exact: true }).check();
+      await d.locator('button[type=submit]').click();
+      await page.waitForFunction(want => { const s = document.querySelector('.di-pages').shadowRoot.querySelector('.di-noted > .di-sheet'); return s && s.offsetWidth === want[0] && s.offsetHeight === want[1]; }, [w * 96, h * 96], { timeout: 15000 });
+      await page.waitForTimeout(500);
+      const r = await page.evaluate(() => { const b = x => x.getBoundingClientRect(), p = document.querySelector('.di-pages').shadowRoot.querySelector('.di-noted'), s = p.querySelector('.di-sheet'), P = b(p), Z = b(s);
+        return { wide: p.offsetWidth, tall: p.offsetHeight, ratio: Z.width / Z.height, inside: Z.right <= P.right && Z.bottom <= P.bottom + 1,
+          notes: [...document.querySelectorAll('.di-margin-notes .di-margin-note')].map(n => b(n)).map(n => n.left >= Z.right && n.right <= P.right + 1 && n.top >= P.top - 1 && n.bottom <= P.bottom + 1 && n.width > 120) }; });
+      assert.equal(r.wide, w * 96, `${said}: the paper's width`); assert.ok(r.tall >= h * 96, `${said}: the paper's height, or more for its notes`);
+      assert.ok(Math.abs(r.ratio - w / h) < 0.01 && r.inside, `${said}: the page in it, ${JSON.stringify(r)}`);
+      assert.deepEqual(r.notes, [true, true, true, true], `${said}: each note beside the page, on its paper`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/annotated-${w}x${h}.png` });
+      const p = await printing(page, 'print-comments');
+      assert.deepEqual(p.notes.map(n => n.n), ['1', '2', '3', '4'], `${said}: printed`); assert.ok(p.notes.every(n => n.inside), `${said}: inside the printed paper`);
+      await page.waitForTimeout(700);
+    }
     assert.deepEqual(page.errors, []);
     await context.close();
   });

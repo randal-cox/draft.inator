@@ -4,13 +4,30 @@
 
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
-  page's sides, and typing a page wider than tall makes it landscape. The small page, Pages layout, and print follow. A
+  page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A
   size under 2 or over 47 inches gets a message, as do margins that leave no room for text. Word and Google Docs imports
   offer a file's landscape and its odd paper sizes, which were left out before; a later section turned the other way is
   named in the review. On a page with little height, pictures are kept short enough to fit. New settings, additive:
   `page.orientation`, `page.width`, `page.height`, and `page.size: custom`; documents without them read, print, and are
-  written as before. Tests: `test/pages.test.js`, `test/gdocs-round3.test.js`, and `test/browser/pages.check.cjs`
+  written as before. Tests: `test/pages.test.js`, `test/gdocs-round3.test.js`, `pages.check.cjs`, and `comments.check.cjs`
   (`BROWSER=webkit` for WebKit).
+- **Three ways to see the page: Web, Print, and Annotated** (Randal, 1 Jan 2027: "So are we converging on these views?
+  Print, Web, Annotated"), in View → Layout and as three buttons over the preview. **Web** flows as before, and a comment
+  now shows while its words are pointed at or focused; a click opens it. **Print** is what Pages was, and now as clean as
+  what prints: no comment highlights. **Annotated** draws each page smaller on its own paper, with a border, its comments
+  in the margin, and a line from each to its words. Printing from Annotated, or **File → Print with comments…** from any
+  view, puts that on paper, numbered too; every other Print has no comments. A copy that hides a comment or its passage
+  never shows or prints it. For hosts: `pageView` also takes `default: 'annotated'` and `annotated: false`, and
+  `editor.pageView` may be `'annotated'`.
+- **One Page… button** in the preview's bar (and in View) opens Document settings at Page, in place of the paper's menu,
+  Margins…, and Headers and footers…. Every button over the text and the preview now has an icon or is its own letters.
+- **Fixed:** blank pages from ⌘P in Print (Randal, 1 Jan 2027). Safari doesn't focus a button you click, so the key went
+  to the browser, which printed the hidden preview. ⌘P is now the editor's when nothing is focused and it is the page's
+  only editor, and the browser's own Print prints the article in every view.
+- **Fixed:** a shaded box was dark on the white page in Print with a dark theme, so its words couldn't be read; and
+  closing a comment's dialog goes back to where it was opened from (it always went to the text). Nothing a block reads or
+  writes changes. New `src/editor/comment-notes.js`; tests: `test/comment-notes.test.js`, `comments.check.cjs`, and
+  `preview-bar.check.cjs`.
 - **The local server forgives a slash too many** (Randal, 31 Dec 2026): `//demo/editor/`, `/demo//editor/`, or
   `page.html/`, as pasted by mistake, opens the right page. Tests: `test/serve.test.js`.
 - **Access summary** (Randal, 31 Dec 2026: "just a quick summary of what was under access"). Tools → Access summary…

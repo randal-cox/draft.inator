@@ -65,6 +65,7 @@ import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
 import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks, putOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
   addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
+import { stackNotes, shownIds, noteNode, notePages, notePrintCSS, notedCSS, frameSheets, unframeSheets, linesNode, drawLines, linePath, NOTES_SHARE } from './comment-notes.js';
 import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments, PAGE_COMMENT_CSS } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
@@ -754,6 +755,11 @@ export function mountEditor(root, options = {}) {
     // three sliders (Customize toolbar…).
     arrangement: 'M3 5h18v14H3zM12 5v14',
     pages: 'M4 2.5h16v19H4zM8 6.3h8M8 17.7h8M8 10v.01M8 14v.01M16 10v.01M16 14v.01',
+    // A page with two sliders on it (Page…: its settings); a window with an address line (Web); and a page with lines running
+    // to the notes at its right (Annotated).
+    'page-settings': 'M5 2.5h14v19H5zM8 8.5h1.5M12.5 8.5H16M8 15.5h3.5M14.5 15.5H16M12.5 8.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14.5 15.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z',
+    web: 'M3 4.5h18v15H3zM3 9h18M6 6.8v.01M9 6.8v.01',
+    annotated: 'M2.5 4h10.5v16H2.5zM5.5 8h4.5M5.5 15h4.5M10 8h6.5M10 15h6.5M17 5.5h4.5v5H17zM17 12.5h4.5v5H17z',
     zoom: 'M15.5 15.5L20 20M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM10.5 8v5M8 10.5h5',
     'focus-mode': 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8',
     tidy: 'M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM8.5 12h5',
@@ -789,15 +795,18 @@ export function mountEditor(root, options = {}) {
   const toggleName = toggleLabel(OFFERED_LAYOUTS);
   const layoutToggleItem = toggleName && mi('layout-toggle', toggleName, { keyText: LAYOUT_KEYS && LAYOUT_KEY_NAMES.toggle });
   // View → Layout: the preview as a web page, or as pages (paginate.js). The app decides which it starts with and which
-  // it offers (the `pageView` option); the writer can switch. A view setting: never saved in the page.
+  // it offers (the `pageView` option); the writer can switch. A view setting: never saved in the page. Annotated, the
+  // pages with their comments beside them, comes with pages where comments are on (`annotated: false` leaves it out).
   const PAGE_VIEW = (() => {
     const given = o.pageView && typeof o.pageView === 'object' ? o.pageView : {};
     const offer = (Array.isArray(given.offer) ? given.offer : ['web', 'pages']).filter(v => v === 'web' || v === 'pages');
     const list = offer.length ? [...new Set(offer)] : ['web'];
+    if (list.includes('pages') && COMMENTS_ON && given.annotated !== false) list.push('annotated');
     return { offer: list, start: list.includes(given.default) ? given.default : list[0] };
   })();
-  let pageView = 'web';   // set to PAGE_VIEW.start once the pages are built (below)
-  const viewItems = PAGE_VIEW.offer.map(v => mi('view-' + v, v === 'web' ? 'Web: flowing, as a site shows it' : 'Pages: as it prints', { kind: 'menuitemradio', extra: { 'data-view': v } }));
+  let pageView = 'web', annotated = false;   // set to PAGE_VIEW.start once the pages are built (below); Annotated is pages too
+  const VIEW_LABELS = { web: 'Web: flowing, as a site shows it', pages: 'Print: as it prints', annotated: 'Annotated: as it prints, smaller, with its comments beside it' };
+  const viewItems = PAGE_VIEW.offer.map(v => mi('view-' + v, VIEW_LABELS[v], { kind: 'menuitemradio', extra: { 'data-view': v } }));
   // A submenu: a menu item that opens a menu beside it (View → Arrangement, Insert → Break).
   // makeSub draws one (the text's context menu uses it too: Format ▸, Insert ▸); submenu adds it to the menubar's.
   const subs = [];
@@ -849,7 +858,7 @@ export function mountEditor(root, options = {}) {
   // and groups can't drift apart. What this editor offers: the blocks the page loaded, math, and the host's `insert`.
   const REG = createCommandRegistry({ fallback: id => COMMANDS[id]?.() });
   const NEEDS = { math: !!o.math?.katex, figure: !!figure, cite: !!cite, comments: COMMENTS_ON, pages: PAGE_VIEW.offer.includes('pages'),
-    tidy: !!o.tidy?.codemirror, arrangement: layoutItems.length > 1, pageViews: PAGE_VIEW.offer.length > 1, palette: !COMMENT_ONLY,
+    tidy: !!o.tidy?.codemirror, arrangement: layoutItems.length > 1, pageViews: PAGE_VIEW.offer.length > 1, annotated: PAGE_VIEW.offer.length > 1 && PAGE_VIEW.offer.includes('annotated'), pageSettings: PAGE_VIEW.offer.includes('pages') && resolveFileMenu(o).settings === true, palette: !COMMENT_ONLY,
     access: ACCESS_ON && !(CAT.forms && !CAT.forms.has('block') && !CAT.forms.has('inline')) };
   const offers = id => { const d = REG.get(id); return !!d && !INSERT_OFF.has(id) && (!d.needs || NEEDS[d.needs]); };
   const menuItems = {};
@@ -920,6 +929,8 @@ export function mountEditor(root, options = {}) {
   const revealsItem = ACCESS_ON && mi('reveals', 'Check anonymity…');
   // File → Discard changes…: dimmed, like the head's, until something differs from the text as it was opened.
   const discardItem = CLOSE.discard ? mi('discard', REG.get('discard').label, { extra: { disabled: true } }) : null;
+  // File → Print with comments…: the drawn pages with their notes, so only where the editor prints those itself.
+  const printNotesItem = COMMENTS_ON && FILE.print === true && FILE.printOptions?.pages !== false && typeof FILE.printOptions?.render !== 'function' ? mi('print-comments', 'Print with comments…', { extra: { hidden: true } }) : null;
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'), ...IMPORT_SOURCES.map((x, i) => mi('import-source-' + i, x.label)),
@@ -930,7 +941,7 @@ export function mountEditor(root, options = {}) {
       CLOSE.on && mi('done', CLOSE.doneLabel, { key: REG.get('done').key }), discardItem, sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
-      exportSub, ACCESS_ON && mi('access-copy', 'Download this copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' })]],
+      exportSub, ACCESS_ON && mi('access-copy', 'Download this copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' }), printNotesItem]],
     ['Edit', [EDIT.undo && mi('undo', 'Undo', { key: 'Z' }), EDIT.redo && mi('redo', 'Redo', { key: 'Shift+Z' }), sep(),
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
@@ -1247,30 +1258,17 @@ export function mountEditor(root, options = {}) {
   // Pages layout (paginate.js): the pages in a shadow root, so the print stylesheet styles them and nothing of the
   // editor's or the site's reaches them (adopted stylesheets: allowed under a strict CSP). A bar above says how many.
   const pagesCount = el('span', { class: 'di-pages-count', role: 'status', 'aria-live': 'polite' });
-  // Pages' own controls, in the preview's bar: the paper, as a menu that sets Document settings' Paper size, and the two
-  // that open those settings where a page is needed to choose on: Margins… and Headers and footers….
-  const paperName = el('span', { class: 'di-tb-label' });
-  const paperButton = el('button', { type: 'button', class: 'di-menu-tb di-paper-button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [paperName, el('span', { class: 'di-tb-caret', 'aria-hidden': 'true', text: '▾' })]);
-  const pagesMargins = el('button', { type: 'button', title: 'Margins, in Document settings' }, [el('span', { class: 'di-tb-label', text: 'Margins…' })]);
-  const pagesEdit = el('button', { type: 'button', title: 'Headers and footers, in Document settings' }, [el('span', { class: 'di-tb-label', text: 'Headers and footers…' })]);
-  const pagesTools = FILE.settings === true ? el('div', { class: 'di-pages-tools', role: 'group', 'aria-label': 'Page layout', hidden: true }, [paperButton, pagesMargins, pagesEdit]) : null;
   const pagesBar = el('div', { class: 'di-pages-bar', hidden: true }, [pagesCount]);
   const pagesHost = el('div', { class: 'di-pages', hidden: true, role: 'region', 'aria-label': 'Pages' });
   const pagesRoot = pagesHost.attachShadow({ mode: 'open' });
-  const sheetsEl = el('div', { class: 'di-sheets' + (FILE.settings === true ? ' di-editable' : '') });
-  const stageEl = el('div', { class: 'di-stage', 'aria-hidden': 'true' });
+  const sheetsEl = el('div', { class: 'di-sheets' + (FILE.settings === true ? ' di-editable' : ''), 'data-di-theme': 'light' });   // white paper, in a dark theme too: a box's fill is paper's
+  const stageEl = el('div', { class: 'di-stage', 'data-di-theme': 'light', 'aria-hidden': 'true' });
   pagesRoot.append(sheetsEl, stageEl);
   readPane.append(pagesBar, pagesHost);
   // The preview's own bar, over its pane and outside it, so it never covers the page: the preview control and its marks,
-  // then the page's controls (Pages only), then the preview's buttons. Gone with the preview, or with nothing in it.
-  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, pagesTools, previewTools].filter(Boolean));
+  // then the preview's buttons. Gone with the preview, or with nothing in it.
+  const previewBar = el('div', { class: 'di-preview-bar', role: 'group', 'aria-label': 'Preview controls' }, [accessBar, previewTools].filter(Boolean));
   function showPreviewBar() {
-    // Side by side, the page's controls have a line of their own under the preview's buttons, so turning Pages on moves
-    // nothing; elsewhere, where the bar is wide, they come before those buttons. The one without focus is moved.
-    if (pagesTools) {
-      const [a, b] = root.dataset.layout === 'split' ? [previewTools, pagesTools] : [pagesTools, previewTools];
-      if (a.nextElementSibling !== b) { if (a.contains(document.activeElement)) a.after(b); else b.before(a); }
-    }
     previewTools.hidden = COMMENT_ONLY || !previewRow.childElementCount || root.classList.contains('di-no-toolbar');
     previewBar.hidden = [...previewBar.children].every(x => x.hidden);
   }
@@ -2441,7 +2439,9 @@ export function mountEditor(root, options = {}) {
       if (rowPop?.button === zoomButtons[pane]) closeRowMenu(true); else openZoomMenu(last, pane);
     },
     arrangement: ({ last = false } = {}) => (rowPop?.button === arrangeButton ? closeRowMenu(true) : openArrangeMenu(last)),
-    pages: () => setPageView(pageView === 'pages' ? 'web' : 'pages'),
+    web: () => setPageView('web'),
+    pages: () => setPageView(pageView === 'pages' && !annotated ? 'web' : 'pages'),
+    annotated: () => setPageView(annotated ? 'web' : 'annotated'),
     'focus-mode': () => setFocusMode(!focusMode),
     // Prose only, for Grammarly: markers, math, and links kept safe (proofread.js). Done writes back as one Undo step.
     proofread: async () => {
@@ -2454,6 +2454,7 @@ export function mountEditor(root, options = {}) {
     grammarly: () => setGrammarly(grammarlyItem.getAttribute('aria-checked') !== 'true'),
     'show-resolved': () => setShowResolved(!showResolved),
     'preview-comments': () => setPreviewComments(!previewComments),
+    'page-settings': () => openDocDialog({ focus: 'page.size' }),
     import: async () => {
       typed.reviewed = true;
       const { openImport } = await import('./importer.js');
@@ -2906,7 +2907,126 @@ export function mountEditor(root, options = {}) {
     previewComments = !!on;
     showPressed('preview-comments', previewComments);
     keepView();
-    if (!quiet) { render(); announce(previewComments ? 'Comments shown in the preview.' : 'No comments in the preview: the text reads clean.'); }
+    if (!quiet) { render(); hideHover(); announce(previewComments ? 'Comments shown in the preview.' : 'No comments in the preview: the text reads clean.'); }
+  }
+  // Whose comments the preview highlights: Web's as the writer asks (Show comments in preview), Annotated's always, and
+  // Print's never, since it is the page as it prints.
+  const marksShown = () => printingNotes || (pageView === 'web' ? previewComments : annotated);
+  let printingNotes = false;
+  // ---------- Annotated: comments beside the page (comment-notes.js) ----------
+  // Each page is drawn smaller inside its own paper, and its notes stand in the margin that leaves, each with a line to
+  // its words (Randal, 1 Jan 2027). The notes and lines are over the preview's pane, so nothing of them is in an export.
+  // Only threads whose words are highlighted in this copy.
+  const notesEl = el('aside', { class: 'di-margin-notes', 'aria-label': 'Comments beside the page', hidden: true }), linesEl = linesNode(document);
+  const hoverEl = el('div', { class: 'di-margin-note di-hover-note', 'aria-hidden': 'true', hidden: true });
+  readPane.append(linesEl, notesEl, hoverEl);
+  let notesFrame = 0, notesDrawn = '';
+  const NOTE_WIDTH = 190;   // the least a note is wide: a smaller page gives its notes more of the paper
+  function drawNotes() {
+    if (!COMMENTS_ON) return;
+    const byId = new Map((annotated && hasComments(full()) ? threadsNow() : []).map(t => [t.id, t]));
+    const list = byId.size ? shownIds(sheetsEl).filter(x => byId.has(x.id)).map(x => byId.get(x.id)) : [];
+    const key = JSON.stringify(list.map(t => [t.id, t.messages, t.open, t.urgent, t.resolved]));
+    if (key !== notesDrawn) {
+      notesDrawn = key;
+      const at = notesEl.contains(document.activeElement) ? document.activeElement.closest('.di-margin-note')?.dataset.diComment : null, bridge = commentBridge();
+      notesEl.replaceChildren(...list.map(t => noteNode(bridge, t)));
+      if (at) (notesEl.querySelector(`[data-di-comment="${CSS.escape(at)}"] button`) || readPane).focus({ preventScroll: true });
+    }
+    notesEl.hidden = !list.length;
+    linesEl.classList.toggle('di-lines-off', !list.length);
+    if (annotated && sheetsEl.firstElementChild) { frameSheets(sheetsEl, notesShare()); fitPages(); }
+    placeNotes();
+    return list.length;
+  }
+  // How much of the paper's width the notes have now: enough to read, however small the page is drawn.
+  function notesShare() {
+    const wide = Math.min(pagesHost.clientWidth, sheetsEl.querySelector('.di-sheet')?.offsetWidth || Infinity);
+    return Math.min(0.45, Math.max(NOTES_SHARE, (NOTE_WIDTH + 24) / Math.max(1, wide)));
+  }
+  function placeNotes() {
+    cancelAnimationFrame(notesFrame);
+    if (notesEl.hidden) return;
+    notesFrame = requestAnimationFrame(() => {
+      if (notesEl.hidden || !readPane.clientWidth) return;
+      const marks = new Map(shownIds(sheetsEl).map(x => [x.id, x.mark])), papers = [...sheetsEl.querySelectorAll('.di-noted')];
+      if (!papers.length) return;
+      const on = new Map(papers.map(p => [p, []]));
+      for (const n of notesEl.children) { const m = marks.get(n.dataset.diComment); on.get(m?.closest('.di-noted'))?.push({ n, m }); }
+      // Everything below is measured from the top left of what the pane scrolls.
+      const box = readPane.getBoundingClientRect(), X = x => x - box.left - readPane.clientLeft + readPane.scrollLeft, Y = y => y - box.top - readPane.clientTop + readPane.scrollTop;
+      const first = papers[0].getBoundingClientRect(), edge = X(papers[0].querySelector('.di-sheet').getBoundingClientRect().right), left = Math.round(edge + 16);
+      notesEl.style.setProperty('left', `${left}px`);
+      notesEl.style.setProperty('width', `${Math.floor(X(first.right) - left - 8)}px`);
+      for (const list of on.values()) for (const x of list) x.height = x.n.offsetHeight;
+      // More notes than a page's paper holds: the paper goes on below the page, so every one is beside its own page.
+      const GAP = 10, z = first.width / papers[0].offsetWidth || 1;
+      let grew = false;
+      for (const [paper, list] of on) {
+        const need = list.reduce((s, x) => s + x.height + GAP, GAP) / z, want = need > paper.querySelector('.di-sheet').offsetHeight ? `${Math.ceil(need)}px` : '';
+        if (paper.style.height !== want) { paper.style.setProperty('height', want); grew = true; }
+      }
+      if (grew) fitPages();
+      const lines = [];
+      for (const [paper, list] of on) {
+        const p = paper.getBoundingClientRect(), at = list.map(({ m }) => m.getClientRects()[0] || m.getBoundingClientRect());
+        const tops = stackNotes(list.map((x, i) => ({ at: Y(at[i].top), height: x.height })), { gap: GAP, top: Y(p.top) + GAP, bottom: Y(p.bottom) - GAP });
+        list.forEach(({ n }, i) => {
+          n.style.setProperty('top', `${Math.round(tops[i])}px`);
+          lines.push({ id: n.dataset.diComment, urgent: n.classList.contains('di-note-urgent'), d: linePath({ x: X(at[i].right), y: Y(at[i].bottom) }, edge, { x: left, y: Math.round(tops[i]) + 16 }) });
+        });
+      }
+      drawLines(linesEl, lines);
+    });
+  }
+  // A note, its line, and its words light up together.
+  function lightNote(id) {
+    for (const m of [...sheetsEl.querySelectorAll('.di-comment-mark'), ...notesEl.children, ...linesEl.children]) m.classList.toggle('di-comment-on', !!id && m.dataset.diComment === id);
+  }
+  notesEl.addEventListener('click', e => {
+    const id = e.target.closest('.di-margin-note')?.dataset.diComment;
+    if (!id || e.target.closest('a') || window.getSelection()?.toString()) return;
+    e.target.closest('.di-margin-note').querySelector('button')?.focus({ preventScroll: true });   // Safari doesn't focus a clicked button: closing the thread comes back here
+    openComment(id);
+  });
+  const markOf = e => e.target.closest?.('.di-comment-mark:not(.di-comment-quiet), .di-comment-point:not(.di-comment-quiet)');
+  for (const [on, off] of [['pointerover', 'pointerleave'], ['focusin', 'focusout']]) {
+    const over = e => lightNote((e.target.closest?.('.di-margin-note') || markOf(e))?.dataset.diComment);
+    for (const r of [notesEl, sheetsEl]) { r.addEventListener(on, over); r.addEventListener(off, () => lightNote(null)); }
+  }
+  // ---------- Web: a comment shows while its words are pointed at, or focused ----------
+  // The pointer can move onto it (to read or select); Escape puts it away (WCAG 1.4.13). Not announced: the words' own
+  // name says whose comment it is and what it says, and Enter or a click opens the thread.
+  let hoverTimer = 0;
+  function hideHover() { clearTimeout(hoverTimer); hoverEl.hidden = true; }
+  function showHover(mark) {
+    const id = mark.dataset.diComment, t = pageView === 'web' && previewComments && mark.isConnected && threadsNow().find(x => x.id === id);
+    if (!t) { hideHover(); return; }
+    clearTimeout(hoverTimer);
+    hoverEl.dataset.diComment = id;
+    hoverEl.classList.toggle('di-note-urgent', !!t.urgent && t.open);
+    hoverEl.replaceChildren(...noteNode(commentBridge(), t, { full: true }).childNodes);
+    hoverEl.hidden = false;
+    const box = readPane.getBoundingClientRect(), r = mark.getClientRects()[0] || mark.getBoundingClientRect(), h = hoverEl.offsetHeight;
+    const up = r.bottom + 6 + h > box.bottom && r.top - 6 - h > box.top;   // above the words where there is no room below them
+    hoverEl.style.setProperty('left', `${Math.round(Math.max(8, Math.min(r.left - box.left, readPane.clientWidth - hoverEl.offsetWidth - 8)))}px`);
+    hoverEl.style.setProperty('top', `${Math.round((up ? r.top - 6 - h : r.bottom + 6) - box.top - readPane.clientTop + readPane.scrollTop)}px`);
+  }
+  const later = (fn, ms) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(fn, ms); };
+  preview.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const m = markOf(e); if (m) later(() => showHover(m), 120); else if (!hoverEl.hidden) later(hideHover, 200); else clearTimeout(hoverTimer); });
+  preview.addEventListener('pointerleave', () => later(hideHover, 200));
+  hoverEl.addEventListener('pointerenter', () => clearTimeout(hoverTimer));
+  hoverEl.addEventListener('pointerleave', () => later(hideHover, 200));
+  hoverEl.addEventListener('click', e => { const id = hoverEl.dataset.diComment; if (!e.target.closest('a') && !window.getSelection()?.toString()) { hideHover(); openComment(id); } });
+  preview.addEventListener('focusin', e => { const m = markOf(e); if (m?.matches(':focus-visible')) showHover(m); });
+  preview.addEventListener('focusout', hideHover);
+  hold(document, 'keydown', e => { if (e.key === 'Escape' && !hoverEl.hidden) { e.preventDefault(); e.stopPropagation(); hideHover(); } }, true);
+  cleanups.push(() => cancelAnimationFrame(notesFrame));
+  if (window.ResizeObserver && COMMENTS_ON) {   // pictures arriving, a wider pane: the words move, and their notes with them
+    let wide = 0;
+    const watch = new ResizeObserver(() => { const w = readPane.clientWidth; if (w !== wide) { wide = w; hideHover(); drawNotes(); } else placeNotes(); });
+    for (const n of [readPane, sheetsEl]) watch.observe(n);
+    cleanups.push(() => watch.disconnect());
   }
   const COMMENTER = 'draft.inator:commenter';
   function writable(fn) {
@@ -3029,7 +3149,9 @@ export function mountEditor(root, options = {}) {
     if (!COMMENTS_ON) { commentCount.hidden = true; return; }
     const threads = hasComments(full()) ? threadsNow() : [];
     // View → Show comments in preview off: no highlights at all, so the text reads clean.
-    if (previewComments) drawCommentMarks(preview, threads, { showResolved }); else unmarkComments(preview);
+    if (marksShown()) drawCommentMarks(preview, threads, { showResolved }); else unmarkComments(preview);
+    if (printNotesItem) printNotesItem.hidden = !threads.length;
+    hideHover();
     commentCount.hidden = !threads.length;
     commentCount.textContent = countText(threads);
     commentCount.title = 'Open the comments list';
@@ -3937,8 +4059,8 @@ export function mountEditor(root, options = {}) {
   // or numbering are its own, or a section sets its own (pages.js, customPages), since CSS can't restart page numbers
   // or count a section's pages, and Firefox and Safari draw no CSS headers at all.
   const printsPages = () => pageView === 'pages' || customPages(docSettings(), htmlSections(pagesArticle()));
-  async function printDrawnPages(opener) {
-    let r = pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.access === viewKey() && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
+  async function printDrawnPages(opener, { notes = false } = {}) {
+    let r = notes ? null : pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.access === viewKey() && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
     if (!r) {
       const into = el('div', { class: 'di-sheets' });
       stageEl.after(into);
@@ -3947,8 +4069,8 @@ export function mountEditor(root, options = {}) {
       if (!r) { announce('Not printed: the pages were being laid out again. Try again.'); return; }
       if (pageView === 'pages') drawPages();
     }
-    // Comments are never printed: not their marks, nor the words in a mark's label.
-    const pages = r.pages.map(p => unmarkComments(p.sheet.cloneNode(true)));
+    // Comments print only through Print with comments…: otherwise not their marks, nor the words in a mark's label.
+    const pages = r.pages.map(p => (notes ? p.sheet.cloneNode(true) : unmarkComments(p.sheet.cloneNode(true))));
     if (printFrame) printFrame.remove();
     const frame = printFrame = el('iframe', { class: 'di-print-frame', title: 'Print view', 'aria-hidden': 'true', tabindex: '-1' });
     root.append(frame);
@@ -3958,12 +4080,13 @@ export function mountEditor(root, options = {}) {
     try {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(pagesCSS(r.setup, r.article) +
-        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }`);
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + (notes ? notePrintCSS(r.setup) : ''));
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
     await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
       img.addEventListener('load', ok, { once: true }); img.addEventListener('error', ok, { once: true }); setTimeout(ok, 4000); })));
     await doc.fonts?.ready;
+    const noted = notes ? notePages(doc.querySelector('.di-sheets'), commentBridge(), id => threadsNow().find(t => t.id === id && (t.open || showResolved)) || null) : 0;
     const done = () => {
       if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
       setTimeout(() => { if (printFrame === frame) { frame.remove(); printFrame = null; } }, 500);
@@ -3971,7 +4094,22 @@ export function mountEditor(root, options = {}) {
     win.addEventListener('afterprint', done, { once: true });
     win.focus();
     win.print();
-    announce(`Printing the article: ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}, as Pages shows them.`);
+    announce(`Printing the article: ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}, ${notes ? `with ${noted} comment${noted === 1 ? '' : 's'} beside them` : 'as Pages shows them'}.`);
+  }
+  // File → Print with comments…: the pages with their notes at the right. The choice is the command itself, never a
+  // setting, so Print… can't take comments along by mistake. The comments shown now: open ones, and resolved ones where
+  // View shows them; a copy that hides comments, or a passage, prints none of what it hides.
+  async function printWithComments() {
+    const opener = document.activeElement;
+    feed.flush();
+    if (accessBlocked('Print')) return;
+    const hid = !marksShown();
+    if (hid) { printingNotes = true; render(); }
+    try {
+      if (preview.classList.contains('di-updating')) render();
+      if (!shownIds(preview).length) { announce('Not printed: this copy shows no comments. Print… prints it without them.'); return; }
+      await printDrawnPages(opener, { notes: true });
+    } finally { if (hid) { printingNotes = false; render(); } }
   }
   async function printArticle() {
     if (typeof FILE.print === 'function') { hostItem(FILE.print)(); return; }
@@ -3979,7 +4117,11 @@ export function mountEditor(root, options = {}) {
     const opener = document.activeElement;
     feed.flush();
     if (accessBlocked('Print')) return;
-    if (PRINT.pages !== false && typeof PRINT.render !== 'function' && printsPages()) { await printDrawnPages(opener); return; }
+    if (PRINT.pages !== false && typeof PRINT.render !== 'function' && printsPages()) {
+      // Annotated prints as it looks, comments and all; every other view prints without them.
+      await printDrawnPages(opener, { notes: annotated && !!printNotesItem && shownIds(preview).length > 0 });
+      return;
+    }
     const article = await paperArticle();
     const html = await paperHTML({ css: false, article });
     if (printFrame) printFrame.remove();
@@ -4009,6 +4151,7 @@ export function mountEditor(root, options = {}) {
   Object.assign(COMMANDS, {
     save: doSave,
     print: () => { printArticle(); },
+    'print-comments': () => { printWithComments(); },
     ...Object.fromEntries(FILE.export.map(x => ['export-' + x, exportAs[x]])),
     ...Object.fromEntries([['file-new', FILE.new], ['file-open', FILE.open], ['save-version', FILE.saveVersion], ['versions', FILE.versions],
       ['settings', FILE.settings]].filter(([, fn]) => typeof fn === 'function').map(([k, fn]) => [k, hostItem(fn)]))
@@ -4326,12 +4469,15 @@ export function mountEditor(root, options = {}) {
   }
   markPrintPath();
   if (FILE.print === true) listen(window, 'beforeprint', () => { if (preview.classList.contains('di-updating')) render(); markPrintPath(); });
-  // ⌘P (Ctrl+P) in the editor, or in one of its dialogs: the editor's Print (the article on paper). Elsewhere on the
-  // page the key stays the browser's, whose print the stylesheet above limits to the preview.
+  // ⌘P (Ctrl+P) in the editor, in one of its dialogs, or with nothing focused when it is the page's only editor (Safari
+  // doesn't focus a button that is clicked, so that is where the key goes after Annotated is pressed): the editor's Print
+  // (the article on paper). Elsewhere on the page the key stays the browser's, whose print the stylesheet above limits
+  // to the preview.
   if (FILE.print) listen(document, 'keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
     const path = e.composedPath ? e.composedPath() : [];
-    if (!path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
+    const nobody = (e.target === document.body || e.target === document.documentElement) && document.querySelectorAll('.di-editor').length === 1 && root.getClientRects().length > 0;
+    if (!nobody && !path.includes(root) && !path.some(n => n instanceof Element && n.matches?.('dialog.di-dialog, .di-versions, .di-tab-pop'))) return;
     e.preventDefault();
     printArticle();
   });
@@ -4586,7 +4732,7 @@ export function mountEditor(root, options = {}) {
   async function layPages(into) {
     const run = ++pagesRun;
     const ps = printSettings(), setup = pageSetup(ps), article = pagesArticle();
-    if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article) + '\n' + PAGE_COMMENT_CSS);
+    if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article) + '\n' + PAGE_COMMENT_CSS + notedCSS(setup));
     into.replaceChildren();
     try {
       const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
@@ -4608,58 +4754,41 @@ export function mountEditor(root, options = {}) {
     for (const m of sheetsEl.querySelectorAll('.di-comment-mark[aria-label], .di-comment-point[aria-label]')) { m.tabIndex = 0; m.setAttribute('role', 'button'); }
     pagesDrawn = r;
     fitPages();
-    showPaper();
+    const beside = annotated ? drawNotes() : 0;
     readPane.scrollTop = keep;
     const n = r.pages.length;
-    pagesCount.textContent = `${n} page${n === 1 ? '' : 's'} · ${r.setup.size}${r.sections.length > 1 ? ` · ${r.sections.length} sections` : ''}`;
+    pagesCount.textContent = `${n} page${n === 1 ? '' : 's'} · ${r.setup.size}${r.sections.length > 1 ? ` · ${r.sections.length} sections` : ''}${annotated ? ` · ${beside || 'no'} comment${beside === 1 ? '' : 's'}` : ''}`;
     return r;
   }
   // The pages fit the pane's width (never larger than life): scaled as a picture is, so the lines stay as they print.
   function fitPages() {
     const first = sheetsEl.querySelector('.di-sheet');
     if (!first) { pagesHost.style.height = ''; return; }
-    const room = readPane.clientWidth - 48, w = first.offsetWidth;
+    const room = pagesHost.clientWidth, w = first.offsetWidth;
     const z = Math.min(1, room / Math.max(1, w));
     sheetsEl.style.transform = z < 1 ? `scale(${z})` : '';
     pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';
   }
   if (window.ResizeObserver) { const fit = new ResizeObserver(() => { if (pageView === 'pages') fitPages(); }); fit.observe(readPane); cleanups.push(() => fit.disconnect()); }
-  // The paper in the preview's bar: its name now, and a menu of Document settings' own choices for Paper size. Choosing
-  // one is Save in that dialog with only the paper changed (saveDocument), so the same key, events, and layers.
-  const PAPER_SIZE = SETTINGS.find(s => s.path === 'page.size');
-  // Automatic says so, with the paper it gives here ("Automatic (Letter)"), so it never looks the same as choosing Letter.
-  const paperAuto = () => automaticPaper(settings => pageSetup({ ...printSettings(), settings: { page: { ...settings.page, orientation: docSettings().page.orientation } } }));
-  function showPaper() {
-    const st = docState(), size = st.settings.page.size === 'auto' ? paperAuto() : pageSetup(printSettings()).size, fixed = !!fields && !st.article.readable;
-    paperName.textContent = size;
-    paperButton.setAttribute('aria-label', `${PAPER_SIZE.label}: ${size}`);
-    paperButton.disabled = fixed;
-    paperButton.title = fixed ? 'This page’s settings are written in a form the editor keeps as it is' : PAPER_SIZE.label;
-  }
-  function openPaperMenu(last) {
-    const now = docSettings().page.size;
-    openRowMenu(paperButton, PAPER_SIZE.label, PAPER_SIZE.choices.map(c => ({ label: c.value === 'auto' ? paperAuto() : c.label, about: c.value === 'auto' ? PAPER_SIZE.hint : '', checked: c.value === now, run: () => setPaper(c.value) })), last);
-  }
-  function setPaper(value) {
-    if (value === 'custom') { openDocDialog({ focus: 'page.size' }); return; }   // its width and height are typed there
-    if (docDraft || value === docSettings().page.size) return;
-    saveDocument(withSetting(fields ? docState().article.value : hostDoc, 'page.size', value));
-    showPaper();
-    announce(`${PAPER_SIZE.label}: ${paperName.textContent}.`);
-  }
   function setPageView(v, quiet) {
     v = PAGE_VIEW.offer.includes(v) ? v : PAGE_VIEW.offer[0];
-    const was = pageView;
+    const was = pageView, now = v, marked = marksShown();
+    annotated = v === 'annotated';
+    if (annotated) v = 'pages';
     pageView = v;
     root.dataset.pageView = v;
-    for (const item of viewItems) item.setAttribute('aria-checked', String(item.dataset.view === v));
-    showPressed('pages', v === 'pages');
+    hideHover();
+    for (const item of viewItems) item.setAttribute('aria-checked', String(item.dataset.view === now));
+    for (const id of PAGE_VIEW.offer) showPressed(id, id === now);
+    for (const b of [menuItems['preview-comments'], ...root.querySelectorAll('button[data-cmd="preview-comments"]')]) if (b) b.disabled = v !== 'web';   // Web's alone
     updateZoomButtons();
     const pages = v === 'pages';
     preview.hidden = pages; pagesHost.hidden = !pages; pagesBar.hidden = !pages;
-    if (pagesTools) { pagesTools.hidden = !pages; showPaper(); showPreviewBar(); }
-    if (pages) { note.hidden = true; pagesSoon(0); } else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
-    if (!quiet) announce(pages ? 'Layout: pages, as the article prints.' : 'Layout: web, flowing as a site shows it.');
+    if (was !== 'web' && v !== 'web') unframeSheets(sheetsEl);
+    if (pages) { note.hidden = true; if (marked !== marksShown()) render(); pagesSoon(0); }   // render, not drawComments: a preview without its marks has lost their places too
+    else { pagesRun++; clearTimeout(pagesTimer); sheetsEl.replaceChildren(); pagesDrawn = null; if (was === 'pages') render(); }
+    notesEl.hidden = true; linesEl.classList.add('di-lines-off');   // drawn with the pages
+    if (!quiet) announce({ web: 'Web: flowing, as a site shows it.', pages: 'Print: the pages as they print.', annotated: 'Annotated: the pages with their comments beside them.' }[now]);
   }
   for (const v of PAGE_VIEW.offer) COMMANDS['view-' + v] = () => setPageView(v);
   // A header or footer clicked opens Document settings at that slot; a link inside the pages goes to its place there.
@@ -4677,10 +4806,6 @@ export function mountEditor(root, options = {}) {
     const a = e.target.closest?.('a[href^="#"]');
     if (a) { const t = pagesRoot.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))); if (t) { e.preventDefault(); t.scrollIntoView({ block: 'center' }); } }
   });
-  pagesEdit.addEventListener('click', () => { openDocDialog({ focus: 'page.header.left' }); });
-  pagesMargins.addEventListener('click', () => { openDocDialog({ focus: 'page.margin.top' }); });
-  paperButton.addEventListener('click', () => { if (rowPop?.button === paperButton) closeRowMenu(true); else openPaperMenu(); });
-  paperButton.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openPaperMenu(e.key === 'ArrowUp'); } });
   setPageView(PAGE_VIEW.start, true);
 
   // ---------- Keep the preview with the writing ----------
@@ -5898,7 +6023,7 @@ export function mountEditor(root, options = {}) {
     closeMenu(false); closePaste(false); closeAlignMenu(false); closeRowMenu(false); closeContextMenu(false);
     for (const d of root.querySelectorAll('dialog')) if (d.open) d.close();
     if (mergeView?.isOpen) { const ctx = mergeCtx; mergeCtx = null; closeMergeView(); ctx?.done?.({ accepted: false, text: whole() }); }
-    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer]) clearTimeout(t);
+    for (const t of [renderTimer, followTimer, previewTimer, typedTimer, editTimer, timer, reviewTimer, panelTimer, remergeTimer, revertTimer, pagesTimer, cueTimer, zoomNoteTimer, anonTimer, hoverTimer]) clearTimeout(t);
     if (focusFrame) cancelAnimationFrame(focusFrame);
     for (const done of rendered.splice(0)) done();
     auto?.stop(); sender?.stop();
@@ -6055,8 +6180,8 @@ export function mountEditor(root, options = {}) {
     get document() { const v = fields ? readDocumentSettings(frontMatter).value : hostDoc; return v === undefined ? {} : structuredClone(v); },
     set document(v) { hostDoc = v && typeof v === 'object' ? structuredClone(v) : undefined; settingsShown(true); },
     /** The settings the page ends up with (built-in, site, collection, and article, resolved): document.js. */
-    /** View → Layout: 'web' (flowing) or 'pages' (as it prints); setting it switches, among the ones `pageView` offers. */
-    get pageView() { return pageView; },
+    /** View → Layout: 'web' (flowing), 'pages' (as it prints), or 'annotated' (pages with their comments beside them); setting it switches, among the ones `pageView` offers. */
+    get pageView() { return annotated ? 'annotated' : pageView; },
     set pageView(v) { setPageView(v, true); },
     get documentSettings() { return docSettings(); },
     /** Open File → Document settings… (when the editor's own dialog is on). */
