@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Columns print in Safari** (Randal, 1 Jan 2027: "I am not able to print the two columns"). Safari prints CSS columns as
+  one, so the words ran off the page. Print now sets each section's columns as real ones, where they break on screen
+  (new `src/editor/print-columns.js`), and prints the drawn pages for any article with columns. Tests:
+  `test/browser/print-columns.check.cjs`.
+- **Printing from Web no longer cuts an article off.** With headers, footers, or page numbers of its own, an article
+  printed from Web was put on one page for each section, and what didn't fit was lost, in every browser: the pages were
+  measured in a hidden pane. They are now measured in a place of their own.
 - **Check anonymity: save from the keyboard** (Randal, 1 Jan 2027). ⌘S (Ctrl+S) saves at any time, midway too. When nothing
   is left, Enter saves; it used to do nothing. Each button's key is now large enough to read, in the words on the
   writer's own keyboard (⇧ Return, or Shift+Enter). **Fix all** and **OK all** are always there, for one place too, so
