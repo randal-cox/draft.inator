@@ -55,6 +55,7 @@ export function sheetCSS(setup) {
 .di-paper .di-cont { text-indent: 0 !important; }
 .di-paper li.di-cont { list-style: none; counter-increment: none; }
 .di-paper:not(.di-ragged) p.di-split { text-align-last: justify; }
+.di-paper:not(.di-ragged) .di-columns p.di-split { text-align-last: auto; }
 .di-paper .di-columns .di-box.di-flow { break-inside: auto; page-break-inside: auto; }
 .di-paper .di-here { animation: di-here-page 1.6s ease-out; outline: 2px solid transparent; outline-offset: 2px; }
 @keyframes di-here-page { from { outline-color: #c9a227; background: rgba(201, 162, 39, .18); } 70% { outline-color: #c9a227; } to { outline-color: transparent; background: transparent; } }
