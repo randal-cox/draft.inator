@@ -1,4 +1,4 @@
-// draft.inator: a figure's width as a share of the text column, `width:46%` (unreleased, additive; docs/data-contract.md,
+// draft.inator: a figure's width as a share of the text column, `width:46%` (0.7.0, additive; docs/data-contract.md,
 // "Figure"). The Figure block's menu offers third, half, two-thirds, and full; an import from Word or Google Docs
 // writes the picture's own size in the file as a percentage instead (src/editor/docx.js), so a 0.4-inch icon doesn't
 // come in at its 1000 pixels. The Figure form keeps such a value as written, among its other settings.

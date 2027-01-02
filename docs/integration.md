@@ -806,6 +806,24 @@ View → Grammarly lets them in, and View → Proofread gives them the prose alo
 
 ## 15. Upgrading from 0.6
 
+**From 0.7.0 to 0.7.5,** almost everything is additive. Check these:
+
+- **`importer.onRecords` is called before the text changes,** and the editor waits for its answer. If it throws or rejects,
+  the article stays as it was, and the writer is told why. An `onRecords` that reads the editor's text now sees it as it
+  was before the import.
+- **New markup in the text.** If you render pages yourself, without `renderArticle`, know these: `orientation:`, `gap:`,
+  `divider:` and its look, and `balance:` on `{break section …}`, and `{heading}` in headers and footers. The settings
+  `page.orientation`, `page.width`, `page.height`, and `page.size: custom` are new, too.
+- **File → Print across sheets…** shows by itself when the page is larger than everyday paper and draft does the printing.
+  With a `print.render` of your own, or `pages: false`, it isn't there.
+- **Saving a figure keeps its tag as typed,** apart from what the writer changed. Code that expected tidied spaces or
+  quotes should read the tag with draft's parser.
+- **Return presses a dialog's main button** from anywhere in it that doesn't use the key itself.
+- **New, and off until you ask:** `figures.savedSVG` and `figures.keepSVG` ([saved
+  drawings](data-contract.md#an-apps-saved-drawings-075)), and the [page setup panel](page-setup.md) for other apps.
+
+**From 0.6,** read the rest as well.
+
 Most of 0.7 is additive. Check these, the likeliest to matter first:
 
 - **US spelling only, in pages and in code.** The British spellings 0.6 read are now values draft doesn't know: reported

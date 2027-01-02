@@ -1,12 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.7.5 · 2027-01-02 · On paper
+
+**Upgrading from 0.7.0:** nothing in your pages needs changing. If your app keeps imported citations (`importer.onRecords`),
+it is now asked before the text changes, and the editor waits for its answer. If you draw pages with your own renderer,
+there is new markup to know. The list is in
+[Upgrading](https://github.com/randal-cox/draft.inator/blob/main/docs/integration.md#15-upgrading-from-06).
+
+A release about the printed page. **Landscape, and paper of any size,** for an article or for one section. **Print across
+sheets:** a page too big for your printer comes out on several sheets, each showing where to cut and where its edge goes.
+**Columns** with a gap, and a line that has its own look. **`{heading}`**, a running head that follows the headings. For
+apps: **saved drawings** and a **page setup panel**. And an import changes the article only once your site has kept the
+new works.
 
 - **The website and README have the new masthead** (Randal, 2 Jan 2027: "let's do the new masthead before we release").
   The README has the website's masthead, menus, and footer links, with the picture of the editor and four buttons under
   them. **Built with** is now **Pedigree**, at the same address, with a family tree that says what comes in your copy and
-  what doesn't; Node.js and Jekyll are on it, and doc.inator, which uses draft.inator. The Docs menu has the README. Every notice in one file is linked from License. Report a problem is gone
-  from the footer: GitHub is there. The site's settings are in `site/site.json`, which `node site/kit/setup.mjs` changes
+  what doesn't; Node.js and Jekyll are on it, and doc.inator, which uses draft.inator. The Docs menu has the README. Every
+  notice in one file is linked from License. Report a problem is gone from the footer: GitHub is there. The site's settings are in `site/site.json`, which `node site/kit/setup.mjs` changes
   on a page. From masthead.inator 0.1.0. Test: `test/site.test.js`.
 - **Print across sheets…: one large page on several sheets of everyday paper, to be joined** (Randal, 1 Jan 2027). It is in
   the File menu where a page is larger than Letter or A4, such as 11 × 13 inches. Choose the sheets and the overlap; a
