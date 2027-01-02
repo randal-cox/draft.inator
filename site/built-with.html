@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
-  <title>Built with · Draft.inator</title>
-  <meta name="description" content="The projects Draft.inator is built with, and their licenses.">
+  <title>Pedigree · Draft.inator</title>
+  <meta name="description" content="The projects that use Draft.inator, and the projects it is built with, with their licenses.">
   <link rel="icon" href="../site/icon.svg">
   <link rel="stylesheet" href="../site/kit/masthead.css">
   <link rel="stylesheet" href="../site/kit/kit.css">
@@ -37,12 +37,26 @@
   </header>
   <main id="main">
     <div class="wrap top narrow">
-      <h1>Built with</h1>
+      <h1 id="pedigree">Pedigree</h1>
+      <section class="family" aria-labelledby="pedigree">
+        <p class="self"><img src="../site/mark.svg" alt="" width="24" height="24"> <strong>Draft.inator</strong></p>
+        <p class="of" id="family-down"><strong>Ancestors</strong> are what it is built with</p>
+        <ul class="down" aria-labelledby="family-down">
+          <li><a class="to" href="https://codemirror.net/" tabindex="-1" aria-hidden="true"><img src="../site/pedigree/codemirror.svg" alt="" width="24" height="24"></a> <a href="#use-codemirror">CodeMirror</a> <small>MIT</small></li>
+          <li><a class="to" href="https://katex.org/" tabindex="-1" aria-hidden="true"><img src="../site/pedigree/katex.svg" alt="" width="24" height="24"></a> <a href="#use-katex">KaTeX</a> <small>MIT</small></li>
+          <li><a class="to" href="https://randal-cox.github.io/cite.inator/" tabindex="-1" aria-hidden="true"><img src="../site/kit/cite-mark.svg" alt="" width="24" height="24"></a> <a href="#use-cite-inator">cite.inator</a> <small>MIT</small></li>
+          <li><a class="to" href="https://marked.js.org/" tabindex="-1" aria-hidden="true"><img src="../site/pedigree/marked.svg" alt="" width="24" height="24"></a> <a href="#use-marked">marked</a> <small>MIT and BSD-3-Clause</small></li>
+          <li><a class="to" href="https://github.com/sveltia/sveltia-cms" tabindex="-1" aria-hidden="true"><img src="../site/pedigree/sveltia.svg" alt="" width="24" height="24"></a> <a href="#use-sveltia-cms">Sveltia CMS</a> <small>MIT</small> <small>Not in your copy</small></li>
+          <li><a href="#use-node-js">Node.js</a> <small>MIT</small> <small>Not in your copy</small></li>
+          <li><a href="#use-jekyll">Jekyll</a> <small>MIT</small> <small>Not in your copy</small></li>
+        </ul>
+      </section>
+      <h2 id="built-with">Built with</h2>
       <p class="lede">Draft.inator stands on other people’s work. Here is each project, what it does here, and its license.</p>
-      <p><a href="../site/notices.txt">Every notice in one file</a>, to put in your own app.</p>
+      <div class="uses">
       <section class="use has-logo">
-        <img class="logo" src="../site/logos/codemirror.svg" alt="" width="88" height="64">
-        <h2><a href="https://codemirror.net/">CodeMirror</a></h2>
+        <a class="to" href="https://codemirror.net/" tabindex="-1" aria-hidden="true"><img class="logo" src="../site/pedigree/codemirror.svg" alt="" width="88" height="64"></a>
+        <h3 id="use-codemirror"><a href="https://codemirror.net/">CodeMirror</a></h3>
         <p>The text side of the editor: typing, selecting, and showing citations and figures as things you can click.</p>
         <p class="small">Marijn Haverbeke and others. State 6.7.6, view 6.44.4, and commands 6.11.2. MIT license.</p>
         <details><summary>The CodeMirror license</summary><pre class="license" tabindex="0" aria-label="The CodeMirror license">MIT License
@@ -93,8 +107,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.</pre></details>
       </section>
       <section class="use has-logo">
-        <img class="logo" src="../site/logos/katex.svg" alt="" width="88" height="64">
-        <h2><a href="https://katex.org/">KaTeX</a></h2>
+        <a class="to" href="https://katex.org/" tabindex="-1" aria-hidden="true"><img class="logo" src="../site/pedigree/katex.svg" alt="" width="88" height="64"></a>
+        <h3 id="use-katex"><a href="https://katex.org/">KaTeX</a></h3>
         <p>Equations, from the LaTeX you write to the math on the page.</p>
         <p class="small">Khan Academy and others. Version 0.16.11. MIT license.</p>
         <details><summary>The KaTeX license</summary><pre class="license" tabindex="0" aria-label="The KaTeX license">The MIT License (MIT)
@@ -212,8 +226,8 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details>
       </section>
       <section class="use has-logo">
-        <img class="logo" src="../site/kit/cite-mark.svg" alt="" width="88" height="64">
-        <h2><a href="https://randal-cox.github.io/cite.inator/">cite.inator</a></h2>
+        <a class="to" href="https://randal-cox.github.io/cite.inator/" tabindex="-1" aria-hidden="true"><img class="logo" src="../site/kit/cite-mark.svg" alt="" width="88" height="64"></a>
+        <h3 id="use-cite-inator"><a href="https://randal-cox.github.io/cite.inator/">cite.inator</a></h3>
         <p>Citations: finding typed ones, formatting them in each style, and the panel a reader opens.</p>
         <p class="small">Randal Cox and others. Version 0.6.3. MIT license.</p>
         <details><summary>The cite.inator license</summary><pre class="license" tabindex="0" aria-label="The cite.inator license">MIT License
@@ -743,8 +757,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></details>
       </section>
       <section class="use has-logo">
-        <img class="logo" src="../site/logos/marked.svg" alt="" width="88" height="64">
-        <h2><a href="https://marked.js.org/">marked</a></h2>
+        <a class="to" href="https://marked.js.org/" tabindex="-1" aria-hidden="true"><img class="logo" src="../site/pedigree/marked.svg" alt="" width="88" height="64"></a>
+        <h3 id="use-marked"><a href="https://marked.js.org/">marked</a></h3>
         <p>Markdown to HTML, in this site’s previews. A site that uses draft.inator can bring its own.</p>
         <p class="small">Christopher Jeffrey, MarkedJS, and others. Version 16.4.2. MIT and BSD-3-Clause license.</p>
         <details><summary>The marked license</summary><pre class="license" tabindex="0" aria-label="The marked license"># License information
@@ -793,16 +807,27 @@ Redistribution and use in source and binary forms, with or without modification,
 This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.</pre></details>
       </section>
       <section class="use has-logo">
-        <img class="logo" src="../site/logos/sveltia.svg" alt="" width="88" height="64">
-        <h2><a href="https://github.com/sveltia/sveltia-cms">Sveltia CMS</a></h2>
+        <a class="to" href="https://github.com/sveltia/sveltia-cms" tabindex="-1" aria-hidden="true"><img class="logo" src="../site/pedigree/sveltia.svg" alt="" width="88" height="64"></a>
+        <h3 id="use-sveltia-cms"><a href="https://github.com/sveltia/sveltia-cms">Sveltia CMS</a></h3>
         <p>The content manager in one of the examples, loaded from the web when you open it. Draft.inator’s blocks work inside it.</p>
         <p class="small">Kohei Yoshino and others. Version 0.262.4. MIT license.</p>
-
       </section>
+      <section class="use">
+        <h3 id="use-node-js"><a href="https://nodejs.org/">Node.js</a></h3>
+        <p>Runs draft.inator’s tests, its demo server, and its command-line tools.</p>
+        <p class="small">The OpenJS Foundation and Node.js contributors. Version 22 or newer. MIT license.</p>
+        <p class="small">Node.js is a trademark of the OpenJS Foundation.</p>
+      </section>
+      <section class="use">
+        <h3 id="use-jekyll"><a href="https://jekyllrb.com/">Jekyll</a></h3>
+        <p>Makes this website’s pages from the documents, on GitHub Pages.</p>
+        <p class="small">Tom Preston-Werner and Jekyll contributors. The version GitHub Pages runs. MIT license.</p>
+      </section>
+      </div>
     </div>
   </main>
   <footer class="foot">
-    <nav aria-label="About Draft.inator"><a href="../CHANGELOG.html">What’s new</a> <a href="../docs/roadmap.html">Milestones</a> <a href="../site/built-with.html">Built with</a> <a href="../site/license.html">License</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a> <a href="https://github.com/randal-cox/draft.inator/issues">Report a problem</a></nav>
+    <nav aria-label="About Draft.inator"><a href="../CHANGELOG.html">What’s new</a> <a href="../docs/roadmap.html">Milestones</a> <a href="../site/built-with.html">Pedigree</a> <a href="../site/license.html">License</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a></nav>
   </footer>
 </body>
 </html>

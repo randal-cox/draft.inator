@@ -1,0 +1,136 @@
+{
+  "name": "Draft.inator",
+  "tagline": "Write it, cite it, publish it.",
+  "mark": "site/mark.svg",
+  "icon": "site/icon.svg",
+  "nav": [
+    {
+      "label": "Gallery",
+      "href": "demo/"
+    },
+    {
+      "label": "Try it",
+      "href": "try/"
+    },
+    {
+      "label": "Docs",
+      "items": [
+        {
+          "href": "docs/writers.html",
+          "label": "For writers",
+          "note": "Every menu, block, and shortcut"
+        },
+        {
+          "href": "docs/integration.html",
+          "label": "Embed the editor",
+          "note": "Put it in your own app, step by step"
+        },
+        {
+          "href": "docs/getting-started.html",
+          "label": "Add it to Sveltia",
+          "note": "The blocks, on a Sveltia site"
+        },
+        {
+          "href": "docs/api.html",
+          "label": "Reference",
+          "note": "Every option, export, and event"
+        },
+        {
+          "href": "docs/",
+          "label": "All the docs",
+          "note": "Each document, and what it’s for"
+        }
+      ]
+    }
+  ],
+  "cite": {
+    "page": "site/cite.html",
+    "more": "      <h2 id=\"works\">Cite works as you write</h2>\n      <p>In the editor, choose Insert, then Citation, and pick the work. The citation, its endnote, and the list of works\n        are written for you, and they change with the citation style. <a href=\"@docs/writers.html\">The writer’s guide</a>\n        goes through it.</p>\n      <p>The formatting comes from <a href=\"https://randal-cox.github.io/cite.inator/\">cite.inator</a>. If your readers use its\n        source panels, please cite it too.</p>"
+  },
+  "footer": {
+    "whatsNew": "CHANGELOG.html",
+    "milestones": "docs/roadmap.html",
+    "github": "https://github.com/randal-cox/draft.inator"
+  },
+  "license": {
+    "page": "site/license.html",
+    "text": "LICENSE",
+    "summary": "rights.html",
+    "say": "You can use draft.inator in a commercial product, for free, and keep your own code private. What you owe in return is mostly to keep the notices."
+  },
+  "docs": true,
+  "pages": [
+    {
+      "path": "index.html",
+      "home": true,
+      "kind": "home",
+      "title": "Draft.inator: write the article, see the page",
+      "body": "home.html",
+      "description": "An article editor for the web, with citations, figures, equations, comments, versions, and printed pages."
+    },
+    {
+      "path": "demo/index.html",
+      "kind": "gallery",
+      "title": "Gallery",
+      "body": "gallery.mjs",
+      "description": "Examples of draft.inator, each opening the real editor."
+    },
+    {
+      "path": "demo/example.html",
+      "kind": "example",
+      "title": "Example",
+      "body": "example.html",
+      "description": "An example from draft.inator’s gallery, in the real editor.",
+      "styles": [
+        "src/editor/editor.css",
+        "vendor/citation-inator/citation-inspector.css",
+        "site/examples/example.css"
+      ],
+      "scripts": [
+        "src/editor/forms.js",
+        "site/examples/works.js",
+        "src/blocks/citation.js",
+        "src/blocks/figure.js",
+        "site/examples/open.mjs"
+      ]
+    },
+    {
+      "path": "try/index.html",
+      "kind": "try",
+      "title": "Try it",
+      "body": "try.html",
+      "description": "Change the HTML, CSS, and JavaScript of a page that uses draft.inator, and see it run.",
+      "styles": [
+        "try/try.css"
+      ],
+      "scripts": [
+        "try/try.mjs"
+      ]
+    }
+  ],
+  "readme": {
+    "tldr": "Draft.inator is an editor for people who write articles with citations, figures, and footnotes. You write on one side, and the finished page appears on the other, ready for the web or for paper.",
+    "banner": {
+      "src": "site/shots/banner.jpg",
+      "alt": "Draft.inator: a fountain pen’s nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."
+    },
+    "buttons": [
+      {
+        "href": "demo/example.html?show=article",
+        "label": "Try the editor"
+      },
+      {
+        "href": "@",
+        "label": "See the website"
+      },
+      {
+        "href": "docs/writers.html",
+        "label": "Writer’s guide"
+      },
+      {
+        "href": "docs/integration.html",
+        "label": "Embed it in your app"
+      }
+    ]
+  }
+}

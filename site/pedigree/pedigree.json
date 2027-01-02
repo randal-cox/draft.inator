@@ -1,0 +1,99 @@
+{
+  "page": "site/built-with.html",
+  "notices": "site/notices.txt",
+  "say": "Draft.inator stands on other people’s work. Here is each project, what it does here, and its license.",
+  "descendants": [],
+  "ancestors": [
+    {
+      "name": "CodeMirror",
+      "href": "https://codemirror.net/",
+      "by": "Marijn Haverbeke and others",
+      "version": "State 6.7.6, view 6.44.4, and commands 6.11.2",
+      "license": "MIT",
+      "text": "vendor/codemirror/LICENSE",
+      "more": [
+        [
+          "The packages CodeMirror needs, and their licenses",
+          "vendor/codemirror/THIRD_PARTY_LICENSES.txt"
+        ]
+      ],
+      "what": "The text side of the editor: typing, selecting, and showing citations and figures as things you can click.",
+      "ships": true,
+      "icon": "codemirror.svg"
+    },
+    {
+      "name": "KaTeX",
+      "href": "https://katex.org/",
+      "by": "Khan Academy and others",
+      "version": "Version 0.16.11",
+      "license": "MIT",
+      "text": "vendor/katex/LICENSE",
+      "more": [
+        [
+          "The arrow shapes in KaTeX, and their license",
+          "vendor/katex/THIRD_PARTY_LICENSES.txt"
+        ]
+      ],
+      "what": "Equations, from the LaTeX you write to the math on the page.",
+      "ships": true,
+      "icon": "katex.svg"
+    },
+    {
+      "name": "cite.inator",
+      "href": "https://randal-cox.github.io/cite.inator/",
+      "by": "Randal Cox and others",
+      "version": "Version 0.6.3",
+      "license": "MIT",
+      "text": "vendor/citation-inator/LICENSE",
+      "more": [
+        [
+          "The projects cite.inator is built with, and their licenses",
+          "vendor/citation-inator/THIRD_PARTY_LICENSES.txt"
+        ]
+      ],
+      "what": "Citations: finding typed ones, formatting them in each style, and the panel a reader opens.",
+      "ships": true,
+      "icon": "@site/kit/cite-mark.svg"
+    },
+    {
+      "name": "marked",
+      "href": "https://marked.js.org/",
+      "by": "Christopher Jeffrey, MarkedJS, and others",
+      "version": "Version 16.4.2",
+      "license": "MIT and BSD-3-Clause",
+      "text": "demo/vendor/marked/LICENSE.md",
+      "what": "Markdown to HTML, in this site’s previews. A site that uses draft.inator can bring its own.",
+      "ships": true,
+      "icon": "marked.svg"
+    },
+    {
+      "name": "Sveltia CMS",
+      "href": "https://github.com/sveltia/sveltia-cms",
+      "by": "Kohei Yoshino and others",
+      "version": "Version 0.262.4",
+      "license": "MIT",
+      "what": "The content manager in one of the examples, loaded from the web when you open it. Draft.inator’s blocks work inside it.",
+      "ships": false,
+      "icon": "sveltia.svg"
+    },
+    {
+      "name": "Node.js",
+      "href": "https://nodejs.org/",
+      "by": "The OpenJS Foundation and Node.js contributors",
+      "version": "Version 22 or newer",
+      "license": "MIT",
+      "ships": false,
+      "what": "Runs draft.inator’s tests, its demo server, and its command-line tools.",
+      "note": "Node.js is a trademark of the OpenJS Foundation."
+    },
+    {
+      "name": "Jekyll",
+      "href": "https://jekyllrb.com/",
+      "by": "Tom Preston-Werner and Jekyll contributors",
+      "version": "The version GitHub Pages runs",
+      "license": "MIT",
+      "ships": false,
+      "what": "Makes this website’s pages from the documents, on GitHub Pages."
+    }
+  ]
+}
