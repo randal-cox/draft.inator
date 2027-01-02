@@ -11,8 +11,10 @@ export function loadBlock(file, works = [], topics = []) {
 }
 
 // Run every marker in a source through the block: read it, write it back.
+// Keep the block's own flags (the Figure block is anchored ^…$ and needs m): only add g.
 export function roundtrip(block, src) {
-  return src.replace(new RegExp(block.pattern.source, 'g'), (m, body) => block.toBlock(block.fromBlock([m, body])));
+  const { source, flags } = block.pattern;
+  return src.replace(new RegExp(source, flags.includes('g') ? flags : flags + 'g'), (m, body) => block.toBlock(block.fromBlock([m, body])));
 }
 
 // The same, as Sveltia does it for a Markdown page: code (fenced blocks and `code spans`) is text, not blocks, so

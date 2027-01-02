@@ -221,7 +221,8 @@ One line of its own (a block, not inline):
 - A `{figure …}` inside a paragraph or in code is not a block, and the block leaves it alone.
 
 Guarantee (tested, and checked in Sveltia 0.262.4): reading a figure and writing it back changes nothing, and a
-second pass changes nothing.
+second pass changes nothing. That includes the spaces around `|`, quotes, and a web address written without quotes
+(unreleased; before, the block tidied them). Changing one option in the form rewrites that option alone.
 
 - `label:fig:depth` (0.5.0) names the figure for cross-references. It's read only when it's a valid label
   (`kind:name`, lowercase letters, digits, and hyphens); anything else is kept as another option, as before.
@@ -361,7 +362,9 @@ document:
 ```
 
 Tokens in a header or footer: `{page}`, `{pages}` (the last page's number, without restarts), `{section}` (the section's
-first heading at `numbering.section_level`, else its first heading), `{section-page}`, `{section-pages}`, `{title}`,
+first heading at `numbering.section_level`, else its first heading), `{heading}` (unreleased: the first
+heading that starts on the page, or else the last one before it; headings at `numbering.section_level` and above),
+`{section-page}`, `{section-pages}`, `{title}`,
 `{date}`, `{author}` (the last three from the page's front matter, the title falling back to its first heading). A
 token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, and `pageBoxCSS(…)` in
 `src/editor/pages.js` (pure) are one implementation; see "Headers and footers in the text", below, for a section's own.
@@ -1017,8 +1020,8 @@ images: {
   browser-only address is ever the written path, and the editor keeps nothing in `localStorage` for an imported image.
 - **A path** (or id) is written bare in the tag's first part and may not hold spaces, quotes, braces, pipes, or
   backslashes, or start with `js:`; an answer that breaks this is refused as a failed import. The Figure block writes a
-  value holding a colon quoted (`{figure "asset:up-1" | …}`), as it writes an `https:` address; the source read is the
-  same either way.
+  new value holding a colon quoted (`{figure "asset:up-1" | …}`), as it writes an `https:` address, and leaves
+  one typed bare as it is; the source read is the same either way.
 - **Retained references.** A figure source with a scheme of its own (`asset:abc`, not `js:`) is the host's when
   `images` lists it (a temporary id with a `url` bridges without a resolver) or `resolve` answers for it. Draft draws
   the address the host gives and nothing else: it never recomputes a saved rendition, runs a recipe, or falls back to
@@ -1568,6 +1571,8 @@ problems.
 
 - 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
+- Unreleased (additive, Randal, 1 Jan 2027): the `{heading}` token in a header or footer (above, "Page"). An earlier
+  version shows it as written. `pageNumbers`'s result may carry `heading`, which `slotTexts` reads.
 - Unreleased (additive, Randal, 1 Jan 2027): `orientation:` on a section break (above, "Breaks"). Without it a break is
   read, written, and drawn as before; an earlier version keeps it as written and prints every page the document's way. An
   imported Word or Google Docs file keeps the orientation of its sections this way.
@@ -1595,5 +1600,6 @@ problems.
 - 0.7.0 (additive, Randal, 31 Dec 2026): `mountEditor`'s `sensitive`, names and topics to
   keep private ([above](#names-and-topics-to-keep-private-070)), and in the comments' store, `anonymity-ok`
   entries with no `text` or `copy`. A host that passes no list sees no change.
+- Unreleased: the Figure block keeps a tag's spacing and quotes as typed (above). Nothing new to read or render.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
