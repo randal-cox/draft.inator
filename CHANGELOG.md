@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A section can lie its own way** (Randal, 1 Jan 2027). In the Break dialog, **Orientation** turns a section's pages:
+  `orientation:landscape` for a wide table in a portrait paper, or `orientation:portrait` in a landscape one. Print shows
+  it, paper follows (in Safari the landscape pages are turned to fill upright paper), and the next section break goes back.
+  A section that begins on the same page keeps to that page's way. A Word or Google Docs file with turned sections now
+  keeps them. Additive. Tests: `breaks.test.js`, `pages.test.js`, `gdocs-round3.test.js`, `columns.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A

@@ -74,7 +74,7 @@ import { openNewComment, openThread, openCommentsList, openCommentWalk, drawComm
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
-import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, turnedPrintCSS, paperToChoose, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
+import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, turnedPrintCSS, turnedSheetsCSS, paperToChoose, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
 import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -4148,12 +4148,12 @@ export function mountEditor(root, options = {}) {
   // Whether Print prints the drawn pages: in Pages layout (what you see), and whenever the document's headers, footers,
   // or numbering are its own, or a section sets its own (pages.js, customPages), since CSS can't restart page numbers
   // or count a section's pages, and Firefox and Safari draw no CSS headers at all. And whenever a section has columns,
-  // which Safari doesn't print from CSS (print-columns.js). And in WebKit, a landscape page: only drawn pages can be turned
+  // which Safari doesn't print from CSS (print-columns.js), or pages that lie their own way. And in WebKit, a landscape page: only drawn pages can be turned
   // to fill its upright paper (print.js, turnedPrintCSS).
   const printsPages = () => {
     if (pageView === 'pages' || (WEBKIT && turnedPrintCSS(pageSetup(printSettings())))) return true;
     const article = pagesArticle();
-    return /<div class="di-columns\b/.test(article) || customPages(docSettings(), htmlSections(article));
+    return /<div class="di-columns\b/.test(article) || / data-di-orientation="/.test(article) || customPages(docSettings(), htmlSections(article));
   };
   // WebKit's print window isn't told the page's paper, so a page on any but the everyday one says which to choose there,
   // once for each size. Drawn pages turn to fill upright paper by themselves; text that flows onto the paper can't (a host's
@@ -4204,7 +4204,7 @@ export function mountEditor(root, options = {}) {
     try {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(pagesCSS(r.setup, r.article) +
-        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + turnedPrintCSS(r.setup));
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + (r.mixed ? turnedSheetsCSS(r.setup) : '') + turnedPrintCSS(r.setup, { mixed: r.mixed }));
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
     await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
@@ -4863,8 +4863,8 @@ export function mountEditor(root, options = {}) {
     if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article) + '\n' + PAGE_COMMENT_CSS + notedCSS(setup));
     into.replaceChildren();
     try {
-      const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
-      return { ...r, setup, article, text: source.value, access: viewKey(), settings: JSON.stringify(ps.settings) };
+      const r = await paginate({ html: article, into, settings: ps.settings, setup, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
+      return { ...r, setup, mixed: r.pages.some(p => p.sheet.matches('.di-sheet-turned')), article, text: source.value, access: viewKey(), settings: JSON.stringify(ps.settings) };
     } catch (e) { if (e === paginate.CANCELED) return null; throw e; }
   }
   function pagesSoon(delay = 450) {
@@ -4890,9 +4890,9 @@ export function mountEditor(root, options = {}) {
   }
   // The pages fit the pane's width (never larger than life): scaled as a picture is, so the lines stay as they print.
   function fitPages() {
-    const first = sheetsEl.querySelector('.di-sheet');
-    if (!first) { pagesHost.style.height = ''; return; }
-    const room = pagesHost.clientWidth, w = first.offsetWidth;
+    const all = [...sheetsEl.querySelectorAll('.di-sheet')];
+    if (!all.length) { pagesHost.style.height = ''; return; }
+    const room = pagesHost.clientWidth, w = Math.max(...all.map(s => s.offsetWidth));   // the widest: a section can lie on its side
     const z = Math.min(1, room / Math.max(1, w));
     sheetsEl.style.transform = z < 1 ? `scale(${z})` : '';
     pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';

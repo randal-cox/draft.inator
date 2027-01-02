@@ -476,6 +476,7 @@ One column again, on a new page.
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
 | `{break section \| columns:2 \| gap:…}` (unreleased) | the space between those columns: a CSS length with its unit (`1cm`, `8mm`, `0.5in`, `18pt`), up to 100 mm, or `0`; not given, the host's own (2rem on screen, 7 mm on paper here) |
 | `{break section \| columns:2 \| divider:…}` (unreleased) | `yes`: a thin line between those columns; `no` (the default): none |
+| `{break section \| orientation:…}` (unreleased) | which way this section's pages lie: `portrait` or `landscape`; not given, the document's own `page.orientation` (not the section before's). Does nothing with `start:continuous`: such a section keeps to the pages of the one before it |
 | `{break section \| first_page:…}` (0.6.0) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
 | `{break wrap}` (0.6.0) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
@@ -489,7 +490,7 @@ One column again, on a new page.
   `{break line …}`, a line break, below.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
-  end; `start:`, `columns:`, `gap:`, `divider:`, and `first_page:` go when the kind is no longer a section, and `gap:` and
+  end; `start:`, `columns:`, `gap:`, `divider:`, `orientation:`, and `first_page:` go when the kind is no longer a section, `orientation:` also when the section becomes continuous, and `gap:` and
   `divider:` also when a writer takes the columns away.
 - A host renders each as its own block, between paragraphs, a labeled marker:
   ```html
@@ -501,6 +502,7 @@ One column again, on a new page.
   The classes are `di-break`, `di-break-<kind>`, and, for a section, `di-break-start-<start>` (always present,
   `new-page` when not given). A section with `first_page:` (0.6.0) also carries `data-di-first-page="no_header"`
   (after `aria-label`), and its words say so ("Section break · new page · no header on its first page"). A kind it doesn't know gets `di-break di-break-<kind>` and the words "Break: <kind>".
+  A section with an `orientation:` that is read also carries `data-di-orientation="landscape"` (last), and its words say so.
   `{break wrap}` is the exception: it is never seen or heard, only its effect is, so it renders as an empty block,
   `<div class="di-break-wrap" aria-hidden="true"></div>`, with no `di-break` class, words, or role.
 - A section with `columns:N` (N of 2 or more) wraps what follows, up to the next section break or the end of the
@@ -1540,6 +1542,9 @@ problems.
 
 - 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
+- Unreleased (additive, Randal, 1 Jan 2027): `orientation:` on a section break (above, "Breaks"). Without it a break is
+  read, written, and drawn as before; an earlier version keeps it as written and prints every page the document's way. An
+  imported Word or Google Docs file keeps the orientation of its sections this way.
 - Unreleased (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
   break with neither is drawn byte for byte as before. An earlier reader still reads a break that has them as a section
   break, since an option it doesn't know is kept and ignored: it draws the columns with its own gap and no line.

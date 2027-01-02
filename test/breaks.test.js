@@ -203,6 +203,31 @@ test('gap: and divider: on a section with columns: read, drawn, written back as 
   assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: 1px solid #777; }'));
 });
 
+test('orientation: a section\'s own way up: read, drawn, written back as written, and not for a continuous one', () => {
+  const line = '{break section | columns:2 | orientation:"landscape" | keep:"me"}', b = findBreaks(line)[0];
+  const w = (change, was = b) => writeBreak({ ...was, ...change }, was);
+  assert.equal(b.orientation, 'landscape');
+  assert.equal(w({}), line, 'byte for byte');
+  assert.equal(w({}, findBreaks(w({}))[0]), line, 'a second pass changes nothing');
+  assert.equal(w({ orientation: 'portrait' }), '{break section | columns:2 | orientation:portrait | keep:"me"}');
+  assert.equal(w({ orientation: null }), '{break section | columns:2 | keep:"me"}');
+  assert.equal(w({ begins: 'continuous' }), '{break section | columns:2 | keep:"me" | start:continuous}', 'it goes when it stops being read');
+  assert.equal(w({ type: 'page' }), '{break page | keep:"me"}');
+  assert.equal(writeBreak({ type: 'section', begins: 'odd', columns: 2 }, b), line.replace('}', ' | start:odd}'), 'a caller that doesn\'t know it keeps it');
+  assert.equal(writeBreak({ type: 'section', orientation: 'landscape' }), '{break section | orientation:landscape}');
+  for (const odd of ['{break section | orientation:sideways}', '{break section | start:continuous | orientation:landscape}', '{break page | orientation:landscape}']) {
+    const o = findBreaks(odd)[0];
+    assert.equal(writeBreak(o, o), odd);
+    assert.doesNotMatch(breakHTML(o), /data-di-orientation|landscape<|sideways/);
+  }
+  const cont = findBreaks('{break section | start:continuous | orientation:landscape}')[0];
+  assert.equal(writeBreak({ ...cont, columns: 2 }, cont), '{break section | start:continuous | orientation:landscape | columns:2}', 'never read there, so not dropped');
+  assert.match(breakLabel(b), /· new page · 2 columns · landscape$/);
+  assert.match(breakChip(b).explain, /on landscape pages/);
+  assert.match(breakHTML(findBreaks('{break section | orientation:landscape}')[0]), /aria-label="Section break, new page, landscape" data-di-orientation="landscape">/);
+  assert.doesNotMatch(breakHTML(findBreaks('{break section}')[0]), /orientation/);
+});
+
 test('readGap: a number alone gets the unit its writer expects, and the unit is always written', () => {
   const g = (v, l) => readGap(v, l).gap;
   for (const l of ['en-GB', 'fr-CA', 'de-DE', 'fr', '', undefined]) assert.deepEqual(['1', '1.5', '3', '8', '12'].map(v => g(v, l)), ['1cm', '1.5cm', '3cm', '8mm', '12mm'], String(l));

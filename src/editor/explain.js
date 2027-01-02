@@ -52,7 +52,7 @@ export function explainCitation(items = [], { shown = '' } = {}) {
 const STARTS = { 'new-page': 'on a new page', continuous: 'on the same page', odd: 'on the next odd page', even: 'on the next even page' };
 const FIRST = { same: 'with the same header and footer on its first page', no_header: 'with no header on its first page', blank: 'with no header or footer on its first page' };
 /**
- * A break (breaks.js, findBreaks): `{ type, begins, columns, gap, divider, firstPage }`.
+ * A break (breaks.js, findBreaks): `{ type, begins, columns, gap, divider, orientation, firstPage }`.
  * "Starts a new section on the same page, in two columns."
  */
 export function explainBreak(b = {}) {
@@ -62,7 +62,8 @@ export function explainBreak(b = {}) {
     case 'wrap': return 'Stops text wrapping beside the floated figure or box above.';
     case 'section': {
       const cols = b.columns > 1 ? `in ${countWord(b.columns)} columns${b.gap ? ` ${b.gap} apart` : ''}${b.divider ? ' with a line between them' : ''}` : '';
-      return sentence(['Starts a new section ' + (STARTS[b.begins || 'new-page'] || `starting ${quoted(b.begins)}`), cols, FIRST[b.firstPage]].filter(Boolean).join(', '));
+      return sentence(['Starts a new section ' + (STARTS[b.begins || 'new-page'] || `starting ${quoted(b.begins)}`), cols,
+        b.orientation && b.begins !== 'continuous' ? `on ${b.orientation} pages` : '', FIRST[b.firstPage]].filter(Boolean).join(', '));
     }
     default: return sentence(`A ${quoted(b.type || '?')} break, a kind this editor doesn’t know, kept as written`);
   }

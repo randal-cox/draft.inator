@@ -119,6 +119,21 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
       assert.deepEqual(r, { one: true, below: true, edge: true, ferries: 44 }, `${n} times`);
     }
   });
+  await check('orientation: chosen in the dialog; that section’s pages turn, a continuous one after it stays with them, and the next goes back; no words lost', async () => {
+    const W = n => Array.from({ length: n }, (_, i) => `Ferry ${i} crossed at dawn and came back with salt.`).join(' ');
+    await set(`# T\n\n${W(20)}\n\n{break section}\n\n## Wide\n\n${W(60)}\n\n{break section | start:continuous | columns:2}\n\n${W(40)}\n\n{break section}\n\n## Back\n\n${W(5)}\n`, 'pages');
+    const d = await openBreak(), turn = d.getByLabel('This section’s pages');
+    await d.locator('.di-disclosure', { hasText: 'Orientation' }).locator('button, summary').first().click();
+    await d.getByLabel('The section starts').selectOption('continuous'); assert.equal(await turn.isVisible(), false, 'not for a section on the same page');
+    await d.getByLabel('The section starts').selectOption('new-page');
+    await turn.selectOption('landscape');
+    assert.equal(await d.locator('output').textContent(), '{break section | orientation:landscape}');
+    await d.getByRole('button', { name: 'Save' }).click(); await d.waitFor({ state: 'detached' }); await page.waitForTimeout(1800);
+    const r = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet')].map(s => { const b = s.querySelector('.di-sheet-body'); return [s.offsetWidth > s.offsetHeight, b.scrollHeight - b.clientHeight, (b.textContent.match(/Ferry/g) || []).length]; }));
+    const way = r.map(x => x[0]);
+    assert.ok(!way[0] && !way.at(-1) && way.slice(1, -1).length > 2 && way.slice(1, -1).every(Boolean), JSON.stringify(r));
+    assert.ok(r.every(x => x[1] <= 1), JSON.stringify(r)); assert.equal(r.reduce((a, x) => a + x[2], 0), 125);
+  });
   await check('no errors, and nothing refused by the Content Security Policy', async () => assert.deepEqual(errors, []));
   await browser.close();
   console.log(`\n${failed ? failed + ' failed' : 'all passed'}`); process.exit(failed ? 1 : 0);
