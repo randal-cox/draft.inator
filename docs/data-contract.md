@@ -910,7 +910,7 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
 #### Suggested changes (0.8, additive)
 
 Other words one person proposes for a stretch of text, for someone else to accept or reject. A suggestion is a comment
-thread that also holds `suggest`. There is no new tag:
+thread that also holds `suggest`. There is no new tag (Randal, 2 Jan 2027: kept with the comments):
 
 ```
 Gray water laps the {comment id:k3x9}lowest{comment end | id:k3x9} pews.
